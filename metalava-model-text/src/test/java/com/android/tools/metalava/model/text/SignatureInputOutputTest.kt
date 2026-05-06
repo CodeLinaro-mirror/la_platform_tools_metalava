@@ -26,6 +26,7 @@ import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.snapshot.NonFilteringDelegatingVisitor
 import com.android.tools.metalava.model.testing.value.fieldReferenceValue
+import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_RECEIVER_KEYWORD
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_TYPE_USE_ANNOTATIONS
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.KOTLIN_NAME_TYPE_ORDER
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.NORMALIZE_ABSTRACT_MODIFIER
@@ -1155,5 +1156,43 @@ class SignatureInputOutputTest : Assertions {
             cls.assertMethod("box-impl", listOf("int"))
             cls.assertMethod("foo--bar", listOf("long", "long"))
         }
+    }
+
+    @Test
+    fun `Test writing function receiver parameter with include-receiver-keyword=yes`() {
+        runInputOutputTest(
+            signature =
+                """
+                    package test.pkg {
+                      public class Foo {
+                        method public void foo(receiver String, String v1, int v2);
+                      }
+                    }
+                """,
+            fileFormat = FileFormat.V5.buildCopy { this[INCLUDE_RECEIVER_KEYWORD] = true },
+        )
+    }
+
+    @Test
+    fun `Test not writing function receiver parameter by default`() {
+        runInputOutputTest(
+            signature =
+                """
+                    package test.pkg {
+                      public class Foo {
+                        method public void foo(receiver String, String v1, int v2);
+                      }
+                    }
+                """,
+            fileFormat = FileFormat.V5,
+            expectedOutput =
+                """
+                    package test.pkg {
+                      public class Foo {
+                        method public void foo(String, String v1, int v2);
+                      }
+                    }
+                """,
+        )
     }
 }

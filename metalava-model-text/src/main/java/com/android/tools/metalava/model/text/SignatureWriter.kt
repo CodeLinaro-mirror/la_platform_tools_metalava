@@ -47,6 +47,7 @@ import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeParameterList
 import com.android.tools.metalava.model.TypeStringConfiguration
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_DEFAULT_PARAMETER_VALUES
+import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_RECEIVER_KEYWORD
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_TYPE_USE_ANNOTATIONS
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.JAVA_RECORD_CLASSES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.JAVA_SEALED_CLASSES
@@ -86,6 +87,9 @@ class SignatureWriter(
 
     /** See [INCLUDE_DEFAULT_PARAMETER_VALUES]. */
     private val includeDefaultParameterValues = fileFormat[INCLUDE_DEFAULT_PARAMETER_VALUES]
+
+    /** See [INCLUDE_RECEIVER_KEYWORD]. */
+    private val includeReceiverKeyword = fileFormat[INCLUDE_RECEIVER_KEYWORD]
 
     /** See [JAVA_RECORD_CLASSES]. */
     private val javaRecordClasses = fileFormat[JAVA_RECORD_CLASSES]
@@ -517,7 +521,7 @@ class SignatureWriter(
             // Write special parameter kinds.
             when (parameter.kind) {
                 ParameterKind.CONTEXT -> write("context ")
-                // TODO(b/508307067): write receiver
+                ParameterKind.RECEIVER -> if (includeReceiverKeyword) write("receiver ")
                 else -> {}
             }
             writeModifiers(parameter)

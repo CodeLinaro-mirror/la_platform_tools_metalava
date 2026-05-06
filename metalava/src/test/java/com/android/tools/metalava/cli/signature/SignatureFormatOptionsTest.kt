@@ -52,6 +52,7 @@ Signature Format Output:
                                              `<property>` is one of the following:
 
                                              * `add-additional-overrides`
+                                             * `include-receiver-keyword`
                                              * `java-record-classes`
                                              * `java-sealed-classes`
                                              * `normalize-abstract-modifier`
