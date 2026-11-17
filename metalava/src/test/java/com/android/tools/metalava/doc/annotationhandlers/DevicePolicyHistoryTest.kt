@@ -96,9 +96,6 @@ class DevicePolicyHistoryTest : DriverTest() {
             expectedStubFiles =
                 arrayOf(
                     java(
-                        // TODO(b/564385816): Should unwind flag-reverted `USER` scope and
-                        //  `PROFILE_OWNER_ON_USER_0` DPC type so only `Device` and `Device Owner`
-                        //  remain.
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
@@ -114,13 +111,7 @@ class DevicePolicyHistoryTest : DriverTest() {
                              *  <tr>
                              *    <td>Settable by</td>
                              *    <td>
-                             *      <p>This policy can be set with scope <code>User</code> by anyone holding {@link android.Manifest.permission#TEST android.permission.TEST}, or the following DPC types:
-                             *      <ul>
-                             *          <li>Device Owner</li>
-                             *          <li>Profile Owner on User 0</li>
-                             *      </ul>
-                             *      </p>
-                             *      <p>In addition, this policy can be set with scope <code>Device</code> by anyone holding {@link android.Manifest.permission#TEST android.permission.TEST} and {@link android.Manifest.permission#MANAGE_DEVICE_POLICY_ACROSS_USERS android.permission.MANAGE_DEVICE_POLICY_ACROSS_USERS}, or the following DPC types:
+                             *      <p>This policy can be set with scope <code>Device</code> by anyone holding {@link android.Manifest.permission#TEST android.permission.TEST} and {@link android.Manifest.permission#MANAGE_DEVICE_POLICY_ACROSS_USERS android.permission.MANAGE_DEVICE_POLICY_ACROSS_USERS}, or the following DPC types:
                              *      <ul>
                              *          <li>Device Owner</li>
                              *      </ul>

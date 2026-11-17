@@ -87,6 +87,8 @@ data class EnumPolicyDefinitionProxy(
             }
         }
     }
+
+    override fun unwind(changes: List<PolicyChange>) = copy(base = base.unwind(changes))
 }
 
 /**

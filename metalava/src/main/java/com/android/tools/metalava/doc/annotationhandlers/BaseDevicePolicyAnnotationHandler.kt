@@ -20,6 +20,7 @@ import com.android.tools.metalava.doc.linkToField
 import com.android.tools.metalava.model.ANDROIDX_INT_DEF
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.annotation.binding.bindTo
@@ -36,10 +37,16 @@ data class TableRow(
     val body: String,
 )
 
-/** A device policy definition capable of generating documentation rows. */
+/**
+ * A device policy definition capable of generating documentation rows and generating an older
+ * version of the policy.
+ */
 interface DevicePolicy {
     /** Generates the documentation table rows describing this policy under [context]. */
     fun generateDocRows(context: DevicePolicyContext): List<TableRow>
+
+    /** Returns a copy of this policy with [changes] reverted. */
+    fun unwind(changes: List<PolicyChange>): DevicePolicy
 }
 
 /**
@@ -49,16 +56,20 @@ interface DevicePolicy {
  */
 abstract class BaseDevicePolicyAnnotationHandler(protected val context: DevicePolicyContext) {
     /** Processes a policy annotation and returns a documentation string. */
-    abstract fun processPolicyAnnotation(
-        annotation: AnnotationItem,
-        item: Item,
-    ): String
+    abstract fun processPolicyAnnotation(annotation: AnnotationItem, item: Item): String
 
     /** Generates the HTML documentation table for [currentVersion]. */
-    protected fun generateDocs(
-        currentVersion: DevicePolicy,
-        @Suppress("UNUSED_PARAMETER") item: Item,
-    ): String = renderTable(currentVersion.generateDocRows(context))
+    protected fun generateDocs(currentVersion: DevicePolicy, item: Item): String {
+        val policyId = (item as? FieldItem)?.name()
+        val flagged = policyId?.let { context.policyHistory?.getPolicyHistory(it) }?.flaggedDelta
+        val policy =
+            if (flagged != null && context.isFlagReverted(flagged.flag, item)) {
+                currentVersion.unwind(flagged.changes)
+            } else {
+                currentVersion
+            }
+        return renderTable(policy.generateDocRows(context))
+    }
 }
 
 /** Renders a list of table rows into an HTML table format. */
@@ -111,7 +122,7 @@ fun Reporter.reportOnMissingFields(fieldName: String, item: Item) {
     report(
         Issues.INVALID_DEVICE_POLICY_ANNOTATION,
         item,
-        "Missing required field '$fieldName' inside $item"
+        "Missing required field '$fieldName' inside $item",
     )
 }
 
@@ -163,7 +174,7 @@ fun buildEnumValueToCodeReferenceMap(
                 reporter.report(
                     Issues.INVALID_DEVICE_POLICY_ANNOTATION,
                     item,
-                    "Failed to resolve the value of: $fieldName"
+                    "Failed to resolve the value of: $fieldName",
                 )
                 continue
             }
@@ -172,7 +183,7 @@ fun buildEnumValueToCodeReferenceMap(
                     reporter.report(
                         Issues.INVALID_DEVICE_POLICY_ANNOTATION,
                         item,
-                        "Cannot locate $fieldName required by $item (may be hidden or removed)"
+                        "Cannot locate $fieldName required by $item (may be hidden or removed)",
                     )
                     fieldName
                 }
@@ -187,10 +198,7 @@ fun buildEnumValueToCodeReferenceMap(
  *
  * @see bindTo
  */
-data class ListResolutionMechanismProxy(
-    val custom: Boolean = false,
-    val union: Boolean = false,
-) {
+data class ListResolutionMechanismProxy(val custom: Boolean = false, val union: Boolean = false) {
     // TODO(b/492421367): Enrich the doc for resolution mechanism.
     fun generateDocs(item: Item): String {
         if (custom) {
@@ -201,7 +209,7 @@ data class ListResolutionMechanismProxy(
             item.codebase.reporter.report(
                 Issues.INVALID_DEVICE_POLICY_ANNOTATION,
                 item,
-                "ListResolutionMechanism must have either 'custom' or 'union' set to true."
+                "ListResolutionMechanism must have either 'custom' or 'union' set to true.",
             )
             return ""
         }

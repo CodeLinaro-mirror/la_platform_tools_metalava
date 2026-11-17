@@ -22,9 +22,8 @@ import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.annotation.binding.bindTo
 
 /** Handles @android.processor.devicepolicy.ListOfEnumPolicyDefinition annotation. */
-class ListOfEnumPolicyAnnotationHandler(
-    context: DevicePolicyContext,
-) : BaseDevicePolicyAnnotationHandler(context) {
+class ListOfEnumPolicyAnnotationHandler(context: DevicePolicyContext) :
+    BaseDevicePolicyAnnotationHandler(context) {
 
     /**
      * Processes the [ListOfEnumPolicyDefinitionProxy] and returns the documentation for the policy.
@@ -83,4 +82,6 @@ data class ListOfEnumPolicyDefinitionProxy(
             add(valuesDoc)
         }
     }
+
+    override fun unwind(changes: List<PolicyChange>) = copy(base = base.unwind(changes))
 }
