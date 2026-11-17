@@ -205,8 +205,6 @@ class DevicePolicyHistoryTest : DriverTest() {
             expectedStubFiles =
                 arrayOf(
                     java(
-                        // TODO(b/564385816): Should unwind flag-reverted `ENUM_POLICY_VALUE_2` so
-                        //  only `ENUM_POLICY_VALUE_1` remains.
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
@@ -238,7 +236,6 @@ class DevicePolicyHistoryTest : DriverTest() {
                              *      <code>Integer</code>, value is one of the following:
                              *      <ul>
                              *        <li>{@link android.processor.devicepolicy.EnumPolicyValues#ENUM_POLICY_VALUE_1} (default)</li>
-                             *        <li>{@link android.processor.devicepolicy.EnumPolicyValues#ENUM_POLICY_VALUE_2}</li>
                              *      </ul>
                              *    </td>
                              *  </tr>
@@ -315,8 +312,6 @@ class DevicePolicyHistoryTest : DriverTest() {
             expectedStubFiles =
                 arrayOf(
                     java(
-                        // TODO(b/564385816): Should unwind flag-reverted `ENUM_POLICY_VALUE_2` so
-                        //  only `ENUM_POLICY_VALUE_1` remains.
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
@@ -351,7 +346,6 @@ class DevicePolicyHistoryTest : DriverTest() {
                              *        <li>Each element is one of the following:
                              *          <ul>
                              *            <li>{@link android.processor.devicepolicy.EnumPolicyValues#ENUM_POLICY_VALUE_1}</li>
-                             *            <li>{@link android.processor.devicepolicy.EnumPolicyValues#ENUM_POLICY_VALUE_2}</li>
                              *          </ul></li>
                              *      </ul>
                              *    </td>

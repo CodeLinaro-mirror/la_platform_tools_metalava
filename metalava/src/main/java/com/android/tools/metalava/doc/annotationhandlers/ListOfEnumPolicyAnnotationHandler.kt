@@ -47,6 +47,8 @@ data class ListOfEnumPolicyDefinitionProxy(
     val emptyListAllowed: Boolean,
     val resolutionMechanism: ListResolutionMechanismProxy,
     val maxListLength: Int,
+    /** Enum values to exclude from documentation when unwinding flagged changes. */
+    val excludedEnumValues: Set<Int> = emptySet(),
 ) : DevicePolicy {
     override fun generateDocRows(context: DevicePolicyContext): List<TableRow> = buildList {
         addAll(base.generateDocRows())
@@ -66,7 +68,9 @@ data class ListOfEnumPolicyDefinitionProxy(
 
     private fun getValueValidation(context: DevicePolicyContext): List<String> = buildList {
         val enumValueToCodeReference =
-            buildEnumValueToCodeReferenceMap(intDef, item, context.filterReference)
+            buildEnumValueToCodeReferenceMap(intDef, item, context.filterReference).filterKeys {
+                it !in excludedEnumValues
+            }
 
         if (maxListLength != Int.MAX_VALUE) add("Length max $maxListLength items")
         if (!emptyListAllowed) add("No empty list allowed")
@@ -83,5 +87,12 @@ data class ListOfEnumPolicyDefinitionProxy(
         }
     }
 
-    override fun unwind(changes: List<PolicyChange>) = copy(base = base.unwind(changes))
+    /**
+     * Unwinds the specified changes, returning a new proxy reflecting the state before the changes.
+     */
+    override fun unwind(changes: List<PolicyChange>): ListOfEnumPolicyDefinitionProxy {
+        val unwoundBase = base.unwind(changes)
+        val newlyExcluded = changes.filterIsInstance<PolicyChange.EnumValue>().map { it.value }
+        return copy(base = unwoundBase, excludedEnumValues = excludedEnumValues + newlyExcluded)
+    }
 }
