@@ -296,46 +296,6 @@ interface CallableItem :
     }
 
     /**
-     * Returns whether this callable has any types in its signature that does not match the given
-     * filter.
-     */
-    fun hasHiddenType(filterReference: FilterPredicate): Boolean {
-        for (parameter in parameters) {
-            if (parameter.type.hasHiddenType(filterReference)) return true
-        }
-
-        if (returnType.hasHiddenType(filterReference)) return true
-
-        for (typeParameter in typeParameterList) {
-            if (typeParameter.typeBounds.any { it.hasHiddenType(filterReference) }) return true
-        }
-
-        return false
-    }
-
-    /** Checks if there is a reference to a hidden class anywhere in the type. */
-    private fun TypeItem.hasHiddenType(filterReference: FilterPredicate): Boolean {
-        return when (this) {
-            is PrimitiveTypeItem -> false
-            is ArrayTypeItem -> componentType.hasHiddenType(filterReference)
-            is ClassTypeItem ->
-                resolveClass(codebase)?.let { !filterReference.test(it) } == true ||
-                    outerClassType?.hasHiddenType(filterReference) == true ||
-                    arguments.any { it.hasHiddenType(filterReference) }
-            is VariableTypeItem ->
-                // There is no need to check if a type variable contains a reference to a hidden
-                // class as it is only a reference to a type parameter, and they are checked above
-                // to make sure that their type bounds do not contain a reference to a hidden
-                // class.
-                false
-            is WildcardTypeItem ->
-                extendsBound?.hasHiddenType(filterReference) == true ||
-                    superBound?.hasHiddenType(filterReference) == true
-            else -> throw IllegalStateException("Unrecognized type: $this")
-        }
-    }
-
-    /**
      * Like [CallableItem.internalName] but is the desc-portion of the internal signature, e.g. for
      * the method "void create(int x, int y)" the internal name of the constructor is "create" and
      * the desc is "(II)V"

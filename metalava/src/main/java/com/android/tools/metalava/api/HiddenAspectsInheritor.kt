@@ -16,14 +16,20 @@
 
 package com.android.tools.metalava.api
 
+import com.android.tools.metalava.model.ArrayTypeItem
+import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SkeletonClassItem
+import com.android.tools.metalava.model.TypeItem
+import com.android.tools.metalava.model.VariableTypeItem
+import com.android.tools.metalava.model.WildcardTypeItem
 import java.util.IdentityHashMap
 
 /**
@@ -235,7 +241,7 @@ class HiddenAspectsInheritor(
                     continue
                 }
 
-                if (method.hasHiddenType(filterReference)) {
+                if (method.hasHiddenType()) {
                     continue
                 }
 
@@ -338,6 +344,45 @@ class HiddenAspectsInheritor(
 
             // Make sure that the same method is not added from multiple super classes.
             existingMethods.add(method)
+        }
+    }
+
+    /**
+     * Returns whether this callable has any types in its signature that do not match
+     * [filterReference].
+     */
+    private fun CallableItem.hasHiddenType(): Boolean {
+        for (parameter in parameters) {
+            if (parameter.type.hasHiddenType()) return true
+        }
+
+        if (returnType.hasHiddenType()) return true
+
+        for (typeParameter in typeParameterList) {
+            if (typeParameter.typeBounds.any { it.hasHiddenType() }) return true
+        }
+
+        return false
+    }
+
+    /** Checks if there is a reference to a hidden class anywhere in the type. */
+    private fun TypeItem.hasHiddenType(): Boolean {
+        return when (this) {
+            is PrimitiveTypeItem -> false
+            is ArrayTypeItem -> componentType.hasHiddenType()
+            is ClassTypeItem ->
+                resolveClass(codebase)?.let { !filterReference.test(it) } == true ||
+                    outerClassType?.hasHiddenType() == true ||
+                    arguments.any { it.hasHiddenType() }
+            is VariableTypeItem ->
+                // There is no need to check if a type variable contains a reference to a hidden
+                // class as it is only a reference to a type parameter, and they are checked above
+                // to make sure that their type bounds do not contain a reference to a hidden
+                // class.
+                false
+            is WildcardTypeItem ->
+                extendsBound?.hasHiddenType() == true || superBound?.hasHiddenType() == true
+            else -> throw IllegalStateException("Unrecognized type: $this")
         }
     }
 
