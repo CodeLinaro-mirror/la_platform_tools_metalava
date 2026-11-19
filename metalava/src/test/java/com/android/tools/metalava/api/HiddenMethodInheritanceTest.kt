@@ -19,9 +19,8 @@ package com.android.tools.metalava.api
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
+import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.testing.kotlin
-import kotlin.test.assertTrue
-import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /** Tests for inheriting concrete methods from hidden superclasses in [HiddenAspectsInheritor]. */
@@ -30,41 +29,41 @@ class HiddenMethodInheritanceTest : DriverTest() {
     @RequiresCapabilities(Capability.KOTLIN)
     @Test
     fun `Inherit methods with Kotlin lambda types from hidden superclass`() {
-        // TODO(b/375636198): `TypeItem.hasHiddenType` does not handle `LambdaTypeItem` and throws
-        //  `IllegalStateException`. It should inherit `publicLambda` while excluding methods whose
-        //  lambda receiver, parameter, return, or bound type references a hidden class.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    extraArguments = hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
-                    sourceFiles =
-                        arrayOf(
-                            kotlin(
-                                """
-                                    package test.pkg
+        check(
+            format = FileFormat.V5,
+            extraArguments = hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
 
-                                    /** @hide */
-                                    class Hidden
+                            /** @hide */
+                            class Hidden
 
-                                    /** @hide */
-                                    open class HiddenSuper {
-                                        fun publicLambda(action: (String) -> Int) {}
-                                        fun hiddenReceiver(action: Hidden.() -> Unit) {}
-                                        fun hiddenParam(action: (Hidden) -> Unit) {}
-                                        fun hiddenReturn(action: () -> Hidden) {}
-                                        fun <T : (Hidden) -> Unit> hiddenLambdaBound(action: T) {}
-                                    }
+                            /** @hide */
+                            open class HiddenSuper {
+                                fun publicLambda(action: (String) -> Int) {}
+                                fun hiddenReceiver(action: Hidden.() -> Unit) {}
+                                fun hiddenParam(action: (Hidden) -> Unit) {}
+                                fun hiddenReturn(action: () -> Hidden) {}
+                                fun <T : (Hidden) -> Unit> hiddenLambdaBound(action: T) {}
+                            }
 
-                                    class PublicSub : HiddenSuper()
-                                """
-                            ),
-                        ),
-                )
-            }
-        assertTrue(
-            exception.message
-                .orEmpty()
-                .startsWith("Unrecognized type: kotlin.jvm.functions.Function1<"),
+                            class PublicSub : HiddenSuper()
+                        """
+                    ),
+                ),
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public final class PublicSub {
+                        ctor public PublicSub();
+                        method public final void publicLambda(kotlin.jvm.functions.Function1<? super java.lang.String,java.lang.Integer> action);
+                      }
+                    }
+                """,
         )
     }
 }

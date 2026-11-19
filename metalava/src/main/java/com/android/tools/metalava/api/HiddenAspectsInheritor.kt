@@ -23,6 +23,7 @@ import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.FilterPredicate
+import com.android.tools.metalava.model.LambdaTypeItem
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.SelectableItem
@@ -374,6 +375,10 @@ class HiddenAspectsInheritor(
                 resolveClass(codebase)?.let { !filterReference.test(it) } == true ||
                     outerClassType?.hasHiddenType() == true ||
                     arguments.any { it.hasHiddenType() }
+            is LambdaTypeItem ->
+                receiverType?.hasHiddenType() == true ||
+                    parameterTypes.any { it.hasHiddenType() } ||
+                    returnType.hasHiddenType()
             is VariableTypeItem ->
                 // There is no need to check if a type variable contains a reference to a hidden
                 // class as it is only a reference to a type parameter, and they are checked above
