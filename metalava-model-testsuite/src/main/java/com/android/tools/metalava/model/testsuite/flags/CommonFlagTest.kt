@@ -33,6 +33,8 @@ import com.android.tools.metalava.model.api.flags.RemovalFlagState
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.model.api.surface.ApiVariantSet
 import com.android.tools.metalava.model.api.surface.ApiVariantType
+import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
+import com.android.tools.metalava.model.api.surface.ReferenceKind
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.snapshot.CodebaseSnapshotTaker
@@ -2897,6 +2899,239 @@ class CommonFlagTest : BaseModelTest() {
                     "java.lang.Number",
                     subRawDerived.effectiveMapTypeVariables(genericSuper)[genericX]?.toTypeString(),
                 )
+            }
+        }
+    }
+
+    /**
+     * Verify `ApiReferenceStrategy.checkReference` from previously released `@FlaggedApi` classes,
+     * members, and unannotated overrides of covariantly-narrowed `@FlaggedApi` super methods to a
+     * newly added `@FlaggedApi` type distinguishes [ReferenceKind.CODE] from
+     * [ReferenceKind.DOCUMENTATION] across both the source codebase and its snapshot.
+     */
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test referenceStrategy from previously released FlaggedApi item`() {
+        val apiSurfaces = ApiSurfaces.create()
+        val rulesWithRemoved =
+            ApiSurfaceRules(
+                apiSurfaces,
+                mapOf("main" to listOf(SurfaceSelectionRule.unannotated)),
+                listOf(
+                    SurfaceSelectionRule.createAnnotationRule(
+                        "test.pkg.Removed",
+                        effect = SurfaceSelectionRule.Effect.REMOVED,
+                    )
+                ),
+            )
+        val removedAnnotation =
+            java(
+                """
+                    package test.pkg;
+                    import java.lang.annotation.Retention;
+                    import java.lang.annotation.RetentionPolicy;
+                    @Retention(RetentionPolicy.SOURCE)
+                    public @interface Removed {}
+                """
+            )
+        runCodebaseTest(
+            inputSet(
+                removedAnnotation,
+                java(
+                    """
+                        package test.pkg;
+                        public class ReleasedFoo {
+                            public void releasedMethod() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class RevertedFoo {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class FinalizedFoo {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class RemovedFoo {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Base {
+                            public Object getValue() { return null; }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class ExplicitSub extends Base {
+                            @Override
+                            public Object getValue() { return null; }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class ElidedSub extends Base {}
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    apiSurfaceRules = rulesWithRemoved,
+                    checkSupportedInputFormats = false,
+                ),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    removedAnnotation,
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.new_flag")
+                            public interface NewInterface {}
+                            @FlaggedApi("test.pkg.flags.new_flag")
+                            public class NewSubType {}
+                            @FlaggedApi("test.pkg.flags.foo_flag")
+                            public class ReleasedFoo implements NewInterface {
+                                public void releasedMethod() {}
+                            }
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class RevertedFoo {}
+                            @FlaggedApi("test.pkg.flags.finalized_flag")
+                            public class FinalizedFoo {}
+                            @Removed
+                            @FlaggedApi("test.pkg.flags.foo_flag")
+                            public class RemovedFoo {}
+                            public class Base {
+                                @FlaggedApi("test.pkg.flags.foo_flag")
+                                public NewSubType getValue() { return null; }
+                            }
+                            public class ExplicitSub extends Base {
+                                @Override
+                                public NewSubType getValue() { return null; }
+                            }
+                            public class ElidedSub extends Base {
+                                @Override
+                                public NewSubType getValue() { return null; }
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiSurfaceRules = rulesWithRemoved,
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.new_flag", KEEP),
+                                    ApiFlag("test.pkg.flags.foo_flag", KEEP),
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                    ApiFlag("test.pkg.flags.finalized_flag", FINALIZE),
+                                ),
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val snapshot =
+                    CodebaseSnapshotTaker.takeSnapshot(
+                        codebase,
+                        definitionVisitorFactory = ::NonFilteringDelegatingVisitor,
+                        referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
+                        includeDocumentation = false,
+                    )
+                val unguardedNewFlag =
+                    ReferenceCheckResult.UnguardedFlaggedApi(setOf("test.pkg.flags.new_flag"))
+
+                for (targetCodebase in listOf(codebase, snapshot)) {
+                    val strategy = targetCodebase.apiSurfaces.referenceStrategy
+                    val releasedFoo = targetCodebase.assertClass("test.pkg.ReleasedFoo")
+                    val releasedMethod = releasedFoo.assertMethod("releasedMethod", emptyList())
+                    val revertedFoo = targetCodebase.assertClass("test.pkg.RevertedFoo")
+                    val finalizedFoo = targetCodebase.assertClass("test.pkg.FinalizedFoo")
+                    val removedFoo = targetCodebase.assertClass("test.pkg.RemovedFoo")
+                    val explicitSubGetValue =
+                        targetCodebase
+                            .assertClass("test.pkg.ExplicitSub")
+                            .assertMethod("getValue", emptyList())
+                    val elidedSubGetValue =
+                        targetCodebase
+                            .assertClass("test.pkg.ElidedSub")
+                            .assertMethod("getValue", emptyList())
+                    val newInterface = targetCodebase.assertClass("test.pkg.NewInterface")
+                    val newSubType = targetCodebase.assertClass("test.pkg.NewSubType")
+
+                    // TODO(b/588340459): ReferenceKind.CODE from a non-reverted previously released
+                    //  @FlaggedApi class, its member, or an unannotated override of a previously
+                    //  released @FlaggedApi super method should return ReferenceCheckResult.Valid,
+                    //  while ReferenceKind.DOCUMENTATION continues to return UnguardedFlaggedApi.
+                    assertEquals(
+                        unguardedNewFlag,
+                        strategy.checkReference(releasedFoo, newInterface, ReferenceKind.CODE),
+                    )
+                    assertEquals(
+                        unguardedNewFlag,
+                        strategy.checkReference(releasedMethod, newInterface, ReferenceKind.CODE),
+                    )
+                    assertEquals(
+                        unguardedNewFlag,
+                        strategy.checkReference(
+                            explicitSubGetValue,
+                            newSubType,
+                            ReferenceKind.CODE,
+                        ),
+                    )
+                    assertEquals(
+                        unguardedNewFlag,
+                        strategy.checkReference(elidedSubGetValue, newSubType, ReferenceKind.CODE),
+                    )
+                    assertEquals(
+                        unguardedNewFlag,
+                        strategy.checkReference(
+                            releasedFoo,
+                            newInterface,
+                            ReferenceKind.DOCUMENTATION,
+                        ),
+                    )
+                    assertEquals(
+                        unguardedNewFlag,
+                        strategy.checkReference(
+                            releasedMethod,
+                            newInterface,
+                            ReferenceKind.DOCUMENTATION,
+                        ),
+                    )
+
+                    // REVERT, FINALIZE, and scheduled-removal (@Removed @FlaggedApi) referencers
+                    // must remain unguarded for ReferenceKind.CODE.
+                    assertEquals(
+                        unguardedNewFlag,
+                        strategy.checkReference(revertedFoo, newInterface, ReferenceKind.CODE),
+                    )
+                    assertEquals(
+                        unguardedNewFlag,
+                        strategy.checkReference(finalizedFoo, newInterface, ReferenceKind.CODE),
+                    )
+                    assertEquals(
+                        unguardedNewFlag,
+                        strategy.checkReference(removedFoo, newInterface, ReferenceKind.CODE),
+                    )
+                }
             }
         }
     }

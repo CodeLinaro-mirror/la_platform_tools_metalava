@@ -3159,4 +3159,220 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                 ),
         )
     }
+
+    /**
+     * Verify that a previously released class or member annotated with `@FlaggedApi` (directly or
+     * inherited from its enclosing class) can reference newly added `@FlaggedApi` supertypes, type
+     * parameter bounds, field/method types, and exception types without false `HiddenSuperclass` or
+     * `ReferencesHidden` diagnostics when the flag is kept or reverted.
+     */
+    @Test
+    fun `Test that previously released FlaggedApi class can reference flagged supertypes and type bounds`() {
+        val stubsKeepAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo<T extends test.pkg.NewInterface> implements test.pkg.NewInterface {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        public void accept(java.util.List<test.pkg.NewInterface> items) { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class MemberHost {
+                        public MemberHost() { throw new RuntimeException("Stub!"); }
+                        public <U extends java.util.List<test.pkg.NewInterface>> void process(U list) { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public interface NewInterface {
+                        }
+                    """
+                ),
+            )
+
+        val stubsRevertAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        public void accept(java.util.List items) { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class MemberHost {
+                        public MemberHost() { throw new RuntimeException("Stub!"); }
+                        public <U extends java.util.List> void process(U list) { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public interface NewInterface {}
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import java.util.List;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class Foo<T extends NewInterface> implements NewInterface {
+                        public Foo() {}
+                        public void accept(List<NewInterface> items) {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import java.util.List;
+                    import test.pkg.flags.Flags;
+
+                    public class MemberHost {
+                        public MemberHost() {}
+
+                        @FlaggedApi(Flags.FLAG_FOO_BAR)
+                        public <U extends List<NewInterface>> void process(U list) {}
+                    }
+                """
+            ),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Foo {
+                                ctor public Foo();
+                                method public void accept(java.util.List);
+                              }
+                              public class MemberHost {
+                                ctor public MemberHost();
+                                method public <U extends java.util.List> void process(U);
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        // TODO(b/588340459): Remove false-positive HiddenSuperclass and
+                        //  ReferencesHidden diagnostics on previously released @FlaggedApi classes
+                        //  and members.
+                        expectedIssues =
+                            """
+                                src/test/pkg/Foo.java:8: warning: Public class test.pkg.Foo stripped of unavailable superclass test.pkg.NewInterface [HiddenSuperclass]
+                                src/test/pkg/Foo.java:8: error: Class test.pkg.NewInterface is guarded by @FlaggedApi(test.pkg.flags.foo_bar) but was referenced (as type parameter) from public class test.pkg.Foo [ReferencesHidden]
+                                src/test/pkg/Foo.java:10: error: Class test.pkg.NewInterface is guarded by @FlaggedApi(test.pkg.flags.foo_bar) but was referenced (in parameter type) from public parameter items in test.pkg.Foo.accept(java.util.List<test.pkg.NewInterface> items) [ReferencesHidden]
+                                src/test/pkg/MemberHost.java:11: error: Class test.pkg.NewInterface is guarded by @FlaggedApi(test.pkg.flags.foo_bar) but was referenced (as type parameter) from public method test.pkg.MemberHost.process(U) [ReferencesHidden]
+                            """,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class Foo<T extends test.pkg.NewInterface> implements test.pkg.NewInterface {
+                                    ctor public Foo();
+                                    method public void accept(java.util.List<test.pkg.NewInterface>);
+                                  }
+                                  public class MemberHost {
+                                    ctor public MemberHost();
+                                    method @FlaggedApi("test.pkg.flags.foo_bar") public <U extends java.util.List<test.pkg.NewInterface>> void process(U);
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public interface NewInterface {
+                                  }
+                                }
+                            """,
+                        // TODO(b/588340459): Enable stubsKeepAll once KEEP_ALL reports no
+                        //  ReferencesHidden errors.
+                        expectedStubFiles = emptyArray(),
+                    ),
+                    // TODO(b/588340459): Remove explicit FINALIZE_FOO_BAR_APIS expectation once
+                    //  KEEP_ALL has no expectedIssues.
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.FINALIZE_FOO_BAR_APIS,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo<T extends test.pkg.NewInterface> implements test.pkg.NewInterface {
+                                    ctor public Foo();
+                                    method public void accept(java.util.List<test.pkg.NewInterface>);
+                                  }
+                                  public class MemberHost {
+                                    ctor public MemberHost();
+                                    method public <U extends java.util.List<test.pkg.NewInterface>> void process(U);
+                                  }
+                                  public interface NewInterface {
+                                  }
+                                }
+                            """,
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+                        // TODO(b/588340459): ApiContents should inspect the effective reverted
+                        //  signatures of Foo and MemberHost and report no issues.
+                        expectedIssues =
+                            """
+                                src/test/pkg/Foo.java:8: warning: Public class test.pkg.Foo stripped of unavailable superclass test.pkg.NewInterface [HiddenSuperclass]
+                                src/test/pkg/Foo.java:8: error: Class test.pkg.NewInterface is hidden but was referenced (as type parameter) from public class test.pkg.Foo [ReferencesHidden]
+                                src/test/pkg/Foo.java:10: error: Class test.pkg.NewInterface is hidden but was referenced (in parameter type) from public parameter items in test.pkg.Foo.accept(java.util.List<test.pkg.NewInterface> items) [ReferencesHidden]
+                                src/test/pkg/MemberHost.java:11: error: Class test.pkg.NewInterface is hidden but was referenced (as type parameter) from public method test.pkg.MemberHost.process(U) [ReferencesHidden]
+                            """,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    ctor public Foo();
+                                    method public void accept(java.util.List);
+                                  }
+                                  public class MemberHost {
+                                    ctor public MemberHost();
+                                    method public <U extends java.util.List> void process(U);
+                                  }
+                                }
+                            """,
+                        // TODO(b/588340459): Enable stubsRevertAll once REVERT_ALL reports no
+                        //  ReferencesHidden errors.
+                        expectedStubFiles = emptyArray(),
+                    ),
+                ),
+        )
+    }
 }

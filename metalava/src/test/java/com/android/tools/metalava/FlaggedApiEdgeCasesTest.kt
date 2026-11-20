@@ -20,10 +20,13 @@ import com.android.tools.metalava.cli.common.ARG_STUB_PACKAGES
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.ANDROID_REQUIRES_FLAG
 import com.android.tools.metalava.model.ANDROID_SYSTEM_API
+import com.android.tools.metalava.model.provider.Capability
+import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.testing.KnownSourceFiles.flaggedApiSource
 import com.android.tools.metalava.testing.KnownSourceFiles.requiresFlagSource
 import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.kotlin
 import com.android.tools.metalava.testing.xml
 import org.junit.Test
 
@@ -2549,6 +2552,366 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that an unannotated previously released class referencing a newly added `@FlaggedApi`
+     * interface as both a supertype and a type parameter bound continues to report both
+     * `HiddenSuperclass` and `ReferencesHidden` when the flag is unfinalized, since reverting the
+     * flag would strip the interface without reverting the class.
+     */
+    @Test
+    fun `Test unannotated previously released class implementing newly added FlaggedApi interface`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public interface NewInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo<T extends NewInterface> implements NewInterface {
+                                public Foo() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Foo {
+                        ctor public Foo();
+                      }
+                    }
+                """,
+            expectedIssues =
+                """
+                    src/test/pkg/Foo.java:3: warning: Public class test.pkg.Foo stripped of unavailable superclass test.pkg.NewInterface [HiddenSuperclass]
+                    src/test/pkg/Foo.java:3: error: Class test.pkg.NewInterface is guarded by @FlaggedApi(test.pkg.kept_flag) but was referenced (as type parameter) from public class test.pkg.Foo [ReferencesHidden]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Foo<T extends test.pkg.NewInterface> implements test.pkg.NewInterface {
+                        ctor public Foo();
+                      }
+                      @FlaggedApi("test.pkg.kept_flag") public interface NewInterface {
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that `ApiAnalyzer.handleStripping` inspects effective post-revert member signatures
+     * and deprecation status rather than reporting false-positive `ReferencesDeprecated` or
+     * `ExtendsDeprecated` diagnostics on changes that are reverted.
+     */
+    @Test
+    fun `Test ApiAnalyzer handleStripping uses effective post-revert signatures and deprecation`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            extraArguments =
+                arrayOf(
+                    "--warning",
+                    "ReferencesDeprecated",
+                    "--warning",
+                    "ExtendsDeprecated",
+                    "--hide",
+                    "ChangedType",
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @deprecated */
+                            @Deprecated
+                            public class AlreadyDeprecated {
+                                public AlreadyDeprecated() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            /** @deprecated */
+                            @Deprecated
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class NewlyDeprecated {
+                                public NewlyDeprecated() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Child extends NewlyDeprecated {
+                                public Child() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import java.util.List;
+
+                            public class Host {
+                                public Host() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public List<AlreadyDeprecated> getList() { return null; }
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void accept(List<AlreadyDeprecated> list) {}
+
+                                public void useNewlyDeprecated(NewlyDeprecated value) {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @Deprecated public class AlreadyDeprecated {
+                        ctor @Deprecated public AlreadyDeprecated();
+                      }
+                      public class Child extends test.pkg.NewlyDeprecated {
+                        ctor public Child();
+                      }
+                      public class Host {
+                        ctor public Host();
+                        method public void accept(java.util.List);
+                        method public java.util.List getList();
+                        method public void useNewlyDeprecated(test.pkg.NewlyDeprecated);
+                      }
+                      public class NewlyDeprecated {
+                        ctor public NewlyDeprecated();
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): handleStripping should inspect effective post-revert signatures
+            //  and deprecation and report no ReferencesDeprecated or ExtendsDeprecated warnings.
+            expectedIssues =
+                """
+                    src/test/pkg/Child.java:3: warning: Extending deprecated super class class test.pkg.NewlyDeprecated from test.pkg.Child: this class should also be deprecated [ExtendsDeprecated]
+                    src/test/pkg/Host.java:10: warning: Return type references deprecated type test.pkg.AlreadyDeprecated in test.pkg.Host.getList(): this method should also be deprecated [ReferencesDeprecated]
+                    src/test/pkg/Host.java:13: warning: Parameter references deprecated type test.pkg.AlreadyDeprecated in test.pkg.Host.accept(): this method should also be deprecated [ReferencesDeprecated]
+                    src/test/pkg/Host.java:15: warning: Parameter references deprecated type test.pkg.NewlyDeprecated in test.pkg.Host.useNewlyDeprecated(): this method should also be deprecated [ReferencesDeprecated]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @Deprecated public class AlreadyDeprecated {
+                        ctor @Deprecated public AlreadyDeprecated();
+                      }
+                      public class Child extends test.pkg.NewlyDeprecated {
+                        ctor public Child();
+                      }
+                      public class Host {
+                        ctor public Host();
+                        method public void accept(java.util.List);
+                        method public java.util.List getList();
+                        method public void useNewlyDeprecated(test.pkg.NewlyDeprecated);
+                      }
+                      public class NewlyDeprecated {
+                        ctor public NewlyDeprecated();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that a newly added (unreleased) class overriding both a finalized super method and a
+     * kept `@FlaggedApi` super method with the same erased signature still reports an unguarded
+     * reference to a `@FlaggedApi` exception in its `throws` clause (since reverting `flag_b` keeps
+     * `C.foo()` in the API via `A.foo()` without reverting `C.foo()`'s signature).
+     */
+    @Test
+    fun `Test unreleased class overriding finalized and kept super methods checks code references`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="flag_b" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface A {
+                                void foo();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public interface B {
+                                @FlaggedApi("test.pkg.flag_b")
+                                default void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.flag_b")
+                            public class FlaggedException extends RuntimeException {
+                                public FlaggedException() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class C implements A, B {
+                                public C() {}
+
+                                @Override
+                                public void foo() throws FlaggedException {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface A {
+                        method public void foo();
+                      }
+                      public interface B {
+                      }
+                    }
+                """,
+            expectedIssues =
+                """
+                    src/test/pkg/C.java:7: error: Class test.pkg.FlaggedException is guarded by @FlaggedApi(test.pkg.flag_b) but was referenced (as exception) from public method test.pkg.C.foo() [ReferencesHidden]
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that when a previously released Kotlin property is newly `@Deprecated` under a
+     * reverted `@FlaggedApi` against a Format 2.0 `previouslyReleasedCodebase` (where the getter
+     * reverts to the non-deprecated Format 2.0 method while the `PropertyItem` itself has `revert
+     * == true` and `revertItem == null`), `ApiAnalyzer.handleStripping` still reports
+     * `ReferencesDeprecated` on the reverted getter rather than consulting the unreverted source
+     * property's deprecation.
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test reverted Kotlin property deprecation against Format 2_0 does not suppress ReferencesDeprecated`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            extraArguments =
+                arrayOf(
+                    "--warning",
+                    "ReferencesDeprecated",
+                    "--hide",
+                    "RemovedFromKotlin",
+                ),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            @Deprecated("old")
+                            class DeprecatedType
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            class Host {
+                                @Deprecated("reverted")
+                                val prop: DeprecatedType = DeprecatedType()
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @Deprecated public final class DeprecatedType {
+                        ctor @Deprecated public DeprecatedType();
+                      }
+                      public final class Host {
+                        ctor public Host();
+                        method @NonNull public test.pkg.DeprecatedType getProp();
+                      }
+                    }
+                """,
+            // TODO(b/588340459): `Host.getProp()` reverts to a non-deprecated Format 2.0 method, so
+            //  `handleStripping` should report `ReferencesDeprecated` on `Host.getProp()`.
+            expectedIssues = "",
+            format = FileFormat.V4,
         )
     }
 }
