@@ -1832,7 +1832,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                               public class Bar {
                                 ctor public Bar();
                               }
-                              public class Foo {
+                              public class Foo extends test.pkg.Bar {
                                 method public void method();
                               }
                             }

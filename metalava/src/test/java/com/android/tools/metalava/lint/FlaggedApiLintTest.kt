@@ -84,7 +84,7 @@ class FlaggedApiLintTest : DriverTest() {
             apiLint =
                 """
                     package android.foobar {
-                      public class ExistingSystemApi {
+                      public class ExistingSystemApi extends android.foobar.Existing {
                           ctor public ExistingSystemApi();
                       }
                       public class Existing {
@@ -328,7 +328,7 @@ class FlaggedApiLintTest : DriverTest() {
                           field public static final String EXISTING_SYSTEM_SUPER_FIELD = "foo";
                           method public void existingSystemSuperMethod();
                       }
-                      public class Existing {
+                      public class Existing extends android.foobar.ExistingPublicSuperClass implements android.foobar.ExistingPublicInterface {
                       }
                     }
                 """,
