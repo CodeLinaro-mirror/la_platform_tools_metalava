@@ -24,6 +24,7 @@ import com.android.tools.metalava.cli.common.ARG_JDK_HOME
 import com.android.tools.metalava.cli.common.ARG_PROJECT
 import com.android.tools.metalava.cli.common.ARG_SOURCE_FILES
 import com.android.tools.metalava.cli.common.ARG_SOURCE_PATH
+import com.android.tools.metalava.model.source.SourceModelProvider
 import com.android.tools.metalava.model.source.utils.DOT_KT
 import com.android.tools.metalava.testing.TemporaryFolderOwner
 import com.android.tools.metalava.testing.createFiles
@@ -31,6 +32,19 @@ import com.android.tools.metalava.testing.getAndroidJar
 import com.android.tools.metalava.testing.getKotlinStdlibPaths
 import com.android.tools.metalava.writeSignatureText
 import java.io.File
+
+/**
+ * Returns the default [SourceModelProvider.providerName] for tests that invoke CLI commands
+ * directly without being parameterized over all providers: `"psi"` when available (matching the CLI
+ * default), otherwise the first available provider on the classpath (e.g. `"turbine"` when running
+ * without `:metalava-model-psi`).
+ */
+internal fun defaultSourceModelProviderName(): String {
+    val implementations = SourceModelProvider.implementations
+    check(implementations.isNotEmpty()) { "No SourceModelProvider implementations found" }
+    return implementations.firstOrNull { it.providerName == "psi" }?.providerName
+        ?: implementations.first().providerName
+}
 
 /** Returns the CLI args needed to specify the input [configFiles]. */
 fun TemporaryFolderOwner.configFileOptions(vararg configFiles: TestFile?): Array<String> {
