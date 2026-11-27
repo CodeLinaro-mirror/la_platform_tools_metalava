@@ -51,8 +51,8 @@ class SingleSurfaceCommand(
         stdout.println("The single-surface command is currently experimental")
         // Run Driver sharing the Environment created by the first SingleSurfaceCommand.
         runAndReportIssues { reporter ->
-            sharedOptions.getOrCreateEnvironment {
-                createEnvironment(sharedOptions.environmentManager, reporter)
+            sharedOptions.getOrCreateEnvironment { environmentManager ->
+                createEnvironment(environmentManager, reporter)
             }
         }
     }

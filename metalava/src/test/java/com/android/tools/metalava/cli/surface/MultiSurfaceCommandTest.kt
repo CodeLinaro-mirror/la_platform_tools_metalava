@@ -34,7 +34,7 @@ import com.android.tools.metalava.cli.lint.API_LINT_OPTIONS_HELP
 import com.android.tools.metalava.cli.signature.SIGNATURE_FORMAT_OPTIONS_HELP
 import com.android.tools.metalava.cli.util.SingleSurfaceOptions.Companion.optionsForSurface
 import com.android.tools.metalava.testing.java
-import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import org.junit.Test
 
 /**
@@ -119,9 +119,7 @@ class MultiSurfaceCommandTest : BaseMultiSurfaceCommandTest() {
                     requireNotNull(
                         command.currentContext.findObject<MultiSurfaceCommand.SharedOptions>()
                     )
-                // TODO(b/590777589): Printing single-surface help should not eagerly initialize
-                // the EnvironmentManager or resolve a SourceModelProvider.
-                assertNotNull(sharedOptions.environmentManager)
+                assertNull(sharedOptions.environmentManager)
             }
         }
     }
