@@ -4048,6 +4048,11 @@ class CompatibilityCheckTest : DriverTest() {
     @Test
     fun `Expected API changes converting collections to Kotlin`() {
         check(
+            // Use android.jar so java.util.Collection lacks MethodParameters deterministically
+            // across JDK builds (some JDKs compile java.base with -parameters, changing the
+            // parameter names reported in ParameterNameChange messages).
+            includeAndroidJar = true,
+
             // The parameter names are different between java.util.Collection and
             // kotlin.collections.Collection
             // Methods not defined in kotlin.collections.Collection appear abstract as they are not
