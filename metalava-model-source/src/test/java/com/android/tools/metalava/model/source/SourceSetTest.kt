@@ -41,18 +41,34 @@ class SourceSetTest : BaseTemporaryFolderOwner() {
 
     @Test
     fun `Test extract roots - mixture of relative and absolute files`() {
-        val sources = buildList {
-            add(
-                File("src/main/java/com/android/tools/metalava/model/source/SourceSet.kt")
-                    .absoluteFile
+        val testFiles =
+            listOf(
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Foo {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Bar {}
+                    """
+                ),
             )
-            add(File("src/main/java/com/android/tools/metalava/model/source/SourceParser.kt"))
-        }
+        val files = testFiles.map { it.toFile() }
+        val relativeFile = files[1].relativeTo(File("").absoluteFile)
+        val sources = listOf(files[0].absoluteFile, relativeFile)
         val sourceSet = SourceSet(sources = sources, sourcePath = emptyList())
         val extractedRoots = sourceSet.extractRoots(reporter)
 
-        assertEquals(sources.map { it.absoluteFile }, extractedRoots.sources)
-        assertEquals(listOf(File("src/main/java").absoluteFile), extractedRoots.sourcePath)
+        assertEquals(files.map { it.absoluteFile.normalize() }, extractedRoots.sources)
+        assertEquals(
+            listOf(temporaryFolder.root.resolve("src").absoluteFile.normalize()),
+            extractedRoots.sourcePath,
+        )
     }
 
     @Test
@@ -207,15 +223,29 @@ class SourceSetTest : BaseTemporaryFolderOwner() {
 
     @Test
     fun `Test extract roots - blank source path does not extract roots`() {
-        val sources =
+        val testFiles =
             listOf(
-                File("src/main/java/com/android/tools/metalava/model/source/SourceSet.kt"),
-                File("src/main/java/com/android/tools/metalava/model/source/SourceParser.kt"),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Foo {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Bar {}
+                    """
+                ),
             )
+        val files = testFiles.map { it.toFile() }
+        val sources = listOf(files[0].absoluteFile, files[1].relativeTo(File("").absoluteFile))
         val sourceSet = SourceSet(sources = sources, sourcePath = listOf(File("")))
         val extractedRoots = sourceSet.extractRoots(reporter)
 
-        assertEquals(sources.map { it.absoluteFile }, extractedRoots.sources)
+        assertEquals(files.map { it.absoluteFile.normalize() }, extractedRoots.sources)
         assertEquals(emptyList(), extractedRoots.sourcePath)
     }
 
@@ -266,21 +296,8 @@ class SourceSetTest : BaseTemporaryFolderOwner() {
             )
         val extractedRoots = sourceSet.extractRoots(reporter)
 
-        // TODO(b/590777589): Paths should be normalized so duplicate files and roots collapse and
-        //  inner dot segments do not cause false IoError diagnostics in findRoot.
-        assertEquals(
-            listOf(files[0], unnormalizedDuplicateFoo, unnormalizedBar, unnormalizedInnerDotBaz),
-            extractedRoots.sources,
-        )
-        assertEquals(
-            listOf(unnormalizedSrcDir, dotSrcDir, srcDir),
-            extractedRoots.sourcePath,
-        )
-        assertAndRemoveReportedIssues(
-            """
-                TESTROOT/src/test/./pkg/Baz.java: error: Unable to determine the package name. This usually means that a source file was where the directory does not seem to match the package declaration; we expected the path TESTROOT/src/test/./pkg/Baz.java to end with /test/pkg/Baz.java [IoError]
-            """
-        )
+        assertEquals(files.map { it.absoluteFile.normalize() }, extractedRoots.sources)
+        assertEquals(listOf(srcDir.absoluteFile.normalize()), extractedRoots.sourcePath)
     }
 
     @Test
@@ -299,16 +316,8 @@ class SourceSetTest : BaseTemporaryFolderOwner() {
 
         val sourceSet = SourceSet.createFromSourcePath(reporter, listOf(srcDir, unnormalizedSrcDir))
 
-        // TODO(b/590777589): Source path and gathered sources should be normalized and
-        //  deduplicated.
-        assertEquals(
-            listOf(foo, File(unnormalizedSrcDir, "test/pkg/${foo.name}")),
-            sourceSet.sources,
-        )
-        assertEquals(
-            listOf(srcDir, unnormalizedSrcDir),
-            sourceSet.sourcePath,
-        )
+        assertEquals(listOf(foo.absoluteFile.normalize()), sourceSet.sources)
+        assertEquals(listOf(srcDir.absoluteFile.normalize()), sourceSet.sourcePath)
     }
 
     @Test
@@ -327,13 +336,9 @@ class SourceSetTest : BaseTemporaryFolderOwner() {
 
         val sourceSet = SourceSet.createFromSourcePath(reporter, listOf(srcDir, packageDir))
 
-        // TODO(b/590777589): Gathered sources should be deduplicated across overlapping roots.
+        assertEquals(listOf(foo.absoluteFile.normalize()), sourceSet.sources)
         assertEquals(
-            listOf(foo, foo),
-            sourceSet.sources,
-        )
-        assertEquals(
-            listOf(srcDir, packageDir),
+            listOf(srcDir.absoluteFile.normalize(), packageDir.absoluteFile.normalize()),
             sourceSet.sourcePath,
         )
     }
