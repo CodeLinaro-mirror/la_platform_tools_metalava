@@ -227,7 +227,8 @@ class MetalavaTestSuiteRunnerTest {
         }
         val anonymousSample =
             object {
-                @Test fun shouldNotRun() {}
+                // Intentionally placed in an anonymous object to verify it is rejected.
+                @Suppress("JUnitTestDeclaration") @Test fun shouldNotRun() {}
             }
         assertFalse(MetalavaTestSuiteRunner.isRunnableTestClass(LocalSample::class.java))
         assertFalse(MetalavaTestSuiteRunner.isRunnableTestClass(anonymousSample.javaClass))
