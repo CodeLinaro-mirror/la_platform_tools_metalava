@@ -218,4 +218,123 @@ class SourceSetTest : BaseTemporaryFolderOwner() {
         assertEquals(sources.map { it.absoluteFile }, extractedRoots.sources)
         assertEquals(emptyList(), extractedRoots.sourcePath)
     }
+
+    @Test
+    fun `Test extract roots - unnormalized paths`() {
+        val testFiles =
+            listOf(
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Foo {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Bar {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Baz {}
+                    """
+                ),
+            )
+        val files = testFiles.map { it.toFile() }
+        val srcDir = temporaryFolder.root.resolve("src")
+        val unnormalizedDuplicateFoo = File(srcDir, "../src/test/pkg/Foo.java")
+        val unnormalizedBar = File(srcDir, "../src/test/pkg/Bar.java")
+        val unnormalizedInnerDotBaz = File(srcDir, "test/./pkg/Baz.java")
+        val unnormalizedSrcDir = File(srcDir, "../src")
+        val dotSrcDir = File(srcDir, ".")
+
+        val sourceSet =
+            SourceSet(
+                sources =
+                    listOf(
+                        files[0],
+                        unnormalizedDuplicateFoo,
+                        unnormalizedBar,
+                        unnormalizedInnerDotBaz,
+                    ),
+                sourcePath = listOf(unnormalizedSrcDir, dotSrcDir),
+            )
+        val extractedRoots = sourceSet.extractRoots(reporter)
+
+        // TODO(b/590777589): Paths should be normalized so duplicate files and roots collapse and
+        //  inner dot segments do not cause false IoError diagnostics in findRoot.
+        assertEquals(
+            listOf(files[0], unnormalizedDuplicateFoo, unnormalizedBar, unnormalizedInnerDotBaz),
+            extractedRoots.sources,
+        )
+        assertEquals(
+            listOf(unnormalizedSrcDir, dotSrcDir, srcDir),
+            extractedRoots.sourcePath,
+        )
+        assertAndRemoveReportedIssues(
+            """
+                TESTROOT/src/test/./pkg/Baz.java: error: Unable to determine the package name. This usually means that a source file was where the directory does not seem to match the package declaration; we expected the path TESTROOT/src/test/./pkg/Baz.java to end with /test/pkg/Baz.java [IoError]
+            """
+        )
+    }
+
+    @Test
+    fun `Test create from source path - unnormalized source path`() {
+        val foo =
+            java(
+                    """
+                        package test.pkg;
+
+                        public class Foo {}
+                    """
+                )
+                .toFile()
+        val srcDir = temporaryFolder.root.resolve("src")
+        val unnormalizedSrcDir = File(srcDir, "../src")
+
+        val sourceSet = SourceSet.createFromSourcePath(reporter, listOf(srcDir, unnormalizedSrcDir))
+
+        // TODO(b/590777589): Source path and gathered sources should be normalized and
+        //  deduplicated.
+        assertEquals(
+            listOf(foo, File(unnormalizedSrcDir, "test/pkg/${foo.name}")),
+            sourceSet.sources,
+        )
+        assertEquals(
+            listOf(srcDir, unnormalizedSrcDir),
+            sourceSet.sourcePath,
+        )
+    }
+
+    @Test
+    fun `Test create from source path - overlapping source paths`() {
+        val foo =
+            java(
+                    """
+                        package test.pkg;
+
+                        public class Foo {}
+                    """
+                )
+                .toFile()
+        val srcDir = temporaryFolder.root.resolve("src")
+        val packageDir = srcDir.resolve("test/pkg")
+
+        val sourceSet = SourceSet.createFromSourcePath(reporter, listOf(srcDir, packageDir))
+
+        // TODO(b/590777589): Gathered sources should be deduplicated across overlapping roots.
+        assertEquals(
+            listOf(foo, foo),
+            sourceSet.sources,
+        )
+        assertEquals(
+            listOf(srcDir, packageDir),
+            sourceSet.sourcePath,
+        )
+    }
 }
