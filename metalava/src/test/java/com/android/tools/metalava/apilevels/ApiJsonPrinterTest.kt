@@ -20,7 +20,7 @@ import com.google.gson.GsonBuilder
 import com.google.gson.JsonElement
 import java.io.PrintWriter
 import java.io.StringWriter
-import kotlin.test.assertNotEquals
+import kotlin.test.assertEquals
 import org.junit.Test
 
 /** Unit tests for [ApiJsonPrinter]. */
@@ -150,8 +150,6 @@ class ApiJsonPrinterTest {
             """
                 .trimIndent()
 
-        // TODO(b/590777589): Classes should be printed in sorted order rather than HashMap
-        //  iteration order.
-        assertNotEquals(expectedJson, printPrettyJson(api))
+        assertEquals(expectedJson, printPrettyJson(api))
     }
 }
