@@ -14,6 +14,10 @@
  * limitations under the License.
  */
 
+import com.android.tools.metalava.apitracking.METALAVA_DISTRIBUTION_CATEGORY
+import com.android.tools.metalava.apitracking.METALAVA_DISTRIBUTION_CONFIGURATION
+import org.gradle.api.attributes.Category
+
 plugins {
     id("application")
     id("org.jetbrains.kotlin.jvm")
@@ -87,3 +91,12 @@ val copyVersion =
 
 // Add the version directory to the directories from which the jar is built.
 sourceSets.getByName("main").output.dir(copyVersion)
+
+// Expose the installed CLI distribution with zero outgoing transitive dependencies so tracked
+// projects (including leaf libraries depended on by :metalava) can invoke Metalava without cycles.
+configurations.consumable(METALAVA_DISTRIBUTION_CONFIGURATION) {
+    attributes {
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(METALAVA_DISTRIBUTION_CATEGORY))
+    }
+    outgoing.artifact(tasks.named("installDist"))
+}
