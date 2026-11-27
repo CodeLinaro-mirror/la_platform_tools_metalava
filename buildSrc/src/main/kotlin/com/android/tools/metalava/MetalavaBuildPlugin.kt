@@ -17,6 +17,7 @@
 package com.android.tools.metalava
 
 import com.android.build.api.dsl.Lint
+import com.android.tools.metalava.apitracking.configureApiTrackingVariants
 import com.android.tools.metalava.buildinfo.configureBuildInfoTask
 import org.gradle.api.JavaVersion
 import org.gradle.api.Plugin
@@ -136,6 +137,7 @@ class MetalavaBuildPlugin : Plugin<Project> {
         configureTestTasks(project)
         configureEmbedding(project)
         configureVerifyPublishedArtifactsVariants(project)
+        configureApiTrackingVariants(project)
         project.configureKtfmt()
     }
 
