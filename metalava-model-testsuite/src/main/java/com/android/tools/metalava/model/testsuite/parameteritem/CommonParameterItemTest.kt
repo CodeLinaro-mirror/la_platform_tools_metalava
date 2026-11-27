@@ -43,6 +43,27 @@ class CommonParameterItemTest : BaseModelTest() {
         @ClassRule @JvmField val testFileCacheRule = TestFileCacheRule()
 
         /**
+         * A jar compiled with `-parameters` so the abstract method has a `MethodParameters`
+         * attribute (and no `Code`/`LocalVariableTable` attribute) storing its parameter name in
+         * bytecode deterministically across all JDKs.
+         */
+        private val binaryClassWithParameterNamesJar =
+            jarFromSources(
+                    "binary-class-with-parameter-names.jar",
+                    java(
+                        """
+                            package test.binary;
+
+                            public abstract class BinaryClassWithParameterNames {
+                                public abstract void method(Object obj);
+                            }
+                        """
+                    ),
+                    javacArgs = listOf("-parameters"),
+                )
+                .cacheIn(testFileCacheRule)
+
+        /**
          * A jar compiled without `-parameters` so the method parameters have no names stored in
          * bytecode.
          */
@@ -214,28 +235,34 @@ class CommonParameterItemTest : BaseModelTest() {
 
     @SupportedInputFormats(InputFormat.JAVA)
     @Test
-    fun `Test publicName reports correct name when called on binary class - Object#equals`() {
+    fun `Test publicName reports correct name when called on binary class with parameter names`() {
         runCodebaseTest(
-            java(
-                """
-                    package test.pkg;
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
 
-                    public abstract class Bar {
-                    }
-                """
+                        public abstract class Bar extends test.binary.BinaryClassWithParameterNames {
+                        }
+                    """
+                ),
             ),
             // No need to check any other sources as the source is not being tested, only used to
             // trigger the test run.
+            testFixture =
+                TestFixture(
+                    additionalClassPath = listOf(binaryClassWithParameterNamesJar.toFile()),
+                ),
         ) {
             val parameterItem =
                 codebase
-                    .assertResolvedClass("java.lang.Object")
-                    .assertMethod("equals", listOf("java.lang.Object"))
+                    .assertResolvedClass("test.binary.BinaryClassWithParameterNames")
+                    .assertMethod("method", listOf("java.lang.Object"))
                     .parameters()
                     .single()
-            // The parameter name of the Object.equals(Object obj) method is stored in the Object
-            // class but `publicName()` should still return null because the parameter name is not
-            // part of the API of java classes.
+            // The parameter name is stored in the class's MethodParameters attribute, but
+            // `publicName()` should still return null because parameter names are not part of the
+            // API of Java classes.
             assertEquals("name()", "obj", parameterItem.name())
             assertNull("publicName()", parameterItem.publicName())
         }
