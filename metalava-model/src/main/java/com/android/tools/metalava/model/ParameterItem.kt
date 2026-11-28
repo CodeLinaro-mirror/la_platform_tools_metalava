@@ -23,7 +23,7 @@ import com.android.tools.metalava.model.doc.DocContentOwner
 interface ParameterItem :
     ClassContentItem, Item, PossiblyPropertyRelated, PossiblyRecordComponentRelated {
     /** The name of this field */
-    fun name(): String
+    @MetalavaApi fun name(): String
 
     override fun describe(capitalize: Boolean) = buildString {
         append(if (capitalize) "Parameter" else "parameter")

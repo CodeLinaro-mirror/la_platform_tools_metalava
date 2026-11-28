@@ -95,7 +95,7 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
     override fun type() = returnType()
 
     /** Types of exceptions that this callable can throw */
-    fun throwsTypes(): List<ExceptionTypeItem>
+    @MetalavaApi fun throwsTypes(): List<ExceptionTypeItem>
 
     /** Returns true if this callable throws the given exception */
     fun throws(qualifiedName: String): Boolean {

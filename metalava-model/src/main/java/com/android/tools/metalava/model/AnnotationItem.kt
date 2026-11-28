@@ -68,6 +68,7 @@ enum class AnnotationPurpose {
     TYPE,
 }
 
+@MetalavaApi
 sealed interface AnnotationItem {
     val annotationContext: AnnotationContext
 
@@ -80,7 +81,7 @@ sealed interface AnnotationItem {
     val fileLocation: FileLocation
 
     /** Fully qualified name of the annotation */
-    val qualifiedName: String
+    @MetalavaApi val qualifiedName: String
 
     /**
      * The original name in the sources before normalizing the name.
@@ -210,7 +211,7 @@ sealed interface AnnotationItem {
     }
 
     /** Returns the given named attribute if specified */
-    fun findAttribute(name: String) = attributes.firstOrNull { it.name == name }
+    @MetalavaApi fun findAttribute(name: String) = attributes.firstOrNull { it.name == name }
 
     /** Find the class declaration for the given annotation */
     fun resolve(): ClassItem?
@@ -652,9 +653,10 @@ internal class LazyAttributesAnnotationItem(
 const val ANNOTATION_ATTR_VALUE = "value"
 
 /** An attribute of an annotation, such as "value" */
+@MetalavaApi
 sealed interface AnnotationAttribute {
     /** The name of the annotation */
-    val name: String
+    @MetalavaApi val name: String
 
     /**
      * The value of this attribute.
@@ -663,7 +665,7 @@ sealed interface AnnotationAttribute {
      * 9.6.1 (what this model calls "attributes", the JSL calls "elements"). That includes constant
      * fields.
      */
-    val value: Value
+    @MetalavaApi val value: Value
 
     /** Take a snapshot of this [AnnotationAttribute] suitable for use in [targetContext]. */
     fun snapshot(targetContext: AnnotationContext): AnnotationAttribute

@@ -24,6 +24,7 @@ import com.android.tools.metalava.model.ClassResolver
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.MetalavaApi
 import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.PrimitiveTypeItem.Primitive
 import com.android.tools.metalava.model.TypeItem
@@ -89,6 +90,7 @@ import kotlin.reflect.KClass
  * Special support has been added assert equality of [Value]s when the legacy state is important.
  * See `assertValuesAreStrictlyEqual(...)`.
  */
+@MetalavaApi
 sealed interface Value {
     /** The kind of this [Value]. */
     val kind: ValueKind
@@ -236,7 +238,7 @@ fun Value.asInt() = (asLiteralValue() as? IntValue)?.underlyingValue
 fun Value.asLong() = (asLiteralValue() as? LongValue)?.underlyingValue
 
 /** Get this [Value] as a [String], or `null` if it cannot be represented as a [String]. */
-fun Value.asString() = (asLiteralValue() as? StringValue)?.underlyingValue
+@MetalavaApi fun Value.asString() = (asLiteralValue() as? StringValue)?.underlyingValue
 
 /**
  * Configuration options for how to represent a value as a string.
@@ -474,6 +476,7 @@ sealed interface ArrayElementValue : Value {
 }
 
 /** A [Value] that can be used in a constant field as defined by JLS 15.28. */
+@MetalavaApi
 sealed interface ConstantValue : ArrayElementValue {
     /**
      * Convert this [ConstantValue] to be of the [optionalTypeItem].

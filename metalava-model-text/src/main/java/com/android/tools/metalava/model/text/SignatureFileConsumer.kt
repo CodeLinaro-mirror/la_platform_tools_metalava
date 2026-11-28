@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.text
 
 import com.android.tools.metalava.model.ClassKind
+import com.android.tools.metalava.model.MetalavaApi
 import com.android.tools.metalava.model.MutableModifierList
 import com.android.tools.metalava.model.SourcePosition
 import com.android.tools.metalava.model.TargetLanguage
@@ -35,6 +36,7 @@ import java.nio.file.Path
  * [SignatureFileCodebaseBuilder]) or process declarations directly from parsed syntactic data
  * without constructing model items.
  */
+@MetalavaApi
 interface SignatureFileConsumer {
     /** The [TargetLanguageSet] to use if an item does not have one specified. */
     val defaultTargetLanguageSet: Set<TargetLanguage>

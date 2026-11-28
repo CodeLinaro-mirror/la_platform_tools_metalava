@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model
 
+@MetalavaApi
 interface BaseModifierList {
     /**
      * List of [ModifierList]s contained within this.
@@ -24,13 +25,13 @@ interface BaseModifierList {
      */
     val keywordList: List<ModifierKeyword>
 
-    fun annotations(): List<AnnotationItem>
+    @MetalavaApi fun annotations(): List<AnnotationItem>
 
-    fun getVisibilityLevel(): VisibilityLevel
+    @MetalavaApi fun getVisibilityLevel(): VisibilityLevel
 
-    fun isPublic(): Boolean
+    @MetalavaApi fun isPublic(): Boolean
 
-    fun isProtected(): Boolean
+    @MetalavaApi fun isProtected(): Boolean
 
     fun isInternal(): Boolean
 
@@ -53,9 +54,9 @@ interface BaseModifierList {
 
     @MetalavaApi fun isStatic(): Boolean
 
-    fun isAbstract(): Boolean
+    @MetalavaApi fun isAbstract(): Boolean
 
-    fun isFinal(): Boolean
+    @MetalavaApi fun isFinal(): Boolean
 
     fun isNative(): Boolean
 
@@ -147,6 +148,7 @@ interface BaseModifierList {
      * Returns the annotation of the given qualified name (or equivalent) if found in this modifier
      * list
      */
+    @MetalavaApi
     fun findAnnotation(qualifiedName: String): AnnotationItem? {
         return findAnnotation { qualifiedName == it.qualifiedName }
     }
@@ -224,6 +226,7 @@ inline fun BaseModifierList.hasAnnotation(predicate: (AnnotationItem) -> Boolean
     return annotations().any(predicate)
 }
 
+@MetalavaApi
 interface ModifierList : BaseModifierList {
     /**
      * Take a snapshot of this for use in [targetCodebase].

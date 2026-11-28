@@ -56,13 +56,13 @@ interface FieldItem : MemberItem, InheritableItem, ReferencableItem, PossiblyPro
      * value of a primitive or [String] type (see [ConstantValue]) on a field which is `static` and
      * `final`.
      */
-    val constantValue: ConstantValue?
+    @MetalavaApi val constantValue: ConstantValue?
 
     /**
      * An enum can contain both enum constants and fields; this method provides a way to distinguish
      * between them.
      */
-    fun isEnumConstant(): Boolean
+    @MetalavaApi fun isEnumConstant(): Boolean
 
     /**
      * Duplicates this field item.

@@ -26,6 +26,7 @@ import java.io.File
  * Represents a complete unit of code -- typically in the form of a set of source trees, but also
  * potentially backed by .jar files or even signature files
  */
+@MetalavaApi
 interface Codebase : ClassPathResolver, AnnotationContext {
     /** Description of what this codebase is (useful during debugging) */
     val description: String
@@ -46,7 +47,7 @@ interface Codebase : ClassPathResolver, AnnotationContext {
     val apiSurfaces: ApiSurfaces
 
     /** The packages in the codebase (may include packages that are not included in the API) */
-    fun getPackages(): PackageList
+    @MetalavaApi fun getPackages(): PackageList
 
     /** The rough size of the codebase (package count) */
     fun size(): Int
@@ -66,7 +67,7 @@ interface Codebase : ClassPathResolver, AnnotationContext {
     fun freezeClasses()
 
     /** Returns a class identified by fully qualified name, if in the codebase */
-    fun findClass(className: String): ClassItem?
+    @MetalavaApi fun findClass(className: String): ClassItem?
 
     /**
      * Resolve a class identified by fully qualified name.

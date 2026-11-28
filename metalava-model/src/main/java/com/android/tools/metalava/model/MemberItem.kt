@@ -16,12 +16,13 @@
 
 package com.android.tools.metalava.model
 
+@MetalavaApi
 interface MemberItem : ClassContentItem, SelectableItem {
     /**
      * The name of this method/field. Constructors have the same name as their containing class'
      * simple name
      */
-    fun name(): String
+    @MetalavaApi fun name(): String
 
     /** Returns the internal name of the method, as seen in bytecode */
     fun internalName(): String = name()

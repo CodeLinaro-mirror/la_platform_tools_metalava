@@ -21,6 +21,7 @@ package com.android.tools.metalava.model
  * <p>The order is significant. It is from least visible to most visible, where visibility is in
  * terms of whether it is viewable in the final generated API.
  */
+@MetalavaApi
 enum class VisibilityLevel(
     /** String representation in source code. */
     val javaSourceCodeModifier: String,
@@ -31,26 +32,31 @@ enum class VisibilityLevel(
     /** Representation in the internal flags. */
     internal val visibilityFlagValue: Int
 ) {
+    @MetalavaApi
     PACKAGE_PRIVATE(
         javaSourceCodeModifier = "",
         userVisibleDescription = "package private",
         visibilityFlagValue = ModifierFlags.PACKAGE_PRIVATE,
     ),
+    @MetalavaApi
     PRIVATE(
         javaSourceCodeModifier = "private",
         userVisibleDescription = "private",
         visibilityFlagValue = ModifierFlags.PRIVATE,
     ),
+    @MetalavaApi
     INTERNAL(
         javaSourceCodeModifier = "internal",
         userVisibleDescription = "internal",
         visibilityFlagValue = ModifierFlags.INTERNAL,
     ),
+    @MetalavaApi
     PROTECTED(
         javaSourceCodeModifier = "protected",
         userVisibleDescription = "protected",
         visibilityFlagValue = ModifierFlags.PROTECTED,
     ),
+    @MetalavaApi
     PUBLIC(
         javaSourceCodeModifier = "public",
         userVisibleDescription = "public",

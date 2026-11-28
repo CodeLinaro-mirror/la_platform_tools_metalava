@@ -34,6 +34,7 @@ import com.android.tools.metalava.reporter.Reportable
  * The abstraction also lets us back the model by an alternative implementation read from signature
  * files, to do compatibility checks.
  */
+@MetalavaApi
 interface Item : Reportable {
     val codebase: Codebase
 

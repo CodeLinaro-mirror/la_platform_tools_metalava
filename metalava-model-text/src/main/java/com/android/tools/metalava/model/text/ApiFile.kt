@@ -51,6 +51,7 @@ import java.nio.file.Path
 import kotlin.text.Charsets.UTF_8
 
 /** Encapsulates information needed to process a signature file. */
+@MetalavaApi
 sealed class SignatureFile {
     /** The underlying signature [File]. */
     abstract val file: File
@@ -96,8 +97,10 @@ sealed class SignatureFile {
     /** Read the contents of this signature file. */
     abstract fun readContents(): String
 
+    @MetalavaApi
     companion object {
         /** Create a list of [SignatureFile]s from a varargs array of [File]s. */
+        @MetalavaApi
         fun fromFiles(vararg files: File): List<SignatureFile> =
             files.map {
                 SignatureFileFromFile(
@@ -132,6 +135,7 @@ sealed class SignatureFile {
             }
 
         /** Create a [SignatureFile] that wraps an [InputStream]. */
+        @MetalavaApi
         fun fromStream(filename: String, inputStream: InputStream): SignatureFile {
             return SignatureFileFromStream(File(filename), inputStream)
         }
@@ -215,6 +219,7 @@ private constructor(
 
     private val codebase = assembler.codebase
 
+    @MetalavaApi
     companion object {
         /**
          * Parse API signature files.

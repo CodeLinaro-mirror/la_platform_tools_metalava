@@ -23,6 +23,7 @@ import com.android.tools.metalava.model.TypeParameterItem.Companion.SOURCE_TYPE_
  * parameter list is <S, T extends List<String>> and has type parameters named S and T, and type
  * parameter T has bounds List<String>.
  */
+@MetalavaApi
 interface TypeParameterList : List<TypeParameterItem> {
     /**
      * Returns source representation of this type parameter, using fully qualified names (possibly

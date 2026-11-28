@@ -43,10 +43,10 @@ interface ClassItem :
     @MetalavaApi fun qualifiedName(): String
 
     /** The simple name of a class. In class foo.bar.Outer.Inner, the simple name is "Inner" */
-    fun simpleName(): String
+    @MetalavaApi fun simpleName(): String
 
     /** The full name of a class. In class foo.bar.Outer.Inner, the full name is "Outer.Inner" */
-    fun fullName(): String
+    @MetalavaApi fun fullName(): String
 
     /** Is this a nested class? */
     @MetalavaApi fun isNestedClass() = containingClass() != null
@@ -107,7 +107,7 @@ interface ClassItem :
      * List<String>" the super class is java.util.List and the super class type is
      * java.util.List<java.lang.String>.
      */
-    fun superClassType(): ClassTypeItem?
+    @MetalavaApi fun superClassType(): ClassTypeItem?
 
     /**
      * A class is effectively sealed if it is either explicitly marked sealed, or is a class with no
@@ -213,7 +213,7 @@ interface ClassItem :
     fun isAnnotationType() = classKind == ClassKind.ANNOTATION_TYPE
 
     /** Whether this class is an enum */
-    fun isEnum() = classKind == ClassKind.ENUM
+    @MetalavaApi fun isEnum() = classKind == ClassKind.ENUM
 
     /** Whether this class is a regular class (not an interface, not an enum, etc) */
     fun isClass() = classKind == ClassKind.CLASS
