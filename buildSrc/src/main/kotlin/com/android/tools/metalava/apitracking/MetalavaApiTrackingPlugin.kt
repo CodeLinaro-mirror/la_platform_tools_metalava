@@ -42,8 +42,8 @@ private const val UPDATE_API_TASK = "updateApi"
 
 /**
  * Internal Gradle convention plugin (`id("metalava-api-tracking")`) enabling self-hosted API
- * signature generation, diff checking, and workspace updates using the locally built Metalava CLI
- * distribution.
+ * signature generation, diff checking, compatibility verification, and workspace updates using the
+ * locally built Metalava CLI distribution.
  */
 class MetalavaApiTrackingPlugin : Plugin<Project> {
 
@@ -105,7 +105,7 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
         val checkApiTask =
             project.tasks.register(CHECK_API_TASK) { task ->
                 task.group = "verification"
-                task.description = "Verifies all tracked API signature files."
+                task.description = "Verifies all tracked API signature files and compatibility."
             }
         val updateApiTask =
             project.tasks.register(UPDATE_API_TASK) { task ->
@@ -125,11 +125,12 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
 
         /**
          * Validates all configured surfaces once any API-tracking task is realized, ensuring
-         * invalid versions, filenames, missing Java plugins, or cross-surface file collisions fail
-         * fast without forcing eager evaluation during unrelated builds.
+         * invalid versions, filenames, missing Java plugins, or cross-surface collisions fail fast
+         * without forcing eager evaluation during unrelated builds.
          */
         fun validateAllSurfaces() {
             val seenApiFiles = mutableMapOf<File, String>()
+            val seenReleasedDirs = mutableMapOf<File, String>()
             for (surfaceSpec in extension.surfaces) {
                 val slug = surfaceSpec.name
                 val configuredVersion =
@@ -164,6 +165,17 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                         "Surfaces '$previousFileSurface' and '$slug' in '${project.path}' map to " +
                             "the same checked-in API file '${normalizedCheckedInFile.path}'. " +
                             "Configure distinct apiFileName or apiDir values."
+                    )
+                }
+
+                val normalizedReleasedDir =
+                    surfaceSpec.releasedApiDir.get().asFile.absoluteFile.normalize()
+                val previousReleasedSurface = seenReleasedDirs.put(normalizedReleasedDir, slug)
+                if (previousReleasedSurface != null) {
+                    throw GradleException(
+                        "Surfaces '$previousReleasedSurface' and '$slug' in '${project.path}' " +
+                            "map to the same releasedApiDir '${normalizedReleasedDir.path}'. " +
+                            "Configure distinct releasedApiDir values."
                     )
                 }
 
@@ -223,7 +235,19 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
             // (which matches `(^|/)api/.*\.txt$`) on Metalava changes or merges into Android.
             spec.apiDir.convention(projectLayout.projectDirectory.dir("api-surfaces"))
             spec.apiLintEnabled.convention(false)
+            spec.checkCompatibility.convention(true)
             spec.defaultFormat.convention("6.0")
+            spec.releasedApiDir.convention(
+                spec.apiDir.dir(
+                    spec.apiFileName.map { fileName ->
+                        if (fileName == "current.txt") {
+                            "released"
+                        } else {
+                            "released/${fileName.removeSuffix(".txt")}"
+                        }
+                    }
+                )
+            )
 
             val checkedInApiFileProvider: Provider<RegularFile> = spec.apiDir.file(spec.apiFileName)
             val validatedSourceProjects: Provider<List<String>> =
@@ -399,6 +423,40 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                     )
                 }
             checkApiTask.configure { it.dependsOn(checkCurrentTask) }
+
+            val releasedApiFiles =
+                project.objects.fileTree().from(spec.releasedApiDir).matching { pattern ->
+                    pattern.include("*.txt")
+                }
+
+            val checkCompatTask =
+                project.tasks.register(
+                    "check${taskSuffix}Compatibility",
+                    CheckApiCompatibilityTask::class.java,
+                ) { task ->
+                    task.group = "verification"
+                    task.description =
+                        "Checks '$surfaceSlug' API compatibility against latest release."
+                    task.dependsOn(validatedSurfaceCheck)
+                    task.onlyIf { spec.checkCompatibility.get() }
+                    task.metalavaClasspath.from(metalavaClasspath)
+                    task.generatedApiFile.set(generateTask.flatMap { it.outputApiFile })
+                    task.releasedApiFiles.from(releasedApiFiles)
+                    task.apiVersion.set(spec.apiVersion)
+                    task.issuesConfig.set(extension.issuesConfig)
+                    task.hiddenIssues.set(spec.hiddenIssues)
+                    task.javaLauncher.set(javaLauncherProvider)
+                    task.verificationStampFile.set(
+                        projectLayout.buildDirectory.file("api/$surfaceSlug/check-compat.ok")
+                    )
+                }
+            checkApiTask.configure { task ->
+                task.dependsOn(
+                    spec.checkCompatibility.map { enabled ->
+                        if (enabled) listOf(checkCompatTask) else emptyList()
+                    }
+                )
+            }
         }
     }
 

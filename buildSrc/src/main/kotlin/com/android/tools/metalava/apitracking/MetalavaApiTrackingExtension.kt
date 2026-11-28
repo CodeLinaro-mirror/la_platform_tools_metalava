@@ -88,8 +88,19 @@ abstract class ApiSurfaceTrackingSpec : Named {
      */
     abstract val apiDir: DirectoryProperty
 
+    /**
+     * Directory containing immutable finalized snapshots for this surface.
+     *
+     * Defaults to `<apiDir>/released` when [apiFileName] is `"current.txt"`, or
+     * `<apiDir>/released/<stem>` otherwise (for example, `api-surfaces/released/metalava-api`).
+     */
+    abstract val releasedApiDir: DirectoryProperty
+
     /** Whether to run `--api-lint` during API generation (defaults to `false`). */
     abstract val apiLintEnabled: Property<Boolean>
+
+    /** Whether to check compatibility against the latest released snapshot (defaults to `true`). */
+    abstract val checkCompatibility: Property<Boolean>
 
     /**
      * Default Metalava signature format when creating a new signature file (defaults to `"6.0"`).

@@ -189,6 +189,100 @@ class MetalavaApiTrackingPluginTest {
     }
 
     @Test
+    fun `checkApiCompatibility validates released snapshots, isolates subdirectories, supports disabling, and reuses caches`() {
+        val workspace = createTrackingWorkspace()
+        addTrackedSingleModule(workspace, version = "1.0", apiLintEnabled = false)
+
+        // With no released snapshot yet, compatibility check succeeds cleanly.
+        workspace.run(":lib:updateApi", "--configuration-cache")
+        val noReleasedCheck =
+            workspace.run(":lib:checkApi", "--configuration-cache", "--build-cache")
+        assertThat(noReleasedCheck.task(":lib:checkPublicApiCompatibility")?.outcome)
+            .isEqualTo(TaskOutcome.SUCCESS)
+
+        // Copy current.txt as released 1.0.txt and verify compatibility check passes.
+        val currentApiFile = File(workspace.projectDir, "lib/api-surfaces/current.txt")
+        val released10 = File(workspace.projectDir, "lib/api-surfaces/released/1.0.txt")
+        writeFile(
+            workspace.projectDir,
+            "lib/api-surfaces/released/1.0.txt",
+            currentApiFile.readText()
+        )
+        val compatibleCheck =
+            workspace.run(":lib:checkApi", "--configuration-cache", "--build-cache")
+        assertThat(compatibleCheck.task(":lib:checkPublicApiCompatibility")?.outcome)
+            .isEqualTo(TaskOutcome.SUCCESS)
+        val compatStamp = File(workspace.outDir, "metalava/lib/build/api/public/check-compat.ok")
+        assertThat(compatStamp.readText().trim()).isEqualTo("OK:1.0.txt")
+
+        // Adding a snapshot in a nested subdirectory (e.g., another surface's released/<stem>/)
+        // must not invalidate this surface's compatibility task.
+        writeFile(
+            workspace.projectDir,
+            "lib/api-surfaces/released/other-surface/9.9.txt",
+            currentApiFile.readText(),
+        )
+        val subdirIgnoredCheck =
+            workspace.run(":lib:checkApi", "--configuration-cache", "--build-cache")
+        assertThat(subdirIgnoredCheck.task(":lib:checkPublicApiCompatibility")?.outcome)
+            .isEqualTo(TaskOutcome.UP_TO_DATE)
+
+        // Build Cache + Configuration Cache reuse for checkPublicApiCompatibility.
+        File(workspace.outDir, "metalava/lib/build/api").deleteRecursively()
+        val cachedCheck = workspace.run(":lib:checkApi", "--configuration-cache", "--build-cache")
+        assertThat(cachedCheck.output).contains("Configuration cache entry reused")
+        assertThat(cachedCheck.task(":lib:checkPublicApiCompatibility")?.outcome)
+            .isEqualTo(TaskOutcome.FROM_CACHE)
+
+        // Moving 1.0.txt out of released/ into a subdirectory must not falsely keep the OK:1.0.txt
+        // result under NAME_ONLY; because @IgnoreEmptyDirectories ignores the subdirectory, Gradle
+        // restores the earlier cached NO_RELEASED_API result from the build cache.
+        val movedSnapshot =
+            File(workspace.projectDir, "lib/api-surfaces/released/other-surface/1.0.txt")
+        released10.copyTo(movedSnapshot, overwrite = true)
+        assertThat(released10.delete()).isTrue()
+        val afterMoveCheck =
+            workspace.run(":lib:checkApi", "--configuration-cache", "--build-cache")
+        assertThat(afterMoveCheck.task(":lib:checkPublicApiCompatibility")?.outcome)
+            .isEqualTo(TaskOutcome.FROM_CACHE)
+        assertThat(compatStamp.readText().trim()).isEqualTo("NO_RELEASED_API")
+
+        // Restore 1.0.txt and introduce a breaking removal -> checkApiCompatibility fails.
+        movedSnapshot.copyTo(released10, overwrite = true)
+        writeFile(
+            workspace.projectDir,
+            "lib/src/main/java/lib/LibApi.java",
+            """
+                package lib;
+
+                public class LibApi {}
+            """
+                .trimIndent(),
+        )
+        workspace.run(":lib:updateApi", "--configuration-cache")
+        val compatFailure = workspace.runAndFail(":lib:checkApi", "--configuration-cache")
+        assertThat(compatFailure.output).contains("RemovedMethod: API_SYMBOL:LibApi.hello")
+
+        // Disabling checkCompatibility omits the compatibility task so checkApi passes.
+        val disabledWorkspace = createTrackingWorkspace()
+        addTrackedSingleModule(
+            disabledWorkspace,
+            version = "1.0",
+            apiLintEnabled = false,
+            checkCompatibility = false,
+        )
+        disabledWorkspace.run(":lib:updateApi", "--configuration-cache")
+        writeFile(
+            disabledWorkspace.projectDir,
+            "lib/api-surfaces/released/1.0.txt",
+            "// Signature format: 6.0\nSURFACE=public\nAPI_SYMBOL:LibApi.removed\n",
+        )
+        val disabledRun = disabledWorkspace.run(":lib:checkApi", "--configuration-cache")
+        assertThat(disabledRun.task(":lib:checkPublicApiCompatibility")).isNull()
+        assertThat(disabledRun.task(":lib:checkApi")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+    }
+
+    @Test
     fun `root aggregated surface tracks multiple sourceProjects including relative paths, forwards hiddenIssues, and filters classpath`() {
         val workspace =
             createTrackingWorkspace(
@@ -359,6 +453,24 @@ class MetalavaApiTrackingPluginTest {
                     "map to the same checked-in API file",
                 ),
                 Triple(
+                    "duplicate releasedApiDir across surfaces",
+                    """
+                        surface("public") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("public.txt")
+                            releasedApiDir.set(layout.projectDirectory.dir("api-surfaces/shared-released"))
+                            sourceProjects.add(":mod-a")
+                        }
+                        surface("system") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("system.txt")
+                            releasedApiDir.set(layout.projectDirectory.dir("api-surfaces/shared-released"))
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "map to the same releasedApiDir",
+                ),
+                Triple(
                     "non-Java project with empty sourceProjects",
                     """
                         surface("public") {
@@ -526,6 +638,7 @@ class MetalavaApiTrackingPluginTest {
         workspace: TestMetalavaWorkspace,
         version: String,
         apiLintEnabled: Boolean,
+        checkCompatibility: Boolean = true,
     ) {
         workspace.addSubproject(
             path = ":lib",
@@ -541,6 +654,7 @@ class MetalavaApiTrackingPluginTest {
                         surface("public") {
                             apiVersion.set("$version")
                             apiLintEnabled.set($apiLintEnabled)
+                            checkCompatibility.set($checkCompatibility)
                         }
                     }
                 """
@@ -634,7 +748,9 @@ class MetalavaApiTrackingPluginTest {
                 import java.nio.file.Files;
                 import java.util.ArrayList;
                 import java.util.Collections;
+                import java.util.LinkedHashSet;
                 import java.util.List;
+                import java.util.Set;
 
                 public class Driver {
                     public static void main(String[] args) throws Exception {
@@ -651,6 +767,7 @@ class MetalavaApiTrackingPluginTest {
                         String format = "6.0";
                         File useSameFormatAs = null;
                         File apiOutput = null;
+                        File compatReleased = null;
                         String classpath = "";
                         boolean apiLint = false;
                         List<String> hiddenIssues = new ArrayList<>();
@@ -676,6 +793,9 @@ class MetalavaApiTrackingPluginTest {
                                 case "--classpath":
                                     classpath = expanded.get(++i);
                                     break;
+                                case "--check-compatibility:api:released":
+                                    compatReleased = requireExistingFile(a, expanded.get(++i));
+                                    break;
                                 case "--api-lint":
                                     apiLint = true;
                                     break;
@@ -697,6 +817,26 @@ class MetalavaApiTrackingPluginTest {
                                     sourceFiles.add(new File(a));
                                     break;
                             }
+                        }
+
+                        if (compatReleased != null) {
+                            Set<String> currentLines =
+                                new LinkedHashSet<>(Files.readAllLines(sourceFiles.get(0).toPath(), StandardCharsets.UTF_8));
+                            List<String> releasedLines =
+                                Files.readAllLines(compatReleased.toPath(), StandardCharsets.UTF_8);
+                            List<String> removed = new ArrayList<>();
+                            for (String line : releasedLines) {
+                                if ((line.startsWith("API_SYMBOL:") || line.startsWith("METALAVA_API:"))
+                                        && !currentLines.contains(line)) {
+                                    removed.add("RemovedMethod: " + line);
+                                }
+                            }
+                            Collections.sort(removed);
+                            if (!removed.isEmpty()) {
+                                System.err.println(String.join("\n", removed));
+                                System.exit(1);
+                            }
+                            return;
                         }
 
                         List<String> formatPropertyLines = new ArrayList<>();
