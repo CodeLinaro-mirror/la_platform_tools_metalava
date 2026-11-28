@@ -99,6 +99,96 @@ class MetalavaApiTrackingPluginTest {
     }
 
     @Test
+    fun `checkApiCurrent detects missing and stale files, supports combined updateApi checkApi, and reuses caches`() {
+        val workspace = createTrackingWorkspace()
+        addTrackedSingleModule(workspace, version = "1.0", apiLintEnabled = false)
+
+        // Missing checked-in file fails with an actionable updateApi command hint.
+        val missingResult = workspace.runAndFail(":lib:checkApi", "--configuration-cache")
+        assertThat(missingResult.output)
+            .contains("Checked-in API file 'api-surfaces/current.txt' does not exist")
+        assertThat(missingResult.output).contains("./gradlew :lib:updateApi")
+
+        // Combined updateApi + checkApi succeeds in one invocation even before
+        // api-surfaces/current.txt
+        // exists and with Configuration Cache enabled.
+        val combinedCreate =
+            workspace.run(":lib:updateApi", ":lib:checkApi", "--configuration-cache")
+        assertThat(combinedCreate.task(":lib:updatePublicApi")?.outcome)
+            .isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(combinedCreate.task(":lib:checkPublicApiCurrent")?.outcome)
+            .isEqualTo(TaskOutcome.SUCCESS)
+
+        // :lib:check executes checkApi and passes cleanly.
+        val cleanCheck =
+            workspace.run(":lib:check", "-x", ":lib:lint", "--configuration-cache", "--build-cache")
+        assertThat(cleanCheck.task(":lib:checkApi")?.outcome)
+            .isAnyOf(TaskOutcome.SUCCESS, TaskOutcome.UP_TO_DATE)
+
+        // Editing source without running updateApi fails with a unified diff and update hint.
+        writeFile(
+            workspace.projectDir,
+            "lib/src/main/java/lib/LibApi.java",
+            """
+                package lib;
+
+                // API_SYMBOL:LibApi.hello
+                // API_SYMBOL:LibApi.added
+                public class LibApi {}
+            """
+                .trimIndent(),
+        )
+        val diffFailure = workspace.runAndFail(":lib:checkApi", "--configuration-cache")
+        assertThat(diffFailure.output).contains("--- api-surfaces/current.txt")
+        assertThat(diffFailure.output).contains("+API_SYMBOL:LibApi.added")
+        assertThat(diffFailure.output).contains("./gradlew :lib:updateApi")
+
+        // Combined updateApi + checkApi succeeds on a stale file as well (ordered via
+        // mustRunAfter).
+        val combinedUpdate =
+            workspace.run(":lib:updateApi", ":lib:checkApi", "--configuration-cache")
+        assertThat(combinedUpdate.task(":lib:checkPublicApiCurrent")?.outcome)
+            .isEqualTo(TaskOutcome.SUCCESS)
+
+        // Follow-up checkApi after a routine updateApi keeps generatePublicApi UP-TO-DATE.
+        writeFile(
+            workspace.projectDir,
+            "lib/src/main/java/lib/LibApi.java",
+            """
+                package lib;
+
+                // API_SYMBOL:LibApi.hello
+                // API_SYMBOL:LibApi.added
+                // API_SYMBOL:LibApi.extra
+                public class LibApi {}
+            """
+                .trimIndent(),
+        )
+        workspace.run(":lib:updateApi", "--configuration-cache", "--build-cache")
+        val incrementalCheck =
+            workspace.run(":lib:checkApi", "--configuration-cache", "--build-cache")
+        assertThat(incrementalCheck.task(":lib:generatePublicApi")?.outcome)
+            .isEqualTo(TaskOutcome.UP_TO_DATE)
+        assertThat(incrementalCheck.task(":lib:checkPublicApiCurrent")?.outcome)
+            .isEqualTo(TaskOutcome.SUCCESS)
+
+        // Cleaning build/api verifies FROM-CACHE on generatePublicApi, fast local re-check on
+        // checkPublicApiCurrent, Configuration Cache reuse, and UP-TO-DATE on a repeat run.
+        File(workspace.outDir, "metalava/lib/build/api").deleteRecursively()
+        val cachedCheck = workspace.run(":lib:checkApi", "--configuration-cache", "--build-cache")
+        assertThat(cachedCheck.output).contains("Configuration cache entry reused")
+        assertThat(cachedCheck.task(":lib:generatePublicApi")?.outcome)
+            .isEqualTo(TaskOutcome.FROM_CACHE)
+        assertThat(cachedCheck.task(":lib:checkPublicApiCurrent")?.outcome)
+            .isEqualTo(TaskOutcome.SUCCESS)
+
+        val repeatCheck = workspace.run(":lib:checkApi", "--configuration-cache", "--build-cache")
+        assertThat(repeatCheck.output).contains("Configuration cache entry reused")
+        assertThat(repeatCheck.task(":lib:checkPublicApiCurrent")?.outcome)
+            .isEqualTo(TaskOutcome.UP_TO_DATE)
+    }
+
+    @Test
     fun `root aggregated surface tracks multiple sourceProjects including relative paths, forwards hiddenIssues, and filters classpath`() {
         val workspace =
             createTrackingWorkspace(

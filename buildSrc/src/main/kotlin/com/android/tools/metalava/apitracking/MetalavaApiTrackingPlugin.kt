@@ -34,12 +34,16 @@ import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.kotlin.dsl.named
 
+/** Name of the lifecycle task that checks all tracked API surfaces on a project. */
+const val CHECK_API_TASK = "checkApi"
+
 /** Name of the lifecycle task that updates all checked-in API signature files on a project. */
 private const val UPDATE_API_TASK = "updateApi"
 
 /**
  * Internal Gradle convention plugin (`id("metalava-api-tracking")`) enabling self-hosted API
- * signature generation and workspace updates using the locally built Metalava CLI distribution.
+ * signature generation, diff checking, and workspace updates using the locally built Metalava CLI
+ * distribution.
  */
 class MetalavaApiTrackingPlugin : Plugin<Project> {
 
@@ -98,11 +102,20 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                 spec.languageVersion.set(JavaLanguageVersion.of(JavaVersion.current().majorVersion))
             }
 
+        val checkApiTask =
+            project.tasks.register(CHECK_API_TASK) { task ->
+                task.group = "verification"
+                task.description = "Verifies all tracked API signature files."
+            }
         val updateApiTask =
             project.tasks.register(UPDATE_API_TASK) { task ->
                 task.group = "verification"
                 task.description = "Updates all checked-in API signature files on this project."
             }
+
+        project.tasks.named(JavaBasePlugin.CHECK_TASK_NAME).configure { check ->
+            check.dependsOn(checkApiTask)
+        }
 
         // Register single-module source directory tracking at top level (never nested inside
         // plugins.withType) so surfaces with empty sourceProjects stay completely lazy.
@@ -175,6 +188,7 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
             }
         val validatedSurfaceCheck: Provider<List<Any>> = validatedSurfaces.map { emptyList() }
         updateApiTask.configure { it.dependsOn(validatedSurfaceCheck) }
+        checkApiTask.configure { it.dependsOn(validatedSurfaceCheck) }
 
         // Configure per-surface conventions and register lazy configurations and tasks reactively
         // without afterEvaluate.
@@ -348,6 +362,14 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                     task.outputApiFile.set(generatedApiFileProvider)
                 }
 
+            val projectDir = projectLayout.projectDirectory.asFile
+            val expectedRelativePath =
+                checkedInApiFileProvider.map { rf ->
+                    rf.asFile.relativeTo(projectDir).invariantSeparatorsPath
+                }
+            val taskPathPrefix = if (project.path == ":") ":" else "${project.path}:"
+            val updateHint = "./gradlew ${taskPathPrefix}$UPDATE_API_TASK"
+
             val updateSurfaceTask =
                 project.tasks.register("update$taskSuffix", UpdateApiTask::class.java) { task ->
                     task.group = "verification"
@@ -357,6 +379,26 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                     task.checkedInApiFile.set(checkedInApiFileProvider)
                 }
             updateApiTask.configure { it.dependsOn(updateSurfaceTask) }
+
+            val checkCurrentTask =
+                project.tasks.register(
+                    "check${taskSuffix}Current",
+                    CheckApiCurrentTask::class.java,
+                ) { task ->
+                    task.group = "verification"
+                    task.description =
+                        "Checks the '$surfaceSlug' API signature matches the checked-in file."
+                    task.dependsOn(validatedSurfaceCheck)
+                    task.mustRunAfter(updateSurfaceTask)
+                    task.generatedApiFile.set(generateTask.flatMap { it.outputApiFile })
+                    task.checkedInApiFiles.from(checkedInApiFileProvider)
+                    task.expectedCheckedInPath.set(expectedRelativePath)
+                    task.updateCommandHint.set(updateHint)
+                    task.verificationStampFile.set(
+                        projectLayout.buildDirectory.file("api/$surfaceSlug/check-current.ok")
+                    )
+                }
+            checkApiTask.configure { it.dependsOn(checkCurrentTask) }
         }
     }
 
