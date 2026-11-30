@@ -126,4 +126,51 @@ class MetalavaCliRunnerTest {
         assertThat(ex.message).contains("a.txt")
         assertThat(ex.message).contains("b.txt")
     }
+
+    @Test
+    fun `withSilentBaselinePlaceholder creates, cleans empty placeholder on failure, and preserves existing`() {
+        // Creates parent directories and placeholder file when missing, keeping written content on
+        // success.
+        val created = File(tempFolder.root, "nested/api/compat-baseline.txt")
+        MetalavaCliRunner.withSilentBaselinePlaceholder(created) {
+            assertThat(created.isFile).isTrue()
+            created.writeText("// Baseline format: 1.0\n")
+        }
+        assertThat(created.readText()).isEqualTo("// Baseline format: 1.0\n")
+
+        // Cleans up an empty placeholder if block throws before writing anything.
+        val failedEmpty = File(tempFolder.root, "failed/api/lint-baseline.txt")
+        assertThrows(IllegalStateException::class.java) {
+            MetalavaCliRunner.withSilentBaselinePlaceholder(failedEmpty) {
+                assertThat(failedEmpty.isFile).isTrue()
+                throw IllegalStateException("boom")
+            }
+        }
+        assertThat(failedEmpty.exists()).isFalse()
+
+        // Preserves an already-existing baseline file (even if empty) when block throws.
+        val preExisting =
+            File(tempFolder.root, "existing/compat-baseline.txt").apply {
+                parentFile.mkdirs()
+                writeText("existing content\n")
+            }
+        assertThrows(IllegalStateException::class.java) {
+            MetalavaCliRunner.withSilentBaselinePlaceholder(preExisting) {
+                throw IllegalStateException("boom")
+            }
+        }
+        assertThat(preExisting.isFile).isTrue()
+        assertThat(preExisting.readText()).isEqualTo("existing content\n")
+
+        // Handles paths whose parentFile is null without throwing a NullPointerException.
+        val noParentFile =
+            object : File(tempFolder.root, "no-parent-baseline.txt") {
+                override fun getParentFile(): File? = null
+            }
+        MetalavaCliRunner.withSilentBaselinePlaceholder(noParentFile) {
+            assertThat(noParentFile.isFile).isTrue()
+            noParentFile.writeText("ok\n")
+        }
+        assertThat(noParentFile.readText()).isEqualTo("ok\n")
+    }
 }

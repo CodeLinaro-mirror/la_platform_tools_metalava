@@ -283,6 +283,116 @@ class MetalavaApiTrackingPluginTest {
     }
 
     @Test
+    fun `updateApiCompatibilityBaseline creates, supports combined checkApi, deletes empty baselines, and fails without release`() {
+        val workspace = createTrackingWorkspace()
+        addTrackedSingleModule(workspace, version = "1.0", apiLintEnabled = false)
+
+        // Fails fast without creating an empty api-surfaces/ directory or placeholder baseline file
+        // when no
+        // released snapshot exists yet.
+        val noReleaseFailure =
+            workspace.runAndFail(":lib:updateApiCompatibilityBaseline", "--configuration-cache")
+        assertThat(noReleaseFailure.output).contains("no finalized API snapshot exists yet")
+        assertThat(File(workspace.projectDir, "lib/api-surfaces").exists()).isFalse()
+
+        workspace.run(":lib:updateApi", "--configuration-cache")
+        val currentApiFile = File(workspace.projectDir, "lib/api-surfaces/current.txt")
+        writeFile(
+            workspace.projectDir,
+            "lib/api-surfaces/released/1.0.txt",
+            currentApiFile.readText()
+        )
+
+        // Breaking removal fails with the exact baseline update command hint.
+        writeFile(
+            workspace.projectDir,
+            "lib/src/main/java/lib/LibApi.java",
+            "package lib;\npublic class LibApi {}\n",
+        )
+        workspace.run(":lib:updateApi", "--configuration-cache")
+        val compatFailure = workspace.runAndFail(":lib:checkApi", "--configuration-cache")
+        assertThat(compatFailure.output).contains("RemovedMethod: API_SYMBOL:LibApi.hello")
+        assertThat(compatFailure.output).contains("./gradlew :lib:updateApiCompatibilityBaseline")
+
+        // Combined updateApiCompatibilityBaseline + checkApi succeeds in one invocation even before
+        // compat-baseline.txt exists and with Configuration Cache enabled.
+        val combinedCompat =
+            workspace.run(
+                ":lib:updateApiCompatibilityBaseline",
+                ":lib:checkApi",
+                "--configuration-cache",
+            )
+        val compatBaseline = File(workspace.projectDir, "lib/api-surfaces/compat-baseline.txt")
+        assertThat(compatBaseline.isFile).isTrue()
+        assertThat(compatBaseline.readText()).contains("API_SYMBOL:LibApi.hello")
+        assertThat(combinedCompat.task(":lib:checkPublicApiCompatibility")?.outcome)
+            .isEqualTo(TaskOutcome.SUCCESS)
+
+        // Restoring the symbol and re-running updateApiCompatibilityBaseline deletes the empty
+        // file.
+        writeFile(
+            workspace.projectDir,
+            "lib/src/main/java/lib/LibApi.java",
+            "package lib;\n// API_SYMBOL:LibApi.hello\npublic class LibApi {}\n",
+        )
+        workspace.run(":lib:updateApi", "--configuration-cache")
+        workspace.run(":lib:updateApiCompatibilityBaseline", "--configuration-cache")
+        assertThat(compatBaseline.exists()).isFalse()
+    }
+
+    @Test
+    fun `apiLint failures and updateApiLintBaseline work end-to-end including combined invocation`() {
+        val workspace = createTrackingWorkspace()
+        addTrackedSingleModule(workspace, version = "1.0", apiLintEnabled = true)
+
+        writeFile(
+            workspace.projectDir,
+            "lib/src/main/java/lib/LibApi.java",
+            """
+                package lib;
+
+                // API_SYMBOL:LibApi.hello
+                // LINT_ISSUE:BadNaming
+                public class LibApi {}
+            """
+                .trimIndent(),
+        )
+
+        val lintFailure = workspace.runAndFail(":lib:updateApi", "--configuration-cache")
+        assertThat(lintFailure.output).contains("LINT_ISSUE:BadNaming")
+        assertThat(lintFailure.output).contains("./gradlew :lib:updateApiLintBaseline")
+
+        // Combined updateApiLintBaseline + updateApi succeeds in one invocation even before
+        // lint-baseline.txt exists and with Configuration Cache enabled.
+        val combinedLint =
+            workspace.run(":lib:updateApiLintBaseline", ":lib:updateApi", "--configuration-cache")
+        val lintBaseline = File(workspace.projectDir, "lib/api-surfaces/lint-baseline.txt")
+        assertThat(lintBaseline.isFile).isTrue()
+        assertThat(lintBaseline.readText()).contains("LINT_ISSUE:BadNaming")
+        assertThat(combinedLint.task(":lib:updatePublicApi")?.outcome)
+            .isEqualTo(TaskOutcome.SUCCESS)
+
+        val checkPassed = workspace.run(":lib:checkApi", "--configuration-cache")
+        assertThat(checkPassed.task(":lib:checkPublicApiCurrent")?.outcome)
+            .isEqualTo(TaskOutcome.SUCCESS)
+
+        // Fixing the lint issue and re-running updateApiLintBaseline deletes the empty baseline.
+        writeFile(
+            workspace.projectDir,
+            "lib/src/main/java/lib/LibApi.java",
+            """
+                package lib;
+
+                // API_SYMBOL:LibApi.hello
+                public class LibApi {}
+            """
+                .trimIndent(),
+        )
+        workspace.run(":lib:updateApiLintBaseline", "--configuration-cache")
+        assertThat(lintBaseline.exists()).isFalse()
+    }
+
+    @Test
     fun `root aggregated surface tracks multiple sourceProjects including relative paths, forwards hiddenIssues, and filters classpath`() {
         val workspace =
             createTrackingWorkspace(
@@ -469,6 +579,53 @@ class MetalavaApiTrackingPluginTest {
                         }
                     """,
                     "map to the same releasedApiDir",
+                ),
+                Triple(
+                    "lint and compat baseline overlap on same surface",
+                    """
+                        surface("public") {
+                            apiVersion.set("1.0")
+                            lintBaselineFile.set(layout.projectDirectory.file("api-surfaces/shared-baseline.txt"))
+                            compatBaselineFile.set(layout.projectDirectory.file("api-surfaces/shared-baseline.txt"))
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "map to the same baseline file",
+                ),
+                Triple(
+                    "duplicate baseline file across surfaces",
+                    """
+                        surface("public") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("public.txt")
+                            compatBaselineFile.set(layout.projectDirectory.file("api-surfaces/shared-compat.txt"))
+                            sourceProjects.add(":mod-a")
+                        }
+                        surface("system") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("system.txt")
+                            compatBaselineFile.set(layout.projectDirectory.file("api-surfaces/shared-compat.txt"))
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "map to the same baseline file",
+                ),
+                Triple(
+                    "baseline file collides with another surface's checked-in API file",
+                    """
+                        surface("public") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("public.txt")
+                            lintBaselineFile.set(layout.projectDirectory.file("api-surfaces/system.txt"))
+                            sourceProjects.add(":mod-a")
+                        }
+                        surface("system") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("system.txt")
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "collides with checked-in API file of surface 'system'",
                 ),
                 Triple(
                     "non-Java project with empty sourceProjects",
@@ -768,8 +925,15 @@ class MetalavaApiTrackingPluginTest {
                         File useSameFormatAs = null;
                         File apiOutput = null;
                         File compatReleased = null;
+                        File compatBaseline = null;
+                        File updateCompatBaseline = null;
+                        String compatErrorMessage = null;
+                        File lintBaseline = null;
+                        File updateLintBaseline = null;
+                        String lintErrorMessage = null;
                         String classpath = "";
                         boolean apiLint = false;
+                        boolean deleteEmptyBaselines = false;
                         List<String> hiddenIssues = new ArrayList<>();
                         List<File> sourceFiles = new ArrayList<>();
 
@@ -796,8 +960,29 @@ class MetalavaApiTrackingPluginTest {
                                 case "--check-compatibility:api:released":
                                     compatReleased = requireExistingFile(a, expanded.get(++i));
                                     break;
+                                case "--baseline:compatibility:released":
+                                    compatBaseline = requireExistingFile(a, expanded.get(++i));
+                                    break;
+                                case "--update-baseline:compatibility:released":
+                                    updateCompatBaseline = new File(expanded.get(++i));
+                                    break;
+                                case "--error-message:compatibility:released":
+                                    compatErrorMessage = expanded.get(++i);
+                                    break;
                                 case "--api-lint":
                                     apiLint = true;
+                                    break;
+                                case "--baseline:api-lint":
+                                    lintBaseline = requireExistingFile(a, expanded.get(++i));
+                                    break;
+                                case "--update-baseline:api-lint":
+                                    updateLintBaseline = new File(expanded.get(++i));
+                                    break;
+                                case "--error-message:api-lint":
+                                    lintErrorMessage = expanded.get(++i);
+                                    break;
+                                case "--delete-empty-baselines":
+                                    deleteEmptyBaselines = true;
                                     break;
                                 case "--hide":
                                     hiddenIssues.add(expanded.get(++i));
@@ -820,22 +1005,13 @@ class MetalavaApiTrackingPluginTest {
                         }
 
                         if (compatReleased != null) {
-                            Set<String> currentLines =
-                                new LinkedHashSet<>(Files.readAllLines(sourceFiles.get(0).toPath(), StandardCharsets.UTF_8));
-                            List<String> releasedLines =
-                                Files.readAllLines(compatReleased.toPath(), StandardCharsets.UTF_8);
-                            List<String> removed = new ArrayList<>();
-                            for (String line : releasedLines) {
-                                if ((line.startsWith("API_SYMBOL:") || line.startsWith("METALAVA_API:"))
-                                        && !currentLines.contains(line)) {
-                                    removed.add("RemovedMethod: " + line);
-                                }
-                            }
-                            Collections.sort(removed);
-                            if (!removed.isEmpty()) {
-                                System.err.println(String.join("\n", removed));
-                                System.exit(1);
-                            }
+                            runCompatCheck(
+                                sourceFiles.get(0),
+                                compatReleased,
+                                compatBaseline,
+                                updateCompatBaseline,
+                                deleteEmptyBaselines,
+                                compatErrorMessage);
                             return;
                         }
 
@@ -873,9 +1049,38 @@ class MetalavaApiTrackingPluginTest {
                         Collections.sort(symbols);
                         Collections.sort(lintIssues);
 
-                        if (apiLint && !lintIssues.isEmpty()) {
-                            System.err.println("API lint errors: " + String.join(", ", lintIssues));
-                            System.exit(1);
+                        if (apiLint) {
+                            boolean silentUpdate =
+                                updateLintBaseline != null
+                                    && lintBaseline != null
+                                    && updateLintBaseline.getAbsolutePath().equals(lintBaseline.getAbsolutePath());
+                            Set<String> existingBaseline =
+                                (!silentUpdate && lintBaseline != null)
+                                    ? new LinkedHashSet<>(Files.readAllLines(lintBaseline.toPath(), StandardCharsets.UTF_8))
+                                    : Collections.emptySet();
+
+                            if (updateLintBaseline != null) {
+                                if (lintIssues.isEmpty() && deleteEmptyBaselines) {
+                                    updateLintBaseline.delete();
+                                } else {
+                                    Files.write(updateLintBaseline.toPath(), lintIssues, StandardCharsets.UTF_8);
+                                }
+                            }
+                            if (!silentUpdate) {
+                                List<String> unbaselined = new ArrayList<>();
+                                for (String issue : lintIssues) {
+                                    if (!existingBaseline.contains(issue)) {
+                                        unbaselined.add(issue);
+                                    }
+                                }
+                                if (!unbaselined.isEmpty()) {
+                                    System.err.println("API lint errors: " + String.join(", ", unbaselined));
+                                    if (lintErrorMessage != null) {
+                                        System.err.println(lintErrorMessage);
+                                    }
+                                    System.exit(1);
+                                }
+                            }
                         }
 
                         if (apiOutput != null) {
@@ -923,6 +1128,61 @@ class MetalavaApiTrackingPluginTest {
                             System.exit(1);
                         }
                         return file;
+                    }
+
+                    private static void runCompatCheck(
+                            File currentSig,
+                            File releasedSig,
+                            File baseline,
+                            File updateBaseline,
+                            boolean deleteEmptyBaselines,
+                            String errorMessage)
+                            throws Exception {
+                        Set<String> currentLines =
+                            new LinkedHashSet<>(Files.readAllLines(currentSig.toPath(), StandardCharsets.UTF_8));
+                        List<String> releasedLines =
+                            Files.readAllLines(releasedSig.toPath(), StandardCharsets.UTF_8);
+
+                        List<String> removed = new ArrayList<>();
+                        for (String line : releasedLines) {
+                            if ((line.startsWith("API_SYMBOL:") || line.startsWith("METALAVA_API:"))
+                                    && !currentLines.contains(line)) {
+                                removed.add("RemovedMethod: " + line);
+                            }
+                        }
+                        Collections.sort(removed);
+
+                        boolean silentUpdate =
+                            updateBaseline != null
+                                && baseline != null
+                                && updateBaseline.getAbsolutePath().equals(baseline.getAbsolutePath());
+                        Set<String> existingBaseline =
+                            (!silentUpdate && baseline != null)
+                                ? new LinkedHashSet<>(Files.readAllLines(baseline.toPath(), StandardCharsets.UTF_8))
+                                : Collections.emptySet();
+
+                        if (updateBaseline != null) {
+                            if (removed.isEmpty() && deleteEmptyBaselines) {
+                                updateBaseline.delete();
+                            } else {
+                                Files.write(updateBaseline.toPath(), removed, StandardCharsets.UTF_8);
+                            }
+                        }
+                        if (!silentUpdate) {
+                            List<String> unbaselined = new ArrayList<>();
+                            for (String err : removed) {
+                                if (!existingBaseline.contains(err)) {
+                                    unbaselined.add(err);
+                                }
+                            }
+                            if (!unbaselined.isEmpty()) {
+                                System.err.println(String.join("\n", unbaselined));
+                                if (errorMessage != null) {
+                                    System.err.println(errorMessage);
+                                }
+                                System.exit(1);
+                            }
+                        }
                     }
 
                     /** Mirrors Clikt 3.5.3 loadArgFile quoting and '#' comment rules. */

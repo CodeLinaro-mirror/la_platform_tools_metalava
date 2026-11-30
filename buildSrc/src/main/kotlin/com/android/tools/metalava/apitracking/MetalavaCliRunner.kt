@@ -261,4 +261,24 @@ internal object MetalavaCliRunner {
                 .joinToString("\n")
         return truncated to true
     }
+
+    /**
+     * Ensures [targetBaseline] exists before invoking Metalava so `Baseline.silentUpdate` records
+     * issues in place without exiting non-zero, cleaning up an empty placeholder if [block] throws.
+     */
+    fun withSilentBaselinePlaceholder(targetBaseline: File, block: () -> Unit) {
+        targetBaseline.parentFile?.mkdirs()
+        val createdPlaceholder = !targetBaseline.exists()
+        if (createdPlaceholder) {
+            targetBaseline.createNewFile()
+        }
+        try {
+            block()
+        } catch (e: Throwable) {
+            if (createdPlaceholder && targetBaseline.exists() && targetBaseline.length() == 0L) {
+                targetBaseline.delete()
+            }
+            throw e
+        }
+    }
 }

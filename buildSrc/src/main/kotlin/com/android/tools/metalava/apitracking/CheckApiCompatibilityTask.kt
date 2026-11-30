@@ -77,6 +77,18 @@ abstract class CheckApiCompatibilityTask : DefaultTask() {
     @get:NormalizeLineEndings
     abstract val issuesConfig: RegularFileProperty
 
+    /**
+     * Optional compatibility baseline file collection suppressing approved pre-release breaks
+     * (evaluated at execution time so combined baseline-update and check invocations work cleanly).
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    @get:NormalizeLineEndings
+    abstract val compatBaselineFiles: ConfigurableFileCollection
+
+    /** Exact Gradle command to update the compatibility baseline when a break is intentional. */
+    @get:Input abstract val updateBaselineCommandHint: Property<String>
+
     /** Optional issue IDs hidden via `--hide` strictly for this surface. */
     @get:Input abstract val hiddenIssues: ListProperty<String>
 
@@ -116,11 +128,19 @@ abstract class CheckApiCompatibilityTask : DefaultTask() {
                 issuesConfig.get().asFile.absolutePath,
                 "--check-compatibility:api:released",
                 latestReleased.absolutePath,
+                "--error-message:compatibility:released",
+                "Incompatible API changes detected against ${latestReleased.name}. " +
+                    "If intentional, run '${updateBaselineCommandHint.get()}'.",
             )
 
         for (issueId in hiddenIssues.get()) {
             args.add("--hide")
             args.add(issueId)
+        }
+
+        compatBaselineFiles.singleOptionalFile("compatBaselineFiles")?.let { baseline ->
+            args.add("--baseline:compatibility:released")
+            args.add(baseline.absolutePath)
         }
 
         // Pass the generated signature file as a positional argument rather than --source-files

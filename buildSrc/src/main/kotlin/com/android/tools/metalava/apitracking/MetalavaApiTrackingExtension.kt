@@ -83,8 +83,9 @@ abstract class ApiSurfaceTrackingSpec : Named {
     abstract val apiFileName: Property<String>
 
     /**
-     * Directory containing checked-in API signature files (defaults to `api-surfaces/`, avoiding
-     * Android Gerrit's `API-Review` trigger on `.txt` files under `api/`).
+     * Directory containing checked-in API signature files and baselines (defaults to
+     * `api-surfaces/`, avoiding Android Gerrit's `API-Review` trigger on `.txt` files under
+     * `api/`).
      */
     abstract val apiDir: DirectoryProperty
 
@@ -95,6 +96,22 @@ abstract class ApiSurfaceTrackingSpec : Named {
      * `<apiDir>/released/<stem>` otherwise (for example, `api-surfaces/released/metalava-api`).
      */
     abstract val releasedApiDir: DirectoryProperty
+
+    /**
+     * Checked-in API lint baseline file.
+     *
+     * Defaults to `<apiDir>/lint-baseline.txt` when [apiFileName] is `"current.txt"`, or
+     * `<apiDir>/<stem>-lint-baseline.txt` otherwise.
+     */
+    abstract val lintBaselineFile: RegularFileProperty
+
+    /**
+     * Checked-in compatibility baseline file.
+     *
+     * Defaults to `<apiDir>/compat-baseline.txt` when [apiFileName] is `"current.txt"`, or
+     * `<apiDir>/<stem>-compat-baseline.txt` otherwise.
+     */
+    abstract val compatBaselineFile: RegularFileProperty
 
     /** Whether to run `--api-lint` during API generation (defaults to `false`). */
     abstract val apiLintEnabled: Property<Boolean>

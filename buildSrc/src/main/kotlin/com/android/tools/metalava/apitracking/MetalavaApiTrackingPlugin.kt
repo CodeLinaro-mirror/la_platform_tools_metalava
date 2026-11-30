@@ -40,10 +40,16 @@ const val CHECK_API_TASK = "checkApi"
 /** Name of the lifecycle task that updates all checked-in API signature files on a project. */
 private const val UPDATE_API_TASK = "updateApi"
 
+/** Name of the lifecycle task that updates compatibility baselines on a project. */
+private const val UPDATE_API_COMPATIBILITY_BASELINE_TASK = "updateApiCompatibilityBaseline"
+
+/** Name of the lifecycle task that updates API lint baselines on a project. */
+private const val UPDATE_API_LINT_BASELINE_TASK = "updateApiLintBaseline"
+
 /**
  * Internal Gradle convention plugin (`id("metalava-api-tracking")`) enabling self-hosted API
- * signature generation, diff checking, compatibility verification, and workspace updates using the
- * locally built Metalava CLI distribution.
+ * signature generation, diff checking, API lint, compatibility verification, and baseline updates
+ * using the locally built Metalava CLI distribution.
  */
 class MetalavaApiTrackingPlugin : Plugin<Project> {
 
@@ -111,6 +117,16 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
             project.tasks.register(UPDATE_API_TASK) { task ->
                 task.group = "verification"
                 task.description = "Updates all checked-in API signature files on this project."
+            }
+        val updateCompatBaselineTask =
+            project.tasks.register(UPDATE_API_COMPATIBILITY_BASELINE_TASK) { task ->
+                task.group = "verification"
+                task.description = "Updates compatibility baselines for all tracked surfaces."
+            }
+        val updateLintBaselineTask =
+            project.tasks.register(UPDATE_API_LINT_BASELINE_TASK) { task ->
+                task.group = "verification"
+                task.description = "Updates API lint baselines for lint-enabled tracked surfaces."
             }
 
         project.tasks.named(JavaBasePlugin.CHECK_TASK_NAME).configure { check ->
@@ -183,6 +199,41 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                     validateSingleModuleJavaPlugin(project, slug)
                 }
             }
+
+            // Validate baseline files in a second pass after seenApiFiles is populated so
+            // collisions with checked-in API files are caught regardless of surface ordering,
+            // preventing parallel @UntrackedTask baseline runs from racing on the same path.
+            val seenBaselineFiles = mutableMapOf<File, Pair<String, String>>()
+            for (surfaceSpec in extension.surfaces) {
+                val slug = surfaceSpec.name
+                val baselines =
+                    listOf(
+                        "lintBaselineFile" to surfaceSpec.lintBaselineFile,
+                        "compatBaselineFile" to surfaceSpec.compatBaselineFile,
+                    )
+                for ((propertyName, property) in baselines) {
+                    val normalizedBaseline = property.get().asFile.absoluteFile.normalize()
+                    val apiCollisionSurface = seenApiFiles[normalizedBaseline]
+                    if (apiCollisionSurface != null) {
+                        throw GradleException(
+                            "Surface '$slug' $propertyName in '${project.path}' collides with " +
+                                "checked-in API file of surface '$apiCollisionSurface' at " +
+                                "'${normalizedBaseline.path}'. Configure distinct file paths."
+                        )
+                    }
+                    val previousBaseline =
+                        seenBaselineFiles.put(normalizedBaseline, slug to propertyName)
+                    if (previousBaseline != null) {
+                        val (prevSlug, prevProperty) = previousBaseline
+                        throw GradleException(
+                            "Surface '$slug' $propertyName and surface '$prevSlug' " +
+                                "$prevProperty in '${project.path}' map to the same baseline " +
+                                "file '${normalizedBaseline.path}'. Configure distinct baseline " +
+                                "file paths."
+                        )
+                    }
+                }
+            }
         }
 
         // Defer cross-surface validation until task-graph construction (after the build script
@@ -201,6 +252,8 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
         val validatedSurfaceCheck: Provider<List<Any>> = validatedSurfaces.map { emptyList() }
         updateApiTask.configure { it.dependsOn(validatedSurfaceCheck) }
         checkApiTask.configure { it.dependsOn(validatedSurfaceCheck) }
+        updateCompatBaselineTask.configure { it.dependsOn(validatedSurfaceCheck) }
+        updateLintBaselineTask.configure { it.dependsOn(validatedSurfaceCheck) }
 
         // Configure per-surface conventions and register lazy configurations and tasks reactively
         // without afterEvaluate.
@@ -237,6 +290,11 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
             spec.apiLintEnabled.convention(false)
             spec.checkCompatibility.convention(true)
             spec.defaultFormat.convention("6.0")
+
+            val filePrefixProvider =
+                spec.apiFileName.map { fileName ->
+                    if (fileName == "current.txt") "" else "${fileName.removeSuffix(".txt")}-"
+                }
             spec.releasedApiDir.convention(
                 spec.apiDir.dir(
                     spec.apiFileName.map { fileName ->
@@ -247,6 +305,12 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                         }
                     }
                 )
+            )
+            spec.lintBaselineFile.convention(
+                spec.apiDir.file(filePrefixProvider.map { "${it}lint-baseline.txt" })
+            )
+            spec.compatBaselineFile.convention(
+                spec.apiDir.file(filePrefixProvider.map { "${it}compat-baseline.txt" })
             )
 
             val checkedInApiFileProvider: Provider<RegularFile> = spec.apiDir.file(spec.apiFileName)
@@ -362,11 +426,62 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                     )
                 }
 
+            val projectDir = projectLayout.projectDirectory.asFile
+            val expectedRelativePath =
+                checkedInApiFileProvider.map { rf ->
+                    rf.asFile.relativeTo(projectDir).invariantSeparatorsPath
+                }
+            val taskPathPrefix = if (project.path == ":") ":" else "${project.path}:"
+            val updateHint = "./gradlew ${taskPathPrefix}$UPDATE_API_TASK"
+            val updateCompatBaselineHint =
+                "./gradlew ${taskPathPrefix}$UPDATE_API_COMPATIBILITY_BASELINE_TASK"
+            val updateLintBaselineHint = "./gradlew ${taskPathPrefix}$UPDATE_API_LINT_BASELINE_TASK"
+
+            val updateSurfaceLintBaselineTask =
+                project.tasks.register(
+                    "update${taskSuffix}LintBaseline",
+                    UpdateApiLintBaselineTask::class.java,
+                ) { task ->
+                    task.group = "verification"
+                    task.description = "Updates the '$surfaceSlug' API lint baseline file."
+                    task.dependsOn(validatedSurfaceCheck)
+                    task.onlyIf { spec.apiLintEnabled.get() }
+                    task.metalavaClasspath.from(metalavaClasspath)
+                    task.apiSurfacesConfig.set(extension.apiSurfacesConfig)
+                    task.issuesConfig.set(extension.issuesConfig)
+                    task.surfaceName.set(surfaceSlug)
+                    task.javaLanguageLevel.set(extension.javaLanguageLevel)
+                    task.kotlinLanguageLevel.set(extension.kotlinLanguageLevel)
+                    task.sourceDirectories.from(sourceDirsCollection)
+                    task.compileClasspath.from(compileClasspathCollection)
+                    task.hiddenIssues.set(spec.hiddenIssues)
+                    task.javaLauncher.set(javaLauncherProvider)
+                    task.baselineFile.set(spec.lintBaselineFile)
+                }
+            updateLintBaselineTask.configure { task ->
+                task.dependsOn(
+                    spec.apiLintEnabled.map { enabled ->
+                        if (enabled) listOf(updateSurfaceLintBaselineTask) else emptyList()
+                    }
+                )
+            }
+
             val generateTask =
                 project.tasks.register("generate$taskSuffix", GenerateApiTask::class.java) { task ->
                     task.group = "verification"
                     task.description = "Generates the '$surfaceSlug' API signature file."
                     task.dependsOn(validatedSurfaceCheck)
+                    task.mustRunAfter(updateSurfaceLintBaselineTask)
+                    task.lintBaselineFiles.from(
+                        spec.apiLintEnabled.map { enabled ->
+                            if (enabled) listOf(spec.lintBaselineFile) else emptyList()
+                        }
+                    )
+                    task.updateLintBaselineCommandHint.set(
+                        spec.apiLintEnabled.map { enabled ->
+                            if (enabled) updateLintBaselineHint else ""
+                        }
+                    )
                     task.metalavaClasspath.from(metalavaClasspath)
                     task.sourceDirectories.from(sourceDirsCollection)
                     task.compileClasspath.from(compileClasspathCollection)
@@ -385,14 +500,6 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                     task.javaLauncher.set(javaLauncherProvider)
                     task.outputApiFile.set(generatedApiFileProvider)
                 }
-
-            val projectDir = projectLayout.projectDirectory.asFile
-            val expectedRelativePath =
-                checkedInApiFileProvider.map { rf ->
-                    rf.asFile.relativeTo(projectDir).invariantSeparatorsPath
-                }
-            val taskPathPrefix = if (project.path == ":") ":" else "${project.path}:"
-            val updateHint = "./gradlew ${taskPathPrefix}$UPDATE_API_TASK"
 
             val updateSurfaceTask =
                 project.tasks.register("update$taskSuffix", UpdateApiTask::class.java) { task ->
@@ -429,6 +536,32 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                     pattern.include("*.txt")
                 }
 
+            val updateSurfaceCompatBaselineTask =
+                project.tasks.register(
+                    "update${taskSuffix}CompatibilityBaseline",
+                    UpdateApiCompatibilityBaselineTask::class.java,
+                ) { task ->
+                    task.group = "verification"
+                    task.description = "Updates the '$surfaceSlug' compatibility baseline file."
+                    task.dependsOn(validatedSurfaceCheck)
+                    task.onlyIf { spec.checkCompatibility.get() }
+                    task.metalavaClasspath.from(metalavaClasspath)
+                    task.issuesConfig.set(extension.issuesConfig)
+                    task.generatedApiFile.set(generateTask.flatMap { it.outputApiFile })
+                    task.releasedApiFiles.from(releasedApiFiles)
+                    task.apiVersion.set(spec.apiVersion)
+                    task.hiddenIssues.set(spec.hiddenIssues)
+                    task.javaLauncher.set(javaLauncherProvider)
+                    task.baselineFile.set(spec.compatBaselineFile)
+                }
+            updateCompatBaselineTask.configure { task ->
+                task.dependsOn(
+                    spec.checkCompatibility.map { enabled ->
+                        if (enabled) listOf(updateSurfaceCompatBaselineTask) else emptyList()
+                    }
+                )
+            }
+
             val checkCompatTask =
                 project.tasks.register(
                     "check${taskSuffix}Compatibility",
@@ -439,11 +572,14 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                         "Checks '$surfaceSlug' API compatibility against latest release."
                     task.dependsOn(validatedSurfaceCheck)
                     task.onlyIf { spec.checkCompatibility.get() }
+                    task.mustRunAfter(updateSurfaceCompatBaselineTask)
                     task.metalavaClasspath.from(metalavaClasspath)
                     task.generatedApiFile.set(generateTask.flatMap { it.outputApiFile })
                     task.releasedApiFiles.from(releasedApiFiles)
                     task.apiVersion.set(spec.apiVersion)
                     task.issuesConfig.set(extension.issuesConfig)
+                    task.compatBaselineFiles.from(spec.compatBaselineFile)
+                    task.updateBaselineCommandHint.set(updateCompatBaselineHint)
                     task.hiddenIssues.set(spec.hiddenIssues)
                     task.javaLauncher.set(javaLauncherProvider)
                     task.verificationStampFile.set(

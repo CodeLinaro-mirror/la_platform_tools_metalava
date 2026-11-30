@@ -105,6 +105,18 @@ abstract class GenerateApiTask : DefaultTask() {
     /** Whether `--api-lint` should be run during API generation. */
     @get:Input abstract val apiLintEnabled: Property<Boolean>
 
+    /**
+     * Optional checked-in API lint baseline file collection (evaluated at execution time and wired
+     * only when [apiLintEnabled] is `true`).
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    @get:NormalizeLineEndings
+    abstract val lintBaselineFiles: ConfigurableFileCollection
+
+    /** Hint command displayed when API lint reports unbaselined issues. */
+    @get:Input @get:Optional abstract val updateLintBaselineCommandHint: Property<String>
+
     /** Optional issue IDs hidden via `--hide` strictly for this surface. */
     @get:Input abstract val hiddenIssues: ListProperty<String>
 
@@ -163,6 +175,18 @@ abstract class GenerateApiTask : DefaultTask() {
 
         if (apiLintEnabled.get()) {
             args.add("--api-lint")
+            lintBaselineFiles.singleOptionalFile("lintBaselineFiles")?.let { baseline ->
+                args.add("--baseline:api-lint")
+                args.add(baseline.absolutePath)
+            }
+            updateLintBaselineCommandHint.orNull
+                ?.takeIf { it.isNotBlank() }
+                ?.let { hint ->
+                    args.add("--error-message:api-lint")
+                    args.add(
+                        "API lint errors detected. Fix them or run '$hint' to update the baseline."
+                    )
+                }
         }
 
         MetalavaCliRunner.runMetalava(
