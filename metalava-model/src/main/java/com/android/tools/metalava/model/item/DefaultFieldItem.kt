@@ -43,7 +43,7 @@ internal class DefaultFieldItem(
     name: String,
     containingClass: ClassItem,
     private var type: TypeItem,
-    private val isEnumConstant: Boolean,
+    override val isEnumConstant: Boolean,
     private val constantValueProvider: OptionalValueProvider?,
 ) :
     DefaultMemberItem(
@@ -92,8 +92,6 @@ internal class DefaultFieldItem(
 
     override val constantValue
         get() = constantValueProvider?.optionalValue?.let { it as ConstantValue }
-
-    override fun isEnumConstant(): Boolean = isEnumConstant
 
     override val containingScope: ReferencableNameScope?
         get() =

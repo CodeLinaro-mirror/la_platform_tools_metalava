@@ -95,9 +95,10 @@ package com.android.tools.metalava.model {
 
   public interface FieldItem extends com.android.tools.metalava.model.MemberItem {
     method @InaccessibleFromKotlin public com.android.tools.metalava.model.value.ConstantValue? getConstantValue();
-    method public boolean isEnumConstant();
+    method @InaccessibleFromKotlin public boolean isEnumConstant();
     method public com.android.tools.metalava.model.TypeItem type();
     property public abstract com.android.tools.metalava.model.value.ConstantValue? constantValue;
+    property public abstract boolean isEnumConstant;
   }
 
   public interface Item {

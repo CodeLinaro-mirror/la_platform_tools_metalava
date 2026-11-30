@@ -1396,7 +1396,7 @@ private constructor(
         val oldModifiers = old.modifiers
         val newModifiers = new.modifiers
 
-        if (!old.isEnumConstant()) {
+        if (!old.isEnumConstant) {
             val oldType = old.type()
             val newType = new.type()
             if (!TypeComparator.IGNORE_NULLABILITY.compare(oldType, newType)) {

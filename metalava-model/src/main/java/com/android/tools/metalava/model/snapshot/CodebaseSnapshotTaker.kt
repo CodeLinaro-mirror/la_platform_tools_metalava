@@ -574,7 +574,7 @@ private constructor(
                         name = fieldToSnapshot.name(),
                         containingClass = containingClass,
                         type = fieldToSnapshot.type().snapshot(),
-                        isEnumConstant = fieldToSnapshot.isEnumConstant(),
+                        isEnumConstant = fieldToSnapshot.isEnumConstant,
                         constantValueProvider = constantValueSnapshot.provider(),
                     )
                 }
@@ -791,7 +791,7 @@ private constructor(
                     name = oldField.name(),
                     containingClass = containingClass,
                     type = oldField.type().snapshot(typeVariableMap),
-                    isEnumConstant = oldField.isEnumConstant(),
+                    isEnumConstant = oldField.isEnumConstant,
                     constantValueProvider = constantValueSnapshot.provider(),
                 )
             }

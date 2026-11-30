@@ -175,7 +175,7 @@ internal class MemberItemComparator(private val callableComparator: Comparator<C
             is ConstructorItem -> CONSTRUCTOR_ORDER
             is MethodItem -> METHOD_ORDER
             is PropertyItem -> PROPERTY_ORDER
-            is FieldItem -> if (isEnumConstant()) ENUM_CONSTANT_ORDER else FIELD_ORDER
+            is FieldItem -> if (isEnumConstant) ENUM_CONSTANT_ORDER else FIELD_ORDER
             else -> error("unknown member item type $this of $javaClass")
         }
 

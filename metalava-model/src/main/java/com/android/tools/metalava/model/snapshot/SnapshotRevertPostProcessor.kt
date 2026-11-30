@@ -841,7 +841,7 @@ internal class SnapshotRevertPostProcessor(
         }
 
         for (oldField in oldClass.fields()) {
-            if (oldField.isEnumConstant()) continue
+            if (oldField.isEnumConstant) continue
             if (oldField.selectedApi.itemApiVariants.isHiddenOrRemoved()) continue
             if (memberReferenceFilter != null && !memberReferenceFilter.test(oldField)) continue
             if (!supertypeReverted && !hasRevertedAncestorField(originalClass, oldField.name())) {

@@ -31,7 +31,7 @@ interface FieldItem : MemberItem, InheritableItem, ReferencableItem, PossiblyPro
     override var property: PropertyItem?
 
     override fun describe(capitalize: Boolean) =
-        if (isEnumConstant()) {
+        if (isEnumConstant) {
             "${if (capitalize) "Enum" else "enum"} constant ${containingClass().qualifiedName()}.${name()}"
         } else {
             "${if (capitalize) "Field" else "field"} ${containingClass().qualifiedName()}.${name()}"
@@ -59,10 +59,10 @@ interface FieldItem : MemberItem, InheritableItem, ReferencableItem, PossiblyPro
     @MetalavaApi val constantValue: ConstantValue?
 
     /**
-     * An enum can contain both enum constants and fields; this method provides a way to distinguish
-     * between them.
+     * An enum can contain both enum constants and fields; this property provides a way to
+     * distinguish between them.
      */
-    @MetalavaApi fun isEnumConstant(): Boolean
+    @MetalavaApi val isEnumConstant: Boolean
 
     /**
      * Duplicates this field item.

@@ -1006,11 +1006,11 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
 
             assertEquals(true, classItem.isEnum())
             assertEquals(2, classItem.methods().count())
-            assertEquals(true, fieldItem1.isEnumConstant())
-            assertEquals(false, fieldItem2.isEnumConstant())
+            assertEquals(true, fieldItem1.isEnumConstant)
+            assertEquals(false, fieldItem2.isEnumConstant)
             assertEquals(true, classItem1.isEnum())
             assertEquals(0, classItem1.methods().count())
-            assertEquals(false, nonEnumClassField.isEnumConstant())
+            assertEquals(false, nonEnumClassField.isEnumConstant)
         }
     }
 }

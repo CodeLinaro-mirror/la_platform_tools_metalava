@@ -124,7 +124,7 @@ class ModifierListWriter(
             item is PackageItem ||
                 (target != AnnotationTarget.SIGNATURE_FILE &&
                     item is FieldItem &&
-                    item.isEnumConstant())
+                    item.isEnumConstant)
         ) {
             // Packages and enum constants (in a stubs file) use a modifier list, but only
             // annotations apply.
@@ -293,7 +293,7 @@ class ModifierListWriter(
                     is CallableItem,
                     is ClassItem,
                     is PackageItem -> true
-                    is FieldItem -> item.isEnumConstant()
+                    is FieldItem -> item.isEnumConstant
                     else -> false
                 }
 

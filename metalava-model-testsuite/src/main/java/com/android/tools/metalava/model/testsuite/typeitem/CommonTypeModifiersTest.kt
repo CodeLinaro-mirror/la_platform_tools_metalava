@@ -1872,7 +1872,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
 
             // enum_constant public static final A: test.pkg.Foo;
             val enumConstant = fooEnum.fields().single()
-            assertThat(enumConstant.isEnumConstant()).isTrue()
+            assertThat(enumConstant.isEnumConstant).isTrue()
             enumConstant.type().assertHasNonNullNullability(expectAnnotation = false)
         }
     }
