@@ -1945,10 +1945,13 @@ class FlaggedApiLintTest : DriverTest() {
     fun `Require @FlaggedApi on superclass changes`() {
         checkFlaggedApiLint(
             apiSurface = KnownApiSurface.PUBLIC,
-
-            // TODO(b/588340459): Should report UnflaggedApi on AddedSuperClass,
-            //  ChangedGenericSuperClass, ChangedSuperClass, and RemovedSuperClass.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/android/foobar/AddedSuperClass.java:3: error: Changes to superclass, from 'java.lang.Object' to 'android.foobar.SuperA' must be flagged with @FlaggedApi: class android.foobar.AddedSuperClass [UnflaggedApi]
+                    src/android/foobar/ChangedGenericSuperClass.java:3: error: Changes to superclass, from 'android.foobar.GenericSuper<java.lang.String>' to 'android.foobar.GenericSuper<java.lang.CharSequence>' must be flagged with @FlaggedApi: class android.foobar.ChangedGenericSuperClass [UnflaggedApi]
+                    src/android/foobar/ChangedSuperClass.java:3: error: Changes to superclass, from 'android.foobar.SuperA' to 'android.foobar.SuperB' must be flagged with @FlaggedApi: class android.foobar.ChangedSuperClass [UnflaggedApi]
+                    src/android/foobar/RemovedSuperClass.java:3: error: Changes to superclass, from 'android.foobar.SuperA' to 'java.lang.Object' must be flagged with @FlaggedApi: class android.foobar.RemovedSuperClass [UnflaggedApi]
+                """,
             apiLint =
                 """
                     // Signature format: 2.0
@@ -2095,11 +2098,14 @@ class FlaggedApiLintTest : DriverTest() {
     fun `Require @FlaggedApi on interface changes`() {
         checkFlaggedApiLint(
             apiSurface = KnownApiSurface.PUBLIC,
-
-            // TODO(b/588340459): Should report UnflaggedApi on AddedInterface,
-            //  AddedInterfaceViaHiddenSuper, ChangedGenericInterface, ExtendedInterface, and
-            //  RemovedInterface.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/android/foobar/AddedInterface.java:5: error: Changes to interfaces, from '' to 'java.lang.AutoCloseable' must be flagged with @FlaggedApi: class android.foobar.AddedInterface [UnflaggedApi]
+                    src/android/foobar/AddedInterfaceViaHiddenSuper.java:5: error: Changes to interfaces, from '' to 'java.lang.AutoCloseable' must be flagged with @FlaggedApi: class android.foobar.AddedInterfaceViaHiddenSuper [UnflaggedApi]
+                    src/android/foobar/ChangedGenericInterface.java:3: error: Changes to interfaces, from 'android.foobar.GenericInterface<java.lang.String>' to 'android.foobar.GenericInterface<java.lang.CharSequence>' must be flagged with @FlaggedApi: class android.foobar.ChangedGenericInterface [UnflaggedApi]
+                    src/android/foobar/ExtendedInterface.java:3: error: Changes to interfaces, from '' to 'java.lang.AutoCloseable' must be flagged with @FlaggedApi: class android.foobar.ExtendedInterface [UnflaggedApi]
+                    src/android/foobar/RemovedInterface.java:3: error: Changes to interfaces, from 'java.lang.Runnable' to '' must be flagged with @FlaggedApi: class android.foobar.RemovedInterface [UnflaggedApi]
+                """,
             apiLint =
                 """
                     // Signature format: 2.0
@@ -2243,10 +2249,13 @@ class FlaggedApiLintTest : DriverTest() {
     fun `Require @FlaggedApi on class type parameter changes`() {
         checkFlaggedApiLint(
             apiSurface = KnownApiSurface.PUBLIC,
-
-            // TODO(b/588340459): Should report UnflaggedApi on AddedTypeParameter,
-            //  ChangedTypeParameterBound, RemovedTypeParameter, and RenamedTypeParameter.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/android/foobar/AddedTypeParameter.java:3: error: Changes to type parameters, from '' to '<T>' must be flagged with @FlaggedApi: class android.foobar.AddedTypeParameter [UnflaggedApi]
+                    src/android/foobar/ChangedTypeParameterBound.java:3: error: Changes to type parameters, from '<T>' to '<T extends java.lang.Number>' must be flagged with @FlaggedApi: class android.foobar.ChangedTypeParameterBound [UnflaggedApi]
+                    src/android/foobar/RemovedTypeParameter.java:3: error: Changes to type parameters, from '<T>' to '' must be flagged with @FlaggedApi: class android.foobar.RemovedTypeParameter [UnflaggedApi]
+                    src/android/foobar/RenamedTypeParameter.java:3: error: Changes to type parameters, from '<T>' to '<U>' must be flagged with @FlaggedApi: class android.foobar.RenamedTypeParameter [UnflaggedApi]
+                """,
             apiLint =
                 """
                     // Signature format: 2.0
@@ -2334,10 +2343,11 @@ class FlaggedApiLintTest : DriverTest() {
     fun `Require @FlaggedApi on Kotlin class header and supertype changes`() {
         checkFlaggedApiLint(
             apiSurface = KnownApiSurface.PUBLIC,
-
-            // TODO(b/588340459): Should report UnflaggedApi on KotlinAddedInterface and
-            //  KotlinAddedTypeParameter.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/android/foobar/BaseClass.kt:5: error: Changes to interfaces, from '' to 'android.foobar.BaseInterface<java.lang.String>' must be flagged with @FlaggedApi: class android.foobar.KotlinAddedInterface [UnflaggedApi]
+                    src/android/foobar/BaseClass.kt:6: error: Changes to type parameters, from '' to '<T>' must be flagged with @FlaggedApi: class android.foobar.KotlinAddedTypeParameter [UnflaggedApi]
+                """,
             apiLint =
                 """
                     // Signature format: 2.0
@@ -2387,12 +2397,16 @@ class FlaggedApiLintTest : DriverTest() {
     fun `Require @FlaggedApi on SystemApi supertype changes on public classes`() {
         checkFlaggedApiLint(
             apiSurface = KnownApiSurface.SYSTEM,
-
-            // TODO(b/588340459): Should report UnflaggedApi on PublicClassAddingSystemSuper,
-            //  PublicClassAddingSystemSuperViaHidden, PublicClassAddingSystemInterface,
-            //  PublicClassAddingSystemMarker, PublicClassRemovingSystemSuper,
-            //  PublicClassRemovingSystemInterface, and PublicContainerRemovingSystemSuper.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/android/foobar/PublicClassAddingSystemInterface.java:6: error: Changes to interfaces, from '' to 'android.foobar.ExistingSystemInterface' must be flagged with @FlaggedApi: class android.foobar.PublicClassAddingSystemInterface [UnflaggedApi]
+                    src/android/foobar/PublicClassAddingSystemMarker.java:3: error: Changes to interfaces, from '' to 'android.foobar.ExistingSystemMarker' must be flagged with @FlaggedApi: class android.foobar.PublicClassAddingSystemMarker [UnflaggedApi]
+                    src/android/foobar/PublicClassAddingSystemSuper.java:3: error: Changes to superclass, from 'java.lang.Object' to 'android.foobar.ExistingSystemSuper' must be flagged with @FlaggedApi: class android.foobar.PublicClassAddingSystemSuper [UnflaggedApi]
+                    src/android/foobar/PublicClassAddingSystemSuperViaHidden.java:3: error: Changes to superclass, from 'java.lang.Object' to 'android.foobar.ExistingSystemSuper' must be flagged with @FlaggedApi: class android.foobar.PublicClassAddingSystemSuperViaHidden [UnflaggedApi]
+                    src/android/foobar/PublicClassRemovingSystemInterface.java:3: error: Changes to interfaces, from 'android.foobar.ExistingSystemInterface' to '' must be flagged with @FlaggedApi: class android.foobar.PublicClassRemovingSystemInterface [UnflaggedApi]
+                    src/android/foobar/PublicClassRemovingSystemSuper.java:3: error: Changes to superclass, from 'android.foobar.ExistingSystemSuper' to 'java.lang.Object' must be flagged with @FlaggedApi: class android.foobar.PublicClassRemovingSystemSuper [UnflaggedApi]
+                    src/android/foobar/PublicContainerRemovingSystemSuper.java:5: error: Changes to superclass, from 'android.foobar.ExistingSystemSuper' to 'java.lang.Object' must be flagged with @FlaggedApi: class android.foobar.PublicContainerRemovingSystemSuper [UnflaggedApi]
+                """,
             apiLint =
                 """
                     // Signature format: 2.0
@@ -2587,14 +2601,14 @@ class FlaggedApiLintTest : DriverTest() {
     fun `Require @FlaggedApi on class kind changes`() {
         checkFlaggedApiLint(
             apiSurface = KnownApiSurface.PUBLIC,
-
-            // TODO(b/588340459): Should report UnflaggedApi on ClassToInterface, ClassToEnum,
-            //  ClassWithSuperToInterface, FinalClassWithSuperToRecord, and report class kind
-            //  (rather than modifiers) on AbstractClassToInterface.
             expectedIssues =
                 """
-                    src/android/foobar/AbstractClassToInterface.java:3: error: Changes to modifiers, from 'public abstract' to 'public' must be flagged with @FlaggedApi: class android.foobar.AbstractClassToInterface [UnflaggedApi]
-                    src/android/foobar/NonFinalClassToRecord.java:3: error: Changes to modifiers, from 'public' to 'public final' must be flagged with @FlaggedApi: class android.foobar.NonFinalClassToRecord [UnflaggedApi]
+                    src/android/foobar/AbstractClassToInterface.java:3: error: Changes to class kind, from 'class' to 'interface' must be flagged with @FlaggedApi: class android.foobar.AbstractClassToInterface [UnflaggedApi]
+                    src/android/foobar/ClassToEnum.java:3: error: Changes to class kind, from 'class' to 'enum class' must be flagged with @FlaggedApi: class android.foobar.ClassToEnum [UnflaggedApi]
+                    src/android/foobar/ClassToInterface.java:3: error: Changes to class kind, from 'class' to 'interface' must be flagged with @FlaggedApi: class android.foobar.ClassToInterface [UnflaggedApi]
+                    src/android/foobar/ClassWithSuperToInterface.java:3: error: Changes to class kind, from 'class' to 'interface' must be flagged with @FlaggedApi: class android.foobar.ClassWithSuperToInterface [UnflaggedApi]
+                    src/android/foobar/FinalClassWithSuperToRecord.java:3: error: Changes to class kind, from 'class' to 'record class' must be flagged with @FlaggedApi: class android.foobar.FinalClassWithSuperToRecord [UnflaggedApi]
+                    src/android/foobar/NonFinalClassToRecord.java:3: error: Changes to class kind, from 'class' to 'record class' must be flagged with @FlaggedApi: class android.foobar.NonFinalClassToRecord [UnflaggedApi]
                 """,
             apiLint =
                 """
@@ -2708,10 +2722,11 @@ class FlaggedApiLintTest : DriverTest() {
     fun `Require @FlaggedApi on Kotlin typealias changes`() {
         checkFlaggedApiLint(
             apiSurface = KnownApiSurface.PUBLIC,
-
-            // TODO(b/588340459): Should report UnflaggedApi on ChangedTypeAlias and
-            //  RenamedTypeParamTypeAlias (reporting type parameter changes before aliased type).
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/android/foobar/test.kt:5: error: Changes to aliased type, from 'java.lang.String' to 'java.lang.CharSequence' must be flagged with @FlaggedApi: typealias android.foobar.ChangedTypeAlias [UnflaggedApi]
+                    src/android/foobar/test.kt:10: error: Changes to type parameters, from '<T>' to '<U>' must be flagged with @FlaggedApi: typealias android.foobar.RenamedTypeParamTypeAlias [UnflaggedApi]
+                """,
             apiLint =
                 """
                     // Signature format: 5.0
@@ -2758,17 +2773,13 @@ class FlaggedApiLintTest : DriverTest() {
         checkFlaggedApiLint(
             apiSurface = KnownApiSurface.SYSTEM,
             javaLanguageLevel = "16",
-
-            // TODO(b/588340459): Should report UnflaggedApi ONLY on
-            //  AnnoToPublicAddingSystemItf, PublicClassRemovingSystemSuper,
-            //  PublicContainerRemovingSystemSuper, PublicFinalToRecordDroppingSystemSuper, and
-            //  PublicToAnnoDroppingSystemItf — NOT on public-only header/modifier/deprecation
-            //  changes (including classes emitted via superClassApiVariants or referencing
-            //  @RemovedFromApi public supertypes).
             expectedIssues =
                 """
-                    src/android/foobar/PublicAbstractToInterfaceWithSystemItf.java:3: error: Changes to modifiers, from 'public abstract' to 'public' must be flagged with @FlaggedApi: class android.foobar.PublicAbstractToInterfaceWithSystemItf [UnflaggedApi]
-                    src/android/foobar/PublicClassFinalDeprecatedWithSystemItf.java:4: error: Changes from not deprecated to deprecated must be flagged with @FlaggedApi: class android.foobar.PublicClassFinalDeprecatedWithSystemItf [UnflaggedApi]
+                    src/android/foobar/AnnoToPublicAddingSystemItf.java:3: error: Changes to interfaces, from '' to 'android.foobar.ExistingSystemInterface' must be flagged with @FlaggedApi: class android.foobar.AnnoToPublicAddingSystemItf [UnflaggedApi]
+                    src/android/foobar/PublicClassRemovingSystemSuper.java:3: error: Changes to superclass, from 'android.foobar.ExistingSystemSuper' to 'java.lang.Object' must be flagged with @FlaggedApi: class android.foobar.PublicClassRemovingSystemSuper [UnflaggedApi]
+                    src/android/foobar/PublicContainerRemovingSystemSuper.java:5: error: Changes to superclass, from 'android.foobar.ExistingSystemSuper' to 'java.lang.Object' must be flagged with @FlaggedApi: class android.foobar.PublicContainerRemovingSystemSuper [UnflaggedApi]
+                    src/android/foobar/PublicFinalToRecordDroppingSystemSuper.java:3: error: Changes to superclass, from 'android.foobar.ExistingSystemSuper' to 'java.lang.Object' must be flagged with @FlaggedApi: class android.foobar.PublicFinalToRecordDroppingSystemSuper [UnflaggedApi]
+                    src/android/foobar/PublicToAnnoDroppingSystemItf.java:3: error: Changes to interfaces, from 'android.foobar.ExistingSystemInterface' to '' must be flagged with @FlaggedApi: class android.foobar.PublicToAnnoDroppingSystemItf [UnflaggedApi]
                 """,
             apiLint =
                 """
@@ -3004,11 +3015,11 @@ class FlaggedApiLintTest : DriverTest() {
                         </config>
                     """,
                 ),
-
-            // TODO(b/588340459): Should report FlaggedApiLiteral on LiteralFlagClass.literalMethod
-            //  and UnflaggedApi on PublicClassRemovingSystemSuper even when OtherSystemClass has a
-            //  reverted item.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/android/foobar/LiteralFlagClass.java:8: error: @FlaggedApi contains a string literal, but should reference the field generated by aconfig (android.foobar.Flags.FLAG_MY_FEATURE). [FlaggedApiLiteral]
+                    src/android/foobar/PublicClassRemovingSystemSuper.java:3: error: Changes to superclass, from 'android.foobar.ExistingSystemSuper' to 'java.lang.Object' must be flagged with @FlaggedApi: class android.foobar.PublicClassRemovingSystemSuper [UnflaggedApi]
+                """,
             apiLint = releasedApi,
             checkCompatibilityApiReleased = releasedApi,
             sourceFiles =

@@ -471,6 +471,7 @@ class Driver(
             tracer.trace("FlaggedApiLint") {
                 FlaggedApiLint.check(
                     apiSurface = apiSurface,
+                    sourceCodebase = codebase,
                     previouslyReleasedCodebase = previouslyReleasedCodebase,
                     reporter = reporter,
                     coreCodebaseFragment = codebaseFragment,
