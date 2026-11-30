@@ -23,6 +23,7 @@ import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.DelegatedVisitor
 import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.ItemDocumentation
 import com.android.tools.metalava.model.ItemDocumentationFactory
@@ -61,6 +62,11 @@ private constructor(
     referenceVisitorFactory: (DelegatedVisitor) -> ItemVisitor,
     private val includeDocumentation: Boolean,
     private val revertItemGetter: (SelectableItem) -> SelectableItem?,
+    private val isRevertedPredicate: (SelectableItem) -> Boolean,
+    private val memberReferenceFilter: FilterPredicate?,
+    private val postSnapshotEmitFilter: FilterPredicate?,
+    private val preFiltered: Boolean,
+    private val addAdditionalOverrides: Boolean,
 ) : DefaultCodebaseAssembler(), DelegatedVisitor {
 
     /**
@@ -127,13 +133,16 @@ private constructor(
 
     private lateinit var sourceFileCache: SnapshotSourceFileCache
 
+    /** Post-processor for post-revert override elision recomputation and emit filtering. */
+    private lateinit var revertPostProcessor: SnapshotRevertPostProcessor
+
     override fun visitCodebase(codebase: Codebase) {
         this.originalCodebase = codebase
         val newCodebase =
             DefaultCodebase(
                 location = codebase.location,
                 description = "snapshot of ${codebase.description}",
-                preFiltered = true,
+                preFiltered = preFiltered,
                 config = codebase.config,
                 trustedApi = true,
                 // Supports documentation if the copied codebase does.
@@ -146,6 +155,16 @@ private constructor(
 
         this.snapshotCodebase = newCodebase
         this.sourceFileCache = SnapshotSourceFileCache(newCodebase)
+        this.revertPostProcessor =
+            SnapshotRevertPostProcessor(
+                originalCodebase = codebase,
+                snapshotCodebase = newCodebase,
+                revertItemGetter = revertItemGetter,
+                isRevertedPredicate = isRevertedPredicate,
+                memberReferenceFilter = memberReferenceFilter,
+                postSnapshotEmitFilter = postSnapshotEmitFilter,
+                addAdditionalOverrides = addAdditionalOverrides,
+            )
     }
 
     override fun getPackageInfoFromUnderlyingModel(packageName: String): PackageInfo {
@@ -313,7 +332,15 @@ private constructor(
             classToSnapshot.interfaceTypes().map { classTypeItemFactory.getInterfaceType(it) }
 
         val snapshotPermitTypes =
-            classToSnapshot.permitTypes.map { classTypeItemFactory.getHierarchicalClassType(it) }
+            classToSnapshot.permitTypes
+                .filter { type ->
+                    if (postSnapshotEmitFilter == null) true
+                    else {
+                        val resolved = type.resolveClass(originalCodebase)
+                        resolved != null && postSnapshotEmitFilter.test(resolved)
+                    }
+                }
+                .map { classTypeItemFactory.getHierarchicalClassType(it) }
 
         val classKind = classToSnapshot.classKind
         val optionalAliasedType =
@@ -468,6 +495,13 @@ private constructor(
                 )
             }
         newMethod.copySelectedApiVariants(methodToSnapshot, method)
+        if (methodToSnapshot !== method) {
+            revertPostProcessor.recordRevertedMethod(
+                newMethod = newMethod,
+                methodToSnapshot = methodToSnapshot,
+                originalMethod = method,
+            )
+        }
 
         containingClass.addMethod(newMethod)
     }
@@ -571,12 +605,26 @@ private constructor(
         /**
          * Take a snapshot of [codebase].
          *
+         * @param codebase the [Codebase] to snapshot.
          * @param definitionVisitorFactory a factory for creating an [ItemVisitor] that delegates to
          *   a [DelegatedVisitor]. The [ItemVisitor] is used to determine which parts of [codebase]
          *   will be defined within and emitted from the snapshot.
          * @param referenceVisitorFactory a factory for creating an [ItemVisitor] that delegates to
          *   a [DelegatedVisitor]. The [ItemVisitor] is used to determine which parts of [codebase]
          *   will be referenced from within but not emitted from the snapshot.
+         * @param includeDocumentation whether item documentation should be copied into the
+         *   snapshot.
+         * @param revertItemGetter returns the previously released [SelectableItem] to revert to, or
+         *   `null` if the item does not revert to a previously released declaration.
+         * @param isRevertedPredicate returns `true` if a [SelectableItem] is reverted.
+         * @param memberReferenceFilter optional filter describing which classes and members are
+         *   visible in the snapshot's reference surface, used when flattening supertypes during
+         *   post-revert analysis.
+         * @param postSnapshotEmitFilter optional filter applied after post-revert elision
+         *   recomputation to update [SelectableItem.emit] to the desired API delta.
+         * @param preFiltered value for [Codebase.preFiltered] on the constructed snapshot codebase.
+         * @param addAdditionalOverrides whether text-stub additional overrides must be retained
+         *   during post-revert override elision recomputation.
          */
         fun takeSnapshot(
             codebase: Codebase,
@@ -584,21 +632,33 @@ private constructor(
             referenceVisitorFactory: (DelegatedVisitor) -> ItemVisitor,
             includeDocumentation: Boolean,
             revertItemGetter: (SelectableItem) -> SelectableItem? = { it.selectedApi.revertItem },
+            isRevertedPredicate: (SelectableItem) -> Boolean = { it.selectedApi.revert },
+            memberReferenceFilter: FilterPredicate? = null,
+            postSnapshotEmitFilter: FilterPredicate? = null,
+            preFiltered: Boolean = true,
+            addAdditionalOverrides: Boolean = false,
         ): Codebase {
             // Create a snapshot taker that will construct the snapshot. Pass in the
             // referenceVisitorFactory so it can create the reference visitor for use in creating
             // Items that are referenced from the snapshot.
             val taker =
                 CodebaseSnapshotTaker(
-                    referenceVisitorFactory,
-                    includeDocumentation,
-                    revertItemGetter,
+                    referenceVisitorFactory = referenceVisitorFactory,
+                    includeDocumentation = includeDocumentation,
+                    revertItemGetter = revertItemGetter,
+                    isRevertedPredicate = isRevertedPredicate,
+                    memberReferenceFilter = memberReferenceFilter,
+                    postSnapshotEmitFilter = postSnapshotEmitFilter,
+                    preFiltered = preFiltered,
+                    addAdditionalOverrides = addAdditionalOverrides,
                 )
 
             // Wrap it in a visitor that will determine which Items are defined in the snapshot and
             // then apply that visitor to the input codebase.
             val definitionVisitor = definitionVisitorFactory(taker)
             codebase.accept(definitionVisitor)
+
+            taker.revertPostProcessor.postProcessSnapshot()
 
             // Return the constructed snapshot.
             return taker.snapshotCodebase

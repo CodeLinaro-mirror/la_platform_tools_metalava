@@ -366,7 +366,7 @@ internal class MethodSourceSelectedApi(
                     continue
                 }
 
-                val referenceMask = referenceMaskFor(variant)
+                val referenceMask = variant.referenceMask()
                 val duplicateSuper = findDuplicateSuperMethod(item, item, referenceMask) ?: continue
 
                 // For a REMOVED variant, this method is only an elidable override if this method
@@ -391,26 +391,6 @@ internal class MethodSourceSelectedApi(
         if (elidableVariants.isNotEmpty()) {
             elidableApiVariants = selectedApiUpdater.apiSurfaces.createVariantSet(elidableVariants)
         }
-    }
-
-    /**
-     * Computes a bitmask representing the reference API for the given [variant].
-     *
-     * For a [ApiVariantType.CORE] variant, the reference API includes the core variants of the
-     * variant's surface and all surfaces it extends/includes.
-     *
-     * For a [ApiVariantType.REMOVED] variant, the reference API includes both the core and removed
-     * variants of the variant's surface and all surfaces it extends/includes.
-     */
-    private fun referenceMaskFor(variant: ApiVariant): Int {
-        var mask = 0
-        for (surface in variant.surface.includedSurfaces) {
-            mask = mask or surface.variantFor(ApiVariantType.CORE).bitMask
-            if (variant.type == ApiVariantType.REMOVED) {
-                mask = mask or surface.variantFor(ApiVariantType.REMOVED).bitMask
-            }
-        }
-        return mask
     }
 
     /**

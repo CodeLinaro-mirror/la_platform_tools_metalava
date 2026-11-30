@@ -65,8 +65,8 @@ import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.multiplatform.MultiplatformCodebase
-import com.android.tools.metalava.model.snapshot.NonFilteringDelegatingVisitor
 import com.android.tools.metalava.model.source.Environment
+import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.JAVA_RECORD_CLASSES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.JAVA_SEALED_CLASSES
 import com.android.tools.metalava.model.text.FileFormat
@@ -524,31 +524,68 @@ class Driver(
         }
     }
 
+    /**
+     * Create a [CodebaseFragment] for writing a signature file from [codebase] using [fileFormat]
+     * and [apiFilters].
+     *
+     * When [codebase] contains reverted items, snapshots the whole reference surface first so
+     * override elision can be recomputed against the post-revert hierarchy before applying the
+     * delta emit filter.
+     */
     private fun createSignatureFileFragment(
         codebase: Codebase,
         fileFormat: FileFormat,
         apiFilters: ApiFilters?,
     ): CodebaseFragment {
-        var codebaseFragment =
-            createCodebaseFragmentForSignatureFile(
+        if (!codebase.containsRevertedItem) {
+            return createCodebaseFragmentForSignatureFile(
                 codebase,
                 fileFormat = fileFormat,
                 apiFilters = apiFilters,
             )
-
-        // If reverting some changes then create a snapshot that combines the items from the sources
-        // for any un-reverted changes and items from the previously released API for any reverted
-        // changes.
-        if (codebaseFragment.codebase.containsRevertedItem) {
-            codebaseFragment =
-                codebaseFragment.snapshotIncludingRevertedItems(
-                    // Allow references to any of the ClassItems in the original Codebase. This
-                    // should not be a problem for signature files as they only refer to them by
-                    // name and do not care about their contents.
-                    referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
-                )
         }
-        return codebaseFragment
+
+        // When reverting changes, snapshot the whole reference surface without pre-snapshot
+        // override elision so override elision can be recomputed against the post-revert
+        // class/interface hierarchy before applying the delta emit filter.
+        val refFilter = apiFilters?.reference
+        val preSnapshotFilters =
+            apiFilters?.let {
+                ApiFilters(
+                    reference = it.reference,
+                    emit = EmittedOnlyPredicate.and(it.reference),
+                )
+            }
+
+        val codebaseFragment =
+            createCodebaseFragmentForSignatureFile(
+                codebase,
+                fileFormat = fileFormat,
+                apiFilters = preSnapshotFilters,
+            )
+
+        val referenceVisitorFilters =
+            if (refFilter == null) {
+                null
+            } else {
+                ApiFilters(
+                    reference = refFilter,
+                    emit = refFilter,
+                    traversal = refFilter,
+                )
+            }
+
+        return codebaseFragment.snapshotIncludingRevertedItems(
+            referenceVisitorFactory = { delegate ->
+                FilteringApiVisitor(
+                    delegate = delegate,
+                    apiFilters = referenceVisitorFilters,
+                )
+            },
+            memberReferenceFilter = refFilter,
+            postSnapshotEmitFilter = apiFilters?.emit,
+            addAdditionalOverrides = fileFormat[ADD_ADDITIONAL_OVERRIDES],
+        )
     }
 
     /** Create [Codebase] object from option flags */

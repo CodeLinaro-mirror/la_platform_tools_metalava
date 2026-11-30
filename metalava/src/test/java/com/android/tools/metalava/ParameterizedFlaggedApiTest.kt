@@ -3443,8 +3443,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
                         expectedApiSignature =
-                            // TODO(b/588340459): Sub.foo() must not be elided once Super reverts
-                            //  away implements ExistingDefaultInterface.
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -3453,6 +3451,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                   public class Sub extends test.pkg.Super {
                                     ctor public Sub();
+                                    method public void foo();
                                   }
                                   public class Super {
                                     ctor public Super();
@@ -3477,13 +3476,12 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         Surface.SYSTEM,
                         Flagged.REVERT_ALL,
                         expectedApiSignature =
-                            // TODO(b/588340459): SystemSub.foo() must not be elided once Super
-                            //  reverts away implements ExistingDefaultInterface.
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
                                   public class SystemSub extends test.pkg.Super {
                                     ctor public SystemSub();
+                                    method public void foo();
                                   }
                                 }
                             """,

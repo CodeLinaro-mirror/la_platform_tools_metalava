@@ -352,10 +352,22 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated {
                 (!addAdditionalOverrides || TypeComparator.ERASED.compare(t1, t2))
         }
 
+        /**
+         * Return `true` if [method] has an equivalent API signature to [superMethod] for override
+         * elision purposes.
+         *
+         * @param method the overriding method to check.
+         * @param superMethod the overridden ancestor method.
+         * @param addAdditionalOverrides whether erased types are also compared so overrides needed
+         *   for text stubs are retained.
+         * @param superModifiers the modifier list to compare against [method]'s modifiers; defaults
+         *   to [superMethod]'s own modifiers.
+         */
         fun sameSignature(
             method: MethodItem,
             superMethod: MethodItem,
             addAdditionalOverrides: Boolean,
+            superModifiers: BaseModifierList = superMethod.modifiers,
         ): Boolean {
             // If the return types differ, override it (e.g. parent implements clone(),
             // subclass overrides with more specific return type)
@@ -378,7 +390,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated {
 
             // Compare modifier lists; note that here we need to
             // skip modifiers that don't apply in compat mode if set
-            if (!method.modifiers.equivalentTo(method, superMethod.modifiers)) {
+            if (!method.modifiers.equivalentTo(method, superModifiers)) {
                 return false
             }
 

@@ -45,11 +45,28 @@ private constructor(
      * @param referenceVisitorFactory a factory for creating an [ItemVisitor] that delegates to a
      *   [DelegatedVisitor]. The [ItemVisitor] is used to determine which parts of [codebase] will
      *   be referenced from within but not emitted from the snapshot.
+     * @param includeDocumentation whether item documentation should be copied into the snapshot.
+     * @param revertItemGetter returns the previously released [SelectableItem] to revert to, or
+     *   `null` if the item does not revert to a previously released declaration.
+     * @param isRevertedPredicate returns `true` if a [SelectableItem] is reverted.
+     * @param memberReferenceFilter optional filter describing which classes and members are visible
+     *   in the snapshot's reference surface, used when flattening supertypes during post-revert
+     *   analysis.
+     * @param postSnapshotEmitFilter optional filter applied after post-revert elision recomputation
+     *   to update [SelectableItem.emit] to the desired API delta.
+     * @param preFiltered value for [Codebase.preFiltered] on the constructed snapshot codebase.
+     * @param addAdditionalOverrides whether text-stub additional overrides must be retained during
+     *   post-revert override elision recomputation.
      */
     fun snapshotIncludingRevertedItems(
         referenceVisitorFactory: (DelegatedVisitor) -> ItemVisitor,
         includeDocumentation: Boolean = false,
         revertItemGetter: (SelectableItem) -> SelectableItem? = { it.selectedApi.revertItem },
+        isRevertedPredicate: (SelectableItem) -> Boolean = { it.selectedApi.revert },
+        memberReferenceFilter: FilterPredicate? = null,
+        postSnapshotEmitFilter: FilterPredicate? = null,
+        preFiltered: Boolean = true,
+        addAdditionalOverrides: Boolean = false,
     ): CodebaseFragment {
         return LazyCodebaseFragment(
             {
@@ -57,8 +74,13 @@ private constructor(
                     codebase,
                     definitionVisitorFactory = visitorFactory,
                     referenceVisitorFactory = referenceVisitorFactory,
-                    includeDocumentation,
-                    revertItemGetter,
+                    includeDocumentation = includeDocumentation,
+                    revertItemGetter = revertItemGetter,
+                    isRevertedPredicate = isRevertedPredicate,
+                    memberReferenceFilter = memberReferenceFilter,
+                    postSnapshotEmitFilter = postSnapshotEmitFilter,
+                    preFiltered = preFiltered,
+                    addAdditionalOverrides = addAdditionalOverrides,
                 )
             },
             callableComparator,

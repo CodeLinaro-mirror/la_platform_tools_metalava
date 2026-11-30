@@ -362,6 +362,24 @@ interface ClassItem :
     /** Returns true if this class has type parameters */
     fun hasTypeVariables(): Boolean
 
+    /**
+     * Returns true if this class or any non-static enclosing class whose type parameters are in
+     * scope within this class has type parameters.
+     */
+    fun hasTypeVariablesInScope(): Boolean {
+        var current: ClassItem? = this
+        while (current != null) {
+            if (current.hasTypeVariables()) return true
+            current =
+                if (current.isClass() && !current.modifiers.isStatic()) {
+                    current.containingClass()
+                } else {
+                    null
+                }
+        }
+        return false
+    }
+
     fun isJavaLangObject(): Boolean {
         return qualifiedName() == JAVA_LANG_OBJECT
     }

@@ -1305,14 +1305,11 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): BoundedSub.compute(Number) should be elided once post-revert
-                //  elision is recomputed.
                 """
                     // Signature format: 2.0
                     package test.pkg {
                       public class BoundedSub extends test.pkg.BoundedSuper<java.lang.Number> {
                         ctor public BoundedSub();
-                        method public Number compute(Number);
                       }
                       public class BoundedSuper<T extends java.lang.Number> {
                         ctor public BoundedSuper();
@@ -1434,8 +1431,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): IoSub.execute() should be elided once findDuplicateSuperMethod
-                //  substitutes generic superclass type parameters.
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -1452,7 +1447,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public class IoSub extends test.pkg.CheckedSuper<java.io.IOException> {
                         ctor public IoSub();
-                        method public void execute() throws java.io.IOException;
                       }
                     }
                 """,
@@ -1868,14 +1862,11 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): SystemSub.get(String) should be elided once post-revert
-                //  elision is recomputed.
                 """
                     // Signature format: 2.0
                     package test.pkg {
                       public class SystemSub extends test.pkg.GenericSuper<java.lang.String> implements test.pkg.StringGetter {
                         ctor public SystemSub();
-                        method public String get(String);
                       }
                     }
                 """,
@@ -2036,8 +2027,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): MyMap.reinitialize() should be elided once post-revert
-                //  override elision is recomputed.
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -4377,8 +4366,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): Outer.Inner.foo() is @Deprecated overriding undeprecated
-                //  Base.foo() and must not be elided once Outer's deprecation is reverted.
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -4391,6 +4378,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       @FlaggedApi("test.pkg.kept_flag") public static class Outer.Inner extends test.pkg.Base {
                         ctor public Outer.Inner();
+                        method @Deprecated public void foo();
                       }
                     }
                 """,
