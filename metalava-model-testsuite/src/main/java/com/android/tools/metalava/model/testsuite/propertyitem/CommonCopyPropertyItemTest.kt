@@ -18,14 +18,15 @@ package com.android.tools.metalava.model.testsuite.propertyitem
 
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.PropertyItem
+import com.android.tools.metalava.model.api.surface.ApiVariantSet
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.memberitem.CommonCopyInheritableItemTest
 import com.android.tools.metalava.testing.kotlin
+import kotlin.test.assertEquals
 import org.junit.Test
 
 /** Common tests for [PropertyItem.duplicate]. */
-@SupportedInputFormats(InputFormat.KOTLIN)
 class CommonCopyPropertyItemTest : CommonCopyInheritableItemTest<PropertyItem>() {
 
     override fun getMember(sourceClassItem: ClassItem) = sourceClassItem.assertProperty("property")
@@ -55,5 +56,31 @@ class CommonCopyPropertyItemTest : CommonCopyInheritableItemTest<PropertyItem>()
                     """
                 ),
         )
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE)
+    @Test
+    fun `test duplicate preserves selected api variants`() {
+        runCopyTest(
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Source {
+                            property public int property;
+                          }
+                          public class Target extends test.pkg.Source {
+                          }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            sourceMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
+
+            // TODO(b/588340459): Duplicating a PropertyItem should preserve itemApiVariants.
+            assertEquals(ApiVariantSet.EMPTY, copiedMemberItem.selectedApi.itemApiVariants)
+        }
     }
 }
