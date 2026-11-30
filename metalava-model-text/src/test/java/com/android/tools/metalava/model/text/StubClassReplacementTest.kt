@@ -27,7 +27,6 @@ import com.android.tools.metalava.model.api.flags.ApiFlags
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -681,10 +680,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         assertEquals(listOf(cmdNested), outer.nestedClasses())
         assertEquals(listOf(outer, cmdNested), outer.containingPackage().allClasses().toList())
         assertSame(outer, cmdNested.containingClass())
-
-        // TODO(b/591740776): ClassPathNested was detached when CmdNested attached the Outer stub
-        //   and is not yet tracked for reparenting when the stub is replaced.
-        assertNotSame(outer, classPathNested.containingClass())
+        assertSame(outer, classPathNested.containingClass())
     }
 
     @Test
@@ -843,18 +839,12 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         assertTrue(outer.modifiers.isDeprecated())
         assertEquals(ClassOrigin.COMMAND_LINE, apiPathNested.origin)
         assertEquals(ClassOrigin.CLASS_PATH, apiPathOnlyNested.origin)
+        assertEquals(listOf(outer), pkg.topLevelClasses())
+        assertEquals(listOf(cmdNested, apiPathNested), outer.nestedClasses())
+        assertEquals(listOf(outer, cmdNested, apiPathNested), pkg.allClasses().toList())
         assertSame(outer, cmdNested.containingClass())
-
-        // TODO(b/591740776): CLASS_PATH nested classes created under an attached stub are not
-        //   tracked on the stub, so they remain pointing at the detached stub and promoting
-        //   ApiPathNested re-attaches the dead stub alongside Outer in topLevelClasses().
-        assertEquals(
-            listOf("test.pkg.Outer", "test.pkg.Outer"),
-            pkg.topLevelClasses().map { it.qualifiedName() },
-        )
-        assertEquals(listOf(cmdNested), outer.nestedClasses())
-        assertNotSame(outer, apiPathNested.containingClass())
-        assertNotSame(outer, apiPathOnlyNested.containingClass())
+        assertSame(outer, apiPathNested.containingClass())
+        assertSame(outer, apiPathOnlyNested.containingClass())
     }
 
     @Test
@@ -925,10 +915,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         assertEquals(emptyList(), middle.nestedClasses())
         assertEquals(listOf(outer, middle), pkg.allClasses().toList())
         assertSame(outer, middle.containingClass())
-
-        // TODO(b/591740776): Inner is created unattached under the fabricated Outer.Middle stub
-        //   and is not reparented when the stub is replaced by the real CLASS_PATH declaration.
-        assertNotSame(middle, inner.containingClass())
+        assertSame(middle, inner.containingClass())
     }
 
     @Test
@@ -977,12 +964,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         assertEquals(ClassOrigin.COMMAND_LINE, middle.origin)
         assertEquals(ClassOrigin.CLASS_PATH, inner.origin)
         assertEquals(listOf(middle), outer.nestedClasses())
-
-        // TODO(b/591740776): Detaching Outer.Middle from the replaced Outer stub leaves
-        //   ClassPathInner in Outer.Middle.nestedClasses(), leaking it when ClassMerger promotes
-        //   Outer.Middle to COMMAND_LINE.
-        assertEquals(listOf(inner), middle.nestedClasses())
-        assertEquals(listOf(outer, middle, inner), pkg.allClasses().toList())
+        assertEquals(emptyList(), middle.nestedClasses())
+        assertEquals(listOf(outer, middle), pkg.allClasses().toList())
         assertSame(outer, middle.containingClass())
         assertSame(middle, inner.containingClass())
     }

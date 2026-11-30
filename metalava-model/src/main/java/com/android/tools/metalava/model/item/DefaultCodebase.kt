@@ -199,7 +199,7 @@ open class DefaultCodebase(
         val stubParentClass = stub.containingClass() as? DefaultClassItem
         val stubPackage = stub.containingPackage() as DefaultPackageItem
         val wasAddedToParent = stub.addedToParent
-        val parentIndex = if (wasAddedToParent) stub.detachFromParent() else -1
+        val parentIndex = stub.detachFromParent()
 
         allClassesByName.remove(qualifiedName)
 

@@ -409,4 +409,49 @@ class DefaultCodebaseStubReplacementTest {
         assertEquals(listOf(frozenInner), stubMiddle.nestedClasses())
         assertSame(stubMiddle, frozenInner.containingClass())
     }
+
+    @Test
+    fun `Test replaceStubClass rejects frozen unattached nested descendant`() {
+        val (codebase, itemFactory) = createTestCodebaseAndFactory()
+        val pkg = codebase.findOrCreatePackage("test.pkg")
+        val stubOuter = createClass(itemFactory, pkg, "test.pkg.Outer")
+        val cmdNested =
+            createClass(
+                itemFactory,
+                pkg,
+                "test.pkg.Outer.CmdNested",
+                origin = ClassOrigin.COMMAND_LINE,
+                containingClass = stubOuter,
+            )
+        val frozenUnattached =
+            createClass(
+                itemFactory,
+                pkg,
+                "test.pkg.Outer.UnattachedNested",
+                origin = ClassOrigin.CLASS_PATH,
+                containingClass = stubOuter,
+            )
+        frozenUnattached.freeze()
+
+        var factoryCalled = false
+        val exception =
+            assertFailsWith<IllegalStateException> {
+                codebase.replaceStubClass(stubOuter) {
+                    factoryCalled = true
+                    createClass(
+                        itemFactory,
+                        pkg,
+                        "test.pkg.Outer",
+                        origin = ClassOrigin.COMMAND_LINE,
+                    )
+                }
+            }
+        assertContains(exception.message.orEmpty(), "Cannot modify frozen")
+        assertTrue(!factoryCalled)
+        assertSame(stubOuter, codebase.findClassInCodebase("test.pkg.Outer"))
+        assertEquals(listOf(stubOuter), pkg.topLevelClasses())
+        assertEquals(listOf(cmdNested), stubOuter.nestedClasses())
+        assertSame(stubOuter, cmdNested.containingClass())
+        assertSame(stubOuter, frozenUnattached.containingClass())
+    }
 }
