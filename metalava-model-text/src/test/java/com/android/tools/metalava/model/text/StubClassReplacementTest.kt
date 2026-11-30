@@ -27,6 +27,7 @@ import com.android.tools.metalava.model.api.flags.ApiFlags
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -562,16 +563,12 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
         assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
         assertTrue(outer.modifiers.isDeprecated())
+        assertEquals(emptyList(), outer.nestedClasses())
+        assertEquals(listOf(outer), outer.containingPackage().allClasses().toList())
 
         val nested = codebase.assertClass("test.pkg.Outer.ClassPathNested", expectedEmit = false)
         assertEquals(ClassOrigin.CLASS_PATH, nested.origin)
         assertSame(outer, nested.containingClass())
-
-        // TODO(b/591740776): transferNestedClassesTo unconditionally adds CLASS_PATH nested
-        //   classes to the COMMAND_LINE replacement, leaking ClassPathNested into
-        //   outer.nestedClasses() and PackageItem.allClasses().
-        assertEquals(listOf(nested), outer.nestedClasses())
-        assertEquals(listOf(outer, nested), outer.containingPackage().allClasses().toList())
     }
 
     @Test
@@ -629,15 +626,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             assertTrue(outer.modifiers.isDeprecated())
             assertTrue(middle.modifiers.isDeprecated())
             assertEquals(listOf(middle), outer.nestedClasses())
-
-            // TODO(b/591740776): transferNestedClassesTo unconditionally adds CLASS_PATH nested
-            //   classes to the COMMAND_LINE replacement, leaking ClassPathInner into
-            //   middle.nestedClasses() and PackageItem.allClasses().
-            assertEquals(listOf(inner), middle.nestedClasses())
-            assertEquals(
-                listOf(outer, middle, inner),
-                outer.containingPackage().allClasses().toList(),
-            )
+            assertEquals(emptyList(), middle.nestedClasses())
+            assertEquals(listOf(outer, middle), outer.containingPackage().allClasses().toList())
             assertSame(outer, middle.containingClass())
             assertSame(middle, inner.containingClass())
         }
@@ -688,17 +678,13 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
         assertTrue(outer.modifiers.isDeprecated())
         assertEquals(ClassOrigin.CLASS_PATH, classPathNested.origin)
-
-        // TODO(b/591740776): Attaching the unattached Outer stub via CmdNested leaves the
-        //   pre-existing ClassPathNested in Outer.nestedClasses(), leaking it into the replacement
-        //   and PackageItem.allClasses().
-        assertEquals(listOf(classPathNested, cmdNested), outer.nestedClasses())
-        assertEquals(
-            listOf(outer, classPathNested, cmdNested),
-            outer.containingPackage().allClasses().toList(),
-        )
+        assertEquals(listOf(cmdNested), outer.nestedClasses())
+        assertEquals(listOf(outer, cmdNested), outer.containingPackage().allClasses().toList())
         assertSame(outer, cmdNested.containingClass())
-        assertSame(outer, classPathNested.containingClass())
+
+        // TODO(b/591740776): ClassPathNested was detached when CmdNested attached the Outer stub
+        //   and is not yet tracked for reparenting when the stub is replaced.
+        assertNotSame(outer, classPathNested.containingClass())
     }
 
     @Test
@@ -741,15 +727,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
 
         assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
         assertEquals(ClassOrigin.CLASS_PATH, classPathNested.origin)
-
-        // TODO(b/591740776): Promoting Outer to COMMAND_LINE via addToParentHierarchy() leaves
-        //   pre-existing ClassPathNested attached in outer.nestedClasses() and
-        //   PackageItem.allClasses().
-        assertEquals(listOf(classPathNested), outer.nestedClasses())
-        assertEquals(
-            listOf(outer, classPathNested),
-            outer.containingPackage().allClasses().toList(),
-        )
+        assertEquals(emptyList(), outer.nestedClasses())
+        assertEquals(listOf(outer), outer.containingPackage().allClasses().toList())
         assertSame(outer, classPathNested.containingClass())
     }
 

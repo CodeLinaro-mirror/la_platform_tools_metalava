@@ -195,6 +195,7 @@ open class DefaultCodebase(
         stub.ensureNestedClassesNotFrozen()
 
         // Capture the stub's parent hierarchy state before detaching and removing it.
+        val stubWasAttachedToPackage = stub.isAttachedToPackage()
         val stubParentClass = stub.containingClass() as? DefaultClassItem
         val stubPackage = stub.containingPackage() as DefaultPackageItem
         val wasAddedToParent = stub.addedToParent
@@ -211,9 +212,14 @@ open class DefaultCodebase(
         }
 
         if (wasAddedToParent) {
-            replacement.attachOrMoveInParent(parentIndex, stubParentClass, stubPackage)
+            replacement.attachOrMoveInParent(
+                parentIndex,
+                stubParentClass,
+                stubPackage,
+                stubWasAttachedToPackage,
+            )
         }
-        stub.transferNestedClassesTo(replacement)
+        stub.transferNestedClassesTo(replacement, stubWasAttachedToPackage)
         return replacement
     }
 

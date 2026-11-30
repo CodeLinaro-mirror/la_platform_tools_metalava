@@ -104,6 +104,12 @@ internal class DefaultClassItem(
         private set
 
     /**
+     * The mutable list of nested [ClassItem] that backs [nestedClasses]. Declared before `init`
+     * because [addToParentHierarchy] inspects it during construction.
+     */
+    private val mutableNestedClasses = mutableListOf<ClassItem>()
+
+    /**
      * Return the outermost containing class of this class, or `this` if this is a top-level class.
      */
     private fun topLevelClass(): DefaultClassItem {
@@ -112,6 +118,19 @@ internal class DefaultClassItem(
             topClass = topClass.containingClass as DefaultClassItem
         }
         return topClass
+    }
+
+    /**
+     * Returns whether this class and every enclosing class up to its top-level class are attached
+     * to their parents (i.e. this class is reachable from [PackageItem.allClasses]).
+     */
+    internal fun isAttachedToPackage(): Boolean {
+        var current: DefaultClassItem? = this
+        while (current != null) {
+            if (!current.addedToParent) return false
+            current = current.containingClass as? DefaultClassItem
+        }
+        return true
     }
 
     /**
@@ -149,6 +168,7 @@ internal class DefaultClassItem(
         parentIndex: Int,
         stubParentClass: DefaultClassItem?,
         stubPackage: DefaultPackageItem,
+        stubWasAttachedToPackage: Boolean,
     ) {
         val sameParent = containingClass === stubParentClass && containingPackage === stubPackage
         if (sameParent && parentIndex >= 0) {
@@ -162,24 +182,56 @@ internal class DefaultClassItem(
             }
             stubParentClass?.insertNestedClass(parentIndex, this)
                 ?: stubPackage.insertTopClass(parentIndex, this)
-        } else if (!addedToParent) {
+        } else if (stubWasAttachedToPackage && !addedToParent) {
             addToParentHierarchy()
         }
     }
 
     /**
      * Transfer all nested classes from this fabricated stub class to [replacement], reparenting
-     * each nested class to [replacement].
+     * each nested class to [replacement] and keeping it attached to [replacement]'s nested class
+     * list only when [stubWasAttachedToPackage] or [replacement]'s enclosing top-level class is not
+     * attached to its package.
      */
-    internal fun transferNestedClassesTo(replacement: DefaultClassItem) {
+    internal fun transferNestedClassesTo(
+        replacement: DefaultClassItem,
+        stubWasAttachedToPackage: Boolean,
+    ) {
         if (mutableNestedClasses.isEmpty()) return
 
+        // If this stub was not attached to its package, all nested classes under it are
+        // non-command-line (CLASS_PATH/SOURCE_PATH). When replacement's top-level class IS
+        // attached to its package, do not add those non-command-line nested classes to
+        // replacement.nestedClasses() (matching the invariant enforced during construction).
+        val attachToReplacement =
+            stubWasAttachedToPackage || !replacement.topLevelClass().addedToParent
         val nestedToTransfer = mutableNestedClasses.toList()
         mutableNestedClasses.clear()
         for (nested in nestedToTransfer) {
             val defaultNested = nested as DefaultClassItem
             defaultNested.reparentTo(replacement)
-            replacement.addNestedClass(defaultNested)
+            if (attachToReplacement) {
+                replacement.addNestedClass(defaultNested)
+            } else {
+                defaultNested.addedToParent = false
+            }
+        }
+    }
+
+    /**
+     * Recursively detach all entries from [mutableNestedClasses] and clear their [addedToParent]
+     * flag so that when a previously unattached `CLASS_PATH` / `SOURCE_PATH` hierarchy becomes
+     * attached to its package, pre-existing non-command-line nested classes do not leak into
+     * [nestedClasses] or [PackageItem.allClasses].
+     */
+    private fun detachNestedClassesSubtree() {
+        if (frozen || mutableNestedClasses.isEmpty()) return
+        val nestedToDetach = mutableNestedClasses.toList()
+        mutableNestedClasses.clear()
+        for (nested in nestedToDetach) {
+            val defaultNested = nested as DefaultClassItem
+            defaultNested.addedToParent = false
+            defaultNested.detachNestedClassesSubtree()
         }
     }
 
@@ -226,6 +278,14 @@ internal class DefaultClassItem(
      * traversed by package visitors or mutated during traversal.
      */
     private fun addToParentHierarchy() {
+        val topLevel = topLevelClass()
+        if (!topLevel.addedToParent) {
+            // Transitioning a previously unattached CLASS_PATH/SOURCE_PATH hierarchy to
+            // package-attached: detach pre-existing non-command-line nested classes before
+            // attaching only this class's ancestor chain.
+            topLevel.detachNestedClassesSubtree()
+        }
+
         var current = this
         while (true) {
             val parent = current.containingClass as? DefaultClassItem
@@ -580,9 +640,6 @@ internal class DefaultClassItem(
             }
             return cachedRecordComponents
         }
-
-    /** The mutable list of nested [ClassItem] that backs [nestedClasses]. */
-    private val mutableNestedClasses = mutableListOf<ClassItem>()
 
     override fun nestedClasses(): List<ClassItem> = mutableNestedClasses
 
