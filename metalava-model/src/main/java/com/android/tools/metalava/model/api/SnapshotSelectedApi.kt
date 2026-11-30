@@ -65,6 +65,13 @@ internal class SnapshotSelectedApi : SelectedApi() {
 
     override fun wasPreviouslyDeprecated(): Boolean = wasPreviouslyDeprecated
 
+    /**
+     * Whether any `@FlaggedApi` annotation directly on the snapshotted item should be ignored when
+     * recomputing flag states on duplicates.
+     */
+    override var ignoreOwnFlaggedApi: Boolean = false
+        private set
+
     override fun initialize() {}
 
     override fun addItemApiVariant(value: ApiVariant) {
@@ -81,5 +88,17 @@ internal class SnapshotSelectedApi : SelectedApi() {
         hasRemovedAnnotation = original.hasRemovedAnnotation()
         wasPreviouslyReleased = original.wasPreviouslyReleased()
         wasPreviouslyDeprecated = original.wasPreviouslyDeprecated()
+        ignoreOwnFlaggedApi = original.ignoreOwnFlaggedApi
+    }
+
+    override fun copyForDuplicate(item: SelectableItem, original: SelectableItem) {
+        val originalSelectedApi = original.selectedApi
+        itemApiVariants = originalSelectedApi.itemApiVariants
+        hasRemovedAnnotation = originalSelectedApi.hasRemovedAnnotation()
+        wasPreviouslyReleased = originalSelectedApi.wasPreviouslyReleased()
+        wasPreviouslyDeprecated = originalSelectedApi.wasPreviouslyDeprecated()
+        ignoreOwnFlaggedApi = originalSelectedApi.ignoreOwnFlaggedApi
+        flagState = computeFlagState(item, directAnnotationSource = original)
+        deprecatedFlagState = computeDeprecatedFlagState(item, directAnnotationSource = original)
     }
 }

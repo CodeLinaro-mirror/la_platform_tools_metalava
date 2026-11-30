@@ -19,7 +19,6 @@ package com.android.tools.metalava.model.testsuite.methoditem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.VisibilityLevel
-import com.android.tools.metalava.model.api.surface.ApiVariantSet
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.memberitem.CommonCopyInheritableItemTest
@@ -462,9 +461,7 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             ),
         ) {
             sourceMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
-
-            // TODO(b/588340459): Duplicating a MethodItem should preserve itemApiVariants.
-            assertEquals(ApiVariantSet.EMPTY, copiedMemberItem.selectedApi.itemApiVariants)
+            copiedMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
         }
     }
 }

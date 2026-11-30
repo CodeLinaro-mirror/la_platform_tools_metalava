@@ -142,6 +142,8 @@ internal class DefaultMethodItem(
             duplicate.mutateModifiers { setDefault(false) }
         }
 
+        duplicate.copySelectedApiForDuplicateFrom(this)
+
         return duplicate
     }
 

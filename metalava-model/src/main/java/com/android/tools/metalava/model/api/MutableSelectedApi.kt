@@ -85,4 +85,11 @@ internal open class MutableSelectedApi<S : SelectableItem>(
     override fun snapshot(original: SelectedApi) {
         error("Cannot populate $this in a snapshot")
     }
+
+    override fun copyForDuplicate(item: SelectableItem, original: SelectableItem) {
+        val originalSelectedApi = original.selectedApi
+        itemApiVariants = originalSelectedApi.itemApiVariants
+        hasRemovedAnnotation = originalSelectedApi.hasRemovedAnnotation()
+        _flagState = null
+    }
 }

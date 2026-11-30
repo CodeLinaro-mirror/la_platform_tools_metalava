@@ -114,15 +114,22 @@ sealed class SelectedApi {
      * ignored when computing [flagState] (e.g. when a `@RemovedFromApi @FlaggedApi` annotation on a
      * method override was invalidated because the overridden method remains active in the API).
      */
-    protected open val ignoreOwnFlaggedApi: Boolean
+    internal open val ignoreOwnFlaggedApi: Boolean
         get() = false
 
     /**
      * Computes the effective [FlagState] for [item], combining its own state with that of any
      * visible enclosing [ClassItem].
+     *
+     * [directAnnotationSource] defaults to [item] and may be set to the original item when
+     * recomputing state for a duplicated [PropertyItem] whose exposed `backingField` is not
+     * duplicated.
      */
-    protected fun computeFlagState(item: SelectableItem): FlagState {
-        val ownState = computeOwnFlagState(item)
+    protected fun computeFlagState(
+        item: SelectableItem,
+        directAnnotationSource: SelectableItem = item,
+    ): FlagState {
+        val ownState = computeOwnFlagState(item, directAnnotationSource)
         val containingClass = item.containingClass()
         return if (
             containingClass != null && containingClass.selectedApi.itemApiVariants.isNotEmpty()
@@ -139,8 +146,15 @@ sealed class SelectedApi {
      * Only applies when [item] was previously released without deprecation, is not currently being
      * reverted, and is now effectively deprecated (matching the exact condition under which
      * `CodebaseSnapshotTaker` strips `@deprecated` when reverting).
+     *
+     * [directAnnotationSource] defaults to [item] and may be set to the original item when
+     * recomputing state for a duplicated [PropertyItem] whose exposed `backingField` is not
+     * duplicated.
      */
-    protected fun computeDeprecatedFlagState(item: SelectableItem): FlagState {
+    protected fun computeDeprecatedFlagState(
+        item: SelectableItem,
+        directAnnotationSource: SelectableItem = item,
+    ): FlagState {
         if (revertItem != null || !wasPreviouslyReleased() || wasPreviouslyDeprecated()) {
             return FlagState.NONE
         }
@@ -149,7 +163,8 @@ sealed class SelectedApi {
         }
 
         val isRemoved = itemApiVariants.isNotEmpty() && itemApiVariants.isHiddenOrRemoved()
-        val directAnnotation = if (ignoreOwnFlaggedApi) null else findDirectFlaggedApi(item)
+        val directAnnotation =
+            if (ignoreOwnFlaggedApi) null else findDirectFlaggedApi(directAnnotationSource)
         return computeAdditionFlagState(
             item,
             directAnnotation,
@@ -163,7 +178,10 @@ sealed class SelectedApi {
      * inherited from a previously released enclosing class or overridden [MethodItem.superMethods]
      * when [item] itself is unreleased).
      */
-    private fun computeOwnFlagState(item: SelectableItem): FlagState {
+    private fun computeOwnFlagState(
+        item: SelectableItem,
+        directAnnotationSource: SelectableItem = item,
+    ): FlagState {
         // An item is in `RemovalFlagState.Removed` when all of its API variants are `REMOVED`
         // (i.e. it is non-empty and `isHiddenOrRemoved()` is true).
         val isRemoved = itemApiVariants.isNotEmpty() && itemApiVariants.isHiddenOrRemoved()
@@ -173,7 +191,8 @@ sealed class SelectedApi {
         // not apply.
         if (revertItem != null) return state
 
-        val directAnnotation = if (ignoreOwnFlaggedApi) null else findDirectFlaggedApi(item)
+        val directAnnotation =
+            if (ignoreOwnFlaggedApi) null else findDirectFlaggedApi(directAnnotationSource)
 
         // `@RemovedFromApi` + `@FlaggedApi` schedules removal (checked independently of
         // `wasPreviouslyReleased()` because scheduled removal applies to released APIs).
@@ -408,6 +427,12 @@ sealed class SelectedApi {
      * [SelectedApi.SNAPSHOT_FACTORY].
      */
     abstract fun snapshot(original: SelectedApi)
+
+    /**
+     * Copy [SelectedApi] state from [original] onto the duplicated [item]'s [SelectedApi] when
+     * backed by [MutableSelectedApi] or [SnapshotSelectedApi].
+     */
+    internal open fun copyForDuplicate(item: SelectableItem, original: SelectableItem) {}
 
     companion object {
         /**

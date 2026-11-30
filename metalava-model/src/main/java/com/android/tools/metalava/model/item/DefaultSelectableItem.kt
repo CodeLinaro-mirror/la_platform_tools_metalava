@@ -75,6 +75,22 @@ internal sealed class DefaultSelectableItem(
             return _selectedApi
         }
 
+    /**
+     * Copy [SelectedApi] state from [original] onto this duplicated item when both share the same
+     * [Codebase.apiSurfaces] instance and this item's [codebase] uses [SelectedApi.MUTABLE_FACTORY]
+     * or [SelectedApi.SNAPSHOT_FACTORY].
+     *
+     * Source-backed [SelectedApi] instances are intentionally left uninitialized so they compute
+     * their state lazily from the duplicated item and its new containing class only if accessed.
+     */
+    internal fun copySelectedApiForDuplicateFrom(original: SelectableItem) {
+        if (codebase.apiSurfaces !== original.codebase.apiSurfaces) return
+        val factory = (codebase as? DefaultCodebase)?.selectedApiFactory ?: return
+        if (factory === SelectedApi.MUTABLE_FACTORY || factory === SelectedApi.SNAPSHOT_FACTORY) {
+            selectedApi.copyForDuplicate(this, original)
+        }
+    }
+
     // Default to true, may be updated later
     final override var emit = true
 }

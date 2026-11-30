@@ -116,6 +116,9 @@ internal class DefaultPropertyItem(
                     }
                 },
             )
-            .also { duplicated -> duplicated.inheritedFrom = containingClass() }
+            .also { duplicated ->
+                duplicated.inheritedFrom = containingClass()
+                duplicated.copySelectedApiForDuplicateFrom(this)
+            }
     }
 }

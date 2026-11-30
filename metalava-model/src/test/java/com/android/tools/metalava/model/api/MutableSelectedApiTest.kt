@@ -50,6 +50,7 @@ import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import org.junit.Test
 
 /**
@@ -366,13 +367,22 @@ class MutableSelectedApiTest {
         assertEquals(ApiVariantSet.EMPTY, targetClass.selectedApi.contentApiVariants)
         assertEquals(targetPkgVariantsBefore, targetPkg.selectedApi.itemApiVariants)
 
-        // TODO(b/588340459): Duplicating onto MutableSelectedApi currently drops itemApiVariants
-        //  and hasRemovedAnnotation().
+        val targetFlagState = FlagState.additionFlag("test.pkg.target_flag", ApiFlagAction.KEEP)
         for (dup in listOf(dupMethod, dupField, dupProperty)) {
-            assertEquals(ApiVariantSet.EMPTY, dup.selectedApi.itemApiVariants)
+            assertEquals(ApiVariantSet.EMPTY + mainCore, dup.selectedApi.itemApiVariants)
+            assertEquals(targetFlagState, dup.selectedApi.flagState)
         }
-        assertEquals(ApiVariantSet.EMPTY, dupRemovedMethod.selectedApi.itemApiVariants)
-        assertFalse(dupRemovedMethod.selectedApi.hasRemovedAnnotation())
+        assertEquals(
+            ApiVariantSet.EMPTY + mainRemoved,
+            dupRemovedMethod.selectedApi.itemApiVariants
+        )
+        assertTrue(dupRemovedMethod.selectedApi.hasRemovedAnnotation())
+        assertEquals(
+            FlagState.REMOVED combineWith
+                FlagState.removalFlag("test.pkg.removed_flag", ApiFlagAction.KEEP) combineWith
+                targetFlagState,
+            dupRemovedMethod.selectedApi.flagState,
+        )
     }
 
     @Test
@@ -679,9 +689,7 @@ class MutableSelectedApiTest {
         val dupDeprecatedFieldFlaggedProperty =
             deprecatedFieldFlaggedProperty.duplicate(targetClass)
 
-        // TODO(b/588340459): Duplicating onto SnapshotSelectedApi currently drops itemApiVariants,
-        //  hasRemovedAnnotation(), wasPreviouslyReleased(), wasPreviouslyDeprecated(),
-        //  ignoreOwnFlaggedApi, flagState, and deprecatedFlagState.
+        val targetFlagState = FlagState.additionFlag("test.pkg.target_flag", ApiFlagAction.KEEP)
         for (dup in
             listOf(
                 dupMethod,
@@ -690,23 +698,34 @@ class MutableSelectedApiTest {
                 dupIgnoredOwnFlagMethod,
                 dupField,
                 dupProperty,
-                dupFieldFlaggedProperty,
                 dupDeprecatedFieldFlaggedProperty,
             )) {
-            assertEquals(ApiVariantSet.EMPTY, dup.selectedApi.itemApiVariants)
+            assertEquals(mainCoreSet, dup.selectedApi.itemApiVariants)
             assertEquals(ApiVariantSet.EMPTY, dup.selectedApi.elidableApiVariants)
-            assertEquals(FlagState.NONE, dup.selectedApi.flagState)
+            assertEquals(ApiVariantSet.EMPTY, dup.selectedApi.contentApiVariants)
+            assertEquals(ApiVariantSet.EMPTY, dup.selectedApi.superClassApiVariants)
+            assertEquals(targetFlagState, dup.selectedApi.flagState)
         }
-        assertFalse(dupField.selectedApi.hasRemovedAnnotation())
-        assertFalse(dupDeprecatedMethod.selectedApi.wasPreviouslyReleased())
-        assertFalse(dupDeprecatedMethod.selectedApi.wasPreviouslyDeprecated())
-        assertEquals(FlagState.NONE, dupDeprecatedMethod.selectedApi.deprecatedFlagState)
-        assertFalse(dupPreviouslyDeprecatedMethod.selectedApi.wasPreviouslyReleased())
-        assertFalse(dupPreviouslyDeprecatedMethod.selectedApi.wasPreviouslyDeprecated())
-        assertEquals(FlagState.NONE, dupPreviouslyDeprecatedMethod.selectedApi.deprecatedFlagState)
-        assertFalse(dupDeprecatedFieldFlaggedProperty.selectedApi.wasPreviouslyReleased())
+        assertEquals(mainCoreSet, dupFieldFlaggedProperty.selectedApi.itemApiVariants)
+        assertEquals(ApiVariantSet.EMPTY, dupFieldFlaggedProperty.selectedApi.elidableApiVariants)
+        assertEquals(ApiVariantSet.EMPTY, dupFieldFlaggedProperty.selectedApi.contentApiVariants)
+        assertEquals(ApiVariantSet.EMPTY, dupFieldFlaggedProperty.selectedApi.superClassApiVariants)
         assertEquals(
-            FlagState.NONE,
+            FlagState.additionFlag("test.pkg.field_flag", ApiFlagAction.KEEP) combineWith
+                targetFlagState,
+            dupFieldFlaggedProperty.selectedApi.flagState,
+        )
+        assertTrue(dupField.selectedApi.hasRemovedAnnotation())
+        assertTrue(dupDeprecatedMethod.selectedApi.wasPreviouslyReleased())
+        assertFalse(dupDeprecatedMethod.selectedApi.wasPreviouslyDeprecated())
+        assertEquals(targetFlagState, dupDeprecatedMethod.selectedApi.deprecatedFlagState)
+        assertTrue(dupPreviouslyDeprecatedMethod.selectedApi.wasPreviouslyReleased())
+        assertTrue(dupPreviouslyDeprecatedMethod.selectedApi.wasPreviouslyDeprecated())
+        assertEquals(FlagState.NONE, dupPreviouslyDeprecatedMethod.selectedApi.deprecatedFlagState)
+        assertTrue(dupDeprecatedFieldFlaggedProperty.selectedApi.wasPreviouslyReleased())
+        assertFalse(dupDeprecatedFieldFlaggedProperty.selectedApi.wasPreviouslyDeprecated())
+        assertEquals(
+            FlagState.additionFlag("test.pkg.dep_field_flag", ApiFlagAction.KEEP),
             dupDeprecatedFieldFlaggedProperty.selectedApi.deprecatedFlagState,
         )
     }

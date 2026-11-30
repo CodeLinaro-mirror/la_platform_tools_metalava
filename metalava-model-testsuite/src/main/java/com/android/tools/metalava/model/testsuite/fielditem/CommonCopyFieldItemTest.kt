@@ -19,7 +19,6 @@ package com.android.tools.metalava.model.testsuite.fielditem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.VisibilityLevel
-import com.android.tools.metalava.model.api.surface.ApiVariantSet
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.memberitem.CommonCopyInheritableItemTest
@@ -359,9 +358,7 @@ class CommonCopyFieldItemTest : CommonCopyInheritableItemTest<FieldItem>() {
             ),
         ) {
             sourceMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
-
-            // TODO(b/588340459): Duplicating a FieldItem should preserve itemApiVariants.
-            assertEquals(ApiVariantSet.EMPTY, copiedMemberItem.selectedApi.itemApiVariants)
+            copiedMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
         }
     }
 }
