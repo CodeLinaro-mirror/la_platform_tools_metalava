@@ -113,7 +113,16 @@ internal class DefaultMethodItem(
     override var _requiresOverride: Boolean? = null
 
     override fun duplicate(targetContainingClass: ClassItem): MethodItem {
-        val typeVariableMap = targetContainingClass.mapTypeVariables(containingClass())
+        val typeVariableMap =
+            if (!containingClass().hasTypeVariablesInScope()) {
+                emptyMap()
+            } else if (targetContainingClass.codebase.containsRevertedItem) {
+                targetContainingClass.effectiveMapTypeVariables(containingClass()).ifEmpty {
+                    targetContainingClass.mapTypeVariables(containingClass())
+                }
+            } else {
+                targetContainingClass.mapTypeVariables(containingClass())
+            }
 
         val duplicatedTypeParameterList: TypeParameterList
         val methodTypeParamRebinder: BaseTypeTransformer?

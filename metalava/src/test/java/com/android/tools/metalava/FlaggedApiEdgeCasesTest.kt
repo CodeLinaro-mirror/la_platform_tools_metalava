@@ -6397,6 +6397,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
             sourceFiles =
                 arrayOf(
                     kotlin(
@@ -6463,11 +6464,43 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public final class Sub extends test.pkg.Mid {
                         ctor public Sub();
-                        method @InaccessibleFromKotlin public int getProp();
                         property public int prop;
                       }
                     }
                 """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class GrandBase {
+                            public GrandBase() { throw new RuntimeException("Stub!"); }
+                            public int getProp() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class Mid extends test.pkg.GrandBase {
+                            public Mid() { throw new RuntimeException("Stub!"); }
+                            public abstract int getProp();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public final class Sub extends test.pkg.Mid {
+                            public Sub() { throw new RuntimeException("Stub!"); }
+                            public int getProp() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
             format = FileFormat.V4,
         )
     }
@@ -6483,6 +6516,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
             sourceFiles =
                 arrayOf(
                     kotlin(
@@ -6555,11 +6589,51 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public final class Sub extends test.pkg.Mid implements test.pkg.DefaultItf {
                         ctor public Sub();
-                        method @InaccessibleFromKotlin public int getProp();
                         property public int prop;
                       }
                     }
                 """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface DefaultItf {
+                            public default int getProp() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class GrandBase {
+                            public GrandBase() { throw new RuntimeException("Stub!"); }
+                            public abstract int getProp();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class Mid extends test.pkg.GrandBase {
+                            public Mid() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public final class Sub extends test.pkg.Mid implements test.pkg.DefaultItf {
+                            public Sub() { throw new RuntimeException("Stub!"); }
+                            public int getProp() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
             format = FileFormat.V4,
         )
     }
@@ -7515,15 +7589,12 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): UNRELEASED_CONST must not be inlined from RevertedConstants
-                //  onto PublicSub when RevertedConstants is hidden by revert.
                 """
                     // Signature format: 2.0
                     package test.pkg {
                       public class PublicSub {
                         ctor public PublicSub();
                         field public static final int EXISTING_HIDDEN_CONST = 1; // 0x1
-                        field public static final int UNRELEASED_CONST = 42; // 0x2a
                       }
                     }
                 """,
@@ -7878,15 +7949,12 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                             }
                         """
                     ),
-                    // TODO(b/588340459): SubParent should not inherit action() from HiddenHelper
-                    //  once Parent reverts.
                     java(
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public abstract class SubParent extends test.pkg.Parent implements test.pkg.PublicInterface {
                             public SubParent() { throw new RuntimeException("Stub!"); }
-                            public abstract void action();
                             }
                         """
                     ),
@@ -7991,9 +8059,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Sub should inherit `implements
-            //  test.pkg.PublicContainer<java.lang.String>` via Mid's reverted PublicBase
-            //  superclass and HiddenRoot<String> (substituting T -> String, not raw T).
             expectedApiSignature =
                 """
                     // Signature format: 2.0
@@ -8006,7 +8071,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public interface PublicContainer<T> {
                       }
-                      public class Sub extends test.pkg.Mid {
+                      public class Sub extends test.pkg.Mid implements test.pkg.PublicContainer<java.lang.String> {
                         ctor public Sub();
                       }
                     }
@@ -8027,8 +8092,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-            // TODO(b/588340459): MyClass and Child should not inherit synthesized ancestor
-            //  revertItem overrides into their stubs.
             checkCompilation = true,
             sourceFiles =
                 arrayOf(
@@ -8136,14 +8199,12 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                             }
                         """
                     ),
-                    // TODO(b/588340459): Child should not leak `public abstract void work();`.
                     java(
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public abstract class Child extends test.pkg.GrandParent implements test.pkg.AbstractInterface {
                             public Child() { throw new RuntimeException("Stub!"); }
-                            public abstract void work();
                             }
                         """
                     ),
@@ -8156,15 +8217,12 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                             }
                         """
                     ),
-                    // TODO(b/588340459): MyClass should not leak `public void action()` into its
-                    //  stub.
                     java(
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class MyClass implements test.pkg.PublicInterface {
                             public MyClass() { throw new RuntimeException("Stub!"); }
-                            public void action() { throw new RuntimeException("Stub!"); }
                             }
                         """
                     ),
@@ -8334,15 +8392,12 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                 """,
             expectedStubFiles =
                 arrayOf(
-                    // TODO(b/588340459): MyClass stub should not leak action() duplicated from
-                    //  HiddenHelper when HiddenHelper.action() is reverted.
                     java(
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class MyClass implements test.pkg.PublicInterface {
                             public MyClass() { throw new RuntimeException("Stub!"); }
-                            public void action() { throw new RuntimeException("Stub!"); }
                             }
                         """
                     ),
@@ -8683,10 +8738,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     "--hide",
                     Issues.HIDDEN_SUPERCLASS.name,
                 ),
-
-            // TODO(b/588340459): HiddenAspectsInheritor should stop walking superclasses at
-            //  completely reverted `RevertedMid` instead of climbing into `HiddenRoot` and
-            //  inlining `action()` and `ROOT_CONST` onto `PublicSub`.
             expectedApiSignature =
                 """
                     // Signature format: 2.0
@@ -8696,9 +8747,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public abstract class PublicSub implements test.pkg.PublicInterface {
                         ctor public PublicSub();
-                        method public void action();
                         field public static final int MID_CONST = 1; // 0x1
-                        field public static final int ROOT_CONST = 2; // 0x2
                       }
                     }
                 """,

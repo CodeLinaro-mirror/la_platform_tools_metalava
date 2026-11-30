@@ -3810,15 +3810,12 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
 
         val publicStubsRevertAll =
             arrayOf(
-                // TODO(b/588340459): Child should not inherit action() from RevertedMid once Child
-                //  reverts its superclass back to GrandParent.
                 java(
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public abstract class Child extends test.pkg.GrandParent implements test.pkg.PublicInterface {
                         public Child() { throw new RuntimeException("Stub!"); }
-                        public abstract void action();
                         }
                     """
                 ),
