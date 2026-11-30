@@ -78,19 +78,27 @@ internal class MethodSourceSelectedApi(
         // interface method). If this method did not directly specify any API variants, find the
         // widest API surface inherited from overridden super methods.
         if (rawItemApiVariants.isEmpty() && !unremovedOverride) {
+            if (revert && hasEffectivelyFinalSuperMethod()) {
+                computeElidableApiVariants()
+                return
+            }
+
             val apiSurfaces = selectedApiUpdater.apiSurfaces
             val parentSurface = parent.rawItemApiVariants.widestSurfaceFor(apiSurfaces) ?: return
             var maxSuperSurface: ApiSurface? = null
             var maxSuperVariants = ApiVariantSet.EMPTY
 
             // Recursively search overridden super methods for the widest inheritable API surface
-            // narrower than parentSurface. MethodItem.superMethods() returns only the first
-            // matching method along the superclass chain and each implemented interface chain, so
-            // if a direct super method cannot be inherited from directly (e.g. because it is
-            // declared in a package-private or hidden intermediate class), its own superMethods()
-            // must be searched to find any overridden ancestor API method.
+            // narrower than parentSurface. MethodItem.effectiveSuperMethods() returns only the
+            // first matching method along the effective superclass chain and each effective
+            // implemented interface chain, so if a direct super method cannot be inherited from
+            // directly (e.g. because it is declared in a package-private or hidden intermediate
+            // class), its own effectiveSuperMethods() must be searched to find any overridden
+            // ancestor API method.
+            val visited = HashSet<MethodItem>()
             fun searchSuperMethods(method: MethodItem) {
-                for (superMethod in method.superMethods()) {
+                if (!visited.add(method)) return
+                for (superMethod in method.effectiveSuperMethods()) {
                     val superVariants = superMethod.selectedApi.itemApiVariants
                     val superSurface = superVariants.narrowestSurfaceFor(apiSurfaces)
                     if (
@@ -110,7 +118,7 @@ internal class MethodSourceSelectedApi(
                         //    override that requires a bridge method in bytecode).
                         // However, it may itself override an ancestor method in a narrower API
                         // surface that can be inherited from, so continue searching up its
-                        // superMethods().
+                        // effectiveSuperMethods().
                         searchSuperMethods(superMethod)
                     } else if (maxSuperSurface == null || superSurface > maxSuperSurface!!) {
                         // Find the widest API surface among the inheritable super methods.
@@ -218,6 +226,36 @@ internal class MethodSourceSelectedApi(
     }
 
     /**
+     * Return `true` if any effective post-revert ancestor method overridden by [item] has a `final`
+     * effective post-revert declaration in the API.
+     *
+     * Per JLS 8.4.3.3, a subclass cannot override a `final` superclass method even if an interface
+     * or higher ancestor also declares a matching method, so a reverted override must stay hidden
+     * rather than inheriting API visibility from that ancestor.
+     */
+    private fun hasEffectivelyFinalSuperMethod(): Boolean {
+        val visited = HashSet<MethodItem>()
+        fun search(method: MethodItem): Boolean {
+            if (!visited.add(method)) return false
+            for (superMethod in method.effectiveSuperMethods()) {
+                val effectiveSuper =
+                    (superMethod.selectedApi.revertItem as? MethodItem) ?: superMethod
+                if (
+                    effectiveSuper.modifiers.isFinal() &&
+                        superMethod.selectedApi.itemApiVariants.isNotEmpty()
+                ) {
+                    return true
+                }
+                if (search(superMethod)) {
+                    return true
+                }
+            }
+            return false
+        }
+        return search(item)
+    }
+
+    /**
      * Handles an attempt by this method to hide or remove an override of an ancestor method that
      * matches [predicate].
      *
@@ -232,6 +270,10 @@ internal class MethodSourceSelectedApi(
         clearRemoved: Boolean = false,
         reportMessageProvider: (MethodItem, MethodItem) -> String,
     ): Boolean {
+        if (revert && hasEffectivelyFinalSuperMethod()) {
+            return false
+        }
+
         val matchingErasurePredicate =
             object : FilterPredicate() {
                 override fun test(t: SelectableItem): Boolean =
@@ -241,17 +283,18 @@ internal class MethodSourceSelectedApi(
                         (!revert || item.internalDesc() == t.internalDesc())
             }
 
-        // First search for an ancestor method matching both `predicate` and the erasure guard so a
-        // same-erasure interface method is not shadowed by a specialized generic superclass method
-        // visited first. Only fall back to an unconstrained match (clearing variants) when no
-        // erasure-matching ancestor method exists.
-        val matchingOverriddenMethod = item.findPredicateSuperMethod(matchingErasurePredicate)
+        // First search in the effective (post-revert) hierarchy for an ancestor method matching
+        // both `predicate` and the erasure guard so a same-erasure interface method is not shadowed
+        // by a specialized generic superclass method visited first. Only fall back to an
+        // unconstrained match (clearing variants) when no erasure-matching ancestor method exists.
+        val matchingOverriddenMethod =
+            item.findEffectivePredicateSuperMethod(matchingErasurePredicate)
         val overriddenMethod: MethodItem
         if (matchingOverriddenMethod != null) {
             overriddenMethod = matchingOverriddenMethod
             rawItemApiVariants = matchingOverriddenMethod.selectedApi.itemApiVariants
         } else {
-            overriddenMethod = item.findPredicateSuperMethod(predicate) ?: return false
+            overriddenMethod = item.findEffectivePredicateSuperMethod(predicate) ?: return false
             rawItemApiVariants = ApiVariantSet.EMPTY
         }
 

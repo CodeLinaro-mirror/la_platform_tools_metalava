@@ -125,20 +125,33 @@ sealed class SelectedApi {
      * recomputing state for a duplicated [PropertyItem] whose exposed `backingField` is not
      * duplicated.
      */
-    protected fun computeFlagState(
+    internal fun computeFlagState(
         item: SelectableItem,
+        traversal: OverrideFlagStateTraversal = OverrideFlagStateTraversal(),
         directAnnotationSource: SelectableItem = item,
     ): FlagState {
-        val ownState = computeOwnFlagState(item, directAnnotationSource)
+        val ownState = computeOwnFlagState(item, traversal, directAnnotationSource)
         val containingClass = item.containingClass()
         return if (
             containingClass != null && containingClass.selectedApi.itemApiVariants.isNotEmpty()
         ) {
-            ownState combineWith containingClass.selectedApi.flagState
+            val combined = ownState combineWith containingClass.selectedApi.flagState
+            if (combined.addition !== AdditionFlagState.Finalized) {
+                traversal.lastResultWasCycleOnly = false
+            }
+            combined
         } else {
             ownState
         }
     }
+
+    /**
+     * Returns the [FlagState] of this item during an override traversal in
+     * [computeSuperMethodsAdditionFlagState], passing [traversal] to break re-entrant cycles on
+     * mixed-flag hierarchy inversions while still memoizing acyclic subtrees.
+     */
+    internal open fun flagStateForTraversal(traversal: OverrideFlagStateTraversal): FlagState =
+        flagState
 
     /**
      * Computes [deprecatedFlagState] for [item].
@@ -175,11 +188,12 @@ sealed class SelectedApi {
 
     /**
      * Computes the [FlagState] contributed by [item] (including any addition `@FlaggedApi`
-     * inherited from a previously released enclosing class or overridden [MethodItem.superMethods]
-     * when [item] itself is unreleased).
+     * inherited from a previously released enclosing class or overridden
+     * [MethodItem.effectiveSuperMethods] when [item] itself is unreleased).
      */
     private fun computeOwnFlagState(
         item: SelectableItem,
+        traversal: OverrideFlagStateTraversal,
         directAnnotationSource: SelectableItem = item,
     ): FlagState {
         // An item is in `RemovalFlagState.Removed` when all of its API variants are `REMOVED`
@@ -207,7 +221,14 @@ sealed class SelectedApi {
 
         // An addition `@FlaggedApi` only applies if `item` was not previously released.
         if (!wasPreviouslyReleased()) {
-            state = state combineWith computeAdditionFlagState(item, directAnnotation, isRemoved)
+            state =
+                state combineWith
+                    computeAdditionFlagState(
+                        item,
+                        directAnnotation,
+                        isRemoved,
+                        traversal = traversal,
+                    )
         }
 
         return state
@@ -216,8 +237,8 @@ sealed class SelectedApi {
     /**
      * Computes the addition [FlagState] from [item]'s [directAnnotation] (if non-removal), or else
      * from any compatible enclosing class's `@FlaggedApi` annotation, optionally combined with any
-     * addition flags required by overridden [MethodItem.superMethods] when [includeSuperMethods] is
-     * `true`.
+     * addition flags required by overridden [MethodItem.effectiveSuperMethods] when
+     * [includeSuperMethods] is `true`.
      *
      * Used both for [computeOwnFlagState] on unreleased items (with `includeSuperMethods = true`)
      * and for [computeDeprecatedFlagState] on previously released items that are newly deprecated
@@ -230,6 +251,7 @@ sealed class SelectedApi {
         directAnnotation: AnnotationItem?,
         isRemoved: Boolean,
         includeSuperMethods: Boolean = true,
+        traversal: OverrideFlagStateTraversal = OverrideFlagStateTraversal(),
     ): FlagState {
         var state = FlagState.NONE
         val additionAnnotation =
@@ -251,8 +273,12 @@ sealed class SelectedApi {
         // overrides of `@FlaggedApi` methods and overrides annotated with an additional
         // `@FlaggedApi` require the overridden super methods' flags as well.
         if (includeSuperMethods && item is MethodItem) {
-            val superAddition = computeSuperMethodsAdditionFlagState(item)
-            if (superAddition !== AdditionFlagState.Finalized) {
+            val superAddition = computeSuperMethodsAdditionFlagState(item, traversal)
+            if (superAddition == null) {
+                if (state.addition === AdditionFlagState.Finalized) {
+                    traversal.lastResultWasCycleOnly = true
+                }
+            } else if (superAddition !== AdditionFlagState.Finalized) {
                 state =
                     state combineWith
                         FlagState(
@@ -325,52 +351,121 @@ sealed class SelectedApi {
 
     /**
      * Compute the [AdditionFlagState] inherited by [method] from its overridden
-     * [MethodItem.superMethods].
+     * [MethodItem.effectiveSuperMethods], or `null` if every active super method was skipped solely
+     * because of an in-progress cycle back-edge (so callers can continue inspecting sibling super
+     * methods rather than treating the cycle back-edge as a genuine [AdditionFlagState.Finalized]
+     * base method).
      *
-     * If at least one overridden active API super method is [AdditionFlagState.Finalized], returns
-     * [AdditionFlagState.Finalized] because [MethodSourceSelectedApi] keeps the override in the API
-     * as long as any overridden API method remains active. Otherwise, combines the addition states
-     * of all overridden active API super methods (recursing across hidden or package-private
-     * intermediate classes).
+     * If at least one overridden active API super method is genuinely
+     * [AdditionFlagState.Finalized], returns [AdditionFlagState.Finalized] because
+     * [MethodSourceSelectedApi] keeps the override in the API as long as any overridden API method
+     * remains active. Otherwise, combines the addition states of all overridden active API super
+     * methods (recursing across hidden or package-private intermediate classes).
      */
-    private fun computeSuperMethodsAdditionFlagState(method: MethodItem): AdditionFlagState {
-        var combinedFlagged: AdditionFlagState? = null
+    private fun computeSuperMethodsAdditionFlagState(
+        method: MethodItem,
+        traversal: OverrideFlagStateTraversal,
+    ): AdditionFlagState? {
+        if (!traversal.inProgress.add(method)) {
+            traversal.cycleEncountered = true
+            return null
+        }
+        try {
+            var combinedFlagged: AdditionFlagState? = null
+            var skippedCycle = false
+            val visitedHidden = HashSet<MethodItem>()
+
+            /**
+             * Recursively accumulates the [AdditionFlagState] of active API methods overridden by
+             * [current], returning `true` to short-circuit as soon as a genuine
+             * [AdditionFlagState.Finalized] super method is found.
+             */
+            fun visitSuperMethods(current: MethodItem): Boolean {
+                if (!visitedHidden.add(current)) return false
+                for (superMethod in current.effectiveSuperMethods()) {
+                    if (superMethod in traversal.inProgress) {
+                        traversal.cycleEncountered = true
+                        skippedCycle = true
+                        continue
+                    }
+                    val superSelectedApi = superMethod.selectedApi
+                    val superVariants = superSelectedApi.itemApiVariants
+                    if (superVariants.isEmpty()) {
+                        // Hidden or package-private intermediate class; continue searching up its
+                        // super methods, matching MethodSourceSelectedApi.
+                        if (visitSuperMethods(superMethod)) return true
+                        continue
+                    }
+                    if (superVariants.isHiddenOrRemoved()) {
+                        continue
+                    }
+                    traversal.lastResultWasCycleOnly = false
+                    val superAddition = superSelectedApi.flagStateForTraversal(traversal).addition
+                    if (traversal.lastResultWasCycleOnly) {
+                        skippedCycle = true
+                        continue
+                    }
+                    if (superAddition === AdditionFlagState.Finalized) {
+                        combinedFlagged = AdditionFlagState.Finalized
+                        return true
+                    }
+                    combinedFlagged =
+                        if (combinedFlagged == null) {
+                            superAddition
+                        } else {
+                            combinedFlagged!! combineWith superAddition
+                        }
+                }
+                return false
+            }
+
+            visitSuperMethods(method)
+            return combinedFlagged ?: if (skippedCycle) null else AdditionFlagState.Finalized
+        } finally {
+            traversal.inProgress.remove(method)
+        }
+    }
+
+    /**
+     * Tracks active methods along the current DFS path while computing inherited override
+     * [AdditionFlagState], along with whether any cycle back-edge was encountered so acyclic
+     * subtrees memoize their [FlagState] in `O(V)` time while cyclic subtrees avoid caching
+     * truncated intermediate results.
+     */
+    internal class OverrideFlagStateTraversal {
+        /** Methods currently being evaluated on the active DFS call stack. */
+        val inProgress: MutableSet<MethodItem> = HashSet()
 
         /**
-         * Recursively accumulates the [AdditionFlagState] of active API methods overridden by
-         * [current], returning `true` to short-circuit as soon as a [AdditionFlagState.Finalized]
-         * super method is found.
+         * Whether any active DFS ancestor in [inProgress] was encountered during the current
+         * subtree evaluation.
          */
-        fun visitSuperMethods(current: MethodItem): Boolean {
-            for (superMethod in current.superMethods()) {
-                val superSelectedApi = superMethod.selectedApi
-                val superVariants = superSelectedApi.itemApiVariants
-                if (superVariants.isEmpty()) {
-                    // Hidden or package-private intermediate class; continue searching up its
-                    // super methods, matching MethodSourceSelectedApi.
-                    if (visitSuperMethods(superMethod)) return true
-                    continue
-                }
-                if (superVariants.isHiddenOrRemoved()) {
-                    continue
-                }
-                val superAddition = superSelectedApi.flagState.addition
-                if (superAddition === AdditionFlagState.Finalized) {
-                    combinedFlagged = AdditionFlagState.Finalized
-                    return true
-                }
-                combinedFlagged =
-                    if (combinedFlagged == null) {
-                        superAddition
-                    } else {
-                        combinedFlagged!! combineWith superAddition
-                    }
-            }
-            return false
-        }
+        var cycleEncountered: Boolean = false
 
-        visitSuperMethods(method)
-        return combinedFlagged ?: AdditionFlagState.Finalized
+        /**
+         * Whether the most recent `flagStateForTraversal` result had no own addition flag and all
+         * of its active super methods were skipped solely due to cycle back-edges.
+         */
+        var lastResultWasCycleOnly: Boolean = false
+
+        /**
+         * Evaluates [compute] for a node in the traversal, invoking [onAcyclicResult] only if no
+         * cycle back-edge was encountered within its subtree, and propagates any encountered cycle
+         * up to the enclosing traversal.
+         */
+        inline fun <T> runSubtree(compute: () -> T, onAcyclicResult: (T) -> Unit): T {
+            val outerCycleEncountered = cycleEncountered
+            cycleEncountered = false
+            return try {
+                val result = compute()
+                if (!cycleEncountered) {
+                    onAcyclicResult(result)
+                }
+                result
+            } finally {
+                cycleEncountered = outerCycleEncountered || cycleEncountered
+            }
+        }
     }
 
     /**

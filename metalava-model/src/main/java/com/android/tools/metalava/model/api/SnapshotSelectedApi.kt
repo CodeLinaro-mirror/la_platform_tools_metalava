@@ -101,4 +101,35 @@ internal class SnapshotSelectedApi : SelectedApi() {
         flagState = computeFlagState(item, directAnnotationSource = original)
         deprecatedFlagState = computeDeprecatedFlagState(item, directAnnotationSource = original)
     }
+
+    /**
+     * Preserve previously released status ([wasPreviouslyReleased] and [wasPreviouslyDeprecated])
+     * from [original] when snapshotting a reverted source item via its signature-loaded
+     * [revertedItem].
+     *
+     * Because [revertedItem] always comes from the previously released API (including duplicated
+     * elided ancestor overrides whose [original] was not emitted directly in the previous signature
+     * file), [wasPreviouslyReleased] is unconditionally `true`.
+     */
+    internal fun preserveRevertedSourceItemState(
+        original: SelectedApi,
+        revertedItem: SelectableItem,
+    ) {
+        wasPreviouslyReleased = true
+        wasPreviouslyDeprecated =
+            original.wasPreviouslyDeprecated() || revertedItem.effectivelyDeprecated
+    }
+
+    /**
+     * Preserve post-reversion class metadata ([contentApiVariants], [wasPreviouslyReleased], and
+     * [wasPreviouslyDeprecated]) from [original] when snapshotting a reverted source class via its
+     * signature-loaded [revertedItem].
+     */
+    internal fun preserveRevertedSourceClassState(
+        original: SelectedApi,
+        revertedItem: SelectableItem,
+    ) {
+        contentApiVariants = original.contentApiVariants
+        preserveRevertedSourceItemState(original, revertedItem)
+    }
 }

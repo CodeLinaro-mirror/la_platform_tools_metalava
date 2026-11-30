@@ -1631,13 +1631,7 @@ class CommonFlagTest : BaseModelTest() {
                 val hostDoWork =
                     codebase.assertClass("test.pkg.Host").assertMethod("doWork", emptyList())
 
-                // TODO(b/588340459): Host.doWork() should have FlagState.NONE once
-                //  computeSuperMethodsAdditionFlagState uses effectiveSuperMethods() rather than
-                //  inheriting kept_flag from the reverted ExistingInterface implementation.
-                assertEquals(
-                    FlagState.additionFlag("test.pkg.flags.kept_flag", KEEP),
-                    hostDoWork.selectedApi.flagState,
-                )
+                assertSame(FlagState.NONE, hostDoWork.selectedApi.flagState)
             }
         }
     }
@@ -1740,10 +1734,7 @@ class CommonFlagTest : BaseModelTest() {
                 val subMethod =
                     codebase.assertClass("test.pkg.Sub").assertMethod("oldMethod", emptyList())
 
-                // TODO(b/588340459): Sub.oldMethod() should inherit revert from
-                //  OldSuper.oldMethod() via Mid's effective superclass once SelectedApiUpdater
-                //  uses effectiveSuperMethods().
-                assertFalse(subMethod.selectedApi.revert)
+                assertTrue(subMethod.selectedApi.revert)
             }
         }
     }
@@ -1820,11 +1811,8 @@ class CommonFlagTest : BaseModelTest() {
                     )
                 val snapshotHost = snapshot.assertClass("test.pkg.RevertedHost")
 
-                // TODO(b/588340459): Snapshot of a reverted source class should preserve
-                //  contentApiVariants and wasPreviouslyReleased() from the original
-                //  ClassSourceSelectedApi instead of clobbering them with revertItem's state.
-                assertFalse(systemCore in snapshotHost.selectedApi.contentApiVariants)
-                assertFalse(snapshotHost.selectedApi.wasPreviouslyReleased())
+                assertTrue(systemCore in snapshotHost.selectedApi.contentApiVariants)
+                assertTrue(snapshotHost.selectedApi.wasPreviouslyReleased())
             }
         }
     }
@@ -2097,12 +2085,10 @@ class CommonFlagTest : BaseModelTest() {
                 val keptFlagA = FlagState.additionFlag("test.pkg.flags.kept_flag_a", KEEP)
                 val keptFlagE = FlagState.additionFlag("test.pkg.flags.kept_flag_e", KEEP)
 
-                // TODO(b/588340459): Once SelectedApi traverses effectiveSuperMethods with
-                //  cycle-only back-edges distinguished from genuine Finalized supers, A.f, B.f,
-                //  and C.f should all resolve to keptFlagA combineWith keptFlagE.
-                assertEquals(keptFlagA, methodA.selectedApi.flagState)
-                assertEquals(keptFlagA combineWith keptFlagE, methodB.selectedApi.flagState)
-                assertEquals(keptFlagA, methodC.selectedApi.flagState)
+                val expectedFlag = keptFlagA combineWith keptFlagE
+                assertEquals(expectedFlag, methodA.selectedApi.flagState)
+                assertEquals(expectedFlag, methodB.selectedApi.flagState)
+                assertEquals(expectedFlag, methodC.selectedApi.flagState)
             }
         }
     }

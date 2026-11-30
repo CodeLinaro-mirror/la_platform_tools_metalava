@@ -2669,27 +2669,21 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
 
         val publicStubsRevertAll =
             arrayOf(
-                // TODO(b/588340459): close() should be hidden when AddedInterface reverts away
-                //  implements AutoCloseable.
                 java(
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public class AddedInterface {
                         public AddedInterface() { throw new RuntimeException("Stub!"); }
-                        public void close() { throw new RuntimeException("Stub!"); }
                         }
                     """
                 ),
-                // TODO(b/588340459): newSuperMethod() should be hidden when ChangedSuper reverts
-                //  back to OldSuper.
                 java(
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public class ChangedSuper extends test.pkg.OldSuper {
                         public ChangedSuper() { throw new RuntimeException("Stub!"); }
-                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
                         }
                     """
                 ),
@@ -2722,16 +2716,12 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         }
                     """
                 ),
-                // TODO(b/588340459): close() should be hidden when
-                //  PublicKeepingSystemSuperRevertingInterface reverts away implements
-                //  AutoCloseable.
                 java(
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public class PublicKeepingSystemSuperRevertingInterface {
                         public PublicKeepingSystemSuperRevertingInterface() { throw new RuntimeException("Stub!"); }
-                        public void close() { throw new RuntimeException("Stub!"); }
                         }
                     """
                 ),
@@ -2825,27 +2815,21 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
 
         val systemStubsRevertAll =
             arrayOf(
-                // TODO(b/588340459): close() should be hidden when AddedInterface reverts away
-                //  implements AutoCloseable.
                 java(
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public class AddedInterface {
                         public AddedInterface() { throw new RuntimeException("Stub!"); }
-                        public void close() { throw new RuntimeException("Stub!"); }
                         }
                     """
                 ),
-                // TODO(b/588340459): newSuperMethod() should be hidden when ChangedSuper reverts
-                //  back to OldSuper.
                 java(
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public class ChangedSuper extends test.pkg.OldSuper {
                         public ChangedSuper() { throw new RuntimeException("Stub!"); }
-                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
                         }
                     """
                 ),
@@ -2878,28 +2862,21 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         }
                     """
                 ),
-                // TODO(b/588340459): close() should be hidden when
-                //  PublicKeepingSystemSuperRevertingInterface reverts away implements
-                //  AutoCloseable.
                 java(
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public class PublicKeepingSystemSuperRevertingInterface extends test.pkg.SystemSuper {
                         public PublicKeepingSystemSuperRevertingInterface() { throw new RuntimeException("Stub!"); }
-                        public void close() { throw new RuntimeException("Stub!"); }
                         }
                     """
                 ),
-                // TODO(b/588340459): close() should be hidden when SystemAddedInterface reverts
-                //  away implements AutoCloseable.
                 java(
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public class SystemAddedInterface {
                         public SystemAddedInterface() { throw new RuntimeException("Stub!"); }
-                        public void close() { throw new RuntimeException("Stub!"); }
                         }
                     """
                 ),
@@ -3110,24 +3087,12 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
-
-                        // TODO(b/588340459): Should be empty once AddedInterface.close() and
-                        //  PublicKeepingSystemSuperRevertingInterface.close() are hidden on revert.
-                        expectedIssues =
-                            """
-                                src/test/pkg/AddedInterface.java:11: warning: New API must be flagged with @FlaggedApi: method test.pkg.AddedInterface.close() [UnflaggedApi]
-                                src/test/pkg/PublicKeepingSystemSuperRevertingInterface.java:11: warning: New API must be flagged with @FlaggedApi: method test.pkg.PublicKeepingSystemSuperRevertingInterface.close() [UnflaggedApi]
-                            """,
                         expectedApiSignature =
-                            // TODO(b/588340459): AddedInterface.close() and
-                            //  PublicKeepingSystemSuperRevertingInterface.close() should be hidden
-                            //  on revert.
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
                                   public class AddedInterface {
                                     ctor public AddedInterface();
-                                    method public void close();
                                   }
                                   public class ChangedSuper extends test.pkg.OldSuper {
                                     ctor public ChangedSuper();
@@ -3145,7 +3110,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                   public class PublicKeepingSystemSuperRevertingInterface {
                                     ctor public PublicKeepingSystemSuperRevertingInterface();
-                                    method public void close();
                                   }
                                 }
                             """,
@@ -3176,29 +3140,14 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.REVERT_ALL,
-
-                        // TODO(b/588340459): Should be empty once SystemAddedInterface.close() is
-                        //  hidden on revert.
-                        expectedIssues =
-                            """
-                                src/test/pkg/SystemAddedInterface.java:14: warning: New API must be flagged with @FlaggedApi: method test.pkg.SystemAddedInterface.close() [UnflaggedApi]
-                            """,
                         expectedApiSignature =
-                            // TODO(b/588340459): PublicAddingSystemSuper should not be emitted in
-                            //  the system delta once its SystemSuper superclass is reverted,
-                            //  PublicKeepingSystemSuperRevertingInterface should preserve its
-                            //  SystemSuper superclass in the system delta, and
-                            //  SystemAddedInterface.close() should be hidden on revert.
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
-                                  public class PublicAddingSystemSuper {
-                                  }
                                   public class PublicKeepingSystemSuperRevertingInterface extends test.pkg.SystemSuper {
                                   }
                                   public class SystemAddedInterface {
                                     ctor public SystemAddedInterface();
-                                    method public void close();
                                   }
                                   public class SystemSuper {
                                     ctor public SystemSuper();

@@ -2181,11 +2181,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-
-            // TODO(b/588340459): Enable stub compilation once MethodSourceSelectedApi excludes
-            //  effectively final ancestor methods (currently unhides `public void foo()` in
-            //  Sub.java stubs against `final` Base.foo(), failing javac).
-            checkCompilation = false,
+            checkCompilation = true,
             sourceFiles =
                 arrayOf(
                     java(
@@ -2248,9 +2244,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Sub.java stub currently emits unhidden `public void foo()`
-            //  (overriding Base's final method, which does not compile); it should omit foo().
             expectedStubFiles =
                 arrayOf(
                     java(
@@ -2269,7 +2262,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Sub extends test.pkg.Base {
                             public Sub() { throw new RuntimeException("Stub!"); }
-                            public void foo() { throw new RuntimeException("Stub!"); }
                             }
                         """
                     ),
@@ -2455,26 +2447,20 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                         """
                     ),
                     java(
-                        // TODO(b/588340459): Reverted previously released Host(), oldMethod(),
-                        //  onAction(), and OLD_FIELD should NOT gain
-                        //  @RequiresFlag("test.pkg.kept_flag") in stubs.
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Host implements java.lang.AutoCloseable, test.pkg.DefaultInterface {
                             /** */
-                            @android.annotation.RequiresFlag("test.pkg.kept_flag")
                             public Host() { throw new RuntimeException("Stub!"); }
                             @android.annotation.RequiresFlag("test.pkg.kept_flag")
                             public void close() { throw new RuntimeException("Stub!"); }
                             /** */
-                            @android.annotation.RequiresFlag("test.pkg.kept_flag")
                             public void oldMethod() { throw new RuntimeException("Stub!"); }
                             /** */
-                            @android.annotation.RequiresFlag("test.pkg.kept_flag")
                             public void onAction() { throw new RuntimeException("Stub!"); }
                             /** */
-                            @android.annotation.RequiresFlag("test.pkg.kept_flag") public static final int OLD_FIELD = 1;
+                            public static final int OLD_FIELD = 1;
                             }
                         """
                     ),
@@ -2551,9 +2537,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): Host.doWork() should be kept (not falsely reverted via
-                //  ExistingInterface.doWork()) once SelectedApiUpdater uses
-                //  effectiveSuperMethods().
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -2561,6 +2544,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public class Host {
                         ctor public Host();
+                        method @FlaggedApi("test.pkg.kept_flag") public void doWork();
                       }
                     }
                 """,

@@ -61,6 +61,13 @@ internal open class MutableSelectedApi<S : SelectableItem>(
     override val flagState: FlagState
         get() = _flagState ?: computeFlagState(item).also { _flagState = it }
 
+    override fun flagStateForTraversal(traversal: OverrideFlagStateTraversal): FlagState =
+        _flagState
+            ?: traversal.runSubtree(
+                compute = { computeFlagState(item, traversal) },
+                onAcyclicResult = { _flagState = it },
+            )
+
     override val deprecatedFlagState: FlagState
         get() = FlagState.NONE
 

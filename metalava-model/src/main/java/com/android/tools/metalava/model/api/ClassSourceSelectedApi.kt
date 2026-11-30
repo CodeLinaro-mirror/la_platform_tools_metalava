@@ -87,9 +87,9 @@ internal class ClassSourceSelectedApi(
         superClassApiVariantsInitialized = true
 
         // A class must be included in delta signature files for a wider API surface if its closest
-        // visible superclass or any closest visible implemented interface belongs to that wider
-        // surface, even if this class belongs to a narrower surface, in order to reveal the class
-        // hierarchy.
+        // visible effective superclass or any closest visible effective implemented interface
+        // belongs to that wider surface, even if this class belongs to a narrower surface, in order
+        // to reveal the class hierarchy.
         val apiSurfaces = selectedApiUpdater.apiSurfaces
         val itemSurface = rawItemApiVariants.widestSurfaceFor(apiSurfaces) ?: return
         val itemHasRemoved = itemSurface.variantFor(ApiVariantType.REMOVED) in rawItemApiVariants
@@ -118,15 +118,15 @@ internal class ClassSourceSelectedApi(
                 rawItemApiVariants.moveVariantsBetweenSurfaces(itemSurface, superTypeSurface)
         }
 
-        // Collect closest visible interfaces reachable from a class for each wider surface,
-        // descending through hidden intermediate interfaces and through wider-surface intermediate
-        // interfaces that are hidden in narrower surfaces between `itemSurface` and `ceiling`
-        // (matching how signature writers flatten hidden interfaces per surface).
+        // Collect closest visible effective interfaces reachable from a class for each wider
+        // surface, descending through hidden intermediate interfaces and through wider-surface
+        // intermediate interfaces that are hidden in narrower surfaces between `itemSurface` and
+        // `ceiling` (matching how signature writers flatten hidden interfaces per surface).
         // `visitedInterfaces` maps each visited interface to the widest `ceiling` with which it has
         // already been traversed (`null` is widest, meaning no upper surface bound yet).
         val visitedInterfaces = HashMap<ClassItem, ApiSurface?>()
         fun collectVisibleInterfaces(cls: ClassItem, ceiling: ApiSurface?) {
-            for (interfaceType in cls.interfaceTypes()) {
+            for (interfaceType in cls.effectiveInterfaceTypes()) {
                 val itf = interfaceType.resolveClass(item.codebase) ?: continue
                 if (itf in visitedInterfaces) {
                     val prevCeiling = visitedInterfaces[itf]
@@ -155,13 +155,13 @@ internal class ClassSourceSelectedApi(
 
         collectVisibleInterfaces(item, ceiling = null)
 
-        // Walk past hidden and wider-surface intermediate superclasses until reaching a superclass
-        // visible in `itemSurface` (collecting any visible interfaces flattened along the way for
-        // surfaces strictly between `itemSurface` and `superCeiling`).
+        // Walk past hidden and wider-surface intermediate effective superclasses until reaching a
+        // superclass visible in `itemSurface` (collecting any visible interfaces flattened along
+        // the way for surfaces strictly between `itemSurface` and `superCeiling`).
         var superCeiling: ApiSurface? = null
         val visitedSuperClasses = HashSet<ClassItem>()
         visitedSuperClasses.add(item)
-        var superClass = item.superClass()
+        var superClass = item.effectiveSuperClass()
         while (superClass != null && visitedSuperClasses.add(superClass)) {
             if (superClass.isJavaLangObject()) break
             val superVariants = superClass.selectedApi.itemApiVariants
@@ -176,7 +176,7 @@ internal class ClassSourceSelectedApi(
                 }
                 collectVisibleInterfaces(superClass, superCeiling)
             }
-            superClass = superClass.superClass()
+            superClass = superClass.effectiveSuperClass()
         }
 
         // Propagate wider-surface supertype variants to the containing package so delta visitors

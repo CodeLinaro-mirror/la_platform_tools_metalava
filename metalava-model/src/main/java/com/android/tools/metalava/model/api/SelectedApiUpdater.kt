@@ -343,9 +343,12 @@ class SelectedApiUpdater(
             ) {
                 revert = true
             } else if (item is MethodItem) {
-                // If any of a method's super methods are part of a unstable API that needs to be
-                // reverted then treat the method as if it is too.
-                revert = item.superMethods().any { methodItem -> methodItem.isMarkedForRevert() }
+                // If any of a method's effective super methods are part of an unstable API that
+                // needs to be reverted then treat the method as if it is too.
+                revert =
+                    item.effectiveSuperMethods().any { methodItem ->
+                        methodItem.isMarkedForRevert()
+                    }
             }
         }
 

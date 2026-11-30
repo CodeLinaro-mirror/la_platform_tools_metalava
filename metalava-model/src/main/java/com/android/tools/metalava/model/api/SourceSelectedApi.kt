@@ -182,6 +182,17 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
                 ?: _flagState
                 ?: computeFlagState(item).also { _flagState = it }
 
+    override fun flagStateForTraversal(traversal: OverrideFlagStateTraversal): FlagState {
+        adoptedSelectedApi?.let {
+            return it.flagStateForTraversal(traversal)
+        }
+        return _flagState
+            ?: traversal.runSubtree(
+                compute = { computeFlagState(item, traversal) },
+                onAcyclicResult = { _flagState = it },
+            )
+    }
+
     /** Backing property for [deprecatedFlagState], or `null` if it has not yet been computed. */
     private var _deprecatedFlagState: FlagState? = null
 

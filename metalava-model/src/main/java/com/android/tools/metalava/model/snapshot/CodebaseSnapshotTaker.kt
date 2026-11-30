@@ -42,6 +42,8 @@ import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeParameterList
 import com.android.tools.metalava.model.api.SelectedApi
+import com.android.tools.metalava.model.api.SnapshotSelectedApi
+import com.android.tools.metalava.model.api.SourceSelectedApi
 import com.android.tools.metalava.model.item.AbstractSourceFile
 import com.android.tools.metalava.model.item.DefaultCodebase
 import com.android.tools.metalava.model.item.DefaultCodebaseAssembler
@@ -220,9 +222,22 @@ private constructor(
     private fun ClassItem.getSnapshotClass(): SkeletonClassItem =
         snapshotCodebase.resolveClass(qualifiedName()) as SkeletonClassItem
 
-    /** Copy [SelectedApi] from [original] to this. */
-    private fun <T : SelectableItem> T.copySelectedApiVariants(original: T) {
-        selectedApi.snapshot(original.selectedApi)
+    /**
+     * Copy [SelectedApi] from [itemToSnapshot] to this, preserving `wasPreviouslyReleased()` and
+     * `wasPreviouslyDeprecated()` from [originalItem] when snapshotting a reverted source item via
+     * its signature-loaded `revertItem`.
+     */
+    private fun <T : SelectableItem> T.copySelectedApiVariants(
+        itemToSnapshot: T,
+        originalItem: T = itemToSnapshot,
+    ) {
+        selectedApi.snapshot(itemToSnapshot.selectedApi)
+        if (itemToSnapshot !== originalItem && originalItem.selectedApi is SourceSelectedApi<*>) {
+            (selectedApi as? SnapshotSelectedApi)?.preserveRevertedSourceItemState(
+                originalItem.selectedApi,
+                itemToSnapshot,
+            )
+        }
     }
 
     /**
@@ -341,6 +356,26 @@ private constructor(
                     },
             )
         newClass.copySelectedApiVariants(classToSnapshot)
+        if (classToSnapshot !== cls) {
+            val snapshotSelectedApi = newClass.selectedApi as? SnapshotSelectedApi
+            if (snapshotSelectedApi != null) {
+                // `MutableClassSelectedApi` on signature-loaded `revertItem`s does not populate
+                // `superClassApiVariants`, whereas `cls.selectedApi.superClassApiVariants` was
+                // computed from `cls.effectiveSuperClass()` and `cls.effectiveInterfaceTypes()`
+                // (accounting for reversion).
+                snapshotSelectedApi.superClassApiVariants = cls.selectedApi.superClassApiVariants
+
+                // On source codebases, `cls.selectedApi` already reflects post-reversion member
+                // `contentApiVariants`, `wasPreviouslyReleased()`, and `wasPreviouslyDeprecated()`,
+                // whereas signature-loaded `revertItem`s do not.
+                if (cls.selectedApi is SourceSelectedApi<*>) {
+                    snapshotSelectedApi.preserveRevertedSourceClassState(
+                        cls.selectedApi,
+                        classToSnapshot,
+                    )
+                }
+            }
+        }
     }
 
     /** Execute [body] within [SnapshotTypeItemFactoryContext]. */
@@ -388,7 +423,7 @@ private constructor(
                     isPrimary = constructorToSnapshot.isPrimary,
                 )
             }
-        newConstructor.copySelectedApiVariants(constructorToSnapshot)
+        newConstructor.copySelectedApiVariants(constructorToSnapshot, constructor)
 
         containingClass.addConstructor(newConstructor)
     }
@@ -432,7 +467,7 @@ private constructor(
                     isExtensionMethod = methodToSnapshot.isExtensionMethod(),
                 )
             }
-        newMethod.copySelectedApiVariants(methodToSnapshot)
+        newMethod.copySelectedApiVariants(methodToSnapshot, method)
 
         containingClass.addMethod(newMethod)
     }
@@ -460,7 +495,7 @@ private constructor(
                     constantValueProvider = constantValueSnapshot.provider(),
                 )
             }
-        newField.copySelectedApiVariants(fieldToSnapshot)
+        newField.copySelectedApiVariants(fieldToSnapshot, field)
 
         containingClass.addField(newField)
     }
@@ -503,7 +538,7 @@ private constructor(
                     },
                 )
             }
-        newProperty.copySelectedApiVariants(propertyToSnapshot)
+        newProperty.copySelectedApiVariants(propertyToSnapshot, property)
 
         containingClass.addProperty(newProperty)
     }
