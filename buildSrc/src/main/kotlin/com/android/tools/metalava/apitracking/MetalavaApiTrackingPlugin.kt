@@ -1,0 +1,417 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.apitracking
+
+import com.android.tools.metalava.configureJvmResolutionAttributes
+import java.io.File
+import java.util.Locale
+import org.gradle.api.GradleException
+import org.gradle.api.JavaVersion
+import org.gradle.api.Plugin
+import org.gradle.api.Project
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.Usage
+import org.gradle.api.file.RegularFile
+import org.gradle.api.plugins.JavaBasePlugin
+import org.gradle.api.plugins.JavaPlugin
+import org.gradle.api.provider.Provider
+import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.jvm.toolchain.JavaToolchainService
+import org.gradle.kotlin.dsl.named
+
+/** Name of the lifecycle task that updates all checked-in API signature files on a project. */
+private const val UPDATE_API_TASK = "updateApi"
+
+/**
+ * Internal Gradle convention plugin (`id("metalava-api-tracking")`) enabling self-hosted API
+ * signature generation and workspace updates using the locally built Metalava CLI distribution.
+ */
+class MetalavaApiTrackingPlugin : Plugin<Project> {
+
+    override fun apply(project: Project) {
+        // Apply JavaBasePlugin so both the root project and JVM subprojects have
+        // LifecycleBasePlugin (`check`), JvmEcosystemPlugin attribute rules, and
+        // JavaToolchainService without creating Java source sets or compile/jar tasks on root.
+        project.plugins.apply(JavaBasePlugin::class.java)
+        configureApiTrackingAttributesSchema(project)
+
+        val extension =
+            project.extensions.create(
+                "metalavaApiTracking",
+                MetalavaApiTrackingExtension::class.java,
+            )
+
+        val rootDir = project.isolated.rootProject.projectDirectory
+        extension.metalavaProjectPath.convention(":metalava")
+        extension.apiSurfacesConfig.convention(rootDir.file("config/api-surfaces.xml"))
+        extension.issuesConfig.convention(rootDir.file("config/issues.xml"))
+        extension.javaLanguageLevel.convention("17")
+        extension.kotlinLanguageLevel.convention("2.2")
+
+        // Resolve the locally built Metalava CLI distribution non-transitively so even leaf
+        // libraries depended on by :metalava have zero configuration/project-graph cycles.
+        val metalavaToolScope =
+            project.configurations.dependencyScope("metalavaApiTrackingToolScope") { config ->
+                config.dependencies.addLater(
+                    extension.metalavaProjectPath.map { project.dependencies.project(it) }
+                )
+            }
+        val metalavaToolDist =
+            project.configurations.resolvable("metalavaApiTrackingToolDist") { config ->
+                config.extendsFrom(metalavaToolScope)
+                config.isTransitive = false
+                config.attributes { attrs ->
+                    attrs.attribute(
+                        Category.CATEGORY_ATTRIBUTE,
+                        project.objects.named(METALAVA_DISTRIBUTION_CATEGORY),
+                    )
+                }
+            }
+        val projectLayout = project.layout
+        val metalavaClasspath =
+            metalavaToolDist.map { config ->
+                config.incoming.files.asFileTree.matching { pattern ->
+                    pattern.include("lib/*.jar")
+                }
+            }
+
+        // Use the running JVM toolchain so offline builds never attempt a toolchain download while
+        // keeping @Nested JavaLauncher cache keys relocatable across checkouts.
+        val javaToolchainService = project.extensions.getByType(JavaToolchainService::class.java)
+        val javaLauncherProvider =
+            javaToolchainService.launcherFor { spec ->
+                spec.languageVersion.set(JavaLanguageVersion.of(JavaVersion.current().majorVersion))
+            }
+
+        val updateApiTask =
+            project.tasks.register(UPDATE_API_TASK) { task ->
+                task.group = "verification"
+                task.description = "Updates all checked-in API signature files on this project."
+            }
+
+        // Register single-module source directory tracking at top level (never nested inside
+        // plugins.withType) so surfaces with empty sourceProjects stay completely lazy.
+        val singleModuleSourceDirs = project.mainJavaAndKotlinSourceDirectories()
+        val formatOverrideProvider = project.providers.gradleProperty("metalavaApiFormat")
+        val seenTaskSuffixes = mutableMapOf<String, String>()
+
+        /**
+         * Validates all configured surfaces once any API-tracking task is realized, ensuring
+         * invalid versions, filenames, missing Java plugins, or cross-surface file collisions fail
+         * fast without forcing eager evaluation during unrelated builds.
+         */
+        fun validateAllSurfaces() {
+            val seenApiFiles = mutableMapOf<File, String>()
+            for (surfaceSpec in extension.surfaces) {
+                val slug = surfaceSpec.name
+                val configuredVersion =
+                    surfaceSpec.apiVersion.orNull?.takeIf { it.isNotBlank() }
+                        ?: throw GradleException(
+                            "metalavaApiTracking.surface(\"$slug\") in '${project.path}' must " +
+                                "configure apiVersion."
+                        )
+                try {
+                    ApiVersion.parse(configuredVersion)
+                } catch (e: IllegalArgumentException) {
+                    throw GradleException(
+                        "Invalid apiVersion '$configuredVersion' on surface '$slug' in " +
+                            "'${project.path}': ${e.message}",
+                        e,
+                    )
+                }
+
+                val configuredFileName = surfaceSpec.apiFileName.get()
+                validateApiFileName(configuredFileName, slug, project.path)
+
+                val normalizedCheckedInFile =
+                    surfaceSpec.apiDir
+                        .file(configuredFileName)
+                        .get()
+                        .asFile
+                        .absoluteFile
+                        .normalize()
+                val previousFileSurface = seenApiFiles.put(normalizedCheckedInFile, slug)
+                if (previousFileSurface != null) {
+                    throw GradleException(
+                        "Surfaces '$previousFileSurface' and '$slug' in '${project.path}' map to " +
+                            "the same checked-in API file '${normalizedCheckedInFile.path}'. " +
+                            "Configure distinct apiFileName or apiDir values."
+                    )
+                }
+
+                if (surfaceSpec.sourceProjects.get().isEmpty()) {
+                    validateSingleModuleJavaPlugin(project, slug)
+                }
+            }
+        }
+
+        // Defer cross-surface validation until task-graph construction (after the build script
+        // finishes configuring every surface), so eager task hooks like tasks.all {} do not
+        // trigger validation mid-DSL before apiVersion and other properties are set, while
+        // unrelated builds never evaluate validation at all.
+        var surfacesValidated = false
+        val validatedSurfaces: Provider<Boolean> =
+            project.providers.provider {
+                if (!surfacesValidated) {
+                    validateAllSurfaces()
+                    surfacesValidated = true
+                }
+                true
+            }
+        val validatedSurfaceCheck: Provider<List<Any>> = validatedSurfaces.map { emptyList() }
+        updateApiTask.configure { it.dependsOn(validatedSurfaceCheck) }
+
+        // Configure per-surface conventions and register lazy configurations and tasks reactively
+        // without afterEvaluate.
+        extension.surfaces.configureEach { spec ->
+            val surfaceSlug = spec.name
+            if (!SURFACE_NAME_REGEX.matches(surfaceSlug)) {
+                throw GradleException(
+                    "Invalid surface name '$surfaceSlug' in '${project.path}': must match " +
+                        "Metalava's lowercase hyphenated identifier pattern '[a-z]+(-[a-z]+)*'."
+                )
+            }
+
+            val taskSuffix = surfaceTaskSuffix(surfaceSlug)
+            if (taskSuffix == "Api") {
+                throw GradleException(
+                    "Invalid surface name '$surfaceSlug' in '${project.path}': surface tasks " +
+                        "would collide with lifecycle tasks (such as '$UPDATE_API_TASK')."
+                )
+            }
+            val previousSuffixSurface = seenTaskSuffixes.put(taskSuffix, surfaceSlug)
+            if (previousSuffixSurface != null) {
+                throw GradleException(
+                    "Surfaces '$previousSuffixSurface' and '$surfaceSlug' in '${project.path}' " +
+                        "produce colliding task suffix '$taskSuffix'."
+                )
+            }
+
+            spec.apiFileName.convention("current.txt")
+
+            // Default to "api-surfaces/" rather than "api/" so checked-in Metalava .txt signature
+            // files do not trigger Android Gerrit's All-Projects API-Review submit requirement
+            // (which matches `(^|/)api/.*\.txt$`) on Metalava changes or merges into Android.
+            spec.apiDir.convention(projectLayout.projectDirectory.dir("api-surfaces"))
+            spec.apiLintEnabled.convention(false)
+            spec.defaultFormat.convention("6.0")
+
+            val checkedInApiFileProvider: Provider<RegularFile> = spec.apiDir.file(spec.apiFileName)
+            val validatedSourceProjects: Provider<List<String>> =
+                validatedSurfaces.flatMap { spec.sourceProjects }
+            val generatedApiFileProvider: Provider<RegularFile> =
+                projectLayout.buildDirectory.file(spec.apiFileName.map { "api/$surfaceSlug/$it" })
+
+            // Register aggregated multi-module configurations lazily; they remain unrealized on
+            // single-module surfaces (where sourceProjects is empty) and on unrelated builds.
+            val sourcesScope =
+                project.configurations.dependencyScope("apiTracking${taskSuffix}SourcesScope") {
+                    config ->
+                    config.dependencies.addAllLater(
+                        validatedSourceProjects.map { paths ->
+                            paths.map { project.dependencies.project(it) }
+                        }
+                    )
+                }
+            val trackedSources =
+                project.configurations.resolvable("apiTracking${taskSuffix}Sources") { config ->
+                    config.extendsFrom(sourcesScope)
+                    config.isTransitive = false
+                    config.attributes { attrs ->
+                        attrs.attribute(
+                            Category.CATEGORY_ATTRIBUTE,
+                            project.objects.named(METALAVA_API_SOURCES_CATEGORY),
+                        )
+                    }
+                }
+
+            val classpathScope =
+                project.configurations.dependencyScope("apiTracking${taskSuffix}ClasspathScope") {
+                    config ->
+                    config.dependencies.addAllLater(
+                        validatedSourceProjects.map { paths ->
+                            paths.map { project.dependencies.project(it) }
+                        }
+                    )
+                }
+            val trackedClasspath =
+                project.configurations.resolvable("apiTracking${taskSuffix}Classpath") { config ->
+                    config.extendsFrom(classpathScope)
+                    val targetJvmVersion =
+                        JavaVersion.toVersion(extension.javaLanguageLevel.get())
+                            .majorVersion
+                            .toInt()
+                    configureJvmResolutionAttributes(
+                        project = project,
+                        config = config,
+                        usageName = Usage.JAVA_API,
+                        targetJvmVersion = targetJvmVersion,
+                    )
+                    config.attributes { attrs ->
+                        attrs.attribute(
+                            Category.CATEGORY_ATTRIBUTE,
+                            project.objects.named(METALAVA_API_COMPILE_CLASSPATH_CATEGORY),
+                        )
+                    }
+                }
+
+            val sourceDirsCollection = project.objects.fileCollection()
+            sourceDirsCollection.from(
+                validatedSourceProjects.map { paths ->
+                    if (paths.isEmpty()) {
+                        validateSingleModuleJavaPlugin(project, surfaceSlug)
+                        singleModuleSourceDirs
+                    } else {
+                        trackedSources.get().incoming.files
+                    }
+                }
+            )
+
+            val compileClasspathCollection = project.objects.fileCollection()
+            compileClasspathCollection.from(
+                validatedSourceProjects.map { paths ->
+                    if (paths.isEmpty()) {
+                        validateSingleModuleJavaPlugin(project, surfaceSlug)
+                        project.configurations.named("compileClasspath").get()
+                    } else {
+                        // Record canonical absolute project paths so relative paths such as
+                        // "metalava-model" match ProjectComponentIdentifier.projectPath.
+                        val excludedPaths =
+                            paths.map { project.dependencies.project(it).path }.toSet()
+                        trackedClasspath
+                            .get()
+                            .incoming
+                            .artifactView { view ->
+                                // Exclude the tracked source projects themselves from --classpath
+                                // because their sources are passed directly via @sources.rsp.
+                                view.componentFilter { id ->
+                                    (id as? ProjectComponentIdentifier)?.projectPath !in
+                                        excludedPaths
+                                }
+                            }
+                            .files
+                    }
+                }
+            )
+
+            val extractFormatHeaderTask =
+                project.tasks.register(
+                    "extract${taskSuffix}FormatHeader",
+                    ExtractApiFormatHeaderTask::class.java,
+                ) { task ->
+                    task.group = "verification"
+                    task.description =
+                        "Extracts the signature format header for the '$surfaceSlug' surface."
+                    task.dependsOn(validatedSurfaceCheck)
+                    task.checkedInApiFiles.from(checkedInApiFileProvider)
+                    task.formatHeaderFile.set(
+                        projectLayout.buildDirectory.file("api/$surfaceSlug/meta/format-header.txt")
+                    )
+                }
+
+            val generateTask =
+                project.tasks.register("generate$taskSuffix", GenerateApiTask::class.java) { task ->
+                    task.group = "verification"
+                    task.description = "Generates the '$surfaceSlug' API signature file."
+                    task.dependsOn(validatedSurfaceCheck)
+                    task.metalavaClasspath.from(metalavaClasspath)
+                    task.sourceDirectories.from(sourceDirsCollection)
+                    task.compileClasspath.from(compileClasspathCollection)
+                    task.apiSurfacesConfig.set(extension.apiSurfacesConfig)
+                    task.issuesConfig.set(extension.issuesConfig)
+                    task.surfaceName.set(surfaceSlug)
+                    task.javaLanguageLevel.set(extension.javaLanguageLevel)
+                    task.kotlinLanguageLevel.set(extension.kotlinLanguageLevel)
+                    task.defaultFormat.set(spec.defaultFormat)
+                    task.formatHeaderFile.set(
+                        extractFormatHeaderTask.flatMap { it.formatHeaderFile }
+                    )
+                    task.formatOverride.set(formatOverrideProvider)
+                    task.apiLintEnabled.set(spec.apiLintEnabled)
+                    task.hiddenIssues.set(spec.hiddenIssues)
+                    task.javaLauncher.set(javaLauncherProvider)
+                    task.outputApiFile.set(generatedApiFileProvider)
+                }
+
+            val updateSurfaceTask =
+                project.tasks.register("update$taskSuffix", UpdateApiTask::class.java) { task ->
+                    task.group = "verification"
+                    task.description = "Updates the checked-in '$surfaceSlug' API signature file."
+                    task.dependsOn(validatedSurfaceCheck)
+                    task.generatedApiFile.set(generateTask.flatMap { it.outputApiFile })
+                    task.checkedInApiFile.set(checkedInApiFileProvider)
+                }
+            updateApiTask.configure { it.dependsOn(updateSurfaceTask) }
+        }
+    }
+
+    companion object {
+        /** Valid lowercase hyphenated surface name pattern matching Metalava's `config.xsd`. */
+        private val SURFACE_NAME_REGEX = Regex("^[a-z]+(-[a-z]+)*$")
+
+        /** Fails fast when a single-module surface is configured on a non-Java project. */
+        private fun validateSingleModuleJavaPlugin(project: Project, surfaceSlug: String) {
+            if (!project.plugins.hasPlugin(JavaPlugin::class.java)) {
+                throw GradleException(
+                    "metalavaApiTracking.surface(\"$surfaceSlug\") in '${project.path}' has no " +
+                        "sourceProjects configured, but '${project.path}' does not apply the " +
+                        "Java plugin."
+                )
+            }
+        }
+
+        /**
+         * Validates that [fileName] is a plain `.txt` filename without path separators or an empty
+         * stem (Metalava uses the `.txt` extension to recognize signature file inputs).
+         */
+        private fun validateApiFileName(
+            fileName: String,
+            surfaceName: String,
+            projectPath: String,
+        ) {
+            val stem = fileName.removeSuffix(".txt")
+            val isPlainTxt =
+                fileName.endsWith(".txt") &&
+                    stem.isNotBlank() &&
+                    stem.trim() == stem &&
+                    stem != "." &&
+                    stem != ".." &&
+                    !fileName.contains('/') &&
+                    !fileName.contains('\\')
+            if (!isPlainTxt) {
+                throw GradleException(
+                    "Invalid apiFileName '$fileName' on surface '$surfaceName' in '$projectPath': " +
+                        "must be a plain '<name>.txt' filename without path separators."
+                )
+            }
+        }
+
+        /**
+         * Converts a hyphenated API surface name into a clean PascalCase task suffix ending with
+         * `Api` (for example, `"public"` -> `"PublicApi"`, `"metalava-api"` -> `"MetalavaApi"`).
+         */
+        internal fun surfaceTaskSuffix(surfaceName: String): String {
+            val pascal =
+                surfaceName
+                    .split('-')
+                    .filter { it.isNotEmpty() }
+                    .joinToString("") { part -> part.replaceFirstChar { it.titlecase(Locale.US) } }
+            return if (pascal.endsWith("Api")) pascal else "${pascal}Api"
+        }
+    }
+}

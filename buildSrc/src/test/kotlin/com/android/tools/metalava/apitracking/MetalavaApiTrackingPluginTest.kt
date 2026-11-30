@@ -1,0 +1,736 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.apitracking
+
+import com.android.tools.metalava.TestMetalavaWorkspace
+import com.android.tools.metalava.TestMetalavaWorkspace.Companion.writeFile
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import java.io.File
+import org.gradle.testkit.runner.TaskOutcome
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/**
+ * End-to-end Gradle TestKit functional tests for the `metalava-api-tracking` convention plugin.
+ *
+ * Uses a self-contained synthetic `:metalava` CLI subproject implementing the exact Metalava CLI
+ * contract so tests execute fast, offline, and without circular build ordering while exercising the
+ * real `metalavaDistribution` variant, `ExecOperations.javaexec`, Configuration Cache, and Build
+ * Cache paths.
+ */
+class MetalavaApiTrackingPluginTest {
+
+    @get:Rule val tempFolder = TemporaryFolder()
+
+    @Test
+    fun `single-module updateApi generates signature, preserves format, supports override, and reuses caches`() {
+        val workspace = createTrackingWorkspace()
+        addTrackedSingleModule(workspace, version = "1.0", apiLintEnabled = false)
+
+        val updateResult = workspace.run(":lib:updateApi", "--configuration-cache", "--build-cache")
+        assertThat(updateResult.task(":lib:updatePublicApi")?.outcome)
+            .isEqualTo(TaskOutcome.SUCCESS)
+        val currentApiFile = File(workspace.projectDir, "lib/api-surfaces/current.txt")
+        assertThat(currentApiFile.isFile).isTrue()
+        assertThat(currentApiFile.readText()).contains("// Signature format: 6.0")
+        assertThat(currentApiFile.readText()).contains("API_SYMBOL:LibApi.hello")
+
+        // Preserves existing multi-line format header on routine updates unless -PmetalavaApiFormat
+        // overrides it.
+        currentApiFile.writeText(
+            currentApiFile
+                .readText()
+                .replace(
+                    "// Signature format: 6.0",
+                    "// Signature format: 5.0\n// - kotlin-name-type-order=yes"
+                )
+        )
+        writeFile(
+            workspace.projectDir,
+            "lib/src/main/java/lib/LibApi.java",
+            """
+                package lib;
+
+                // API_SYMBOL:LibApi.hello
+                // API_SYMBOL:LibApi.added
+                public class LibApi {}
+            """
+                .trimIndent(),
+        )
+        workspace.run(":lib:updateApi", "--configuration-cache")
+        assertThat(currentApiFile.readText()).contains("// Signature format: 5.0")
+        assertThat(currentApiFile.readText()).contains("// - kotlin-name-type-order=yes")
+        assertThat(currentApiFile.readText()).contains("API_SYMBOL:LibApi.added")
+
+        // Running generatePublicApi immediately after a routine updateApi leaves it UP-TO-DATE
+        // because ExtractApiFormatHeaderTask isolates GenerateApiTask from body-only edits.
+        val upToDateGen = workspace.run(":lib:generatePublicApi", "--configuration-cache")
+        assertThat(upToDateGen.task(":lib:generatePublicApi")?.outcome)
+            .isEqualTo(TaskOutcome.UP_TO_DATE)
+
+        workspace.run(":lib:updateApi", "-PmetalavaApiFormat=6.0", "--configuration-cache")
+        assertThat(currentApiFile.readText()).contains("// Signature format: 6.0")
+        assertThat(currentApiFile.readText()).doesNotContain("kotlin-name-type-order=yes")
+
+        // Verify Build Cache (FROM-CACHE) and Configuration Cache reuse on generatePublicApi.
+        workspace.run(":lib:generatePublicApi", "--configuration-cache", "--build-cache")
+        File(workspace.outDir, "metalava/lib/build/api").deleteRecursively()
+        val cachedRun =
+            workspace.run(":lib:generatePublicApi", "--configuration-cache", "--build-cache")
+        assertThat(cachedRun.output).contains("Configuration cache entry reused")
+        assertThat(cachedRun.task(":lib:generatePublicApi")?.outcome)
+            .isEqualTo(TaskOutcome.FROM_CACHE)
+    }
+
+    @Test
+    fun `root aggregated surface tracks multiple sourceProjects including relative paths, forwards hiddenIssues, and filters classpath`() {
+        val workspace =
+            createTrackingWorkspace(
+                rootBuildScript =
+                    """
+                        plugins {
+                            id("metalava-build-plugin") apply false
+                            id("metalava-api-tracking")
+                        }
+
+                        metalavaApiTracking {
+                            surface("metalava-api") {
+                                apiVersion.set("1.0")
+                                // Mix relative and absolute project paths to verify canonical
+                                // path normalization in classpath component filtering.
+                                sourceProjects.addAll("mod-a", ":mod-b")
+                                apiFileName.set("metalava-api.txt")
+                                apiLintEnabled.set(false)
+                                hiddenIssues.add("HiddenSuperclass")
+                            }
+                        }
+                    """
+                        .trimIndent()
+            )
+        addAggregatedModules(workspace)
+
+        workspace.run(":updateApi", "--configuration-cache")
+        val apiFile = File(workspace.projectDir, "api-surfaces/metalava-api.txt")
+        assertThat(apiFile.isFile).isTrue()
+        val content = apiFile.readText()
+        assertThat(content).contains("SURFACE=metalava-api")
+        assertThat(content).contains("HIDDEN_ISSUE:HiddenSuperclass")
+        assertThat(content).contains("METALAVA_API:ModA.foo")
+        assertThat(content).contains("METALAVA_API:ModB.bar")
+        assertThat(content).contains("CLASSPATH_HAS:dep-")
+        assertThat(content).doesNotContain("CLASSPATH_HAS:mod-a-")
+        assertThat(content).doesNotContain("CLASSPATH_HAS:mod-b-")
+    }
+
+    @Test
+    fun `plugin fails fast on invalid or colliding surface configurations`() {
+        val invalidCases =
+            listOf(
+                Triple(
+                    "invalid apiVersion",
+                    """
+                        surface("metalava-api") {
+                            apiVersion.set("not-a-version")
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "Invalid apiVersion 'not-a-version'",
+                ),
+                Triple(
+                    "surface name colliding with lifecycle tasks",
+                    """
+                        surface("api") {
+                            apiVersion.set("1.0")
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "collide with lifecycle tasks",
+                ),
+                Triple(
+                    "surface name violating Metalava identifier pattern",
+                    """
+                        surface("../escape") {
+                            apiVersion.set("1.0")
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "Invalid surface name '../escape'",
+                ),
+                Triple(
+                    "apiFileName with path separator",
+                    """
+                        surface("metalava-api") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("../escape.txt")
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "Invalid apiFileName '../escape.txt'",
+                ),
+                Triple(
+                    "apiFileName with empty stem",
+                    """
+                        surface("metalava-api") {
+                            apiVersion.set("1.0")
+                            apiFileName.set(".txt")
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "Invalid apiFileName '.txt'",
+                ),
+                Triple(
+                    "apiFileName with dot stem",
+                    """
+                        surface("metalava-api") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("..txt")
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "Invalid apiFileName '..txt'",
+                ),
+                Triple(
+                    "apiFileName with parent-dir stem",
+                    """
+                        surface("metalava-api") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("...txt")
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "Invalid apiFileName '...txt'",
+                ),
+                Triple(
+                    "apiFileName with whitespace stem",
+                    """
+                        surface("metalava-api") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("   .txt")
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "Invalid apiFileName '   .txt'",
+                ),
+                Triple(
+                    "apiFileName missing .txt extension",
+                    """
+                        surface("metalava-api") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("public.api")
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "Invalid apiFileName 'public.api'",
+                ),
+                Triple(
+                    "duplicate task suffix across surfaces",
+                    """
+                        surface("metalava") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("metalava.txt")
+                            sourceProjects.add(":mod-a")
+                        }
+                        surface("metalava-api") {
+                            apiVersion.set("1.0")
+                            apiFileName.set("metalava-api.txt")
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "colliding task suffix 'MetalavaApi'",
+                ),
+                Triple(
+                    "duplicate checked-in api file across surfaces",
+                    """
+                        surface("public") {
+                            apiVersion.set("1.0")
+                            sourceProjects.add(":mod-a")
+                        }
+                        surface("system") {
+                            apiVersion.set("1.0")
+                            sourceProjects.add(":mod-a")
+                        }
+                    """,
+                    "map to the same checked-in API file",
+                ),
+                Triple(
+                    "non-Java project with empty sourceProjects",
+                    """
+                        surface("public") {
+                            apiVersion.set("1.0")
+                        }
+                    """,
+                    "does not apply the Java plugin",
+                ),
+            )
+
+        for ((label, surfaceBlock, expectedError) in invalidCases) {
+            val workspace =
+                createTrackingWorkspace(
+                    rootBuildScript =
+                        """
+                            plugins {
+                                id("metalava-build-plugin") apply false
+                                id("metalava-api-tracking")
+                            }
+
+                            metalavaApiTracking {
+                                ${surfaceBlock.trimIndent()}
+                            }
+                        """
+                            .trimIndent()
+                )
+            val result = workspace.runAndFail(":updateApi")
+            assertWithMessage(label).that(result.output).contains(expectedError)
+        }
+    }
+
+    @Test
+    fun `surface DSL tolerates eager tasks all hooks and repeated surface blocks`() {
+        val workspace = createTrackingWorkspace()
+        workspace.addSubproject(
+            path = ":lib",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("metalava-build-plugin")
+                        id("metalava-api-tracking")
+                    }
+
+                    // Force immediate task realization to verify surfaces.create runs the DSL
+                    // action before surfaces.configureEach notifies task registration.
+                    tasks.all {}
+
+                    metalavaApiTracking {
+                        surface("public") {
+                            apiVersion.set("1.0")
+                        }
+                        surface("public") {
+                            hiddenIssues.add("HiddenSuperclass")
+                        }
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/java/lib/LibApi.java" to
+                        """
+                            package lib;
+
+                            // API_SYMBOL:LibApi.hello
+                            public class LibApi {}
+                        """
+                            .trimIndent()
+                ),
+        )
+
+        workspace.run(":lib:updateApi", "--configuration-cache")
+        val content = File(workspace.projectDir, "lib/api-surfaces/current.txt").readText()
+        assertThat(content).contains("API_SYMBOL:LibApi.hello")
+        assertThat(content).contains("HIDDEN_ISSUE:HiddenSuperclass")
+    }
+
+    @Test
+    fun `runMetalava forwards non-empty stdout at info and stderr at warn on success`() {
+        val workspace = createTrackingWorkspace()
+        addTrackedSingleModule(workspace, version = "1.0", apiLintEnabled = false)
+        writeFile(
+            workspace.projectDir,
+            "lib/src/main/java/lib/LibApi.java",
+            """
+                package lib;
+
+                // API_SYMBOL:LibApi.hello
+                // STDOUT_DIAG:non-fatal info notice
+                // STDERR_DIAG:non-fatal warning notice
+                public class LibApi {}
+            """
+                .trimIndent(),
+        )
+
+        val infoRun = workspace.run(":lib:generatePublicApi", "--info")
+        assertThat(infoRun.output).contains("Metalava stdout:")
+        assertThat(infoRun.output).contains("non-fatal info notice")
+        assertThat(infoRun.output).contains("Metalava stderr:")
+        assertThat(infoRun.output).contains("non-fatal warning notice")
+
+        val lifecycleRun = workspace.run(":lib:generatePublicApi", "--rerun")
+        assertThat(lifecycleRun.output).contains("Metalava stderr:")
+        assertThat(lifecycleRun.output).contains("non-fatal warning notice")
+        assertThat(lifecycleRun.output).doesNotContain("non-fatal info notice")
+    }
+
+    /**
+     * Creates a workspace with `config/api-surfaces.xml`, `config/issues.xml`, and fake
+     * `:metalava`.
+     */
+    private fun createTrackingWorkspace(
+        rootBuildScript: String =
+            """
+                plugins {
+                    id("metalava-build-plugin") apply false
+                }
+            """
+                .trimIndent(),
+    ): TestMetalavaWorkspace {
+        val workspace = TestMetalavaWorkspace.create(tempFolder, rootBuildScript = rootBuildScript)
+
+        writeFile(workspace.projectDir, "config/api-surfaces.xml", "<config/>\n")
+        writeFile(workspace.projectDir, "config/issues.xml", "<config/>\n")
+
+        // Synthetic :metalava CLI subproject exposing metalavaDistribution backed by installDist.
+        workspace.addSubproject(
+            path = ":metalava",
+            buildScript =
+                """
+                    import com.android.tools.metalava.apitracking.METALAVA_DISTRIBUTION_CATEGORY
+                    import com.android.tools.metalava.apitracking.METALAVA_DISTRIBUTION_CONFIGURATION
+                    import org.gradle.api.attributes.Category
+
+                    plugins {
+                        application
+                        id("metalava-build-plugin")
+                    }
+
+                    application {
+                        mainClass.set("com.android.tools.metalava.Driver")
+                    }
+
+                    configurations.consumable(METALAVA_DISTRIBUTION_CONFIGURATION) {
+                        attributes {
+                            attribute(
+                                Category.CATEGORY_ATTRIBUTE,
+                                objects.named(METALAVA_DISTRIBUTION_CATEGORY),
+                            )
+                        }
+                        outgoing.artifact(tasks.named("installDist"))
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/java/com/android/tools/metalava/Driver.java" to FAKE_METALAVA_DRIVER
+                ),
+        )
+        return workspace
+    }
+
+    /** Adds a tracked single-module `:lib` subproject configured on the `public` surface. */
+    private fun addTrackedSingleModule(
+        workspace: TestMetalavaWorkspace,
+        version: String,
+        apiLintEnabled: Boolean,
+    ) {
+        workspace.addSubproject(
+            path = ":lib",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("metalava-build-plugin")
+                        id("metalava-api-tracking")
+                    }
+
+                    metalavaApiTracking {
+                        surface("public") {
+                            apiVersion.set("$version")
+                            apiLintEnabled.set($apiLintEnabled)
+                        }
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/java/lib/LibApi.java" to
+                        """
+                            package lib;
+
+                            // API_SYMBOL:LibApi.hello
+                            public class LibApi {}
+                        """
+                            .trimIndent(),
+                ),
+        )
+    }
+
+    /** Adds `:dep`, `:mod-a`, and `:mod-b` subprojects for aggregated root tracking tests. */
+    private fun addAggregatedModules(workspace: TestMetalavaWorkspace) {
+        workspace.addSubproject(
+            path = ":dep",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("metalava-build-plugin")
+                    }
+                """
+                    .trimIndent(),
+            sources = mapOf("src/main/java/dep/Dep.java" to "package dep; public class Dep {}"),
+        )
+        workspace.addSubproject(
+            path = ":mod-a",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("metalava-build-plugin")
+                    }
+                    dependencies { implementation(project(":dep")) }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/java/a/ModA.java" to
+                        """
+                            package a;
+                            // METALAVA_API:ModA.foo
+                            public class ModA {}
+                        """
+                            .trimIndent(),
+                ),
+        )
+        workspace.addSubproject(
+            path = ":mod-b",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("metalava-build-plugin")
+                    }
+                    dependencies { implementation(project(":mod-a")) }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/java/b/ModB.java" to
+                        """
+                            package b;
+                            // METALAVA_API:ModB.bar
+                            public class ModB {}
+                        """
+                            .trimIndent(),
+                ),
+        )
+    }
+
+    companion object {
+        /**
+         * Minimal deterministic fake `com.android.tools.metalava.Driver` enforcing the Metalava and
+         * Clikt 3.5.3 CLI contracts exercised by the API-tracking tasks (including Clikt `@file`
+         * quoting/comment rules and failing fast on unrecognized `-` options).
+         */
+        private val FAKE_METALAVA_DRIVER =
+            """
+                package com.android.tools.metalava;
+
+                import java.io.File;
+                import java.nio.charset.StandardCharsets;
+                import java.nio.file.Files;
+                import java.util.ArrayList;
+                import java.util.Collections;
+                import java.util.List;
+
+                public class Driver {
+                    public static void main(String[] args) throws Exception {
+                        List<String> expanded = new ArrayList<>();
+                        for (String arg : args) {
+                            if (arg.startsWith("@")) {
+                                expandArgFile(new File(arg.substring(1)), expanded);
+                            } else {
+                                expanded.add(arg);
+                            }
+                        }
+
+                        String surface = "public";
+                        String format = "6.0";
+                        File useSameFormatAs = null;
+                        File apiOutput = null;
+                        String classpath = "";
+                        boolean apiLint = false;
+                        List<String> hiddenIssues = new ArrayList<>();
+                        List<File> sourceFiles = new ArrayList<>();
+
+                        for (int i = 0; i < expanded.size(); i++) {
+                            String a = expanded.get(i);
+                            switch (a) {
+                                case "main":
+                                    break;
+                                case "--api-surface":
+                                    surface = expanded.get(++i);
+                                    break;
+                                case "--format":
+                                    format = expanded.get(++i);
+                                    break;
+                                case "--use-same-format-as":
+                                    useSameFormatAs = requireExistingFile(a, expanded.get(++i));
+                                    break;
+                                case "--api":
+                                    apiOutput = new File(expanded.get(++i));
+                                    break;
+                                case "--classpath":
+                                    classpath = expanded.get(++i);
+                                    break;
+                                case "--api-lint":
+                                    apiLint = true;
+                                    break;
+                                case "--hide":
+                                    hiddenIssues.add(expanded.get(++i));
+                                    break;
+                                case "--config-file":
+                                case "--jdk-home":
+                                case "--java-source":
+                                case "--kotlin-source":
+                                case "--source-path":
+                                    ++i;
+                                    break;
+                                default:
+                                    if (a.startsWith("-")) {
+                                        System.err.println("Unknown option: " + a);
+                                        System.exit(2);
+                                    }
+                                    sourceFiles.add(new File(a));
+                                    break;
+                            }
+                        }
+
+                        List<String> formatPropertyLines = new ArrayList<>();
+                        if (useSameFormatAs != null && useSameFormatAs.isFile() && useSameFormatAs.length() > 0) {
+                            List<String> headerLines = Files.readAllLines(useSameFormatAs.toPath(), StandardCharsets.UTF_8);
+                            if (!headerLines.isEmpty() && headerLines.get(0).startsWith("// Signature format: ")) {
+                                format = headerLines.get(0).substring("// Signature format: ".length()).trim();
+                                for (int idx = 1; idx < headerLines.size(); idx++) {
+                                    if (headerLines.get(idx).startsWith("// - ")) {
+                                        formatPropertyLines.add(headerLines.get(idx));
+                                    } else {
+                                        break;
+                                    }
+                                }
+                            } else {
+                                System.err.println("Signature format error in " + useSameFormatAs);
+                                System.exit(1);
+                            }
+                        }
+
+                        String marker = surface.equals("metalava-api") ? "// METALAVA_API:" : "// API_SYMBOL:";
+                        List<String> symbols = new ArrayList<>();
+                        List<String> lintIssues = new ArrayList<>();
+                        for (File src : sourceFiles) {
+                            for (String line : Files.readAllLines(src.toPath(), StandardCharsets.UTF_8)) {
+                                String trimmed = line.trim();
+                                if (trimmed.startsWith(marker)) {
+                                    symbols.add(trimmed.substring("// ".length()));
+                                } else if (trimmed.startsWith("// LINT_ISSUE:")) {
+                                    lintIssues.add(trimmed.substring("// ".length()));
+                                }
+                            }
+                        }
+                        Collections.sort(symbols);
+                        Collections.sort(lintIssues);
+
+                        if (apiLint && !lintIssues.isEmpty()) {
+                            System.err.println("API lint errors: " + String.join(", ", lintIssues));
+                            System.exit(1);
+                        }
+
+                        if (apiOutput != null) {
+                            List<String> outLines = new ArrayList<>();
+                            outLines.add("// Signature format: " + format);
+                            outLines.addAll(formatPropertyLines);
+                            outLines.add("SURFACE=" + surface);
+                            Collections.sort(hiddenIssues);
+                            for (String hidden : hiddenIssues) {
+                                outLines.add("HIDDEN_ISSUE:" + hidden);
+                            }
+                            if (!classpath.isEmpty()) {
+                                List<String> jarNames = new ArrayList<>();
+                                for (String entry : classpath.split(File.pathSeparator)) {
+                                    jarNames.add(new File(entry).getName());
+                                }
+                                Collections.sort(jarNames);
+                                for (String jarName : jarNames) {
+                                    outLines.add("CLASSPATH_HAS:" + jarName);
+                                }
+                            }
+                            outLines.addAll(symbols);
+                            apiOutput.getParentFile().mkdirs();
+                            Files.write(apiOutput.toPath(), outLines, StandardCharsets.UTF_8);
+                            for (File src : sourceFiles) {
+                                for (String line : Files.readAllLines(src.toPath(), StandardCharsets.UTF_8)) {
+                                    String trimmed = line.trim();
+                                    if (trimmed.startsWith("// STDOUT_DIAG:")) {
+                                        System.out.println(
+                                            trimmed.substring("// STDOUT_DIAG:".length()).trim());
+                                    } else if (trimmed.startsWith("// STDERR_DIAG:")) {
+                                        System.err.println(
+                                            trimmed.substring("// STDERR_DIAG:".length()).trim());
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    /** Mirrors Metalava CLI .existingFile() validation for file-valued flags. */
+                    private static File requireExistingFile(String flag, String path) {
+                        File file = new File(path);
+                        if (!file.isFile()) {
+                            System.err.println("Error: " + flag + " file does not exist: " + path);
+                            System.exit(1);
+                        }
+                        return file;
+                    }
+
+                    /** Mirrors Clikt 3.5.3 loadArgFile quoting and '#' comment rules. */
+                    private static void expandArgFile(File rsp, List<String> out) throws Exception {
+                        String text = new String(Files.readAllBytes(rsp.toPath()), StandardCharsets.UTF_8);
+                        StringBuilder current = new StringBuilder();
+                        Character inQuote = null;
+                        for (int i = 0; i < text.length(); i++) {
+                            char c = text.charAt(i);
+                            if (c == '#' && inQuote == null) {
+                                int nl = text.indexOf('\n', i);
+                                if (nl < 0) break;
+                                i = nl;
+                                if (current.length() > 0) {
+                                    out.add(current.toString());
+                                    current.setLength(0);
+                                }
+                            } else if (c == '\\' && inQuote != null && i + 1 < text.length()) {
+                                current.append(text.charAt(++i));
+                            } else if ((c == '"' || c == '\'') && inQuote == null) {
+                                inQuote = c;
+                            } else if (inQuote != null && c == inQuote) {
+                                inQuote = null;
+                            } else if (Character.isWhitespace(c) && inQuote == null) {
+                                if (current.length() > 0) {
+                                    out.add(current.toString());
+                                    current.setLength(0);
+                                }
+                            } else {
+                                current.append(c);
+                            }
+                        }
+                        if (current.length() > 0) {
+                            out.add(current.toString());
+                        }
+                    }
+                }
+            """
+                .trimIndent()
+    }
+}

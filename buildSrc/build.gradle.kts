@@ -46,6 +46,10 @@ gradlePlugin {
             id = "metalava-model-provider-plugin"
             implementationClass = "com.android.tools.metalava.MetalavaModelProviderPlugin"
         }
+        create("metalava-api-tracking") {
+            id = "metalava-api-tracking"
+            implementationClass = "com.android.tools.metalava.apitracking.MetalavaApiTrackingPlugin"
+        }
     }
 }
 
@@ -91,7 +95,7 @@ tasks.withType<Test>().configureEach {
     val kotlinVersion = libs.versions.kotlin.get()
 
     // Cap parallel forks to at most 3 because each TestKit worker starts/reuses a Gradle daemon;
-    // this runs the 3 buildSrc test classes concurrently without excessive daemon memory pressure.
+    // this runs buildSrc test classes concurrently without excessive daemon memory pressure.
     maxHeapSize = "1024m"
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 3)
 
