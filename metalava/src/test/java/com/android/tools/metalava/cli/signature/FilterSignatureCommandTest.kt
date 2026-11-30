@@ -1907,4 +1907,137 @@ class FilterSignatureCommandTest :
             }
         }
     }
+
+    @Test
+    fun `Test delta signature file filtering with ForRemoval class split across surfaces`() {
+        commandTest {
+            args += "filter-signature"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags>
+                                <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                <api-flag package="test.pkg" name="finalized_flag" mutability="immutable" status="enabled"/>
+                                <api-flag package="test.pkg" name="reverted_flag" mutability="immutable" status="disabled"/>
+                              </api-flags>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "public.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.finalized_flag") public class FinalizedClass {
+                                ctor @Deprecated public FinalizedClass();
+                                method @Deprecated public void publicMethod();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.kept_flag") public class KeptClass {
+                                ctor @Deprecated public KeptClass();
+                                method @Deprecated public void publicMethod();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.reverted_flag") public class RevertedClass {
+                                ctor @Deprecated public RevertedClass();
+                                method @Deprecated public void publicMethod();
+                              }
+                            }
+                        """,
+                    )
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "module-lib.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.finalized_flag") public class FinalizedClass {
+                                method @Deprecated public void moduleLibMethod();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.finalized_flag") public static interface FinalizedClass.Callback {
+                                method @Deprecated public void onEvent();
+                              }
+                              @Deprecated public static interface FinalizedClass.UnannotatedCallback {
+                                method @Deprecated public void onUnannotatedEvent();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.kept_flag") public class KeptClass {
+                                method @Deprecated public void moduleLibMethod();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.kept_flag") public static interface KeptClass.Callback {
+                                method @Deprecated public void onEvent();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.reverted_flag") public class RevertedClass {
+                                method @Deprecated public void moduleLibMethod();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.reverted_flag") public static interface RevertedClass.Callback {
+                                method @Deprecated public void onEvent();
+                              }
+                            }
+                        """,
+                    )
+
+            args +=
+                ARG_REMOVED_API_FILES to
+                    signature(
+                        "public-removed.txt",
+                        "",
+                    )
+            args +=
+                ARG_REMOVED_API_FILES to
+                    signature(
+                        "module-lib-removed.txt",
+                        "",
+                    )
+
+            val outputModuleLib = outputFile("filtered-module-lib.txt")
+            val outputModuleLibRemoved = outputFile("filtered-module-lib-removed.txt")
+            args += ARG_OUTPUT_FILE to outputModuleLib
+            args += ARG_OUTPUT_REMOVED_FILE to outputModuleLibRemoved
+
+            verify {
+                // TODO(b/591740776): FinalizedClass.moduleLibMethod() is currently placed in
+                //   main(C) on a main(R) class so it is lost from both outputs, and
+                //   FinalizedClass.UnannotatedCallback remains in filtered-module-lib.txt instead
+                //   of moving to filtered-module-lib-removed.txt.
+                outputModuleLib.assertSignatureContents(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          @Deprecated public static interface FinalizedClass.UnannotatedCallback {
+                            method @Deprecated public void onUnannotatedEvent();
+                          }
+                          @ForRemoval @Deprecated @FlaggedApi("test.pkg.kept_flag") public class KeptClass {
+                            method @Deprecated public void moduleLibMethod();
+                          }
+                          @ForRemoval @Deprecated @FlaggedApi("test.pkg.kept_flag") public static interface KeptClass.Callback {
+                            method @Deprecated public void onEvent();
+                          }
+                          @Deprecated public class RevertedClass {
+                            method @Deprecated public void moduleLibMethod();
+                          }
+                          @Deprecated public static interface RevertedClass.Callback {
+                            method @Deprecated public void onEvent();
+                          }
+                        }
+                    """
+                )
+                outputModuleLibRemoved.assertSignatureContents(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          @Deprecated public static interface FinalizedClass.Callback {
+                            method @Deprecated public void onEvent();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
 }

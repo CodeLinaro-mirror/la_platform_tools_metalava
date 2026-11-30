@@ -492,4 +492,73 @@ class ClassMergerTest : BaseTextCodebaseTest() {
             fooClass.methods().map { it.name() },
         )
     }
+
+    @Test
+    fun `Test re-declared typealias with ForRemoval preserves removed annotation`() {
+        runSignatureTest(
+            signature(
+                "first.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        public typealias Foo = String;
+                    }
+                """,
+            ),
+            signature(
+                "second.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        @ForRemoval public typealias Foo = String;
+                    }
+                """,
+            ),
+        ) {
+            val foo = codebase.assertTypeAlias("test.pkg.Foo")
+
+            // TODO(b/591740776): checkForExistingClass ignores @ForRemoval on re-declared
+            //   typealiases, leaving hasRemovedAnnotation() false.
+            assertFalse(foo.selectedApi.hasRemovedAnnotation())
+        }
+    }
+
+    @Test
+    fun `Test re-declared class with ForRemoval moves second file members to removed`() {
+        runSignatureTest(
+            signature(
+                "first.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        public class Foo {
+                            method public void firstMethod();
+                        }
+                    }
+                """,
+            ),
+            signature(
+                "second.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        @ForRemoval public class Foo {
+                            method public void secondMethod();
+                        }
+                    }
+                """,
+            ),
+        ) {
+            val foo = codebase.assertClass("test.pkg.Foo")
+
+            // TODO(b/591740776): checkForExistingClass ignores @ForRemoval on re-declared
+            //   classes, leaving hasRemovedAnnotation() false and secondMethod() in main(C)
+            //   instead of main(R).
+            assertFalse(foo.selectedApi.hasRemovedAnnotation())
+            foo.assertMethod("firstMethod", emptyList())
+                .assertItemApiVariants("ApiVariantSet[main(C)]")
+            foo.assertMethod("secondMethod", emptyList())
+                .assertItemApiVariants("ApiVariantSet[main(C)]")
+        }
+    }
 }
