@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.testsuite.flags
 
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.ANNOTATION_IN_ALL_STUBS
+import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.NO_ANNOTATION_TARGETS
 import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.SurfaceSelectionRule
@@ -1466,6 +1467,91 @@ class CommonFlagTest : BaseModelTest() {
                 val unreleasedProp = holder.assertProperty("UNRELEASED_CONST")
                 assertEquals(keptFlagged, unreleasedProp.selectedApi.flagState)
                 assertSame(FlagState.NONE, unreleasedProp.selectedApi.deprecatedFlagState)
+            }
+        }
+    }
+
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test reverting override skips static interface method for default interface method`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public interface AlphaFactory {
+                            static void make() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public interface DefaultMaker {
+                            default void make() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Sub implements AlphaFactory, DefaultMaker {
+                            public Sub() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package test.pkg;
+                            public interface AlphaFactory {
+                                static void make() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public interface DefaultMaker {
+                                default void make() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            public class Sub implements AlphaFactory, DefaultMaker {
+                                public Sub() {}
+                                @FlaggedApi("test.pkg.flags.reverted_flag")
+                                @Override
+                                public void make() {}
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(listOf(ApiFlag("test.pkg.flags.reverted_flag", REVERT))),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val subMake = codebase.assertClass("test.pkg.Sub").assertMethod("make", emptyList())
+                val revertItem = subMake.selectedApi.revertItem as MethodItem
+
+                // TODO(b/588340459): revertItem currently matches AlphaFactory.make() (static)
+                //  instead of skipping static methods to match DefaultMaker.make() (duplicated onto
+                //  Sub as a non-static, non-default method).
+                assertTrue(revertItem.modifiers.isStatic())
+                assertEquals("test.pkg.AlphaFactory", revertItem.containingClass().qualifiedName())
             }
         }
     }

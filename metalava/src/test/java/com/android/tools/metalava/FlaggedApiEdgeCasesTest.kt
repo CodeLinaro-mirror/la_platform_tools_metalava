@@ -25,6 +25,8 @@ import com.android.tools.metalava.testing.KnownSourceFiles.flaggedApiSource
 import com.android.tools.metalava.testing.KnownSourceFiles.requiresFlagSource
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.xml
+import com.google.common.truth.Truth.assertThat
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
@@ -1070,6 +1072,1209 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     ),
                 ),
             skipEmitPackages = listOf("test.pkg.flags", "android.annotation"),
+        )
+    }
+
+    /**
+     * Verify that reverting a `@FlaggedApi` specialized override whose erased JVM descriptor
+     * differs from the parameterized superclass method hides the override rather than failing to
+     * resolve the superclass's type parameters.
+     */
+    @Test
+    fun `Test reverting specialized override of generic superclass method`() {
+        // TODO(b/588340459): Should succeed and hide Sub.get(String) and Sub.getValue() without
+        //  throwing IllegalStateException("Could not find type parameter T in...").
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                check(
+                    apiSurface = KnownApiSurface.PUBLIC,
+                    configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+                    checkCompilation = true,
+                    sourceFiles =
+                        arrayOf(
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    public class GenericSuper<T> {
+                                        public GenericSuper() {}
+                                        public T get(T input) { return input; }
+                                        public T getValue() { return null; }
+                                    }
+                                """
+                            ),
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    import android.annotation.FlaggedApi;
+
+                                    public class Sub extends GenericSuper<String> {
+                                        public Sub() {}
+
+                                        @FlaggedApi("test.pkg.reverted_flag")
+                                        @Override
+                                        public String get(String input) { return input; }
+
+                                        @FlaggedApi("test.pkg.reverted_flag")
+                                        @Override
+                                        public String getValue() { return ""; }
+                                    }
+                                """
+                            ),
+                            flaggedApiSource,
+                        ),
+                    checkCompatibilityApiReleased =
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class GenericSuper<T> {
+                                ctor public GenericSuper();
+                                method public T get(T);
+                                method public T getValue();
+                              }
+                              public class Sub extends test.pkg.GenericSuper<java.lang.String> {
+                                ctor public Sub();
+                              }
+                            }
+                        """,
+                    expectedApiSignature =
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class GenericSuper<T> {
+                                ctor public GenericSuper();
+                                method public T get(T);
+                                method public T getValue();
+                              }
+                              public class Sub extends test.pkg.GenericSuper<java.lang.String> {
+                                ctor public Sub();
+                              }
+                            }
+                        """,
+                    expectedStubFiles =
+                        arrayOf(
+                            java(
+                                """
+                                    package test.pkg;
+                                    @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                    public class GenericSuper<T> {
+                                    public GenericSuper() { throw new RuntimeException("Stub!"); }
+                                    public T get(T input) { throw new RuntimeException("Stub!"); }
+                                    public T getValue() { throw new RuntimeException("Stub!"); }
+                                    }
+                                """
+                            ),
+                            java(
+                                """
+                                    package test.pkg;
+                                    @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                    public class Sub extends test.pkg.GenericSuper<java.lang.String> {
+                                    public Sub() { throw new RuntimeException("Stub!"); }
+                                    }
+                                """
+                            ),
+                        ),
+                    format = FileFormat.V2,
+                )
+            }
+        assertThat(exception.message).startsWith("Could not find type parameter T in")
+    }
+
+    /**
+     * Verify that reverting a `@FlaggedApi` specialized override on a `@SystemApi` subclass of a
+     * `public` parameterized superclass hides the override rather than retaining it in the `system`
+     * surface via `MethodSourceSelectedApi.searchSuperMethods`.
+     */
+    @Test
+    fun `Test reverting specialized override on SystemApi subclass of public generic superclass`() {
+        // TODO(b/588340459): Should succeed and hide SystemSub.get(String) and
+        //  SystemSub.getValue() without throwing IllegalStateException.
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                check(
+                    apiSurface = KnownApiSurface.SYSTEM,
+                    configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+                    checkCompilation = true,
+                    sourceFiles =
+                        arrayOf(
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    public class GenericSuper<T> {
+                                        public GenericSuper() {}
+                                        public T get(T input) { return input; }
+                                        public T getValue() { return null; }
+                                    }
+                                """
+                            ),
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    import android.annotation.FlaggedApi;
+                                    import android.annotation.SystemApi;
+
+                                    @SystemApi
+                                    public class SystemSub extends GenericSuper<String> {
+                                        public SystemSub() {}
+
+                                        @FlaggedApi("test.pkg.reverted_flag")
+                                        @Override
+                                        public String get(String input) { return input; }
+
+                                        @FlaggedApi("test.pkg.reverted_flag")
+                                        @Override
+                                        public String getValue() { return ""; }
+                                    }
+                                """
+                            ),
+                            flaggedApiSource,
+                        ),
+                    checkCompatibilityApiReleased =
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class GenericSuper<T> {
+                                ctor public GenericSuper();
+                                method public T get(T);
+                                method public T getValue();
+                              }
+                              public class SystemSub extends test.pkg.GenericSuper<java.lang.String> {
+                                ctor public SystemSub();
+                              }
+                            }
+                        """,
+                    expectedApiSignature =
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class SystemSub extends test.pkg.GenericSuper<java.lang.String> {
+                                ctor public SystemSub();
+                              }
+                            }
+                        """,
+                    format = FileFormat.V2,
+                )
+            }
+        assertThat(exception.message).startsWith("Could not find type parameter T in")
+    }
+
+    /**
+     * Verify that reverting a `@FlaggedApi` override on a subclass of a parameterized superclass
+     * whose erased JVM descriptor matches the superclass method substitutes the subclass's type
+     * arguments rather than failing to resolve the superclass's type parameters.
+     */
+    @Test
+    fun `Test reverting same-erasure override of generic superclass method`() {
+        // TODO(b/588340459): Should succeed and produce reverted signatures and stubs without
+        //  throwing IllegalStateException("Could not find type parameter T in...").
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                check(
+                    apiSurface = KnownApiSurface.PUBLIC,
+                    configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+                    checkCompilation = true,
+                    sourceFiles =
+                        arrayOf(
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    public class BoundedSuper<T extends Number> {
+                                        public BoundedSuper() {}
+                                        public T compute(T input) { return input; }
+                                    }
+                                """
+                            ),
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    import android.annotation.FlaggedApi;
+
+                                    public class BoundedSub extends BoundedSuper<Number> {
+                                        public BoundedSub() {}
+
+                                        @FlaggedApi("test.pkg.reverted_flag")
+                                        @Override
+                                        public Number compute(Number input) { return input; }
+                                    }
+                                """
+                            ),
+                            flaggedApiSource,
+                        ),
+                    checkCompatibilityApiReleased =
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class BoundedSub extends test.pkg.BoundedSuper<java.lang.Number> {
+                                ctor public BoundedSub();
+                              }
+                              public class BoundedSuper<T extends java.lang.Number> {
+                                ctor public BoundedSuper();
+                                method public T compute(T);
+                              }
+                            }
+                        """,
+                    expectedApiSignature =
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class BoundedSub extends test.pkg.BoundedSuper<java.lang.Number> {
+                                ctor public BoundedSub();
+                              }
+                              public class BoundedSuper<T extends java.lang.Number> {
+                                ctor public BoundedSuper();
+                                method public T compute(T);
+                              }
+                            }
+                        """,
+                    expectedStubFiles =
+                        arrayOf(
+                            java(
+                                """
+                                    package test.pkg;
+                                    @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                    public class BoundedSub extends test.pkg.BoundedSuper<java.lang.Number> {
+                                    public BoundedSub() { throw new RuntimeException("Stub!"); }
+                                    public java.lang.Number compute(java.lang.Number input) { throw new RuntimeException("Stub!"); }
+                                    }
+                                """
+                            ),
+                            java(
+                                """
+                                    package test.pkg;
+                                    @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                    public class BoundedSuper<T extends java.lang.Number> {
+                                    public BoundedSuper() { throw new RuntimeException("Stub!"); }
+                                    public T compute(T input) { throw new RuntimeException("Stub!"); }
+                                    }
+                                """
+                            ),
+                        ),
+                    format = FileFormat.V2,
+                )
+            }
+        assertThat(exception.message).startsWith("Could not find type parameter T in")
+    }
+
+    /**
+     * Verify that reverting a `@FlaggedApi` override of an interface `default` method on a concrete
+     * class strips the `default` modifier so the generated stub compiles cleanly.
+     */
+    @Test
+    fun `Test reverting override of interface default method`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+
+            // TODO(b/588340459): Enable stub compilation once the `default` modifier is stripped
+            //  when duplicating DefaultInterface.onAction() onto concrete class Sub.
+            checkCompilation = false,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface DefaultInterface {
+                                default void onAction() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Sub implements DefaultInterface {
+                                public Sub() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public void onAction() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface DefaultInterface {
+                        method public default void onAction();
+                      }
+                      public class Sub implements test.pkg.DefaultInterface {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface DefaultInterface {
+                        method public default void onAction();
+                      }
+                      public class Sub implements test.pkg.DefaultInterface {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface DefaultInterface {
+                            public default void onAction() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+
+                    // TODO(b/588340459): `default` modifier on class method is invalid Java syntax.
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Sub implements test.pkg.DefaultInterface {
+                            public Sub() { throw new RuntimeException("Stub!"); }
+                            public default void onAction() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that reverting a `@FlaggedApi` override of an `abstract` superclass method or a
+     * non-`default` interface method on a concrete class strips the `abstract` modifier so the
+     * generated stub compiles cleanly.
+     */
+    @Test
+    fun `Test reverting override of abstract superclass and interface methods`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+
+            // TODO(b/588340459): Enable stub compilation once the `abstract` modifier is stripped
+            //  when duplicating abstract ancestor methods onto concrete class Sub.
+            checkCompilation = false,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public abstract class AbstractSuper {
+                                public AbstractSuper() {}
+                                public abstract void fromSuper();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface ActionInterface {
+                                void fromInterface();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Sub extends AbstractSuper implements ActionInterface {
+                                public Sub() {}
+
+                                /** @deprecated */
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Deprecated
+                                @Override
+                                public void fromSuper() {}
+
+                                /** @deprecated */
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Deprecated
+                                @Override
+                                public void fromInterface() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public abstract class AbstractSuper {
+                        ctor public AbstractSuper();
+                        method public abstract void fromSuper();
+                      }
+                      public interface ActionInterface {
+                        method public void fromInterface();
+                      }
+                      public class Sub extends test.pkg.AbstractSuper implements test.pkg.ActionInterface {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): Both methods should have `abstract` stripped (and be
+                //  concrete) once duplicated onto concrete class Sub.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public abstract class AbstractSuper {
+                        ctor public AbstractSuper();
+                        method public abstract void fromSuper();
+                      }
+                      public interface ActionInterface {
+                        method public void fromInterface();
+                      }
+                      public class Sub extends test.pkg.AbstractSuper implements test.pkg.ActionInterface {
+                        ctor public Sub();
+                        method public abstract void fromInterface();
+                        method public abstract void fromSuper();
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class AbstractSuper {
+                            public AbstractSuper() { throw new RuntimeException("Stub!"); }
+                            public abstract void fromSuper();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface ActionInterface {
+                            public void fromInterface();
+                            }
+                        """
+                    ),
+
+                    // TODO(b/588340459): `abstract` modifier on concrete class Sub is invalid Java
+                    //  syntax; both methods should be concrete in stubs.
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Sub extends test.pkg.AbstractSuper implements test.pkg.ActionInterface {
+                            public Sub() { throw new RuntimeException("Stub!"); }
+                            /** */
+                            public abstract void fromInterface();
+                            /** */
+                            public abstract void fromSuper();
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that reverting a `@FlaggedApi` instance method matching a `static` interface method,
+     * or a `@FlaggedApi` `static` method matching a superclass `static` method, hides the reverted
+     * method rather than synthesizing a `static` method onto the subclass.
+     */
+    @Test
+    fun `Test reverting methods matching ancestor static methods`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+
+            // TODO(b/588340459): Enable stub compilation once static ancestor matching is fixed
+            //  and the spurious ChangedStatic error disappears.
+            checkCompilation = false,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface Factory {
+                                static void create() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class SuperWithStatic {
+                                public SuperWithStatic() {}
+                                public static void helper() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Sub extends SuperWithStatic implements Factory {
+                                public Sub() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void create() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public static void helper() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface Factory {
+                        method public static void create();
+                      }
+                      public class Sub extends test.pkg.SuperWithStatic implements test.pkg.Factory {
+                        ctor public Sub();
+                      }
+                      public class SuperWithStatic {
+                        ctor public SuperWithStatic();
+                        method public static void helper();
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): Sub.create() should be hidden on revert instead of matching
+            //  Factory.create() and reporting ChangedStatic.
+            expectedIssues =
+                """
+                    src/test/pkg/Sub.java:9: error: Binary breaking change: Method test.pkg.Sub.create has changed 'static' qualifier [ChangedStatic]
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): Sub should not synthesize static create() or helper() on
+                //  revert.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface Factory {
+                        method public static void create();
+                      }
+                      public class Sub extends test.pkg.SuperWithStatic implements test.pkg.Factory {
+                        ctor public Sub();
+                        method public static void create();
+                        method public static void helper();
+                      }
+                      public class SuperWithStatic {
+                        ctor public SuperWithStatic();
+                        method public static void helper();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that when a `@SystemApi` subclass inherits a matching method from both a generic
+     * superclass (whose erased signature differs after substitution) and a `public` interface
+     * (whose erased signature matches), `findRevertItem` continues past the mismatched generic
+     * superclass and reverts to the matching interface method rather than returning `null` and
+     * retaining unreverted modifiers (such as `@Deprecated`).
+     */
+    @Test
+    fun `Test reverting override matching both generic superclass and same-erasure interface`() {
+        // TODO(b/588340459): Should succeed and revert SystemSub.get(String) to
+        //  StringGetter.get(String) (dropping @Deprecated) without throwing IllegalStateException.
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                check(
+                    apiSurface = KnownApiSurface.SYSTEM,
+                    configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+                    checkCompilation = true,
+                    sourceFiles =
+                        arrayOf(
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    public class GenericSuper<T> {
+                                        public GenericSuper() {}
+                                        public T get(T input) { return input; }
+                                    }
+                                """
+                            ),
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    public interface StringGetter {
+                                        String get(String input);
+                                    }
+                                """
+                            ),
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    import android.annotation.FlaggedApi;
+                                    import android.annotation.SystemApi;
+
+                                    @SystemApi
+                                    public class SystemSub extends GenericSuper<String> implements StringGetter {
+                                        public SystemSub() {}
+
+                                        /** @deprecated */
+                                        @Deprecated
+                                        @FlaggedApi("test.pkg.reverted_flag")
+                                        @Override
+                                        public String get(String input) { return input; }
+                                    }
+                                """
+                            ),
+                            flaggedApiSource,
+                        ),
+                    checkCompatibilityApiReleased =
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class GenericSuper<T> {
+                                ctor public GenericSuper();
+                                method public T get(T);
+                              }
+                              public interface StringGetter {
+                                method public String get(String);
+                              }
+                              public class SystemSub extends test.pkg.GenericSuper<java.lang.String> implements test.pkg.StringGetter {
+                                ctor public SystemSub();
+                              }
+                            }
+                        """,
+                    expectedApiSignature =
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class SystemSub extends test.pkg.GenericSuper<java.lang.String> implements test.pkg.StringGetter {
+                                ctor public SystemSub();
+                                method public String get(String);
+                              }
+                            }
+                        """,
+                    format = FileFormat.V2,
+                )
+            }
+        assertThat(exception.message).startsWith("Could not find type parameter T in")
+    }
+
+    /**
+     * Verify that when a newly added class (`KEEP`) extends a generic superclass specializing only
+     * the return type (`T getValue()` -> `String getValue()`) and also implements a same-erasure
+     * interface (`String getValue()`), reverting a `@FlaggedApi` override on the subclass still
+     * retains the method via the same-erasure interface rather than hiding it because the generic
+     * superclass method was checked first.
+     */
+    @Test
+    fun `Test reverting return-specialized override matching generic superclass and same-erasure interface`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                    <api-flag package="test.pkg" name="reverted_flag" mutability="immutable" status="disabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    )
+                ),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class GenericSuper<T> {
+                                public GenericSuper() {}
+                                public T getValue() { return null; }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface StringSupplier {
+                                String getValue();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public class NewSub extends GenericSuper<String> implements StringSupplier {
+                                public NewSub() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public String getValue() { return ""; }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class GenericSuper<T> {
+                        ctor public GenericSuper();
+                        method public T getValue();
+                      }
+                      public interface StringSupplier {
+                        method public String getValue();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class GenericSuper<T> {
+                        ctor public GenericSuper();
+                        method public T getValue();
+                      }
+                      @FlaggedApi("test.pkg.kept_flag") public class NewSub extends test.pkg.GenericSuper<java.lang.String> implements test.pkg.StringSupplier {
+                        ctor public NewSub();
+                        method public String getValue();
+                      }
+                      public interface StringSupplier {
+                        method public String getValue();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that reverting a `@FlaggedApi` override on a class extending a JDK/classpath
+     * superclass that declares a package-private method with the same signature (e.g.
+     * `java.util.HashMap.reinitialize()`) skips the inaccessible package-private superclass method
+     * and reverts to the public interface method (`Reinitializable.reinitialize()`) instead.
+     */
+    @Test
+    fun `Test reverting override matching package-private superclass method and public interface`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+
+            // TODO(b/588340459): Enable stub compilation once package-private superclass methods
+            //  are skipped in findRevertItem.
+            checkCompilation = false,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface Reinitializable {
+                                void reinitialize();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import java.util.HashMap;
+
+                            public class MyMap extends HashMap<String, String> implements Reinitializable {
+                                public MyMap() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public void reinitialize() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class MyMap extends java.util.HashMap<java.lang.String,java.lang.String> implements test.pkg.Reinitializable {
+                        ctor public MyMap();
+                      }
+                      public interface Reinitializable {
+                        method public void reinitialize();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): Should skip package-private HashMap.reinitialize() and elide
+                //  public MyMap.reinitialize() via Reinitializable rather than emitting
+                //  package-private `method void reinitialize();`.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class MyMap extends java.util.HashMap<java.lang.String,java.lang.String> implements test.pkg.Reinitializable {
+                        ctor public MyMap();
+                        method void reinitialize();
+                      }
+                      public interface Reinitializable {
+                        method public void reinitialize();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that reverting a `@FlaggedApi` covariant override (`String get()`) on a class
+     * extending a broader-return-type superclass (`Object get()`) and implementing an exact-erasure
+     * interface (`String get()`) prefers the exact-erasure interface method rather than duplicating
+     * `Object get()` from the superclass (which breaks stub compilation).
+     */
+    @Test
+    fun `Test reverting covariant override prefers exact-erasure interface over broader superclass`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+
+            // TODO(b/588340459): Enable stub compilation once
+            // findDuplicatedOverriddenAncestorMethod
+            //  prefers exact-erasure interface methods over broader-return-type superclass methods.
+            checkCompilation = false,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public abstract class Base {
+                                public Base() {}
+                                public abstract Object get();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface StringGetter {
+                                String get();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public abstract class Sub extends Base implements StringGetter {
+                                public Sub() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public abstract String get();
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public abstract class Base {
+                        ctor public Base();
+                        method public abstract Object get();
+                      }
+                      public interface StringGetter {
+                        method public String get();
+                      }
+                      public abstract class Sub extends test.pkg.Base implements test.pkg.StringGetter {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted snapshot.
+            extraArguments = arrayOf("--hide", "ChangedType"),
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public abstract class Base {
+                        ctor public Base();
+                        method public abstract Object get();
+                      }
+                      public interface StringGetter {
+                        method public String get();
+                      }
+                      public abstract class Sub extends test.pkg.Base implements test.pkg.StringGetter {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): Sub.java stub currently emits `public abstract Object get()`
+            //  duplicated from Base (failing javac against StringGetter.get()); it should prefer
+            //  StringGetter.get() with return type String and pass checkCompilation = true.
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class Base {
+                            public Base() { throw new RuntimeException("Stub!"); }
+                            public abstract java.lang.Object get();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface StringGetter {
+                            public java.lang.String get();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class Sub extends test.pkg.Base implements test.pkg.StringGetter {
+                            public Sub() { throw new RuntimeException("Stub!"); }
+                            public abstract java.lang.Object get();
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that reverting a `@FlaggedApi` override of a superclass method that was `final` in the
+     * previously released API (un-finalized under the same reverted flag) does not duplicate or
+     * unhide the `final` method on the subclass (which would fail stub compilation).
+     */
+    @Test
+    fun `Test reverting override of previously final superclass method does not emit final override`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+
+            // TODO(b/588340459): Enable stub compilation once findRevertItem and
+            //  MethodSourceSelectedApi exclude effectively final ancestor methods (currently emits
+            //  `public final void foo()` in Sub.java stubs, failing javac).
+            checkCompilation = false,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Base {
+                                public Base() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Sub extends Base {
+                                public Sub() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Base {
+                        ctor public Base();
+                        method public final void foo();
+                      }
+                      public class Sub extends test.pkg.Base {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted snapshot.
+            extraArguments = arrayOf("--hide", "RemovedFinalStrict"),
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Base {
+                        ctor public Base();
+                        method public final void foo();
+                      }
+                      public class Sub extends test.pkg.Base {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): Sub.java stub currently emits `public final void foo()`
+            //  (overriding Base's final method, which does not compile); it should omit foo().
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Base {
+                            public Base() { throw new RuntimeException("Stub!"); }
+                            public final void foo() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Sub extends test.pkg.Base {
+                            public Sub() { throw new RuntimeException("Stub!"); }
+                            public final void foo() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that reverting a `@FlaggedApi` override on a wider-surface (`@SystemApi`) class
+     * implementing a narrower-surface (`public`) abstract interface method preserves the wider
+     * surface's `ApiVariantSet` so the non-elidable override is emitted in Format 5.0 `system`
+     * delta signatures rather than being dropped as `public`.
+     */
+    @Test
+    fun `Test reverting wider-surface override of narrower-surface interface preserves wider surface`() {
+        check(
+            apiSurface = KnownApiSurface.SYSTEM,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+
+            // TODO(b/588340459): Enable stub compilation once findRevertItem moves narrower-surface
+            //  ancestor variants to the wider subclass's surface so SystemSub.foo() is emitted.
+            checkCompilation = false,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package base.pkg;
+
+                            public interface PublicItf {
+                                void foo();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package sys.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.SystemApi;
+                            import base.pkg.PublicItf;
+
+                            @SystemApi
+                            public class SystemSub implements PublicItf {
+                                public SystemSub() {}
+
+                                /** @deprecated */
+                                @Deprecated
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleasedList =
+                listOf(
+                    """
+                        // Signature format: 2.0
+                        package base.pkg {
+                          public interface PublicItf {
+                            method public void foo();
+                          }
+                        }
+                    """,
+                    """
+                        // Signature format: 2.0
+                        package sys.pkg {
+                          public class SystemSub implements base.pkg.PublicItf {
+                            ctor public SystemSub();
+                          }
+                        }
+                    """,
+                ),
+
+            // TODO(b/588340459): Should emit `method public void foo();` in SystemSub (without
+            //  @Deprecated) in the system delta signature rather than copying public(C) from
+            //  PublicItf.foo().
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package sys.pkg {
+                      public class SystemSub implements base.pkg.PublicItf {
+                        ctor public SystemSub();
+                      }
+                    }
+                """,
+            format = FileFormat.V5,
         )
     }
 }
