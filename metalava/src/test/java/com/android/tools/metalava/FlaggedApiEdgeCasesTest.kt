@@ -3025,50 +3025,49 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     Issues.REMOVED_METHOD.name,
                 ),
             expectedApiSignature =
-                // TODO(b/588340459): finalizedRemoved() and Sub.overriddenRemoved() have finalized
-                //  @RemovedFromApi @FlaggedApi annotations and should move to removedApi rather
-                //  than reverting into core API.
                 """
                     // Signature format: 2.0
                     package test.pkg {
                       public class Foo {
                         ctor public Foo();
-                        method public void finalizedRemoved();
                       }
                       public class Sub extends test.pkg.Super {
                         ctor public Sub();
-                        method public void overriddenRemoved();
                       }
                       public class Super {
                         ctor public Super();
                       }
                     }
                 """,
-
-            // TODO(b/588340459): finalizedRemoved() and Sub.overriddenRemoved() should be emitted
-            //  in removedApi.
-            removedApi = "",
+            removedApi =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Foo {
+                        method public void finalizedRemoved();
+                      }
+                      public class Sub extends test.pkg.Super {
+                        method public void overriddenRemoved();
+                      }
+                    }
+                """,
             expectedStubFiles =
                 arrayOf(
                     java(
-                        // TODO(b/588340459): finalizedRemoved() should be removed from Foo's stub.
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Foo {
                             public Foo() { throw new RuntimeException("Stub!"); }
-                            public void finalizedRemoved() { throw new RuntimeException("Stub!"); }
                             }
                         """
                     ),
                     java(
-                        // TODO(b/588340459): overriddenRemoved() should be removed from Sub's stub.
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Sub extends test.pkg.Super {
                             public Sub() { throw new RuntimeException("Stub!"); }
-                            public void overriddenRemoved() { throw new RuntimeException("Stub!"); }
                             }
                         """
                     ),
@@ -3171,14 +3170,12 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             removedApi =
-                // TODO(b/588340459): RemovedSub is finalized for removal, so its member
-                //  overriddenRemoved() should stay in removedApi instead of reverting into core
-                //  and dropping out of removedApi.
                 """
                     // Signature format: 2.0
                     package test.pkg {
                       public class RemovedSub extends test.pkg.Super {
                         ctor public RemovedSub();
+                        method public void overriddenRemoved();
                       }
                     }
                 """,
@@ -3264,28 +3261,32 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     Issues.REMOVED_METHOD.name,
                 ),
             expectedApiSignature =
-                // TODO(b/588340459): docRemoved() and Sub.overriddenDocRemoved() have @removed doc
-                //  tags and should move to removedApi rather than reverting into core API.
                 """
                     // Signature format: 2.0
                     package test.pkg {
                       public class Foo {
                         ctor public Foo();
-                        method public void docRemoved();
                       }
                       public class Sub extends test.pkg.Super {
                         ctor public Sub();
-                        method public void overriddenDocRemoved();
                       }
                       public class Super {
                         ctor public Super();
                       }
                     }
                 """,
-
-            // TODO(b/588340459): docRemoved() and Sub.overriddenDocRemoved() should be emitted in
-            //  removedApi.
-            removedApi = "",
+            removedApi =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Foo {
+                        method public void docRemoved();
+                      }
+                      public class Sub extends test.pkg.Super {
+                        method public void overriddenDocRemoved();
+                      }
+                    }
+                """,
             format = FileFormat.V2,
         )
     }
@@ -3436,10 +3437,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): Foo.keptRemovedReleased(), Foo.elidedKeptRemoved(), and
-                //  Sub.overriddenKeptRemoved() should retain @ForRemoval @FlaggedApi, and
-                //  KeptRemovedSub.overriddenKeptRemoved() should retain @Deprecated instead of
-                //  inheriting revert from Foo / Super.overriddenKeptRemoved().
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -3448,16 +3445,16 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public class Foo implements test.pkg.DefaultBase {
                         ctor public Foo();
-                        method public void elidedKeptRemoved();
-                        method public void keptRemovedReleased();
+                        method @ForRemoval @Deprecated @FlaggedApi("test.pkg.kept_removed_flag") public void elidedKeptRemoved();
+                        method @ForRemoval @FlaggedApi("test.pkg.kept_removed_flag") public void keptRemovedReleased();
                       }
                       @ForRemoval @FlaggedApi("test.pkg.kept_removed_flag") public class KeptRemovedSub extends test.pkg.Super {
                         ctor public KeptRemovedSub();
-                        method public void overriddenKeptRemoved();
+                        method @Deprecated public void overriddenKeptRemoved();
                       }
                       public class Sub extends test.pkg.Super {
                         ctor public Sub();
-                        method public void overriddenKeptRemoved();
+                        method @ForRemoval @FlaggedApi("test.pkg.kept_removed_flag") public void overriddenKeptRemoved();
                       }
                       public class Super {
                         ctor public Super();
@@ -3538,18 +3535,15 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): Format 4.0 property declarations and their backing
-                //  fields/getters should retain @ForRemoval
-                // @FlaggedApi("test.pkg.kept_removed_flag")
-                //  rather than reverting or being hidden when Foo reverts against Format 2.0.
                 """
                     // Signature format: 4.0
                     package test.pkg {
                       public final class Foo {
-                        method public int getKeptProp();
+                        method @InaccessibleFromKotlin @ForRemoval @FlaggedApi("test.pkg.kept_removed_flag") public int getKeptProp();
+                        property @ForRemoval @FlaggedApi("test.pkg.kept_removed_flag") public int keptProp;
                         field public static final test.pkg.Foo! INSTANCE;
-                        field public static final int KEPT_CONST = 3; // 0x3
-                        field public static final int keptJvmField;
+                        field @ForRemoval @FlaggedApi("test.pkg.kept_removed_flag") public static final int KEPT_CONST = 3; // 0x3
+                        field @ForRemoval @FlaggedApi("test.pkg.kept_removed_flag") public static final int keptJvmField;
                       }
                     }
                 """,
@@ -3675,11 +3669,12 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Foo.oldMethod(), Foo.deprecatedMethod(), and Sub.getVal() are
-            //  previously released FlaggedForRemoval items that do not inherit add_flag revert, so
-            //  code references should report ReferencesHidden and deprecatedMethod()'s doc stub
-            //  should unlink NewType.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Foo.java:12: error: Class test.pkg.NewType is guarded by @FlaggedApi(test.pkg.add_flag) but was referenced (in return type) from public method test.pkg.Foo.oldMethod() [ReferencesHidden]
+                    src/test/pkg/Foo.java:14: warning: Class test.pkg.NewType is guarded by @FlaggedApi(test.pkg.add_flag) (ErrorWhenNew) [HiddenDocReference]
+                    src/test/pkg/Sub.java:12: error: Class test.pkg.NewType is guarded by @FlaggedApi(test.pkg.add_flag) but was referenced (in return type) from public method test.pkg.Sub.getVal() [ReferencesHidden]
+                """,
             expectedStubFiles =
                 arrayOf(
                     java(
@@ -3699,7 +3694,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Foo {
                             public Foo() { throw new RuntimeException("Stub!"); }
-                            /** @deprecated Use {@link test.pkg.NewType NewType} instead. */
+                            /** @deprecated Use ERROR[guarded by @FlaggedApi(test.pkg.add_flag): NewType] instead. */
                             @Deprecated
                             public void deprecatedMethod() { throw new RuntimeException("Stub!"); }
                             public test.pkg.NewType oldMethod() { throw new RuntimeException("Stub!"); }
@@ -3849,11 +3844,11 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Sub.elidedMethod() and Outer.RemovedNested.elidedMethod() are
-            //  previously released elided overrides scheduled for removal and must not inherit
-            //  add_flag from their enclosing classes, so both should report ReferencesHidden.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Outer.java:16: error: Class test.pkg.NewType is guarded by @FlaggedApi(test.pkg.add_flag) but was referenced (in return type) from public method test.pkg.Outer.RemovedNested.elidedMethod() [ReferencesHidden]
+                    src/test/pkg/Sub.java:13: error: Class test.pkg.NewType is guarded by @FlaggedApi(test.pkg.add_flag) but was referenced (in return type) from public method test.pkg.Sub.elidedMethod() [ReferencesHidden]
+                """,
             format = FileFormat.V2,
         )
     }
@@ -3921,11 +3916,10 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Foo.keptProp and Foo.getKeptProp() are previously released
-            //  FlaggedForRemoval items that do not inherit add_flag revert, so both should report
-            //  ReferencesHidden for NewType.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/NewType.kt:13: error: Class test.pkg.NewType is guarded by @FlaggedApi(test.pkg.add_flag) but was referenced (in return type) from public method test.pkg.Foo.getKeptProp() [ReferencesHidden]
+                """,
             format = FileFormat.V4,
         )
     }

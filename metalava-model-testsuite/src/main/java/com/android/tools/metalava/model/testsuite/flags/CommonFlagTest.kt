@@ -984,15 +984,12 @@ class CommonFlagTest : BaseModelTest() {
             ) {
                 val foo = codebase.assertClass("test.pkg.Foo")
                 val keptProp = foo.assertProperty("keptProp")
-                val outerFlag = FlagState.additionFlag("test.pkg.flags.outer_flag", KEEP)
-                val removeFlag = FlagState.removalFlag("test.pkg.flags.remove_flag", KEEP)
-
-                // TODO(b/588340459): `keptProp` is previously released (via `getKeptProp()`) and
-                //  marked for removal, so `flagState` and `codeReferenceFlagState` should be
-                //  `removeFlag` without inheriting `outer_flag`.
-                assertEquals(outerFlag combineWith removeFlag, keptProp.selectedApi.flagState)
                 assertEquals(
-                    outerFlag combineWith removeFlag,
+                    FlagState.removalFlag("test.pkg.flags.remove_flag", KEEP),
+                    keptProp.selectedApi.flagState,
+                )
+                assertEquals(
+                    FlagState.removalFlag("test.pkg.flags.remove_flag", KEEP),
                     keptProp.selectedApi.codeReferenceFlagState,
                 )
             }

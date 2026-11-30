@@ -315,6 +315,10 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         return released
     }
 
+    override fun isPreviouslyReleasedForRemoval(item: SelectableItem): Boolean =
+        (forRemoval || parent.forRemoval) &&
+            selectedApiUpdater.isPreviouslyReleasedForRemoval(item, this)
+
     final override fun initialize() {
         // Initialize the parent first.
         parent =

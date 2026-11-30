@@ -335,9 +335,24 @@ class SelectedApiUpdater(
             flaggedApiAnnotation = null
         }
 
+        // Whether this item is effectively removed (via a finalized `@RemovedFromApi` annotation,
+        // an enclosing removed parent, or a Javadoc `@removed` tag).
+        val effectivelyRemoved = removed || parent.removed || item.hasRemovedDocTag
+
+        // Whether this item is a previously released API scheduled for removal via an unfinalized
+        // `KEEP` `@RemovedFromApi @FlaggedApi` (directly or via its parent). Such items must not
+        // inherit enclosing-class or super-method reversion, which would revert them to their
+        // previously released item and silently drop `@ForRemoval @FlaggedApi`. Unreleased
+        // `forRemoval` items still inherit reversion so they remain hidden when their enclosing
+        // class reverts.
+        val previouslyReleasedForRemoval =
+            (forRemoval || parent.forRemoval) && isPreviouslyReleasedForRemoval(item, selectedApi)
+
         // Check whether the item is marked for revert only after verifying that it is not
-        // explicitly hidden from the target API surface.
-        if (!revert) {
+        // explicitly hidden from the target API surface, not effectively removed, and not a
+        // previously released item scheduled for removal (while unfinalized `@RemovedFromApi` items
+        // that were never previously released continue to inherit enclosing-class reversion).
+        if (!revert && !effectivelyRemoved && !previouslyReleasedForRemoval) {
             if (
                 flaggedApiAnnotation == null && item.containingClass()?.isMarkedForRevert() == true
             ) {
@@ -412,7 +427,7 @@ class SelectedApiUpdater(
             // it removed; otherwise if it has a kept @FlaggedApi removal or is enclosed within a
             // forRemoval parent (and is not reverting to a previously released item) then mark it
             // as forRemoval.
-            if (revertedItem == null && (removed || parent.removed || item.hasRemovedDocTag)) {
+            if (revertedItem == null && effectivelyRemoved) {
                 selectedApi.removed = true
             } else if (revertedItem == null && (forRemoval || parent.forRemoval)) {
                 selectedApi.forRemoval = true
@@ -568,6 +583,37 @@ class SelectedApiUpdater(
                         "hidden and should also be annotated with $violatingAnnotation"
                 )
             }
+    }
+
+    /**
+     * Checks whether [item] corresponds to a previously released API item for scheduled-removal
+     * (`forRemoval`) revert suppression.
+     *
+     * Uses [SelectedApi.hasRevertItem] so elided previously released overrides (whose revert item
+     * is synthesized from an ancestor method) are recognized alongside directly emitted items, and
+     * falls back to the exposed `backingField` or `getter` for Kotlin [PropertyItem]s against
+     * Format 2.0 previously released signature files that do not emit `property` declarations.
+     */
+    internal fun isPreviouslyReleasedForRemoval(
+        item: SelectableItem,
+        selectedApi: SourceSelectedApi<*>,
+    ): Boolean {
+        if (selectedApi.hasRevertItem()) return true
+        if (item is PropertyItem) {
+            val backingField = item.backingField
+            if (
+                backingField != null &&
+                    backingField.modifiers.hasApiVisibility() &&
+                    backingField.selectedApi.wasPreviouslyReleased()
+            ) {
+                return true
+            }
+            val getter = item.getter
+            if (getter != null && getter.selectedApi.hasRevertItem()) {
+                return true
+            }
+        }
+        return false
     }
 
     /**

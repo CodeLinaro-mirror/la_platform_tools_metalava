@@ -191,14 +191,19 @@ sealed class SelectedApi {
                         directAnnotation,
                         isRemoved,
                         includeSuperMethods = false,
+                        inheritEnclosing = baseState.removal !is RemovalFlagState.FlaggedForRemoval,
                     )
         }
 
         // Unannotated subclass overrides inherit revert behavior whenever any overridden effective
-        // super method reverts (unless this method is removed), so also incorporate overridden
+        // super method reverts (unless this method is removed or is a previously released
+        // `FlaggedForRemoval` item that does not inherit revert), so also incorporate overridden
         // super methods' code-reference addition flags (e.g. covariant return-type narrowing on a
         // previously released super method).
-        if (item is MethodItem && state.removal !== RemovalFlagState.Removed) {
+        val inheritsSuperMethodRevert =
+            state.removal === RemovalFlagState.Retained ||
+                (!hasRevertItem() && state.removal !== RemovalFlagState.Removed)
+        if (item is MethodItem && inheritsSuperMethodRevert) {
             val superAddition =
                 computeSuperMethodsAdditionFlagState(
                     item,
@@ -214,12 +219,20 @@ sealed class SelectedApi {
                     state = state combineWith FlagState(addition = superAddition)
                 }
             }
-        } else if (state.addition !== AdditionFlagState.Finalized) {
+        } else {
             effectiveTraversal.lastResultWasCycleOnly = false
         }
 
         return state
     }
+
+    /**
+     * Whether [item] is a previously released item scheduled for removal via an unfinalized
+     * `@RemovedFromApi @FlaggedApi` (directly or via an enclosing `forRemoval` class), including
+     * elided overrides (via [hasRevertItem]) and Format 2.0 Kotlin properties (via exposed backing
+     * field or getter).
+     */
+    internal open fun isPreviouslyReleasedForRemoval(item: SelectableItem): Boolean = false
 
     /**
      * Returns the [FlagState] of this item during an override traversal in
@@ -268,6 +281,7 @@ sealed class SelectedApi {
             directAnnotation,
             isRemoved,
             includeSuperMethods = false,
+            inheritEnclosing = flagState.removal !is RemovalFlagState.FlaggedForRemoval,
         )
     }
 
@@ -304,14 +318,20 @@ sealed class SelectedApi {
             }
         }
 
-        // An addition `@FlaggedApi` only applies if `item` was not previously released.
+        // An addition `@FlaggedApi` only applies if `item` was not previously released. Previously
+        // released items scheduled for removal (including elided overrides and Format 2.0 Kotlin
+        // properties) do not inherit enclosing-class or super-method reversion, so they must not
+        // inherit addition flags from enclosing classes or overridden super methods either.
         if (!wasPreviouslyReleased()) {
+            val previouslyReleasedForRemoval = isPreviouslyReleasedForRemoval(item)
             state =
                 state combineWith
                     computeAdditionFlagState(
                         item,
                         directAnnotation,
                         isRemoved,
+                        includeSuperMethods = !previouslyReleasedForRemoval,
+                        inheritEnclosing = !previouslyReleasedForRemoval,
                         traversal = traversal,
                     )
         }
@@ -321,9 +341,9 @@ sealed class SelectedApi {
 
     /**
      * Computes the addition [FlagState] from [item]'s [directAnnotation] (if non-removal), or else
-     * from any compatible enclosing class's `@FlaggedApi` annotation, optionally combined with any
-     * addition flags required by overridden [MethodItem.effectiveSuperMethods] when
-     * [includeSuperMethods] is `true`.
+     * from any compatible enclosing class's `@FlaggedApi` annotation when [inheritEnclosing] is
+     * `true`, optionally combined with any addition flags required by overridden
+     * [MethodItem.effectiveSuperMethods] when [includeSuperMethods] is `true`.
      *
      * Used for [computeOwnFlagState] on unreleased items (with `includeSuperMethods = true`),
      * [computeCodeReferenceFlagState] on previously released items guarding code-level changes
@@ -338,14 +358,17 @@ sealed class SelectedApi {
         directAnnotation: AnnotationItem?,
         isRemoved: Boolean,
         includeSuperMethods: Boolean = true,
+        inheritEnclosing: Boolean = true,
         traversal: OverrideFlagStateTraversal = OverrideFlagStateTraversal(),
     ): FlagState {
         var state = FlagState.NONE
         val additionAnnotation =
             if (!hasRemovedAnnotation() && directAnnotation != null) {
                 directAnnotation
-            } else {
+            } else if (inheritEnclosing) {
                 findInheritedEnclosingFlaggedApi(item, isRemoved)
+            } else {
+                null
             }
         if (additionAnnotation != null) {
             val flagName = additionAnnotation.optionalFlagName
