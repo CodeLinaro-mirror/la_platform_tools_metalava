@@ -4511,8 +4511,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-            // TODO(b/588340459): Enable stub compilation once Mid.bar() is restored on revert.
-            checkCompilation = false,
+            checkCompilation = true,
             sourceFiles =
                 arrayOf(
                     java(
@@ -4553,8 +4552,8 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Remove once Mid() and bar() are restored on revert and
-            //  CompatibilityCheck runs against the reverted snapshot.
+            // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
+            //  snapshot.
             extraArguments =
                 arrayOf(
                     "--hide",
@@ -4563,8 +4562,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     Issues.REMOVED_METHOD.name,
                 ),
             expectedApiSignature =
-                // TODO(b/588340459): Mid should have `ctor public Mid();` and `method public void
-                //  bar();` restored on revert.
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -4573,6 +4570,8 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                         method public abstract void bar();
                       }
                       public class Mid extends test.pkg.AbstractBase {
+                        ctor public Mid();
+                        method public void bar();
                       }
                     }
                 """,
@@ -4588,15 +4587,13 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                             }
                         """
                     ),
-                    // TODO(b/588340459): Mid stub should restore `public Mid()` and
-                    //  `public void bar()` on revert rather than synthesizing package-private
-                    //  `Mid()`.
                     java(
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Mid extends test.pkg.AbstractBase {
-                            Mid() { throw new RuntimeException("Stub!"); }
+                            public Mid() { throw new RuntimeException("Stub!"); }
+                            public void bar() { throw new RuntimeException("Stub!"); }
                             }
                         """
                     ),
@@ -4750,8 +4747,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): Sub should have `method public void action();` restored on
-                //  revert under add-additional-overrides=yes.
                 """
                     // Signature format: 6.0
                     package test.pkg {
@@ -4763,6 +4758,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public class Sub extends test.pkg.Base implements test.pkg.ExistingDefaultInterface {
                         ctor public Sub();
+                        method public void action();
                       }
                     }
                 """,
@@ -4856,16 +4852,14 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Remove once missing members are restored on revert and
-            //  CompatibilityCheck runs against the reverted snapshot.
+            // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
+            //  snapshot.
             extraArguments =
                 arrayOf(
                     "--hide",
                     Issues.REMOVED_METHOD.name,
                 ),
             expectedApiSignature =
-                // TODO(b/588340459): Box() and RenamedBox.accept(U) / getItem() (mapped to T)
-                //  should be restored on revert.
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -4873,9 +4867,12 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                         ctor public Base();
                       }
                       @FlaggedApi("test.pkg.kept_flag") public class Box<T> {
+                        ctor public Box();
                       }
                       public class RenamedBox<T> extends test.pkg.Base<T> {
                         ctor public RenamedBox();
+                        method public <U extends T> void accept(U);
+                        method public T getItem();
                       }
                     }
                 """,
@@ -4982,9 +4979,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-            // TODO(b/588340459): Enable stub compilation once StubGenerator restores required
-            //  concrete overrides on Sub1 and Sub2.
-            checkCompilation = false,
+            checkCompilation = true,
             sourceFiles =
                 arrayOf(
                     java(
@@ -5164,23 +5159,23 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                             }
                         """
                     ),
-                    // TODO(b/588340459): Sub1 stub should restore `public void action()`.
                     java(
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Sub1 extends test.pkg.Mid1 implements test.pkg.DefaultItf {
                             public Sub1() { throw new RuntimeException("Stub!"); }
+                            public void action() { throw new RuntimeException("Stub!"); }
                             }
                         """
                     ),
-                    // TODO(b/588340459): Sub2 stub should restore `public void action()`.
                     java(
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Sub2 extends test.pkg.Base2 implements test.pkg.ItfA, test.pkg.ItfB {
                             public Sub2() { throw new RuntimeException("Stub!"); }
+                            public void action() { throw new RuntimeException("Stub!"); }
                             }
                         """
                     ),
@@ -5264,8 +5259,8 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Remove once missing properties are restored on revert and
-            //  CompatibilityCheck runs against the reverted snapshot.
+            // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
+            //  snapshot.
             expectedIssues =
                 """
                     released-api.txt:9: error: Source breaking change: Removed property test.pkg.BarOnlySub#pulledUpProp [RemovedProperty]
@@ -5274,9 +5269,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     released-api.txt:16: error: Source breaking change: Removed property test.pkg.Foo#pulledUpProp [RemovedProperty]
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): BarOnlySub should have pulledUpProp and its getter restored
-                //  (via hasRevertedAncestorProperty), and Foo should have helperProp, pulledUpProp,
-                //  and their getters restored on revert.
                 """
                     // Signature format: 4.0
                     package test.pkg {
@@ -5285,9 +5277,15 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public final class BarOnlySub extends test.pkg.Bar {
                         ctor public BarOnlySub();
+                        method @InaccessibleFromKotlin public int getPulledUpProp();
+                        property public final int pulledUpProp;
                       }
                       public final class Foo extends test.pkg.Bar {
                         ctor public Foo();
+                        method @InaccessibleFromKotlin public int getHelperProp();
+                        method @InaccessibleFromKotlin public int getPulledUpProp();
+                        property public final int helperProp;
+                        property public final int pulledUpProp;
                       }
                       @FlaggedApi("test.pkg.kept_flag") public final class KeptClass {
                         ctor public KeptClass();
@@ -5449,8 +5447,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                 arrayOf(
                     "--hide",
                     Issues.CHANGED_TYPE.name,
-                    "--hide",
-                    Issues.REMOVED_FIELD.name,
                 ),
             expectedApiSignature =
                 """
@@ -5515,16 +5511,14 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                 """,
             extraArguments =
                 arrayOf(
+                    // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
+                    //  snapshot.
                     "--hide",
                     Issues.PARAMETER_KIND_CHANGE.name,
-                    "--hide",
-                    Issues.REMOVED_METHOD.name,
                     "--hide",
                     Issues.REMOVED_PROPERTY.name,
                 ),
             expectedApiSignature =
-                // TODO(b/588340459): Sub should have String.extProp and getExtProp(String) restored
-                //  on revert.
                 """
                     // Signature format: 4.0
                     package test.pkg {
@@ -5533,6 +5527,8 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public final class Sub extends test.pkg.Base<java.lang.String> {
                         ctor public Sub();
+                        method @InaccessibleFromKotlin public int getExtProp(String);
+                        property public final int String.extProp;
                       }
                     }
                 """,
@@ -5604,8 +5600,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     Issues.REMOVED_METHOD.name,
                 ),
             expectedApiSignature =
-                // TODO(b/588340459): RenamedBox should restore accept(T) while keeping
-                //  removedMethod(T) removed.
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -5614,6 +5608,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public class RenamedBox<T extends java.lang.Number> extends test.pkg.Base<T> {
                         ctor public RenamedBox();
+                        method public void accept(T);
                       }
                     }
                 """,
@@ -5687,14 +5682,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            extraArguments =
-                arrayOf(
-                    "--hide",
-                    Issues.REMOVED_METHOD.name,
-                ),
             expectedApiSignature =
-                // TODO(b/588340459): Sub.get() should be restored because GenericBase.get() is
-                //  effectively deprecated via @Deprecated class GenericBase.
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -5704,6 +5692,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public class Sub extends test.pkg.GenericBase<java.lang.String> {
                         ctor public Sub();
+                        method public String get();
                       }
                     }
                 """,
@@ -5810,14 +5799,13 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     Issues.REMOVED_METHOD.name,
                 ),
             expectedApiSignature =
-                // TODO(b/588340459): A.pulled() should be restored and elision should terminate
-                //  cleanly on the mixed-flag inversion cycle.
                 """
                     // Signature format: 2.0
                     package test.pkg {
                       public class A extends test.pkg.B {
                         ctor public A();
                         method public void foo();
+                        method public void pulled();
                       }
                       @FlaggedApi("test.pkg.kept_flag") public class B extends test.pkg.A {
                         ctor public B();
@@ -5913,13 +5901,14 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     Issues.REMOVED_PROPERTY.name,
                 ),
             expectedApiSignature =
-                // TODO(b/588340459): A.pulledField and A.pulledProp should be restored and
-                //  inherited field/property lookup should terminate cleanly on the cycle.
                 """
                     // Signature format: 4.0
                     package test.pkg {
                       public class A extends test.pkg.B {
                         ctor public A();
+                        method @InaccessibleFromKotlin public int getPulledProp();
+                        property public int pulledProp;
+                        field public final int pulledField;
                       }
                       @FlaggedApi("test.pkg.kept_flag") public class B extends test.pkg.A {
                         ctor public B();
@@ -6234,8 +6223,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     Issues.CHANGED_DEPRECATED.name,
                 ),
             expectedApiSignature =
-                // TODO(b/588340459): Undeprecated Sub.value and Sub.prop should be restored
-                //  because Base.value and Base.prop are @Deprecated.
                 """
                     // Signature format: 4.0
                     package test.pkg {
@@ -6250,6 +6237,10 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public final class Sub extends test.pkg.Base {
                         ctor public Sub();
+                        method @InaccessibleFromKotlin public int getProp();
+                        property public int prop;
+                        property public final int value;
+                        field public final int value;
                       }
                     }
                 """,
@@ -6342,8 +6333,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     Issues.CHANGED_SUPERCLASS.name,
                 ),
             expectedApiSignature =
-                // TODO(b/588340459): ZetaSuper.VALUE should be restored (and AlphaSub should
-                //  inherit it without spuriously restoring a duplicate VALUE on AlphaSub).
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -6356,6 +6345,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public class ZetaSuper {
                         ctor public ZetaSuper();
+                        field public static final int VALUE = 1; // 0x1
                       }
                     }
                 """,
@@ -6429,10 +6419,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Sub should restore `property public int String.extProp;` without
-            //  treating `Base<T>`'s `T?.extProp` (substituted as `String?.extProp`) as an
-            //  equivalent inherited property.
             expectedApiSignature =
                 """
                     // Signature format: 4.0
@@ -6445,6 +6431,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       public final class Sub extends test.pkg.Base<java.lang.String> {
                         ctor public Sub();
                         method @InaccessibleFromKotlin public int getExtProp(String);
+                        property public int String.extProp;
                       }
                     }
                 """,
@@ -6524,10 +6511,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Sub should restore both `getProp()` and `property public int
-            // prop;`
-            //  rather than climbing past abstract `Mid.prop` to `GrandBase.prop`.
             expectedApiSignature =
                 """
                     // Signature format: 4.0
@@ -6545,6 +6528,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       public final class Sub extends test.pkg.Mid {
                         ctor public Sub();
                         method @InaccessibleFromKotlin public int getProp();
+                        property public int prop;
                       }
                     }
                 """,
@@ -6626,9 +6610,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Sub should restore `property public int prop;` rather than falling
-            //  through from 2-hop abstract `GrandBase.prop` to `DefaultItf.prop`.
             expectedApiSignature =
                 """
                     // Signature format: 4.0
@@ -6648,6 +6629,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       public final class Sub extends test.pkg.Mid implements test.pkg.DefaultItf {
                         ctor public Sub();
                         method @InaccessibleFromKotlin public int getProp();
+                        property public int prop;
                       }
                     }
                 """,
@@ -6699,7 +6681,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                                 public void sysMethod() {}
 
                                 @FlaggedApi("test.pkg.reverted_flag")
-                                public void revertedMethod() {}
+                                public void pulledUp() {}
                             }
                         """
                     ),
@@ -6712,6 +6694,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                         package a {
                           public class Outer extends b.ZBase {
                             ctor public Outer();
+                            method public void pulledUp();
                           }
                         }
                         package b {

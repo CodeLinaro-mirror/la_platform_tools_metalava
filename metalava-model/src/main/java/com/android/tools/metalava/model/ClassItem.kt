@@ -490,26 +490,67 @@ interface ClassItem :
         return null
     }
 
+    /**
+     * Searches for a field named [fieldName] in this class, optionally searching superclasses and
+     * interfaces (guarding against supertype cycles).
+     */
     fun findField(
         fieldName: String,
         includeSuperClasses: Boolean = false,
-        includeInterfaces: Boolean = false
+        includeInterfaces: Boolean = false,
     ): FieldItem? {
         val field = fields().firstOrNull { it.name() == fieldName }
         if (field != null) {
             return field
         }
 
+        if (!includeSuperClasses && !includeInterfaces) {
+            return null
+        }
+
+        return findFieldInSupertypes(
+            fieldName = fieldName,
+            includeSuperClasses = includeSuperClasses,
+            includeInterfaces = includeInterfaces,
+            visited = hashSetOf(this),
+        )
+    }
+
+    /** Cycle-safe recursive helper for [findField]. */
+    private fun findFieldInSupertypes(
+        fieldName: String,
+        includeSuperClasses: Boolean,
+        includeInterfaces: Boolean,
+        visited: MutableSet<ClassItem>,
+    ): FieldItem? {
         if (includeSuperClasses) {
-            superClass()?.findField(fieldName, true, includeInterfaces)?.let {
-                return it
+            superClass()?.let { superCls ->
+                if (visited.add(superCls)) {
+                    superCls
+                        .fields()
+                        .firstOrNull { it.name() == fieldName }
+                        ?.let {
+                            return it
+                        }
+                    superCls
+                        .findFieldInSupertypes(fieldName, true, includeInterfaces, visited)
+                        ?.let {
+                            return it
+                        }
+                }
             }
         }
 
         if (includeInterfaces) {
             for (itf in interfaceTypes()) {
                 val cls = itf.resolveClass(codebase) ?: continue
-                cls.findField(fieldName, includeSuperClasses, true)?.let {
+                if (!visited.add(cls)) continue
+                cls.fields()
+                    .firstOrNull { it.name() == fieldName }
+                    ?.let {
+                        return it
+                    }
+                cls.findFieldInSupertypes(fieldName, includeSuperClasses, true, visited)?.let {
                     return it
                 }
             }
@@ -519,36 +560,71 @@ interface ClassItem :
 
     /**
      * Searches for a property with the [template]'s name, receiver, and context parameters in the
-     * class, including searching super classes and interfaces if specified.
+     * class, including searching super classes and interfaces if specified (guarding against
+     * supertype cycles).
      */
     fun findProperty(
         template: PropertyItem,
         includeSuperClasses: Boolean = false,
         includeInterfaces: Boolean = false,
     ): PropertyItem? {
-        properties()
-            .firstOrNull {
-                it.name() == template.name() &&
-                    PropertyItem.equalReceivers(template.receiver, it.receiver) &&
-                    PropertyItem.equalContextParameters(
-                        template.contextParameters,
-                        it.contextParameters
-                    )
-            }
-            ?.let {
-                return it
-            }
+        findDirectProperty(template)?.let {
+            return it
+        }
 
+        if (!includeSuperClasses && !includeInterfaces) {
+            return null
+        }
+
+        return findPropertyInSupertypes(
+            template = template,
+            includeSuperClasses = includeSuperClasses,
+            includeInterfaces = includeInterfaces,
+            visited = hashSetOf(this),
+        )
+    }
+
+    /** Find a property declared directly on this class matching [template]. */
+    private fun findDirectProperty(template: PropertyItem): PropertyItem? =
+        properties().firstOrNull {
+            it.name() == template.name() &&
+                PropertyItem.equalReceivers(template.receiver, it.receiver) &&
+                PropertyItem.equalContextParameters(
+                    template.contextParameters,
+                    it.contextParameters
+                )
+        }
+
+    /** Cycle-safe recursive helper for [findProperty]. */
+    private fun findPropertyInSupertypes(
+        template: PropertyItem,
+        includeSuperClasses: Boolean,
+        includeInterfaces: Boolean,
+        visited: MutableSet<ClassItem>,
+    ): PropertyItem? {
         if (includeSuperClasses) {
-            superClass()?.findProperty(template, true, includeInterfaces)?.let {
-                return it
+            superClass()?.let { superCls ->
+                if (visited.add(superCls)) {
+                    superCls.findDirectProperty(template)?.let {
+                        return it
+                    }
+                    superCls
+                        .findPropertyInSupertypes(template, true, includeInterfaces, visited)
+                        ?.let {
+                            return it
+                        }
+                }
             }
         }
 
         if (includeInterfaces) {
             for (itf in interfaceTypes()) {
                 val cls = itf.resolveClass(codebase) ?: continue
-                cls.findProperty(template, includeSuperClasses, true)?.let {
+                if (!visited.add(cls)) continue
+                cls.findDirectProperty(template)?.let {
+                    return it
+                }
+                cls.findPropertyInSupertypes(template, includeSuperClasses, true, visited)?.let {
                     return it
                 }
             }

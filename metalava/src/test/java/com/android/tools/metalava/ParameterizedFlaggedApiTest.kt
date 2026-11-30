@@ -1783,13 +1783,13 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         }
                     """
                 ),
-                // TODO(b/337840740): Foo should have method().
                 java(
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public class Foo extends test.pkg.Bar {
                         Foo() { throw new RuntimeException("Stub!"); }
+                        public void method() { throw new RuntimeException("Stub!"); }
                         }
                     """
                 ),
@@ -1861,7 +1861,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
                         expectedApiSignature =
-                            // TODO(b/337840740): Foo should have method().
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1869,6 +1868,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                     ctor public Bar();
                                   }
                                   public class Foo extends test.pkg.Bar {
+                                    method public void method();
                                   }
                                 }
                             """,
@@ -3384,14 +3384,14 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         }
                     """
                 ),
-                // TODO(b/588340459): Foo should also have helperMethod() and CONST restored on
-                //  revert.
                 java(
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public class Foo extends test.pkg.Bar {
                         public Foo() { throw new RuntimeException("Stub!"); }
+                        public void helperMethod() { throw new RuntimeException("Stub!"); }
+                        public static final int CONST = 1;
                         public static final int HELPER_CONST = 2;
                         }
                     """
@@ -3409,14 +3409,15 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         }
                     """
                 ),
-                // TODO(b/588340459): Foo should also have helperMethod(), systemMethod(), and CONST
-                //  restored on revert.
                 java(
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public class Foo extends test.pkg.Bar {
                         public Foo() { throw new RuntimeException("Stub!"); }
+                        public void helperMethod() { throw new RuntimeException("Stub!"); }
+                        public void systemMethod() { throw new RuntimeException("Stub!"); }
+                        public static final int CONST = 1;
                         public static final int HELPER_CONST = 2;
                         }
                     """
@@ -3471,7 +3472,8 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     }
                 """
             ),
-            // TODO(b/588340459): Remove once missing members are restored on revert.
+            // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
+            //  snapshot.
             extraArguments = hiddenIssues(Issues.REMOVED_FIELD, Issues.REMOVED_METHOD),
             previouslyReleasedApi =
                 mapOf(
@@ -3528,8 +3530,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
                         expectedApiSignature =
-                            // TODO(b/588340459): Foo should also have helperMethod() and CONST
-                            //  restored on revert.
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -3538,6 +3538,8 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                   public class Foo extends test.pkg.Bar {
                                     ctor public Foo();
+                                    method public void helperMethod();
+                                    field public static final int CONST = 1; // 0x1
                                     field public static final int HELPER_CONST = 2; // 0x2
                                   }
                                 }
@@ -3561,10 +3563,13 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         Surface.SYSTEM,
                         Flagged.REVERT_ALL,
                         expectedApiSignature =
-                            // TODO(b/588340459): Foo.systemMethod() should be restored in the
-                            //  system delta signature file on revert.
                             """
                                 // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo extends test.pkg.Bar {
+                                    method public void systemMethod();
+                                  }
+                                }
                             """,
                         expectedStubFiles = systemStubsRevertAll,
                     ),

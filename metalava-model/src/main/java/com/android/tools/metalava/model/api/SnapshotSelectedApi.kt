@@ -76,6 +76,15 @@ internal class SnapshotSelectedApi : SelectedApi() {
     override var ignoreOwnFlaggedApi: Boolean = false
         private set
 
+    /**
+     * Mark this snapshotted item as having been part of the previously released API, recording
+     * whether it was deprecated in that release.
+     */
+    fun markWasPreviouslyReleased(wasPreviouslyDeprecated: Boolean = false) {
+        wasPreviouslyReleased = true
+        this.wasPreviouslyDeprecated = wasPreviouslyDeprecated
+    }
+
     override fun initialize() {}
 
     override fun addItemApiVariant(value: ApiVariant) {

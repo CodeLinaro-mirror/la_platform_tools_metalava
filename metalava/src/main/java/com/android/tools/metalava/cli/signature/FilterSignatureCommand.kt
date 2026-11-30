@@ -51,6 +51,7 @@ import com.android.tools.metalava.model.noOpAnnotationManager
 import com.android.tools.metalava.model.snapshot.NonFilteringDelegatingVisitor
 import com.android.tools.metalava.model.text.ApiFile
 import com.android.tools.metalava.model.text.ApiParseException
+import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
 import com.android.tools.metalava.model.text.EmitFileHeader
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.model.text.SignatureFile
@@ -293,6 +294,7 @@ class FilterSignatureCommand :
                     filterCodebase(
                         currentSignatureFiles,
                         fallbacks,
+                        previouslyReleasedCodebase,
                         apiFlags,
                         fileFormat,
                         reporter,
@@ -461,12 +463,14 @@ class FilterSignatureCommand :
     }
 
     /**
-     * Parse [currentSignatureFiles] into a [Codebase] and filter it using [apiFlags] and
-     * [fallbackCodebases].
+     * Parse [currentSignatureFiles] into a [Codebase] and filter it using [apiFlags],
+     * [fallbackCodebases], and optional [previouslyReleasedCodebase] (used to restore previously
+     * released members lost when supertypes or pulled-up ancestor members are reverted).
      */
     private fun filterCodebase(
         currentSignatureFiles: List<SignatureFile>,
         fallbackCodebases: List<Codebase>,
+        previouslyReleasedCodebase: Codebase?,
         apiFlags: ApiFlags?,
         fileFormat: FileFormat,
         reporter: Reporter,
@@ -540,6 +544,11 @@ class FilterSignatureCommand :
             fragment.snapshotIncludingRevertedItems(
                 referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
                 revertItemGetter = { revertItems[it] },
+                isRevertedPredicate = { it in droppedItems || it in revertItems },
+                previouslyReleasedCodebase = previouslyReleasedCodebase,
+                memberReferenceFilter =
+                    ApiSurfacePredicate.wholeCoreApi(codebase.config.apiSurfaces.main),
+                addAdditionalOverrides = fileFormat[ADD_ADDITIONAL_OVERRIDES],
             )
 
         // Strip any annotations from the snapshot that should not be written to a signature file

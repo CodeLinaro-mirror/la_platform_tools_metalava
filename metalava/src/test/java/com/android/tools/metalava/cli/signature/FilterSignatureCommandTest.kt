@@ -1502,8 +1502,6 @@ class FilterSignatureCommandTest :
                     )
 
             verify {
-                // TODO(b/588340459): Sub should have defaultMethod(), pulledUpMethod(), and
-                //  PULLED_UP_CONST restored when Base reverts.
                 output.assertSignatureContents(
                     """
                         // Signature format: 2.0
@@ -1516,6 +1514,9 @@ class FilterSignatureCommandTest :
                           }
                           public class Sub extends test.pkg.Base {
                             ctor public Sub();
+                            method public void defaultMethod();
+                            method public void pulledUpMethod();
+                            field public static final int PULLED_UP_CONST = 1; // 0x1
                           }
                         }
                     """
@@ -1789,9 +1790,6 @@ class FilterSignatureCommandTest :
                     )
 
             verify {
-                // TODO(b/588340459): Sub should have action() restored when RevertedMid reverts
-                //  because ExistingDefaultInterface.action() is default and
-                //  add-additional-overrides=yes.
                 output.assertSignatureContents(
                     """
                         // Signature format: 6.0
@@ -1802,6 +1800,7 @@ class FilterSignatureCommandTest :
                           }
                           public class Sub implements test.pkg.ExistingDefaultInterface {
                             ctor public Sub();
+                            method public void action();
                           }
                         }
                     """
@@ -1895,11 +1894,14 @@ class FilterSignatureCommandTest :
                     )
 
             verify {
-                // TODO(b/588340459): Foo.systemMethod() should be restored in the system delta
-                //  signature file when Bar.systemMethod() reverts.
                 output.assertSignatureContents(
                     """
                         // Signature format: 2.0
+                        package test.pkg {
+                          public class Foo extends test.pkg.Bar {
+                            method public void systemMethod();
+                          }
+                        }
                     """
                 )
             }

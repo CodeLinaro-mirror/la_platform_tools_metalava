@@ -369,6 +369,12 @@ class SelectedApiUpdater(
 
         var revertedItem: SelectableItem? = null
         if (revert) {
+            if (previouslyReleasedCodebase != null) {
+                // Even when `revertedItem == null` (e.g. a pulled-up method or field hidden by
+                // revert on a supertype), mark `containsRevertedItem` so snapshots restore any
+                // previously released members that subclasses had inherited from it.
+                item.codebase.markContainsRevertedItem()
+            }
             revertedItem = findRevertItem(item)
             if (revertedItem == null) {
                 // The item is being completely hidden by revert rather than reverting to a
@@ -388,11 +394,6 @@ class SelectedApiUpdater(
                 // belong to any api variants.
                 selectedApi.markAsHidden(revert = true)
                 return
-            } else {
-                // The codebase contains items which are to be reverted to previously released
-                // items. Because the item reverts to its previously released state, its
-                // @FlaggedApi annotation does not apply or restrict enclosed items.
-                item.codebase.markContainsRevertedItem()
             }
         } else if (flaggedApiAnnotation != null) {
             // The item is neither explicitly hidden nor being reverted, so check its @FlaggedApi

@@ -198,6 +198,10 @@ internal class StubGenerator(
                     },
                     // Include documentation if required for writing the stubs.
                     includeDocumentation = config.stubWriterConfig.includeDocumentationInStubs,
+                    previouslyReleasedCodebase =
+                        codebase.config.previouslyReleasedCodebaseProvider(),
+                    memberReferenceFilter = filterReference,
+                    addAdditionalOverrides = true,
                 )
         }
 

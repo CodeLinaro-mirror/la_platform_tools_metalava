@@ -445,6 +445,7 @@ class Driver(
                 codebase,
                 fileFormat = fileFormat,
                 apiFilters = apiFilters,
+                apiType = ApiType.CORE,
             )
 
         // Compute the filters and lazily create the CodebaseFragment for the removed API so it can
@@ -464,6 +465,7 @@ class Driver(
                     codebase,
                     fileFormat = fileFormat,
                     apiFilters = removedApiFilters,
+                    apiType = ApiType.REMOVED,
                 )
             }
 
@@ -536,6 +538,7 @@ class Driver(
         codebase: Codebase,
         fileFormat: FileFormat,
         apiFilters: ApiFilters?,
+        apiType: ApiType,
     ): CodebaseFragment {
         if (!codebase.containsRevertedItem) {
             return createCodebaseFragmentForSignatureFile(
@@ -546,8 +549,9 @@ class Driver(
         }
 
         // When reverting changes, snapshot the whole reference surface without pre-snapshot
-        // override elision so override elision can be recomputed against the post-revert
-        // class/interface hierarchy before applying the delta emit filter.
+        // override elision so missing previously released members can be restored and override
+        // elision can be recomputed against the post-revert class/interface hierarchy before
+        // applying the delta emit filter.
         val refFilter = apiFilters?.reference
         val preSnapshotFilters =
             apiFilters?.let {
@@ -575,6 +579,13 @@ class Driver(
                 )
             }
 
+        val previouslyReleasedCodebase =
+            if (apiType == ApiType.CORE) {
+                codebase.config.previouslyReleasedCodebaseProvider()
+            } else {
+                null
+            }
+
         return codebaseFragment.snapshotIncludingRevertedItems(
             referenceVisitorFactory = { delegate ->
                 FilteringApiVisitor(
@@ -582,6 +593,7 @@ class Driver(
                     apiFilters = referenceVisitorFilters,
                 )
             },
+            previouslyReleasedCodebase = previouslyReleasedCodebase,
             memberReferenceFilter = refFilter,
             postSnapshotEmitFilter = apiFilters?.emit,
             addAdditionalOverrides = fileFormat[ADD_ADDITIONAL_OVERRIDES],
@@ -747,6 +759,7 @@ class Driver(
                         sourceSetCodebase,
                         fileFormat = format,
                         apiFilters = apiFilters,
+                        apiType = ApiType.CORE,
                     )
                 },
                 // Write the signature file for a [sourceSetCodebase] to the [outputFile].

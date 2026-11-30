@@ -18,9 +18,11 @@ package com.android.tools.metalava.model.testsuite.flags
 
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.ANNOTATION_IN_ALL_STUBS
+import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.NO_ANNOTATION_TARGETS
+import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.SurfaceSelectionRule
@@ -3461,6 +3463,344 @@ class CommonFlagTest : BaseModelTest() {
                 val flagE = FlagState.additionFlag("test.pkg.flags.flag_e", KEEP)
 
                 assertEquals(flagB combineWith flagE, methodC.selectedApi.codeReferenceFlagState)
+            }
+        }
+    }
+
+    /**
+     * Verify that restoring missing previously released members in [CodebaseSnapshotTaker]:
+     * 1. Sets a restored constructor's `returnType` to `containingClass.type()` when the class kept
+     *    newly added class type parameters (`Box` -> `Box<T>`).
+     * 2. Preserves `wasPreviouslyDeprecated()` on restored `@Deprecated` members.
+     * 3. Does not propagate `itemApiVariants` onto enclosing classes or packages when restoring
+     *    members onto a `forReferenceOnly` class (`emit == false`).
+     */
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test restored snapshot members preserve constructor return type, deprecation, and reference-only variants`() {
+        val rules = publicSystemModuleRules
+        runCodebaseTest(
+            inputSet(
+                listOf(
+                    java(
+                        """
+                            package test.pkg;
+                            public class Box {
+                                public Box() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class Base {
+                                public Base() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class Sub extends Base {
+                                public Sub() {}
+                                /** @deprecated */
+                                @Deprecated
+                                public void deprecatedPulledUp() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class Outer {
+                                public Outer() {}
+                                public static class Inner extends Base {
+                                    public Inner() {}
+                                    $SYSTEM_API
+                                    public void innerSystemPulledUp() {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.refpkg;
+                            public class RefBase {
+                                public RefBase() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.refpkg;
+                            public class RefSub extends RefBase {
+                                public RefSub() {}
+                                $SYSTEM_API
+                                public void refSystemMethod() {}
+                            }
+                        """
+                    ),
+                ) + TestableApiSurfaces.annotationSources
+            ),
+            testFixture =
+                TestFixture(
+                    apiSurfaceRules = rules,
+                    checkSupportedInputFormats = false,
+                ),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                import android.annotation.FlaggedApi;
+                                @FlaggedApi("test.pkg.flags.kept_flag")
+                                public class Box<T> {
+                                    @FlaggedApi("test.pkg.flags.reverted_flag")
+                                    public Box(int x) {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                import android.annotation.FlaggedApi;
+                                public class Base {
+                                    public Base() {}
+                                    /** @deprecated */
+                                    @Deprecated
+                                    @FlaggedApi("test.pkg.flags.reverted_flag")
+                                    public void deprecatedPulledUp() {}
+                                    $SYSTEM_API
+                                    @FlaggedApi("test.pkg.flags.reverted_flag")
+                                    public void innerSystemPulledUp() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class Outer {
+                                    public Outer() {}
+                                    public static class Inner extends Base {
+                                        public Inner() {}
+                                    }
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class Sub extends Base {
+                                    public Sub() {}
+                                    public test.refpkg.RefSub getRef() { return null; }
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.refpkg;
+                                import android.annotation.FlaggedApi;
+                                public class RefBase {
+                                    public RefBase() {}
+                                    $SYSTEM_API
+                                    @FlaggedApi("test.pkg.flags.reverted_flag")
+                                    public void refSystemMethod() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.refpkg;
+                                public class RefSub extends RefBase {
+                                    public RefSub() {}
+                                }
+                            """
+                        ),
+                    ) + TestableApiSurfaces.annotationSources
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiSurfaceRules = rules,
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.kept_flag", KEEP),
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val systemCore =
+                    rules.apiSurfaces.byName["system"]!!.variantFor(ApiVariantType.CORE)
+                val snapshot =
+                    CodebaseSnapshotTaker.takeSnapshot(
+                        codebase,
+                        definitionVisitorFactory = { delegate ->
+                            object : NonFilteringDelegatingVisitor(delegate) {
+                                override fun skip(item: SelectableItem): Boolean =
+                                    item is PackageItem && item.qualifiedName() == "test.refpkg"
+                            }
+                        },
+                        referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
+                        includeDocumentation = false,
+                        previouslyReleasedCodebase = previousCodebase,
+                    )
+
+                // 1. Restored Box() constructor returnType matches Box<T>, not raw Box.
+                val snapshotBox = snapshot.assertClass("test.pkg.Box")
+                val restoredCtor = snapshotBox.assertConstructor(emptyList())
+                assertEquals(
+                    snapshotBox.type().toTypeString(),
+                    restoredCtor.returnType().toTypeString()
+                )
+
+                // 2. Restored @Deprecated method preserves wasPreviouslyReleased and
+                // wasPreviouslyDeprecated, and variant propagation respects SelectedApi invariants:
+                // contentApiVariants stays disjoint from itemApiVariants, nested-class member
+                // variants do not propagate to enclosing Outer, and package contentApiVariants
+                // stays empty.
+                val snapshotSub = snapshot.assertClass("test.pkg.Sub")
+                val restoredDeprecated = snapshotSub.assertMethod("deprecatedPulledUp", emptyList())
+                assertTrue(restoredDeprecated.selectedApi.wasPreviouslyReleased())
+                assertTrue(restoredDeprecated.selectedApi.wasPreviouslyDeprecated())
+                assertTrue(
+                    snapshotSub.selectedApi.contentApiVariants
+                        .intersectionWith(snapshotSub.selectedApi.itemApiVariants)
+                        .isEmpty()
+                )
+
+                val snapshotOuter = snapshot.assertClass("test.pkg.Outer")
+                val snapshotInner = snapshot.assertClass("test.pkg.Outer.Inner")
+                snapshotInner.assertMethod("innerSystemPulledUp", emptyList())
+                assertTrue(systemCore in snapshotInner.selectedApi.contentApiVariants)
+                assertFalse(systemCore in snapshotOuter.selectedApi.contentApiVariants)
+                val mainPkg = snapshotInner.containingPackage()
+                assertTrue(systemCore in mainPkg.selectedApi.itemApiVariants)
+                assertTrue(mainPkg.selectedApi.contentApiVariants.isEmpty())
+
+                // 3. Restored member on a forReferenceOnly class does not emit and does not
+                // pollute the reference class's contentApiVariants or its package's variants.
+                val refSub = snapshot.resolveClass("test.refpkg.RefSub")!!
+                val restoredRefMethod = refSub.assertMethod("refSystemMethod", emptyList())
+                assertFalse(refSub.emit)
+                assertFalse(restoredRefMethod.emit)
+                assertFalse(systemCore in refSub.selectedApi.contentApiVariants)
+                val refPkg = refSub.containingPackage()
+                assertFalse(systemCore in refPkg.selectedApi.itemApiVariants)
+                assertFalse(systemCore in refPkg.selectedApi.contentApiVariants)
+            }
+        }
+    }
+
+    /**
+     * Verify that `CodebaseSnapshotTaker.takeSnapshot` with a delta `definitionVisitor` that skips
+     * an enclosing class (`a.Outer`) while emitting its nested class (`a.Outer.Inner`) and an
+     * alphabetically later superclass (`b.ZBase`) defers member restoration on `a.Outer` until
+     * after the definition pass completes, so `b.ZBase` is not prematurely registered as
+     * non-emitted (`DUPLICATE_SOURCE_CLASS`).
+     */
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test delta snapshot defers referenced outer class restoration until after definition pass`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package a;
+                        import b.ZBase;
+                        public class Outer extends ZBase {
+                            public Outer() {}
+                            public void pulledUp() {}
+                            public static class Inner {
+                                public Inner() {}
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package b;
+                        public class ZBase {
+                            public ZBase() {}
+                            public void sysMethod() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package a;
+                            import b.ZBase;
+                            public class Outer extends ZBase {
+                                public Outer() {}
+                                public static class Inner {
+                                    public Inner() {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package b;
+                            import android.annotation.FlaggedApi;
+                            public class ZBase {
+                                public ZBase() {}
+                                public void sysMethod() {}
+                                @FlaggedApi("test.pkg.flags.reverted_flag")
+                                public void pulledUp() {}
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val snapshot =
+                    CodebaseSnapshotTaker.takeSnapshot(
+                        codebase,
+                        definitionVisitorFactory = { delegate ->
+                            object : NonFilteringDelegatingVisitor(delegate) {
+                                override fun skip(item: SelectableItem): Boolean =
+                                    item is ClassItem && item.qualifiedName() == "a.Outer"
+                            }
+                        },
+                        referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
+                        includeDocumentation = false,
+                        previouslyReleasedCodebase = previousCodebase,
+                    )
+
+                // `b.ZBase` must remain emitted (not prematurely registered as `emit = false`
+                // during `a.Outer.Inner`'s definition visit) and `a.Outer` must still restore
+                // `pulledUp()` as a non-emitted referenced class after the definition pass.
+                val snapshotZBase = snapshot.assertClass("b.ZBase")
+                assertTrue(snapshotZBase.emit)
+                snapshotZBase.assertMethod("sysMethod", emptyList())
+
+                val snapshotOuter = snapshot.resolveClass("a.Outer")!!
+                assertFalse(snapshotOuter.emit)
+                val restoredPulledUp = snapshotOuter.assertMethod("pulledUp", emptyList())
+                assertFalse(restoredPulledUp.emit)
             }
         }
     }

@@ -268,35 +268,45 @@ internal class DefaultMethodItem(
         // of superMethods, like the code to determine if overriding methods should be elided from
         // the API signature file relied on that behavior.
         val startingClass = inheritedFrom ?: containingClass()
-        return buildSet { appendSuperMethods(this, startingClass) }.toList()
+        val visited = hashSetOf(startingClass)
+        return buildSet { appendSuperMethods(this, startingClass, visited) }.toList()
     }
 
     /**
-     * Append the super methods of this method from the [cls] hierarchy to the [methods] set.
+     * Append the super methods of this method from the [cls] hierarchy to the [methods] set,
+     * tracking [visited] classes to guard against supertype cycles (such as mixed-flag hierarchy
+     * inversions in reverted snapshots) and avoid redundant diamond traversals.
      *
      * @param methods the mutable, order preserving set of super [MethodItem].
      * @param cls the [ClassItem] whose super class and implemented interfaces will be searched for
      *   matching methods.
+     * @param visited the set of already-visited [ClassItem]s in this traversal.
      */
-    private fun appendSuperMethods(methods: MutableSet<MethodItem>, cls: ClassItem) {
+    private fun appendSuperMethods(
+        methods: MutableSet<MethodItem>,
+        cls: ClassItem,
+        visited: MutableSet<ClassItem>,
+    ) {
         // Method from SuperClass or its ancestors
         cls.superClass()?.let { superClass ->
-            // Search for a matching method in the super class.
-            val superMethod = superClass.findMethod(this)
-            if (superMethod == null) {
-                // No matching method was found so continue searching in the super class.
-                appendSuperMethods(methods, superClass)
-            } else {
-                // Matching does not check modifiers match so make sure that the matched method is
-                // overrideable.
-                if (superMethod.isOverrideable()) {
-                    methods.add(superMethod)
+            if (visited.add(superClass)) {
+                // Search for a matching method in the super class.
+                val superMethod = superClass.findMethod(this)
+                if (superMethod == null) {
+                    // No matching method was found so continue searching in the super class.
+                    appendSuperMethods(methods, superClass, visited)
+                } else {
+                    // Matching does not check modifiers match so make sure that the matched method
+                    // is overrideable.
+                    if (superMethod.isOverrideable()) {
+                        methods.add(superMethod)
+                    }
                 }
             }
         }
 
         // Methods implemented from direct interfaces or its ancestors
-        appendSuperMethodsFromInterfaces(methods, cls)
+        appendSuperMethodsFromInterfaces(methods, cls, visited)
     }
 
     /**
@@ -306,10 +316,16 @@ internal class DefaultMethodItem(
      * @param methods the mutable, order preserving set of super [MethodItem].
      * @param cls the [ClassItem] whose implemented interfaces will be searched for matching
      *   methods.
+     * @param visited the set of already-visited [ClassItem]s in this traversal.
      */
-    private fun appendSuperMethodsFromInterfaces(methods: MutableSet<MethodItem>, cls: ClassItem) {
+    private fun appendSuperMethodsFromInterfaces(
+        methods: MutableSet<MethodItem>,
+        cls: ClassItem,
+        visited: MutableSet<ClassItem>,
+    ) {
         for (itf in cls.interfaceTypes()) {
             val itfClass = itf.resolveClass(codebase) ?: continue
+            if (!visited.add(itfClass)) continue
 
             // Find the method in the interface.
             itfClass.findMethod(this)?.let { superMethod ->
@@ -319,7 +335,7 @@ internal class DefaultMethodItem(
                 }
             }
                 // A method could not be found in this interface so search its interfaces.
-                ?: appendSuperMethodsFromInterfaces(methods, itfClass)
+                ?: appendSuperMethodsFromInterfaces(methods, itfClass, visited)
         }
     }
 }

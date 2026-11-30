@@ -49,6 +49,9 @@ private constructor(
      * @param revertItemGetter returns the previously released [SelectableItem] to revert to, or
      *   `null` if the item does not revert to a previously released declaration.
      * @param isRevertedPredicate returns `true` if a [SelectableItem] is reverted.
+     * @param previouslyReleasedCodebase optional previously released [Codebase] used to restore
+     *   previously released `CORE` members lost due to reversion of supertypes or pulled-up
+     *   ancestor members.
      * @param memberReferenceFilter optional filter describing which classes and members are visible
      *   in the snapshot's reference surface, used when flattening supertypes during post-revert
      *   analysis.
@@ -63,6 +66,7 @@ private constructor(
         includeDocumentation: Boolean = false,
         revertItemGetter: (SelectableItem) -> SelectableItem? = { it.selectedApi.revertItem },
         isRevertedPredicate: (SelectableItem) -> Boolean = { it.selectedApi.revert },
+        previouslyReleasedCodebase: Codebase? = null,
         memberReferenceFilter: FilterPredicate? = null,
         postSnapshotEmitFilter: FilterPredicate? = null,
         preFiltered: Boolean = true,
@@ -77,6 +81,7 @@ private constructor(
                     includeDocumentation = includeDocumentation,
                     revertItemGetter = revertItemGetter,
                     isRevertedPredicate = isRevertedPredicate,
+                    previouslyReleasedCodebase = previouslyReleasedCodebase,
                     memberReferenceFilter = memberReferenceFilter,
                     postSnapshotEmitFilter = postSnapshotEmitFilter,
                     preFiltered = preFiltered,
