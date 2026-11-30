@@ -53,6 +53,21 @@ class VerifyPublishedArtifactsTaskTest {
     }
 
     @Test
+    fun `verifyPublishedArtifacts is compatible with Isolated Projects`() {
+        val workspace = createEmbeddedMetalavaWorkspace(tempFolder)
+
+        // TODO(b/591133410): Expect run(...) to succeed and reuse configuration cache once
+        //  setUpVerifyPublishedArtifactsTask avoids cross-project model access on subprojects.
+        val result =
+            workspace.runAndFail(
+                "verifyPublishedArtifacts",
+                "-Dorg.gradle.unsafe.isolated-projects=true",
+            )
+        assertThat(result.output)
+            .contains("Project ':' cannot access 'Project.plugins' functionality on subprojects")
+    }
+
+    @Test
     fun `verifyPublishedArtifacts fails if an unpublished project exists in m2repository`() {
         val leakedDir =
             File(
