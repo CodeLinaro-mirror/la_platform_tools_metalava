@@ -184,21 +184,32 @@ internal class DefaultClassItem(
     }
 
     /**
-     * Update this nested class's [containingClass] to [newParent] and recompute [fullName] for this
-     * class and its nested descendants.
+     * Update this nested class's [containingClass] to [newParent], invalidate cached [type] values
+     * (and any constructor return types derived from it), and recompute [fullName] for this class
+     * and its nested descendants.
      */
     private fun reparentTo(newParent: DefaultClassItem) {
         ensureNotFrozen()
         containingClass = newParent
-        updateFullName()
+        updateFullNameAndClearCachedType()
     }
 
-    /** Recompute [fullName] from [containingClass] and recurse into nested descendants. */
-    private fun updateFullName() {
+    /**
+     * Recompute [fullName] from [containingClass], clear [cachedType], refresh any constructor
+     * return types derived from [type], and recurse into nested descendants.
+     */
+    private fun updateFullNameAndClearCachedType() {
         ensureNotFrozen()
         fullName = containingClass?.let { "${it.fullName()}.$simpleName" } ?: simpleName
+        cachedType = null
+        if (mutableConstructors.isNotEmpty()) {
+            val updatedType = type()
+            for (constructor in mutableConstructors) {
+                constructor.setType(updatedType)
+            }
+        }
         for (nested in mutableNestedClasses) {
-            (nested as DefaultClassItem).updateFullName()
+            (nested as DefaultClassItem).updateFullNameAndClearCachedType()
         }
     }
 
@@ -339,14 +350,10 @@ internal class DefaultClassItem(
     override fun hasTypeVariables(): Boolean = typeParameterList.isNotEmpty()
 
     /** Must only be used by [type] to cache its result. */
-    private lateinit var cachedType: ClassTypeItem
+    private var cachedType: ClassTypeItem? = null
 
-    override fun type(): ClassTypeItem {
-        if (!::cachedType.isInitialized) {
-            cachedType = TypeItem.createClassTypeForClassItem(this)
-        }
-        return cachedType
-    }
+    override fun type(): ClassTypeItem =
+        cachedType ?: TypeItem.createClassTypeForClassItem(this).also { cachedType = it }
 
     override var frozen = false
         private set

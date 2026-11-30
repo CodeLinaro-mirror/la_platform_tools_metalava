@@ -276,12 +276,9 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
 
             val inner = codebase.assertClass("test.pkg.GenericOuter.Inner")
             assertSame(outer, inner.containingClass())
-
-            // TODO(b/591740776): Inner.cachedType and its constructor return type were computed
-            //   against the non-generic fabricated stub and are not refreshed to include <T>.
-            assertEquals("test.pkg.GenericOuter.Inner", inner.type().toTypeString())
+            assertEquals("test.pkg.GenericOuter<T>.Inner", inner.type().toTypeString())
             assertEquals(
-                "test.pkg.GenericOuter.Inner",
+                "test.pkg.GenericOuter<T>.Inner",
                 inner.assertConstructor(emptyList()).returnType().toTypeString(),
             )
 
