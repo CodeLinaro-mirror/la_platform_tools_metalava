@@ -898,6 +898,108 @@ class CommonFlagTest : BaseModelTest() {
     }
 
     /**
+     * Verify that a previously released `@RemovedFromApi @FlaggedApi(KEEP)` Kotlin getter-backed
+     * property inside a `@FlaggedApi(KEEP)` class does not inherit the enclosing class's addition
+     * flag into [SelectedApi.flagState] or [SelectedApi.codeReferenceFlagState] when checked
+     * against a getter-only (Format 2.0) `previouslyReleasedCodebase`.
+     */
+    @RequiresCapabilities(Capability.KOTLIN, Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.KOTLIN)
+    @Test
+    fun `Test Format 2_0 Kotlin property FlaggedForRemoval does not inherit enclosing addition flag`() {
+        val apiSurfaces = ApiSurfaces.create()
+        val apiSurfaceRules =
+            ApiSurfaceRules(
+                apiSurfaces,
+                mapOf("main" to listOf(SurfaceSelectionRule.unannotated)),
+                listOf(
+                    SurfaceSelectionRule.createAnnotationRule(
+                        "test.pkg.Removed",
+                        effect = SurfaceSelectionRule.Effect.REMOVED,
+                    ),
+                ),
+            )
+        val removedAnnotation =
+            java(
+                """
+                    package test.pkg;
+                    import java.lang.annotation.Retention;
+                    import java.lang.annotation.RetentionPolicy;
+                    @Retention(RetentionPolicy.SOURCE)
+                    public @interface Removed {}
+                """
+            )
+
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Foo {
+                            public Foo() {}
+                            public Object getKeptProp() { return null; }
+                        }
+                    """
+                ),
+                com.android.tools.metalava.testing.kotlin(
+                    """
+                        package test.pkg
+                        class Unused
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    removedAnnotation,
+                    com.android.tools.metalava.testing.kotlin(
+                        """
+                            package test.pkg
+                            import android.annotation.FlaggedApi
+                            @FlaggedApi("test.pkg.flags.outer_flag")
+                            class Foo {
+                                @get:Removed
+                                @get:FlaggedApi("test.pkg.flags.remove_flag")
+                                val keptProp: Any
+                                    get() = Any()
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiSurfaceRules = apiSurfaceRules,
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.outer_flag", KEEP),
+                                    ApiFlag("test.pkg.flags.remove_flag", KEEP),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val foo = codebase.assertClass("test.pkg.Foo")
+                val keptProp = foo.assertProperty("keptProp")
+                val outerFlag = FlagState.additionFlag("test.pkg.flags.outer_flag", KEEP)
+                val removeFlag = FlagState.removalFlag("test.pkg.flags.remove_flag", KEEP)
+
+                // TODO(b/588340459): `keptProp` is previously released (via `getKeptProp()`) and
+                //  marked for removal, so `flagState` and `codeReferenceFlagState` should be
+                //  `removeFlag` without inheriting `outer_flag`.
+                assertEquals(outerFlag combineWith removeFlag, keptProp.selectedApi.flagState)
+                assertEquals(
+                    outerFlag combineWith removeFlag,
+                    keptProp.selectedApi.codeReferenceFlagState,
+                )
+            }
+        }
+    }
+
+    /**
      * Verify [SelectedApi.wasPreviouslyDeprecated] across unreleased items, previously released
      * non-deprecated items, and previously released explicitly or implicitly deprecated items
      * (including across `CodebaseSnapshotTaker` snapshots).

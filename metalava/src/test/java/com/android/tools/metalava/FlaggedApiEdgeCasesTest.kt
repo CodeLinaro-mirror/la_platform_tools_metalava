@@ -23,6 +23,7 @@ import com.android.tools.metalava.model.ANDROID_SYSTEM_API
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.text.FileFormat
+import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownSourceFiles.flaggedApiSource
 import com.android.tools.metalava.testing.KnownSourceFiles.requiresFlagSource
 import com.android.tools.metalava.testing.java
@@ -2903,6 +2904,1028 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                 """
                     src/test/pkg/DeprecatedType.kt:11: warning: Return type references deprecated type test.pkg.DeprecatedType in test.pkg.Host.getProp(): this method should also be deprecated [ReferencesDeprecated]
                 """,
+            format = FileFormat.V4,
+        )
+    }
+
+    /**
+     * Verify that:
+     * 1. A previously released member annotated with `@RemovedFromApi` and a finalized
+     *    `@FlaggedApi` inside a previously released class whose own `@FlaggedApi` is reverted moves
+     *    to the removed API rather than inheriting the enclosing class's revert state.
+     * 2. Unreleased members inside that reverted class — whether unannotated or annotated with
+     *    `@RemovedFromApi` and an unfinalized (`KEEP` or `REVERT`) `@FlaggedApi` — remain hidden
+     *    when the enclosing class reverts.
+     * 3. A previously released subclass method with a finalized `@RemovedFromApi @FlaggedApi` moves
+     *    to the removed API even when a previously released superclass declares a matching
+     *    `@FlaggedApi` method that is hidden on revert.
+     */
+    @Test
+    fun `Test finalized RemovedFromApi member inside reverted class`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="finalized_flag" mutability="immutable" status="enabled"/>
+                                    <api-flag package="test.pkg" name="kept_removed_flag" mutability="mutable" status="enabled"/>
+                                    <api-flag package="test.pkg" name="reverted_removed_flag" mutability="immutable" status="disabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Foo {
+                                public Foo() {}
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.finalized_flag")
+                                public void finalizedRemoved() {}
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.kept_removed_flag")
+                                public void keptRemovedNewMethod() {}
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.reverted_removed_flag")
+                                public void revertedRemovedNewMethod() {}
+
+                                public void unannotatedNewMethod() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Super {
+                                public Super() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void overriddenRemoved() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            public class Sub extends Super {
+                                public Sub() {}
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.finalized_flag")
+                                @Override
+                                public void overriddenRemoved() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Foo {
+                        ctor public Foo();
+                        method public void finalizedRemoved();
+                      }
+                      public class Sub extends test.pkg.Super {
+                        ctor public Sub();
+                        method public void overriddenRemoved();
+                      }
+                      public class Super {
+                        ctor public Super();
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.REMOVED_METHOD.name,
+                ),
+            expectedApiSignature =
+                // TODO(b/588340459): finalizedRemoved() and Sub.overriddenRemoved() have finalized
+                //  @RemovedFromApi @FlaggedApi annotations and should move to removedApi rather
+                //  than reverting into core API.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Foo {
+                        ctor public Foo();
+                        method public void finalizedRemoved();
+                      }
+                      public class Sub extends test.pkg.Super {
+                        ctor public Sub();
+                        method public void overriddenRemoved();
+                      }
+                      public class Super {
+                        ctor public Super();
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): finalizedRemoved() and Sub.overriddenRemoved() should be emitted
+            //  in removedApi.
+            removedApi = "",
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        // TODO(b/588340459): finalizedRemoved() should be removed from Foo's stub.
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Foo {
+                            public Foo() { throw new RuntimeException("Stub!"); }
+                            public void finalizedRemoved() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        // TODO(b/588340459): overriddenRemoved() should be removed from Sub's stub.
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Sub extends test.pkg.Super {
+                            public Sub() { throw new RuntimeException("Stub!"); }
+                            public void overriddenRemoved() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Super {
+                            public Super() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that an unannotated previously released member inside a class marked with a finalized
+     * `@RemovedFromApi @FlaggedApi` stays in the removed API even when it overrides a reverted
+     * `@FlaggedApi` method on its superclass (`parent.removed == true`).
+     */
+    @Test
+    fun `Test member of finalized RemovedFromApi class overriding reverted super method`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="finalized_flag" mutability="immutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Super {
+                                public Super() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void overriddenRemoved() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            @RemovedFromApi
+                            @FlaggedApi("test.pkg.finalized_flag")
+                            public class RemovedSub extends Super {
+                                public RemovedSub() {}
+
+                                @Override
+                                public void overriddenRemoved() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class RemovedSub extends test.pkg.Super {
+                        ctor public RemovedSub();
+                        method public void overriddenRemoved();
+                      }
+                      public class Super {
+                        ctor public Super();
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.REMOVED_CLASS.name,
+                ),
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Super {
+                        ctor public Super();
+                      }
+                    }
+                """,
+            removedApi =
+                // TODO(b/588340459): RemovedSub is finalized for removal, so its member
+                //  overriddenRemoved() should stay in removedApi instead of reverting into core
+                //  and dropping out of removedApi.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class RemovedSub extends test.pkg.Super {
+                        ctor public RemovedSub();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that a previously released member marked with Javadoc `@removed` moves to the removed
+     * API rather than reverting into the core API when enclosed in a reverted class or overriding a
+     * reverted superclass method (`item.hasRemovedDocTag == true`).
+     */
+    @Test
+    fun `Test removed doc tag member inside reverted class or overriding reverted super method`() {
+        check(
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Foo {
+                                public Foo() {}
+
+                                /** @removed */
+                                public void docRemoved() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Super {
+                                public Super() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void overriddenDocRemoved() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Sub extends Super {
+                                public Sub() {}
+
+                                /** @removed */
+                                @Override
+                                public void overriddenDocRemoved() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Foo {
+                        ctor public Foo();
+                        method public void docRemoved();
+                      }
+                      public class Sub extends test.pkg.Super {
+                        ctor public Sub();
+                        method public void overriddenDocRemoved();
+                      }
+                      public class Super {
+                        ctor public Super();
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.REMOVED_METHOD.name,
+                ),
+            expectedApiSignature =
+                // TODO(b/588340459): docRemoved() and Sub.overriddenDocRemoved() have @removed doc
+                //  tags and should move to removedApi rather than reverting into core API.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Foo {
+                        ctor public Foo();
+                        method public void docRemoved();
+                      }
+                      public class Sub extends test.pkg.Super {
+                        ctor public Sub();
+                        method public void overriddenDocRemoved();
+                      }
+                      public class Super {
+                        ctor public Super();
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): docRemoved() and Sub.overriddenDocRemoved() should be emitted in
+            //  removedApi.
+            removedApi = "",
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that previously released members annotated with `@RemovedFromApi` and a `KEEP`
+     * `@FlaggedApi` inside a reverted previously released class or overriding a reverted super
+     * method do NOT inherit revert (which would silently drop `@ForRemoval` and `@FlaggedApi`),
+     * while unreleased `@RemovedFromApi @FlaggedApi(KEEP)` members inside a reverted class still
+     * inherit revert and remain hidden.
+     */
+    @Test
+    fun `Test previously released kept RemovedFromApi member inside reverted class`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_removed_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            public interface DefaultBase {
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.kept_removed_flag")
+                                default void elidedKeptRemoved() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Foo implements DefaultBase {
+                                public Foo() {}
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.kept_removed_flag")
+                                public void keptRemovedReleased() {}
+
+                                /** @deprecated */
+                                @Deprecated
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.kept_removed_flag")
+                                @Override
+                                public void elidedKeptRemoved() {}
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.kept_removed_flag")
+                                public void keptRemovedNew() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Super {
+                                public Super() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void overriddenKeptRemoved() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            public class Sub extends Super {
+                                public Sub() {}
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.kept_removed_flag")
+                                @Override
+                                public void overriddenKeptRemoved() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            @RemovedFromApi
+                            @FlaggedApi("test.pkg.kept_removed_flag")
+                            public class KeptRemovedSub extends Super {
+                                public KeptRemovedSub() {}
+
+                                /** @deprecated */
+                                @Deprecated
+                                @Override
+                                public void overriddenKeptRemoved() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface DefaultBase {
+                        method public default void elidedKeptRemoved();
+                      }
+                      public class Foo implements test.pkg.DefaultBase {
+                        ctor public Foo();
+                        method public void keptRemovedReleased();
+                      }
+                      public class KeptRemovedSub extends test.pkg.Super {
+                        ctor public KeptRemovedSub();
+                        method public void overriddenKeptRemoved();
+                      }
+                      public class Sub extends test.pkg.Super {
+                        ctor public Sub();
+                        method public void overriddenKeptRemoved();
+                      }
+                      public class Super {
+                        ctor public Super();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): Foo.keptRemovedReleased(), Foo.elidedKeptRemoved(), and
+                //  Sub.overriddenKeptRemoved() should retain @ForRemoval @FlaggedApi, and
+                //  KeptRemovedSub.overriddenKeptRemoved() should retain @Deprecated instead of
+                //  inheriting revert from Foo / Super.overriddenKeptRemoved().
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface DefaultBase {
+                        method @ForRemoval @FlaggedApi("test.pkg.kept_removed_flag") public default void elidedKeptRemoved();
+                      }
+                      public class Foo implements test.pkg.DefaultBase {
+                        ctor public Foo();
+                        method public void elidedKeptRemoved();
+                        method public void keptRemovedReleased();
+                      }
+                      @ForRemoval @FlaggedApi("test.pkg.kept_removed_flag") public class KeptRemovedSub extends test.pkg.Super {
+                        ctor public KeptRemovedSub();
+                        method public void overriddenKeptRemoved();
+                      }
+                      public class Sub extends test.pkg.Super {
+                        ctor public Sub();
+                        method public void overriddenKeptRemoved();
+                      }
+                      public class Super {
+                        ctor public Super();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that previously released Kotlin properties (`const val`, `@JvmField`, and
+     * getter-backed `val`) annotated with `@RemovedFromApi @FlaggedApi(KEEP)` inside a reverted
+     * class retain `@ForRemoval @FlaggedApi` against a Format 2.0 previously released signature
+     * file (which emits only the backing field or getter rather than a `property` declaration).
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test previously released kept RemovedFromApi Kotlin properties inside reverted class`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_removed_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    "RemovedFromKotlin",
+                ),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+                            import android.annotation.RemovedFromApi
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            object Foo {
+                                @get:RemovedFromApi
+                                @get:FlaggedApi("test.pkg.kept_removed_flag")
+                                val keptProp: Int = 1
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.kept_removed_flag")
+                                @JvmField
+                                val keptJvmField: Int = 2
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.kept_removed_flag")
+                                const val KEPT_CONST: Int = 3
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public final class Foo {
+                        method public int getKeptProp();
+                        field public static final test.pkg.Foo INSTANCE;
+                        field public static final int KEPT_CONST = 3;
+                        field public static final int keptJvmField;
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): Format 4.0 property declarations and their backing
+                //  fields/getters should retain @ForRemoval
+                // @FlaggedApi("test.pkg.kept_removed_flag")
+                //  rather than reverting or being hidden when Foo reverts against Format 2.0.
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public final class Foo {
+                        method public int getKeptProp();
+                        field public static final test.pkg.Foo! INSTANCE;
+                        field public static final int KEPT_CONST = 3; // 0x3
+                        field public static final int keptJvmField;
+                      }
+                    }
+                """,
+            format = FileFormat.V4,
+        )
+    }
+
+    /**
+     * Verify that previously released items scheduled for removal (`@RemovedFromApi` +
+     * `@FlaggedApi(KEEP)`) do not inherit enclosing-class or super-method addition flags in
+     * `codeReferenceFlagState` or `deprecatedFlagState`, since they do not inherit revert when
+     * those addition flags revert.
+     */
+    @Test
+    fun `Test previously released FlaggedForRemoval items do not inherit code or deprecated flags`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            docStubs = true,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="add_flag" mutability="mutable" status="enabled"/>
+                                    <api-flag package="test.pkg" name="remove_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    "ChangedType",
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.add_flag")
+                            public class NewType {
+                                public NewType() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            @FlaggedApi("test.pkg.add_flag")
+                            public class Foo {
+                                public Foo() {}
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.remove_flag")
+                                public NewType oldMethod() { return null; }
+
+                                /** @deprecated Use {@link NewType} instead. */
+                                @Deprecated
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.remove_flag")
+                                public void deprecatedMethod() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Base {
+                                public Base() {}
+
+                                @FlaggedApi("test.pkg.add_flag")
+                                public NewType getVal() { return null; }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            @RemovedFromApi
+                            @FlaggedApi("test.pkg.remove_flag")
+                            public class Sub extends Base {
+                                public Sub() {}
+
+                                @Override
+                                public NewType getVal() { return null; }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Base {
+                        ctor public Base();
+                      }
+                      public class Foo {
+                        ctor public Foo();
+                        method public Object oldMethod();
+                        method public void deprecatedMethod();
+                      }
+                      public class Sub extends test.pkg.Base {
+                        ctor public Sub();
+                        method public Object getVal();
+                      }
+                    }
+                """,
+            // TODO(b/588340459): Foo.oldMethod(), Foo.deprecatedMethod(), and Sub.getVal() are
+            //  previously released FlaggedForRemoval items that do not inherit add_flag revert, so
+            //  code references should report ReferencesHidden and deprecatedMethod()'s doc stub
+            //  should unlink NewType.
+            expectedIssues = "",
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Base {
+                            public Base() { throw new RuntimeException("Stub!"); }
+                            @$ANDROID_FLAGGED_API("test.pkg.add_flag")
+                            public test.pkg.NewType getVal() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Foo {
+                            public Foo() { throw new RuntimeException("Stub!"); }
+                            /** @deprecated Use {@link test.pkg.NewType NewType} instead. */
+                            @Deprecated
+                            public void deprecatedMethod() { throw new RuntimeException("Stub!"); }
+                            public test.pkg.NewType oldMethod() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            @$ANDROID_FLAGGED_API("test.pkg.add_flag")
+                            public class NewType {
+                            @$ANDROID_FLAGGED_API("test.pkg.add_flag")
+                            public NewType() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Sub extends test.pkg.Base {
+                            public Sub() { throw new RuntimeException("Stub!"); }
+                            public test.pkg.NewType getVal() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+            skipEmitPackages = listOf("android.annotation"),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that previously released elided overrides scheduled for removal (`@RemovedFromApi` +
+     * `@FlaggedApi(KEEP)`, directly or via a nested `forRemoval` class) do not inherit enclosing
+     * addition flags in `flagState` or `codeReferenceFlagState`.
+     */
+    @Test
+    fun `Test previously released elided override FlaggedForRemoval does not inherit enclosing addition flag`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="add_flag" mutability="mutable" status="enabled"/>
+                                    <api-flag package="test.pkg" name="remove_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    "ChangedType",
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.add_flag")
+                            public class NewType {
+                                public NewType() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            public interface DefaultBase {
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.remove_flag")
+                                default Object elidedMethod() { return null; }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            @FlaggedApi("test.pkg.add_flag")
+                            public class Sub implements DefaultBase {
+                                public Sub() {}
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.remove_flag")
+                                @Override
+                                public NewType elidedMethod() { return null; }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            @FlaggedApi("test.pkg.add_flag")
+                            public class Outer {
+                                public Outer() {}
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.remove_flag")
+                                public static class RemovedNested implements DefaultBase {
+                                    public RemovedNested() {}
+
+                                    @Override
+                                    public NewType elidedMethod() { return null; }
+                                }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface DefaultBase {
+                        method public default Object elidedMethod();
+                      }
+                      public class Outer {
+                        ctor public Outer();
+                      }
+                      public static class Outer.RemovedNested implements test.pkg.DefaultBase {
+                        ctor public Outer.RemovedNested();
+                      }
+                      public class Sub implements test.pkg.DefaultBase {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): Sub.elidedMethod() and Outer.RemovedNested.elidedMethod() are
+            //  previously released elided overrides scheduled for removal and must not inherit
+            //  add_flag from their enclosing classes, so both should report ReferencesHidden.
+            expectedIssues = "",
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that a previously released Format 2.0 getter-backed Kotlin property scheduled for
+     * removal (`@RemovedFromApi @FlaggedApi(KEEP)`) inside a `@FlaggedApi` class does not inherit
+     * the enclosing class's addition flag in `flagState` or `codeReferenceFlagState`.
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test previously released Format 2_0 Kotlin property FlaggedForRemoval does not inherit enclosing addition flag`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="add_flag" mutability="mutable" status="enabled"/>
+                                    <api-flag package="test.pkg" name="remove_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    "ChangedType",
+                    "--hide",
+                    "RemovedFromKotlin",
+                ),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+                            import android.annotation.RemovedFromApi
+
+                            @FlaggedApi("test.pkg.add_flag")
+                            class NewType
+
+                            @FlaggedApi("test.pkg.add_flag")
+                            class Foo {
+                                @get:RemovedFromApi
+                                @get:FlaggedApi("test.pkg.remove_flag")
+                                val keptProp: NewType? = null
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public final class Foo {
+                        ctor public Foo();
+                        method public Object getKeptProp();
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): Foo.keptProp and Foo.getKeptProp() are previously released
+            //  FlaggedForRemoval items that do not inherit add_flag revert, so both should report
+            //  ReferencesHidden for NewType.
+            expectedIssues = "",
             format = FileFormat.V4,
         )
     }
