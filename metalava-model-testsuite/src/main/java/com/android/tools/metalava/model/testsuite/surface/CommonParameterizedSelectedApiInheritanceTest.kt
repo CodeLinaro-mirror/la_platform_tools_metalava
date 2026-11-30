@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.testsuite.surface
 
+import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.DOC_ONLY
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.HIDE
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.MODULE_API
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.MODULE_API_NON_RECURSIVE
@@ -1224,6 +1225,950 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                                 method test.pkg.Child.method()
                                        self - ApiVariantSet[public(R)]
                                    elidable - ApiVariantSet[system(CR)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class implementing system interface",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public interface SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.subpkg;
+                                import test.pkg.SystemInterface;
+                                public class PublicClass implements SystemInterface {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "system",
+
+                    // TODO(b/588340459): PublicClass should have `superClass -
+                    // ApiVariantSet[system(C)]`
+                    //  and test.subpkg should include `system(C)`.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[system(C)]
+                              class test.pkg.SystemInterface
+                                     self - ApiVariantSet[system(C)]
+                            package test.subpkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.subpkg.PublicClass
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.subpkg.PublicClass()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public interface extending system interface",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public interface SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public interface PublicInterface extends SystemInterface {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "system",
+
+                    // TODO(b/588340459): PublicInterface should have `superClass -
+                    // ApiVariantSet[system(C)]`.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.SystemInterface
+                                     self - ApiVariantSet[system(C)]
+                              class test.pkg.PublicInterface
+                                     self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class extending hidden class extending system class",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public class SystemClass {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $HIDE
+                                public class HiddenMiddle extends SystemClass {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class PublicClass extends HiddenMiddle {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "system",
+
+                    // TODO(b/588340459): PublicClass should have `superClass -
+                    // ApiVariantSet[system(C)]`.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.SystemClass
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemClass()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.HiddenMiddle
+                                     self - ApiVariantSet[]
+                                constructor test.pkg.HiddenMiddle()
+                                       self - ApiVariantSet[]
+                              class test.pkg.PublicClass
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.PublicClass()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class implementing hidden interface extending system interface",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public interface SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $HIDE
+                                public interface HiddenInterface extends SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class PublicClass implements HiddenInterface {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "system",
+
+                    // TODO(b/588340459): PublicClass should have `superClass -
+                    // ApiVariantSet[system(C)]`.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.SystemInterface
+                                     self - ApiVariantSet[system(C)]
+                              class test.pkg.HiddenInterface
+                                     self - ApiVariantSet[]
+                              class test.pkg.PublicClass
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.PublicClass()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class extending hidden class implementing system interface",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public interface SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $HIDE
+                                public class HiddenMiddle implements SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class PublicClass extends HiddenMiddle {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "system",
+
+                    // TODO(b/588340459): PublicClass should have `superClass -
+                    // ApiVariantSet[system(C)]`.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.SystemInterface
+                                     self - ApiVariantSet[system(C)]
+                              class test.pkg.HiddenMiddle
+                                     self - ApiVariantSet[]
+                                constructor test.pkg.HiddenMiddle()
+                                       self - ApiVariantSet[]
+                              class test.pkg.PublicClass
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.PublicClass()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class extending module class extending system class",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public class SystemClass {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $MODULE_API
+                                public class ModuleMiddle extends SystemClass {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.subpkg;
+                                import test.pkg.ModuleMiddle;
+                                public class PublicClass extends ModuleMiddle {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "module",
+
+                    // TODO(b/588340459): PublicClass should have `superClass -
+                    // ApiVariantSet[system(C),module(C)]` and test.subpkg should include
+                    // `system(C),module(C)`.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[system(C),module(C)]
+                              class test.pkg.SystemClass
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemClass()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.ModuleMiddle
+                                     self - ApiVariantSet[module(C)]
+                                constructor test.pkg.ModuleMiddle()
+                                       self - ApiVariantSet[module(C)]
+                            package test.subpkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.subpkg.PublicClass
+                                     self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[module(C)]
+                                constructor test.subpkg.PublicClass()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class implementing module interface extending system interface",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public interface SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $MODULE_API
+                                public interface ModuleInterface extends SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.subpkg;
+                                import test.pkg.ModuleInterface;
+                                public class PublicClass implements ModuleInterface {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "module",
+
+                    // TODO(b/588340459): PublicClass should have `superClass -
+                    // ApiVariantSet[system(C),module(C)]` and test.subpkg should include
+                    // `system(C),module(C)`.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[system(C),module(C)]
+                              class test.pkg.SystemInterface
+                                     self - ApiVariantSet[system(C)]
+                              class test.pkg.ModuleInterface
+                                     self - ApiVariantSet[module(C)]
+                            package test.subpkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.subpkg.PublicClass
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.subpkg.PublicClass()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class extending removed public class extending system class",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public class SystemBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $REMOVED_FROM_API
+                                public class RemovedMiddle extends SystemBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class PublicClass extends RemovedMiddle {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "system",
+
+                    // TODO(b/588340459): RemovedMiddle is only in public(R), so CORE flattening
+                    // skips it and PublicClass should have `superClass - ApiVariantSet[system(C)]`.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(CR),system(C)]
+                              class test.pkg.SystemBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemBase()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.RemovedMiddle
+                                     self - ApiVariantSet[public(R)]
+                                constructor test.pkg.RemovedMiddle()
+                                       self - ApiVariantSet[public(R)]
+                              class test.pkg.PublicClass
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.PublicClass()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class extending removed system class extending system class",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public class SystemBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                $REMOVED_FROM_API
+                                public class RemovedSystemMiddle extends SystemBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class PublicClass extends RemovedSystemMiddle {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "system",
+
+                    // TODO(b/588340459): RemovedSystemMiddle is only in system(R), so CORE
+                    // flattening skips it and PublicClass should have `superClass -
+                    // ApiVariantSet[system(C)]`.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C),system(CR)]
+                              class test.pkg.SystemBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemBase()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.RemovedSystemMiddle
+                                     self - ApiVariantSet[system(R)]
+                                constructor test.pkg.RemovedSystemMiddle()
+                                       self - ApiVariantSet[system(R)]
+                              class test.pkg.PublicClass
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.PublicClass()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class extending doc-only public class extending system class",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public class SystemBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $DOC_ONLY
+                                public class DocOnlyMiddle extends SystemBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class PublicClass extends DocOnlyMiddle {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "system",
+
+                    // TODO(b/588340459): DocOnlyMiddle is only in public(D), so CORE flattening
+                    // skips it and PublicClass should have `superClass - ApiVariantSet[system(C)]`.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(CD),system(C)]
+                              class test.pkg.SystemBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemBase()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.DocOnlyMiddle
+                                     self - ApiVariantSet[public(D)]
+                                constructor test.pkg.DocOnlyMiddle()
+                                       self - ApiVariantSet[public(D)]
+                              class test.pkg.PublicClass
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.PublicClass()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class extending system class extending module class",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $MODULE_API
+                                public class ModuleBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public class SystemMiddle extends ModuleBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.subpkg;
+                                import test.pkg.SystemMiddle;
+                                public class PublicClass extends SystemMiddle {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "module",
+
+                    // TODO(b/588340459): test.subpkg should include `system(C)` while PublicClass
+                    // keeps only `superClass - ApiVariantSet[system(C)]` (not `module(C)`).
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[system(C),module(C)]
+                              class test.pkg.ModuleBase
+                                     self - ApiVariantSet[module(C)]
+                                constructor test.pkg.ModuleBase()
+                                       self - ApiVariantSet[module(C)]
+                              class test.pkg.SystemMiddle
+                                     self - ApiVariantSet[system(C)]
+                               superClass - ApiVariantSet[module(C)]
+                                constructor test.pkg.SystemMiddle()
+                                       self - ApiVariantSet[system(C)]
+                            package test.subpkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.subpkg.PublicClass
+                                     self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
+                                constructor test.subpkg.PublicClass()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class extending module class implementing system interface",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public interface SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $MODULE_API
+                                public class ModuleMiddle implements SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.subpkg;
+                                import test.pkg.ModuleMiddle;
+                                public class PublicClass extends ModuleMiddle {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "module",
+
+                    // TODO(b/588340459): PublicClass should have `superClass -
+                    // ApiVariantSet[system(C),module(C)]` and test.subpkg should include
+                    // `system(C),module(C)`.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[system(C),module(C)]
+                              class test.pkg.SystemInterface
+                                     self - ApiVariantSet[system(C)]
+                              class test.pkg.ModuleMiddle
+                                     self - ApiVariantSet[module(C)]
+                                constructor test.pkg.ModuleMiddle()
+                                       self - ApiVariantSet[module(C)]
+                            package test.subpkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.subpkg.PublicClass
+                                     self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[module(C)]
+                                constructor test.subpkg.PublicClass()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class implementing diamond interface with wider ceiling path",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $MODULE_API
+                                public interface ModuleInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $HIDE
+                                public interface SharedHidden extends ModuleInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public interface SystemInterface extends SharedHidden {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $HIDE
+                                public interface DirectHidden extends SharedHidden {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.subpkg;
+                                import test.pkg.DirectHidden;
+                                import test.pkg.SystemInterface;
+                                public class PublicClass implements SystemInterface, DirectHidden {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "module",
+
+                    // TODO(b/588340459): PublicClass should have `superClass -
+                    // ApiVariantSet[system(C),module(C)]` and test.subpkg should include
+                    // `system(C),module(C)` (via DirectHidden -> SharedHidden -> ModuleInterface).
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[system(C),module(C)]
+                              class test.pkg.ModuleInterface
+                                     self - ApiVariantSet[module(C)]
+                              class test.pkg.SharedHidden
+                                     self - ApiVariantSet[]
+                              class test.pkg.SystemInterface
+                                     self - ApiVariantSet[system(C)]
+                              class test.pkg.DirectHidden
+                                     self - ApiVariantSet[]
+                            package test.subpkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.subpkg.PublicClass
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.subpkg.PublicClass()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "removed public class extending and implementing core system supertypes",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public class SystemBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public interface SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.subpkg;
+                                import test.pkg.SystemBase;
+                                $REMOVED_FROM_API
+                                public class RemovedPublicSub extends SystemBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.subpkg;
+                                import test.pkg.SystemInterface;
+                                $REMOVED_FROM_API
+                                public class RemovedPublicImpl implements SystemInterface {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "system",
+
+                    // TODO(b/588340459): RemovedPublicSub and RemovedPublicImpl should have
+                    // `superClass - ApiVariantSet[system(R)]` and test.subpkg should include
+                    // `system(R)` because CORE system supertypes are visible to REMOVED classes.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[system(C)]
+                              class test.pkg.SystemBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemBase()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.SystemInterface
+                                     self - ApiVariantSet[system(C)]
+                            package test.subpkg
+                                   self - ApiVariantSet[public(R)]
+                              class test.subpkg.RemovedPublicSub
+                                     self - ApiVariantSet[public(R)]
+                                constructor test.subpkg.RemovedPublicSub()
+                                       self - ApiVariantSet[public(R)]
+                              class test.subpkg.RemovedPublicImpl
+                                     self - ApiVariantSet[public(R)]
+                                constructor test.subpkg.RemovedPublicImpl()
+                                       self - ApiVariantSet[public(R)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "doc-only public class extending core and doc-only system supertypes",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public class SystemCoreBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                $DOC_ONLY
+                                public class SystemDocOnlyBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.subpkg;
+                                import test.pkg.SystemCoreBase;
+                                $DOC_ONLY
+                                public class DocOnlyFromCore extends SystemCoreBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.subpkg;
+                                import test.pkg.SystemDocOnlyBase;
+                                $DOC_ONLY
+                                public class DocOnlyFromDocOnly extends SystemDocOnlyBase {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "system",
+
+                    // TODO(b/588340459): DocOnlyFromCore should have `superClass -
+                    // ApiVariantSet[system(D)]` and test.subpkg should include `system(D)` because
+                    // CORE system supertypes are visible to DOC_ONLY classes.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[system(CD)]
+                              class test.pkg.SystemCoreBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemCoreBase()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.SystemDocOnlyBase
+                                     self - ApiVariantSet[system(D)]
+                                constructor test.pkg.SystemDocOnlyBase()
+                                       self - ApiVariantSet[system(D)]
+                            package test.subpkg
+                                   self - ApiVariantSet[public(D)]
+                              class test.subpkg.DocOnlyFromCore
+                                     self - ApiVariantSet[public(D)]
+                                constructor test.subpkg.DocOnlyFromCore()
+                                       self - ApiVariantSet[public(D)]
+                              class test.subpkg.DocOnlyFromDocOnly
+                                     self - ApiVariantSet[public(D)]
+                               superClass - ApiVariantSet[system(D)]
+                                constructor test.subpkg.DocOnlyFromDocOnly()
+                                       self - ApiVariantSet[public(D)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "public class stops traversal at visible public intermediate supertypes",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public class SystemBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public interface SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class PublicMiddle extends SystemBase {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public interface PublicInterface extends SystemInterface {
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.subpkg;
+                                import test.pkg.PublicInterface;
+                                import test.pkg.PublicMiddle;
+                                public class PublicSub extends PublicMiddle implements PublicInterface {
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "system",
+
+                    // TODO(b/588340459): PublicInterface should have `superClass -
+                    // ApiVariantSet[system(C)]`, while PublicSub stops at visible PublicMiddle and
+                    // PublicInterface and must NOT receive `superClass - ApiVariantSet[system(C)]`.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.SystemBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemBase()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.SystemInterface
+                                     self - ApiVariantSet[system(C)]
+                              class test.pkg.PublicMiddle
+                                     self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
+                                constructor test.pkg.PublicMiddle()
+                                       self - ApiVariantSet[public(C)]
+                              class test.pkg.PublicInterface
+                                     self - ApiVariantSet[public(C)]
+                            package test.subpkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.subpkg.PublicSub
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.subpkg.PublicSub()
+                                       self - ApiVariantSet[public(C)]
                         """,
                 )
             }
