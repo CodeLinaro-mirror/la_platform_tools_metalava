@@ -972,34 +972,34 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
 
     @Test
     fun `Test typealias cannot replace fabricated outer class stub with nested classes`() {
-        // TODO(b/591740776): Currently ClassMerger allows transitioning the fabricated CLASS stub
-        //   for Outer to TYPEALIAS even though Outer already has nested class Outer.Nested.
-        runSignatureTest(
-            signature(
-                "first.txt",
-                """
-                    // Signature format: 2.0
-                    package test.pkg {
-                        public static class Outer.Nested {
-                        }
-                    }
-                """,
-            ),
-            signature(
-                "second.txt",
-                """
-                    // Signature format: 2.0
-                    package test.pkg {
-                        public typealias Outer = String;
-                    }
-                """,
-            ),
-        ) {
-            val outer = codebase.assertTypeAlias("test.pkg.Outer")
-            assertEquals(
-                listOf("test.pkg.Outer.Nested"),
-                outer.nestedClasses().map { it.qualifiedName() },
-            )
-        }
+        val exception =
+            assertFailsWith<ApiParseException> {
+                runSignatureTest(
+                    signature(
+                        "first.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public static class Outer.Nested {
+                                }
+                            }
+                        """,
+                    ),
+                    signature(
+                        "second.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public typealias Outer = String;
+                            }
+                        """,
+                    ),
+                ) {}
+            }
+
+        assertContains(
+            exception.message.orEmpty(),
+            Regex(""".*\Q/second.txt:3: Incompatible class test.pkg.Outer definitions\E"""),
+        )
     }
 }

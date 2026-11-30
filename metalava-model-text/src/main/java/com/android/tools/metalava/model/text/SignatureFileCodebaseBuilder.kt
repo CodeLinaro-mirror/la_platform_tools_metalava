@@ -503,7 +503,7 @@ internal class SignatureFileCodebaseBuilder(
             _,
             typeParameterList,
             typeItemFactory,
-            _,
+            existingStub,
         ) = resolveDeclaredClassType(
             currentPackage,
             name,
@@ -513,36 +513,49 @@ internal class SignatureFileCodebaseBuilder(
         )
         val type = typeItemFactory.getGeneralType(aliasedTypeString)
 
-        // Check for the existing class from a previously parsed file. If it was found then use that
-        // and return. If it could not be found then drop through to create it.
-        val classCharacteristics =
-            ClassCharacteristics(
-                fileLocationSource = currentFileLocationSource,
-                sourcePosition = sourcePosition,
-                qualifiedName = qualifiedClassName,
-                fullName = name,
-                classKind = ClassKind.TYPEALIAS,
-                modifiers = modifiers.toImmutable(),
-                superClassType = null,
-                interfaceTypes = emptySet(),
-                optionalAliasedType = type,
-                classOrigin = currentClassOrigin,
-            )
-        if (checkForExistingClass(classCharacteristics)) {
-            return
+        if (existingStub != null) {
+            // A typealias cannot replace an outer class stub that already owns nested classes.
+            if (existingStub.nestedClasses().isNotEmpty()) {
+                throw ApiParseException(
+                    "Incompatible $existingStub definitions",
+                    fileLocation(sourcePosition),
+                )
+            }
+        } else {
+            // Check for the existing class from a previously parsed file. If it was found then use
+            // that and return. If it could not be found then drop through to create it.
+            val classCharacteristics =
+                ClassCharacteristics(
+                    fileLocationSource = currentFileLocationSource,
+                    sourcePosition = sourcePosition,
+                    qualifiedName = qualifiedClassName,
+                    fullName = name,
+                    classKind = ClassKind.TYPEALIAS,
+                    modifiers = modifiers.toImmutable(),
+                    superClassType = null,
+                    interfaceTypes = emptySet(),
+                    optionalAliasedType = type,
+                    classOrigin = currentClassOrigin,
+                )
+            if (checkForExistingClass(classCharacteristics)) {
+                return
+            }
         }
 
         val typeAlias =
-            itemFactory.createTypeAliasItem(
-                fileLocationSource = currentFileLocationSource,
-                sourcePosition = sourcePosition,
-                modifiers = modifiers,
-                qualifiedName = qualifiedClassName,
-                containingPackage = currentPackage,
-                aliasedType = type,
-                typeParameterList = typeParameterList,
-                origin = currentClassOrigin,
-            )
+            createOrReplaceStub(existingStub) {
+                itemFactory.createTypeAliasItem(
+                    fileLocationSource = currentFileLocationSource,
+                    sourcePosition = sourcePosition,
+                    modifiers = modifiers,
+                    qualifiedName = qualifiedClassName,
+                    containingPackage = currentPackage,
+                    aliasedType = type,
+                    typeParameterList = typeParameterList,
+                    origin = currentClassOrigin,
+                ) as SkeletonClassItem
+            }
+
         // Mark type alias as belonging to the main API surface of this signature file.
         updateSelectedApi(typeAlias)
     }
