@@ -17,14 +17,17 @@
 package com.android.tools.metalava.model.api
 
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiVariantSet
+import com.android.tools.metalava.model.api.surface.ApiVariantType
 
 /** Base [SelectedApi] class for source [ClassItem]s. */
 internal class ClassSourceSelectedApi(
     selectedApiUpdater: SelectedApiUpdater,
     item: ClassItem,
 ) : SourceSelectedApi<ClassItem>(selectedApiUpdater, item) {
-    override var superClassApiVariants = ApiVariantSet.EMPTY
+    /** Whether [rawSuperClassApiVariants] has been computed from [item]'s supertypes. */
+    private var superClassApiVariantsInitialized = false
 
     /** Whether the members in [item] have had their [SelectedApi] initialized. */
     private var membersInitialized = false
@@ -49,8 +52,15 @@ internal class ClassSourceSelectedApi(
             return rawItemApiVariants
         }
 
+    override val superClassApiVariants: ApiVariantSet
+        get() {
+            ensureSuperClassApiVariantsInitialized()
+            return rawSuperClassApiVariants
+        }
+
     override val contentApiVariants: ApiVariantSet
         get() {
+            ensureSuperClassApiVariantsInitialized()
             ensureMembersInitialized()
             return rawContentApiVariants
         }
@@ -61,34 +71,118 @@ internal class ClassSourceSelectedApi(
         // Propagate variants to the containing package, skipping any intermediate nested classes
         // as they will be flattened when generating signature files.
         propagateToContainingPackage(rawItemApiVariants)
+    }
 
-        // A class must be included in delta signature files for a wider API surface if its
-        // superclass belongs to that surface, even if this class belongs to a narrower surface, in
-        // order to reveal the class hierarchy.
-        item.superClass()?.let { superClass ->
-            val superClassVariants = superClass.selectedApi.itemApiVariants
-            val apiSurfaces = selectedApiUpdater.apiSurfaces
+    /**
+     * Lazily compute [rawSuperClassApiVariants] from [item]'s supertypes and propagate any
+     * wider-surface variants to the containing package.
+     *
+     * Deferred out of [itemSpecificInitialization] so that if a class implements one of its own
+     * nested interfaces (valid in Kotlin), initializing the enclosing class via the nested
+     * interface's [parent] chain does not re-entrantly read uninitialized `ApiVariantSet.EMPTY`
+     * from that nested interface.
+     */
+    private fun ensureSuperClassApiVariantsInitialized() {
+        if (superClassApiVariantsInitialized) return
+        superClassApiVariantsInitialized = true
 
-            // Get the narrowest surface to which the super class belongs and the widest surface to
-            // which this class belongs.
-            val superClassSurface = superClassVariants.narrowestSurfaceFor(apiSurfaces)
-            val itemSurface = rawItemApiVariants.widestSurfaceFor(apiSurfaces)
-            if (superClassSurface == null || itemSurface == null) return@let
+        // A class must be included in delta signature files for a wider API surface if its closest
+        // visible superclass or any closest visible implemented interface belongs to that wider
+        // surface, even if this class belongs to a narrower surface, in order to reveal the class
+        // hierarchy.
+        val apiSurfaces = selectedApiUpdater.apiSurfaces
+        val itemSurface = rawItemApiVariants.widestSurfaceFor(apiSurfaces) ?: return
+        val itemHasRemoved = itemSurface.variantFor(ApiVariantType.REMOVED) in rawItemApiVariants
+        val itemHasDocOnly = itemSurface.variantFor(ApiVariantType.DOC_ONLY) in rawItemApiVariants
 
-            // If the super class' surface is wider than this class' surface then add the super
-            // class' variants to this class' super class variants so that this class will be
-            // included, but only for variant types that this class also belongs to.
-            if (superClassSurface > itemSurface) {
-                // Translate this class's variants from its surface to the super class's surface.
-                // This acts as a mask containing only the variant types that this class belongs to,
-                // but situated in the super class's surface.
-                val superVariantsMask =
-                    rawItemApiVariants.moveVariantsBetweenSurfaces(itemSurface, superClassSurface)
+        // Return the narrowest API surface at which [superTypeVariants] is reference-visible for
+        // this class's variant type (`CORE` sees `CORE`; `REMOVED` sees `CORE | REMOVED`;
+        // `DOC_ONLY` sees `CORE | DOC_ONLY`), or `null` if it is hidden in this class's variant
+        // type and should be traversed past like an empty-variant hidden supertype.
+        fun referenceVisibleSurface(superTypeVariants: ApiVariantSet): ApiSurface? {
+            val superTypeSurface = superTypeVariants.narrowestSurfaceFor(apiSurfaces) ?: return null
+            val visible =
+                superTypeSurface.variantFor(ApiVariantType.CORE) in superTypeVariants ||
+                    (itemHasRemoved &&
+                        superTypeSurface.variantFor(ApiVariantType.REMOVED) in superTypeVariants) ||
+                    (itemHasDocOnly &&
+                        superTypeSurface.variantFor(ApiVariantType.DOC_ONLY) in superTypeVariants)
+            return if (visible) superTypeSurface else null
+        }
 
-                // Only add super class variants whose types match this class's own variant types
-                // (e.g. only inherit system(C) if this class has public(C)).
-                superClassApiVariants += superClassVariants.intersectionWith(superVariantsMask)
+        fun addSuperTypeVariants(superTypeSurface: ApiSurface) {
+            // Translate this class's variants from its surface to the reference-visible
+            // supertype's surface (e.g. a `public(R)` class extending a `system(C)` superclass
+            // needs `system(R)` in `superClassApiVariants` so it appears in `system-removed.txt`).
+            rawSuperClassApiVariants +=
+                rawItemApiVariants.moveVariantsBetweenSurfaces(itemSurface, superTypeSurface)
+        }
+
+        // Collect closest visible interfaces reachable from a class for each wider surface,
+        // descending through hidden intermediate interfaces and through wider-surface intermediate
+        // interfaces that are hidden in narrower surfaces between `itemSurface` and `ceiling`
+        // (matching how signature writers flatten hidden interfaces per surface).
+        // `visitedInterfaces` maps each visited interface to the widest `ceiling` with which it has
+        // already been traversed (`null` is widest, meaning no upper surface bound yet).
+        val visitedInterfaces = HashMap<ClassItem, ApiSurface?>()
+        fun collectVisibleInterfaces(cls: ClassItem, ceiling: ApiSurface?) {
+            for (interfaceType in cls.interfaceTypes()) {
+                val itf = interfaceType.resolveClass(item.codebase) ?: continue
+                if (itf in visitedInterfaces) {
+                    val prevCeiling = visitedInterfaces[itf]
+                    if (prevCeiling == null || (ceiling != null && ceiling <= prevCeiling)) {
+                        continue
+                    }
+                }
+                visitedInterfaces[itf] = ceiling
+                val itfVariants = itf.selectedApi.itemApiVariants
+                val itfSurface = referenceVisibleSurface(itfVariants)
+                if (itfSurface == null) {
+                    collectVisibleInterfaces(itf, ceiling)
+                } else {
+                    if (itfSurface <= itemSurface) continue
+                    val nextCeiling =
+                        if (ceiling == null || itfSurface < ceiling) {
+                            addSuperTypeVariants(itfSurface)
+                            itfSurface
+                        } else {
+                            ceiling
+                        }
+                    collectVisibleInterfaces(itf, nextCeiling)
+                }
             }
+        }
+
+        collectVisibleInterfaces(item, ceiling = null)
+
+        // Walk past hidden and wider-surface intermediate superclasses until reaching a superclass
+        // visible in `itemSurface` (collecting any visible interfaces flattened along the way for
+        // surfaces strictly between `itemSurface` and `superCeiling`).
+        var superCeiling: ApiSurface? = null
+        val visitedSuperClasses = HashSet<ClassItem>()
+        visitedSuperClasses.add(item)
+        var superClass = item.superClass()
+        while (superClass != null && visitedSuperClasses.add(superClass)) {
+            if (superClass.isJavaLangObject()) break
+            val superVariants = superClass.selectedApi.itemApiVariants
+            val superSurface = referenceVisibleSurface(superVariants)
+            if (superSurface == null) {
+                collectVisibleInterfaces(superClass, superCeiling)
+            } else {
+                if (superSurface <= itemSurface) break
+                if (superCeiling == null || superSurface < superCeiling) {
+                    addSuperTypeVariants(superSurface)
+                    superCeiling = superSurface
+                }
+                collectVisibleInterfaces(superClass, superCeiling)
+            }
+            superClass = superClass.superClass()
+        }
+
+        // Propagate wider-surface supertype variants to the containing package so delta visitors
+        // traverse packages that otherwise only contain narrower-surface classes.
+        if (rawSuperClassApiVariants.isNotEmpty()) {
+            propagateToContainingPackage(rawSuperClassApiVariants)
         }
     }
 

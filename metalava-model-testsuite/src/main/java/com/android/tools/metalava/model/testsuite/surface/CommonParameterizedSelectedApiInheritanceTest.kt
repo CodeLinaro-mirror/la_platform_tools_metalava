@@ -1254,10 +1254,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "system",
-
-                    // TODO(b/588340459): PublicClass should have `superClass -
-                    // ApiVariantSet[system(C)]`
-                    //  and test.subpkg should include `system(C)`.
                     expected =
                         """
                             package test.pkg
@@ -1265,9 +1261,10 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                               class test.pkg.SystemInterface
                                      self - ApiVariantSet[system(C)]
                             package test.subpkg
-                                   self - ApiVariantSet[public(C)]
+                                   self - ApiVariantSet[public(C),system(C)]
                               class test.subpkg.PublicClass
                                      self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
                                 constructor test.subpkg.PublicClass()
                                        self - ApiVariantSet[public(C)]
                         """,
@@ -1298,9 +1295,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "system",
-
-                    // TODO(b/588340459): PublicInterface should have `superClass -
-                    // ApiVariantSet[system(C)]`.
                     expected =
                         """
                             package test.pkg
@@ -1309,6 +1303,7 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                                      self - ApiVariantSet[system(C)]
                               class test.pkg.PublicInterface
                                      self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
                         """,
                 )
             }
@@ -1345,9 +1340,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "system",
-
-                    // TODO(b/588340459): PublicClass should have `superClass -
-                    // ApiVariantSet[system(C)]`.
                     expected =
                         """
                             package test.pkg
@@ -1362,6 +1354,7 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                                        self - ApiVariantSet[]
                               class test.pkg.PublicClass
                                      self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
                                 constructor test.pkg.PublicClass()
                                        self - ApiVariantSet[public(C)]
                         """,
@@ -1400,9 +1393,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "system",
-
-                    // TODO(b/588340459): PublicClass should have `superClass -
-                    // ApiVariantSet[system(C)]`.
                     expected =
                         """
                             package test.pkg
@@ -1413,6 +1403,7 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                                      self - ApiVariantSet[]
                               class test.pkg.PublicClass
                                      self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
                                 constructor test.pkg.PublicClass()
                                        self - ApiVariantSet[public(C)]
                         """,
@@ -1451,9 +1442,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "system",
-
-                    // TODO(b/588340459): PublicClass should have `superClass -
-                    // ApiVariantSet[system(C)]`.
                     expected =
                         """
                             package test.pkg
@@ -1466,6 +1454,7 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                                        self - ApiVariantSet[]
                               class test.pkg.PublicClass
                                      self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
                                 constructor test.pkg.PublicClass()
                                        self - ApiVariantSet[public(C)]
                         """,
@@ -1505,10 +1494,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "module",
-
-                    // TODO(b/588340459): PublicClass should have `superClass -
-                    // ApiVariantSet[system(C),module(C)]` and test.subpkg should include
-                    // `system(C),module(C)`.
                     expected =
                         """
                             package test.pkg
@@ -1522,10 +1507,10 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                                 constructor test.pkg.ModuleMiddle()
                                        self - ApiVariantSet[module(C)]
                             package test.subpkg
-                                   self - ApiVariantSet[public(C)]
+                                   self - ApiVariantSet[public(C),system(C),module(C)]
                               class test.subpkg.PublicClass
                                      self - ApiVariantSet[public(C)]
-                               superClass - ApiVariantSet[module(C)]
+                               superClass - ApiVariantSet[system(C),module(C)]
                                 constructor test.subpkg.PublicClass()
                                        self - ApiVariantSet[public(C)]
                         """,
@@ -1565,10 +1550,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "module",
-
-                    // TODO(b/588340459): PublicClass should have `superClass -
-                    // ApiVariantSet[system(C),module(C)]` and test.subpkg should include
-                    // `system(C),module(C)`.
                     expected =
                         """
                             package test.pkg
@@ -1578,9 +1559,10 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                               class test.pkg.ModuleInterface
                                      self - ApiVariantSet[module(C)]
                             package test.subpkg
-                                   self - ApiVariantSet[public(C)]
+                                   self - ApiVariantSet[public(C),system(C),module(C)]
                               class test.subpkg.PublicClass
                                      self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C),module(C)]
                                 constructor test.subpkg.PublicClass()
                                        self - ApiVariantSet[public(C)]
                         """,
@@ -1619,23 +1601,22 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "system",
-
-                    // TODO(b/588340459): RemovedMiddle is only in public(R), so CORE flattening
-                    // skips it and PublicClass should have `superClass - ApiVariantSet[system(C)]`.
                     expected =
                         """
                             package test.pkg
-                                   self - ApiVariantSet[public(CR),system(C)]
+                                   self - ApiVariantSet[public(CR),system(CR)]
                               class test.pkg.SystemBase
                                      self - ApiVariantSet[system(C)]
                                 constructor test.pkg.SystemBase()
                                        self - ApiVariantSet[system(C)]
                               class test.pkg.RemovedMiddle
                                      self - ApiVariantSet[public(R)]
+                               superClass - ApiVariantSet[system(R)]
                                 constructor test.pkg.RemovedMiddle()
                                        self - ApiVariantSet[public(R)]
                               class test.pkg.PublicClass
                                      self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
                                 constructor test.pkg.PublicClass()
                                        self - ApiVariantSet[public(C)]
                         """,
@@ -1675,10 +1656,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "system",
-
-                    // TODO(b/588340459): RemovedSystemMiddle is only in system(R), so CORE
-                    // flattening skips it and PublicClass should have `superClass -
-                    // ApiVariantSet[system(C)]`.
                     expected =
                         """
                             package test.pkg
@@ -1693,6 +1670,7 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                                        self - ApiVariantSet[system(R)]
                               class test.pkg.PublicClass
                                      self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
                                 constructor test.pkg.PublicClass()
                                        self - ApiVariantSet[public(C)]
                         """,
@@ -1731,23 +1709,22 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "system",
-
-                    // TODO(b/588340459): DocOnlyMiddle is only in public(D), so CORE flattening
-                    // skips it and PublicClass should have `superClass - ApiVariantSet[system(C)]`.
                     expected =
                         """
                             package test.pkg
-                                   self - ApiVariantSet[public(CD),system(C)]
+                                   self - ApiVariantSet[public(CD),system(CD)]
                               class test.pkg.SystemBase
                                      self - ApiVariantSet[system(C)]
                                 constructor test.pkg.SystemBase()
                                        self - ApiVariantSet[system(C)]
                               class test.pkg.DocOnlyMiddle
                                      self - ApiVariantSet[public(D)]
+                               superClass - ApiVariantSet[system(D)]
                                 constructor test.pkg.DocOnlyMiddle()
                                        self - ApiVariantSet[public(D)]
                               class test.pkg.PublicClass
                                      self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
                                 constructor test.pkg.PublicClass()
                                        self - ApiVariantSet[public(C)]
                         """,
@@ -1787,9 +1764,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "module",
-
-                    // TODO(b/588340459): test.subpkg should include `system(C)` while PublicClass
-                    // keeps only `superClass - ApiVariantSet[system(C)]` (not `module(C)`).
                     expected =
                         """
                             package test.pkg
@@ -1804,7 +1778,7 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                                 constructor test.pkg.SystemMiddle()
                                        self - ApiVariantSet[system(C)]
                             package test.subpkg
-                                   self - ApiVariantSet[public(C)]
+                                   self - ApiVariantSet[public(C),system(C)]
                               class test.subpkg.PublicClass
                                      self - ApiVariantSet[public(C)]
                                superClass - ApiVariantSet[system(C)]
@@ -1847,10 +1821,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "module",
-
-                    // TODO(b/588340459): PublicClass should have `superClass -
-                    // ApiVariantSet[system(C),module(C)]` and test.subpkg should include
-                    // `system(C),module(C)`.
                     expected =
                         """
                             package test.pkg
@@ -1862,10 +1832,10 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                                 constructor test.pkg.ModuleMiddle()
                                        self - ApiVariantSet[module(C)]
                             package test.subpkg
-                                   self - ApiVariantSet[public(C)]
+                                   self - ApiVariantSet[public(C),system(C),module(C)]
                               class test.subpkg.PublicClass
                                      self - ApiVariantSet[public(C)]
-                               superClass - ApiVariantSet[module(C)]
+                               superClass - ApiVariantSet[system(C),module(C)]
                                 constructor test.subpkg.PublicClass()
                                        self - ApiVariantSet[public(C)]
                         """,
@@ -1922,10 +1892,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "module",
-
-                    // TODO(b/588340459): PublicClass should have `superClass -
-                    // ApiVariantSet[system(C),module(C)]` and test.subpkg should include
-                    // `system(C),module(C)` (via DirectHidden -> SharedHidden -> ModuleInterface).
                     expected =
                         """
                             package test.pkg
@@ -1936,12 +1902,14 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                                      self - ApiVariantSet[]
                               class test.pkg.SystemInterface
                                      self - ApiVariantSet[system(C)]
+                               superClass - ApiVariantSet[module(C)]
                               class test.pkg.DirectHidden
                                      self - ApiVariantSet[]
                             package test.subpkg
-                                   self - ApiVariantSet[public(C)]
+                                   self - ApiVariantSet[public(C),system(C),module(C)]
                               class test.subpkg.PublicClass
                                      self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C),module(C)]
                                 constructor test.subpkg.PublicClass()
                                        self - ApiVariantSet[public(C)]
                         """,
@@ -1991,10 +1959,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "system",
-
-                    // TODO(b/588340459): RemovedPublicSub and RemovedPublicImpl should have
-                    // `superClass - ApiVariantSet[system(R)]` and test.subpkg should include
-                    // `system(R)` because CORE system supertypes are visible to REMOVED classes.
                     expected =
                         """
                             package test.pkg
@@ -2006,13 +1970,15 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                               class test.pkg.SystemInterface
                                      self - ApiVariantSet[system(C)]
                             package test.subpkg
-                                   self - ApiVariantSet[public(R)]
+                                   self - ApiVariantSet[public(R),system(R)]
                               class test.subpkg.RemovedPublicSub
                                      self - ApiVariantSet[public(R)]
+                               superClass - ApiVariantSet[system(R)]
                                 constructor test.subpkg.RemovedPublicSub()
                                        self - ApiVariantSet[public(R)]
                               class test.subpkg.RemovedPublicImpl
                                      self - ApiVariantSet[public(R)]
+                               superClass - ApiVariantSet[system(R)]
                                 constructor test.subpkg.RemovedPublicImpl()
                                        self - ApiVariantSet[public(R)]
                         """,
@@ -2063,10 +2029,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "system",
-
-                    // TODO(b/588340459): DocOnlyFromCore should have `superClass -
-                    // ApiVariantSet[system(D)]` and test.subpkg should include `system(D)` because
-                    // CORE system supertypes are visible to DOC_ONLY classes.
                     expected =
                         """
                             package test.pkg
@@ -2080,9 +2042,10 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                                 constructor test.pkg.SystemDocOnlyBase()
                                        self - ApiVariantSet[system(D)]
                             package test.subpkg
-                                   self - ApiVariantSet[public(D)]
+                                   self - ApiVariantSet[public(D),system(D)]
                               class test.subpkg.DocOnlyFromCore
                                      self - ApiVariantSet[public(D)]
+                               superClass - ApiVariantSet[system(D)]
                                 constructor test.subpkg.DocOnlyFromCore()
                                        self - ApiVariantSet[public(D)]
                               class test.subpkg.DocOnlyFromDocOnly
@@ -2142,10 +2105,6 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
             ) {
                 surfaceTest(
                     surface = "system",
-
-                    // TODO(b/588340459): PublicInterface should have `superClass -
-                    // ApiVariantSet[system(C)]`, while PublicSub stops at visible PublicMiddle and
-                    // PublicInterface and must NOT receive `superClass - ApiVariantSet[system(C)]`.
                     expected =
                         """
                             package test.pkg
@@ -2163,6 +2122,7 @@ class CommonParameterizedSelectedApiInheritanceTest : BaseCommonParameterizedSel
                                        self - ApiVariantSet[public(C)]
                               class test.pkg.PublicInterface
                                      self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
                             package test.subpkg
                                    self - ApiVariantSet[public(C)]
                               class test.subpkg.PublicSub

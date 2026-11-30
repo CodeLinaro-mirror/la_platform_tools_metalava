@@ -199,15 +199,11 @@ class ClassSourceSelectedApiTest {
         val systemCore = apiSurfaces.byName["system"]!!.variantFor(ApiVariantType.CORE)
 
         assertEquals(ApiVariantSet.EMPTY + publicCore + systemCore, pkg1Variants)
-
-        // TODO(b/588340459): Alpha, Zebra, and PublicItf should all have `superClassApiVariants ==
-        //  system(C)` (and pkg2 should include `system(C)`), while AlphaPublic and ZebraPublic
-        //  must keep `superClassApiVariants == EMPTY`.
-        assertEquals(ApiVariantSet.EMPTY, alpha.selectedApi.superClassApiVariants)
-        assertEquals(ApiVariantSet.EMPTY, zebra.selectedApi.superClassApiVariants)
-        assertEquals(ApiVariantSet.EMPTY + publicCore, pkg2Variants)
+        assertEquals(ApiVariantSet.EMPTY + systemCore, alpha.selectedApi.superClassApiVariants)
+        assertEquals(ApiVariantSet.EMPTY + systemCore, zebra.selectedApi.superClassApiVariants)
+        assertEquals(ApiVariantSet.EMPTY + publicCore + systemCore, pkg2Variants)
         assertEquals(ApiVariantSet.EMPTY, alphaPublic.selectedApi.superClassApiVariants)
         assertEquals(ApiVariantSet.EMPTY, zebraPublic.selectedApi.superClassApiVariants)
-        assertEquals(ApiVariantSet.EMPTY, publicItf.selectedApi.superClassApiVariants)
+        assertEquals(ApiVariantSet.EMPTY + systemCore, publicItf.selectedApi.superClassApiVariants)
     }
 }

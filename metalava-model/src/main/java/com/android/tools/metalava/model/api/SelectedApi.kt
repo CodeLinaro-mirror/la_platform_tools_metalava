@@ -43,22 +43,29 @@ sealed class SelectedApi {
     abstract val contentApiVariants: ApiVariantSet
 
     /**
-     * The [ApiVariantSet] inherited from the super class of a [ClassItem].
+     * The [ApiVariantSet] inherited from wider-surface supertypes (superclasses and implemented or
+     * extended interfaces) of a [ClassItem].
      *
      * This is always empty by default except for [ClassItem]s.
      *
-     * **Why this is needed:** When a class belongs to a narrower API surface than its super class
-     * (e.g. a public class extending a `SystemApi` class), the class must also be included in the
-     * wider API surface so that the type hierarchy in the wider API surface remains complete and
-     * consistent. Tracking these variants separately from [contentApiVariants] (which tracks
-     * variants from child items) allows distinguishing between variants introduced by enclosed
-     * members and those introduced by the class hierarchy.
+     * **Why this is needed:** When a class belongs to a narrower API surface than a visible
+     * superclass or implemented/extended interface (e.g. a public class extending a `SystemApi`
+     * class or implementing a `SystemApi` interface, possibly through hidden or wider-surface
+     * intermediates), the class must also be included in the wider API surface so that the type
+     * hierarchy in the wider API surface remains complete and consistent. Tracking these variants
+     * separately from [contentApiVariants] (which tracks variants from child items) allows
+     * distinguishing between variants introduced by enclosed members and those introduced by the
+     * class hierarchy.
      *
-     * **How it is set:** Initialized for [ClassItem]s in
-     * [ClassSourceSelectedApi.itemSpecificInitialization]. If the class has a super class whose
-     * narrowest API surface is wider than this class's widest API surface, the super class's
-     * variants are masked to match this class's variant types (e.g. only inherit `system(C)` if
-     * this class has `public(C)`) and added to this set.
+     * **How it is set:** Lazily initialized for [ClassItem]s by [ClassSourceSelectedApi] when
+     * [superClassApiVariants] or [contentApiVariants] is accessed. Traverses superclasses and
+     * interfaces past hidden, variant-incompatible (`REMOVED`/`DOC_ONLY`), and wider-surface
+     * intermediate supertypes; for each closest reference-visible supertype whose narrowest API
+     * surface is wider than this class's widest API surface, this class's variants are translated
+     * to the supertype's surface (e.g. a `public(C)` class gains `system(C)`, and a `public(R)`
+     * class extending a `system(C)` superclass gains `system(R)`), added to this set, and
+     * propagated to the containing package so delta visitors traverse packages containing only
+     * narrower-surface classes.
      */
     open val superClassApiVariants: ApiVariantSet
         get() = ApiVariantSet.EMPTY

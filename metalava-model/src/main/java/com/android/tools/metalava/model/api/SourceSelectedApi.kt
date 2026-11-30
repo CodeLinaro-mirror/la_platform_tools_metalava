@@ -217,6 +217,12 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         get() = rawContentApiVariants
 
     /**
+     * Backing property for [superClassApiVariants] so internal updates and [toString] do not
+     * trigger lazy supertype initialization in [ClassSourceSelectedApi].
+     */
+    internal var rawSuperClassApiVariants = ApiVariantSet.EMPTY
+
+    /**
      * The [ApiVariantSet] that will be inherited by [SelectableItem]s enclosed within [item].
      *
      * This is initialized in [initialize] which must have been called and which must initialize
@@ -386,9 +392,9 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         append(inheritableApiVariants.formatFor(selectedApiUpdater.apiSurfaces))
         append(", contentApiVariants=")
         append(rawContentApiVariants.formatFor(selectedApiUpdater.apiSurfaces))
-        if (superClassApiVariants.isNotEmpty()) {
+        if (rawSuperClassApiVariants.isNotEmpty()) {
             append(", superClassApiVariants=")
-            append(superClassApiVariants.formatFor(selectedApiUpdater.apiSurfaces))
+            append(rawSuperClassApiVariants.formatFor(selectedApiUpdater.apiSurfaces))
         }
         if (elidableApiVariants.isNotEmpty()) {
             append(", elidableApiVariants=")
