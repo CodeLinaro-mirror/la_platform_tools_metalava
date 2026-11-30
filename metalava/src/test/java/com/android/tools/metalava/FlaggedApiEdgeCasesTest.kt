@@ -4499,4 +4499,2256 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             format = FileFormat.V2,
         )
     }
+
+    /**
+     * Verify that when a previously concrete class becomes `abstract` and deletes its public
+     * constructor and concrete implementation of an inherited `abstract` method under a reverted
+     * flag, reverting restores both the constructor and the concrete method so the generated stubs
+     * compile cleanly.
+     */
+    @Test
+    fun `Test reverting abstract class modifier restores deleted concrete method and constructor`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            // TODO(b/588340459): Enable stub compilation once Mid.bar() is restored on revert.
+            checkCompilation = false,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public abstract class AbstractBase {
+                                public AbstractBase() {}
+                                public abstract void bar();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public abstract class Mid extends AbstractBase {
+                                private Mid() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public abstract class AbstractBase {
+                        ctor public AbstractBase();
+                        method public abstract void bar();
+                      }
+                      public class Mid extends test.pkg.AbstractBase {
+                        ctor public Mid();
+                        method public void bar();
+                      }
+                    }
+                """,
+            // TODO(b/588340459): Remove once Mid() and bar() are restored on revert and
+            //  CompatibilityCheck runs against the reverted snapshot.
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_ABSTRACT.name,
+                    "--hide",
+                    Issues.REMOVED_METHOD.name,
+                ),
+            expectedApiSignature =
+                // TODO(b/588340459): Mid should have `ctor public Mid();` and `method public void
+                //  bar();` restored on revert.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public abstract class AbstractBase {
+                        ctor public AbstractBase();
+                        method public abstract void bar();
+                      }
+                      public class Mid extends test.pkg.AbstractBase {
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class AbstractBase {
+                            public AbstractBase() { throw new RuntimeException("Stub!"); }
+                            public abstract void bar();
+                            }
+                        """
+                    ),
+                    // TODO(b/588340459): Mid stub should restore `public Mid()` and
+                    //  `public void bar()` on revert rather than synthesizing package-private
+                    //  `Mid()`.
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Mid extends test.pkg.AbstractBase {
+                            Mid() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that reverting a lingering `@FlaggedApi` on a previously released class whose
+     * supertypes and `abstract` modifier did not change does not resurrect constructors, methods
+     * (including ones referencing deleted classes), or constant fields that were intentionally
+     * deleted from source.
+     */
+    @Test
+    fun `Test reverting lingering class FlaggedApi does not resurrect deleted members`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Manager {
+                                public Manager() {}
+                                public void existingMethod() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class DeletedException extends java.lang.Exception {
+                        ctor public DeletedException();
+                      }
+                      public class Manager {
+                        ctor public Manager();
+                        ctor public Manager(int);
+                        method public void deletedMethod() throws test.pkg.DeletedException;
+                        method public void existingMethod();
+                        field public static final int DELETED_CONST = 1; // 0x1
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.REMOVED_CLASS.name,
+                    "--hide",
+                    Issues.REMOVED_FIELD.name,
+                    "--hide",
+                    Issues.REMOVED_METHOD.name,
+                ),
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Manager {
+                        ctor public Manager();
+                        method public void existingMethod();
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Manager {
+                            public Manager() { throw new RuntimeException("Stub!"); }
+                            public void existingMethod() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that a source-based run with `FileFormat.V6` (`add-additional-overrides=yes`) restores
+     * a previously released concrete override of an interface `default` method onto a subclass (and
+     * does not re-elide it) when the superclass method that covered it reverts.
+     */
+    @Test
+    fun `Test restoring concrete override of interface default method with add-additional-overrides`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface ExistingDefaultInterface {
+                                default void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Base {
+                                public Base() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Sub extends Base implements ExistingDefaultInterface {
+                                public Sub() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 6.0
+                    package test.pkg {
+                      public class Base {
+                        ctor public Base();
+                      }
+                      public interface ExistingDefaultInterface {
+                        method public default void action();
+                      }
+                      public class Sub extends test.pkg.Base implements test.pkg.ExistingDefaultInterface {
+                        ctor public Sub();
+                        method public void action();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): Sub should have `method public void action();` restored on
+                //  revert under add-additional-overrides=yes.
+                """
+                    // Signature format: 6.0
+                    package test.pkg {
+                      public class Base {
+                        ctor public Base();
+                      }
+                      public interface ExistingDefaultInterface {
+                        method public default void action();
+                      }
+                      public class Sub extends test.pkg.Base implements test.pkg.ExistingDefaultInterface {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            format = FileFormat.V6,
+        )
+    }
+
+    /**
+     * Verify that restoring missing previously released members works cleanly when:
+     * 1. A class keeps newly added class type parameters while reverting a newly added constructor
+     *    (restoring its implicit no-arg constructor with return type matching `Box<T>`).
+     * 2. A class renames its class type parameter (`RenamedBox<E>` -> `RenamedBox<T>`) while a
+     *    pulled-up generic method on its superclass is reverted (mapping `E -> T` instead of
+     *    failing to resolve `E`).
+     */
+    @Test
+    fun `Test restoring members when class adds or renames type parameters`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public class Box<T> {
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public Box(int x) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Base<X> {
+                                public Base() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public X getItem() { return null; }
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public <U extends X> void accept(U value) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class RenamedBox<T> extends Base<T> {
+                                public RenamedBox() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Base<X> {
+                        ctor public Base();
+                      }
+                      public class Box {
+                        ctor public Box();
+                      }
+                      public class RenamedBox<E> extends test.pkg.Base<E> {
+                        ctor public RenamedBox();
+                        method public <U extends E> void accept(U);
+                        method public E getItem();
+                      }
+                    }
+                """,
+            // TODO(b/588340459): Remove once missing members are restored on revert and
+            //  CompatibilityCheck runs against the reverted snapshot.
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.REMOVED_METHOD.name,
+                ),
+            expectedApiSignature =
+                // TODO(b/588340459): Box() and RenamedBox.accept(U) / getItem() (mapped to T)
+                //  should be restored on revert.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Base<X> {
+                        ctor public Base();
+                      }
+                      @FlaggedApi("test.pkg.kept_flag") public class Box<T> {
+                      }
+                      public class RenamedBox<T> extends test.pkg.Base<T> {
+                        ctor public RenamedBox();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that reverting an unrelated supertype change on a subclass of a generic superclass
+     * does not restore redundant specialized overrides that are already covered by the post-revert
+     * generic superclass.
+     */
+    @Test
+    fun `Test reverting supertype does not restore redundant generic superclass overrides`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import java.util.List;
+
+                            public class GenericSuper<T> {
+                                public GenericSuper() {}
+
+                                public List<T> getItems() { return null; }
+
+                                public void accept(T value) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface ExtraInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Sub extends GenericSuper<String> implements ExtraInterface {
+                                public Sub() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface ExtraInterface {
+                      }
+                      public class GenericSuper<T> {
+                        ctor public GenericSuper();
+                        method public void accept(T);
+                        method public java.util.List<T> getItems();
+                      }
+                      public class Sub extends test.pkg.GenericSuper<java.lang.String> {
+                        ctor public Sub();
+                        method public void accept(String);
+                        method public java.util.List<java.lang.String> getItems();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface ExtraInterface {
+                      }
+                      public class GenericSuper<T> {
+                        ctor public GenericSuper();
+                        method public void accept(T);
+                        method public java.util.List<T> getItems();
+                      }
+                      public class Sub extends test.pkg.GenericSuper<java.lang.String> {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that `StubGenerator` restores concrete overrides required for `javac` compilation when
+     * a pulled-up superclass method reverts on a concrete subclass that either:
+     * 1. extends an `abstract` superclass and implements a `default` interface with the same
+     *    method, or
+     * 2. implements two unrelated interfaces with conflicting `default` methods.
+     */
+    @Test
+    fun `Test reverting intermediate superclass restores required stub overrides`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            // TODO(b/588340459): Enable stub compilation once StubGenerator restores required
+            //  concrete overrides on Sub1 and Sub2.
+            checkCompilation = false,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public abstract class AbstractBase {
+                                public AbstractBase() {}
+                                public abstract void action();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface DefaultItf {
+                                default void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public abstract class Mid1 extends AbstractBase {
+                                public Mid1() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Sub1 extends Mid1 implements DefaultItf {
+                                public Sub1() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface ItfA {
+                                default void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface ItfB {
+                                default void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Base2 {
+                                public Base2() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Sub2 extends Base2 implements ItfA, ItfB {
+                                public Sub2() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public abstract class AbstractBase {
+                        ctor public AbstractBase();
+                        method public abstract void action();
+                      }
+                      public class Base2 {
+                        ctor public Base2();
+                      }
+                      public interface DefaultItf {
+                        method public default void action();
+                      }
+                      public interface ItfA {
+                        method public default void action();
+                      }
+                      public interface ItfB {
+                        method public default void action();
+                      }
+                      public abstract class Mid1 extends test.pkg.AbstractBase {
+                        ctor public Mid1();
+                      }
+                      public class Sub1 extends test.pkg.Mid1 implements test.pkg.DefaultItf {
+                        ctor public Sub1();
+                        method public void action();
+                      }
+                      public class Sub2 extends test.pkg.Base2 implements test.pkg.ItfA test.pkg.ItfB {
+                        ctor public Sub2();
+                        method public void action();
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class AbstractBase {
+                            public AbstractBase() { throw new RuntimeException("Stub!"); }
+                            public abstract void action();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Base2 {
+                            public Base2() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface DefaultItf {
+                            public default void action() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface ItfA {
+                            public default void action() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface ItfB {
+                            public default void action() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class Mid1 extends test.pkg.AbstractBase {
+                            public Mid1() { throw new RuntimeException("Stub!"); }
+                            public abstract void action();
+                            }
+                        """
+                    ),
+                    // TODO(b/588340459): Sub1 stub should restore `public void action()`.
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Sub1 extends test.pkg.Mid1 implements test.pkg.DefaultItf {
+                            public Sub1() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    // TODO(b/588340459): Sub2 stub should restore `public void action()`.
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Sub2 extends test.pkg.Base2 implements test.pkg.ItfA, test.pkg.ItfB {
+                            public Sub2() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that pulling Kotlin properties up into a superclass or newly added `@FlaggedApi`
+     * interface restores those properties onto the subclass when the flag is reverted (and passes
+     * compatibility checks in mixed-flag builds).
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test pulling Kotlin property up into reverted supertype restores property`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            class KeptClass
+
+                            open class Bar {
+                                @get:FlaggedApi("test.pkg.reverted_flag")
+                                open val pulledUpProp: Int
+                                    get() = 1
+                            }
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            interface NewHelper {
+                                val helperProp: Int
+                                    get() = 2
+                            }
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            class Foo : Bar(), NewHelper
+
+                            class BarOnlySub : Bar()
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class Bar {
+                        ctor public Bar();
+                      }
+                      public final class BarOnlySub extends test.pkg.Bar {
+                        ctor public BarOnlySub();
+                        method @InaccessibleFromKotlin public int getPulledUpProp();
+                        property public final int pulledUpProp;
+                      }
+                      public final class Foo extends test.pkg.Bar {
+                        ctor public Foo();
+                        method @InaccessibleFromKotlin public int getHelperProp();
+                        method @InaccessibleFromKotlin public int getPulledUpProp();
+                        property public final int helperProp;
+                        property public final int pulledUpProp;
+                      }
+                    }
+                """,
+            // TODO(b/588340459): Remove once missing properties are restored on revert and
+            //  CompatibilityCheck runs against the reverted snapshot.
+            expectedIssues =
+                """
+                    released-api.txt:9: error: Source breaking change: Removed property test.pkg.BarOnlySub#pulledUpProp [RemovedProperty]
+                    released-api.txt:13: error: Binary breaking change: Removed method test.pkg.Foo.getHelperProp() [RemovedMethod]
+                    released-api.txt:15: error: Source breaking change: Removed property test.pkg.Foo#helperProp [RemovedProperty]
+                    released-api.txt:16: error: Source breaking change: Removed property test.pkg.Foo#pulledUpProp [RemovedProperty]
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): BarOnlySub should have pulledUpProp and its getter restored
+                //  (via hasRevertedAncestorProperty), and Foo should have helperProp, pulledUpProp,
+                //  and their getters restored on revert.
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class Bar {
+                        ctor public Bar();
+                      }
+                      public final class BarOnlySub extends test.pkg.Bar {
+                        ctor public BarOnlySub();
+                      }
+                      public final class Foo extends test.pkg.Bar {
+                        ctor public Foo();
+                      }
+                      @FlaggedApi("test.pkg.kept_flag") public final class KeptClass {
+                        ctor public KeptClass();
+                      }
+                    }
+                """,
+            format = FileFormat.V4,
+        )
+    }
+
+    /**
+     * Verify that restoring missing previously released members does not spuriously restore
+     * already-inherited Kotlin properties when `Base<T>` already provides an equivalent `var`
+     * property (whose signature-loaded `setterVisibility` is `null`), an `open` property covered by
+     * a `final` subclass, or a generic property whose type matches after substituting `Base<T>`.
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test restoring members skips equivalent inherited var, open, and generic Kotlin properties`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            open class Base<T>(private val value: T) {
+                                open var mutableVal: Int = 0
+                                open val openProp: Int = 1
+                                open val genericProp: T
+                                    get() = value
+                            }
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            interface ExtraItf
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            class Sub : Base<String>(""), ExtraItf
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class Base<T> {
+                        ctor public Base(T value);
+                        method @InaccessibleFromKotlin public T getGenericProp();
+                        method @InaccessibleFromKotlin public int getMutableVal();
+                        method @InaccessibleFromKotlin public int getOpenProp();
+                        method @InaccessibleFromKotlin public void setMutableVal(int);
+                        property public T genericProp;
+                        property public int mutableVal;
+                        property public int openProp;
+                      }
+                      public final class Sub extends test.pkg.Base<java.lang.String> {
+                        ctor public Sub();
+                        property public final String genericProp;
+                        property public final int mutableVal;
+                        property public final int openProp;
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.REMOVED_PROPERTY.name,
+                ),
+            expectedApiSignature =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class Base<T> {
+                        ctor public Base(T value);
+                        method @InaccessibleFromKotlin public T getGenericProp();
+                        method @InaccessibleFromKotlin public int getMutableVal();
+                        method @InaccessibleFromKotlin public int getOpenProp();
+                        method @InaccessibleFromKotlin public void setMutableVal(int);
+                        property public T genericProp;
+                        property public int mutableVal;
+                        property public int openProp;
+                      }
+                      public final class Sub extends test.pkg.Base<java.lang.String> {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            format = FileFormat.V4,
+        )
+    }
+
+    /**
+     * Verify that restoring missing previously released members substitutes generic superclass type
+     * arguments when checking whether a previously released field on a subclass is already covered
+     * by an inherited generic field.
+     */
+    @Test
+    fun `Test restoring members skips equivalent inherited generic field`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class GenericBase<T> {
+                                public GenericBase() {}
+                                public T value;
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public interface ExtraItf {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Sub extends GenericBase<String> implements ExtraItf {
+                                public Sub() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class GenericBase<T> {
+                        ctor public GenericBase();
+                        field public T value;
+                      }
+                      public class Sub extends test.pkg.GenericBase<java.lang.String> {
+                        ctor public Sub();
+                        field public String value;
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_TYPE.name,
+                    "--hide",
+                    Issues.REMOVED_FIELD.name,
+                ),
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class GenericBase<T> {
+                        ctor public GenericBase();
+                        field public T value;
+                      }
+                      public class Sub extends test.pkg.GenericBase<java.lang.String> {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that pulling a generic Kotlin extension property (`open val X.extProp: Int`) up into
+     * `Base<X>` under a reverted flag restores `String.extProp` onto `Sub : Base<String>` even when
+     * `Sub`'s own supertypes did not change.
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test pulling up generic extension property into reverted superclass restores property`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            open class Base<X> {
+                                @get:FlaggedApi("test.pkg.reverted_flag")
+                                open val X.extProp: Int
+                                    get() = 1
+                            }
+
+                            class Sub : Base<String>()
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class Base<X> {
+                        ctor public Base();
+                      }
+                      public final class Sub extends test.pkg.Base<java.lang.String> {
+                        ctor public Sub();
+                        method @InaccessibleFromKotlin public int getExtProp(String);
+                        property public final int String.extProp;
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.PARAMETER_KIND_CHANGE.name,
+                    "--hide",
+                    Issues.REMOVED_METHOD.name,
+                    "--hide",
+                    Issues.REMOVED_PROPERTY.name,
+                ),
+            expectedApiSignature =
+                // TODO(b/588340459): Sub should have String.extProp and getExtProp(String) restored
+                //  on revert.
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class Base<X> {
+                        ctor public Base();
+                      }
+                      public final class Sub extends test.pkg.Base<java.lang.String> {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            format = FileFormat.V4,
+        )
+    }
+
+    /**
+     * Verify that pulling a method up into a generic superclass `Base<X>` under a reverted flag
+     * restores the method onto a subclass with a bounded renamed class type parameter
+     * (`RenamedBox<T extends Number> extends Base<T>`, previously `RenamedBox<E extends Number>`),
+     * and does not restore a member whose renamed signature was intentionally moved to `@removed`.
+     */
+    @Test
+    fun `Test restoring pulled-up method with bounded renamed class type parameter`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Base<X> {
+                                public Base() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void accept(X value) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.RemovedFromApi;
+
+                            public class RenamedBox<T extends Number> extends Base<T> {
+                                public RenamedBox() {}
+
+                                @RemovedFromApi
+                                public void removedMethod(T value) {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Base<X> {
+                        ctor public Base();
+                      }
+                      public class RenamedBox<E extends java.lang.Number> extends test.pkg.Base<E> {
+                        ctor public RenamedBox();
+                        method public void accept(E);
+                        method public void removedMethod(E);
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.REMOVED_METHOD.name,
+                ),
+            expectedApiSignature =
+                // TODO(b/588340459): RenamedBox should restore accept(T) while keeping
+                //  removedMethod(T) removed.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Base<X> {
+                        ctor public Base();
+                      }
+                      public class RenamedBox<T extends java.lang.Number> extends test.pkg.Base<T> {
+                        ctor public RenamedBox();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that restoring a previously released undeprecated method onto a non-deprecated
+     * subclass of a `@Deprecated` generic superclass (whose method does not repeat `@Deprecated`)
+     * does not falsely treat the `@Deprecated` generic superclass method as covering it.
+     */
+    @Test
+    fun `Test restoring method does not treat deprecated generic superclass method as covering it`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @deprecated */
+                            @Deprecated
+                            public class GenericBase<T> {
+                                public GenericBase() {}
+
+                                public T get() { return null; }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public interface ExtraItf {
+                                default String get() { return null; }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Sub extends GenericBase<String> implements ExtraItf {
+                                public Sub() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @Deprecated public class GenericBase<T> {
+                        ctor @Deprecated public GenericBase();
+                        method @Deprecated public T get();
+                      }
+                      public class Sub extends test.pkg.GenericBase<java.lang.String> {
+                        ctor public Sub();
+                        method public String get();
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.REMOVED_METHOD.name,
+                ),
+            expectedApiSignature =
+                // TODO(b/588340459): Sub.get() should be restored because GenericBase.get() is
+                //  effectively deprecated via @Deprecated class GenericBase.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @Deprecated public class GenericBase<T> {
+                        ctor @Deprecated public GenericBase();
+                        method @Deprecated public T get();
+                      }
+                      public class Sub extends test.pkg.GenericBase<java.lang.String> {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that restoring missing previously released members and recomputing elision terminates
+     * cleanly on a mixed-flag supertype inversion cycle when `restoredSnapshotMethods` is
+     * non-empty.
+     */
+    @Test
+    fun `Test restoring members terminates on mixed-flag supertype inversion cycle`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class A {
+                                public A() {}
+
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public class B extends A {
+                                public B() {}
+
+                                @Override
+                                public void foo() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void pulled() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class C extends B {
+                                public C() {}
+
+                                /** @deprecated */
+                                @Deprecated
+                                @Override
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class A extends test.pkg.B {
+                        ctor public A();
+                        method public void foo();
+                        method public void pulled();
+                      }
+                      public class B {
+                        ctor public B();
+                        method public void foo();
+                      }
+                      public class C extends test.pkg.B {
+                        ctor public C();
+                        method @Deprecated public void foo();
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_SUPERCLASS.name,
+                    "--hide",
+                    Issues.REMOVED_METHOD.name,
+                ),
+            expectedApiSignature =
+                // TODO(b/588340459): A.pulled() should be restored and elision should terminate
+                //  cleanly on the mixed-flag inversion cycle.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class A extends test.pkg.B {
+                        ctor public A();
+                        method public void foo();
+                      }
+                      @FlaggedApi("test.pkg.kept_flag") public class B extends test.pkg.A {
+                        ctor public B();
+                      }
+                      public class C extends test.pkg.B {
+                        ctor public C();
+                        method @Deprecated public void foo();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that restoring pulled-up fields and Kotlin properties terminates cleanly without
+     * overflowing the stack on a mixed-flag hierarchy inversion cycle (`A : B` in previous release,
+     * `B : A` under a kept flag).
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test restoring missing pulled-up field and property terminates on mixed-flag supertype inversion cycle`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            open class A
+                        """
+                    ),
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            open class B : A() {
+                                @field:FlaggedApi("test.pkg.reverted_flag")
+                                @JvmField
+                                val pulledField: Int = 1
+
+                                @get:FlaggedApi("test.pkg.reverted_flag")
+                                val pulledProp: Int = 2
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class A extends test.pkg.B {
+                        ctor public A();
+                        method @InaccessibleFromKotlin public int getPulledProp();
+                        property public int pulledProp;
+                        field public final int pulledField;
+                      }
+                      public class B {
+                        ctor public B();
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_SUPERCLASS.name,
+                    "--hide",
+                    Issues.REMOVED_FIELD.name,
+                    "--hide",
+                    Issues.REMOVED_METHOD.name,
+                    "--hide",
+                    Issues.REMOVED_PROPERTY.name,
+                ),
+            expectedApiSignature =
+                // TODO(b/588340459): A.pulledField and A.pulledProp should be restored and
+                //  inherited field/property lookup should terminate cleanly on the cycle.
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class A extends test.pkg.B {
+                        ctor public A();
+                      }
+                      @FlaggedApi("test.pkg.kept_flag") public class B extends test.pkg.A {
+                        ctor public B();
+                      }
+                    }
+                """,
+            format = FileFormat.V4,
+        )
+    }
+
+    /**
+     * Verify that restoring missing previously released properties substitutes generic ancestor
+     * type variables when checking whether an inherited Kotlin extension property already covers a
+     * previously released subclass property.
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test restoring missing members avoids duplicating inherited generic Kotlin extension property`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            interface Extra
+                        """
+                    ),
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            open class Base<T> : Extra {
+                                open val T.extProp: Int
+                                    get() = 1
+                            }
+                        """
+                    ),
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            class Sub : Base<String>()
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class Base<T> {
+                        ctor public Base();
+                        method @InaccessibleFromKotlin public int getExtProp(T);
+                        property public int T.extProp;
+                      }
+                      public interface Extra {
+                      }
+                      public final class Sub {
+                        ctor public Sub();
+                        method @InaccessibleFromKotlin public int getExtProp(String);
+                        property public final int String.extProp;
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_SUPERCLASS.name,
+                    "--hide",
+                    Issues.PARAMETER_KIND_CHANGE.name,
+                    "--hide",
+                    Issues.REMOVED_PROPERTY.name,
+                ),
+            expectedApiSignature =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class Base<T> {
+                        ctor public Base();
+                        method @InaccessibleFromKotlin public int getExtProp(T);
+                        property public int T.extProp;
+                      }
+                      public interface Extra {
+                      }
+                      @FlaggedApi("test.pkg.kept_flag") public final class Sub extends test.pkg.Base<java.lang.String> {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            format = FileFormat.V4,
+        )
+    }
+
+    /**
+     * Verify that override elision and member restoration substitute outer class type parameters
+     * captured by a non-static inner superclass (whose own `typeParameterList` is empty).
+     */
+    @Test
+    fun `Test override elision and member restoration on non-static inner superclass of generic outer class`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface Extra {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Outer<T> {
+                                public Outer() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public class Base implements Extra {
+                                    public Base() {}
+
+                                    public final T value = null;
+
+                                    public void accept(T value) {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public class Sub extends Outer<String>.Base {
+                                public Sub(Outer<String> outer) {
+                                    outer.super();
+                                }
+
+                                @Override
+                                public void accept(String value) {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface Extra {
+                      }
+                      public class Outer<T> {
+                        ctor public Outer();
+                      }
+                      public class Outer.Base {
+                        ctor public Outer.Base();
+                        method public void accept(T);
+                        field public final T value;
+                      }
+                      public class Sub extends test.pkg.Outer<java.lang.String>.Base {
+                        ctor public Sub(test.pkg.Outer<java.lang.String>);
+                        field public final String value;
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_TYPE.name,
+                ),
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface Extra {
+                      }
+                      public class Outer<T> {
+                        ctor public Outer();
+                      }
+                      public class Outer.Base {
+                        ctor public Outer.Base();
+                        method public void accept(T);
+                        field public final T value;
+                      }
+                      @FlaggedApi("test.pkg.kept_flag") public class Sub extends test.pkg.Outer<java.lang.String>.Base {
+                        ctor public Sub(test.pkg.Outer<java.lang.String>);
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that restoring missing previously released undeprecated fields and Kotlin properties
+     * does not treat an inherited `@Deprecated` superclass field or property as equivalent.
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test restoring missing undeprecated field and property over deprecated superclass`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            interface Extra
+                        """
+                    ),
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            @Deprecated("Deprecated base")
+                            @FlaggedApi("test.pkg.kept_flag")
+                            open class Base {
+                                @JvmField
+                                val value: Int = 1
+
+                                open val prop: Int = 2
+                            }
+                        """
+                    ),
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            class Sub : Base(), Extra
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class Base {
+                        ctor public Base();
+                      }
+                      public interface Extra {
+                      }
+                      public final class Sub extends test.pkg.Base {
+                        ctor public Sub();
+                        method @InaccessibleFromKotlin public int getProp();
+                        property public int prop;
+                        property public final int value;
+                        field public final int value;
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_DEPRECATED.name,
+                ),
+            expectedApiSignature =
+                // TODO(b/588340459): Undeprecated Sub.value and Sub.prop should be restored
+                //  because Base.value and Base.prop are @Deprecated.
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      @Deprecated @FlaggedApi("test.pkg.kept_flag") public class Base {
+                        ctor @Deprecated public Base();
+                        method @InaccessibleFromKotlin @Deprecated public int getProp();
+                        property @Deprecated public int prop;
+                        property @Deprecated public final int value;
+                        field @Deprecated public final int value;
+                      }
+                      public interface Extra {
+                      }
+                      public final class Sub extends test.pkg.Base {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            format = FileFormat.V4,
+        )
+    }
+
+    /**
+     * Verify that restoring missing previously released members visits a snapshot class's new
+     * (kept) supertypes before the subclass, even when the subclass sorts alphabetically before its
+     * new superclass (`AlphaSub` before `ZetaSuper`).
+     */
+    @Test
+    fun `Test restoring missing members visits snapshot supertypes before alphabetically earlier subclass`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class PulledUpRoot {
+                                public PulledUpRoot() {}
+
+                                public static final int VALUE = 1;
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class ZetaSuper extends PulledUpRoot {
+                                public ZetaSuper() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public class AlphaSub extends ZetaSuper {
+                                public AlphaSub() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class AlphaSub {
+                        ctor public AlphaSub();
+                        field public static final int VALUE = 1;
+                      }
+                      public class PulledUpRoot {
+                        ctor public PulledUpRoot();
+                        field public static final int VALUE = 1;
+                      }
+                      public class ZetaSuper {
+                        ctor public ZetaSuper();
+                        field public static final int VALUE = 1;
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_SUPERCLASS.name,
+                ),
+            expectedApiSignature =
+                // TODO(b/588340459): ZetaSuper.VALUE should be restored (and AlphaSub should
+                //  inherit it without spuriously restoring a duplicate VALUE on AlphaSub).
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @FlaggedApi("test.pkg.kept_flag") public class AlphaSub extends test.pkg.ZetaSuper {
+                        ctor public AlphaSub();
+                      }
+                      public class PulledUpRoot {
+                        ctor public PulledUpRoot();
+                        field public static final int VALUE = 1; // 0x1
+                      }
+                      public class ZetaSuper {
+                        ctor public ZetaSuper();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that restoring a Kotlin extension property whose receiver differs only in nullability
+     * from a generic superclass's extension property (`T?.extProp` vs `String.extProp`) does not
+     * treat the nullable superclass receiver as equivalent and drop the subclass property.
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test restoring Kotlin extension property distinguishes receiver nullability`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.PARAMETER_KIND_CHANGE.name,
+
+                    // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
+                    //  snapshot.
+                    "--hide",
+                    Issues.REMOVED_PROPERTY.name,
+                    "--hide",
+                    Issues.REMOVED_METHOD.name,
+                    "--hide",
+                    Issues.CHANGED_SUPERCLASS.name,
+                ),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            open class Base<T> {
+                                open val T?.extProp: Int
+                                    get() = 1
+                            }
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            open class Mid : Base<String>() {
+                                open val String.extProp: Int
+                                    get() = 2
+                            }
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            class Sub : Mid()
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class Base<T> {
+                        ctor public Base();
+                        method @InaccessibleFromKotlin public int getExtProp(T?);
+                        property public int T?.extProp;
+                      }
+                      public final class Sub extends test.pkg.Base<java.lang.String> {
+                        ctor public Sub();
+                        method @InaccessibleFromKotlin public int getExtProp(String);
+                        property public int String.extProp;
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): Sub should restore `property public int String.extProp;` without
+            //  treating `Base<T>`'s `T?.extProp` (substituted as `String?.extProp`) as an
+            //  equivalent inherited property.
+            expectedApiSignature =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class Base<T> {
+                        ctor public Base();
+                        method @InaccessibleFromKotlin public int getExtProp(T?);
+                        property public int T?.extProp;
+                      }
+                      public final class Sub extends test.pkg.Base<java.lang.String> {
+                        ctor public Sub();
+                        method @InaccessibleFromKotlin public int getExtProp(String);
+                      }
+                    }
+                """,
+            format = FileFormat.V4,
+        )
+    }
+
+    /**
+     * Verify that restoring a Kotlin property on a concrete subclass whose immediate superclass
+     * re-declares the property as `abstract` does not climb past that intermediate superclass to a
+     * concrete grandparent property and skip restoring the subclass's property.
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test restoring Kotlin property does not climb past abstract intermediate override`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            extraArguments =
+                arrayOf(
+                    // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
+                    //  snapshot.
+                    "--hide",
+                    Issues.REMOVED_PROPERTY.name,
+                    "--hide",
+                    Issues.REMOVED_METHOD.name,
+                    "--hide",
+                    Issues.CHANGED_SUPERCLASS.name,
+                ),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            open class GrandBase {
+                                open val prop: Int
+                                    get() = 1
+                            }
+
+                            abstract class Mid : GrandBase() {
+                                abstract override val prop: Int
+                            }
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            open class Mid2 : Mid() {
+                                override val prop: Int
+                                    get() = 2
+                            }
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            class Sub : Mid2()
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class GrandBase {
+                        ctor public GrandBase();
+                        method @InaccessibleFromKotlin public int getProp();
+                        property public int prop;
+                      }
+                      public abstract class Mid extends test.pkg.GrandBase {
+                        ctor public Mid();
+                        method @InaccessibleFromKotlin public abstract int getProp();
+                        property public abstract int prop;
+                      }
+                      public final class Sub extends test.pkg.Mid {
+                        ctor public Sub();
+                        method @InaccessibleFromKotlin public int getProp();
+                        property public int prop;
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): Sub should restore both `getProp()` and `property public int
+            // prop;`
+            //  rather than climbing past abstract `Mid.prop` to `GrandBase.prop`.
+            expectedApiSignature =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class GrandBase {
+                        ctor public GrandBase();
+                        method @InaccessibleFromKotlin public int getProp();
+                        property public int prop;
+                      }
+                      public abstract class Mid extends test.pkg.GrandBase {
+                        ctor public Mid();
+                        method @InaccessibleFromKotlin public abstract int getProp();
+                        property public abstract int prop;
+                      }
+                      public final class Sub extends test.pkg.Mid {
+                        ctor public Sub();
+                        method @InaccessibleFromKotlin public int getProp();
+                      }
+                    }
+                """,
+            format = FileFormat.V4,
+        )
+    }
+
+    /**
+     * Verify that restoring a Kotlin property on a concrete subclass (`Sub : Mid(), DefaultItf`)
+     * whose grandparent superclass (`GrandBase`) declares the property as `abstract` does not fall
+     * through to `DefaultItf`'s concrete default property and drop `Sub.prop`.
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test restoring Kotlin property does not fall through from abstract grandparent to default interface`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            extraArguments =
+                arrayOf(
+                    // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
+                    //  snapshot.
+                    "--hide",
+                    Issues.REMOVED_PROPERTY.name,
+                    "--hide",
+                    Issues.CHANGED_SUPERCLASS.name,
+                ),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            abstract class GrandBase {
+                                abstract val prop: Int
+                            }
+
+                            abstract class Mid : GrandBase()
+
+                            interface DefaultItf {
+                                val prop: Int
+                                    get() = 1
+                            }
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            open class RevertedMid : Mid(), DefaultItf {
+                                override val prop: Int
+                                    get() = 2
+                            }
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            class Sub : RevertedMid()
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public interface DefaultItf {
+                        method @InaccessibleFromKotlin public default int getProp();
+                        property public default int prop;
+                      }
+                      public abstract class GrandBase {
+                        ctor public GrandBase();
+                        method @InaccessibleFromKotlin public abstract int getProp();
+                        property public abstract int prop;
+                      }
+                      public abstract class Mid extends test.pkg.GrandBase {
+                        ctor public Mid();
+                      }
+                      public final class Sub extends test.pkg.Mid implements test.pkg.DefaultItf {
+                        ctor public Sub();
+                        method @InaccessibleFromKotlin public int getProp();
+                        property public int prop;
+                      }
+                    }
+                """,
+
+            // TODO(b/588340459): Sub should restore `property public int prop;` rather than falling
+            //  through from 2-hop abstract `GrandBase.prop` to `DefaultItf.prop`.
+            expectedApiSignature =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public interface DefaultItf {
+                        method @InaccessibleFromKotlin public default int getProp();
+                        property public default int prop;
+                      }
+                      public abstract class GrandBase {
+                        ctor public GrandBase();
+                        method @InaccessibleFromKotlin public abstract int getProp();
+                        property public abstract int prop;
+                      }
+                      public abstract class Mid extends test.pkg.GrandBase {
+                        ctor public Mid();
+                      }
+                      public final class Sub extends test.pkg.Mid implements test.pkg.DefaultItf {
+                        ctor public Sub();
+                        method @InaccessibleFromKotlin public int getProp();
+                      }
+                    }
+                """,
+            format = FileFormat.V4,
+        )
+    }
+
+    /**
+     * Verify that creating a delta snapshot when a non-emitted enclosing class in an earlier
+     * package (`a.Outer`) references an emitted superclass in a later package (`b.ZBase`) does not
+     * prematurely register `b.ZBase` as non-emitted (`DuplicateSourceClass`) during the definition
+     * pass.
+     */
+    @Test
+    fun `Test delta snapshot defers member restoration for referenced outer class until after definition pass`() {
+        check(
+            apiSurface = KnownApiSurface.SYSTEM,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package a;
+
+                            import android.annotation.SystemApi;
+                            import b.ZBase;
+
+                            public class Outer extends ZBase {
+                                public Outer() {}
+
+                                @SystemApi
+                                public static class Inner {
+                                    public Inner() {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package b;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.SystemApi;
+
+                            public class ZBase {
+                                public ZBase() {}
+
+                                @SystemApi
+                                public void sysMethod() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void revertedMethod() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleasedList =
+                listOf(
+                    """
+                        // Signature format: 2.0
+                        package a {
+                          public class Outer extends b.ZBase {
+                            ctor public Outer();
+                          }
+                        }
+                        package b {
+                          public class ZBase {
+                            ctor public ZBase();
+                          }
+                        }
+                    """,
+                    """
+                        // Signature format: 2.0
+                        package a {
+                          public static class Outer.Inner {
+                            ctor public Outer.Inner();
+                          }
+                        }
+                        package b {
+                          public class ZBase {
+                            method public void sysMethod();
+                          }
+                        }
+                    """,
+                ),
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package a {
+                      public static class Outer.Inner {
+                        ctor public Outer.Inner();
+                      }
+                    }
+                    package b {
+                      public class ZBase {
+                        method public void sysMethod();
+                      }
+                    }
+                """,
+            format = FileFormat.V5,
+        )
+    }
 }

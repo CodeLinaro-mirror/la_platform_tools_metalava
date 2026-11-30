@@ -3332,6 +3332,247 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
     }
 
     /**
+     * Verify that pulling a constant field, an interface `default` method, or a `@SystemApi` method
+     * up into supertypes behind a `@FlaggedApi` restores those members onto the subclass when the
+     * flag is reverted across base and delta API surfaces.
+     */
+    @Test
+    fun `Test that pulling constant field and interface default method up into supertypes can be reverted`() {
+        val publicStubsKeepAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Bar {
+                        public Bar() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int CONST = 1;
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo extends test.pkg.Bar implements test.pkg.NewHelper {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public interface NewHelper {
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public default void helperMethod() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int HELPER_CONST = 2;
+                        }
+                    """
+                ),
+            )
+
+        val publicStubsRevertAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Bar {
+                        public Bar() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                // TODO(b/588340459): Foo should also have helperMethod() and CONST restored on
+                //  revert.
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo extends test.pkg.Bar {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        public static final int HELPER_CONST = 2;
+                        }
+                    """
+                ),
+            )
+
+        val systemStubsRevertAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Bar {
+                        public Bar() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                // TODO(b/588340459): Foo should also have helperMethod(), systemMethod(), and CONST
+                //  restored on revert.
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo extends test.pkg.Bar {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        public static final int HELPER_CONST = 2;
+                        }
+                    """
+                ),
+            )
+
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import android.annotation.SystemApi;
+                    import test.pkg.flags.Flags;
+
+                    public class Bar {
+                        public Bar() {}
+
+                        @FlaggedApi(Flags.FLAG_FOO_BAR)
+                        public static final int CONST = 1;
+
+                        @SystemApi
+                        @FlaggedApi(Flags.FLAG_FOO_BAR)
+                        public void systemMethod() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public interface NewHelper {
+                        int HELPER_CONST = 2;
+                        default void helperMethod() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class Foo extends Bar implements NewHelper {
+                        public Foo() {}
+                    }
+                """
+            ),
+            // TODO(b/588340459): Remove once missing members are restored on revert.
+            extraArguments = hiddenIssues(Issues.REMOVED_FIELD, Issues.REMOVED_METHOD),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Bar {
+                                ctor public Bar();
+                              }
+                              public class Foo extends test.pkg.Bar {
+                                ctor public Foo();
+                                method public void helperMethod();
+                                field public static final int CONST = 1; // 0x1
+                                field public static final int HELPER_CONST = 2; // 0x2
+                              }
+                            }
+                        """,
+                    Surface.SYSTEM to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Foo extends test.pkg.Bar {
+                                method public void systemMethod();
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Bar {
+                                    ctor public Bar();
+                                    field @FlaggedApi("test.pkg.flags.foo_bar") public static final int CONST = 1; // 0x1
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class Foo extends test.pkg.Bar implements test.pkg.NewHelper {
+                                    ctor public Foo();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public interface NewHelper {
+                                    method public default void helperMethod();
+                                    field public static final int HELPER_CONST = 2; // 0x2
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = publicStubsKeepAll,
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            // TODO(b/588340459): Foo should also have helperMethod() and CONST
+                            //  restored on revert.
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Bar {
+                                    ctor public Bar();
+                                  }
+                                  public class Foo extends test.pkg.Bar {
+                                    ctor public Foo();
+                                    field public static final int HELPER_CONST = 2; // 0x2
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = publicStubsRevertAll,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Bar {
+                                    method @FlaggedApi("test.pkg.flags.foo_bar") public void systemMethod();
+                                  }
+                                }
+                            """,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            // TODO(b/588340459): Foo.systemMethod() should be restored in the
+                            //  system delta signature file on revert.
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubFiles = systemStubsRevertAll,
+                    ),
+                ),
+        )
+    }
+
+    /**
      * Verify that an unflagged override on a subclass (both `public` and `@SystemApi`) is not
      * elided from the reverted signature file when the superclass's `@FlaggedApi` addition of the
      * interface declaring that `default` method is reverted.
