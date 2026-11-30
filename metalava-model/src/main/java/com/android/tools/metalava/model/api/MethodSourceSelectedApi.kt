@@ -96,14 +96,18 @@ internal class MethodSourceSelectedApi(
                     if (
                         superSurface == null ||
                             superSurface >= parentSurface ||
-                            superSurface.variantFor(ApiVariantType.CORE) !in superVariants
+                            superSurface.variantFor(ApiVariantType.CORE) !in superVariants ||
+                            !MethodItem.overridesMethod(item, superMethod) ||
+                            (revert && item.internalDesc() != superMethod.internalDesc())
                     ) {
                         // This super method cannot be inherited from directly because:
                         // 1. It is not part of any API surface (e.g. in a package-private or hidden
                         //    intermediate class/interface), OR
                         // 2. It is in an API surface at least as wide as the containing class, OR
                         // 3. It is only removed or doconly (do not inherit removed or doconly
-                        //    status from overridden methods).
+                        //    status from overridden methods), OR
+                        // 4. Its erased signature differs from `item` (e.g. a specialized generic
+                        //    override that requires a bridge method in bytecode).
                         // However, it may itself override an ancestor method in a narrower API
                         // surface that can be inherited from, so continue searching up its
                         // superMethods().
@@ -218,29 +222,38 @@ internal class MethodSourceSelectedApi(
      * matches [predicate].
      *
      * If such an overridden method is found, this adopts the overridden method's [itemApiVariants]
-     * when their erased parameter types match, clears the removed status when [clearRemoved] is
-     * `true`, reports an [Issues.HIDING_API_METHOD_OVERRIDE] or
-     * [Issues.HIDING_API_METHOD_OVERRIDE_CLASSPATH] issue if appropriate, and returns `true`.
-     * Otherwise, this returns `false`.
+     * when not reverting or their full erased JVM descriptors ([MethodItem.internalDesc]) match,
+     * clears the removed status when [clearRemoved] is `true`, reports an
+     * [Issues.HIDING_API_METHOD_OVERRIDE] or [Issues.HIDING_API_METHOD_OVERRIDE_CLASSPATH] issue if
+     * appropriate, and returns `true`. Otherwise, this returns `false`.
      */
     private inline fun handleInvalidApiMethodOverride(
         predicate: FilterPredicate,
         clearRemoved: Boolean = false,
         reportMessageProvider: (MethodItem, MethodItem) -> String,
     ): Boolean {
-        // Find an ancestor method that matches the predicate; if none exists, this method is not
-        // hiding or invalidly removing an API method override.
-        val overriddenMethod = item.findPredicateSuperMethod(predicate) ?: return false
-
-        // If the erased parameter types match (which may not be true when overriding a generic
-        // method with specialized type arguments), adopt the overridden method's API variants;
-        // otherwise clear any variants on this specialized method.
-        rawItemApiVariants =
-            if (MethodItem.overridesMethod(item, overriddenMethod)) {
-                overriddenMethod.selectedApi.itemApiVariants
-            } else {
-                ApiVariantSet.EMPTY
+        val matchingErasurePredicate =
+            object : FilterPredicate() {
+                override fun test(t: SelectableItem): Boolean =
+                    t is MethodItem &&
+                        predicate.test(t) &&
+                        MethodItem.overridesMethod(item, t) &&
+                        (!revert || item.internalDesc() == t.internalDesc())
             }
+
+        // First search for an ancestor method matching both `predicate` and the erasure guard so a
+        // same-erasure interface method is not shadowed by a specialized generic superclass method
+        // visited first. Only fall back to an unconstrained match (clearing variants) when no
+        // erasure-matching ancestor method exists.
+        val matchingOverriddenMethod = item.findPredicateSuperMethod(matchingErasurePredicate)
+        val overriddenMethod: MethodItem
+        if (matchingOverriddenMethod != null) {
+            overriddenMethod = matchingOverriddenMethod
+            rawItemApiVariants = matchingOverriddenMethod.selectedApi.itemApiVariants
+        } else {
+            overriddenMethod = item.findPredicateSuperMethod(predicate) ?: return false
+            rawItemApiVariants = ApiVariantSet.EMPTY
+        }
 
         // If this was an invalid attempt to remove an override, clear its removed status so it is
         // not treated as removed (or emitted with `@ForRemoval` by ModifierListWriter), and ignore

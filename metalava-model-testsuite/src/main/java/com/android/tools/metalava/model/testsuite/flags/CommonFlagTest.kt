@@ -1547,11 +1547,10 @@ class CommonFlagTest : BaseModelTest() {
                 val subMake = codebase.assertClass("test.pkg.Sub").assertMethod("make", emptyList())
                 val revertItem = subMake.selectedApi.revertItem as MethodItem
 
-                // TODO(b/588340459): revertItem currently matches AlphaFactory.make() (static)
-                //  instead of skipping static methods to match DefaultMaker.make() (duplicated onto
-                //  Sub as a non-static, non-default method).
-                assertTrue(revertItem.modifiers.isStatic())
-                assertEquals("test.pkg.AlphaFactory", revertItem.containingClass().qualifiedName())
+                assertFalse(revertItem.modifiers.isStatic())
+                assertFalse(revertItem.modifiers.isDefault())
+                assertEquals("test.pkg.Sub", revertItem.containingClass().qualifiedName())
+                assertEquals("test.pkg.DefaultMaker", revertItem.inheritedFrom?.qualifiedName())
             }
         }
     }

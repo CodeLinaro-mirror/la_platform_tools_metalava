@@ -25,8 +25,6 @@ import com.android.tools.metalava.testing.KnownSourceFiles.flaggedApiSource
 import com.android.tools.metalava.testing.KnownSourceFiles.requiresFlagSource
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.xml
-import com.google.common.truth.Truth.assertThat
-import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
@@ -1082,103 +1080,97 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
      */
     @Test
     fun `Test reverting specialized override of generic superclass method`() {
-        // TODO(b/588340459): Should succeed and hide Sub.get(String) and Sub.getValue() without
-        //  throwing IllegalStateException("Could not find type parameter T in...").
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-                    checkCompilation = true,
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    public class GenericSuper<T> {
-                                        public GenericSuper() {}
-                                        public T get(T input) { return input; }
-                                        public T getValue() { return null; }
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import android.annotation.FlaggedApi;
-
-                                    public class Sub extends GenericSuper<String> {
-                                        public Sub() {}
-
-                                        @FlaggedApi("test.pkg.reverted_flag")
-                                        @Override
-                                        public String get(String input) { return input; }
-
-                                        @FlaggedApi("test.pkg.reverted_flag")
-                                        @Override
-                                        public String getValue() { return ""; }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 2.0
-                            package test.pkg {
-                              public class GenericSuper<T> {
-                                ctor public GenericSuper();
-                                method public T get(T);
-                                method public T getValue();
-                              }
-                              public class Sub extends test.pkg.GenericSuper<java.lang.String> {
-                                ctor public Sub();
-                              }
+                            package test.pkg;
+
+                            public class GenericSuper<T> {
+                                public GenericSuper() {}
+                                public T get(T input) { return input; }
+                                public T getValue() { return null; }
                             }
-                        """,
-                    expectedApiSignature =
                         """
-                            // Signature format: 2.0
-                            package test.pkg {
-                              public class GenericSuper<T> {
-                                ctor public GenericSuper();
-                                method public T get(T);
-                                method public T getValue();
-                              }
-                              public class Sub extends test.pkg.GenericSuper<java.lang.String> {
-                                ctor public Sub();
-                              }
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Sub extends GenericSuper<String> {
+                                public Sub() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public String get(String input) { return input; }
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public String getValue() { return ""; }
                             }
-                        """,
-                    expectedStubFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-                                    @SuppressWarnings({"unchecked", "deprecation", "all"})
-                                    public class GenericSuper<T> {
-                                    public GenericSuper() { throw new RuntimeException("Stub!"); }
-                                    public T get(T input) { throw new RuntimeException("Stub!"); }
-                                    public T getValue() { throw new RuntimeException("Stub!"); }
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-                                    @SuppressWarnings({"unchecked", "deprecation", "all"})
-                                    public class Sub extends test.pkg.GenericSuper<java.lang.String> {
-                                    public Sub() { throw new RuntimeException("Stub!"); }
-                                    }
-                                """
-                            ),
-                        ),
-                    format = FileFormat.V2,
-                )
-            }
-        assertThat(exception.message).startsWith("Could not find type parameter T in")
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class GenericSuper<T> {
+                        ctor public GenericSuper();
+                        method public T get(T);
+                        method public T getValue();
+                      }
+                      public class Sub extends test.pkg.GenericSuper<java.lang.String> {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class GenericSuper<T> {
+                        ctor public GenericSuper();
+                        method public T get(T);
+                        method public T getValue();
+                      }
+                      public class Sub extends test.pkg.GenericSuper<java.lang.String> {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class GenericSuper<T> {
+                            public GenericSuper() { throw new RuntimeException("Stub!"); }
+                            public T get(T input) { throw new RuntimeException("Stub!"); }
+                            public T getValue() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Sub extends test.pkg.GenericSuper<java.lang.String> {
+                            public Sub() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
     }
 
     /**
@@ -1188,77 +1180,71 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
      */
     @Test
     fun `Test reverting specialized override on SystemApi subclass of public generic superclass`() {
-        // TODO(b/588340459): Should succeed and hide SystemSub.get(String) and
-        //  SystemSub.getValue() without throwing IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.SYSTEM,
-                    configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-                    checkCompilation = true,
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    public class GenericSuper<T> {
-                                        public GenericSuper() {}
-                                        public T get(T input) { return input; }
-                                        public T getValue() { return null; }
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import android.annotation.FlaggedApi;
-                                    import android.annotation.SystemApi;
-
-                                    @SystemApi
-                                    public class SystemSub extends GenericSuper<String> {
-                                        public SystemSub() {}
-
-                                        @FlaggedApi("test.pkg.reverted_flag")
-                                        @Override
-                                        public String get(String input) { return input; }
-
-                                        @FlaggedApi("test.pkg.reverted_flag")
-                                        @Override
-                                        public String getValue() { return ""; }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.SYSTEM,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 2.0
-                            package test.pkg {
-                              public class GenericSuper<T> {
-                                ctor public GenericSuper();
-                                method public T get(T);
-                                method public T getValue();
-                              }
-                              public class SystemSub extends test.pkg.GenericSuper<java.lang.String> {
-                                ctor public SystemSub();
-                              }
+                            package test.pkg;
+
+                            public class GenericSuper<T> {
+                                public GenericSuper() {}
+                                public T get(T input) { return input; }
+                                public T getValue() { return null; }
                             }
-                        """,
-                    expectedApiSignature =
                         """
-                            // Signature format: 2.0
-                            package test.pkg {
-                              public class SystemSub extends test.pkg.GenericSuper<java.lang.String> {
-                                ctor public SystemSub();
-                              }
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public class SystemSub extends GenericSuper<String> {
+                                public SystemSub() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public String get(String input) { return input; }
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public String getValue() { return ""; }
                             }
-                        """,
-                    format = FileFormat.V2,
-                )
-            }
-        assertThat(exception.message).startsWith("Could not find type parameter T in")
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class GenericSuper<T> {
+                        ctor public GenericSuper();
+                        method public T get(T);
+                        method public T getValue();
+                      }
+                      public class SystemSub extends test.pkg.GenericSuper<java.lang.String> {
+                        ctor public SystemSub();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class SystemSub extends test.pkg.GenericSuper<java.lang.String> {
+                        ctor public SystemSub();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
     }
 
     /**
@@ -1268,96 +1254,93 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
      */
     @Test
     fun `Test reverting same-erasure override of generic superclass method`() {
-        // TODO(b/588340459): Should succeed and produce reverted signatures and stubs without
-        //  throwing IllegalStateException("Could not find type parameter T in...").
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-                    checkCompilation = true,
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    public class BoundedSuper<T extends Number> {
-                                        public BoundedSuper() {}
-                                        public T compute(T input) { return input; }
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import android.annotation.FlaggedApi;
-
-                                    public class BoundedSub extends BoundedSuper<Number> {
-                                        public BoundedSub() {}
-
-                                        @FlaggedApi("test.pkg.reverted_flag")
-                                        @Override
-                                        public Number compute(Number input) { return input; }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 2.0
-                            package test.pkg {
-                              public class BoundedSub extends test.pkg.BoundedSuper<java.lang.Number> {
-                                ctor public BoundedSub();
-                              }
-                              public class BoundedSuper<T extends java.lang.Number> {
-                                ctor public BoundedSuper();
-                                method public T compute(T);
-                              }
+                            package test.pkg;
+
+                            public class BoundedSuper<T extends Number> {
+                                public BoundedSuper() {}
+                                public T compute(T input) { return input; }
                             }
-                        """,
-                    expectedApiSignature =
                         """
-                            // Signature format: 2.0
-                            package test.pkg {
-                              public class BoundedSub extends test.pkg.BoundedSuper<java.lang.Number> {
-                                ctor public BoundedSub();
-                              }
-                              public class BoundedSuper<T extends java.lang.Number> {
-                                ctor public BoundedSuper();
-                                method public T compute(T);
-                              }
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class BoundedSub extends BoundedSuper<Number> {
+                                public BoundedSub() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public Number compute(Number input) { return input; }
                             }
-                        """,
-                    expectedStubFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-                                    @SuppressWarnings({"unchecked", "deprecation", "all"})
-                                    public class BoundedSub extends test.pkg.BoundedSuper<java.lang.Number> {
-                                    public BoundedSub() { throw new RuntimeException("Stub!"); }
-                                    public java.lang.Number compute(java.lang.Number input) { throw new RuntimeException("Stub!"); }
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-                                    @SuppressWarnings({"unchecked", "deprecation", "all"})
-                                    public class BoundedSuper<T extends java.lang.Number> {
-                                    public BoundedSuper() { throw new RuntimeException("Stub!"); }
-                                    public T compute(T input) { throw new RuntimeException("Stub!"); }
-                                    }
-                                """
-                            ),
-                        ),
-                    format = FileFormat.V2,
-                )
-            }
-        assertThat(exception.message).startsWith("Could not find type parameter T in")
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class BoundedSub extends test.pkg.BoundedSuper<java.lang.Number> {
+                        ctor public BoundedSub();
+                      }
+                      public class BoundedSuper<T extends java.lang.Number> {
+                        ctor public BoundedSuper();
+                        method public T compute(T);
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): BoundedSub.compute(Number) should be elided once post-revert
+                //  elision is recomputed.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class BoundedSub extends test.pkg.BoundedSuper<java.lang.Number> {
+                        ctor public BoundedSub();
+                        method public Number compute(Number);
+                      }
+                      public class BoundedSuper<T extends java.lang.Number> {
+                        ctor public BoundedSuper();
+                        method public T compute(T);
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class BoundedSub extends test.pkg.BoundedSuper<java.lang.Number> {
+                            public BoundedSub() { throw new RuntimeException("Stub!"); }
+                            public java.lang.Number compute(java.lang.Number input) { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class BoundedSuper<T extends java.lang.Number> {
+                            public BoundedSuper() { throw new RuntimeException("Stub!"); }
+                            public T compute(T input) { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
     }
 
     /**
@@ -1367,114 +1350,110 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
      */
     @Test
     fun `Test reverting same-erasure override with class type parameters in throws and method bounds`() {
-        // TODO(b/588340459): Should succeed and produce reverted signatures and stubs once
-        //  DefaultMethodItem.duplicate converts throwsTypes and typeParameterList bounds and
-        //  findRevertItem duplicates matching-erasure ancestor methods.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-                    checkCompilation = true,
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    public class CheckedSuper<E extends Throwable> {
-                                        public CheckedSuper() {}
-                                        public void execute() throws E {}
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import android.annotation.FlaggedApi;
-                                    import java.io.IOException;
-
-                                    public class IoSub extends CheckedSuper<IOException> {
-                                        public IoSub() {}
-
-                                        @FlaggedApi("test.pkg.reverted_flag")
-                                        @Override
-                                        public void execute() throws IOException {}
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    public class BoundedMethodSuper<T extends Number> {
-                                        public BoundedMethodSuper() {}
-                                        public <U extends T> void process(U input) {}
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import android.annotation.FlaggedApi;
-
-                                    public class BoundedMethodSub extends BoundedMethodSuper<Number> {
-                                        public BoundedMethodSub() {}
-
-                                        @FlaggedApi("test.pkg.reverted_flag")
-                                        @Override
-                                        public <U extends Number> void process(U input) {}
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 2.0
-                            package test.pkg {
-                              public class BoundedMethodSub extends test.pkg.BoundedMethodSuper<java.lang.Number> {
-                                ctor public BoundedMethodSub();
-                              }
-                              public class BoundedMethodSuper<T extends java.lang.Number> {
-                                ctor public BoundedMethodSuper();
-                                method public <U extends T> void process(U);
-                              }
-                              public class CheckedSuper<E extends java.lang.Throwable> {
-                                ctor public CheckedSuper();
-                                method public void execute() throws E;
-                              }
-                              public class IoSub extends test.pkg.CheckedSuper<java.io.IOException> {
-                                ctor public IoSub();
-                              }
+                            package test.pkg;
+
+                            public class CheckedSuper<E extends Throwable> {
+                                public CheckedSuper() {}
+                                public void execute() throws E {}
                             }
-                        """,
-                    expectedApiSignature =
                         """
-                            // Signature format: 2.0
-                            package test.pkg {
-                              public class BoundedMethodSub extends test.pkg.BoundedMethodSuper<java.lang.Number> {
-                                ctor public BoundedMethodSub();
-                              }
-                              public class BoundedMethodSuper<T extends java.lang.Number> {
-                                ctor public BoundedMethodSuper();
-                                method public <U extends T> void process(U);
-                              }
-                              public class CheckedSuper<E extends java.lang.Throwable> {
-                                ctor public CheckedSuper();
-                                method public void execute() throws E;
-                              }
-                              public class IoSub extends test.pkg.CheckedSuper<java.io.IOException> {
-                                ctor public IoSub();
-                              }
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import java.io.IOException;
+
+                            public class IoSub extends CheckedSuper<IOException> {
+                                public IoSub() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public void execute() throws IOException {}
                             }
-                        """,
-                    format = FileFormat.V2,
-                )
-            }
-        assertThat(exception.message).startsWith("Could not find type parameter ")
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class BoundedMethodSuper<T extends Number> {
+                                public BoundedMethodSuper() {}
+                                public <U extends T> void process(U input) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class BoundedMethodSub extends BoundedMethodSuper<Number> {
+                                public BoundedMethodSub() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public <U extends Number> void process(U input) {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class BoundedMethodSub extends test.pkg.BoundedMethodSuper<java.lang.Number> {
+                        ctor public BoundedMethodSub();
+                      }
+                      public class BoundedMethodSuper<T extends java.lang.Number> {
+                        ctor public BoundedMethodSuper();
+                        method public <U extends T> void process(U);
+                      }
+                      public class CheckedSuper<E extends java.lang.Throwable> {
+                        ctor public CheckedSuper();
+                        method public void execute() throws E;
+                      }
+                      public class IoSub extends test.pkg.CheckedSuper<java.io.IOException> {
+                        ctor public IoSub();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): IoSub.execute() should be elided once findDuplicateSuperMethod
+                //  substitutes generic superclass type parameters.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class BoundedMethodSub extends test.pkg.BoundedMethodSuper<java.lang.Number> {
+                        ctor public BoundedMethodSub();
+                      }
+                      public class BoundedMethodSuper<T extends java.lang.Number> {
+                        ctor public BoundedMethodSuper();
+                        method public <U extends T> void process(U);
+                      }
+                      public class CheckedSuper<E extends java.lang.Throwable> {
+                        ctor public CheckedSuper();
+                        method public void execute() throws E;
+                      }
+                      public class IoSub extends test.pkg.CheckedSuper<java.io.IOException> {
+                        ctor public IoSub();
+                        method public void execute() throws java.io.IOException;
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
     }
 
     /**
@@ -1486,10 +1465,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-
-            // TODO(b/588340459): Enable stub compilation once the `default` modifier is stripped
-            //  when duplicating DefaultInterface.onAction() onto concrete class Sub.
-            checkCompilation = false,
+            checkCompilation = true,
             sourceFiles =
                 arrayOf(
                     java(
@@ -1553,15 +1529,13 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                             }
                         """
                     ),
-
-                    // TODO(b/588340459): `default` modifier on class method is invalid Java syntax.
                     java(
                         """
                             package test.pkg;
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Sub implements test.pkg.DefaultInterface {
                             public Sub() { throw new RuntimeException("Stub!"); }
-                            public default void onAction() { throw new RuntimeException("Stub!"); }
+                            public void onAction() { throw new RuntimeException("Stub!"); }
                             }
                         """
                     ),
@@ -1580,10 +1554,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-
-            // TODO(b/588340459): Enable stub compilation once the `abstract` modifier is stripped
-            //  when duplicating abstract ancestor methods onto concrete class Sub.
-            checkCompilation = false,
+            checkCompilation = true,
             sourceFiles =
                 arrayOf(
                     java(
@@ -1647,8 +1618,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): Both methods should have `abstract` stripped (and be
-                //  concrete) once duplicated onto concrete class Sub.
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -1661,8 +1630,8 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public class Sub extends test.pkg.AbstractSuper implements test.pkg.ActionInterface {
                         ctor public Sub();
-                        method public abstract void fromInterface();
-                        method public abstract void fromSuper();
+                        method public void fromInterface();
+                        method public void fromSuper();
                       }
                     }
                 """,
@@ -1687,9 +1656,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                             }
                         """
                     ),
-
-                    // TODO(b/588340459): `abstract` modifier on concrete class Sub is invalid Java
-                    //  syntax; both methods should be concrete in stubs.
                     java(
                         """
                             package test.pkg;
@@ -1697,9 +1663,9 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                             public class Sub extends test.pkg.AbstractSuper implements test.pkg.ActionInterface {
                             public Sub() { throw new RuntimeException("Stub!"); }
                             /** */
-                            public abstract void fromInterface();
+                            public void fromInterface() { throw new RuntimeException("Stub!"); }
                             /** */
-                            public abstract void fromSuper();
+                            public void fromSuper() { throw new RuntimeException("Stub!"); }
                             }
                         """
                     ),
@@ -1718,10 +1684,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-
-            // TODO(b/588340459): Enable stub compilation once static ancestor matching is fixed
-            //  and the spurious ChangedStatic error disappears.
-            checkCompilation = false,
+            checkCompilation = true,
             sourceFiles =
                 arrayOf(
                     java(
@@ -1778,16 +1741,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Sub.create() should be hidden on revert instead of matching
-            //  Factory.create() and reporting ChangedStatic.
-            expectedIssues =
-                """
-                    src/test/pkg/Sub.java:9: error: Binary breaking change: Method test.pkg.Sub.create has changed 'static' qualifier [ChangedStatic]
-                """,
             expectedApiSignature =
-                // TODO(b/588340459): Sub should not synthesize static create() or helper() on
-                //  revert.
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -1796,8 +1750,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public class Sub extends test.pkg.SuperWithStatic implements test.pkg.Factory {
                         ctor public Sub();
-                        method public static void create();
-                        method public static void helper();
                       }
                       public class SuperWithStatic {
                         ctor public SuperWithStatic();
@@ -1805,6 +1757,37 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface Factory {
+                            public static void create() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Sub extends test.pkg.SuperWithStatic implements test.pkg.Factory {
+                            public Sub() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class SuperWithStatic {
+                            public SuperWithStatic() { throw new RuntimeException("Stub!"); }
+                            public static void helper() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
             format = FileFormat.V2,
         )
     }
@@ -1818,86 +1801,82 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
      */
     @Test
     fun `Test reverting override matching both generic superclass and same-erasure interface`() {
-        // TODO(b/588340459): Should succeed and revert SystemSub.get(String) to
-        //  StringGetter.get(String) (dropping @Deprecated) without throwing IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.SYSTEM,
-                    configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-                    checkCompilation = true,
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    public class GenericSuper<T> {
-                                        public GenericSuper() {}
-                                        public T get(T input) { return input; }
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    public interface StringGetter {
-                                        String get(String input);
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import android.annotation.FlaggedApi;
-                                    import android.annotation.SystemApi;
-
-                                    @SystemApi
-                                    public class SystemSub extends GenericSuper<String> implements StringGetter {
-                                        public SystemSub() {}
-
-                                        /** @deprecated */
-                                        @Deprecated
-                                        @FlaggedApi("test.pkg.reverted_flag")
-                                        @Override
-                                        public String get(String input) { return input; }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.SYSTEM,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 2.0
-                            package test.pkg {
-                              public class GenericSuper<T> {
-                                ctor public GenericSuper();
-                                method public T get(T);
-                              }
-                              public interface StringGetter {
-                                method public String get(String);
-                              }
-                              public class SystemSub extends test.pkg.GenericSuper<java.lang.String> implements test.pkg.StringGetter {
-                                ctor public SystemSub();
-                              }
+                            package test.pkg;
+
+                            public class GenericSuper<T> {
+                                public GenericSuper() {}
+                                public T get(T input) { return input; }
                             }
-                        """,
-                    expectedApiSignature =
                         """
-                            // Signature format: 2.0
-                            package test.pkg {
-                              public class SystemSub extends test.pkg.GenericSuper<java.lang.String> implements test.pkg.StringGetter {
-                                ctor public SystemSub();
-                                method public String get(String);
-                              }
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface StringGetter {
+                                String get(String input);
                             }
-                        """,
-                    format = FileFormat.V2,
-                )
-            }
-        assertThat(exception.message).startsWith("Could not find type parameter T in")
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public class SystemSub extends GenericSuper<String> implements StringGetter {
+                                public SystemSub() {}
+
+                                /** @deprecated */
+                                @Deprecated
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public String get(String input) { return input; }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class GenericSuper<T> {
+                        ctor public GenericSuper();
+                        method public T get(T);
+                      }
+                      public interface StringGetter {
+                        method public String get(String);
+                      }
+                      public class SystemSub extends test.pkg.GenericSuper<java.lang.String> implements test.pkg.StringGetter {
+                        ctor public SystemSub();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): SystemSub.get(String) should be elided once post-revert
+                //  elision is recomputed.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class SystemSub extends test.pkg.GenericSuper<java.lang.String> implements test.pkg.StringGetter {
+                        ctor public SystemSub();
+                        method public String get(String);
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
     }
 
     /**
@@ -2010,10 +1989,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-
-            // TODO(b/588340459): Enable stub compilation once package-private superclass methods
-            //  are skipped in findRevertItem.
-            checkCompilation = false,
+            checkCompilation = true,
             sourceFiles =
                 arrayOf(
                     java(
@@ -2056,15 +2032,14 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             expectedApiSignature =
-                // TODO(b/588340459): Should skip package-private HashMap.reinitialize() and elide
-                //  public MyMap.reinitialize() via Reinitializable rather than emitting
-                //  package-private `method void reinitialize();`.
+                // TODO(b/588340459): MyMap.reinitialize() should be elided once post-revert
+                //  override elision is recomputed.
                 """
                     // Signature format: 2.0
                     package test.pkg {
                       public class MyMap extends java.util.HashMap<java.lang.String,java.lang.String> implements test.pkg.Reinitializable {
                         ctor public MyMap();
-                        method void reinitialize();
+                        method public void reinitialize();
                       }
                       public interface Reinitializable {
                         method public void reinitialize();
@@ -2086,11 +2061,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-
-            // TODO(b/588340459): Enable stub compilation once
-            // findDuplicatedOverriddenAncestorMethod
-            //  prefers exact-erasure interface methods over broader-return-type superclass methods.
-            checkCompilation = false,
+            checkCompilation = true,
             sourceFiles =
                 arrayOf(
                     java(
@@ -2164,10 +2135,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Sub.java stub currently emits `public abstract Object get()`
-            //  duplicated from Base (failing javac against StringGetter.get()); it should prefer
-            //  StringGetter.get() with return type String and pass checkCompilation = true.
             expectedStubFiles =
                 arrayOf(
                     java(
@@ -2195,7 +2162,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public abstract class Sub extends test.pkg.Base implements test.pkg.StringGetter {
                             public Sub() { throw new RuntimeException("Stub!"); }
-                            public abstract java.lang.Object get();
+                            public abstract java.lang.String get();
                             }
                         """
                     ),
@@ -2215,9 +2182,9 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
 
-            // TODO(b/588340459): Enable stub compilation once findRevertItem and
-            //  MethodSourceSelectedApi exclude effectively final ancestor methods (currently emits
-            //  `public final void foo()` in Sub.java stubs, failing javac).
+            // TODO(b/588340459): Enable stub compilation once MethodSourceSelectedApi excludes
+            //  effectively final ancestor methods (currently unhides `public void foo()` in
+            //  Sub.java stubs against `final` Base.foo(), failing javac).
             checkCompilation = false,
             sourceFiles =
                 arrayOf(
@@ -2282,7 +2249,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
 
-            // TODO(b/588340459): Sub.java stub currently emits `public final void foo()`
+            // TODO(b/588340459): Sub.java stub currently emits unhidden `public void foo()`
             //  (overriding Base's final method, which does not compile); it should omit foo().
             expectedStubFiles =
                 arrayOf(
@@ -2302,7 +2269,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Sub extends test.pkg.Base {
                             public Sub() { throw new RuntimeException("Stub!"); }
-                            public final void foo() { throw new RuntimeException("Stub!"); }
+                            public void foo() { throw new RuntimeException("Stub!"); }
                             }
                         """
                     ),
@@ -2322,10 +2289,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.SYSTEM,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-
-            // TODO(b/588340459): Enable stub compilation once findRevertItem moves narrower-surface
-            //  ancestor variants to the wider subclass's surface so SystemSub.foo() is emitted.
-            checkCompilation = false,
+            checkCompilation = true,
             sourceFiles =
                 arrayOf(
                     java(
@@ -2378,16 +2342,13 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                         }
                     """,
                 ),
-
-            // TODO(b/588340459): Should emit `method public void foo();` in SystemSub (without
-            //  @Deprecated) in the system delta signature rather than copying public(C) from
-            //  PublicItf.foo().
             expectedApiSignature =
                 """
                     // Signature format: 5.0
                     package sys.pkg {
                       public class SystemSub implements base.pkg.PublicItf {
                         ctor public SystemSub();
+                        method public void foo();
                       }
                     }
                 """,

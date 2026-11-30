@@ -19,6 +19,7 @@ package com.android.tools.metalava.model.api
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassOrigin
+import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PropertyItem
@@ -684,18 +685,190 @@ class SelectedApiUpdater(
                         "Cannot revert $item (or any other API item) as no previously released API has been provided"
                     )
                     null
-                } else
-                    item.findCorrespondingItemIn(
-                        codebase,
-                        // A method that overrides a method in the API should not be considered to
-                        // be hidden as the method can still be called through the overridden
-                        // method. This is set to true so that when a method is flagged and the
-                        // associated flag is disabled then this will find a method that it
-                        // overrides. That will prevent the method from trying to hide the
-                        // overridden method.
-                        superMethods = true,
+                } else {
+                    findRevertItemInCodebase(codebase, item)
+                }
+            }
+
+        /**
+         * Find or synthesize the item in [codebase] (`previouslyReleasedCodebase`) to which [item]
+         * should revert.
+         */
+        private fun findRevertItemInCodebase(
+            codebase: Codebase,
+            item: SelectableItem,
+        ): SelectableItem? {
+            if (item !is MethodItem) {
+                return item.findCorrespondingItemIn(codebase)
+            }
+
+            val correspondingClass =
+                item.containingClass().findCorrespondingItemIn(codebase) ?: return null
+
+            // Prefer a method declared directly on the corresponding class in the previously
+            // released API.
+            correspondingClass.findMethod(item)?.let {
+                return it
+            }
+
+            // Static and private methods do not override ancestor methods, so if no direct match
+            // exists on the corresponding class there is no ancestor method to revert to.
+            if (item.modifiers.isStatic() || item.modifiers.isPrivate()) {
+                return null
+            }
+
+            // A method that overrides an existing method in the API should not be hidden when
+            // reverted if an overridden ancestor method has the same erased JVM signature;
+            // otherwise hiding a specialized generic override (which requires a bridge method in
+            // bytecode) leaves the inherited generic method intact without introducing a new
+            // specialized signature.
+            val duplicated =
+                findDuplicatedOverriddenAncestorMethod(correspondingClass, item) ?: return null
+
+            // Ensure a duplicated method from a narrower API surface (e.g. a public interface)
+            // does not leak that narrower surface onto a wider-surface subclass (e.g. @SystemApi),
+            // which would otherwise hide non-elidable overrides from the wider surface delta.
+            val apiSurfaces = codebase.apiSurfaces
+            val duplicatedSelectedApi = duplicated.selectedApi
+            val candidateSurface =
+                duplicatedSelectedApi.itemApiVariants.narrowestSurfaceFor(apiSurfaces)
+            val classSurface =
+                correspondingClass.selectedApi.itemApiVariants.widestSurfaceFor(apiSurfaces)
+            if (
+                duplicatedSelectedApi is MutableSelectedApi<*> &&
+                    candidateSurface != null &&
+                    classSurface != null &&
+                    candidateSurface < classSurface
+            ) {
+                duplicatedSelectedApi.itemApiVariants =
+                    duplicatedSelectedApi.itemApiVariants.moveVariantsBetweenSurfaces(
+                        candidateSurface,
+                        classSurface,
                     )
             }
+
+            if (
+                duplicated.modifiers.isAbstract() &&
+                    !correspondingClass.modifiers.isAbstract() &&
+                    !correspondingClass.isInterface()
+            ) {
+                duplicated.mutateModifiers { setAbstract(false) }
+            }
+
+            return duplicated
+        }
+
+        /**
+         * Find an overrideable, API-visible (non-`static`, non-`private`, non-`final`, with API
+         * visibility and non-empty `itemApiVariants`) ancestor method matching [template] on a
+         * superclass or superinterface of [startingClass] whose erased JVM descriptor is unchanged
+         * after duplicating onto [startingClass], continuing past inaccessible or generic ancestors
+         * whose erasure differs after type substitution.
+         *
+         * Prefers an ancestor whose duplicated erased JVM descriptor exactly matches [template]
+         * (for example, preferring a covariant interface override over a broader superclass
+         * method), falling back to the most specific matching-erasure ancestor otherwise.
+         */
+        private fun findDuplicatedOverriddenAncestorMethod(
+            startingClass: ClassItem,
+            template: MethodItem,
+        ): MethodItem? {
+            // Per JLS 8.4.3.3, if any superclass declares an API-visible `final` method matching
+            // `template`, `startingClass` cannot override it even if a higher ancestor or interface
+            // also declares a non-final matching method.
+            var superClass = startingClass.superClass()
+            val visitedSuperClasses = HashSet<ClassItem>()
+            while (superClass != null && visitedSuperClasses.add(superClass)) {
+                if (
+                    superClass.methods().any {
+                        !it.modifiers.isStatic() &&
+                            !it.modifiers.isPrivate() &&
+                            it.modifiers.isFinal() &&
+                            it.selectedApi.itemApiVariants.isNotEmpty() &&
+                            it.matches(template)
+                    }
+                ) {
+                    return null
+                }
+                superClass = superClass.superClass()
+            }
+
+            val templateDesc = template.internalDesc()
+            val visited = HashSet<ClassItem>()
+            var fallback: MethodItem? = null
+
+            fun search(cls: ClassItem): MethodItem? {
+                if (!visited.add(cls)) return null
+                if (cls !== startingClass) {
+                    for (candidate in cls.methods()) {
+                        if (
+                            !candidate.modifiers.isStatic() &&
+                                !candidate.modifiers.isPrivate() &&
+                                !candidate.modifiers.isFinal() &&
+                                candidate.modifiers.hasApiVisibility() &&
+                                candidate.selectedApi.itemApiVariants.isNotEmpty() &&
+                                candidate.matches(template)
+                        ) {
+                            val duplicated = candidate.duplicate(startingClass)
+                            val duplicatedDesc = duplicated.internalDesc()
+                            if (duplicatedDesc == candidate.internalDesc()) {
+                                if (duplicatedDesc == templateDesc) {
+                                    return duplicated
+                                }
+                                if (
+                                    fallback == null ||
+                                        isMoreSpecificReturnType(
+                                            startingClass.codebase,
+                                            duplicated,
+                                            fallback!!,
+                                        )
+                                ) {
+                                    fallback = duplicated
+                                }
+                            }
+                        }
+                    }
+                }
+                cls.superClass()?.let { superCls ->
+                    search(superCls)?.let {
+                        return it
+                    }
+                }
+                for (itf in cls.interfaceTypes()) {
+                    val itfClass = itf.resolveClass(cls.codebase) ?: continue
+                    search(itfClass)?.let {
+                        return it
+                    }
+                }
+                return null
+            }
+
+            return search(startingClass) ?: fallback
+        }
+
+        /**
+         * Return `true` if [candidate]'s return type is strictly more specific than [current]'s
+         * return type, so fallback selection prefers the narrowest covariant ancestor signature.
+         */
+        private fun isMoreSpecificReturnType(
+            codebase: Codebase,
+            candidate: MethodItem,
+            current: MethodItem,
+        ): Boolean {
+            val candidateReturn = candidate.returnType()
+            val currentReturn = current.returnType()
+            if (currentReturn.isJavaLangObject() && !candidateReturn.isJavaLangObject()) {
+                return true
+            }
+            val candidateClass =
+                (candidateReturn.asErasedType() as? ClassTypeItem)?.resolveClass(codebase)
+                    ?: return false
+            val currentClass =
+                (currentReturn.asErasedType() as? ClassTypeItem)?.resolveClass(codebase)
+                    ?: return false
+            return candidateClass.qualifiedName() != currentClass.qualifiedName() &&
+                candidateClass.extendsOrImplements(currentClass.qualifiedName())
+        }
     }
 }
 
