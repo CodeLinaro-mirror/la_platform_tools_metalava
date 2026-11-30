@@ -528,6 +528,232 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
     }
 
     @Test
+    fun `Test CLASS_PATH nested class followed by COMMAND_LINE outer class`() {
+        val codebase =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "classpath.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public static class Outer.ClassPathNested {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.CLASS_PATH,
+                    ),
+                    SignatureFile.fromText(
+                        "source.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                @Deprecated public class Outer {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.COMMAND_LINE,
+                    ),
+                )
+            )
+
+        val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
+        assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
+        assertTrue(outer.modifiers.isDeprecated())
+
+        val nested = codebase.assertClass("test.pkg.Outer.ClassPathNested", expectedEmit = false)
+        assertEquals(ClassOrigin.CLASS_PATH, nested.origin)
+        assertSame(outer, nested.containingClass())
+
+        // TODO(b/591740776): transferNestedClassesTo unconditionally adds CLASS_PATH nested
+        //   classes to the COMMAND_LINE replacement, leaking ClassPathNested into
+        //   outer.nestedClasses() and PackageItem.allClasses().
+        assertEquals(listOf(nested), outer.nestedClasses())
+        assertEquals(listOf(outer, nested), outer.containingPackage().allClasses().toList())
+    }
+
+    @Test
+    fun `Test 3-level CLASS_PATH nested classes followed by COMMAND_LINE outer and middle classes`() {
+        val files =
+            listOf(
+                SignatureFile.fromText(
+                    "classpath.txt",
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                            public static class Outer.Middle.ClassPathInner {
+                            }
+                        }
+                    """
+                        .trimIndent(),
+                    classOrigin = ClassOrigin.CLASS_PATH,
+                ),
+                SignatureFile.fromText(
+                    "outer.txt",
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                            @Deprecated public class Outer {
+                            }
+                        }
+                    """
+                        .trimIndent(),
+                    classOrigin = ClassOrigin.COMMAND_LINE,
+                ),
+                SignatureFile.fromText(
+                    "middle.txt",
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                            @Deprecated public static class Outer.Middle {
+                            }
+                        }
+                    """
+                        .trimIndent(),
+                    classOrigin = ClassOrigin.COMMAND_LINE,
+                ),
+            )
+
+        fun verifyHierarchy(orderedFiles: List<SignatureFile>) {
+            val codebase = ApiFile.parseApi(orderedFiles)
+            val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
+            val middle = codebase.assertClass("test.pkg.Outer.Middle", expectedEmit = true)
+            val inner =
+                codebase.assertClass("test.pkg.Outer.Middle.ClassPathInner", expectedEmit = false)
+
+            assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
+            assertEquals(ClassOrigin.COMMAND_LINE, middle.origin)
+            assertEquals(ClassOrigin.CLASS_PATH, inner.origin)
+            assertTrue(outer.modifiers.isDeprecated())
+            assertTrue(middle.modifiers.isDeprecated())
+            assertEquals(listOf(middle), outer.nestedClasses())
+
+            // TODO(b/591740776): transferNestedClassesTo unconditionally adds CLASS_PATH nested
+            //   classes to the COMMAND_LINE replacement, leaking ClassPathInner into
+            //   middle.nestedClasses() and PackageItem.allClasses().
+            assertEquals(listOf(inner), middle.nestedClasses())
+            assertEquals(
+                listOf(outer, middle, inner),
+                outer.containingPackage().allClasses().toList(),
+            )
+            assertSame(outer, middle.containingClass())
+            assertSame(middle, inner.containingClass())
+        }
+
+        verifyHierarchy(files)
+        verifyHierarchy(listOf(files[0], files[2], files[1]))
+    }
+
+    @Test
+    fun `Test CLASS_PATH nested class followed by COMMAND_LINE sibling and outer class`() {
+        val codebase =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "classpath.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public static class Outer.ClassPathNested {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.CLASS_PATH,
+                    ),
+                    SignatureFile.fromText(
+                        "source.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public static class Outer.CmdNested {
+                                }
+                                @Deprecated public class Outer {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.COMMAND_LINE,
+                    ),
+                )
+            )
+
+        val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
+        val cmdNested = codebase.assertClass("test.pkg.Outer.CmdNested", expectedEmit = true)
+        val classPathNested =
+            codebase.assertClass("test.pkg.Outer.ClassPathNested", expectedEmit = false)
+
+        assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
+        assertTrue(outer.modifiers.isDeprecated())
+        assertEquals(ClassOrigin.CLASS_PATH, classPathNested.origin)
+
+        // TODO(b/591740776): Attaching the unattached Outer stub via CmdNested leaves the
+        //   pre-existing ClassPathNested in Outer.nestedClasses(), leaking it into the replacement
+        //   and PackageItem.allClasses().
+        assertEquals(listOf(classPathNested, cmdNested), outer.nestedClasses())
+        assertEquals(
+            listOf(outer, classPathNested, cmdNested),
+            outer.containingPackage().allClasses().toList(),
+        )
+        assertSame(outer, cmdNested.containingClass())
+        assertSame(outer, classPathNested.containingClass())
+    }
+
+    @Test
+    fun `Test CLASS_PATH nested class when CLASS_PATH outer class is promoted to COMMAND_LINE`() {
+        val codebase =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "classpath.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public class Outer {
+                                }
+                                public static class Outer.ClassPathNested {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.CLASS_PATH,
+                    ),
+                    SignatureFile.fromText(
+                        "source.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public class Outer {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.COMMAND_LINE,
+                    ),
+                )
+            )
+
+        val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
+        val classPathNested =
+            codebase.assertClass("test.pkg.Outer.ClassPathNested", expectedEmit = false)
+
+        assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
+        assertEquals(ClassOrigin.CLASS_PATH, classPathNested.origin)
+
+        // TODO(b/591740776): Promoting Outer to COMMAND_LINE via addToParentHierarchy() leaves
+        //   pre-existing ClassPathNested attached in outer.nestedClasses() and
+        //   PackageItem.allClasses().
+        assertEquals(listOf(classPathNested), outer.nestedClasses())
+        assertEquals(
+            listOf(outer, classPathNested),
+            outer.containingPackage().allClasses().toList(),
+        )
+        assertSame(outer, classPathNested.containingClass())
+    }
+
+    @Test
     fun `Test COMMAND_LINE nested class followed by CLASS_PATH outer class`() {
         val codebase =
             ApiFile.parseApi(
