@@ -2592,4 +2592,622 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                 ),
         )
     }
+
+    /**
+     * Verify that when a previously released class's `@FlaggedApi`-guarded superclass or interface
+     * change is reverted, unannotated overrides of methods declared only on the reverted supertypes
+     * are also hidden rather than left behind on the reverted class, and `public` classes whose
+     * `@SystemApi` superclass is reverted are not emitted in the `system` delta signature file.
+     */
+    @Test
+    fun `Test that reverting superclass and interface changes hides overrides of reverted supertypes`() {
+        val publicStubsKeepAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class AddedInterface implements java.lang.AutoCloseable {
+                        public AddedInterface() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class ChangedSuper extends test.pkg.NewSuper {
+                        public ChangedSuper() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class NewSuper extends test.pkg.OldSuper {
+                        public NewSuper() { throw new RuntimeException("Stub!"); }
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class OldSuper {
+                        public OldSuper() { throw new RuntimeException("Stub!"); }
+                        public void oldMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicAddingSystemSuper {
+                        public PublicAddingSystemSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicKeepingSystemSuperRevertingInterface implements java.lang.AutoCloseable {
+                        public PublicKeepingSystemSuperRevertingInterface() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        val publicStubsRevertAll =
+            arrayOf(
+                // TODO(b/588340459): close() should be hidden when AddedInterface reverts away
+                //  implements AutoCloseable.
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class AddedInterface {
+                        public AddedInterface() { throw new RuntimeException("Stub!"); }
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                // TODO(b/588340459): newSuperMethod() should be hidden when ChangedSuper reverts
+                //  back to OldSuper.
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class ChangedSuper extends test.pkg.OldSuper {
+                        public ChangedSuper() { throw new RuntimeException("Stub!"); }
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class NewSuper extends test.pkg.OldSuper {
+                        public NewSuper() { throw new RuntimeException("Stub!"); }
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class OldSuper {
+                        public OldSuper() { throw new RuntimeException("Stub!"); }
+                        public void oldMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicAddingSystemSuper {
+                        public PublicAddingSystemSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                // TODO(b/588340459): close() should be hidden when
+                //  PublicKeepingSystemSuperRevertingInterface reverts away implements
+                //  AutoCloseable.
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicKeepingSystemSuperRevertingInterface {
+                        public PublicKeepingSystemSuperRevertingInterface() { throw new RuntimeException("Stub!"); }
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        val systemStubsKeepAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class AddedInterface implements java.lang.AutoCloseable {
+                        public AddedInterface() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class ChangedSuper extends test.pkg.NewSuper {
+                        public ChangedSuper() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class NewSuper extends test.pkg.OldSuper {
+                        public NewSuper() { throw new RuntimeException("Stub!"); }
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class OldSuper {
+                        public OldSuper() { throw new RuntimeException("Stub!"); }
+                        public void oldMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicAddingSystemSuper extends test.pkg.SystemSuper {
+                        public PublicAddingSystemSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicKeepingSystemSuperRevertingInterface extends test.pkg.SystemSuper implements java.lang.AutoCloseable {
+                        public PublicKeepingSystemSuperRevertingInterface() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class SystemAddedInterface implements java.lang.AutoCloseable {
+                        public SystemAddedInterface() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class SystemSuper {
+                        public SystemSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        val systemStubsRevertAll =
+            arrayOf(
+                // TODO(b/588340459): close() should be hidden when AddedInterface reverts away
+                //  implements AutoCloseable.
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class AddedInterface {
+                        public AddedInterface() { throw new RuntimeException("Stub!"); }
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                // TODO(b/588340459): newSuperMethod() should be hidden when ChangedSuper reverts
+                //  back to OldSuper.
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class ChangedSuper extends test.pkg.OldSuper {
+                        public ChangedSuper() { throw new RuntimeException("Stub!"); }
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class NewSuper extends test.pkg.OldSuper {
+                        public NewSuper() { throw new RuntimeException("Stub!"); }
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class OldSuper {
+                        public OldSuper() { throw new RuntimeException("Stub!"); }
+                        public void oldMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicAddingSystemSuper {
+                        public PublicAddingSystemSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                // TODO(b/588340459): close() should be hidden when
+                //  PublicKeepingSystemSuperRevertingInterface reverts away implements
+                //  AutoCloseable.
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicKeepingSystemSuperRevertingInterface extends test.pkg.SystemSuper {
+                        public PublicKeepingSystemSuperRevertingInterface() { throw new RuntimeException("Stub!"); }
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                // TODO(b/588340459): close() should be hidden when SystemAddedInterface reverts
+                //  away implements AutoCloseable.
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class SystemAddedInterface {
+                        public SystemAddedInterface() { throw new RuntimeException("Stub!"); }
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class SystemSuper {
+                        public SystemSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    public class OldSuper {
+                        public OldSuper() {}
+                        public void oldMethod() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    public class NewSuper extends OldSuper {
+                        public NewSuper() {}
+                        public void newSuperMethod() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.SystemApi;
+
+                    @SystemApi
+                    public class SystemSuper {
+                        @SystemApi
+                        public SystemSuper() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class AddedInterface implements AutoCloseable {
+                        public AddedInterface() {}
+
+                        @Override
+                        public void close() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class ChangedSuper extends NewSuper {
+                        public ChangedSuper() {}
+
+                        @Override
+                        public void newSuperMethod() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class PublicAddingSystemSuper extends SystemSuper {
+                        public PublicAddingSystemSuper() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class PublicKeepingSystemSuperRevertingInterface extends SystemSuper implements AutoCloseable {
+                        public PublicKeepingSystemSuperRevertingInterface() {}
+
+                        @Override
+                        public void close() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import android.annotation.SystemApi;
+                    import test.pkg.flags.Flags;
+
+                    @SystemApi
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class SystemAddedInterface implements AutoCloseable {
+                        @SystemApi
+                        public SystemAddedInterface() {}
+
+                        @Override
+                        public void close() {}
+                    }
+                """
+            ),
+            extraArguments = hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class AddedInterface {
+                                ctor public AddedInterface();
+                              }
+                              public class ChangedSuper extends test.pkg.OldSuper {
+                                ctor public ChangedSuper();
+                              }
+                              public class NewSuper extends test.pkg.OldSuper {
+                                ctor public NewSuper();
+                                method public void newSuperMethod();
+                              }
+                              public class OldSuper {
+                                ctor public OldSuper();
+                                method public void oldMethod();
+                              }
+                              public class PublicAddingSystemSuper {
+                                ctor public PublicAddingSystemSuper();
+                              }
+                              public class PublicKeepingSystemSuperRevertingInterface {
+                                ctor public PublicKeepingSystemSuperRevertingInterface();
+                              }
+                            }
+                        """,
+                    Surface.SYSTEM to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class PublicKeepingSystemSuperRevertingInterface extends test.pkg.SystemSuper {
+                              }
+                              public class SystemAddedInterface {
+                                ctor public SystemAddedInterface();
+                              }
+                              public class SystemSuper {
+                                ctor public SystemSuper();
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class AddedInterface implements java.lang.AutoCloseable {
+                                    ctor public AddedInterface();
+                                    method public void close();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class ChangedSuper extends test.pkg.NewSuper {
+                                    ctor public ChangedSuper();
+                                  }
+                                  public class NewSuper extends test.pkg.OldSuper {
+                                    ctor public NewSuper();
+                                    method public void newSuperMethod();
+                                  }
+                                  public class OldSuper {
+                                    ctor public OldSuper();
+                                    method public void oldMethod();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class PublicAddingSystemSuper {
+                                    ctor public PublicAddingSystemSuper();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class PublicKeepingSystemSuperRevertingInterface implements java.lang.AutoCloseable {
+                                    ctor public PublicKeepingSystemSuperRevertingInterface();
+                                    method public void close();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = publicStubsKeepAll,
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+
+                        // TODO(b/588340459): Should be empty once AddedInterface.close() and
+                        //  PublicKeepingSystemSuperRevertingInterface.close() are hidden on revert.
+                        expectedIssues =
+                            """
+                                src/test/pkg/AddedInterface.java:11: warning: New API must be flagged with @FlaggedApi: method test.pkg.AddedInterface.close() [UnflaggedApi]
+                                src/test/pkg/PublicKeepingSystemSuperRevertingInterface.java:11: warning: New API must be flagged with @FlaggedApi: method test.pkg.PublicKeepingSystemSuperRevertingInterface.close() [UnflaggedApi]
+                            """,
+                        expectedApiSignature =
+                            // TODO(b/588340459): AddedInterface.close() and
+                            //  PublicKeepingSystemSuperRevertingInterface.close() should be hidden
+                            //  on revert.
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class AddedInterface {
+                                    ctor public AddedInterface();
+                                    method public void close();
+                                  }
+                                  public class ChangedSuper extends test.pkg.OldSuper {
+                                    ctor public ChangedSuper();
+                                  }
+                                  public class NewSuper extends test.pkg.OldSuper {
+                                    ctor public NewSuper();
+                                    method public void newSuperMethod();
+                                  }
+                                  public class OldSuper {
+                                    ctor public OldSuper();
+                                    method public void oldMethod();
+                                  }
+                                  public class PublicAddingSystemSuper {
+                                    ctor public PublicAddingSystemSuper();
+                                  }
+                                  public class PublicKeepingSystemSuperRevertingInterface {
+                                    ctor public PublicKeepingSystemSuperRevertingInterface();
+                                    method public void close();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = publicStubsRevertAll,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class PublicAddingSystemSuper extends test.pkg.SystemSuper {
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class PublicKeepingSystemSuperRevertingInterface extends test.pkg.SystemSuper implements java.lang.AutoCloseable {
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class SystemAddedInterface implements java.lang.AutoCloseable {
+                                    ctor public SystemAddedInterface();
+                                    method public void close();
+                                  }
+                                  public class SystemSuper {
+                                    ctor public SystemSuper();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = systemStubsKeepAll,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.REVERT_ALL,
+
+                        // TODO(b/588340459): Should be empty once SystemAddedInterface.close() is
+                        //  hidden on revert.
+                        expectedIssues =
+                            """
+                                src/test/pkg/SystemAddedInterface.java:14: warning: New API must be flagged with @FlaggedApi: method test.pkg.SystemAddedInterface.close() [UnflaggedApi]
+                            """,
+                        expectedApiSignature =
+                            // TODO(b/588340459): PublicAddingSystemSuper should not be emitted in
+                            //  the system delta once its SystemSuper superclass is reverted,
+                            //  PublicKeepingSystemSuperRevertingInterface should preserve its
+                            //  SystemSuper superclass in the system delta, and
+                            //  SystemAddedInterface.close() should be hidden on revert.
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class PublicAddingSystemSuper {
+                                  }
+                                  public class PublicKeepingSystemSuperRevertingInterface extends test.pkg.SystemSuper {
+                                  }
+                                  public class SystemAddedInterface {
+                                    ctor public SystemAddedInterface();
+                                    method public void close();
+                                  }
+                                  public class SystemSuper {
+                                    ctor public SystemSuper();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = systemStubsRevertAll,
+                    ),
+                ),
+        )
+    }
 }

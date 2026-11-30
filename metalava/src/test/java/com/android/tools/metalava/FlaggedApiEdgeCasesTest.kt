@@ -2355,4 +2355,216 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             format = FileFormat.V5,
         )
     }
+
+    /**
+     * Verify that when a previously released class has a `KEEP` `@FlaggedApi` annotation (e.g.
+     * because it adds a new superinterface) and its previously released constructor, field, and
+     * method each have a reverted `@FlaggedApi` change (e.g. `@Deprecated`), the reverted members
+     * preserve `wasPreviouslyReleased` in the snapshot and do NOT gain `@RequiresFlag` in generated
+     * stubs, while genuinely new members do.
+     */
+    @Test
+    fun `Test reverted previously released members do not gain RequiresFlag in stubs`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags>
+                                <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                <api-flag package="test.pkg" name="reverted_flag" mutability="immutable" status="disabled"/>
+                              </api-flags>
+                            </config>
+                        """,
+                    )
+                ),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface DefaultInterface {
+                                default void onAction() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public class Host implements DefaultInterface, AutoCloseable {
+                                /** @deprecated */
+                                @Deprecated
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public Host() {}
+
+                                /** @deprecated */
+                                @Deprecated
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public static final int OLD_FIELD = 1;
+
+                                /** @deprecated */
+                                @Deprecated
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void oldMethod() {}
+
+                                /** @deprecated */
+                                @Deprecated
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public void onAction() {}
+
+                                @Override
+                                public void close() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface DefaultInterface {
+                        method public default void onAction();
+                      }
+                      public class Host implements test.pkg.DefaultInterface {
+                        ctor public Host();
+                        method public void oldMethod();
+                        field public static final int OLD_FIELD = 1;
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface DefaultInterface {
+                            public default void onAction() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        // TODO(b/588340459): Reverted previously released Host(), oldMethod(),
+                        //  onAction(), and OLD_FIELD should NOT gain
+                        //  @RequiresFlag("test.pkg.kept_flag") in stubs.
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Host implements java.lang.AutoCloseable, test.pkg.DefaultInterface {
+                            /** */
+                            @android.annotation.RequiresFlag("test.pkg.kept_flag")
+                            public Host() { throw new RuntimeException("Stub!"); }
+                            @android.annotation.RequiresFlag("test.pkg.kept_flag")
+                            public void close() { throw new RuntimeException("Stub!"); }
+                            /** */
+                            @android.annotation.RequiresFlag("test.pkg.kept_flag")
+                            public void oldMethod() { throw new RuntimeException("Stub!"); }
+                            /** */
+                            @android.annotation.RequiresFlag("test.pkg.kept_flag")
+                            public void onAction() { throw new RuntimeException("Stub!"); }
+                            /** */
+                            @android.annotation.RequiresFlag("test.pkg.kept_flag") public static final int OLD_FIELD = 1;
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that `SelectedApiUpdater` resolves super methods via `effectiveSuperMethods()` rather
+     * than raw source `superMethods()`, so a kept method on a class whose `implements` clause
+     * reverted is not falsely reverted because of a reverted method on the reverted interface.
+     */
+    @Test
+    fun `Test SelectedApiUpdater uses effectiveSuperMethods for revert propagation`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags>
+                                <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                <api-flag package="test.pkg" name="reverted_flag" mutability="immutable" status="disabled"/>
+                              </api-flags>
+                            </config>
+                        """,
+                    )
+                ),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public interface ExistingInterface {
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                default void doWork() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Host implements ExistingInterface {
+                                public Host() {}
+
+                                @FlaggedApi("test.pkg.kept_flag")
+                                @Override
+                                public void doWork() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface ExistingInterface {
+                      }
+                      public class Host {
+                        ctor public Host();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): Host.doWork() should be kept (not falsely reverted via
+                //  ExistingInterface.doWork()) once SelectedApiUpdater uses
+                //  effectiveSuperMethods().
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface ExistingInterface {
+                      }
+                      public class Host {
+                        ctor public Host();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
 }

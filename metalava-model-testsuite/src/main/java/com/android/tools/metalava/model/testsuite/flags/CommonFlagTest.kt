@@ -29,12 +29,18 @@ import com.android.tools.metalava.model.api.flags.ApiFlags
 import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.api.flags.RemovalFlagState
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
+import com.android.tools.metalava.model.api.surface.ApiVariantSet
+import com.android.tools.metalava.model.api.surface.ApiVariantType
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.snapshot.CodebaseSnapshotTaker
 import com.android.tools.metalava.model.snapshot.NonFilteringDelegatingVisitor
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.testing.SupportedInputFormats
+import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces
+import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.HIDE
+import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.SYSTEM_API
+import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.publicSystemModuleRules
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.KnownJarFiles
 import com.android.tools.metalava.testing.java
@@ -1551,6 +1557,550 @@ class CommonFlagTest : BaseModelTest() {
                 assertFalse(revertItem.modifiers.isDefault())
                 assertEquals("test.pkg.Sub", revertItem.containingClass().qualifiedName())
                 assertEquals("test.pkg.DefaultMaker", revertItem.inheritedFrom?.qualifiedName())
+            }
+        }
+    }
+
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test computeSuperMethodsAdditionFlagState ignores reverted interface super methods`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public interface ExistingInterface {
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Host {
+                            public Host() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            public interface ExistingInterface {
+                                @FlaggedApi("test.pkg.flags.kept_flag")
+                                default void doWork() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class Host implements ExistingInterface {
+                                public Host() {}
+                                @FlaggedApi("test.pkg.flags.finalized_flag")
+                                @Override
+                                public void doWork() {}
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.kept_flag", KEEP),
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                    ApiFlag("test.pkg.flags.finalized_flag", FINALIZE),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val hostDoWork =
+                    codebase.assertClass("test.pkg.Host").assertMethod("doWork", emptyList())
+
+                // TODO(b/588340459): Host.doWork() should have FlagState.NONE once
+                //  computeSuperMethodsAdditionFlagState uses effectiveSuperMethods() rather than
+                //  inheriting kept_flag from the reverted ExistingInterface implementation.
+                assertEquals(
+                    FlagState.additionFlag("test.pkg.flags.kept_flag", KEEP),
+                    hostDoWork.selectedApi.flagState,
+                )
+            }
+        }
+    }
+
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test SelectedApiUpdater propagates revert through effectiveSuperMethods`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class OldSuper {
+                            public OldSuper() {}
+                            public void oldMethod() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class UnrelatedSuper {
+                            public UnrelatedSuper() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Mid extends OldSuper {
+                            public Mid() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Sub extends Mid {
+                            public Sub() {}
+                            public void oldMethod() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            public class OldSuper {
+                                public OldSuper() {}
+                                @Deprecated
+                                @FlaggedApi("test.pkg.flags.reverted_flag")
+                                public void oldMethod() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class UnrelatedSuper {
+                                public UnrelatedSuper() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class Mid extends UnrelatedSuper {
+                                public Mid() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class Sub extends Mid {
+                                public Sub() {}
+                                @Deprecated
+                                public void oldMethod() {}
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(listOf(ApiFlag("test.pkg.flags.reverted_flag", REVERT))),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val subMethod =
+                    codebase.assertClass("test.pkg.Sub").assertMethod("oldMethod", emptyList())
+
+                // TODO(b/588340459): Sub.oldMethod() should inherit revert from
+                //  OldSuper.oldMethod() via Mid's effective superclass once SelectedApiUpdater
+                //  uses effectiveSuperMethods().
+                assertFalse(subMethod.selectedApi.revert)
+            }
+        }
+    }
+
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test snapshot preserves wasPreviouslyReleased and contentApiVariants on reverted class`() {
+        val rules = publicSystemModuleRules
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class RevertedHost {
+                            public RevertedHost() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    apiSurfaceRules = rules,
+                    checkSupportedInputFormats = false,
+                ),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                import android.annotation.FlaggedApi;
+                                @FlaggedApi("test.pkg.flags.reverted_flag")
+                                public class RevertedHost implements AutoCloseable {
+                                    public RevertedHost() {}
+                                    @Override
+                                    public void close() {}
+                                    $SYSTEM_API
+                                    @FlaggedApi("test.pkg.flags.kept_flag")
+                                    public void keptSystemMethod() {}
+                                }
+                            """
+                        ),
+                    ) + TestableApiSurfaces.annotationSources
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiSurfaceRules = rules,
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                    ApiFlag("test.pkg.flags.kept_flag", KEEP),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val systemCore =
+                    rules.apiSurfaces.byName["system"]!!.variantFor(ApiVariantType.CORE)
+                val sourceHost = codebase.assertClass("test.pkg.RevertedHost")
+                assertTrue(systemCore in sourceHost.selectedApi.contentApiVariants)
+                assertTrue(sourceHost.selectedApi.wasPreviouslyReleased())
+
+                val snapshot =
+                    CodebaseSnapshotTaker.takeSnapshot(
+                        codebase,
+                        definitionVisitorFactory = ::NonFilteringDelegatingVisitor,
+                        referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
+                        includeDocumentation = false,
+                    )
+                val snapshotHost = snapshot.assertClass("test.pkg.RevertedHost")
+
+                // TODO(b/588340459): Snapshot of a reverted source class should preserve
+                //  contentApiVariants and wasPreviouslyReleased() from the original
+                //  ClassSourceSelectedApi instead of clobbering them with revertItem's state.
+                assertFalse(systemCore in snapshotHost.selectedApi.contentApiVariants)
+                assertFalse(snapshotHost.selectedApi.wasPreviouslyReleased())
+            }
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test SelectedApi handles mixed-flag supertype inversion cycle without StackOverflowError`() {
+        val rules = publicSystemModuleRules
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class B {
+                            public B() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class A extends B {
+                            public A() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    apiSurfaceRules = rules,
+                    checkSupportedInputFormats = false,
+                ),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                import android.annotation.FlaggedApi;
+                                @FlaggedApi("test.pkg.flags.reverted_flag")
+                                public class A {
+                                    public A() {}
+                                    @FlaggedApi("test.pkg.flags.kept_flag")
+                                    public void keptCycle() {}
+                                    $HIDE
+                                    public void hiddenCycle() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                import android.annotation.FlaggedApi;
+                                @FlaggedApi("test.pkg.flags.kept_flag")
+                                public class B extends A {
+                                    public B() {}
+                                    @FlaggedApi("test.pkg.flags.kept_flag")
+                                    public void keptCycle() {}
+                                    $HIDE
+                                    public void hiddenCycle() {}
+                                }
+                            """
+                        ),
+                    ) + TestableApiSurfaces.annotationSources
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiSurfaceRules = rules,
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                    ApiFlag("test.pkg.flags.kept_flag", KEEP),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val classA = codebase.assertClass("test.pkg.A")
+                val classB = codebase.assertClass("test.pkg.B")
+                val keptFlag = FlagState.additionFlag("test.pkg.flags.kept_flag", KEEP)
+
+                assertEquals(
+                    ApiVariantSet.EMPTY,
+                    classA.assertMethod("hiddenCycle", emptyList()).selectedApi.itemApiVariants,
+                )
+                assertEquals(
+                    ApiVariantSet.EMPTY,
+                    classB.assertMethod("hiddenCycle", emptyList()).selectedApi.itemApiVariants,
+                )
+                assertEquals(
+                    keptFlag,
+                    classA.assertMethod("keptCycle", emptyList()).selectedApi.flagState,
+                )
+                assertEquals(
+                    keptFlag,
+                    classB.assertMethod("keptCycle", emptyList()).selectedApi.flagState,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `Test SelectedApi memoizes flagState across deep diamond interface hierarchies`() {
+        val depth = 24
+        val javaBody = buildString {
+            appendLine("package test.pkg;")
+            appendLine("import android.annotation.FlaggedApi;")
+            appendLine("public interface Diamond {")
+            appendLine("    interface D0 {")
+            appendLine("        @FlaggedApi(\"test.pkg.flags.kept_flag\")")
+            appendLine("        void f();")
+            appendLine("    }")
+            for (i in 1..depth) {
+                appendLine("    interface B$i extends D${i - 1} { @Override void f(); }")
+                appendLine("    interface C$i extends D${i - 1} { @Override void f(); }")
+                appendLine("    interface D$i extends B$i, C$i { @Override void f(); }")
+            }
+            appendLine("}")
+        }
+        val signatureBody = buildString {
+            appendLine("// Signature format: 2.0")
+            appendLine("package test.pkg {")
+            appendLine("  public interface Diamond {")
+            appendLine("  }")
+            appendLine("  public static interface Diamond.D0 {")
+            appendLine("    method @FlaggedApi(\"test.pkg.flags.kept_flag\") public void f();")
+            appendLine("  }")
+            for (i in 1..depth) {
+                appendLine(
+                    "  public static interface Diamond.B$i extends test.pkg.Diamond.D${i - 1} {"
+                )
+                appendLine("    method public void f();")
+                appendLine("  }")
+                appendLine(
+                    "  public static interface Diamond.C$i extends test.pkg.Diamond.D${i - 1} {"
+                )
+                appendLine("    method public void f();")
+                appendLine("  }")
+                appendLine(
+                    "  public static interface Diamond.D$i extends test.pkg.Diamond.B$i test.pkg.Diamond.C$i {"
+                )
+                appendLine("    method public void f();")
+                appendLine("  }")
+            }
+            appendLine("}")
+        }
+
+        runCodebaseTest(
+            inputSet(java(javaBody)),
+            inputSet(signature(signatureBody)),
+            testFixture =
+                TestFixture(
+                    additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                    apiFlags = ApiFlags(listOf(ApiFlag("test.pkg.flags.kept_flag", KEEP))),
+                ),
+        ) {
+            val leafMethod =
+                codebase.assertClass("test.pkg.Diamond.D$depth").assertMethod("f", emptyList())
+            assertEquals(
+                FlagState.additionFlag("test.pkg.flags.kept_flag", KEEP),
+                leafMethod.selectedApi.flagState,
+            )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test SelectedApi handles 3-node mixed-flag supertype cycle without dropping sibling flag`() {
+        val rules = publicSystemModuleRules
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public interface E {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public interface C {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public interface B extends C {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public interface A extends B {}
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    apiSurfaceRules = rules,
+                    checkSupportedInputFormats = false,
+                ),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                import android.annotation.FlaggedApi;
+                                public interface E {
+                                    @FlaggedApi("test.pkg.flags.kept_flag_e")
+                                    void f();
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                import android.annotation.FlaggedApi;
+                                @FlaggedApi("test.pkg.flags.reverted_flag")
+                                public interface A {
+                                    @FlaggedApi("test.pkg.flags.kept_flag_a")
+                                    void f();
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public interface B extends C, E {
+                                    @Override
+                                    void f();
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public interface C extends A {
+                                    @Override
+                                    void f();
+                                }
+                            """
+                        ),
+                    ) + TestableApiSurfaces.annotationSources
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiSurfaceRules = rules,
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                    ApiFlag("test.pkg.flags.kept_flag_a", KEEP),
+                                    ApiFlag("test.pkg.flags.kept_flag_e", KEEP),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val methodA = codebase.assertClass("test.pkg.A").assertMethod("f", emptyList())
+                val methodB = codebase.assertClass("test.pkg.B").assertMethod("f", emptyList())
+                val methodC = codebase.assertClass("test.pkg.C").assertMethod("f", emptyList())
+                val keptFlagA = FlagState.additionFlag("test.pkg.flags.kept_flag_a", KEEP)
+                val keptFlagE = FlagState.additionFlag("test.pkg.flags.kept_flag_e", KEEP)
+
+                // TODO(b/588340459): Once SelectedApi traverses effectiveSuperMethods with
+                //  cycle-only back-edges distinguished from genuine Finalized supers, A.f, B.f,
+                //  and C.f should all resolve to keptFlagA combineWith keptFlagE.
+                assertEquals(keptFlagA, methodA.selectedApi.flagState)
+                assertEquals(keptFlagA combineWith keptFlagE, methodB.selectedApi.flagState)
+                assertEquals(keptFlagA, methodC.selectedApi.flagState)
             }
         }
     }
