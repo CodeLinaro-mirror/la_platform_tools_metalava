@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.text
 
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.ClassPathResolver
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
@@ -34,6 +35,8 @@ import com.android.tools.metalava.model.item.PackageInfo
 import com.android.tools.metalava.model.utils.extractOptionalQualifierName
 import com.android.tools.metalava.model.utils.extractPossiblyEmptyQualifierName
 import java.io.File
+import java.util.Collections
+import java.util.IdentityHashMap
 
 internal class TextCodebaseAssembler(
     codebaseFactory: DefaultCodebaseFactory,
@@ -74,6 +77,36 @@ internal class TextCodebaseAssembler(
      * appropriate structure can be fabricated to avoid spurious issues being reported.
      */
     private val requiredStubKindForClass = mutableMapOf<String, StubKind>()
+
+    /**
+     * Placeholder [SkeletonClassItem]s fabricated on demand by [StubClassBuilder] in
+     * [getOrCreateClass]. Tracked separately from real [ClassOrigin.CLASS_PATH] classes (such as
+     * those parsed from `--api-path` signature files) so only fabricated stubs are replaced if a
+     * real declaration for the same class is parsed later. Backed by an identity set because
+     * [ClassItem.equals] compares by `qualifiedName()` rather than object identity.
+     */
+    private val fabricatedStubs: MutableSet<SkeletonClassItem> =
+        Collections.newSetFromMap(IdentityHashMap())
+
+    /** Returns whether [classItem] is a placeholder stub fabricated by [StubClassBuilder]. */
+    internal fun isFabricatedStub(classItem: SkeletonClassItem): Boolean =
+        classItem in fabricatedStubs
+
+    /**
+     * Replace a previously fabricated [stubClass] with the real class produced by
+     * [createReplacement].
+     */
+    internal fun replaceFabricatedStub(
+        stubClass: SkeletonClassItem,
+        createReplacement: () -> SkeletonClassItem,
+    ): SkeletonClassItem {
+        check(stubClass in fabricatedStubs) {
+            "${stubClass.qualifiedName()} is not a fabricated stub"
+        }
+        return codebase.replaceStubClass(stubClass, createReplacement).also {
+            fabricatedStubs.remove(stubClass)
+        }
+    }
 
     override fun newClassRegistered(classItem: ClassItem) {
         // A real class exists so a stub will not be created so the hint as to the kind of class
@@ -168,14 +201,15 @@ internal class TextCodebaseAssembler(
         val requiredStubKind = requiredStubKindForClass.remove(qualifiedName) ?: StubKind.CLASS
 
         return StubClassBuilder.build(
-            assembler = this,
-            qualifiedName = qualifiedName,
-            containingClass = outerClass,
-            containingPackage = pkg,
-        ) {
-            // Apply stub kind specific mutations to the stub class being built.
-            requiredStubKind.mutator(this)
-        }
+                assembler = this,
+                qualifiedName = qualifiedName,
+                containingClass = outerClass,
+                containingPackage = pkg,
+            ) {
+                // Apply stub kind specific mutations to the stub class being built.
+                requiredStubKind.mutator(this)
+            }
+            .also { fabricatedStubs.add(it) }
     }
 
     companion object {

@@ -503,6 +503,7 @@ internal class SignatureFileCodebaseBuilder(
             _,
             typeParameterList,
             typeItemFactory,
+            _,
         ) = resolveDeclaredClassType(
             currentPackage,
             name,
@@ -564,6 +565,7 @@ internal class SignatureFileCodebaseBuilder(
             outerClass,
             typeParameterList,
             typeItemFactory,
+            existingStub,
         ) = resolveDeclaredClassType(currentPackage, fullName, typeParameters, sourcePosition)
 
         var superClassType =
@@ -577,23 +579,29 @@ internal class SignatureFileCodebaseBuilder(
         val interfaceTypes = createInterfaceTypes(classKind, interfaceTypeStrings, typeItemFactory)
         val permitTypes = createPermitTypes(permitTypeStrings, typeItemFactory)
 
-        // Check for the existing class from a previously parsed file. If it was found then use that
-        // and return. If it could not be found then drop through to create it.
-        val classCharacteristics =
-            ClassCharacteristics(
-                fileLocationSource = currentFileLocationSource,
-                sourcePosition = sourcePosition,
-                qualifiedName = qualifiedClassName,
-                fullName = fullName,
-                classKind = classKind,
-                modifiers = modifiers.toImmutable(),
-                superClassType = superClassType,
-                interfaceTypes = interfaceTypes,
-                optionalAliasedType = null,
-                classOrigin = currentClassOrigin,
-            )
-        if (checkForExistingClass(classCharacteristics)) {
-            return
+        // If only a fabricated stub exists for this class, skip checkForExistingClass and replace
+        // the stub immediately with the real class so all class properties (kind, modifiers, type
+        // parameters, supertype defaults, SelectedApi, file location, etc.) are initialized
+        // accurately before parsing the class body.
+        if (existingStub == null) {
+            // Check for the existing class from a previously parsed file. If it was found then use
+            // that and return. If it could not be found then drop through to create it.
+            val classCharacteristics =
+                ClassCharacteristics(
+                    fileLocationSource = currentFileLocationSource,
+                    sourcePosition = sourcePosition,
+                    qualifiedName = qualifiedClassName,
+                    fullName = fullName,
+                    classKind = classKind,
+                    modifiers = modifiers.toImmutable(),
+                    superClassType = superClassType,
+                    interfaceTypes = interfaceTypes,
+                    optionalAliasedType = null,
+                    classOrigin = currentClassOrigin,
+                )
+            if (checkForExistingClass(classCharacteristics)) {
+                return
+            }
         }
 
         // Default the superClassType() to java.lang.Object for any class that is not an interface,
@@ -606,35 +614,38 @@ internal class SignatureFileCodebaseBuilder(
             superClassType = WellKnownTypes.JAVA_LANG_OBJECT_NON_NULL_TYPE
         }
 
-        // Create the DefaultClassItem and set its package.
+        // Create the DefaultClassItem and set its package, replacing any fabricated stub.
         val cl =
-            itemFactory.createClassItem(
-                fileLocationSource = currentFileLocationSource,
-                sourcePosition = sourcePosition,
-                modifiers = modifiers,
-                classKind = classKind,
-                containingClass = outerClass,
-                containingPackage = currentPackage,
-                qualifiedName = qualifiedClassName,
-                typeParameterList = typeParameterList,
-                origin = currentClassOrigin,
-                superClassType = superClassType,
-                interfaceTypes = interfaceTypes.toList(),
-                permitTypes = permitTypes,
-                targetLanguages = targetLanguages,
-                // Classes with the placeholder name for top level declarations in a
-                // MultiplatformCodebase are definitely facade classes. There isn't enough
-                // information to tell for other classes, so this defaults to false otherwise.
-                isFileFacade = fullName == ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME,
-                recordComponentItemsFactory =
-                    if (recordComponents == null) null
-                    else
-                        { classItem ->
-                            recordComponents.map {
-                                it.createRecordComponent(classItem, typeItemFactory)
+            createOrReplaceStub(existingStub) {
+                itemFactory.createClassItem(
+                    fileLocationSource = currentFileLocationSource,
+                    sourcePosition = sourcePosition,
+                    modifiers = modifiers,
+                    classKind = classKind,
+                    containingClass = outerClass,
+                    containingPackage = currentPackage,
+                    qualifiedName = qualifiedClassName,
+                    typeParameterList = typeParameterList,
+                    origin = currentClassOrigin,
+                    superClassType = superClassType,
+                    interfaceTypes = interfaceTypes.toList(),
+                    permitTypes = permitTypes,
+                    targetLanguages = targetLanguages,
+                    // Classes with the placeholder name for top level declarations in a
+                    // MultiplatformCodebase are definitely facade classes. There isn't enough
+                    // information to tell for other classes, so this defaults to false otherwise.
+                    isFileFacade = fullName == ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME,
+                    recordComponentItemsFactory =
+                        if (recordComponents == null) null
+                        else
+                            { classItem ->
+                                recordComponents.map {
+                                    it.createRecordComponent(classItem, typeItemFactory)
+                                }
                             }
-                        }
-            )
+                )
+            }
+
         // Update the class's SelectedApi and record its resolved variant as the default variant for
         // any members parsed in the class body.
         currentClassApiVariant = updateSelectedApi(cl)
@@ -646,6 +657,17 @@ internal class SignatureFileCodebaseBuilder(
         hasExistingMethods = false
         hasExistingProperties = false
     }
+
+    /** Creates a [SkeletonClassItem] using [create], replacing [existingStub] if non-null. */
+    private fun createOrReplaceStub(
+        existingStub: SkeletonClassItem?,
+        create: () -> SkeletonClassItem,
+    ): SkeletonClassItem =
+        if (existingStub != null) {
+            assembler.replaceFabricatedStub(existingStub, create)
+        } else {
+            create()
+        }
 
     /**
      * Checks to see if there is an existing class with the same qualified name as
@@ -768,6 +790,11 @@ internal class SignatureFileCodebaseBuilder(
          * [TextTypeItemFactory.typeParameterScope].
          */
         val typeItemFactory: TextTypeItemFactory,
+        /**
+         * Existing placeholder stub fabricated by [StubClassBuilder] for [qualifiedName] that must
+         * be replaced by the real declaration, or `null` if none exists.
+         */
+        val existingStub: SkeletonClassItem?,
     )
 
     /**
@@ -775,7 +802,7 @@ internal class SignatureFileCodebaseBuilder(
      * [DeclaredClassTypeComponents], using [kind] as the scope description when creating a new
      * [TextTypeItemFactory].
      *
-     * If the qualified name matches an existing class then return its information.
+     * If the qualified name matches an existing non-stub class then return its information.
      */
     private fun resolveDeclaredClassType(
         pkg: PackageItem,
@@ -795,8 +822,9 @@ internal class SignatureFileCodebaseBuilder(
             } else {
                 val qualifiedOuterClassName = qualifiedName(pkgName, outerClassFullName)
 
-                // Search for the outer class in the codebase. This is safe as the outer class
-                // always precedes its nested classes.
+                // Search for the outer class in the codebase, fabricating a placeholder stub if it
+                // has not been parsed yet (replaced immediately if the real outer class is parsed
+                // later).
                 assembler.getOrCreateClass(
                     qualifiedOuterClassName,
                     isOuterClassOfClassInThisCodebase = true
@@ -816,14 +844,17 @@ internal class SignatureFileCodebaseBuilder(
 
         // Decide which type parameter list and factory to actually use.
         //
-        // If the class already exists then reuse its type parameter list and factory, otherwise use
-        // the newly created one.
+        // If a real class already exists then reuse its type parameter list and factory, otherwise
+        // use the newly created one.
         //
         // The reason for this is that otherwise any types parsed with the newly created factory
         // would reference type parameters in the newly created list which are different to the ones
-        // belonging to the existing class.
+        // belonging to the existing class. Fabricated placeholder stubs are ignored so that a real
+        // generic declaration is not compared against the stub's empty TypeParameterList.NONE.
+        val existingClass = codebase.findClassInCodebase(qualifiedName)
+        val existingStub = existingClass?.takeIf { assembler.isFabricatedStub(it) }
         val (actualTypeParameterList, actualTypeItemFactory) =
-            codebase.findClassInCodebase(qualifiedName)?.let { existingClass ->
+            if (existingClass != null && existingStub == null) {
                 // Check to make sure that the type parameter lists are the same.
                 val existingTypeParameterList = existingClass.typeParameterList
                 val existingTypeParameterListString = existingTypeParameterList.toString()
@@ -837,13 +868,16 @@ internal class SignatureFileCodebaseBuilder(
                 }
 
                 Pair(existingTypeParameterList, typeItemFactoryForClass(existingClass))
-            } ?: Pair(typeParameterList, typeItemFactory)
+            } else {
+                Pair(typeParameterList, typeItemFactory)
+            }
 
         return DeclaredClassTypeComponents(
             qualifiedName = qualifiedName,
             outerClass = outerClass,
             typeParameterList = actualTypeParameterList,
             typeItemFactory = actualTypeItemFactory,
+            existingStub = existingStub,
         )
     }
 

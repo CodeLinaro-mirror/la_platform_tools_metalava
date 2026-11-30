@@ -152,43 +152,30 @@ class SignatureToDexCommandTest :
 
     @Test
     fun `Test generate dex signatures - nested class precedes deprecated outer class`() {
-        // TODO(b/591740776): Parsing a nested class before its @Deprecated outer class fabricates
-        //   a non-deprecated stub for Outer, causing ClassMerger to fail with an incompatible
-        //   class definition error when the real Outer is parsed from the second file.
-        commandTest {
-            args += listOf("signature-to-dex")
-
-            args +=
-                unindentedInputFile(
-                    "api0.txt",
-                    """
-                        // Signature format: 2.0
-                        package test.pkg {
-                          @Deprecated public static interface Outer.Nested {
-                            method @Deprecated public void onEvent();
-                          }
-                        }
-                    """,
-                )
-            args +=
-                unindentedInputFile(
-                    "api1.txt",
-                    """
-                        // Signature format: 2.0
-                        package test.pkg {
-                          @Deprecated public class Outer {
-                            method @Deprecated public void doSomething();
-                          }
-                        }
-                    """,
-                )
-
-            val outFile = outputFile("out.dex")
-            args += ARG_OUT
-            args += outFile
-
-            expectedStderr =
-                "Aborting: Unable to parse signature file: TESTROOT/api1.txt:3: Incompatible class test.pkg.Outer definitions"
-        }
+        checkDexSignatures(
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  @Deprecated public static interface Outer.Nested {
+                    method @Deprecated public void onEvent();
+                  }
+                }
+            """,
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  @Deprecated public class Outer {
+                    method @Deprecated public void doSomething();
+                  }
+                }
+            """,
+            expectedDex =
+                """
+                    Ltest/pkg/Outer;
+                    Ltest/pkg/Outer;->doSomething()V
+                    Ltest/pkg/Outer${'$'}Nested;
+                    Ltest/pkg/Outer${'$'}Nested;->onEvent()V
+                """,
+        )
     }
 }

@@ -44,12 +44,11 @@ import com.android.tools.metalava.model.value.Value
  *    [Codebase] to determine the types of its attributes.
  * 3. If merging were performed while parsing a signature file, an annotation on a re-defined class
  *    could be resolved before the annotation's own `@interface` definition later in the signature
- *    file has been parsed. Resolving an unknown class fabricates a stub [ClassItem] with
- *    [ClassKind.CLASS].
- * 4. When the actual `@interface` definition is subsequently parsed with
- *    [ClassKind.ANNOTATION_TYPE], it would find the fabricated stub [ClassItem] already registered
- *    in the [Codebase], compare the stub's [ClassKind.CLASS] against [ClassKind.ANNOTATION_TYPE],
- *    and fail with an incompatible class definition error.
+ *    file has been parsed. Resolving an unknown class fabricates an empty stub [ClassItem] with no
+ *    attribute methods.
+ * 4. Without the annotation's declared attribute return types, attribute [Value]s cannot be
+ *    accurately parsed or compared during merging (even though the fabricated stub is later
+ *    replaced once the real `@interface` declaration is parsed).
  *
  * Recording each re-definition's [ClassCharacteristics] via [deferMergingIntoExistingClass] during
  * parsing and executing [performAnyDeferredMerges] only after all signature files have been parsed
