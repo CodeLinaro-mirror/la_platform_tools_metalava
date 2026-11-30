@@ -4,10 +4,6 @@ com.android.tools.metalava.model.testsuite.annotationitem.CommonAnnotationItemTe
   unknown annotation class with named attribute - array value[kotlin]
   unknown annotation class with named attribute - string value[kotlin]
 
-com.android.tools.metalava.model.testsuite.classitem.CommonSealedClassTest
-  kotlin sealed class with inner subclass erases outer class type arguments[kotlin]
-  sealed inner class permits erase outer class type arguments[java]
-
 com.android.tools.metalava.model.testsuite.parameteritem.CommonParameterKindTest
   Kind for parameters on function with all kinds of parameters[kotlin]
 
