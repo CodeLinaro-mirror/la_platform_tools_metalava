@@ -46,10 +46,13 @@ private const val UPDATE_API_COMPATIBILITY_BASELINE_TASK = "updateApiCompatibili
 /** Name of the lifecycle task that updates API lint baselines on a project. */
 private const val UPDATE_API_LINT_BASELINE_TASK = "updateApiLintBaseline"
 
+/** Name of the lifecycle task that finalizes released API snapshots on a project. */
+private const val FINALIZE_API_TASK = "finalizeApi"
+
 /**
  * Internal Gradle convention plugin (`id("metalava-api-tracking")`) enabling self-hosted API
- * signature generation, diff checking, API lint, compatibility verification, and baseline updates
- * using the locally built Metalava CLI distribution.
+ * signature generation, diff checking, API lint, compatibility verification, baseline updates, and
+ * version finalization using the locally built Metalava CLI distribution.
  */
 class MetalavaApiTrackingPlugin : Plugin<Project> {
 
@@ -128,6 +131,11 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                 task.group = "verification"
                 task.description = "Updates API lint baselines for lint-enabled tracked surfaces."
             }
+        val finalizeApiTask =
+            project.tasks.register(FINALIZE_API_TASK) { task ->
+                task.group = "verification"
+                task.description = "Finalizes released API snapshots for all tracked surfaces."
+            }
 
         project.tasks.named(JavaBasePlugin.CHECK_TASK_NAME).configure { check ->
             check.dependsOn(checkApiTask)
@@ -137,6 +145,7 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
         // plugins.withType) so surfaces with empty sourceProjects stay completely lazy.
         val singleModuleSourceDirs = project.mainJavaAndKotlinSourceDirectories()
         val formatOverrideProvider = project.providers.gradleProperty("metalavaApiFormat")
+        val apiVersionOverrideProvider = project.providers.gradleProperty("apiVersion")
         val seenTaskSuffixes = mutableMapOf<String, String>()
 
         /**
@@ -254,6 +263,7 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
         checkApiTask.configure { it.dependsOn(validatedSurfaceCheck) }
         updateCompatBaselineTask.configure { it.dependsOn(validatedSurfaceCheck) }
         updateLintBaselineTask.configure { it.dependsOn(validatedSurfaceCheck) }
+        finalizeApiTask.configure { it.dependsOn(validatedSurfaceCheck) }
 
         // Configure per-surface conventions and register lazy configurations and tasks reactively
         // without afterEvaluate.
@@ -593,6 +603,26 @@ class MetalavaApiTrackingPlugin : Plugin<Project> {
                     }
                 )
             }
+
+            val finalizeSurfaceTask =
+                project.tasks.register("finalize$taskSuffix", FinalizeApiTask::class.java) { task ->
+                    task.group = "verification"
+                    task.description =
+                        "Freezes the '$surfaceSlug' checked-in API into an immutable release."
+                    task.dependsOn(validatedSurfaceCheck)
+                    task.mustRunAfter(updateSurfaceTask)
+                    task.dependsOn(checkCurrentTask)
+                    task.dependsOn(
+                        spec.checkCompatibility.map { enabled ->
+                            if (enabled) listOf(checkCompatTask) else emptyList()
+                        }
+                    )
+                    task.checkedInApiFile.set(checkedInApiFileProvider)
+                    task.releasedApiDir.set(spec.releasedApiDir)
+                    task.apiVersion.set(apiVersionOverrideProvider.orElse(spec.apiVersion))
+                    task.compatBaselineFile.set(spec.compatBaselineFile)
+                }
+            finalizeApiTask.configure { it.dependsOn(finalizeSurfaceTask) }
         }
     }
 

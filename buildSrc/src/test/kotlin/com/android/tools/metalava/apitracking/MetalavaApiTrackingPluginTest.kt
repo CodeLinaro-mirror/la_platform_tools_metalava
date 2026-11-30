@@ -393,6 +393,61 @@ class MetalavaApiTrackingPluginTest {
     }
 
     @Test
+    fun `finalizeApi enforces guardrails, supports combined updateApi finalizeApi, overrides, and clears compat baseline`() {
+        val workspace = createTrackingWorkspace()
+        addTrackedSingleModule(workspace, version = "1.0", apiLintEnabled = false)
+
+        // Refuses to finalize when api-surfaces/current.txt does not yet exist.
+        val missingCurrent = workspace.runAndFail(":lib:finalizeApi", "--configuration-cache")
+        assertThat(missingCurrent.output)
+            .contains("Checked-in API file 'api-surfaces/current.txt' does not exist")
+
+        // Combined updateApi + finalizeApi succeeds from scratch even with Configuration Cache.
+        workspace.run(":lib:updateApi", ":lib:finalizeApi", "--configuration-cache")
+        val currentApiFile = File(workspace.projectDir, "lib/api-surfaces/current.txt")
+        val released10 = File(workspace.projectDir, "lib/api-surfaces/released/1.0.txt")
+        assertThat(released10.isFile).isTrue()
+        assertThat(released10.readText()).isEqualTo(currentApiFile.readText())
+
+        // Running finalizeApi again for 1.0 fails the immutability check.
+        val duplicateFinalize = workspace.runAndFail(":lib:finalizeApi", "--configuration-cache")
+        assertThat(duplicateFinalize.output).contains("immutable")
+
+        // Attempting to finalize an older version via -PapiVersion fails strict monotonicity.
+        val olderFinalize =
+            workspace.runAndFail(":lib:finalizeApi", "-PapiVersion=0.9", "--configuration-cache")
+        assertThat(olderFinalize.output).contains("strictly greater")
+
+        // Refuses to finalize when api-surfaces/current.txt is stale relative to sources.
+        writeFile(
+            workspace.projectDir,
+            "lib/src/main/java/lib/LibApi.java",
+            "package lib;\npublic class LibApi {}\n",
+        )
+        val staleFinalize =
+            workspace.runAndFail(":lib:finalizeApi", "-PapiVersion=1.1", "--configuration-cache")
+        assertThat(staleFinalize.output).contains("does not match the current API")
+
+        // Refuses to finalize when an unbaselined breaking compatibility change exists.
+        workspace.run(":lib:updateApi", "--configuration-cache")
+        val breakingFinalize =
+            workspace.runAndFail(":lib:finalizeApi", "-PapiVersion=1.1", "--configuration-cache")
+        assertThat(breakingFinalize.output).contains("RemovedMethod: API_SYMBOL:LibApi.hello")
+
+        // Once the breaking change is baselined, finalizeApi -PapiVersion=1.1 writes 1.1.txt and
+        // deletes the absorbed compat-baseline.txt.
+        workspace.run(":lib:updateApiCompatibilityBaseline", "--configuration-cache")
+        val compatBaseline = File(workspace.projectDir, "lib/api-surfaces/compat-baseline.txt")
+        assertThat(compatBaseline.isFile).isTrue()
+
+        workspace.run(":lib:finalizeApi", "-PapiVersion=1.1", "--configuration-cache")
+        val released11 = File(workspace.projectDir, "lib/api-surfaces/released/1.1.txt")
+        assertThat(released11.isFile).isTrue()
+        assertThat(released11.readText()).isEqualTo(currentApiFile.readText())
+        assertThat(compatBaseline.exists()).isFalse()
+    }
+
+    @Test
     fun `root aggregated surface tracks multiple sourceProjects including relative paths, forwards hiddenIssues, and filters classpath`() {
         val workspace =
             createTrackingWorkspace(
@@ -406,6 +461,7 @@ class MetalavaApiTrackingPluginTest {
                         metalavaApiTracking {
                             surface("metalava-api") {
                                 apiVersion.set("1.0")
+
                                 // Mix relative and absolute project paths to verify canonical
                                 // path normalization in classpath component filtering.
                                 sourceProjects.addAll("mod-a", ":mod-b")
@@ -430,6 +486,18 @@ class MetalavaApiTrackingPluginTest {
         assertThat(content).contains("CLASSPATH_HAS:dep-")
         assertThat(content).doesNotContain("CLASSPATH_HAS:mod-a-")
         assertThat(content).doesNotContain("CLASSPATH_HAS:mod-b-")
+
+        workspace.run(":finalizeApi", "--configuration-cache")
+        val finalized = File(workspace.projectDir, "api-surfaces/released/metalava-api/1.0.txt")
+        assertThat(finalized.isFile).isTrue()
+        assertThat(finalized.readText()).isEqualTo(content)
+
+        // Running :check executes :checkApi (including compatibility against 1.0.txt) cleanly
+        // with Configuration Cache.
+        val checkRun = workspace.run(":check", "--configuration-cache")
+        assertThat(checkRun.task(":checkMetalavaApiCompatibility")?.outcome)
+            .isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(checkRun.task(":checkApi")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
     }
 
     @Test
