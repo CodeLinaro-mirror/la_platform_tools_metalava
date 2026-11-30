@@ -56,15 +56,222 @@ class VerifyPublishedArtifactsTaskTest {
     fun `verifyPublishedArtifacts is compatible with Isolated Projects`() {
         val workspace = createEmbeddedMetalavaWorkspace(tempFolder)
 
-        // TODO(b/591133410): Expect run(...) to succeed and reuse configuration cache once
-        //  setUpVerifyPublishedArtifactsTask avoids cross-project model access on subprojects.
-        val result =
-            workspace.runAndFail(
+        val firstRun =
+            workspace.run(
                 "verifyPublishedArtifacts",
                 "-Dorg.gradle.unsafe.isolated-projects=true",
             )
+        assertThat(firstRun.output).contains("Configuration cache entry stored.")
+
+        val secondRun =
+            workspace.run(
+                "verifyPublishedArtifacts",
+                "-Dorg.gradle.unsafe.isolated-projects=true",
+            )
+        assertThat(secondRun.output).contains("Configuration cache entry reused.")
+    }
+
+    @Test
+    fun `verifyPublishedArtifacts isolates external versions and JARs per published artifact`() {
+        val workspace =
+            TestMetalavaWorkspace.create(
+                tempFolder,
+                rootBuildScript =
+                    """
+                        import com.android.tools.metalava.buildinfo.setUpAggregateBuildInfoFileTask
+                        import com.android.tools.metalava.setUpVerifyPublishedArtifactsTask
+
+                        plugins {
+                            id("metalava-build-plugin") apply false
+                        }
+
+                        setUpAggregateBuildInfoFileTask()
+                        setUpVerifyPublishedArtifactsTask(
+                            modelArtifactId = "metalava-model",
+                            modelSmokeCheckClasses = listOf("com.android.tools.metalava.model.ModelApi"),
+                            cliArtifactId = "metalava",
+                            cliMainClass = "com.android.tools.metalava.Driver",
+                            cliArgs = listOf("--version"),
+                            expectedToolProviderName = null,
+                        )
+                    """
+                        .trimIndent(),
+            )
+
+        // Publish two versions of both a direct library and a KMP-style umbrella -> -jvm pair so
+        // :metalava-model resolves 1.0.0 while :metalava upgrades both to 2.0.0. Because "metalava"
+        // sorts before "metalava-model", global version/file-key maps would let metalava-model's
+        // 1.0.0 overwrite metalava's 2.0.0 and place both JAR versions onto metalava's classpath.
+        for (ver in listOf("1.0.0", "2.0.0")) {
+            workspace.publishExternalLibrary(
+                group = "com.example",
+                artifact = "versioned-lib",
+                version = ver,
+                packageName = "com.example.versioned",
+                className = "VersionedLib",
+                source =
+                    """
+                        package com.example.versioned;
+                        public class VersionedLib {
+                            public static String version() { return "$ver"; }
+                        }
+                    """
+                        .trimIndent(),
+            )
+            workspace.publishExternalLibrary(
+                group = "com.example",
+                artifact = "kmp-lib-jvm",
+                version = ver,
+                packageName = "com.example.kmplib",
+                className = "KmpLib",
+                source =
+                    """
+                        package com.example.kmplib;
+                        public class KmpLib {
+                            public static String version() { return "$ver"; }
+                        }
+                    """
+                        .trimIndent(),
+            )
+            publishExternalKmpUmbrella(
+                externalRepoDir = workspace.externalRepoDir,
+                group = "com.example",
+                artifact = "kmp-lib",
+                jvmArtifact = "kmp-lib-jvm",
+                version = ver,
+            )
+        }
+
+        workspace.addSubproject(
+            path = ":metalava-model",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("metalava-build-plugin")
+                        id("maven-publish")
+                    }
+                    dependencies {
+                        api("com.example:versioned-lib:1.0.0")
+                        implementation("com.example:kmp-lib:1.0.0")
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/java/com/android/tools/metalava/model/ModelApi.java" to
+                        """
+                            package com.android.tools.metalava.model;
+                            import com.example.versioned.VersionedLib;
+                            public class ModelApi {
+                                public static String libVersion() { return VersionedLib.version(); }
+                            }
+                        """
+                            .trimIndent()
+                ),
+        )
+
+        workspace.addSubproject(
+            path = ":metalava",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("metalava-build-plugin")
+                        id("maven-publish")
+                    }
+                    dependencies {
+                        implementation(project(":metalava-model"))
+                        implementation("com.example:versioned-lib:2.0.0")
+                        implementation("com.example:kmp-lib:2.0.0")
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/java/com/android/tools/metalava/Driver.java" to
+                        """
+                            package com.android.tools.metalava;
+                            import com.android.tools.metalava.model.ModelApi;
+                            import com.example.kmplib.KmpLib;
+                            import com.example.versioned.VersionedLib;
+                            import java.net.URL;
+                            import java.util.Collections;
+                            import java.util.List;
+                            public class Driver {
+                                public static void main(String[] args) throws Exception {
+                                    List<URL> versionedUrls = Collections.list(
+                                        VersionedLib.class.getClassLoader()
+                                            .getResources("com/example/versioned/VersionedLib.class")
+                                    );
+                                    if (versionedUrls.size() != 1) {
+                                        throw new IllegalStateException(
+                                            "Expected 1 VersionedLib JAR on classpath, found: " + versionedUrls
+                                        );
+                                    }
+                                    if (!"2.0.0".equals(ModelApi.libVersion())) {
+                                        throw new IllegalStateException(
+                                            "Expected VersionedLib 2.0.0, got: " + ModelApi.libVersion()
+                                        );
+                                    }
+                                    if (!"2.0.0".equals(KmpLib.version())) {
+                                        throw new IllegalStateException(
+                                            "Expected KmpLib 2.0.0, got: " + KmpLib.version()
+                                        );
+                                    }
+                                    System.out.println("metalava version: $TEST_VERSION");
+                                }
+                            }
+                        """
+                            .trimIndent()
+                ),
+        )
+
+        workspace.run("verifyPublishedArtifacts", "-Dorg.gradle.unsafe.isolated-projects=true")
+    }
+
+    @Test
+    fun `verifyPublishedArtifacts tracks nested non-plugin subprojects by path and default group`() {
+        val workspace = createEmbeddedMetalavaWorkspace(tempFolder)
+        workspace.addSubproject(
+            path = ":a:util",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("metalava-build-plugin")
+                    }
+                """
+                    .trimIndent(),
+            sources = mapOf("src/main/java/a/AUtil.java" to "package a; public class AUtil {}"),
+        )
+        workspace.addSubproject(
+            path = ":b:util",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                    }
+                """
+                    .trimIndent(),
+            sources = mapOf("src/main/java/b/BUtil.java" to "package b; public class BUtil {}"),
+        )
+
+        workspace.run("verifyPublishedArtifacts", "-Dorg.gradle.unsafe.isolated-projects=true")
+
+        // Gradle's default Maven coordinate for nested subproject :b:util under root "metalava"
+        // is "metalava.b:util", which must not be shadowed by sibling :a:util sharing leaf "util".
+        val leakedDir = File(workspace.m2RepositoryDir, "metalava/b/util/$TEST_VERSION")
+        leakedDir.mkdirs()
+        val result =
+            workspace.runAndFail(
+                "verifyPublishedArtifacts",
+                "-x",
+                "publishMetalavaPublicationToMavenRepository",
+                "-Dorg.gradle.unsafe.isolated-projects=true",
+            )
         assertThat(result.output)
-            .contains("Project ':' cannot access 'Project.plugins' functionality on subprojects")
+            .contains("Unpublished project 'metalava.b:util' must not be present in m2repository")
     }
 
     @Test
@@ -1133,6 +1340,137 @@ class VerifyPublishedArtifactsTaskTest {
             )
 
             return workspace
+        }
+
+        /**
+         * Publishes a synthetic KMP umbrella module (`<group>:<artifact>:<version>`) with Gradle
+         * Module Metadata redirecting JVM runtime/API consumers to [jvmArtifact] (producing a
+         * JAR-less umbrella in `.module` and a redirected JVM child dependency in `.pom`).
+         */
+        private fun publishExternalKmpUmbrella(
+            externalRepoDir: File,
+            group: String,
+            artifact: String,
+            jvmArtifact: String,
+            version: String,
+        ) {
+            val moduleDir =
+                File(externalRepoDir, "${group.replace('.', '/')}/$artifact/$version").apply {
+                    mkdirs()
+                }
+            val pomContent = buildString {
+                appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
+                appendLine("""<project xmlns="http://maven.apache.org/POM/4.0.0">""")
+                appendLine("  <!-- do_not_remove: published-with-gradle-metadata -->")
+                appendLine("  <modelVersion>4.0.0</modelVersion>")
+                appendLine("  <groupId>$group</groupId>")
+                appendLine("  <artifactId>$artifact</artifactId>")
+                appendLine("  <version>$version</version>")
+                appendLine("  <packaging>pom</packaging>")
+                appendLine("  <dependencies>")
+                appendLine("    <dependency>")
+                appendLine("      <groupId>$group</groupId>")
+                appendLine("      <artifactId>$jvmArtifact</artifactId>")
+                appendLine("      <version>$version</version>")
+                appendLine("      <scope>compile</scope>")
+                appendLine("    </dependency>")
+                appendLine("  </dependencies>")
+                appendLine("</project>")
+            }
+            File(moduleDir, "$artifact-$version.pom").writeText(pomContent)
+
+            val moduleContent =
+                """
+                    {
+                      "formatVersion": "1.1",
+                      "component": {
+                        "group": "$group",
+                        "module": "$artifact",
+                        "version": "$version"
+                      },
+                      "variants": [
+                        {
+                          "name": "jvmApiElements-published",
+                          "attributes": {
+                            "org.gradle.category": "library",
+                            "org.gradle.libraryelements": "jar",
+                            "org.gradle.usage": "java-api"
+                          },
+                          "available-at": {
+                            "url": "../../$jvmArtifact/$version/$jvmArtifact-$version.module",
+                            "group": "$group",
+                            "module": "$jvmArtifact",
+                            "version": "$version"
+                          }
+                        },
+                        {
+                          "name": "jvmRuntimeElements-published",
+                          "attributes": {
+                            "org.gradle.category": "library",
+                            "org.gradle.libraryelements": "jar",
+                            "org.gradle.usage": "java-runtime"
+                          },
+                          "available-at": {
+                            "url": "../../$jvmArtifact/$version/$jvmArtifact-$version.module",
+                            "group": "$group",
+                            "module": "$jvmArtifact",
+                            "version": "$version"
+                          }
+                        }
+                      ]
+                    }
+                """
+                    .trimIndent()
+            File(moduleDir, "$artifact-$version.module").writeText(moduleContent)
+
+            val jvmModuleDir =
+                File(externalRepoDir, "${group.replace('.', '/')}/$jvmArtifact/$version")
+            val jvmJar = File(jvmModuleDir, "$jvmArtifact-$version.jar")
+            val jvmModuleContent =
+                """
+                    {
+                      "formatVersion": "1.1",
+                      "component": {
+                        "group": "$group",
+                        "module": "$jvmArtifact",
+                        "version": "$version"
+                      },
+                      "variants": [
+                        {
+                          "name": "jvmApiElements-published",
+                          "attributes": {
+                            "org.gradle.category": "library",
+                            "org.gradle.libraryelements": "jar",
+                            "org.gradle.usage": "java-api"
+                          },
+                          "files": [
+                            {
+                              "name": "${jvmJar.name}",
+                              "url": "${jvmJar.name}",
+                              "size": ${jvmJar.length()}
+                            }
+                          ]
+                        },
+                        {
+                          "name": "jvmRuntimeElements-published",
+                          "attributes": {
+                            "org.gradle.category": "library",
+                            "org.gradle.libraryelements": "jar",
+                            "org.gradle.usage": "java-runtime"
+                          },
+                          "files": [
+                            {
+                              "name": "${jvmJar.name}",
+                              "url": "${jvmJar.name}",
+                              "size": ${jvmJar.length()}
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                """
+                    .trimIndent()
+            File(jvmModuleDir, "$jvmArtifact-$version.module").writeText(jvmModuleContent)
         }
     }
 }

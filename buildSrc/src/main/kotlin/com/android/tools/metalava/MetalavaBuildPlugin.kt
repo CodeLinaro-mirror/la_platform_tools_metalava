@@ -135,6 +135,7 @@ class MetalavaBuildPlugin : Plugin<Project> {
         configureLint(project)
         configureTestTasks(project)
         configureEmbedding(project)
+        configureVerifyPublishedArtifactsVariants(project)
         project.configureKtfmt()
     }
 
@@ -422,7 +423,7 @@ internal fun getDistributionDirectory(project: Project): File {
     return if (System.getenv("DIST_DIR") != null) {
         File(System.getenv("DIST_DIR"))
     } else {
-        File(project.rootProject.projectDir, "../../out/dist")
+        File(project.isolated.rootProject.projectDirectory.asFile, "../../out/dist")
     }
 }
 

@@ -17,6 +17,8 @@
 package com.android.tools.metalava
 
 import com.android.tools.metalava.buildinfo.CreateAggregateLibraryBuildInfoFileTask.Companion.CREATE_AGGREGATE_BUILD_INFO_FILES_TASK
+import com.google.gson.GsonBuilder
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.io.ByteArrayOutputStream
@@ -36,12 +38,10 @@ import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.attributes.Category
-import org.gradle.api.attributes.Usage
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.model.ObjectFactory
-import org.gradle.api.plugins.JvmEcosystemPlugin
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
@@ -53,9 +53,11 @@ import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.kotlin.dsl.named
 import org.gradle.process.ExecOperations
 import org.gradle.work.DisableCachingByDefault
 import org.w3c.dom.Element
@@ -107,36 +109,21 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
     /** Expected Metalava version read from `version.properties`. */
     @get:Input abstract val metalavaVersion: Property<String>
 
-    /** Expected Maven artifact IDs of all published (`maven-publish`) Metalava subprojects. */
-    @get:Input abstract val publishedArtifacts: SetProperty<String>
+    /**
+     * Per-subproject JSON metadata files produced by [WriteVerifyPublishedArtifactMetadataTask].
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val subprojectMetadataFiles: ConfigurableFileCollection
 
-    /** Coordinates (`group:name`) of unpublished subprojects that must never be published. */
-    @get:Input abstract val unpublishedCoordinates: SetProperty<String>
+    /**
+     * Fallback mapping of subproject path to default `"<group>:<name>"` coordinate for subprojects
+     * that do not apply `metalava-build-plugin` (and therefore do not publish metadata files).
+     */
+    @get:Input abstract val defaultUnpublishedCoordinates: MapProperty<String, String>
 
     /** Resolved external (non-project) runtime JAR files available to published artifacts. */
     @get:InputFiles @get:Classpath abstract val externalArtifactFiles: ConfigurableFileCollection
-
-    /**
-     * Maps each external `"group:module"` coordinate to its resolved `"filename:byteLength"` keys
-     * in [externalArtifactFiles].
-     */
-    @get:Input abstract val externalCoordinateToFileKeys: MapProperty<String, Set<String>>
-
-    /** Maps each external `"group:module"` coordinate to its direct external dependency coords. */
-    @get:Input abstract val externalTransitiveGraph: MapProperty<String, Set<String>>
-
-    /**
-     * Maps each external `"group:module"` coordinate to its resolved version (used to validate
-     * KMP-redirected `.pom` artifact versions such as `tracing-wire` -> `tracing-wire-desktop`).
-     */
-    @get:Input abstract val externalCoordinateToVersion: MapProperty<String, String>
-
-    /**
-     * Maps each published artifact ID to the set of external `"group:module"` coordinates resolved
-     * by its local `runtimeClasspath` (the ground-truth runtime graph including embedded projects'
-     * transitive dependencies and `exclude` rules).
-     */
-    @get:Input abstract val expectedRuntimeExternalCoordinates: MapProperty<String, Set<String>>
 
     /** Published model artifact ID to verify via isolated classloading (optional). */
     @get:Input @get:Optional abstract val modelArtifactId: Property<String>
@@ -174,12 +161,63 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
 
         val m2Repo = m2RepositoryDirectory.get().asFile
         val version = metalavaVersion.get()
-        val published = publishedArtifacts.get()
-        val unpublished = unpublishedCoordinates.get()
-        val coordToFileKeys = externalCoordinateToFileKeys.get()
-        val externalGraph = externalTransitiveGraph.get()
-        val externalCoordToVersion = externalCoordinateToVersion.get()
-        val expectedExternalByArtifact = expectedRuntimeExternalCoordinates.get()
+
+        val published = linkedSetOf<String>()
+        val unpublished = linkedSetOf<String>()
+        val reportedProjectPaths = hashSetOf<String>()
+        val coordToFileKeysByArtifact = linkedMapOf<String, Map<String, Set<String>>>()
+        val mutableMergedCoordToFileKeys = linkedMapOf<String, MutableSet<String>>()
+        val mutableExternalGraph = linkedMapOf<String, MutableSet<String>>()
+        val externalCoordToVersionByArtifact = linkedMapOf<String, Map<String, String>>()
+        val expectedExternalByArtifact = linkedMapOf<String, Set<String>>()
+
+        for (metaFile in subprojectMetadataFiles.files.sortedBy { it.absolutePath }) {
+            if (!metaFile.isFile) continue
+            val obj = JsonParser.parseString(metaFile.readText(Charsets.UTF_8)).asJsonObject
+            val projectPath = obj.get("projectPath").asString
+            val artifactId = obj.get("artifactId").asString
+            val group = obj.get("group").asString
+            val isPublished = obj.get("published").asBoolean
+            reportedProjectPaths.add(projectPath)
+
+            if (isPublished) {
+                published.add(artifactId)
+                expectedExternalByArtifact[artifactId] =
+                    obj.getAsJsonArray("expectedRuntimeExternalCoordinates")
+                        .map { it.asString }
+                        .toSet()
+                val artifactCoordToFileKeys = linkedMapOf<String, Set<String>>()
+                for ((coord, elem) in
+                    obj.getAsJsonObject("externalCoordinateToFileKeys").entrySet()) {
+                    val keys = elem.asJsonArray.map { it.asString }.toSet()
+                    artifactCoordToFileKeys[coord] = keys
+                    mutableMergedCoordToFileKeys.getOrPut(coord) { linkedSetOf() }.addAll(keys)
+                }
+                coordToFileKeysByArtifact[artifactId] = artifactCoordToFileKeys
+                for ((coord, elem) in obj.getAsJsonObject("externalTransitiveGraph").entrySet()) {
+                    val deps = mutableExternalGraph.getOrPut(coord) { linkedSetOf() }
+                    elem.asJsonArray.forEach { deps.add(it.asString) }
+                }
+                val artifactCoordToVersion = linkedMapOf<String, String>()
+                for ((coord, elem) in
+                    obj.getAsJsonObject("externalCoordinateToVersion").entrySet()) {
+                    artifactCoordToVersion[coord] = elem.asString
+                }
+                externalCoordToVersionByArtifact[artifactId] = artifactCoordToVersion
+            } else {
+                unpublished.add("$group:$artifactId")
+            }
+        }
+        for ((projectPath, fallbackCoord) in defaultUnpublishedCoordinates.get().toSortedMap()) {
+            if (projectPath !in reportedProjectPaths) {
+                unpublished.add(fallbackCoord)
+            }
+        }
+
+        val mergedCoordToFileKeys: Map<String, Set<String>> =
+            mutableMergedCoordToFileKeys.mapValues { (_, keys) -> keys.toSet() }
+        val externalGraph: Map<String, Set<String>> =
+            mutableExternalGraph.mapValues { (_, deps) -> deps.toSet() }
 
         // Validate optional smoke-check property pairs upfront so partial configuration (for
         // example, modelSmokeCheckClasses without modelArtifactId) fails fast instead of silently
@@ -269,8 +307,8 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
 
         // 2. Parse and verify every published artifact's .jar, .pom, and .module metadata.
         // Union both maps because BOM platforms and KMP umbrella modules appear in externalGraph
-        // even though they produce no JAR artifacts in coordToFileKeys.
-        val knownExternalCoords = coordToFileKeys.keys + externalGraph.keys
+        // even though they produce no JAR artifacts in mergedCoordToFileKeys.
+        val knownExternalCoords = mergedCoordToFileKeys.keys + externalGraph.keys
         val parsedModules = linkedMapOf<String, ParsedModuleMetadata>()
         for (artifactId in published.sorted()) {
             val artifactDir = File(m2Repo, "$METALAVA_GROUP_PATH/$artifactId/$version")
@@ -302,9 +340,9 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
                 expectedVersion = version,
                 published = published,
                 unpublished = unpublished,
-                coordToFileKeys = coordToFileKeys,
+                coordToFileKeys = coordToFileKeysByArtifact[artifactId].orEmpty(),
                 externalGraph = externalGraph,
-                externalCoordToVersion = externalCoordToVersion,
+                externalCoordToVersion = externalCoordToVersionByArtifact[artifactId].orEmpty(),
             )
 
             parsedModules[artifactId] = moduleMeta
@@ -331,7 +369,8 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
                     version = version,
                     parsedModules = parsedModules,
                     externalGraph = externalGraph,
-                    coordToFileKeys = coordToFileKeys,
+                    artifactCoordToFileKeys = coordToFileKeysByArtifact[artifactId].orEmpty(),
+                    fallbackCoordToFileKeys = mergedCoordToFileKeys,
                     externalFilesByKey = externalFilesByKey,
                 )
             resolvedClasspaths[artifactId] = resolved.classpath
@@ -852,7 +891,8 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
         version: String,
         parsedModules: Map<String, ParsedModuleMetadata>,
         externalGraph: Map<String, Set<String>>,
-        coordToFileKeys: Map<String, Set<String>>,
+        artifactCoordToFileKeys: Map<String, Set<String>>,
+        fallbackCoordToFileKeys: Map<String, Set<String>>,
         externalFilesByKey: Map<String, File>,
     ): ResolvedPublishedRuntime {
         val classpath = linkedSetOf<File>()
@@ -930,7 +970,7 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
         }
 
         for (coord in resolvedExternalCoords) {
-            val fileKeys = coordToFileKeys[coord]
+            val fileKeys = artifactCoordToFileKeys[coord] ?: fallbackCoordToFileKeys[coord]
             if (fileKeys != null) {
                 for (key in fileKeys) {
                     val file =
@@ -1343,6 +1383,198 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
     }
 }
 
+/** Consumable configuration exposing per-subproject publish verification metadata JSON. */
+private const val VERIFY_PUBLISHED_ARTIFACTS_METADATA_CONFIGURATION =
+    "verifyPublishedArtifactsMetadata"
+
+/** Gradle [Category] attribute value identifying publish verification metadata variants. */
+private const val VERIFY_PUBLISHED_ARTIFACTS_METADATA_CATEGORY = "metalava-verify-metadata"
+
+/** Consumable configuration on published subprojects exposing their external runtime JARs. */
+private const val PUBLISHED_EXTERNAL_RUNTIME_JARS_CONFIGURATION = "publishedExternalRuntimeJars"
+
+/** Gradle [Category] attribute value identifying published external runtime JAR variants. */
+private const val PUBLISHED_EXTERNAL_RUNTIME_JARS_CATEGORY = "metalava-published-external-jars"
+
+/**
+ * Writes per-subproject publish verification metadata JSON for consumption by the root
+ * [VerifyPublishedArtifactsTask] without cross-project model access (Isolated-Projects-safe).
+ */
+@DisableCachingByDefault(because = "Small local JSON metadata file for root publish verification")
+abstract class WriteVerifyPublishedArtifactMetadataTask : DefaultTask() {
+
+    /** Gradle project path of this subproject (for example, `":metalava-model"` or `":a:util"`). */
+    @get:Input abstract val projectPath: Property<String>
+
+    /** Subproject name / Maven artifact ID. */
+    @get:Input abstract val artifactId: Property<String>
+
+    /** Subproject Maven group ID. */
+    @get:Input abstract val groupId: Property<String>
+
+    /** Whether this subproject applies `maven-publish`. */
+    @get:Input abstract val published: Property<Boolean>
+
+    /** External `"group:module"` coordinates resolved by this subproject's `runtimeClasspath`. */
+    @get:Input abstract val expectedRuntimeExternalCoordinates: SetProperty<String>
+
+    /** Maps external `"group:module"` coordinates to `"filename:byteLength"` keys. */
+    @get:Input abstract val externalCoordinateToFileKeys: MapProperty<String, Set<String>>
+
+    /** Maps external `"group:module"` coordinates to their direct external dependencies. */
+    @get:Input abstract val externalTransitiveGraph: MapProperty<String, Set<String>>
+
+    /** Maps external `"group:module"` coordinates to their resolved versions. */
+    @get:Input abstract val externalCoordinateToVersion: MapProperty<String, String>
+
+    /** Output JSON metadata file read by the root [VerifyPublishedArtifactsTask]. */
+    @get:OutputFile abstract val outputFile: RegularFileProperty
+
+    /** Serializes this subproject's publish verification metadata to [outputFile]. */
+    @TaskAction
+    fun writeMetadata() {
+        val root = JsonObject()
+        root.addProperty("projectPath", projectPath.get())
+        root.addProperty("artifactId", artifactId.get())
+        root.addProperty("group", groupId.get())
+        root.addProperty("published", published.get())
+
+        val expectedCoords = JsonArray()
+        expectedRuntimeExternalCoordinates.get().sorted().forEach { expectedCoords.add(it) }
+        root.add("expectedRuntimeExternalCoordinates", expectedCoords)
+
+        val fileKeysObj = JsonObject()
+        for ((coord, keys) in externalCoordinateToFileKeys.get().toSortedMap()) {
+            val arr = JsonArray()
+            keys.sorted().forEach { arr.add(it) }
+            fileKeysObj.add(coord, arr)
+        }
+        root.add("externalCoordinateToFileKeys", fileKeysObj)
+
+        val graphObj = JsonObject()
+        for ((coord, deps) in externalTransitiveGraph.get().toSortedMap()) {
+            val arr = JsonArray()
+            deps.sorted().forEach { arr.add(it) }
+            graphObj.add(coord, arr)
+        }
+        root.add("externalTransitiveGraph", graphObj)
+
+        val versionsObj = JsonObject()
+        for ((coord, ver) in externalCoordinateToVersion.get().toSortedMap()) {
+            versionsObj.addProperty(coord, ver)
+        }
+        root.add("externalCoordinateToVersion", versionsObj)
+
+        val out = outputFile.get().asFile
+        out.parentFile.mkdirs()
+        out.writeText(GsonBuilder().setPrettyPrinting().create().toJson(root), Charsets.UTF_8)
+    }
+}
+
+/**
+ * Exposes Project-Isolation-safe consumable variants on [project] so the root
+ * [VerifyPublishedArtifactsTask] can gather published/unpublished status, external runtime
+ * metadata, external runtime JARs, and `publishMetalavaPublicationToMavenRepository` ordering
+ * without accessing subproject models from the root project.
+ */
+internal fun configureVerifyPublishedArtifactsVariants(project: Project) {
+    val metadataTask =
+        project.tasks.register(
+            "writeVerifyPublishedArtifactMetadata",
+            WriteVerifyPublishedArtifactMetadataTask::class.java,
+        ) { task ->
+            task.projectPath.set(project.path)
+            task.artifactId.set(project.name)
+            task.groupId.set(project.provider { project.group.toString() })
+            task.published.convention(false)
+            task.expectedRuntimeExternalCoordinates.convention(emptySet())
+            task.externalCoordinateToFileKeys.convention(emptyMap())
+            task.externalTransitiveGraph.convention(emptyMap())
+            task.externalCoordinateToVersion.convention(emptyMap())
+            task.outputFile.set(
+                project.layout.buildDirectory.file("verify-published-artifacts/metadata.json")
+            )
+        }
+
+    val publishTaskDeps = project.objects.fileCollection()
+
+    project.configurations.consumable(VERIFY_PUBLISHED_ARTIFACTS_METADATA_CONFIGURATION) { config ->
+        config.attributes { attrs ->
+            attrs.attribute(
+                Category.CATEGORY_ATTRIBUTE,
+                project.objects.named(VERIFY_PUBLISHED_ARTIFACTS_METADATA_CATEGORY),
+            )
+        }
+        config.outgoing.artifact(metadataTask) { artifact -> artifact.builtBy(publishTaskDeps) }
+    }
+
+    project.plugins.withType(MavenPublishPlugin::class.java) {
+        publishTaskDeps.builtBy(
+            project.tasks.matching { it.name == "publishMetalavaPublicationToMavenRepository" }
+        )
+
+        val runtimeClasspath = project.configurations.named("runtimeClasspath")
+        val externalView =
+            runtimeClasspath.map { config ->
+                config.incoming.artifactView { view ->
+                    view.componentFilter { it is ModuleComponentIdentifier }
+                }
+            }
+        val externalCoordToFileKeys =
+            externalView.flatMap { view ->
+                view.artifacts.resolvedArtifacts.map { artifacts ->
+                    val map = linkedMapOf<String, MutableSet<String>>()
+                    for (artifact in artifacts) {
+                        val id = artifact.id.componentIdentifier
+                        if (id is ModuleComponentIdentifier) {
+                            val coord = "${id.group}:${id.module}"
+                            val fileKey = "${artifact.file.name}:${artifact.file.length()}"
+                            map.getOrPut(coord) { linkedSetOf() }.add(fileKey)
+                        }
+                    }
+                    map.mapValues { (_, keys) -> keys.toSet() }
+                }
+            }
+        val runtimeResolutionRoot =
+            runtimeClasspath.flatMap { config -> config.incoming.resolutionResult.rootComponent }
+
+        metadataTask.configure { task ->
+            task.published.set(true)
+            task.expectedRuntimeExternalCoordinates.set(
+                runtimeResolutionRoot.map { root -> collectExternalCoordinates(root) }
+            )
+            task.externalCoordinateToFileKeys.set(externalCoordToFileKeys)
+            task.externalTransitiveGraph.set(
+                runtimeResolutionRoot.map { root -> buildExternalTransitiveGraph(root) }
+            )
+            task.externalCoordinateToVersion.set(
+                runtimeResolutionRoot.map { root -> buildExternalCoordinateVersions(root) }
+            )
+        }
+
+        project.configurations.consumable(PUBLISHED_EXTERNAL_RUNTIME_JARS_CONFIGURATION) { config ->
+            config.attributes { attrs ->
+                attrs.attribute(
+                    Category.CATEGORY_ATTRIBUTE,
+                    project.objects.named(PUBLISHED_EXTERNAL_RUNTIME_JARS_CATEGORY),
+                )
+            }
+            config.outgoing.artifacts(externalView.map { it.files })
+        }
+    }
+}
+
+/**
+ * Computes Gradle's default `"<group>:<name>"` coordinate for a subproject at [projectPath] under a
+ * root project named [rootProjectName] (for example, `":foo:bar"` under `"metalava"` maps to
+ * `"metalava.foo:bar"`).
+ */
+private fun defaultSubprojectCoordinate(rootProjectName: String, projectPath: String): String {
+    val segments = projectPath.removePrefix(":").split(":")
+    val defaultGroup = (listOf(rootProjectName) + segments.dropLast(1)).joinToString(".")
+    return "$defaultGroup:${segments.last()}"
+}
+
 /**
  * Registers the root [VERIFY_PUBLISHED_ARTIFACTS_TASK] task to verify published artifacts and
  * metadata in `out/dist/repo/m2repository` and `androidx_aggregate_build_info.txt`.
@@ -1365,137 +1597,90 @@ fun Project.setUpVerifyPublishedArtifactsTask(
     cliArgs: List<String> = listOf("--version"),
     expectedToolProviderName: String? = if (cliArtifactId != null) "metalava" else null,
 ) {
-    // Register standard JVM attribute compatibility/disambiguation rules (e.g. TargetJvmVersion
-    // 8 <= 17, TargetJvmEnvironment) on the root project without adding Java source sets or tasks.
-    plugins.apply(JvmEcosystemPlugin::class.java)
+    val subprojectPaths = subprojects.map { it.path }
+    val rootProjectName = name
+    val fallbackUnpublished =
+        subprojectPaths.associateWith { path -> defaultSubprojectCoordinate(rootProjectName, path) }
 
-    val publishedExternalRuntimeScope =
-        configurations.dependencyScope("publishedExternalRuntimeScope")
-    val publishedExternalRuntime =
-        configurations.resolvable("publishedExternalRuntime") { config ->
-            config.extendsFrom(publishedExternalRuntimeScope.get())
-            configureJvmResolutionAttributes(
-                project = this,
-                config = config,
-                usageName = Usage.JAVA_RUNTIME,
-                targetJvmVersion = 17,
-            )
-        }
-
-    val versionProvider = readMetalavaVersion()
-
-    // Filter to external ModuleComponentIdentifiers only (local Metalava JARs must come strictly
-    // from m2repository) and key files by "filename:length" so Configuration Cache inputs stay
-    // relocatable without storing checkout-specific absolute paths.
-    val externalView =
-        publishedExternalRuntime.map { config ->
-            config.incoming.artifactView { view ->
-                view.componentFilter { it is ModuleComponentIdentifier }
+    val verifyMetadataScope =
+        configurations.dependencyScope("verifyPublishedArtifactsMetadataScope") { config ->
+            for (path in subprojectPaths) {
+                config.dependencies.add(dependencies.project(path))
             }
         }
-
-    val externalCoordToFileKeys =
-        externalView.flatMap { view ->
-            view.artifacts.resolvedArtifacts.map { artifacts ->
-                val map = linkedMapOf<String, MutableSet<String>>()
-                for (artifact in artifacts) {
-                    val id = artifact.id.componentIdentifier
-                    if (id is ModuleComponentIdentifier) {
-                        val coord = "${id.group}:${id.module}"
-                        val fileKey = "${artifact.file.name}:${artifact.file.length()}"
-                        map.getOrPut(coord) { linkedSetOf() }.add(fileKey)
-                    }
-                }
-                map.mapValues { (_, keys) -> keys.toSet() }
-            }
-        }
-
-    val externalResolutionRoot =
-        publishedExternalRuntime.flatMap { config ->
-            config.incoming.resolutionResult.rootComponent
-        }
-    val externalTransitiveGraph =
-        externalResolutionRoot.map { root -> buildExternalTransitiveGraph(root) }
-    val externalCoordinateToVersion =
-        externalResolutionRoot.map { root -> buildExternalCoordinateVersions(root) }
-
-    val verifyTask =
-        tasks.register(VERIFY_PUBLISHED_ARTIFACTS_TASK, VerifyPublishedArtifactsTask::class.java) {
-            task ->
-            task.group = "verification"
-            task.description =
-                "Verifies published Metalava Maven artifacts, metadata, and runtime smoke checks."
-            task.m2RepositoryDirectory.set(
-                File(getDistributionDirectory(project), "repo/m2repository")
-            )
-            task.aggregateBuildInfoFile.set(
-                File(getDistributionDirectory(project), "androidx_aggregate_build_info.txt")
-            )
-            task.metalavaVersion.set(versionProvider)
-            task.externalArtifactFiles.from(externalView.map { it.files })
-            task.externalCoordinateToFileKeys.set(externalCoordToFileKeys)
-            task.externalTransitiveGraph.set(externalTransitiveGraph)
-            task.externalCoordinateToVersion.set(externalCoordinateToVersion)
-
-            if (modelArtifactId != null) {
-                task.modelArtifactId.set(modelArtifactId)
-            }
-            task.modelSmokeCheckClasses.set(modelSmokeCheckClasses)
-
-            if (cliArtifactId != null) {
-                task.cliArtifactId.set(cliArtifactId)
-            }
-            if (cliMainClass != null) {
-                task.cliMainClass.set(cliMainClass)
-                task.expectedCliOutputSubstring.set(versionProvider)
-            }
-            task.cliArgs.set(cliArgs)
-            if (expectedToolProviderName != null) {
-                task.expectedToolProviderName.set(expectedToolProviderName)
-            }
-            task.ideaSyncActive.set(
-                providers.systemProperty("idea.sync.active").map { it.toBoolean() }.orElse(false)
-            )
-
-            task.dependsOn(CREATE_AGGREGATE_BUILD_INFO_FILES_TASK)
-        }
-
-    subprojects { subproject ->
-        // Register published artifacts reactively as soon as maven-publish is applied.
-        subproject.plugins.withType(MavenPublishPlugin::class.java) {
-            publishedExternalRuntimeScope.configure { config ->
-                config.dependencies.add(dependencies.project(mapOf("path" to subproject.path)))
-            }
-            verifyTask.configure { task ->
-                task.publishedArtifacts.add(subproject.name)
-                task.dependsOn(
-                    subproject.tasks.matching {
-                        it.name == "publishMetalavaPublicationToMavenRepository"
-                    }
+    val verifyMetadata =
+        configurations.resolvable("verifyPublishedArtifactsMetadataResolvable") { config ->
+            config.extendsFrom(verifyMetadataScope)
+            config.isTransitive = false
+            config.attributes { attrs ->
+                attrs.attribute(
+                    Category.CATEGORY_ATTRIBUTE,
+                    objects.named(VERIFY_PUBLISHED_ARTIFACTS_METADATA_CATEGORY),
                 )
             }
         }
 
-        // Wait until subproject evaluation completes before deciding whether a project remained
-        // unpublished (and reading its final group and runtimeClasspath).
-        subproject.afterEvaluate {
-            if (subproject.plugins.hasPlugin(MavenPublishPlugin::class.java)) {
-                val expectedExternalCoords =
-                    subproject.configurations
-                        .named("runtimeClasspath")
-                        .flatMap { config -> config.incoming.resolutionResult.rootComponent }
-                        .map { root -> collectExternalCoordinates(root) }
-                verifyTask.configure { task ->
-                    task.expectedRuntimeExternalCoordinates.put(
-                        subproject.name,
-                        expectedExternalCoords,
-                    )
-                }
-            } else {
-                val coord = "${subproject.group}:${subproject.name}"
-                verifyTask.configure { task -> task.unpublishedCoordinates.add(coord) }
+    val publishedExternalJarsScope =
+        configurations.dependencyScope("publishedExternalRuntimeJarsScope") { config ->
+            for (path in subprojectPaths) {
+                config.dependencies.add(dependencies.project(path))
             }
         }
+    val publishedExternalJars =
+        configurations.resolvable("publishedExternalRuntimeJarsResolvable") { config ->
+            config.extendsFrom(publishedExternalJarsScope)
+            config.isTransitive = false
+            config.attributes { attrs ->
+                attrs.attribute(
+                    Category.CATEGORY_ATTRIBUTE,
+                    objects.named(PUBLISHED_EXTERNAL_RUNTIME_JARS_CATEGORY),
+                )
+            }
+        }
+
+    val versionProvider = readMetalavaVersion()
+
+    tasks.register(VERIFY_PUBLISHED_ARTIFACTS_TASK, VerifyPublishedArtifactsTask::class.java) { task
+        ->
+        task.group = "verification"
+        task.description =
+            "Verifies published Metalava Maven artifacts, metadata, and runtime smoke checks."
+        task.m2RepositoryDirectory.set(File(getDistributionDirectory(project), "repo/m2repository"))
+        task.aggregateBuildInfoFile.set(
+            File(getDistributionDirectory(project), "androidx_aggregate_build_info.txt")
+        )
+        task.metalavaVersion.set(versionProvider)
+        task.subprojectMetadataFiles.from(
+            verifyMetadata.map { config -> config.incoming.artifactView { it.lenient(true) }.files }
+        )
+        task.defaultUnpublishedCoordinates.set(fallbackUnpublished)
+        task.externalArtifactFiles.from(
+            publishedExternalJars.map { config ->
+                config.incoming.artifactView { it.lenient(true) }.files
+            }
+        )
+
+        if (modelArtifactId != null) {
+            task.modelArtifactId.set(modelArtifactId)
+        }
+        task.modelSmokeCheckClasses.set(modelSmokeCheckClasses)
+
+        if (cliArtifactId != null) {
+            task.cliArtifactId.set(cliArtifactId)
+        }
+        if (cliMainClass != null) {
+            task.cliMainClass.set(cliMainClass)
+            task.expectedCliOutputSubstring.set(versionProvider)
+        }
+        task.cliArgs.set(cliArgs)
+        if (expectedToolProviderName != null) {
+            task.expectedToolProviderName.set(expectedToolProviderName)
+        }
+        task.ideaSyncActive.set(
+            providers.systemProperty("idea.sync.active").map { it.toBoolean() }.orElse(false)
+        )
+
+        task.dependsOn(CREATE_AGGREGATE_BUILD_INFO_FILES_TASK)
     }
 }
 

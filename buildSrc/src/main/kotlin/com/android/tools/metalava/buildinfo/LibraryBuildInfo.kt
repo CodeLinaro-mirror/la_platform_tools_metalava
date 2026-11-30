@@ -91,7 +91,10 @@ internal fun configureBuildInfoTask(
         it.version.set(project.version())
         it.projectDirectoryRelativeToRootProject.set(
             project.provider {
-                "/" + project.layout.projectDirectory.asFile.relativeTo(project.rootDir).toString()
+                "/" +
+                    project.layout.projectDirectory.asFile
+                        .relativeTo(project.isolated.rootProject.projectDirectory.asFile)
+                        .toString()
             }
         )
         // Only set sha when in CI to keep local builds faster
