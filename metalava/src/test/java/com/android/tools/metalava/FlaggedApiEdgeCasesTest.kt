@@ -1361,6 +1361,123 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
     }
 
     /**
+     * Verify that reverting a same-erasure `@FlaggedApi` override of a parameterized superclass
+     * method referencing class type parameters in `throws` clauses or method type parameter bounds
+     * substitutes the subclass's type arguments cleanly.
+     */
+    @Test
+    fun `Test reverting same-erasure override with class type parameters in throws and method bounds`() {
+        // TODO(b/588340459): Should succeed and produce reverted signatures and stubs once
+        //  DefaultMethodItem.duplicate converts throwsTypes and typeParameterList bounds and
+        //  findRevertItem duplicates matching-erasure ancestor methods.
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                check(
+                    apiSurface = KnownApiSurface.PUBLIC,
+                    configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+                    checkCompilation = true,
+                    sourceFiles =
+                        arrayOf(
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    public class CheckedSuper<E extends Throwable> {
+                                        public CheckedSuper() {}
+                                        public void execute() throws E {}
+                                    }
+                                """
+                            ),
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    import android.annotation.FlaggedApi;
+                                    import java.io.IOException;
+
+                                    public class IoSub extends CheckedSuper<IOException> {
+                                        public IoSub() {}
+
+                                        @FlaggedApi("test.pkg.reverted_flag")
+                                        @Override
+                                        public void execute() throws IOException {}
+                                    }
+                                """
+                            ),
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    public class BoundedMethodSuper<T extends Number> {
+                                        public BoundedMethodSuper() {}
+                                        public <U extends T> void process(U input) {}
+                                    }
+                                """
+                            ),
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    import android.annotation.FlaggedApi;
+
+                                    public class BoundedMethodSub extends BoundedMethodSuper<Number> {
+                                        public BoundedMethodSub() {}
+
+                                        @FlaggedApi("test.pkg.reverted_flag")
+                                        @Override
+                                        public <U extends Number> void process(U input) {}
+                                    }
+                                """
+                            ),
+                            flaggedApiSource,
+                        ),
+                    checkCompatibilityApiReleased =
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class BoundedMethodSub extends test.pkg.BoundedMethodSuper<java.lang.Number> {
+                                ctor public BoundedMethodSub();
+                              }
+                              public class BoundedMethodSuper<T extends java.lang.Number> {
+                                ctor public BoundedMethodSuper();
+                                method public <U extends T> void process(U);
+                              }
+                              public class CheckedSuper<E extends java.lang.Throwable> {
+                                ctor public CheckedSuper();
+                                method public void execute() throws E;
+                              }
+                              public class IoSub extends test.pkg.CheckedSuper<java.io.IOException> {
+                                ctor public IoSub();
+                              }
+                            }
+                        """,
+                    expectedApiSignature =
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class BoundedMethodSub extends test.pkg.BoundedMethodSuper<java.lang.Number> {
+                                ctor public BoundedMethodSub();
+                              }
+                              public class BoundedMethodSuper<T extends java.lang.Number> {
+                                ctor public BoundedMethodSuper();
+                                method public <U extends T> void process(U);
+                              }
+                              public class CheckedSuper<E extends java.lang.Throwable> {
+                                ctor public CheckedSuper();
+                                method public void execute() throws E;
+                              }
+                              public class IoSub extends test.pkg.CheckedSuper<java.io.IOException> {
+                                ctor public IoSub();
+                              }
+                            }
+                        """,
+                    format = FileFormat.V2,
+                )
+            }
+        assertThat(exception.message).startsWith("Could not find type parameter ")
+    }
+
+    /**
      * Verify that reverting a `@FlaggedApi` override of an interface `default` method on a concrete
      * class strips the `default` modifier so the generated stub compiles cleanly.
      */
