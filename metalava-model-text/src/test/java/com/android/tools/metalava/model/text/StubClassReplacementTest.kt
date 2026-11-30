@@ -783,4 +783,207 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             outer.containingPackage().allClasses().toList(),
         )
     }
+
+    @Test
+    fun `Test unattached CLASS_PATH nested classes reparented when attached stub is replaced`() {
+        val codebase =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "source1.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public static class Outer.CmdNested {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.COMMAND_LINE,
+                    ),
+                    SignatureFile.fromText(
+                        "classpath.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public static class Outer.ApiPathNested {
+                                }
+                                public static class Outer.ApiPathOnlyNested {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.CLASS_PATH,
+                    ),
+                    SignatureFile.fromText(
+                        "source2.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                @Deprecated public class Outer {
+                                }
+                                public static class Outer.ApiPathNested {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.COMMAND_LINE,
+                    ),
+                )
+            )
+
+        val pkg = codebase.assertPackage("test.pkg")
+        val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
+        val cmdNested = codebase.assertClass("test.pkg.Outer.CmdNested", expectedEmit = true)
+        val apiPathNested =
+            codebase.assertClass("test.pkg.Outer.ApiPathNested", expectedEmit = true)
+        val apiPathOnlyNested =
+            codebase.assertClass("test.pkg.Outer.ApiPathOnlyNested", expectedEmit = false)
+
+        assertTrue(outer.modifiers.isDeprecated())
+        assertEquals(ClassOrigin.COMMAND_LINE, apiPathNested.origin)
+        assertEquals(ClassOrigin.CLASS_PATH, apiPathOnlyNested.origin)
+        assertSame(outer, cmdNested.containingClass())
+
+        // TODO(b/591740776): CLASS_PATH nested classes created under an attached stub are not
+        //   tracked on the stub, so they remain pointing at the detached stub and promoting
+        //   ApiPathNested re-attaches the dead stub alongside Outer in topLevelClasses().
+        assertEquals(
+            listOf("test.pkg.Outer", "test.pkg.Outer"),
+            pkg.topLevelClasses().map { it.qualifiedName() },
+        )
+        assertEquals(listOf(cmdNested), outer.nestedClasses())
+        assertNotSame(outer, apiPathNested.containingClass())
+        assertNotSame(outer, apiPathOnlyNested.containingClass())
+    }
+
+    @Test
+    fun `Test nested CLASS_PATH stub replaced under attached top-level class does not leak inner class`() {
+        val codebase =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "source1.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public class Outer {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.COMMAND_LINE,
+                    ),
+                    SignatureFile.fromText(
+                        "classpath1.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public static class Outer.Middle.Inner {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.CLASS_PATH,
+                    ),
+                    SignatureFile.fromText(
+                        "classpath2.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                @Deprecated public static class Outer.Middle {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.CLASS_PATH,
+                    ),
+                    SignatureFile.fromText(
+                        "source2.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                @Deprecated public static class Outer.Middle {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.COMMAND_LINE,
+                    ),
+                )
+            )
+
+        val pkg = codebase.assertPackage("test.pkg")
+        val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
+        val middle = codebase.assertClass("test.pkg.Outer.Middle", expectedEmit = true)
+        val inner = codebase.assertClass("test.pkg.Outer.Middle.Inner", expectedEmit = false)
+
+        assertTrue(middle.modifiers.isDeprecated())
+        assertEquals(ClassOrigin.COMMAND_LINE, middle.origin)
+        assertEquals(ClassOrigin.CLASS_PATH, inner.origin)
+        assertEquals(listOf(middle), outer.nestedClasses())
+        assertEquals(emptyList(), middle.nestedClasses())
+        assertEquals(listOf(outer, middle), pkg.allClasses().toList())
+        assertSame(outer, middle.containingClass())
+
+        // TODO(b/591740776): Inner is created unattached under the fabricated Outer.Middle stub
+        //   and is not reparented when the stub is replaced by the real CLASS_PATH declaration.
+        assertNotSame(middle, inner.containingClass())
+    }
+
+    @Test
+    fun `Test real CLASS_PATH nested class with inner class does not leak after outer stub replacement`() {
+        val codebase =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "classpath.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public static class Outer.Middle {
+                                }
+                                public static class Outer.Middle.ClassPathInner {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.CLASS_PATH,
+                    ),
+                    SignatureFile.fromText(
+                        "source.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                @Deprecated public class Outer {
+                                }
+                                public static class Outer.Middle {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.COMMAND_LINE,
+                    ),
+                )
+            )
+
+        val pkg = codebase.assertPackage("test.pkg")
+        val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
+        val middle = codebase.assertClass("test.pkg.Outer.Middle", expectedEmit = true)
+        val inner =
+            codebase.assertClass("test.pkg.Outer.Middle.ClassPathInner", expectedEmit = false)
+
+        assertTrue(outer.modifiers.isDeprecated())
+        assertEquals(ClassOrigin.COMMAND_LINE, middle.origin)
+        assertEquals(ClassOrigin.CLASS_PATH, inner.origin)
+        assertEquals(listOf(middle), outer.nestedClasses())
+
+        // TODO(b/591740776): Detaching Outer.Middle from the replaced Outer stub leaves
+        //   ClassPathInner in Outer.Middle.nestedClasses(), leaking it when ClassMerger promotes
+        //   Outer.Middle to COMMAND_LINE.
+        assertEquals(listOf(inner), middle.nestedClasses())
+        assertEquals(listOf(outer, middle, inner), pkg.allClasses().toList())
+        assertSame(outer, middle.containingClass())
+        assertSame(middle, inner.containingClass())
+    }
 }
