@@ -2103,7 +2103,6 @@ class CommonClassItemTest : BaseModelTest() {
             ),
         ) {
             val genericSuper = codebase.assertClass("test.pkg.GenericSuper")
-            val mid = codebase.assertClass("test.pkg.Mid")
             val rawDirectSub = codebase.assertClass("test.pkg.RawDirectSub")
             val rawMidSub = codebase.assertClass("test.pkg.RawMidSub")
             val rawMidConcreteSub = codebase.assertClass("test.pkg.RawMidConcreteSub")
@@ -2111,31 +2110,24 @@ class CommonClassItemTest : BaseModelTest() {
 
             val tParam = genericSuper.typeParameterList[0]
             val nParam = genericSuper.typeParameterList[1]
-            val xParam = mid.typeParameterList[0]
+            val expectedErased = mapOf(tParam to "java.lang.Object", nParam to "java.lang.Number")
 
-            // TODO(b/588340459): Raw supertype should erase T -> java.lang.Object and
-            //  N -> java.lang.Number instead of returning an empty map.
-            assertEquals(emptyMap(), rawDirectSub.mapTypeVariables(genericSuper))
-
-            // TODO(b/588340459): Per JLS 4.8, raw intermediate supertype should erase
-            //  T -> java.lang.Object and N -> java.lang.Number instead of leaving out-of-scope
-            //  Mid.X.
-            val rawMidBindings = rawMidSub.mapTypeVariables(genericSuper)
             assertEquals(
-                mapOf(tParam to xParam.name(), nParam to xParam.name()),
-                rawMidBindings.mapValues { it.value.toTypeString() },
+                expectedErased,
+                rawDirectSub.mapTypeVariables(genericSuper).mapValues { it.value.toTypeString() },
             )
-
-            // TODO(b/588340459): Per JLS 4.8, raw intermediate supertype should erase concrete
-            //  ancestor arguments to T -> java.lang.Object and N -> java.lang.Number.
             assertEquals(
-                mapOf(tParam to "java.lang.String", nParam to "java.lang.Integer"),
+                expectedErased,
+                rawMidSub.mapTypeVariables(genericSuper).mapValues { it.value.toTypeString() },
+            )
+            assertEquals(
+                expectedErased,
                 rawMidConcreteSub.mapTypeVariables(genericSuper).mapValues {
                     it.value.toTypeString()
                 },
             )
             assertEquals(
-                mapOf(tParam to "java.lang.String", nParam to "java.lang.Integer"),
+                expectedErased,
                 rawGrandChild.mapTypeVariables(genericSuper).mapValues { it.value.toTypeString() },
             )
         }
@@ -2265,30 +2257,30 @@ class CommonClassItemTest : BaseModelTest() {
             val rawInnerMidSub = codebase.assertClass("test.pkg.RawInnerMidSub")
             val subStaticInner = codebase.assertClass("test.pkg.SubStaticInner")
 
-            // TODO(b/588340459): Non-static inner supertype should also map outer T -> String.
             assertEquals(
-                mapOf(uParam to "java.lang.Integer"),
+                mapOf(uParam to "java.lang.Integer", tParam to "java.lang.String"),
                 subInner.mapTypeVariables(inner).mapValues { it.value.toTypeString() },
             )
 
-            // TODO(b/588340459): Non-static inner supertype should map outer T -> String.
-            assertEquals(emptyMap(), subInnerNoParams.mapTypeVariables(innerNoParams))
-
-            // TODO(b/588340459): Multi-level mapping through Outer<String>.InnerMid should map
-            //  B -> java.lang.String rather than leaving out-of-scope Outer.T.
             assertEquals(
-                mapOf(bParam to tParam.name()),
+                mapOf(tParam to "java.lang.String"),
+                subInnerNoParams.mapTypeVariables(innerNoParams).mapValues {
+                    it.value.toTypeString()
+                },
+            )
+
+            assertEquals(
+                mapOf(bParam to "java.lang.String"),
                 subInnerMid.mapTypeVariables(genericBase).mapValues { it.value.toTypeString() },
             )
 
-            // TODO(b/588340459): Raw non-static inner supertype should erase U -> java.lang.Number
-            //  and T -> java.lang.Object.
-            assertEquals(emptyMap(), rawInnerSub.mapTypeVariables(inner))
-
-            // TODO(b/588340459): Per JLS 4.8, raw non-static inner intermediate supertype should
-            //  erase GenericBase.B -> java.lang.Object.
             assertEquals(
-                mapOf(bParam to "java.lang.String"),
+                mapOf(uParam to "java.lang.Number", tParam to "java.lang.Object"),
+                rawInnerSub.mapTypeVariables(inner).mapValues { it.value.toTypeString() },
+            )
+
+            assertEquals(
+                mapOf(bParam to "java.lang.Object"),
                 rawInnerMidSub.mapTypeVariables(genericBase).mapValues { it.value.toTypeString() },
             )
 
@@ -2367,30 +2359,39 @@ class CommonClassItemTest : BaseModelTest() {
             val derivedRaw = codebase.assertClass("test.pkg.Outer.DerivedRaw")
             val staticSub = codebase.assertClass("test.pkg.Outer.StaticSub")
             val leaf = codebase.assertClass("test.pkg.Leaf")
+            val subOuter = codebase.assertClass("test.pkg.SubOuter")
             val subDerived = codebase.assertClass("test.pkg.SubOuter.SubDerived")
 
+            val tParam = outer.typeParameterList[0]
             val uParam = base.typeParameterList[0]
+            val sParam = subOuter.typeParameterList[0]
 
-            // TODO(b/588340459): Unqualified inner supertype should preserve captured Outer.T
-            //  (binding T -> T on Derived, T -> Integer on Leaf, and T -> S on SubDerived) while
-            //  raw DerivedRaw and StaticSub erase U -> Object and T -> Number.
+            val derivedMap = derived.mapTypeVariables(base)
             assertEquals(
-                mapOf(uParam to "java.lang.String"),
-                derived.mapTypeVariables(base).mapValues { it.value.toTypeString() },
+                mapOf(uParam to "java.lang.String", tParam to "T"),
+                derivedMap.mapValues { it.value.toTypeString() },
             )
+            assertSame(tParam, (derivedMap[tParam] as VariableTypeItem).asTypeParameter)
+
             assertEquals(
-                mapOf(uParam to "java.lang.String"),
+                mapOf(uParam to "java.lang.String", tParam to "java.lang.Integer"),
                 leaf.mapTypeVariables(base).mapValues { it.value.toTypeString() },
             )
-            assertEquals(emptyMap(), derivedRaw.mapTypeVariables(base))
-            assertEquals(emptyMap(), staticSub.mapTypeVariables(base))
             assertEquals(
-                mapOf(uParam to "java.lang.String"),
-                subDerived.mapTypeVariables(base).mapValues { it.value.toTypeString() },
+                mapOf(uParam to "java.lang.Object", tParam to "java.lang.Number"),
+                derivedRaw.mapTypeVariables(base).mapValues { it.value.toTypeString() },
+            )
+            assertEquals(
+                mapOf(uParam to "java.lang.Object", tParam to "java.lang.Number"),
+                staticSub.mapTypeVariables(base).mapValues { it.value.toTypeString() },
             )
 
-            // Keep `outer` referenced for post-fix assertions.
-            assertEquals(1, outer.typeParameterList.size)
+            val subDerivedMap = subDerived.mapTypeVariables(base)
+            assertEquals(
+                mapOf(uParam to "java.lang.String", tParam to "S"),
+                subDerivedMap.mapValues { it.value.toTypeString() },
+            )
+            assertSame(sParam, (subDerivedMap[tParam] as VariableTypeItem).asTypeParameter)
         }
     }
 
@@ -2453,22 +2454,33 @@ class CommonClassItemTest : BaseModelTest() {
                 ),
             ),
         ) {
+            val grandOuter = codebase.assertClass("test.pkg.GrandOuter")
+            val outer = codebase.assertClass("test.pkg.GrandOuter.Outer")
             val inner = codebase.assertClass("test.pkg.GrandOuter.Outer.Inner")
+            val staticOuter = codebase.assertClass("test.pkg.GrandOuter.StaticOuter")
             val staticInner = codebase.assertClass("test.pkg.GrandOuter.StaticOuter.Inner")
             val subDeep = codebase.assertClass("test.pkg.SubDeep")
             val subStaticIntermediate = codebase.assertClass("test.pkg.SubStaticIntermediate")
 
+            val aParam = grandOuter.typeParameterList[0]
+            val bParam = outer.typeParameterList[0]
             val cParam = inner.typeParameterList[0]
+            val staticBParam = staticOuter.typeParameterList[0]
             val staticCParam = staticInner.typeParameterList[0]
 
-            // TODO(b/588340459): 3-level non-static nesting should map A -> String, B -> Integer,
-            //  and C -> Long; static intermediate should map B -> Integer and C -> Long without A.
             assertEquals(
-                mapOf(cParam to "java.lang.Long"),
+                mapOf(
+                    aParam to "java.lang.String",
+                    bParam to "java.lang.Integer",
+                    cParam to "java.lang.Long",
+                ),
                 subDeep.mapTypeVariables(inner).mapValues { it.value.toTypeString() },
             )
             assertEquals(
-                mapOf(staticCParam to "java.lang.Long"),
+                mapOf(
+                    staticBParam to "java.lang.Integer",
+                    staticCParam to "java.lang.Long",
+                ),
                 subStaticIntermediate.mapTypeVariables(staticInner).mapValues {
                     it.value.toTypeString()
                 },
@@ -2549,14 +2561,12 @@ class CommonClassItemTest : BaseModelTest() {
             val subNested = codebase.assertClass("test.pkg.SubNested")
             val tParam = genericBase.typeParameterList[0]
 
-            // TODO(b/588340459): Multi-level linking should substitute X -> java.lang.String
-            //  inside array types (X[]) and outer class types (Box<X>.Entry).
             assertEquals(
-                mapOf(tParam to "X[]"),
+                mapOf(tParam to "java.lang.String[]"),
                 subArray.mapTypeVariables(genericBase).mapValues { it.value.toTypeString() },
             )
             assertEquals(
-                mapOf(tParam to "test.pkg.Box<X>.Entry"),
+                mapOf(tParam to "test.pkg.Box<java.lang.String>.Entry"),
                 subNested.mapTypeVariables(genericBase).mapValues { it.value.toTypeString() },
             )
         }
@@ -2638,23 +2648,20 @@ class CommonClassItemTest : BaseModelTest() {
             val tParam = outer.typeParameterList[0]
             val uParam = base.typeParameterList[0]
 
-            // TODO(b/588340459): Multi-hop raw enclosing supertype (SubOuter -> MidOuter -> raw
-            //  Outer) should propagate rawness and erase X -> Number, U -> CharSequence, and
-            //  T -> Number.
             assertEquals(
-                mapOf(xParam to "java.lang.Integer"),
+                mapOf(xParam to "java.lang.Number"),
                 subDerivedNoParam.mapTypeVariables(genericSuper).mapValues {
                     it.value.toTypeString()
                 },
             )
-            assertNull(subDerived.mapTypeVariables(base)[tParam])
             assertEquals(
-                mapOf(xParam to "java.lang.Integer"),
+                mapOf(uParam to "java.lang.CharSequence", tParam to "java.lang.Number"),
+                subDerived.mapTypeVariables(base).mapValues { it.value.toTypeString() },
+            )
+            assertEquals(
+                mapOf(xParam to "java.lang.Number"),
                 subDerived.mapTypeVariables(genericSuper).mapValues { it.value.toTypeString() },
             )
-
-            // Keep `uParam` referenced for post-fix assertions.
-            assertEquals("U", uParam.name())
         }
     }
 
@@ -2707,19 +2714,18 @@ class CommonClassItemTest : BaseModelTest() {
             val snapshotOuter = snapshotCodebase.assertClass("test.pkg.Outer")
             val snapshotDerived = snapshotCodebase.assertClass("test.pkg.Outer.Derived")
 
+            val originalT = originalOuter.typeParameterList[0]
             val originalU = originalBase.typeParameterList[0]
             val bindings = snapshotDerived.mapTypeVariables(originalBase)
 
-            // TODO(b/588340459): Cross-codebase unqualified inner supertype should bind
-            //  originalOuter.T -> snapshotOuter.T instead of omitting or leaking originalOuter.T.
             assertEquals(
-                mapOf(originalU to "java.lang.String"),
+                mapOf(originalU to "java.lang.String", originalT to "T"),
                 bindings.mapValues { it.value.toTypeString() },
             )
-
-            // Keep `originalOuter` and `snapshotOuter` referenced for post-fix assertions.
-            assertEquals(1, originalOuter.typeParameterList.size)
-            assertEquals(1, snapshotOuter.typeParameterList.size)
+            assertSame(
+                snapshotOuter.typeParameterList[0],
+                (bindings[originalT] as VariableTypeItem).asTypeParameter,
+            )
         }
     }
 }

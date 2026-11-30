@@ -1352,6 +1352,17 @@ interface VariableTypeItem : TypeItem, BoundsTypeItem, ReferenceTypeItem, Except
     override fun convertType(typeParameterBindings: TypeParameterBindings): TypeArgumentTypeItem {
         val nullability = modifiers.nullability
         return typeParameterBindings[asTypeParameter]?.let { replacement ->
+            // Preserve existing type-use annotations and platform nullability when an identity
+            // binding maps this parameter back to itself with no annotations or nullability.
+            if (
+                replacement is VariableTypeItem &&
+                    replacement.asTypeParameter === asTypeParameter &&
+                    replacement.modifiers.annotations.isEmpty() &&
+                    replacement.modifiers.nullability == TypeNullability.UNDEFINED
+            ) {
+                return@let this
+            }
+
             val replacementNullability =
                 when {
                     // If this use of the type parameter has a known nullability then it overrides

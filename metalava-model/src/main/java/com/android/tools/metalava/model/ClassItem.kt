@@ -728,10 +728,28 @@ interface ClassItem :
      * `interface I1<T1> implements Root<T1>`, `interface I2<T2> implements Root<T2>`, and
      * `interface Root<T>`, this method will return `{T->X}` as the mapping from `C` to `Root`, not
      * `{T->Y}`.
+     *
+     * For raw supertypes (direct or intermediate), each affected type parameter is mapped to its
+     * erased bound ([TypeParameterItem.asErasedType]) per JLS 4.8. For non-static inner supertypes,
+     * captured enclosing outer class type parameters are included in the mapping, preserving
+     * implicitly captured enclosing type parameters for unqualified inner supertype references.
      */
     fun mapTypeVariables(target: ClassItem): TypeParameterBindings {
         // Optimize trying to map variables from a class to its self.
         if (this === target) return emptyMap()
+        return mapTypeVariablesWithRaw(target, mutableSetOf()).first
+    }
+
+    /**
+     * Cycle-safe helper for [mapTypeVariables] returning `(bindings, isRaw)`, where `isRaw` is
+     * `true` when any supertype step along the resolved path from `this` to [target] is a raw type
+     * per JLS 4.8.
+     */
+    private fun mapTypeVariablesWithRaw(
+        target: ClassItem,
+        visited: MutableSet<ClassItem>,
+    ): Pair<TypeParameterBindings, Boolean> {
+        if (this === target || !visited.add(this)) return Pair(emptyMap(), false)
 
         // Gather the supertypes to check for [target]. It is only possible for [target] to be found
         // in the class hierarchy through this class's interfaces if [target] is an interface.
@@ -748,43 +766,160 @@ interface ClassItem :
 
             if (declaringClass.qualifiedName() == target.qualifiedName()) {
                 // The target has been found, return the map directly.
-                return mapTypeVariables(target, superClassType)
+                return mapTypeVariablesWithRaw(target, superClassType)
             } else {
                 // This superClassType isn't target, but maybe it has target as a superclass.
-                val nextLevelMap = declaringClass.mapTypeVariables(target)
+                val (nextLevelMap, nextLevelRaw) =
+                    declaringClass.mapTypeVariablesWithRaw(target, visited)
                 if (nextLevelMap.isNotEmpty()) {
-                    val thisLevelMap = mapTypeVariables(declaringClass, superClassType)
-                    // Link the two maps by removing intermediate type variables.
-                    return nextLevelMap.mapValues { (_, value) ->
-                        (value as? VariableTypeItem?)?.let { thisLevelMap[it.asTypeParameter] }
-                            ?: value
-                    }
+                    val (thisLevelMap, isRaw) =
+                        mapTypeVariablesWithRaw(declaringClass, superClassType)
+                    val linkedMap =
+                        if (isRaw) {
+                            // JLS 4.8: the supertypes of a raw type are the erasures of the
+                            // supertypes of any parameterization of that generic type.
+                            nextLevelMap.keys.associateWith { it.asErasedType() }
+                        } else {
+                            // Link the two maps by substituting intermediate type variables.
+                            nextLevelMap.mapValues { (_, value) -> value.convertType(thisLevelMap) }
+                        }
+                    return Pair(linkedMap, isRaw || nextLevelRaw)
                 }
             }
         }
-        return emptyMap()
+        return Pair(emptyMap(), false)
     }
 
     /**
-     * Creates a map between the type parameters of [declaringClass] and the arguments of
-     * [classTypeItem].
+     * Creates a map between the type parameters of [declaringClass] (and any enclosing outer
+     * classes captured by a non-static inner [declaringClass]) and the arguments of
+     * [classTypeItem], together with whether [classTypeItem] is a raw type per JLS 4.8.
+     *
+     * When an enclosing outer class type has empty arguments on a non-raw inner supertype, checks
+     * whether that enclosing class is captured by `this`'s non-static enclosing class chain
+     * (unqualified inner supertype reference) before treating it as raw.
      */
-    private fun mapTypeVariables(
+    private fun mapTypeVariablesWithRaw(
         declaringClass: ClassItem,
-        classTypeItem: ClassTypeItem
-    ): TypeParameterBindings {
-        // Don't include arguments of class types, for consistency with the old psi implementation.
-        // i.e. if the mapping is from `T -> List<String>` then just use `T -> List`.
-        // TODO (b/319300404): remove this section
-        val classTypeArguments =
-            classTypeItem.arguments.map {
-                if (it is ClassTypeItem && it.arguments.isNotEmpty()) {
-                    it.substitute(arguments = emptyList())
-                } else {
-                    it
+        classTypeItem: ClassTypeItem,
+    ): Pair<TypeParameterBindings, Boolean> {
+        val bindings = mutableMapOf<TypeParameterItem, TypeArgumentTypeItem>()
+        var isRaw = false
+
+        fun addBindingsForLevel(cls: ClassItem, type: ClassTypeItem?) {
+            val typeParameters = cls.typeParameterList
+            val typeArguments = type?.arguments.orEmpty()
+
+            if (cls !== declaringClass && !isRaw && typeArguments.isEmpty()) {
+                // An unqualified inner supertype reference (e.g. `class Derived extends Base<S>`
+                // inside `class Outer<T>`) leaves `outerClassType.arguments` empty even though
+                // `Outer` is implicitly parameterized by `this`'s captured enclosing class.
+                var enclosing =
+                    if (this@ClassItem.isClass() && !this@ClassItem.modifiers.isStatic()) {
+                        this@ClassItem.containingClass()
+                    } else {
+                        null
+                    }
+                while (enclosing != null) {
+                    if (enclosing.qualifiedName() == cls.qualifiedName()) {
+                        var currentTarget: ClassItem? = cls
+                        var currentEnclosing: ClassItem? = enclosing
+                        while (currentTarget != null) {
+                            val enclosingParams =
+                                if (
+                                    currentEnclosing?.qualifiedName() ==
+                                        currentTarget.qualifiedName()
+                                ) {
+                                    currentEnclosing.typeParameterList
+                                } else {
+                                    emptyList()
+                                }
+                            val enclosingParamsByName = enclosingParams.associateBy { it.name() }
+                            for ((index, typeParam) in
+                                currentTarget.typeParameterList.withIndex()) {
+                                val mappedParam =
+                                    enclosingParamsByName[typeParam.name()]
+                                        ?: enclosingParams.getOrNull(index)
+                                        ?: typeParam
+                                bindings[typeParam] = mappedParam.type()
+                            }
+                            currentTarget =
+                                if (
+                                    currentTarget.isClass() && !currentTarget.modifiers.isStatic()
+                                ) {
+                                    currentTarget.containingClass()
+                                } else {
+                                    null
+                                }
+                            currentEnclosing =
+                                if (
+                                    currentEnclosing != null &&
+                                        currentEnclosing.isClass() &&
+                                        !currentEnclosing.modifiers.isStatic()
+                                ) {
+                                    currentEnclosing.containingClass()
+                                } else {
+                                    null
+                                }
+                        }
+                        return
+                    }
+                    val (inheritedBindings, inheritedRaw) =
+                        enclosing.mapTypeVariablesWithRaw(cls, mutableSetOf(this@ClassItem))
+                    if (inheritedBindings.isNotEmpty() || inheritedRaw) {
+                        bindings.putAll(inheritedBindings)
+                        if (inheritedRaw) {
+                            isRaw = true
+                        }
+                        return
+                    }
+                    enclosing =
+                        if (enclosing.isClass() && !enclosing.modifiers.isStatic()) {
+                            enclosing.containingClass()
+                        } else {
+                            null
+                        }
                 }
             }
-        return declaringClass.typeParameterList.zip(classTypeArguments).toMap()
+
+            if (typeParameters.isNotEmpty()) {
+                if (isRaw || typeArguments.isEmpty()) {
+                    // Raw type (JLS 4.8): erase each type parameter to its erased bound.
+                    isRaw = true
+                    for (typeParam in typeParameters) {
+                        bindings[typeParam] = typeParam.asErasedType()
+                    }
+                } else {
+                    // Don't include arguments of class types, for consistency with the old psi
+                    // implementation. i.e. if the mapping is from `T -> List<String>` then just
+                    // use `T -> List`.
+                    // TODO (b/319300404): remove this section
+                    for ((typeParam, arg) in typeParameters.zip(typeArguments)) {
+                        bindings[typeParam] =
+                            if (arg is ClassTypeItem && arg.arguments.isNotEmpty()) {
+                                arg.substitute(arguments = emptyList())
+                            } else {
+                                arg
+                            }
+                    }
+                }
+            }
+
+            // A non-static inner class captures its enclosing class's type parameters.
+            if (cls.isClass() && !cls.modifiers.isStatic()) {
+                val containingClass = cls.containingClass() ?: return
+                addBindingsForLevel(containingClass, type?.outerClassType)
+            }
+        }
+
+        addBindingsForLevel(declaringClass, classTypeItem)
+        return if (isRaw) {
+            // An outer level may have turned raw after inner bindings were already recorded; erase
+            // all recorded bindings per JLS 4.8.
+            Pair(bindings.keys.associateWith { it.asErasedType() }, true)
+        } else {
+            Pair(bindings, false)
+        }
     }
 
     /**

@@ -646,9 +646,8 @@ private fun defaultValueWithCastForType(
             // Not:
             //     super((Number) i);
             //
-            // However, if the super class is referenced as a raw type then there will be no
-            // mapping in which case fall back to the erased type which will use the type
-            // variable's lower bound. e.g.
+            // If the super class is referenced as a raw type, `typeParameterBindings` maps each
+            // type parameter to its erased bound (per JLS 4.8). e.g.
             //
             // Given:
             //   class Foo extends Bar {

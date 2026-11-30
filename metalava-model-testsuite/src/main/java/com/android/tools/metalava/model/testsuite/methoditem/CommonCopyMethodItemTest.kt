@@ -1032,10 +1032,8 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val original = sourceClass.assertMethod("method", listOf("T"))
             val duplicate = original.duplicate(targetClass)
 
-            // TODO(b/588340459): Duplicating onto a raw subclass should erase T to
-            //  java.lang.Number instead of leaving out-of-scope T.
-            assertEquals("T", duplicate.returnType().toTypeString())
-            assertEquals("T", duplicate.parameters().single().type().toTypeString())
+            assertEquals("java.lang.Number", duplicate.returnType().toTypeString())
+            assertEquals("java.lang.Number", duplicate.parameters().single().type().toTypeString())
         }
     }
 
@@ -1086,10 +1084,8 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val original = sourceClass.assertMethod("method", listOf("T"))
             val duplicate = original.duplicate(targetClass)
 
-            // TODO(b/588340459): Duplicating from a non-static inner superclass should map outer
-            //  type parameter T to java.lang.String instead of leaving out-of-scope T.
-            assertEquals("T", duplicate.returnType().toTypeString())
-            assertEquals("T", duplicate.parameters().single().type().toTypeString())
+            assertEquals("java.lang.String", duplicate.returnType().toTypeString())
+            assertEquals("java.lang.String", duplicate.parameters().single().type().toTypeString())
         }
     }
 
@@ -1181,11 +1177,8 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
 
             val dupRawGetT = getT.duplicate(derivedRaw)
             val dupRawGetU = getU.duplicate(derivedRaw)
-
-            // TODO(b/588340459): Raw inner supertype should erase T -> java.lang.Number and
-            //  U -> java.lang.Object while parameterized unqualified Derived preserves Outer.T.
-            assertEquals("T", dupRawGetT.returnType().toTypeString())
-            assertEquals("U", dupRawGetU.returnType().toTypeString())
+            assertEquals("java.lang.Number", dupRawGetT.returnType().toTypeString())
+            assertEquals("java.lang.Object", dupRawGetU.returnType().toTypeString())
         }
     }
 }
