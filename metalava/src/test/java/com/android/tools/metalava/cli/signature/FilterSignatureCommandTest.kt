@@ -2001,17 +2001,10 @@ class FilterSignatureCommandTest :
             args += ARG_OUTPUT_REMOVED_FILE to outputModuleLibRemoved
 
             verify {
-                // TODO(b/591740776): FinalizedClass.moduleLibMethod() is currently placed in
-                //   main(C) on a main(R) class so it is lost from both outputs, and
-                //   FinalizedClass.UnannotatedCallback remains in filtered-module-lib.txt instead
-                //   of moving to filtered-module-lib-removed.txt.
                 outputModuleLib.assertSignatureContents(
                     """
                         // Signature format: 2.0
                         package test.pkg {
-                          @Deprecated public static interface FinalizedClass.UnannotatedCallback {
-                            method @Deprecated public void onUnannotatedEvent();
-                          }
                           @ForRemoval @Deprecated @FlaggedApi("test.pkg.kept_flag") public class KeptClass {
                             method @Deprecated public void moduleLibMethod();
                           }
@@ -2031,8 +2024,14 @@ class FilterSignatureCommandTest :
                     """
                         // Signature format: 2.0
                         package test.pkg {
+                          @Deprecated public class FinalizedClass {
+                            method @Deprecated public void moduleLibMethod();
+                          }
                           @Deprecated public static interface FinalizedClass.Callback {
                             method @Deprecated public void onEvent();
+                          }
+                          @Deprecated public static interface FinalizedClass.UnannotatedCallback {
+                            method @Deprecated public void onUnannotatedEvent();
                           }
                         }
                     """

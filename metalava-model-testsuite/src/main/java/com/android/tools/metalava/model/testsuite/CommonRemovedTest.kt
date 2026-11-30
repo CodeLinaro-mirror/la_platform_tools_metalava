@@ -133,15 +133,8 @@ class CommonRemovedTest : BaseModelTest() {
             )
             val method = fooClass.assertMethod("method", emptyList())
             method.assertHasRemovedAnnotation(false)
-
-            // TODO(b/571827848): checkForExistingClass sets currentClassApiVariant to
-            //   currentApiVariant without checking @ForRemoval, so Foo.method() in second.txt is
-            //   placed in main(C) instead of main(R).
-            val expectedMethodVariants =
-                if (inputFormat == InputFormat.SIGNATURE) "ApiVariantSet[main(C)]"
-                else "ApiVariantSet[main(R)]"
             method.assertItemApiVariants(
-                expectedMethodVariants,
+                "ApiVariantSet[main(R)]",
                 message = "Foo.method() should be removed",
             )
         }
@@ -553,13 +546,6 @@ class CommonRemovedTest : BaseModelTest() {
                         ),
                 ),
         ) {
-            // TODO(b/591740776): checkForExistingClass resets currentClassApiVariant to
-            //   currentApiVariant, so secondMethod() on removed classes in second.txt is placed in
-            //   main(C) instead of main(R).
-            val expectedRemovedSecondMethodVariants =
-                if (inputFormat == InputFormat.SIGNATURE) "ApiVariantSet[main(C)]"
-                else "ApiVariantSet[main(R)]"
-
             for (className in
                 listOf(
                     "test.pkg.FinalizedRepeatedClass",
@@ -582,7 +568,7 @@ class CommonRemovedTest : BaseModelTest() {
                 cls.assertMethod("secondMethod", emptyList()).let { method ->
                     method.assertHasRemovedAnnotation(false)
                     method.assertItemApiVariants(
-                        expectedRemovedSecondMethodVariants,
+                        "ApiVariantSet[main(R)]",
                         message = "$className.secondMethod() should be removed",
                     )
                 }
@@ -724,28 +710,21 @@ class CommonRemovedTest : BaseModelTest() {
                         ),
                 ),
         ) {
-            // TODO(b/591740776): Nested classes inside a removed outer class do not inherit
-            //   REMOVED in SignatureFileCodebaseBuilder, so they and their members are placed in
-            //   main(C) instead of main(R).
-            val expectedRemovedNestedVariants =
-                if (inputFormat == InputFormat.SIGNATURE) "ApiVariantSet[main(C)]"
-                else "ApiVariantSet[main(R)]"
-
             val nested = codebase.assertClass("test.pkg.FinalizedRemovedOuter.Nested")
             nested.assertHasRemovedAnnotation(false)
             nested.assertItemApiVariants(
-                expectedRemovedNestedVariants,
+                "ApiVariantSet[main(R)]",
                 message = "FinalizedRemovedOuter.Nested should be removed",
             )
             nested.assertMethod("firstMethod", emptyList()).let { method ->
                 method.assertItemApiVariants(
-                    expectedRemovedNestedVariants,
+                    "ApiVariantSet[main(R)]",
                     message = "FinalizedRemovedOuter.Nested.firstMethod() should be removed",
                 )
             }
             nested.assertMethod("secondMethod", emptyList()).let { method ->
                 method.assertItemApiVariants(
-                    expectedRemovedNestedVariants,
+                    "ApiVariantSet[main(R)]",
                     message = "FinalizedRemovedOuter.Nested.secondMethod() should be removed",
                 )
             }
@@ -754,12 +733,12 @@ class CommonRemovedTest : BaseModelTest() {
                 codebase.assertClass("test.pkg.FinalizedRemovedOuter.NestedWithOwnKeptFlag")
             nestedWithOwnFlag.assertHasRemovedAnnotation(false)
             nestedWithOwnFlag.assertItemApiVariants(
-                expectedRemovedNestedVariants,
+                "ApiVariantSet[main(R)]",
                 message = "FinalizedRemovedOuter.NestedWithOwnKeptFlag should be removed",
             )
             nestedWithOwnFlag.assertMethod("method", emptyList()).let { method ->
                 method.assertItemApiVariants(
-                    expectedRemovedNestedVariants,
+                    "ApiVariantSet[main(R)]",
                     message =
                         "FinalizedRemovedOuter.NestedWithOwnKeptFlag.method() should be removed",
                 )
@@ -768,19 +747,19 @@ class CommonRemovedTest : BaseModelTest() {
             val middle = codebase.assertClass("test.pkg.FinalizedRemovedOuter.Middle")
             middle.assertHasRemovedAnnotation(false)
             middle.assertItemApiVariants(
-                expectedRemovedNestedVariants,
+                "ApiVariantSet[main(R)]",
                 message = "FinalizedRemovedOuter.Middle should be removed",
             )
 
             val deep = codebase.assertClass("test.pkg.FinalizedRemovedOuter.Middle.Deep")
             deep.assertHasRemovedAnnotation(false)
             deep.assertItemApiVariants(
-                expectedRemovedNestedVariants,
+                "ApiVariantSet[main(R)]",
                 message = "FinalizedRemovedOuter.Middle.Deep should be removed",
             )
             deep.assertMethod("method", emptyList()).let { method ->
                 method.assertItemApiVariants(
-                    expectedRemovedNestedVariants,
+                    "ApiVariantSet[main(R)]",
                     message = "FinalizedRemovedOuter.Middle.Deep.method() should be removed",
                 )
             }

@@ -516,10 +516,7 @@ class ClassMergerTest : BaseTextCodebaseTest() {
             ),
         ) {
             val foo = codebase.assertTypeAlias("test.pkg.Foo")
-
-            // TODO(b/591740776): checkForExistingClass ignores @ForRemoval on re-declared
-            //   typealiases, leaving hasRemovedAnnotation() false.
-            assertFalse(foo.selectedApi.hasRemovedAnnotation())
+            assertTrue(foo.selectedApi.hasRemovedAnnotation())
         }
     }
 
@@ -550,15 +547,11 @@ class ClassMergerTest : BaseTextCodebaseTest() {
             ),
         ) {
             val foo = codebase.assertClass("test.pkg.Foo")
-
-            // TODO(b/591740776): checkForExistingClass ignores @ForRemoval on re-declared
-            //   classes, leaving hasRemovedAnnotation() false and secondMethod() in main(C)
-            //   instead of main(R).
-            assertFalse(foo.selectedApi.hasRemovedAnnotation())
+            assertTrue(foo.selectedApi.hasRemovedAnnotation())
             foo.assertMethod("firstMethod", emptyList())
                 .assertItemApiVariants("ApiVariantSet[main(C)]")
             foo.assertMethod("secondMethod", emptyList())
-                .assertItemApiVariants("ApiVariantSet[main(C)]")
+                .assertItemApiVariants("ApiVariantSet[main(R)]")
         }
     }
 }

@@ -166,9 +166,10 @@ internal class SignatureFileCodebaseBuilder(
     /**
      * The [ApiVariant] of [currentClass] to use as the default for its members.
      *
-     * Usually [currentApiVariant], except when [currentClass] was moved to the
-     * [ApiVariantType.REMOVED] variant due to an unflagged or finalized `@ForRemoval` annotation,
-     * in which case its members also default to [ApiVariantType.REMOVED].
+     * Usually [currentApiVariant], except when [currentClass] (or an enclosing class) was moved to
+     * [ApiVariantType.REMOVED] — either via an unflagged or finalized `@ForRemoval` annotation or
+     * in an earlier signature file — in which case its members also default to
+     * [ApiVariantType.REMOVED].
      */
     private lateinit var currentClassApiVariant: ApiVariant
 
@@ -252,12 +253,13 @@ internal class SignatureFileCodebaseBuilder(
         val defaultVariant = if (item is MemberItem) currentClassApiVariant else currentApiVariant
 
         // Place the item in the REMOVED variant of the surface if its removal is unconditional or
-        // finalized; otherwise keep it in defaultVariant (which may itself be REMOVED if its
-        // enclosing class was moved to REMOVED).
+        // finalized, or if it is a nested class enclosed in a removed class; otherwise keep it in
+        // defaultVariant (which may itself be REMOVED if its enclosing class was moved to REMOVED).
         val variant =
             resolveVariantForItem(
                 defaultVariant = defaultVariant,
                 modifiers = item.modifiers,
+                isEnclosedInRemovedClass = item is ClassItem && item.hasRemovedEnclosingClass(),
             )
         item.selectedApi.addItemApiVariant(variant)
         return variant
@@ -267,18 +269,43 @@ internal class SignatureFileCodebaseBuilder(
      * Resolves the [ApiVariant] for an item with [modifiers], starting from [defaultVariant].
      *
      * Returns the [ApiVariantType.REMOVED] variant of [defaultVariant]'s surface if the item
-     * currently being parsed has an unconditional or finalized `@ForRemoval` annotation; otherwise
-     * returns [defaultVariant].
+     * currently being parsed has an unconditional or finalized `@ForRemoval` annotation, or if
+     * [isEnclosedInRemovedClass] is `true`; otherwise returns [defaultVariant].
      */
     private fun resolveVariantForItem(
         defaultVariant: ApiVariant,
         modifiers: ModifierList,
+        isEnclosedInRemovedClass: Boolean,
     ): ApiVariant =
-        if (currentItemHasRemovedAnnotation && shouldMoveToRemovedVariant(modifiers)) {
+        if (
+            defaultVariant.type != ApiVariantType.REMOVED &&
+                (isEnclosedInRemovedClass ||
+                    (currentItemHasRemovedAnnotation && shouldMoveToRemovedVariant(modifiers)))
+        ) {
             defaultVariant.surface.variantFor(ApiVariantType.REMOVED)
         } else {
             defaultVariant
         }
+
+    /**
+     * Returns whether this class was placed solely in an [ApiVariantType.REMOVED] variant (i.e. it
+     * belongs to at least one API variant and all of its variants are [ApiVariantType.REMOVED]).
+     */
+    private fun ClassItem.isRemovedClass(): Boolean =
+        selectedApi.itemApiVariants.let { it.isNotEmpty() && it.isHiddenOrRemoved() }
+
+    /**
+     * Returns whether any enclosing class of this class was placed solely in an
+     * [ApiVariantType.REMOVED] variant.
+     */
+    private fun ClassItem.hasRemovedEnclosingClass(): Boolean {
+        var enclosing = containingClass()
+        while (enclosing != null) {
+            if (enclosing.isRemovedClass()) return true
+            enclosing = enclosing.containingClass()
+        }
+        return false
+    }
 
     /**
      * Returns whether an item with [modifiers] marked with `@ForRemoval` should be placed in the
@@ -633,14 +660,27 @@ internal class SignatureFileCodebaseBuilder(
         val existingClass =
             codebase.findClassInCodebase(classCharacteristics.qualifiedName) ?: return false
 
+        // Record @ForRemoval on the existing class if present on this re-declaration.
+        if (currentItemHasRemovedAnnotation) {
+            existingClass.selectedApi.markHasRemovedAnnotation()
+        }
+
         // Set up the current class state so that any members in the class body are added to the
         // existing class (typealiases do not have a class body).
         if (classCharacteristics.classKind != ClassKind.TYPEALIAS) {
             currentClass = existingClass
 
-            // Use the current signature file's variant as the default for any members added to the
-            // existing class in this file.
-            currentClassApiVariant = currentApiVariant
+            // Resolve the default variant for members added to the existing class in this file,
+            // moving them to REMOVED if this re-declaration carries an unconditional or finalized
+            // @ForRemoval annotation or if the existing class (or an enclosing class) was already
+            // placed solely in a REMOVED variant.
+            currentClassApiVariant =
+                resolveVariantForItem(
+                    defaultVariant = currentApiVariant,
+                    modifiers = classCharacteristics.modifiers,
+                    isEnclosedInRemovedClass =
+                        existingClass.isRemovedClass() || existingClass.hasRemovedEnclosingClass(),
+                )
             currentClassTypeItemFactory = typeItemFactoryForClass(existingClass)
             hasExistingConstructors = existingClass.constructors().isNotEmpty()
             hasExistingFields = existingClass.fields().isNotEmpty()
