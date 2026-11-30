@@ -2110,7 +2110,8 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
 
-            // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted snapshot.
+            // CompatibilityCheck's `findMethod` resolves `Base.get()` (`Object`) before
+            // `StringGetter.get()` (`String`) on the elided previously released `Sub`.
             extraArguments = arrayOf("--hide", "ChangedType"),
             expectedApiSignature =
                 """
@@ -2221,9 +2222,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted snapshot.
-            extraArguments = arrayOf("--hide", "RemovedFinalStrict"),
             expectedApiSignature =
                 """
                     // Signature format: 2.0
@@ -4552,15 +4550,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
-            //  snapshot.
-            extraArguments =
-                arrayOf(
-                    "--hide",
-                    Issues.CHANGED_ABSTRACT.name,
-                    "--hide",
-                    Issues.REMOVED_METHOD.name,
-                ),
             expectedApiSignature =
                 """
                     // Signature format: 2.0
@@ -4852,13 +4841,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
-            //  snapshot.
-            extraArguments =
-                arrayOf(
-                    "--hide",
-                    Issues.REMOVED_METHOD.name,
-                ),
             expectedApiSignature =
                 """
                     // Signature format: 2.0
@@ -5259,15 +5241,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
-            //  snapshot.
-            expectedIssues =
-                """
-                    released-api.txt:9: error: Source breaking change: Removed property test.pkg.BarOnlySub#pulledUpProp [RemovedProperty]
-                    released-api.txt:13: error: Binary breaking change: Removed method test.pkg.Foo.getHelperProp() [RemovedMethod]
-                    released-api.txt:15: error: Source breaking change: Removed property test.pkg.Foo#helperProp [RemovedProperty]
-                    released-api.txt:16: error: Source breaking change: Removed property test.pkg.Foo#pulledUpProp [RemovedProperty]
-                """,
             expectedApiSignature =
                 """
                     // Signature format: 4.0
@@ -5509,15 +5482,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            extraArguments =
-                arrayOf(
-                    // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
-                    //  snapshot.
-                    "--hide",
-                    Issues.PARAMETER_KIND_CHANGE.name,
-                    "--hide",
-                    Issues.REMOVED_PROPERTY.name,
-                ),
             expectedApiSignature =
                 """
                     // Signature format: 4.0
@@ -5795,8 +5759,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                 arrayOf(
                     "--hide",
                     Issues.CHANGED_SUPERCLASS.name,
-                    "--hide",
-                    Issues.REMOVED_METHOD.name,
                 ),
             expectedApiSignature =
                 """
@@ -5893,12 +5855,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                 arrayOf(
                     "--hide",
                     Issues.CHANGED_SUPERCLASS.name,
-                    "--hide",
-                    Issues.REMOVED_FIELD.name,
-                    "--hide",
-                    Issues.REMOVED_METHOD.name,
-                    "--hide",
-                    Issues.REMOVED_PROPERTY.name,
                 ),
             expectedApiSignature =
                 """
@@ -6368,15 +6324,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                 arrayOf(
                     "--hide",
                     Issues.PARAMETER_KIND_CHANGE.name,
-
-                    // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
-                    //  snapshot.
-                    "--hide",
-                    Issues.REMOVED_PROPERTY.name,
-                    "--hide",
-                    Issues.REMOVED_METHOD.name,
-                    "--hide",
-                    Issues.CHANGED_SUPERCLASS.name,
                 ),
             sourceFiles =
                 arrayOf(
@@ -6450,17 +6397,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-            extraArguments =
-                arrayOf(
-                    // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
-                    //  snapshot.
-                    "--hide",
-                    Issues.REMOVED_PROPERTY.name,
-                    "--hide",
-                    Issues.REMOVED_METHOD.name,
-                    "--hide",
-                    Issues.CHANGED_SUPERCLASS.name,
-                ),
             sourceFiles =
                 arrayOf(
                     kotlin(
@@ -6547,15 +6483,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-            extraArguments =
-                arrayOf(
-                    // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
-                    //  snapshot.
-                    "--hide",
-                    Issues.REMOVED_PROPERTY.name,
-                    "--hide",
-                    Issues.CHANGED_SUPERCLASS.name,
-                ),
             sourceFiles =
                 arrayOf(
                     kotlin(
@@ -6757,6 +6684,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                         """,
                     ),
                 ),
+            checkCompilation = true,
             sourceFiles =
                 arrayOf(
                     java(
@@ -6813,14 +6741,6 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                         ctor public Other();
                       }
                     }
-                """,
-            // TODO(b/588340459): CompatibilityCheck should check the reverted snapshot codebase
-            //  and report no issues.
-            expectedIssues =
-                """
-                    released-api.txt:8: error: Binary breaking change: Removed constructor test.pkg.Mid() [RemovedMethod]
-                    src/test/pkg/AbstractBase.java:5: error: Binary breaking change: Method test.pkg.Mid.bar has changed 'abstract' qualifier [ChangedAbstract]
-                    src/test/pkg/Mid.java:6: error: Binary breaking change: Class test.pkg.Mid changed 'abstract' qualifier [ChangedAbstract]
                 """,
             expectedApiSignature =
                 """
@@ -6910,15 +6830,9 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): RevertedAbstract's spurious RemovedMethod and ChangedAbstract
-            //  errors should disappear once CompatibilityCheck runs against the reverted snapshot,
-            //  while Other.changedReturn() must still be reported with its original source
-            //  file:line.
             expectedIssues =
                 """
-                    released-api.txt:8: error: Binary breaking change: Removed constructor test.pkg.RevertedAbstract() [RemovedMethod]
                     src/test/pkg/Other.java:8: error: Binary breaking change: Method test.pkg.Other.changedReturn has changed return type from int to long [ChangedType]
-                    src/test/pkg/RevertedAbstract.java:6: error: Binary breaking change: Class test.pkg.RevertedAbstract changed 'abstract' qualifier [ChangedAbstract]
                 """,
             format = FileFormat.V2,
         )
@@ -7003,14 +6917,9 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Once CompatibilityCheck runs against the reverted snapshot, the
-            //  core check will pass cleanly (without spurious RevertedAbstract errors) and the
-            //  removed API check will execute and report Other.deletedFromRemoved() while
-            //  preserving Other.keptRemoved().
             expectedIssues =
                 """
-                    released-api.txt:7: error: Binary breaking change: Removed constructor test.pkg.RevertedAbstract() [RemovedMethod]
-                    src/test/pkg/RevertedAbstract.java:6: error: Binary breaking change: Class test.pkg.RevertedAbstract changed 'abstract' qualifier [ChangedAbstract]
+                    removed-released-api.txt:4: error: Binary breaking change: Removed method test.pkg.Other.deletedFromRemoved() [RemovedMethod]
                 """,
             format = FileFormat.V2,
         )

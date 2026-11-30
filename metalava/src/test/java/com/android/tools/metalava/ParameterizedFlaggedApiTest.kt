@@ -3472,9 +3472,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     }
                 """
             ),
-            // TODO(b/588340459): Remove once CompatibilityCheck runs against the reverted
-            //  snapshot.
-            extraArguments = hiddenIssues(Issues.REMOVED_FIELD, Issues.REMOVED_METHOD),
             previouslyReleasedApi =
                 mapOf(
                     Surface.PUBLIC to

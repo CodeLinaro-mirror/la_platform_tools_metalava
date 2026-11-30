@@ -1675,8 +1675,12 @@ private constructor(
      * implementation of targetMethod.
      */
     private fun ClassItem.allExtensibleSubclassesConcretelyImplement(
-        targetMethod: CallableItem
+        targetMethod: CallableItem,
+        visited: MutableSet<ClassItem> = hashSetOf(),
     ): Boolean {
+        if (!visited.add(this)) {
+            return true
+        }
         if (
             methods().any { clsMethod: CallableItem ->
                 clsMethod != targetMethod &&
@@ -1697,14 +1701,20 @@ private constructor(
         }
 
         return sealedClassDirectSubclasses().all { cls: ClassItem ->
-            cls.allExtensibleSubclassesConcretelyImplement(targetMethod)
+            cls.allExtensibleSubclassesConcretelyImplement(targetMethod, visited)
         }
     }
 
     /**
      * Determines if it is possible for the class to have externally overridable abstract methods.
      */
-    private fun ClassItem.cannotContainExternallyOverridableAbstractMethods(): Boolean {
+    private fun ClassItem.cannotContainExternallyOverridableAbstractMethods(
+        visited: MutableSet<ClassItem> = hashSetOf(),
+    ): Boolean {
+        if (!visited.add(this)) {
+            return true
+        }
+
         // if the class is concrete then it cannot contain externally overridable abstract methods
         if (!modifiers.isAbstract() && !isInterface()) {
             return true
@@ -1723,7 +1733,7 @@ private constructor(
         }
 
         return sealedClassDirectSubclasses().all { cls: ClassItem ->
-            cls.cannotContainExternallyOverridableAbstractMethods()
+            cls.cannotContainExternallyOverridableAbstractMethods(visited)
         }
     }
 

@@ -96,9 +96,14 @@ interface ClassItem :
      */
     @MetalavaApi fun superClass() = superClassType()?.resolveClass(codebase)
 
-    /** All super classes, if any */
-    fun allSuperClasses(): Sequence<ClassItem> {
-        return generateSequence(superClass()) { it.superClass() }
+    /** All super classes, if any, guarding against supertype cycles. */
+    fun allSuperClasses(): Sequence<ClassItem> = sequence {
+        var current = superClass() ?: return@sequence
+        val visited = hashSetOf(this@ClassItem)
+        while (visited.add(current)) {
+            yield(current)
+            current = current.superClass() ?: break
+        }
     }
 
     /**
@@ -127,17 +132,33 @@ interface ClassItem :
 
     /** Returns true if this class extends the given class (includes self) */
     fun extends(qualifiedName: String): Boolean {
-        if (qualifiedName() == qualifiedName) {
-            return true
-        }
-
-        val superClass = superClass()
-        return superClass?.extends(qualifiedName)
-            ?: when {
-                isEnum() -> qualifiedName == JAVA_LANG_ENUM
-                isAnnotationType() -> qualifiedName == JAVA_LANG_ANNOTATION
-                else -> qualifiedName == JAVA_LANG_OBJECT
+        var current: ClassItem = this
+        var visited: MutableSet<ClassItem>? = null
+        var steps = 0
+        while (true) {
+            if (current.qualifiedName() == qualifiedName) {
+                return true
             }
+
+            val superClass = current.superClass()
+            if (superClass == null) {
+                return when {
+                    current.isEnum() -> qualifiedName == JAVA_LANG_ENUM
+                    current.isAnnotationType() -> qualifiedName == JAVA_LANG_ANNOTATION
+                    else -> qualifiedName == JAVA_LANG_OBJECT
+                }
+            }
+
+            // Guard against supertype cycles (e.g. mixed-flag hierarchy inversions in reverted
+            // snapshots) without allocating for typical acyclic hierarchies.
+            if (++steps > 8) {
+                val seen = visited ?: HashSet<ClassItem>().also { visited = it }
+                if (!seen.add(superClass)) {
+                    return false
+                }
+            }
+            current = superClass
+        }
     }
 
     /** Returns true if this class implements the given interface (includes self) */
@@ -146,16 +167,31 @@ interface ClassItem :
             return true
         }
 
-        interfaceTypes().forEach {
-            val cls = it.resolveClass(codebase)
-            if (cls != null && cls.implements(qualifiedName)) {
-                return true
+        val visited = HashSet<ClassItem>()
+        val queue = ArrayDeque<ClassItem>()
+        visited.add(this)
+        queue.add(this)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            for (itfType in current.interfaceTypes()) {
+                val cls = itfType.resolveClass(current.codebase) ?: continue
+                if (cls.qualifiedName() == qualifiedName) {
+                    return true
+                }
+                if (visited.add(cls)) {
+                    queue.add(cls)
+                }
             }
-        }
 
-        // Might be implementing via superclass
-        if (superClass()?.implements(qualifiedName) == true) {
-            return true
+            // Might be implementing via superclass
+            current.superClass()?.let { superCls ->
+                if (superCls.qualifiedName() == qualifiedName) {
+                    return true
+                }
+                if (visited.add(superCls)) {
+                    queue.add(superCls)
+                }
+            }
         }
 
         return false
@@ -436,10 +472,14 @@ interface ClassItem :
         const val TOP_LEVEL_DECLARATION_FACADE_NAME = "\$TopLevelDeclarations"
     }
 
+    /**
+     * Searches for a method matching [template] in this class, optionally searching superclasses
+     * and interfaces (guarding against supertype cycles).
+     */
     fun findMethod(
         template: MethodItem,
         includeSuperClasses: Boolean = false,
-        includeInterfaces: Boolean = false
+        includeInterfaces: Boolean = false,
     ): MethodItem? {
         methods()
             .asSequence()
@@ -448,16 +488,53 @@ interface ClassItem :
                 return it
             }
 
+        if (!includeSuperClasses && !includeInterfaces) {
+            return null
+        }
+
+        return findMethodInSupertypes(
+            template = template,
+            includeSuperClasses = includeSuperClasses,
+            includeInterfaces = includeInterfaces,
+            visited = hashSetOf(this),
+        )
+    }
+
+    /** Cycle-safe recursive helper for [findMethod]. */
+    private fun findMethodInSupertypes(
+        template: MethodItem,
+        includeSuperClasses: Boolean,
+        includeInterfaces: Boolean,
+        visited: MutableSet<ClassItem>,
+    ): MethodItem? {
         if (includeSuperClasses) {
-            superClass()?.findMethod(template, true, includeInterfaces)?.let {
-                return it
+            superClass()?.let { superCls ->
+                if (visited.add(superCls)) {
+                    superCls
+                        .methods()
+                        .firstOrNull { it.matches(template) }
+                        ?.let {
+                            return it
+                        }
+                    superCls
+                        .findMethodInSupertypes(template, true, includeInterfaces, visited)
+                        ?.let {
+                            return it
+                        }
+                }
             }
         }
 
         if (includeInterfaces) {
             for (itf in interfaceTypes()) {
                 val cls = itf.resolveClass(codebase) ?: continue
-                cls.findMethod(template, includeSuperClasses, true)?.let {
+                if (!visited.add(cls)) continue
+                cls.methods()
+                    .firstOrNull { it.matches(template) }
+                    ?.let {
+                        return it
+                    }
+                cls.findMethodInSupertypes(template, includeSuperClasses, true, visited)?.let {
                     return it
                 }
             }
@@ -776,18 +853,21 @@ interface ClassItem :
         if (predicate == null && !includeSuperClassMethods) return methods()
 
         val methods = LinkedHashSet<MethodItem>()
-        for (method in methods()) {
-            if (
-                predicate.testOrTrue(method) || method.findPredicateSuperMethod(predicate) != null
-            ) {
-                methods.remove(method)
-                methods.add(method)
+        val visited = if (includeSuperClassMethods) hashSetOf(this) else null
+        var current: ClassItem? = this
+        while (current != null) {
+            for (method in current.methods()) {
+                if (
+                    predicate.testOrTrue(method) ||
+                        method.findPredicateSuperMethod(predicate) != null
+                ) {
+                    methods.remove(method)
+                    methods.add(method)
+                }
             }
-        }
-        if (includeSuperClassMethods) {
-            superClass()?.filteredMethods(predicate, includeSuperClassMethods)?.let {
-                methods += it
-            }
+            if (!includeSuperClassMethods) break
+            val next = current.superClass()
+            current = if (next != null && visited!!.add(next)) next else null
         }
         return methods
     }
@@ -830,13 +910,20 @@ interface ClassItem :
             target = this
         )
 
+    /**
+     * Collect interface types reachable from this class that match [predicate] into [types],
+     * walking past filtered superclasses and superinterfaces while guarding against supertype
+     * cycles via [visited].
+     */
     private fun filteredInterfaceTypes(
         predicate: FilterPredicate?,
         types: LinkedHashSet<ClassTypeItem>,
         includeSelf: Boolean,
         includeParents: Boolean,
-        target: ClassItem
+        target: ClassItem,
+        visited: MutableSet<ClassItem> = HashSet(),
     ): Set<ClassTypeItem> {
+        if (!visited.add(this)) return types
         if (predicate != null) {
             superClass()?.let { superClass ->
                 if (!predicate.test(superClass)) {
@@ -846,6 +933,7 @@ interface ClassItem :
                         true,
                         includeParents,
                         target,
+                        visited,
                     )
                 }
             }
@@ -863,10 +951,17 @@ interface ClassItem :
                 }
                 types.add(type)
                 if (includeParents) {
-                    cls.filteredInterfaceTypes(predicate, types, true, includeParents, target)
+                    cls.filteredInterfaceTypes(
+                        predicate,
+                        types,
+                        true,
+                        includeParents,
+                        target,
+                        visited,
+                    )
                 }
             } else {
-                cls.filteredInterfaceTypes(predicate, types, true, includeParents, target)
+                cls.filteredInterfaceTypes(predicate, types, true, includeParents, target, visited)
             }
         }
         return types

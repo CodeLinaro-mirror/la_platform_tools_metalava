@@ -372,8 +372,20 @@ class Driver(
             tracer.trace("SdkFileWriter.generate") { SdkFileWriter(codebase, dir).generate() }
         }
 
-        for (check in compatibilityCheckOptions.compatibilityChecks) {
-            tracer.trace("compatibilityCheck $check") { checkCompatibility(codebase, check) }
+        if (compatibilityCheckOptions.compatibilityChecks.isNotEmpty()) {
+            val compatibilityCodebase by
+                lazy(LazyThreadSafetyMode.NONE) {
+                    if (!codebase.preFiltered && codebase.containsRevertedItem) {
+                        createRevertedCodebaseForCompatibility(codebase)
+                    } else {
+                        codebase
+                    }
+                }
+            for (check in compatibilityCheckOptions.compatibilityChecks) {
+                tracer.trace("compatibilityCheck $check") {
+                    checkCompatibility({ compatibilityCodebase }, check)
+                }
+            }
         }
 
         miscellaneousOptions.externalAnnotationsFile?.let { outputFile ->
@@ -835,10 +847,55 @@ class Driver(
     }
 
     /**
+     * Construct a reverted snapshot of [codebase] across both core and removed variants for
+     * [CompatibilityCheck] when some `@FlaggedApi` items were reverted.
+     */
+    private fun createRevertedCodebaseForCompatibility(codebase: Codebase): Codebase {
+        val wholeRef = ApiSurfacePredicate.wholeCoreAndRemovedApi(apiSurface)
+        val definitionFilters =
+            ApiFilters(
+                reference = wholeRef,
+                emit = EmittedOnlyPredicate.and(wholeRef),
+            )
+        val referenceFilters =
+            ApiFilters(
+                reference = wholeRef,
+                emit = wholeRef,
+                traversal = wholeRef,
+            )
+        val fragment =
+            CodebaseFragment.create(codebase) { delegate ->
+                FilteringApiVisitor(
+                    delegate = delegate,
+                    apiFilters = definitionFilters,
+                )
+            }
+        return fragment
+            .snapshotIncludingRevertedItems(
+                referenceVisitorFactory = { delegate ->
+                    FilteringApiVisitor(
+                        delegate = delegate,
+                        apiFilters = referenceFilters,
+                    )
+                },
+                previouslyReleasedCodebase = codebase.config.previouslyReleasedCodebaseProvider(),
+                memberReferenceFilter = ApiSurfacePredicate.wholeCoreApi(apiSurface),
+                preFiltered = false,
+
+                // Always restore required concrete overrides (such as concrete methods overriding
+                // both an abstract superclass method and an interface default method) so
+                // CompatibilityCheck sees the concrete override rather than the abstract super
+                // method regardless of signature format.
+                addAdditionalOverrides = true,
+            )
+            .codebase
+    }
+
+    /**
      * Checks compatibility of the given codebase with the codebase described in the signature file.
      */
     private fun checkCompatibility(
-        newCodebase: Codebase,
+        newCodebaseProvider: () -> Codebase,
         check: CheckRequest,
     ) {
         val checkType = check.type
@@ -863,6 +920,8 @@ class Driver(
             check.fastPathCheckResult = compatibilityCheckCanBeSkipped
             if (compatibilityCheckCanBeSkipped) return
         }
+
+        val newCodebase = newCodebaseProvider()
 
         val oldCodebase =
             check.previouslyReleasedApi.load { signatureFiles ->

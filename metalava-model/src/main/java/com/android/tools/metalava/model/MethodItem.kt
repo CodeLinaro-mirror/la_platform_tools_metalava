@@ -93,18 +93,52 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated {
      */
     override fun duplicate(targetContainingClass: ClassItem): MethodItem
 
+    /**
+     * Find the first super method matching [predicate], guarding against supertype cycles without
+     * allocating when a direct super method matches or there are no super methods.
+     */
     fun findPredicateSuperMethod(predicate: FilterPredicate?): MethodItem? {
         val superMethods = superMethods()
+        if (superMethods.isEmpty()) {
+            return null
+        }
         for (method in superMethods) {
             if (predicate.testOrTrue(method)) {
                 return method
             }
         }
 
+        val visited = hashSetOf(this)
         for (method in superMethods) {
-            val found = method.findPredicateSuperMethod(predicate)
-            if (found != null) {
-                return found
+            if (visited.add(method)) {
+                val found = method.findPredicateSuperMethod(predicate, visited)
+                if (found != null) {
+                    return found
+                }
+            }
+        }
+
+        return null
+    }
+
+    /** Cycle-safe recursive helper for [findPredicateSuperMethod]. */
+    private fun findPredicateSuperMethod(
+        predicate: FilterPredicate?,
+        visited: MutableSet<MethodItem>,
+    ): MethodItem? {
+        val superMethods = superMethods()
+        for (method in superMethods) {
+            if (method !in visited && predicate.testOrTrue(method)) {
+                return method
+            }
+        }
+
+        for (method in superMethods) {
+            if (visited.add(method)) {
+                val found = method.findPredicateSuperMethod(predicate, visited)
+                if (found != null) {
+                    return found
+                }
             }
         }
 
@@ -501,17 +535,43 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated {
      *   classes
      */
     @Suppress("DEPRECATION")
-    private fun requiresOverride(): Boolean {
+    private fun requiresOverride(
+        visiting: MutableSet<MethodItem>? = null,
+        hitCycle: BooleanArray? = null,
+    ): Boolean {
         _requiresOverride?.let {
-            return _requiresOverride as Boolean
+            return it
+        }
+        val active = visiting ?: hashSetOf()
+        if (!active.add(this)) {
+            hitCycle?.set(0, true)
+            return false
         }
 
-        _requiresOverride = computeRequiresOverride()
-
-        return _requiresOverride as Boolean
+        val localHitCycle = BooleanArray(1)
+        val result =
+            try {
+                computeRequiresOverride(active, localHitCycle)
+            } finally {
+                active.remove(this)
+            }
+        if (localHitCycle[0]) {
+            hitCycle?.set(0, true)
+        } else {
+            _requiresOverride = result
+        }
+        return result
     }
 
-    private fun computeRequiresOverride(): Boolean {
+    /**
+     * Compute whether this method requires an override in subclasses, tracking active ancestors in
+     * [visiting] and recording any cycle back-edge in [hitCycle] so acyclic diamond subtrees still
+     * memoize `_requiresOverride` accurately.
+     */
+    private fun computeRequiresOverride(
+        visiting: MutableSet<MethodItem>,
+        hitCycle: BooleanArray,
+    ): Boolean {
         val isVisible = selectedApi.itemApiVariants.isNotEmpty()
 
         // When the method is a concrete, non-default method, its overriding method is not required
@@ -529,35 +589,47 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated {
             // - all super methods are either java.lang.Object method or requires override
             isVisible ||
                 superMethods().all {
-                    it.containingClass().isJavaLangObject() || it.requiresOverride()
+                    it.containingClass().isJavaLangObject() ||
+                        it.requiresOverride(visiting, hitCycle)
                 }
         }
     }
 
+    /**
+     * Filter [superInterfaceMethods] to the leaf interface method of each unique superinterface
+     * hierarchy, falling back to [superInterfaceMethods] if every candidate participates in a
+     * mutual superinterface cycle.
+     */
     private fun getUniqueSuperInterfaceMethods(
-        superInterfaceMethods: List<MethodItem>
+        superInterfaceMethods: List<MethodItem>,
     ): List<MethodItem> {
         val visitCountMap = mutableMapOf<ClassItem, Int>()
 
-        // perform BFS on all super interfaces of each super interface methods'
+        // Perform cycle-safe BFS on all super interfaces of each super interface method's
         // containing interface to determine the leaf interface of each unique hierarchy.
         superInterfaceMethods.forEach {
             val superInterface = it.containingClass()
-            val queue = mutableListOf(superInterface)
+            val visited = hashSetOf(superInterface)
+            val queue = ArrayDeque<ClassItem>()
+            queue.add(superInterface)
             while (queue.isNotEmpty()) {
                 val s = queue.removeFirst()
                 visitCountMap[s] = visitCountMap.getOrDefault(s, 0) + 1
-                queue.addAll(
-                    s.interfaceTypes().mapNotNull { interfaceType ->
-                        interfaceType.resolveClass(codebase)
+                for (interfaceType in s.interfaceTypes()) {
+                    val cls = interfaceType.resolveClass(codebase) ?: continue
+                    if (visited.add(cls)) {
+                        queue.add(cls)
                     }
-                )
+                }
             }
         }
 
         // If visit count is greater than 1, it means the interface is within the hierarchy of
-        // another method, thus filter out.
-        return superInterfaceMethods.filter { visitCountMap[it.containingClass()]!! == 1 }
+        // another method, thus filter out. Fall back to `superInterfaceMethods` if a mutual cycle
+        // gives every candidate a visit count > 1.
+        return superInterfaceMethods
+            .filter { visitCountMap[it.containingClass()]!! == 1 }
+            .ifEmpty { superInterfaceMethods }
     }
 
     /**
