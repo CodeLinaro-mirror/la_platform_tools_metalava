@@ -506,9 +506,10 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
                 ),
             ),
         ) {
-            // TODO(b/588340459): Duplicating a method should convert class type variables in
-            //  throwsTypes to java.io.IOException.
-            assertEquals("E", copiedMemberItem.throwsTypes().single().toTypeString())
+            assertEquals(
+                "java.io.IOException",
+                copiedMemberItem.throwsTypes().single().toTypeString()
+            )
         }
     }
 
@@ -555,10 +556,20 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val original = sourceClass.assertMethod("method", listOf("U", "V"))
             val duplicate = original.duplicate(targetClass)
 
-            // TODO(b/588340459): Duplicating a method should convert class type variables in
-            //  method type parameter bounds to java.lang.Integer and rebind references to U/V.
-            assertEquals("T", duplicate.typeParameterList[0].typeBounds().single().toTypeString())
-            assertEquals("U", duplicate.typeParameterList[1].typeBounds().single().toTypeString())
+            val uParam = duplicate.typeParameterList[0]
+            val vParam = duplicate.typeParameterList[1]
+            assertEquals("java.lang.Integer", uParam.typeBounds().single().toTypeString())
+            val vBound = vParam.typeBounds().single() as VariableTypeItem
+            assertSame(uParam, vBound.asTypeParameter)
+            assertSame(vParam, (duplicate.returnType() as VariableTypeItem).asTypeParameter)
+            assertSame(
+                uParam,
+                (duplicate.parameters()[0].type() as VariableTypeItem).asTypeParameter,
+            )
+            assertSame(
+                vParam,
+                (duplicate.parameters()[1].type() as VariableTypeItem).asTypeParameter,
+            )
         }
     }
 
@@ -603,9 +614,10 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val original = sourceClass.assertMethod("method", listOf("U"))
             val duplicate = original.duplicate(targetClass)
 
-            // TODO(b/588340459): Substituting an array type argument into a method type parameter
-            //  bound should erase the bound to java.lang.Object rather than keeping out-of-scope T.
-            assertEquals("T", duplicate.typeParameterList[0].typeBounds().single().toTypeString())
+            assertEquals(
+                "java.lang.Object",
+                duplicate.typeParameterList[0].typeBounds().single().toTypeString(),
+            )
         }
     }
 
@@ -649,13 +661,11 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
         ) {
             val throwsVar = copiedMemberItem.throwsTypes().single() as VariableTypeItem
 
-            // TODO(b/588340459): Duplicating a method should convert E's bound to
-            //  java.io.IOException and rebind throws E to the duplicated type parameter E.
             assertEquals(
-                "T",
-                copiedMemberItem.typeParameterList[0].typeBounds().single().toTypeString()
+                "java.io.IOException",
+                copiedMemberItem.typeParameterList[0].typeBounds().single().toTypeString(),
             )
-            assertSame(sourceMemberItem.typeParameterList[0], throwsVar.asTypeParameter)
+            assertSame(copiedMemberItem.typeParameterList[0], throwsVar.asTypeParameter)
         }
     }
 
@@ -713,10 +723,8 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val comparableBound = bounds[0] as ClassTypeItem
             val comparableArg = comparableBound.arguments.single() as VariableTypeItem
 
-            // TODO(b/588340459): Duplicating a method should rebind the F-bound Comparable<U> to
-            //  duplicate's U and substitute T -> java.lang.String in Itf<T>.
-            assertSame(original.typeParameterList[0], comparableArg.asTypeParameter)
-            assertEquals("test.pkg.Itf<T>", bounds[1].toTypeString())
+            assertSame(duplicate.typeParameterList[0], comparableArg.asTypeParameter)
+            assertEquals("test.pkg.Itf<java.lang.String>", bounds[1].toTypeString())
         }
     }
 
@@ -763,11 +771,15 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val original = sourceClass.assertMethod("method", listOf("U"))
             val duplicate = original.duplicate(targetClass)
 
-            val uBound = duplicate.typeParameterList[0].typeBounds().single() as VariableTypeItem
+            val dupU = duplicate.typeParameterList[0]
+            val uBound = dupU.typeBounds().single() as VariableTypeItem
 
-            // TODO(b/588340459): Duplicating a method should rebind U's bound from Source's T to
-            //  Target's T even though both share the same name.
-            assertSame(sourceClass.typeParameterList[0], uBound.asTypeParameter)
+            assertSame(targetClass.typeParameterList[0], uBound.asTypeParameter)
+            assertSame(dupU, (duplicate.returnType() as VariableTypeItem).asTypeParameter)
+            assertSame(
+                dupU,
+                (duplicate.parameters().single().type() as VariableTypeItem).asTypeParameter,
+            )
         }
     }
 
@@ -814,13 +826,15 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val original = sourceClass.assertMethod("method", listOf("T", "U"))
             val duplicate = original.duplicate(targetClass)
 
-            val uBound = duplicate.typeParameterList[1].typeBounds().single() as VariableTypeItem
+            val dupT = duplicate.typeParameterList[0]
+            val dupU = duplicate.typeParameterList[1]
+            val uBound = dupU.typeBounds().single() as VariableTypeItem
 
-            // TODO(b/588340459): Duplicating a method should convert method T's bound A to
-            //  java.lang.Integer while rebinding U's bound to duplicate's shadowing T (not
-            //  java.lang.String).
-            assertEquals("A", duplicate.typeParameterList[0].typeBounds().single().toTypeString())
-            assertSame(original.typeParameterList[0], uBound.asTypeParameter)
+            assertEquals("java.lang.Integer", dupT.typeBounds().single().toTypeString())
+            assertSame(dupT, uBound.asTypeParameter)
+            assertSame(dupT, (duplicate.parameters()[0].type() as VariableTypeItem).asTypeParameter)
+            assertSame(dupU, (duplicate.parameters()[1].type() as VariableTypeItem).asTypeParameter)
+            assertSame(dupU, (duplicate.returnType() as VariableTypeItem).asTypeParameter)
         }
     }
 
@@ -885,15 +899,12 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val dupReordered = original.duplicate(reorderedClass)
             val dupDeduplicated = original.duplicate(deduplicatedClass)
 
-            // TODO(b/588340459): Duplicating should substitute E, re-sort into
-            //  [java.io.IOException, java.lang.SecurityException], and deduplicate to
-            //  [java.io.IOException].
             assertEquals(
-                listOf("E", "java.io.IOException"),
+                listOf("java.io.IOException", "java.lang.SecurityException"),
                 dupReordered.throwsTypes().map { it.toTypeString() },
             )
             assertEquals(
-                listOf("E", "java.io.IOException"),
+                listOf("java.io.IOException"),
                 dupDeduplicated.throwsTypes().map { it.toTypeString() },
             )
         }
@@ -967,9 +978,8 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
                 (duplicate.parameters().single().type() as ClassTypeItem).arguments.single()
                     as VariableTypeItem
 
-            // TODO(b/588340459): Duplicating should rebind U to duplicate.typeParameterList[0]
-            //  while preserving @test.pkg.TypeUseAnno on both return and parameter types.
-            assertSame(original.typeParameterList[0], returnVar.asTypeParameter)
+            assertSame(duplicate.typeParameterList[0], returnVar.asTypeParameter)
+            assertSame(duplicate.typeParameterList[0], paramVar.asTypeParameter)
             assertEquals(
                 listOf("test.pkg.TypeUseAnno"),
                 returnVar.modifiers.annotations.map { it.qualifiedName },
