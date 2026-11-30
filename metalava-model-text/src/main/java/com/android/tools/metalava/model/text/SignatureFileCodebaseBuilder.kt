@@ -32,6 +32,7 @@ import com.android.tools.metalava.model.ItemDocumentation
 import com.android.tools.metalava.model.JAVA_LANG_DEPRECATED
 import com.android.tools.metalava.model.JAVA_LANG_OBJECT
 import com.android.tools.metalava.model.MemberItem
+import com.android.tools.metalava.model.ModifierList
 import com.android.tools.metalava.model.MutableModifierList
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.ParameterItem
@@ -254,26 +255,42 @@ internal class SignatureFileCodebaseBuilder(
         // finalized; otherwise keep it in defaultVariant (which may itself be REMOVED if its
         // enclosing class was moved to REMOVED).
         val variant =
-            if (currentItemHasRemovedAnnotation && shouldMoveToRemovedVariant(item)) {
-                defaultVariant.surface.variantFor(ApiVariantType.REMOVED)
-            } else {
-                defaultVariant
-            }
+            resolveVariantForItem(
+                defaultVariant = defaultVariant,
+                modifiers = item.modifiers,
+            )
         item.selectedApi.addItemApiVariant(variant)
         return variant
     }
 
     /**
-     * Returns whether an [item] marked with `@ForRemoval` should be placed in the
+     * Resolves the [ApiVariant] for an item with [modifiers], starting from [defaultVariant].
+     *
+     * Returns the [ApiVariantType.REMOVED] variant of [defaultVariant]'s surface if the item
+     * currently being parsed has an unconditional or finalized `@ForRemoval` annotation; otherwise
+     * returns [defaultVariant].
+     */
+    private fun resolveVariantForItem(
+        defaultVariant: ApiVariant,
+        modifiers: ModifierList,
+    ): ApiVariant =
+        if (currentItemHasRemovedAnnotation && shouldMoveToRemovedVariant(modifiers)) {
+            defaultVariant.surface.variantFor(ApiVariantType.REMOVED)
+        } else {
+            defaultVariant
+        }
+
+    /**
+     * Returns whether an item with [modifiers] marked with `@ForRemoval` should be placed in the
      * [ApiVariantType.REMOVED] variant rather than its default variant.
      *
      * An item marked with `@ForRemoval` is moved to [ApiVariantType.REMOVED] if it has no
      * `@FlaggedApi` annotation or if its `@FlaggedApi` annotation has [ApiFlagAction.FINALIZE].
      */
-    private fun shouldMoveToRemovedVariant(item: SelectableItem): Boolean {
+    private fun shouldMoveToRemovedVariant(modifiers: ModifierList): Boolean {
         // Check if the item has a @FlaggedApi annotation (the only annotation with a non-null
         // apiFlag).
-        val flaggedApiAnnotation = item.modifiers.annotations().firstOrNull { it.apiFlag != null }
+        val flaggedApiAnnotation = modifiers.annotations().firstOrNull { it.apiFlag != null }
         val action = flaggedApiAnnotation?.apiFlag?.action
 
         // Move the item to REMOVED if the removal is unflagged (action == null) or if the flag
