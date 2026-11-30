@@ -240,6 +240,59 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
     }
 
     @Test
+    fun `Test generic outer class defined after nested class`() {
+        runSignatureTest(
+            signature(
+                "first.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        public class GenericOuter.Inner {
+                            ctor public GenericOuter.Inner();
+                        }
+                        public static class GenericOuter.Nested {
+                            ctor public GenericOuter.Nested();
+                        }
+                    }
+                """,
+            ),
+            signature(
+                "second.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        public class GenericOuter<T> {
+                            method public T get();
+                        }
+                    }
+                """,
+            ),
+        ) {
+            val outer = codebase.assertClass("test.pkg.GenericOuter", expectedEmit = true)
+            assertEquals(listOf("T"), outer.typeParameterList.map { it.name() })
+            outer.assertMethod("get", emptyList()).returnType().assertVariableTypeItem {
+                assertSame(outer.typeParameterList.single(), asTypeParameter)
+            }
+
+            val inner = codebase.assertClass("test.pkg.GenericOuter.Inner")
+            assertSame(outer, inner.containingClass())
+
+            // TODO(b/591740776): Inner.cachedType and its constructor return type were computed
+            //   against the non-generic fabricated stub and are not refreshed to include <T>.
+            assertEquals("test.pkg.GenericOuter.Inner", inner.type().toTypeString())
+            assertEquals(
+                "test.pkg.GenericOuter.Inner",
+                inner.assertConstructor(emptyList()).returnType().toTypeString(),
+            )
+
+            val nested = codebase.assertClass("test.pkg.GenericOuter.Nested")
+            assertSame(outer, nested.containingClass())
+            assertEquals("test.pkg.GenericOuter", nested.type().outerClassType?.qualifiedName)
+            assertEquals(emptyList(), nested.type().outerClassType?.arguments)
+        }
+    }
+
+    @Test
     fun `Test record outer class defined after nested class`() {
         runSignatureTest(
             signature(
