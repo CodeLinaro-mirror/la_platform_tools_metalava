@@ -107,11 +107,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             val other = codebase.assertClass("test.pkg.Other", expectedEmit = true)
             assertSame(outer, nested.containingClass())
             assertEquals(listOf(nested), outer.nestedClasses())
-
-            // TODO(b/591740776): Replacing the fabricated stub currently appends Outer at the end
-            //   of topLevelClasses() instead of preserving the stub's original position between
-            //   Before and Other.
-            assertEquals(listOf(before, other, outer), outer.containingPackage().topLevelClasses())
+            assertEquals(listOf(before, outer, other), outer.containingPackage().topLevelClasses())
         }
     }
 
@@ -387,10 +383,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             assertEquals(listOf("middleMethod"), middle.methods().map { it.name() })
 
             assertEquals(listOf(outer), pkg.topLevelClasses())
-
-            // TODO(b/591740776): Replacing the fabricated Outer.Middle stub appends it after
-            //   OtherNested instead of preserving its original position in outer.nestedClasses().
-            assertEquals(listOf(beforeNested, otherNested, middle), outer.nestedClasses())
+            assertEquals(listOf(beforeNested, middle, otherNested), outer.nestedClasses())
             assertEquals(listOf(inner), middle.nestedClasses())
             assertSame(outer, beforeNested.containingClass())
             assertSame(outer, middle.containingClass())
@@ -529,13 +522,9 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         val other = codebase.assertClass("test.pkg.Other", expectedEmit = true)
         assertSame(outer, nested.containingClass())
         assertEquals(listOf(nested), outer.nestedClasses())
-
-        // TODO(b/591740776): Replacing the attached Outer stub appends the CLASS_PATH replacement
-        //   after Other instead of preserving the stub's original position between Before and
-        //   Other.
-        assertEquals(listOf(before, other, outer), outer.containingPackage().topLevelClasses())
+        assertEquals(listOf(before, outer, other), outer.containingPackage().topLevelClasses())
         assertEquals(
-            listOf(before, other, outer, nested),
+            listOf(before, outer, nested, other),
             outer.containingPackage().allClasses().toList(),
         )
     }

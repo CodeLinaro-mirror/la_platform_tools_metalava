@@ -143,9 +143,20 @@ internal class DefaultPackageItem(
         topClasses.add(classItem)
     }
 
-    /** Remove [classItem] from [topClasses]. */
-    internal fun removeTopClass(classItem: ClassItem) {
-        topClasses.remove(classItem)
+    /**
+     * Remove [classItem] from [topClasses], returning its previous index or `-1` if not present.
+     */
+    internal fun removeTopClass(classItem: ClassItem): Int {
+        val index = topClasses.indexOf(classItem)
+        if (index >= 0) {
+            topClasses.removeAt(index)
+        }
+        return index
+    }
+
+    /** Insert [classItem] into [topClasses] at [index]. */
+    internal fun insertTopClass(index: Int, classItem: ClassItem) {
+        topClasses.add(index.coerceAtMost(topClasses.size), classItem)
     }
 
     override fun addChildPackage(pkg: PackageItem) {

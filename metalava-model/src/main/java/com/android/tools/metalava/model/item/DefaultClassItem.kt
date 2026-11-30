@@ -116,17 +116,20 @@ internal class DefaultClassItem(
 
     /**
      * Remove this class from its parent ([containingClass] or [containingPackage]) and clear
-     * [addedToParent].
+     * [addedToParent], returning its previous index in its parent's class list (or `-1` if it was
+     * not present).
      */
-    internal fun detachFromParent() {
-        if (!addedToParent) return
+    internal fun detachFromParent(): Int {
+        if (!addedToParent) return -1
         val parent = containingClass as? DefaultClassItem
-        if (parent != null) {
-            parent.removeNestedClass(this)
-        } else {
-            (containingPackage as DefaultPackageItem).removeTopClass(this)
-        }
+        val index =
+            if (parent != null) {
+                parent.removeNestedClass(this)
+            } else {
+                (containingPackage as DefaultPackageItem).removeTopClass(this)
+            }
         addedToParent = false
+        return index
     }
 
     /** Ensure that no nested descendant of this class is frozen before reparenting. */
@@ -135,6 +138,32 @@ internal class DefaultClassItem(
             val defaultNested = nested as DefaultClassItem
             defaultNested.ensureNotFrozen()
             defaultNested.ensureNestedClassesNotFrozen()
+        }
+    }
+
+    /**
+     * Preserve parent attachment and ordering when replacing a previously attached fabricated stub
+     * class whose parent was [stubParentClass] (or [stubPackage] if top-level) at [parentIndex].
+     */
+    internal fun attachOrMoveInParent(
+        parentIndex: Int,
+        stubParentClass: DefaultClassItem?,
+        stubPackage: DefaultPackageItem,
+    ) {
+        val sameParent = containingClass === stubParentClass && containingPackage === stubPackage
+        if (sameParent && parentIndex >= 0) {
+            if (addedToParent) {
+                stubParentClass?.removeNestedClass(this) ?: stubPackage.removeTopClass(this)
+            } else {
+                // Replacement is a CLASS_PATH class replacing an already-attached stub (e.g. a
+                // stub that contains COMMAND_LINE nested classes), so attach it at the stub's slot
+                // to keep its nested classes reachable from the package.
+                addedToParent = true
+            }
+            stubParentClass?.insertNestedClass(parentIndex, this)
+                ?: stubPackage.insertTopClass(parentIndex, this)
+        } else if (!addedToParent) {
+            addToParentHierarchy()
         }
     }
 
@@ -185,7 +214,7 @@ internal class DefaultClassItem(
      * and any command-line containing class's [ClassItem.nestedClasses] list so they are not
      * traversed by package visitors or mutated during traversal.
      */
-    internal fun addToParentHierarchy() {
+    private fun addToParentHierarchy() {
         var current = this
         while (true) {
             val parent = current.containingClass as? DefaultClassItem
@@ -556,10 +585,23 @@ internal class DefaultClassItem(
         mutableNestedClasses.add(classItem)
     }
 
-    /** Remove [classItem] from [mutableNestedClasses]. */
-    private fun removeNestedClass(classItem: ClassItem) {
+    /**
+     * Remove [classItem] from [mutableNestedClasses], returning its previous index or `-1` if not
+     * present.
+     */
+    private fun removeNestedClass(classItem: ClassItem): Int {
         ensureNotFrozen()
-        mutableNestedClasses.remove(classItem)
+        val index = mutableNestedClasses.indexOf(classItem)
+        if (index >= 0) {
+            mutableNestedClasses.removeAt(index)
+        }
+        return index
+    }
+
+    /** Insert [classItem] into [mutableNestedClasses] at [index]. */
+    private fun insertNestedClass(index: Int, classItem: ClassItem) {
+        ensureNotFrozen()
+        mutableNestedClasses.add(index.coerceAtMost(mutableNestedClasses.size), classItem)
     }
 
     override val containingScope: ReferencableNameScope?

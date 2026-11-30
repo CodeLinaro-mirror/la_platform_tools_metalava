@@ -167,8 +167,8 @@ open class DefaultCodebase(
      *
      * Detaches [stubClass] from its parent and unregisters it from [allClassesByName], invokes
      * [createReplacement] to construct and register the real class, preserves [stubClass]'s parent
-     * attachment if it was previously attached, and transfers any nested classes from [stubClass]
-     * to the replacement.
+     * attachment and position if it was previously attached, and transfers any nested classes from
+     * [stubClass] to the replacement.
      */
     fun replaceStubClass(
         stubClass: SkeletonClassItem,
@@ -194,8 +194,12 @@ open class DefaultCodebase(
 
         stub.ensureNestedClassesNotFrozen()
 
+        // Capture the stub's parent hierarchy state before detaching and removing it.
+        val stubParentClass = stub.containingClass() as? DefaultClassItem
+        val stubPackage = stub.containingPackage() as DefaultPackageItem
         val wasAddedToParent = stub.addedToParent
-        stub.detachFromParent()
+        val parentIndex = if (wasAddedToParent) stub.detachFromParent() else -1
+
         allClassesByName.remove(qualifiedName)
 
         val replacement = createReplacement() as DefaultClassItem
@@ -206,8 +210,8 @@ open class DefaultCodebase(
             "Replacement class $qualifiedName was not registered in this codebase"
         }
 
-        if (wasAddedToParent && !replacement.addedToParent) {
-            replacement.addToParentHierarchy()
+        if (wasAddedToParent) {
+            replacement.attachOrMoveInParent(parentIndex, stubParentClass, stubPackage)
         }
         stub.transferNestedClassesTo(replacement)
         return replacement
