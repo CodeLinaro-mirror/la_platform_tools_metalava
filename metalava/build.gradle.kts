@@ -50,7 +50,9 @@ dependencies {
 
     // Include :metalava-model-turbine in tests when available (it is only included in
     // settings.gradle.kts when ../../external/turbine is present in the checkout).
-    findProject(":metalava-model-turbine")?.let { testRuntimeOnly(it) }
+    if (findProject(":metalava-model-turbine") != null) {
+        testRuntimeOnly(project(":metalava-model-turbine"))
+    }
 }
 
 val testDataDir = layout.projectDirectory.dir("src/testdata")

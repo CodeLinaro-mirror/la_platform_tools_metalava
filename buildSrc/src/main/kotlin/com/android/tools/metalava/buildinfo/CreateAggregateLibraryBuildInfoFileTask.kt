@@ -120,7 +120,7 @@ fun Project.setUpAggregateBuildInfoFileTask() {
     }
     subprojects { subproject ->
         buildInfoConsumer.configure {
-            it.dependencies.add(dependencies.create(subproject))
+            it.dependencies.add(dependencies.project(subproject.path))
         }
     }
     val buildInfoCollection = buildInfoConsumer.map {

@@ -155,7 +155,7 @@ class MetalavaBuildPlugin : Plugin<Project> {
         // Create a configuration that depends on :stub-annotations project so tests can
         // depend on the JAR produced by this project.
         val stubAnnotations = project.configurations.detachedConfiguration(
-            project.dependencies.create(project.project(":stub-annotations"))
+            project.dependencies.project(":stub-annotations")
         ).incoming.artifactView { }.files
 
         val testTask = project.tasks.named("test", Test::class.java)

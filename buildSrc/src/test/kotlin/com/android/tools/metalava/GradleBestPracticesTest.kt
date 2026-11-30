@@ -49,17 +49,14 @@ class GradleBestPracticesTest {
                 ),
         )
 
-        // TODO(b/591133410): Expect run(...) to succeed once MetalavaBuildPlugin and
-        //  setUpAggregateBuildInfoFileTask stop passing Project objects as dependency notations.
         val result =
-            workspace.runAndFail(
+            workspace.run(
                 ":createAggregateBuildInfoFiles",
                 "--dry-run",
                 "--warning-mode=fail",
                 "--no-configuration-cache",
             )
-        assertThat(result.output)
-            .contains("Using a Project object as a dependency notation has been deprecated.")
+        assertThat(result.output).contains("BUILD SUCCESSFUL")
     }
 
     @Test
@@ -91,16 +88,13 @@ class GradleBestPracticesTest {
                     .trimIndent(),
         )
 
-        // TODO(b/591133410): Expect run(...) to succeed once MetalavaModelProviderPlugin stops
-        //  passing Project objects as dependency notations.
         val result =
-            workspace.runAndFail(
+            workspace.run(
                 ":metalava-model-sample:test",
                 "--dry-run",
                 "--warning-mode=fail",
                 "--no-configuration-cache",
             )
-        assertThat(result.output)
-            .contains("Using a Project object as a dependency notation has been deprecated.")
+        assertThat(result.output).contains("BUILD SUCCESSFUL")
     }
 }

@@ -358,11 +358,20 @@ private constructor(
          */
         fun createRunner(dir: File, vararg args: String): GradleRunner {
             val isolatedEnv = System.getenv().filterKeys { it != "DIST_DIR" && it != "OUT_DIR" }
+            val fullArgs = buildList {
+                if (args.none { it == "--warning-mode" || it.startsWith("--warning-mode=") }) {
+                    add("--warning-mode=fail")
+                }
+                addAll(args)
+                if ("--stacktrace" !in args) {
+                    add("--stacktrace")
+                }
+            }
             return GradleRunner.create()
                 .withProjectDir(dir)
                 .withPluginClasspath()
                 .withEnvironment(isolatedEnv)
-                .withArguments(*args, "--stacktrace")
+                .withArguments(fullArgs)
         }
 
         /**
