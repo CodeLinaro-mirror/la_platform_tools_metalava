@@ -39,8 +39,6 @@ import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownSourceFiles.flaggedApiSource
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
@@ -849,85 +847,106 @@ class NestedFlaggedApiTest : DriverTest() {
      */
     @Test
     fun `Test outer revert and nested keep on newly added class type parameter`() {
-        // TODO(b/588340459): Should report InvalidFlagNesting on Box, Box(T), accept(T), and
-        //  Inner, revert Box(T), accept(T), and Inner along with Box<T>, and keep Box(String),
-        //  independentMethod(), and StaticNested without throwing IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    checkCompilation = true,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "nested" to KEEP,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Box<T> {
-                                        public Box() {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public Box(String label) {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public Box(T initialValue) {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public void accept(T value) {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public void independentMethod() {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public class Inner {
-                                            public Inner() {}
-                                        }
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public static class StaticNested {
-                                            public StaticNested() {}
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "nested" to KEEP,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Box {
-                                ctor public Box();
-                              }
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Box<T> {
+                                public Box() {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public Box(String label) {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public Box(T initialValue) {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public void accept(T value) {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public void independentMethod() {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public class Inner {
+                                    public Inner() {}
+                                }
+
+                                @FlaggedApi("test.pkg.nested")
+                                public static class StaticNested {
+                                    public StaticNested() {}
+                                }
                             }
-                        """,
-                    expectedApiSignature =
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Box {
-                                ctor public Box();
-                                ctor @FlaggedApi("test.pkg.nested") public Box(String!);
-                                method @FlaggedApi("test.pkg.nested") public void independentMethod();
-                              }
-                              @FlaggedApi("test.pkg.nested") public static class Box.StaticNested {
-                                ctor public Box.StaticNested();
-                              }
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                      }
+                    }
+                """,
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:12: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:15: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:21: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                        ctor @FlaggedApi("test.pkg.nested") public Box(String!);
+                        method @FlaggedApi("test.pkg.nested") public void independentMethod();
+                      }
+                      @FlaggedApi("test.pkg.nested") public static class Box.StaticNested {
+                        ctor public Box.StaticNested();
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Box {
+                            public Box() { throw new RuntimeException("Stub!"); }
+                            @android.annotation.RequiresFlag("test.pkg.nested")
+                            public Box(java.lang.String label) { throw new RuntimeException("Stub!"); }
+                            @android.annotation.RequiresFlag("test.pkg.nested")
+                            public void independentMethod() { throw new RuntimeException("Stub!"); }
+                            @android.annotation.RequiresFlag("test.pkg.nested")
+                            public static class StaticNested {
+                            @android.annotation.RequiresFlag("test.pkg.nested")
+                            public StaticNested() { throw new RuntimeException("Stub!"); }
                             }
-                        """,
-                )
-            }
-        assertEquals("Could not find type parameter T in Scope()", exception.message)
+                            }
+                        """
+                    ),
+                ),
+        )
     }
 
     /**
@@ -938,85 +957,102 @@ class NestedFlaggedApiTest : DriverTest() {
      */
     @Test
     fun `Test outer revert and nested finalize on newly added class type parameter`() {
-        // TODO(b/588340459): Should report InvalidFlagNesting on Box, Box(T), accept(T), and
-        //  Inner, revert them along with Box<T>, and finalize Box(String), independentMethod(),
-        //  and StaticNested without throwing IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    checkCompilation = true,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "nested" to FINALIZE,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Box<T> {
-                                        public Box() {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public Box(String label) {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public Box(T initialValue) {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public void accept(T value) {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public void independentMethod() {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public class Inner {
-                                            public Inner() {}
-                                        }
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public static class StaticNested {
-                                            public StaticNested() {}
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "nested" to FINALIZE,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Box {
-                                ctor public Box();
-                              }
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Box<T> {
+                                public Box() {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public Box(String label) {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public Box(T initialValue) {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public void accept(T value) {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public void independentMethod() {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public class Inner {
+                                    public Inner() {}
+                                }
+
+                                @FlaggedApi("test.pkg.nested")
+                                public static class StaticNested {
+                                    public StaticNested() {}
+                                }
                             }
-                        """,
-                    expectedApiSignature =
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Box {
-                                ctor public Box();
-                                ctor public Box(String!);
-                                method public void independentMethod();
-                              }
-                              public static class Box.StaticNested {
-                                ctor public Box.StaticNested();
-                              }
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                      }
+                    }
+                """,
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:12: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:15: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:21: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                        ctor public Box(String!);
+                        method public void independentMethod();
+                      }
+                      public static class Box.StaticNested {
+                        ctor public Box.StaticNested();
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Box {
+                            public Box() { throw new RuntimeException("Stub!"); }
+                            public Box(java.lang.String label) { throw new RuntimeException("Stub!"); }
+                            public void independentMethod() { throw new RuntimeException("Stub!"); }
+                            public static class StaticNested {
+                            public StaticNested() { throw new RuntimeException("Stub!"); }
                             }
-                        """,
-                )
-            }
-        assertEquals("Could not find type parameter T in Scope()", exception.message)
+                            }
+                        """
+                    ),
+                ),
+        )
     }
 
     /**
@@ -1083,11 +1119,13 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Should report InvalidFlagNesting on Box, Box(T), accept(T), and
-            //  Inner because T is guarded by an unfinalized flag while those enclosed items are
-            //  finalized.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:12: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:15: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:21: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
             expectedApiSignature =
                 """
                     // Signature format: 5.0
@@ -1183,9 +1221,11 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Should report InvalidFlagNesting on both OnlyUnflaggedInnerBox
-            //  and innerMethod().
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/OnlyUnflaggedInnerBox.java:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/OnlyUnflaggedInnerBox.java:12: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
         )
 
         // Outer REVERT, nested KEEP:
@@ -1231,9 +1271,11 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Should report InvalidFlagNesting on both OnlyUnflaggedInnerBox
-            //  and innerMethod() when UnflaggedInner is hidden by outer's revert.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/OnlyUnflaggedInnerBox.java:5: error: @FlaggedApi flag test.pkg.outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/OnlyUnflaggedInnerBox.java:12: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
             expectedApiSignature =
                 """
                     // Signature format: 5.0
@@ -1308,10 +1350,13 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Should report InvalidFlagNesting on GenericBox, addedField,
-            //  getAdded(), and boundedByAdded(V), while leaving preExistingField,
-            //  getPreExisting(), and boundedByPreExisting(V) clean.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/GenericBox.java:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/GenericBox.java:12: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/GenericBox.java:18: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/GenericBox.java:24: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
         )
     }
 
@@ -1326,80 +1371,91 @@ class NestedFlaggedApiTest : DriverTest() {
      */
     @Test
     fun `Test previously released nested class forced to revert by enclosing type parameter`() {
-        // TODO(b/588340459): Should revert Sub<U> cleanly (keeping unrelated() without false
-        //  InvalidFlagNesting and reporting InvalidFlagNesting on Sub + takeU(U)) without throwing
-        //  IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    checkCompilation = true,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "nested" to KEEP,
-                                "other_keep" to KEEP,
-                                "finalized" to FINALIZE,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    public class Base<X> {
-                                        public Base() {}
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Outer<T> {
-                                        public Outer() {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public class Sub<U> extends Base<T> {
-                                            public Sub() {}
-
-                                            @FlaggedApi("test.pkg.finalized")
-                                            public void unrelated() {}
-
-                                            @FlaggedApi("test.pkg.other_keep")
-                                            public void takeU(U value) {}
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "nested" to KEEP,
+                        "other_keep" to KEEP,
+                        "finalized" to FINALIZE,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Base<X> {
-                                ctor public Base();
-                              }
-                              public class Outer {
-                                ctor public Outer();
-                              }
-                              public class Outer.Sub {
-                                ctor public Outer.Sub();
-                              }
+                            package test.pkg;
+
+                            public class Base<X> {
+                                public Base() {}
                             }
-                        """,
-                    expectedApiSignature = "",
-                )
-            }
-        assertEquals(
-            "Could not find type parameter T in Scope(<U> for class test.pkg.Outer.Sub)",
-            exception.message,
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Outer<T> {
+                                public Outer() {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public class Sub<U> extends Base<T> {
+                                    public Sub() {}
+
+                                    @FlaggedApi("test.pkg.finalized")
+                                    public void unrelated() {}
+
+                                    @FlaggedApi("test.pkg.other_keep")
+                                    public void takeU(U value) {}
+                                }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Base<X> {
+                        ctor public Base();
+                      }
+                      public class Outer {
+                        ctor public Outer();
+                      }
+                      public class Outer.Sub {
+                        ctor public Outer.Sub();
+                      }
+                    }
+                """,
+            expectedIssues =
+                """
+                    src/test/pkg/Outer.java:5: error: @FlaggedApi flag test.pkg.outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Outer.java:9: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Outer.java:16: error: @FlaggedApi flag test.pkg.other_keep is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Base<X> {
+                        ctor public Base();
+                      }
+                      public class Outer {
+                        ctor public Outer();
+                      }
+                      public class Outer.Sub {
+                        ctor public Outer.Sub();
+                        method public void unrelated();
+                      }
+                    }
+                """,
         )
     }
 
@@ -1416,59 +1472,69 @@ class NestedFlaggedApiTest : DriverTest() {
     fun `Test inherited enclosing FlaggedApi on newly added type parameters and dependent members`() {
         // Case 1a: Outer REVERT, unannotated previously released StaticNested<T>, nested KEEP
         // accept(T):
-        // TODO(b/588340459): Should report InvalidFlagNesting on Outer and accept(T) and hide
-        //  accept(T) instead of crashing snapshot generation.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    checkCompilation = true,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "nested" to KEEP,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Outer {
-                                        public Outer() {}
-
-                                        public static class StaticNested<T> {
-                                            public StaticNested() {}
-
-                                            @FlaggedApi("test.pkg.nested")
-                                            public void accept(T value) {}
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "nested" to KEEP,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Outer {
-                                ctor public Outer();
-                              }
-                              public static class Outer.StaticNested {
-                                ctor public Outer.StaticNested();
-                              }
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Outer {
+                                public Outer() {}
+
+                                public static class StaticNested<T> {
+                                    public StaticNested() {}
+
+                                    @FlaggedApi("test.pkg.nested")
+                                    public void accept(T value) {}
+                                }
                             }
-                        """,
-                    expectedApiSignature = "",
-                )
-            }
-        assertEquals("Could not find type parameter T in Scope()", exception.message)
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Outer {
+                        ctor public Outer();
+                      }
+                      public static class Outer.StaticNested {
+                        ctor public Outer.StaticNested();
+                      }
+                    }
+                """,
+            expectedIssues =
+                """
+                    src/test/pkg/Outer.java:5: error: @FlaggedApi flag test.pkg.outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Outer.java:12: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Outer {
+                        ctor public Outer();
+                      }
+                      public static class Outer.StaticNested {
+                        ctor public Outer.StaticNested();
+                      }
+                    }
+                """,
+        )
 
         // Case 1b: Outer KEEP, unannotated previously released StaticNested<T>, nested FINALIZE
         // accept(T):
@@ -1517,8 +1583,11 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Should report InvalidFlagNesting on Outer and accept(T).
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Outer.java:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Outer.java:12: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
         )
 
         // Case 2: Outer KEEP Box<T>, previously released Inner with FINALIZE flag adding
@@ -1568,8 +1637,11 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Should report InvalidFlagNesting on Box and Inner.accept(T).
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:13: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
         )
     }
 
@@ -1581,60 +1653,66 @@ class NestedFlaggedApiTest : DriverTest() {
      */
     @Test
     fun `Test previously released non-static inner class constructor when outer type parameter reverts`() {
-        // TODO(b/588340459): Should snapshot Inner() and Inner(String) using containingClass.type()
-        //  without crashing with IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    checkCompilation = true,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "nested" to KEEP,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Box<T> {
-                                        public Box() {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public class Inner {
-                                            public Inner() {}
-
-                                            @FlaggedApi("test.pkg.nested")
-                                            public Inner(String label) {}
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "nested" to KEEP,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Box {
-                                ctor public Box();
-                              }
-                              public class Box.Inner {
-                                ctor public Box.Inner();
-                              }
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Box<T> {
+                                public Box() {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public class Inner {
+                                    public Inner() {}
+
+                                    @FlaggedApi("test.pkg.nested")
+                                    public Inner(String label) {}
+                                }
                             }
-                        """,
-                    expectedApiSignature = "",
-                )
-            }
-        assertEquals("Could not find type parameter T in Scope()", exception.message)
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                      }
+                      public class Box.Inner {
+                        ctor public Box.Inner();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                      }
+                      @FlaggedApi("test.pkg.nested") public class Box.Inner {
+                        ctor public Box.Inner();
+                        ctor @FlaggedApi("test.pkg.nested") public Box.Inner(String!);
+                      }
+                    }
+                """,
+        )
     }
 
     /**
@@ -1644,67 +1722,77 @@ class NestedFlaggedApiTest : DriverTest() {
      */
     @Test
     fun `Test sealed inner class when outer type parameter reverts`() {
-        // TODO(b/588340459): Should snapshot Box, Base, and Sub cleanly (erasing outer <T> on both
-        //  Base.permitTypes and Sub.superClassType) without throwing IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    checkCompilation = true,
-                    format = FORMAT_V6_WITH_JAVA_SEALED_CLASSES,
-                    javaLanguageLevel = "17",
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "nested" to KEEP,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Box<T> {
-                                        public Box() {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public sealed class Base {
-                                            public Base() {}
-                                        }
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public final class Sub extends Base {
-                                            public Sub() {}
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            format = FORMAT_V6_WITH_JAVA_SEALED_CLASSES,
+            javaLanguageLevel = "17",
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "nested" to KEEP,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Box {
-                                ctor public Box();
-                              }
-                              public sealed class Box.Base permits test.pkg.Box.Sub {
-                                ctor public Box.Base();
-                              }
-                              public final class Box.Sub extends test.pkg.Box.Base {
-                                ctor public Box.Sub();
-                              }
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Box<T> {
+                                public Box() {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public sealed class Base {
+                                    public Base() {}
+                                }
+
+                                @FlaggedApi("test.pkg.nested")
+                                public final class Sub extends Base {
+                                    public Sub() {}
+                                }
                             }
-                        """,
-                    expectedApiSignature = "",
-                )
-            }
-        assertEquals("Could not find type parameter T in Scope()", exception.message)
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                      }
+                      public sealed class Box.Base permits test.pkg.Box.Sub {
+                        ctor public Box.Base();
+                      }
+                      public final class Box.Sub extends test.pkg.Box.Base {
+                        ctor public Box.Sub();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 6.0
+                    // - style=java
+                    // - java-sealed-classes=yes
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                      }
+                      @FlaggedApi("test.pkg.nested") public sealed exhaustive class Box.Base permits test.pkg.Box.Sub {
+                        ctor public Box.Base();
+                      }
+                      @FlaggedApi("test.pkg.nested") public final class Box.Sub extends test.pkg.Box.Base {
+                        ctor public Box.Sub();
+                      }
+                    }
+                """,
+        )
     }
 
     /**
@@ -1779,78 +1867,89 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Should report InvalidFlagNesting on Box, explicitNested, NewInner,
-            //  and makeNewInner(), without reporting false InvalidFlagNesting on Inner.self().
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:6: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:16: error: @FlaggedApi flag test.pkg.api35 is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:20: error: @FlaggedApi flag test.pkg.api35 is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:25: error: @FlaggedApi flag test.pkg.api35 is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
         )
 
         // Case 2: Outer REVERT, nested KEEP on Inner, rem KEEP on `@RemovedFromApi self()`, plus
         // a method shadowing `<T>` returning `Inner`.
-        // TODO(b/588340459): Should keep `@ForRemoval @FlaggedApi("test.pkg.rem")` on `self()`,
-        //  snapshot `Box<T>.Inner` -> `Box.Inner` cleanly on `self()`, `getInner()`, and
-        //  `shadowedSelf()`, and report zero InvalidFlagNesting.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    checkCompilation = true,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "nested" to KEEP,
-                                "rem" to KEEP,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-                                    import android.annotation.RemovedFromApi;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Box<T> {
-                                        public Box() {}
-
-                                        public Inner getInner() { return null; }
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public class Inner {
-                                            public Inner() {}
-
-                                            @RemovedFromApi
-                                            @FlaggedApi("test.pkg.rem")
-                                            public Inner self() { return this; }
-
-                                            @FlaggedApi("test.pkg.nested")
-                                            public <T> Inner shadowedSelf() { return this; }
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "nested" to KEEP,
+                        "rem" to KEEP,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Box {
-                                ctor public Box();
-                                method public test.pkg.Box.Inner! getInner();
-                              }
-                              public class Box.Inner {
-                                ctor public Box.Inner();
-                                method public test.pkg.Box.Inner! self();
-                              }
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+                            import android.annotation.RemovedFromApi;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Box<T> {
+                                public Box() {}
+
+                                public Inner getInner() { return null; }
+
+                                @FlaggedApi("test.pkg.nested")
+                                public class Inner {
+                                    public Inner() {}
+
+                                    @RemovedFromApi
+                                    @FlaggedApi("test.pkg.rem")
+                                    public Inner self() { return this; }
+
+                                    @FlaggedApi("test.pkg.nested")
+                                    public <T> Inner shadowedSelf() { return this; }
+                                }
                             }
-                        """,
-                    expectedApiSignature = "",
-                )
-            }
-        assertEquals("Could not find type parameter T in Scope()", exception.message)
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                        method public test.pkg.Box.Inner! getInner();
+                      }
+                      public class Box.Inner {
+                        ctor public Box.Inner();
+                        method public test.pkg.Box.Inner! self();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                        method public test.pkg.Box.Inner! getInner();
+                      }
+                      @FlaggedApi("test.pkg.nested") public class Box.Inner {
+                        ctor public Box.Inner();
+                        method @ForRemoval @FlaggedApi("test.pkg.rem") public test.pkg.Box.Inner! self();
+                        method @FlaggedApi("test.pkg.nested") public <T> test.pkg.Box.Inner! shadowedSelf();
+                      }
+                    }
+                """,
+        )
     }
 
     /**
@@ -1928,81 +2027,91 @@ class NestedFlaggedApiTest : DriverTest() {
         // inside a previously released `@RemovedFromApi @FlaggedApi(KEEP)` enclosing class)
         // referencing `T` must hide cleanly without crashing snapshot generation or emitting
         // InvalidFlagNesting.
-        // TODO(b/588340459): Should hide removedKeep(T), removedFinalize(T), and
-        //  ForRemovalInner.takeT(T) cleanly when Box<T> reverts without emitting
-        //  InvalidFlagNesting or throwing IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    checkCompilation = true,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "api35" to FINALIZE,
-                                "rem_keep" to KEEP,
-                                "rem_finalize" to FINALIZE,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-                                    import android.annotation.RemovedFromApi;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Box<T> {
-                                        public Box() {}
-
-                                        @FlaggedApi("test.pkg.api35")
-                                        public class Inner {
-                                            public Inner() {}
-
-                                            @RemovedFromApi
-                                            @FlaggedApi("test.pkg.rem_keep")
-                                            public void removedKeep(T value) {}
-
-                                            @RemovedFromApi
-                                            @FlaggedApi("test.pkg.rem_finalize")
-                                            public void removedFinalize(T value) {}
-                                        }
-
-                                        @RemovedFromApi
-                                        @FlaggedApi("test.pkg.rem_keep")
-                                        public class ForRemovalInner {
-                                            public ForRemovalInner() {}
-
-                                            public void takeT(T value) {}
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "api35" to FINALIZE,
+                        "rem_keep" to KEEP,
+                        "rem_finalize" to FINALIZE,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Box {
-                                ctor public Box();
-                              }
-                              public class Box.ForRemovalInner {
-                                ctor public Box.ForRemovalInner();
-                              }
-                              public class Box.Inner {
-                                ctor public Box.Inner();
-                              }
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+                            import android.annotation.RemovedFromApi;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Box<T> {
+                                public Box() {}
+
+                                @FlaggedApi("test.pkg.api35")
+                                public class Inner {
+                                    public Inner() {}
+
+                                    @RemovedFromApi
+                                    @FlaggedApi("test.pkg.rem_keep")
+                                    public void removedKeep(T value) {}
+
+                                    @RemovedFromApi
+                                    @FlaggedApi("test.pkg.rem_finalize")
+                                    public void removedFinalize(T value) {}
+                                }
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.rem_keep")
+                                public class ForRemovalInner {
+                                    public ForRemovalInner() {}
+
+                                    public void takeT(T value) {}
+                                }
                             }
-                        """,
-                    expectedApiSignature = "",
-                    removedApi = "",
-                )
-            }
-        assertEquals("Could not find type parameter T in Scope()", exception.message)
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                      }
+                      public class Box.ForRemovalInner {
+                        ctor public Box.ForRemovalInner();
+                      }
+                      public class Box.Inner {
+                        ctor public Box.Inner();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                      }
+                      @ForRemoval @FlaggedApi("test.pkg.rem_keep") public class Box.ForRemovalInner {
+                        ctor public Box.ForRemovalInner();
+                      }
+                      public class Box.Inner {
+                        ctor public Box.Inner();
+                      }
+                    }
+                """,
+            removedApi =
+                """
+                    // Signature format: 5.0
+                """,
+        )
     }
 
     /**
@@ -2077,60 +2186,68 @@ class NestedFlaggedApiTest : DriverTest() {
 
         // Case 2: Outer REVERT: unreleased Javadoc `@removed` member referencing `T` must hide
         // cleanly without crashing snapshot generation or emitting InvalidFlagNesting.
-        // TODO(b/588340459): Should hide javadocRemoved(T) cleanly when Box<T> reverts instead of
-        //  throwing IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    checkCompilation = true,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "api35" to FINALIZE,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Box<T> {
-                                        public Box() {}
-
-                                        @FlaggedApi("test.pkg.api35")
-                                        public class Inner {
-                                            public Inner() {}
-
-                                            /** @removed */
-                                            public void javadocRemoved(T value) {}
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            checkCompilation = true,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "api35" to FINALIZE,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Box {
-                                ctor public Box();
-                              }
-                              public class Box.Inner {
-                                ctor public Box.Inner();
-                              }
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Box<T> {
+                                public Box() {}
+
+                                @FlaggedApi("test.pkg.api35")
+                                public class Inner {
+                                    public Inner() {}
+
+                                    /** @removed */
+                                    public void javadocRemoved(T value) {}
+                                }
                             }
-                        """,
-                    expectedApiSignature = "",
-                    removedApi = "",
-                )
-            }
-        assertEquals("Could not find type parameter T in Scope()", exception.message)
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                      }
+                      public class Box.Inner {
+                        ctor public Box.Inner();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                      }
+                      public class Box.Inner {
+                        ctor public Box.Inner();
+                      }
+                    }
+                """,
+            removedApi =
+                """
+                    // Signature format: 5.0
+                """,
+        )
     }
 
     /**
@@ -2188,9 +2305,11 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Should report InvalidFlagNesting on Box and unshadowedMethod(T)
-            //  only, leaving shadowedMethod(T) and Shadow<T> clean.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:12: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
         )
 
         // Case 2: Outer REVERT, nested KEEP: shadowedMethod and Shadow<T> remain kept cleanly.
@@ -2262,52 +2381,59 @@ class NestedFlaggedApiTest : DriverTest() {
     @Test
     fun `Test throws clause referencing newly added class type parameter`() {
         // Case 1: Outer REVERT, nested KEEP:
-        // TODO(b/588340459): Should report InvalidFlagNesting on Box and boom() and revert boom()
-        //  instead of throwing IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    checkCompilation = true,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "nested" to KEEP,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Box<T extends Throwable> {
-                                        public Box() {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public void boom() throws T {}
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "nested" to KEEP,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Box {
-                                ctor public Box();
-                              }
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Box<T extends Throwable> {
+                                public Box() {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public void boom() throws T {}
                             }
-                        """,
-                    expectedApiSignature = "",
-                )
-            }
-        assertEquals("Could not find type parameter T in Scope()", exception.message)
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                      }
+                    }
+                """,
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:9: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box {
+                        ctor public Box();
+                      }
+                    }
+                """,
+        )
 
         // Case 2: Outer KEEP, nested FINALIZE:
         check(
@@ -2348,8 +2474,11 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Should report InvalidFlagNesting on Box and boom().
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:9: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
         )
     }
 
@@ -2362,63 +2491,74 @@ class NestedFlaggedApiTest : DriverTest() {
     @Test
     fun `Test Kotlin properties referencing newly added class type parameter`() {
         // Case 1: Outer REVERT, nested KEEP:
-        // TODO(b/588340459): Should report InvalidFlagNesting and revert prop, jvmFieldProp, and
-        //  T.extProp instead of throwing IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    format = FileFormat.V5,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "nested" to KEEP,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            kotlin(
-                                """
-                                    package test.pkg
-
-                                    import $ANDROID_FLAGGED_API
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    class Box<T>() {
-                                        @get:FlaggedApi("test.pkg.nested")
-                                        val prop: T?
-                                            get() = null
-
-                                        @JvmField
-                                        @FlaggedApi("test.pkg.nested")
-                                        val jvmFieldProp: T? = null
-
-                                        @get:FlaggedApi("test.pkg.nested")
-                                        val T.extProp: Int
-                                            get() = 0
-
-                                        @get:FlaggedApi("test.pkg.nested")
-                                        val independentProp: String
-                                            get() = ""
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            format = FileFormat.V5,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "nested" to KEEP,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public final class Box {
-                                ctor public Box();
-                              }
+                            package test.pkg
+
+                            import $ANDROID_FLAGGED_API
+
+                            @FlaggedApi("test.pkg.outer")
+                            class Box<T>() {
+                                @get:FlaggedApi("test.pkg.nested")
+                                val prop: T?
+                                    get() = null
+
+                                @JvmField
+                                @FlaggedApi("test.pkg.nested")
+                                val jvmFieldProp: T? = null
+
+                                @get:FlaggedApi("test.pkg.nested")
+                                val T.extProp: Int
+                                    get() = 0
+
+                                @get:FlaggedApi("test.pkg.nested")
+                                val independentProp: String
+                                    get() = ""
                             }
-                        """,
-                    expectedApiSignature = "",
-                )
-            }
-        assertEquals("Could not find type parameter T in Scope()", exception.message)
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public final class Box {
+                        ctor public Box();
+                      }
+                    }
+                """,
+            expectedIssues =
+                """
+                    src/test/pkg/Box.kt:5: error: @FlaggedApi flag test.pkg.outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.kt:7: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.kt:12: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.kt:15: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public final class Box {
+                        ctor public Box();
+                        method @InaccessibleFromKotlin @FlaggedApi("test.pkg.nested") public String getIndependentProp();
+                        property @FlaggedApi("test.pkg.nested") public String independentProp;
+                      }
+                    }
+                """,
+        )
 
         // Case 2: Outer KEEP, nested FINALIZE:
         check(
@@ -2470,9 +2610,13 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Should report InvalidFlagNesting on Box, prop, jvmFieldProp, and
-            //  T.extProp, while leaving independentProp clean.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.kt:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.kt:7: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.kt:12: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.kt:15: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
         )
     }
 
@@ -2532,56 +2676,62 @@ class NestedFlaggedApiTest : DriverTest() {
         )
 
         // Case 2: Outer REVERT, nested KEEP: `self()` snapshots `Box<T>.Inner` -> `Box.Inner`.
-        // TODO(b/588340459): Should snapshot `Box.Inner` and `self()` cleanly without throwing
-        //  IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    format = FileFormat.V5,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "nested" to KEEP,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            kotlin(
-                                """
-                                    package test.pkg
-
-                                    import $ANDROID_FLAGGED_API
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    class Box<T>() {
-                                        @FlaggedApi("test.pkg.nested")
-                                        inner class Inner() {
-                                            fun self(): Inner = this
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            format = FileFormat.V5,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "nested" to KEEP,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public final class Box {
-                                ctor public Box();
-                              }
-                              public final class Box.Inner {
-                                ctor public Box.Inner();
-                                method public test.pkg.Box.Inner self();
-                              }
+                            package test.pkg
+
+                            import $ANDROID_FLAGGED_API
+
+                            @FlaggedApi("test.pkg.outer")
+                            class Box<T>() {
+                                @FlaggedApi("test.pkg.nested")
+                                inner class Inner() {
+                                    fun self(): Inner = this
+                                }
                             }
-                        """,
-                    expectedApiSignature = "",
-                )
-            }
-        assertEquals("Could not find type parameter T in Scope()", exception.message)
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public final class Box {
+                        ctor public Box();
+                      }
+                      public final class Box.Inner {
+                        ctor public Box.Inner();
+                        method public test.pkg.Box.Inner self();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public final class Box {
+                        ctor public Box();
+                      }
+                      @FlaggedApi("test.pkg.nested") public final class Box.Inner {
+                        ctor public Box.Inner();
+                        method public test.pkg.Box.Inner self();
+                      }
+                    }
+                """,
+        )
     }
 
     /**
@@ -2647,9 +2797,12 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Should report InvalidFlagNesting once on Outer's @FlaggedApi and
-            //  once on each of accept1(T) and accept2(U).
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Outer.java:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Outer.java:12: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Outer.java:19: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
         )
     }
 
@@ -2664,154 +2817,168 @@ class NestedFlaggedApiTest : DriverTest() {
     @Test
     fun `Test reverting outer class type parameter preserves explicit type arguments on unrelated and static references`() {
         // Case 1: Box<T, U> reverts to Box<T> with previously released non-static Box.Inner.
-        // TODO(b/588340459): Should align Box<T, U>.Inner -> Box<T>.Inner cleanly instead of
-        //  throwing IllegalStateException.
-        val addedParamException =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    checkCompilation = true,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "nested" to KEEP,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Box<T, U> {
-                                        public Box() {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public class Inner {
-                                            public Inner() {}
-                                            public Box<T, U>.Inner self() { return this; }
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "nested" to KEEP,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Box<T> {
-                                ctor public Box();
-                              }
-                              public class Box.Inner {
-                                ctor public Box.Inner();
-                                method public test.pkg.Box<T>.Inner! self();
-                              }
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Box<T, U> {
+                                public Box() {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public class Inner {
+                                    public Inner() {}
+                                    public Box<T, U>.Inner self() { return this; }
+                                }
                             }
-                        """,
-                    expectedApiSignature = "",
-                )
-            }
-        assertEquals(
-            "Could not find type parameter U in Scope(<T> for class test.pkg.Box)",
-            addedParamException.message,
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box<T> {
+                        ctor public Box();
+                      }
+                      public class Box.Inner {
+                        ctor public Box.Inner();
+                        method public test.pkg.Box<T>.Inner! self();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box<T> {
+                        ctor public Box();
+                      }
+                      @FlaggedApi("test.pkg.nested") public class Box.Inner {
+                        ctor public Box.Inner();
+                        method public test.pkg.Box<T>.Inner! self();
+                      }
+                    }
+                """,
         )
 
         // Case 2: Box<T> reverts rename back to Box<X>; unrelated Alpha<T> (before Box), Zeta<T>
         // (after Box), and Box's own static <T> method must preserve their own `T` in
         // `Box<T>.Inner`, while Box.Inner's implicit `self()` aligns `Box<T>.Inner` ->
         // `Box<X>.Inner`.
-        // TODO(b/588340459): Should align Box.Inner.self() -> Box<X>.Inner cleanly while keeping
-        //  Alpha.take, Zeta.take, and Box.takeStatic as Box<T>.Inner instead of throwing
-        //  IllegalStateException.
-        val renameException =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    checkCompilation = true,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "nested" to KEEP,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    public class Alpha<T> {
-                                        public Alpha() {}
-                                        public void take(Box<T>.Inner x) {}
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Box<T> {
-                                        public Box() {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public static <T> void takeStatic(Box<T>.Inner x) {}
-
-                                        @FlaggedApi("test.pkg.nested")
-                                        public class Inner {
-                                            public Inner() {}
-                                            public Box<T>.Inner self() { return this; }
-                                        }
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    public class Zeta<T> {
-                                        public Zeta() {}
-                                        public void take(Box<T>.Inner x) {}
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "nested" to KEEP,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Alpha<T> {
-                                ctor public Alpha();
-                                method public void take(test.pkg.Box<T>.Inner!);
-                              }
-                              public class Box<X> {
-                                ctor public Box();
-                              }
-                              public class Box.Inner {
-                                ctor public Box.Inner();
-                                method public test.pkg.Box<X>.Inner! self();
-                              }
-                              public class Zeta<T> {
-                                ctor public Zeta();
-                                method public void take(test.pkg.Box<T>.Inner!);
-                              }
+                            package test.pkg;
+
+                            public class Alpha<T> {
+                                public Alpha() {}
+                                public void take(Box<T>.Inner x) {}
                             }
-                        """,
-                    expectedApiSignature = "",
-                )
-            }
-        assertEquals(
-            "Could not find type parameter T in Scope(<X> for class test.pkg.Box)",
-            renameException.message,
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Box<T> {
+                                public Box() {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public static <T> void takeStatic(Box<T>.Inner x) {}
+
+                                @FlaggedApi("test.pkg.nested")
+                                public class Inner {
+                                    public Inner() {}
+                                    public Box<T>.Inner self() { return this; }
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Zeta<T> {
+                                public Zeta() {}
+                                public void take(Box<T>.Inner x) {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Alpha<T> {
+                        ctor public Alpha();
+                        method public void take(test.pkg.Box<T>.Inner!);
+                      }
+                      public class Box<X> {
+                        ctor public Box();
+                      }
+                      public class Box.Inner {
+                        ctor public Box.Inner();
+                        method public test.pkg.Box<X>.Inner! self();
+                      }
+                      public class Zeta<T> {
+                        ctor public Zeta();
+                        method public void take(test.pkg.Box<T>.Inner!);
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Alpha<T> {
+                        ctor public Alpha();
+                        method public void take(test.pkg.Box<T>.Inner!);
+                      }
+                      public class Box<X> {
+                        ctor public Box();
+                        method @FlaggedApi("test.pkg.nested") public static <T> void takeStatic(test.pkg.Box<T>.Inner!);
+                      }
+                      @FlaggedApi("test.pkg.nested") public class Box.Inner {
+                        ctor public Box.Inner();
+                        method public test.pkg.Box<X>.Inner! self();
+                      }
+                      public class Zeta<T> {
+                        ctor public Zeta();
+                        method public void take(test.pkg.Box<T>.Inner!);
+                      }
+                    }
+                """,
         )
     }
 
@@ -2829,6 +2996,7 @@ class NestedFlaggedApiTest : DriverTest() {
         // RenamedBox<String> stay kept.
         check(
             apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
             configFiles =
                 arrayOf(
                     flagsConfigFile(
@@ -2924,10 +3092,17 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): Should report InvalidFlagNesting and hide makeStringBox(),
-            //  takeConcrete(), takeMethodVar(), takeStatic(), Sub, and GenericBox.make() (with
-            //  checkCompilation = true), while keeping makeRawBox() and RenamedBox.make().
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:13: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:19: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:22: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:25: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:28: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/GenericBox.java:5: error: @FlaggedApi flag test.pkg.outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/GenericBox.java:9: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
             expectedApiSignature =
                 """
                     // Signature format: 5.0
@@ -2935,20 +3110,12 @@ class NestedFlaggedApiTest : DriverTest() {
                       public class Box {
                         ctor public Box();
                         method @FlaggedApi("test.pkg.nested") public test.pkg.Box! makeRawBox();
-                        method @FlaggedApi("test.pkg.nested") public test.pkg.Box<java.lang.String!>! makeStringBox();
-                        method @FlaggedApi("test.pkg.nested") public void takeConcrete(test.pkg.Box<java.lang.String!>.Inner!);
-                        method @FlaggedApi("test.pkg.nested") public <U> void takeMethodVar(test.pkg.Box<U>.Inner!);
-                        method @FlaggedApi("test.pkg.nested") public static <T> void takeStatic(test.pkg.Box<T>.Inner!);
                       }
                       public class Box.Inner {
                         ctor public Box.Inner();
                       }
-                      @FlaggedApi("test.pkg.nested") public static class Box.Sub extends test.pkg.Box<java.lang.String!> {
-                        ctor public Box.Sub();
-                      }
                       public class GenericBox<T> {
                         ctor public GenericBox();
-                        method @FlaggedApi("test.pkg.nested") public test.pkg.GenericBox<java.lang.String!,java.lang.Integer!>! make();
                       }
                       public class RenamedBox<X> {
                         ctor public RenamedBox();
@@ -3064,10 +3231,17 @@ class NestedFlaggedApiTest : DriverTest() {
                     "--hide",
                     Issues.CHANGED_TYPE.name,
                 ),
-            // TODO(b/588340459): Should report InvalidFlagNesting on Box, makeStringBox(),
-            //  takeConcrete(), takeMethodVar(), takeStatic(), Sub, GenericBox, and
-            //  GenericBox.make(), while leaving makeRawBox() and RenamedBox.make() clean.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:13: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:19: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:22: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:25: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:28: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/GenericBox.java:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/GenericBox.java:9: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
         )
     }
 
@@ -3079,77 +3253,86 @@ class NestedFlaggedApiTest : DriverTest() {
      */
     @Test
     fun `Test reverting previously released for-removal nested class records newly added type parameters`() {
-        // TODO(b/588340459): Should revert takeU(U) and report InvalidFlagNesting instead of
-        //  throwing IllegalStateException.
-        val exception =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    checkCompilation = true,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to REVERT,
-                                "rem_keep" to KEEP,
-                                "nested" to KEEP,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    public class Base<X> {
-                                        public Base() {}
-                                    }
-                                """
-                            ),
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-                                    import android.annotation.RemovedFromApi;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Outer<T> {
-                                        public Outer() {}
-
-                                        @RemovedFromApi
-                                        @FlaggedApi("test.pkg.rem_keep")
-                                        public class Sub<U> extends Base<T> {
-                                            public Sub() {}
-
-                                            @FlaggedApi("test.pkg.nested")
-                                            public void takeU(U value) {}
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to REVERT,
+                        "rem_keep" to KEEP,
+                        "nested" to KEEP,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Base<X> {
-                                ctor public Base();
-                              }
-                              public class Outer {
-                                ctor public Outer();
-                              }
-                              public class Outer.Sub {
-                                ctor public Outer.Sub();
-                              }
+                            package test.pkg;
+
+                            public class Base<X> {
+                                public Base() {}
                             }
-                        """,
-                    expectedApiSignature = "",
-                )
-            }
-        assertEquals(
-            "Could not find type parameter T in Scope(<U> for class test.pkg.Outer.Sub)",
-            exception.message,
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+                            import android.annotation.RemovedFromApi;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Outer<T> {
+                                public Outer() {}
+
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.rem_keep")
+                                public class Sub<U> extends Base<T> {
+                                    public Sub() {}
+
+                                    @FlaggedApi("test.pkg.nested")
+                                    public void takeU(U value) {}
+                                }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Base<X> {
+                        ctor public Base();
+                      }
+                      public class Outer {
+                        ctor public Outer();
+                      }
+                      public class Outer.Sub {
+                        ctor public Outer.Sub();
+                      }
+                    }
+                """,
+            expectedIssues =
+                """
+                    src/test/pkg/Outer.java:15: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Base<X> {
+                        ctor public Base();
+                      }
+                      public class Outer {
+                        ctor public Outer();
+                      }
+                      public class Outer.Sub {
+                        ctor public Outer.Sub();
+                      }
+                    }
+                """,
         )
     }
 
@@ -3164,6 +3347,7 @@ class NestedFlaggedApiTest : DriverTest() {
         // Case 1: Outer REVERT, nested KEEP.
         check(
             apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
             javaLanguageLevel = "17",
             configFiles =
                 arrayOf(
@@ -3200,20 +3384,17 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Should report InvalidFlagNesting on Box and Box.Holder and revert
-            //  Box.Holder cleanly (with checkCompilation = true).
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:9: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
             expectedApiSignature =
                 """
                     // Signature format: 5.0
                     package test.pkg {
                       public class Box {
                         ctor public Box();
-                      }
-                      @FlaggedApi("test.pkg.nested") public static final class Box.Holder {
-                        ctor public Box.Holder(test.pkg.Box<java.lang.String!>!);
-                        method public test.pkg.Box<java.lang.String!>! box();
                       }
                     }
                 """,
@@ -3222,6 +3403,7 @@ class NestedFlaggedApiTest : DriverTest() {
         // Case 2: Outer KEEP, nested FINALIZE.
         check(
             apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
             javaLanguageLevel = "17",
             configFiles =
                 arrayOf(
@@ -3258,9 +3440,11 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Should report InvalidFlagNesting on Box and Box.Holder.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:9: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
         )
     }
 
@@ -3277,6 +3461,7 @@ class NestedFlaggedApiTest : DriverTest() {
         // Inner.restored().
         check(
             apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
             extraArguments = arrayOf("--hide", Issues.CHANGED_TYPE.name),
             configFiles =
                 arrayOf(
@@ -3335,9 +3520,6 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Should align reverted `self()` and restored `restored()` from
-            //  `Box<T>.Inner` to `Box<T, U>.Inner` (with checkCompilation = true).
             expectedApiSignature =
                 """
                     // Signature format: 5.0
@@ -3347,76 +3529,82 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                       @FlaggedApi("test.pkg.outer") public class Box.Inner {
                         ctor public Box.Inner();
-                        method public test.pkg.Box<T>.Inner! restored();
-                        method public test.pkg.Box<T>.Inner! self();
+                        method public test.pkg.Box<T,U>.Inner! restored();
+                        method public test.pkg.Box<T,U>.Inner! self();
                       }
                     }
                 """,
         )
 
         // Case 2: Box<X> -> kept Box<T> with reverted Inner.self().
-        // TODO(b/588340459): Should align reverted `Box<X>.Inner` to `Box<T>.Inner` cleanly
-        //  (with checkCompilation = true) instead of throwing IllegalStateException.
-        val renameException =
-            assertThrows(IllegalStateException::class.java) {
-                check(
-                    apiSurface = KnownApiSurface.PUBLIC,
-                    configFiles =
-                        arrayOf(
-                            flagsConfigFile(
-                                "outer" to KEEP,
-                                "reverted" to REVERT,
-                            )
-                        ),
-                    sourceFiles =
-                        arrayOf(
-                            java(
-                                """
-                                    package test.pkg;
-
-                                    import $ANDROID_FLAGGED_API;
-
-                                    @FlaggedApi("test.pkg.outer")
-                                    public class Box<T> {
-                                        public Box() {}
-
-                                        public class Inner {
-                                            public Inner() {}
-
-                                            /** @deprecated */
-                                            @Deprecated
-                                            @FlaggedApi("test.pkg.reverted")
-                                            public Inner self() { return this; }
-                                        }
-                                    }
-                                """
-                            ),
-                            flaggedApiSource,
-                        ),
-                    checkCompatibilityApiReleased =
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            extraArguments = arrayOf("--hide", Issues.CHANGED_TYPE.name),
+            configFiles =
+                arrayOf(
+                    flagsConfigFile(
+                        "outer" to KEEP,
+                        "reverted" to REVERT,
+                    )
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
                         """
-                            // Signature format: 5.0
-                            package test.pkg {
-                              public class Box<X> {
-                                ctor public Box();
-                              }
-                              public class Box.Inner {
-                                ctor public Box.Inner();
-                                method public test.pkg.Box<X>.Inner! self();
-                              }
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+
+                            @FlaggedApi("test.pkg.outer")
+                            public class Box<T> {
+                                public Box() {}
+
+                                public class Inner {
+                                    public Inner() {}
+
+                                    /** @deprecated */
+                                    @Deprecated
+                                    @FlaggedApi("test.pkg.reverted")
+                                    public Inner self() { return this; }
+                                }
                             }
-                        """,
-                    expectedApiSignature = "",
-                )
-            }
-        assertEquals(
-            "Could not find type parameter X in Scope(<T> for class test.pkg.Box)",
-            renameException.message,
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Box<X> {
+                        ctor public Box();
+                      }
+                      public class Box.Inner {
+                        ctor public Box.Inner();
+                        method public test.pkg.Box<X>.Inner! self();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      @FlaggedApi("test.pkg.outer") public class Box<T> {
+                        ctor public Box();
+                      }
+                      @FlaggedApi("test.pkg.outer") public class Box.Inner {
+                        ctor public Box.Inner();
+                        method public test.pkg.Box<T>.Inner! self();
+                      }
+                    }
+                """,
         )
 
         // Case 3: Box -> kept Box<T> with reverted Inner.self() and static StaticNested.self().
         check(
             apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
             extraArguments = arrayOf("--hide", Issues.CHANGED_TYPE.name),
             configFiles =
                 arrayOf(
@@ -3476,9 +3664,6 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Should align reverted non-static `Box.Inner` to `Box<T>.Inner`
-            //  while keeping static `Box.StaticNested` raw (with checkCompilation = true).
             expectedApiSignature =
                 """
                     // Signature format: 5.0
@@ -3488,7 +3673,7 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                       @FlaggedApi("test.pkg.outer") public class Box.Inner {
                         ctor public Box.Inner();
-                        method public test.pkg.Box.Inner! self();
+                        method public test.pkg.Box<T>.Inner! self();
                       }
                       @FlaggedApi("test.pkg.outer") public static class Box.StaticNested {
                         ctor public Box.StaticNested();
@@ -3509,6 +3694,7 @@ class NestedFlaggedApiTest : DriverTest() {
         // Case 1: Outer REVERT, nested KEEP.
         check(
             apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
             configFiles =
                 arrayOf(
                     flagsConfigFile(
@@ -3544,17 +3730,17 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Should report InvalidFlagNesting on Box and make() and revert
-            //  make() cleanly (with checkCompilation = true).
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:9: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
             expectedApiSignature =
                 """
                     // Signature format: 5.0
                     package test.pkg {
                       public class Box<T, U> {
                         ctor public Box();
-                        method @FlaggedApi("test.pkg.nested") public test.pkg.Box<java.lang.String!>! make();
                       }
                     }
                 """,
@@ -3563,6 +3749,7 @@ class NestedFlaggedApiTest : DriverTest() {
         // Case 2: Outer KEEP, nested FINALIZE.
         check(
             apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
             extraArguments = arrayOf("--hide", Issues.CHANGED_TYPE.name),
             configFiles =
                 arrayOf(
@@ -3599,9 +3786,11 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Should report InvalidFlagNesting on Box and make().
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is not-finalized but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:9: error: @FlaggedApi flag test.pkg.nested is finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
         )
     }
 
@@ -3654,9 +3843,11 @@ class NestedFlaggedApiTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): Should report InvalidFlagNesting on Box and StaticHolder.make().
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Box.java:5: error: @FlaggedApi flag test.pkg.outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    src/test/pkg/Box.java:12: error: @FlaggedApi flag test.pkg.nested is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                """,
             expectedApiSignature =
                 """
                     // Signature format: 5.0

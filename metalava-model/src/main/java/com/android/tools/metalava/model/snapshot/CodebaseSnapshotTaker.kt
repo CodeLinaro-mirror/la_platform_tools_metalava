@@ -19,7 +19,6 @@ package com.android.tools.metalava.model.snapshot
 import com.android.tools.metalava.model.BoundsTypeItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
-import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.DelegatedVisitor
@@ -108,7 +107,9 @@ private constructor(
     private lateinit var originalCodebase: Codebase
 
     private val globalTypeItemFactory by
-        lazy(LazyThreadSafetyMode.NONE) { SnapshotTypeItemFactory(snapshotCodebase) }
+        lazy(LazyThreadSafetyMode.NONE) {
+            SnapshotTypeItemFactory(snapshotCodebase, originalCodebase)
+        }
 
     /** Take a snapshot of this [ModifierList] for [snapshotCodebase]. */
     private fun ModifierList.snapshot() = snapshot(snapshotCodebase)
@@ -336,11 +337,18 @@ private constructor(
 
         // Create a TypeParameterList and SnapshotTypeItemFactory for the class.
         val (typeParameterList, classTypeItemFactory) =
-            globalTypeItemFactory.from(containingClass).inScope {
-                classToSnapshot.typeParameterList.snapshot(
-                    "class ${classToSnapshot.qualifiedName()}"
+            globalTypeItemFactory
+                .from(
+                    containingClass,
+                    isStaticContext =
+                        !classToSnapshot.isClass() || classToSnapshot.modifiers.isStatic(),
+                    sourceCodebase = classToSnapshot.codebase,
                 )
-            }
+                .inScope {
+                    classToSnapshot.typeParameterList.snapshot(
+                        "class ${classToSnapshot.qualifiedName()}"
+                    )
+                }
 
         // Snapshot the super class type, if any.
         val snapshotSuperClassType =
@@ -436,12 +444,16 @@ private constructor(
 
         // Create a TypeParameterList and SnapshotTypeItemFactory for the constructor.
         val (typeParameterList, constructorTypeItemFactory) =
-            globalTypeItemFactory.from(containingClass).inScope {
-                constructorToSnapshot.typeParameterList.snapshot(constructorToSnapshot.describe())
-            }
+            globalTypeItemFactory
+                .from(containingClass, sourceCodebase = constructorToSnapshot.codebase)
+                .inScope {
+                    constructorToSnapshot.typeParameterList.snapshot(
+                        constructorToSnapshot.describe()
+                    )
+                }
 
         val newConstructor =
-            // Resolve any type parameters used in the constructor's return type and parameter items
+            // Resolve any type parameters used in the constructor's parameter and throws types
             // within the scope of the constructor's SnapshotTypeItemFactory.
             constructorTypeItemFactory.inScope {
                 itemFactory.createConstructorItem(
@@ -455,7 +467,13 @@ private constructor(
                     name = constructorToSnapshot.name(),
                     containingClass = containingClass,
                     typeParameterList = typeParameterList,
-                    returnType = constructorToSnapshot.returnType().snapshot(),
+
+                    // Always derive the return type from the snapshotted containing class rather
+                    // than snapshotting `constructorToSnapshot.returnType()`: when the containing
+                    // class or an outer class reverts newly added type parameters (or when a
+                    // constructor reverts inside a kept generic class), the source or reverted
+                    // return type can carry stale or out-of-scope type arguments.
+                    returnType = containingClass.type(),
                     parameterItemsFactory = { containingCallable ->
                         constructorToSnapshot
                             .parameters()
@@ -481,9 +499,15 @@ private constructor(
 
         // Create a TypeParameterList and SnapshotTypeItemFactory for the method.
         val (typeParameterList, methodTypeItemFactory) =
-            globalTypeItemFactory.from(containingClass).inScope {
-                methodToSnapshot.typeParameterList.snapshot(methodToSnapshot.describe())
-            }
+            globalTypeItemFactory
+                .from(
+                    containingClass,
+                    isStaticContext = methodToSnapshot.modifiers.isStatic(),
+                    sourceCodebase = methodToSnapshot.codebase,
+                )
+                .inScope {
+                    methodToSnapshot.typeParameterList.snapshot(methodToSnapshot.describe())
+                }
 
         val defaultValueSnapshot = methodToSnapshot.defaultValue?.snapshot(snapshotCodebase)
 
@@ -533,21 +557,27 @@ private constructor(
         val newField =
             // Resolve any type parameters used in the field's type within the scope of the
             // containing class's SnapshotTypeItemFactory.
-            globalTypeItemFactory.from(containingClass).inScope {
-                itemFactory.createFieldItem(
-                    fileLocationSource = fieldToSnapshot.fileLocationSource,
-                    sourcePosition = fieldToSnapshot.sourcePosition,
-                    sourceLanguage = fieldToSnapshot.sourceLanguage,
-                    targetLanguages = fieldToSnapshot.targetLanguages,
-                    modifiers = snapshotModifiers(fieldToSnapshot, field),
-                    documentationFactory = snapshotDocumentation(fieldToSnapshot, field),
-                    name = fieldToSnapshot.name(),
-                    containingClass = containingClass,
-                    type = fieldToSnapshot.type().snapshot(),
-                    isEnumConstant = fieldToSnapshot.isEnumConstant(),
-                    constantValueProvider = constantValueSnapshot.provider(),
+            globalTypeItemFactory
+                .from(
+                    containingClass,
+                    isStaticContext = fieldToSnapshot.modifiers.isStatic(),
+                    sourceCodebase = fieldToSnapshot.codebase,
                 )
-            }
+                .inScope {
+                    itemFactory.createFieldItem(
+                        fileLocationSource = fieldToSnapshot.fileLocationSource,
+                        sourcePosition = fieldToSnapshot.sourcePosition,
+                        sourceLanguage = fieldToSnapshot.sourceLanguage,
+                        targetLanguages = fieldToSnapshot.targetLanguages,
+                        modifiers = snapshotModifiers(fieldToSnapshot, field),
+                        documentationFactory = snapshotDocumentation(fieldToSnapshot, field),
+                        name = fieldToSnapshot.name(),
+                        containingClass = containingClass,
+                        type = fieldToSnapshot.type().snapshot(),
+                        isEnumConstant = fieldToSnapshot.isEnumConstant(),
+                        constantValueProvider = constantValueSnapshot.provider(),
+                    )
+                }
         newField.copySelectedApiVariants(fieldToSnapshot, field)
 
         containingClass.addField(newField)
@@ -559,9 +589,15 @@ private constructor(
 
         // Create a TypeParameterList and SnapshotTypeItemFactory for the property.
         val (typeParameterList, propertyTypeItemFactory) =
-            globalTypeItemFactory.from(containingClass).inScope {
-                propertyToSnapshot.typeParameterList.snapshot(propertyToSnapshot.describe())
-            }
+            globalTypeItemFactory
+                .from(
+                    containingClass,
+                    isStaticContext = propertyToSnapshot.modifiers.isStatic(),
+                    sourceCodebase = propertyToSnapshot.codebase,
+                )
+                .inScope {
+                    propertyToSnapshot.typeParameterList.snapshot(propertyToSnapshot.describe())
+                }
 
         val newProperty =
             // Resolve any type parameters used in the property's type within the scope of the
@@ -642,7 +678,7 @@ private constructor(
         typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem>,
     ): ConstructorItem {
         val (typeParameterList, ctorTypeItemFactory) =
-            globalTypeItemFactory.from(containingClass).inScope {
+            globalTypeItemFactory.from(containingClass, sourceCodebase = oldCtor.codebase).inScope {
                 oldCtor.typeParameterList.snapshot(
                     oldCtor.describe(),
                     typeVariableMap = typeVariableMap,
@@ -686,12 +722,18 @@ private constructor(
         typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem>,
     ): MethodItem {
         val (typeParameterList, methodTypeItemFactory) =
-            globalTypeItemFactory.from(containingClass).inScope {
-                oldMethod.typeParameterList.snapshot(
-                    oldMethod.describe(),
-                    typeVariableMap = typeVariableMap,
+            globalTypeItemFactory
+                .from(
+                    containingClass,
+                    isStaticContext = oldMethod.modifiers.isStatic(),
+                    sourceCodebase = oldMethod.codebase,
                 )
-            }
+                .inScope {
+                    oldMethod.typeParameterList.snapshot(
+                        oldMethod.describe(),
+                        typeVariableMap = typeVariableMap,
+                    )
+                }
         val defaultValueSnapshot = oldMethod.defaultValue?.snapshot(snapshotCodebase)
         val documentedItem = donorMethod ?: oldMethod
         val donorParams = donorMethod?.parameters()
@@ -732,21 +774,27 @@ private constructor(
     ): FieldItem {
         val constantValueSnapshot = oldField.constantValue?.snapshot(snapshotCodebase)
         val documentedItem = donorField ?: oldField
-        return globalTypeItemFactory.from(containingClass).inScope {
-            itemFactory.createFieldItem(
-                fileLocationSource = oldField.fileLocationSource,
-                sourcePosition = oldField.sourcePosition,
-                sourceLanguage = oldField.sourceLanguage,
-                targetLanguages = oldField.targetLanguages,
-                modifiers = oldField.modifiers.snapshot(snapshotCodebase),
-                documentationFactory = snapshotDocumentation(oldField, documentedItem),
-                name = oldField.name(),
-                containingClass = containingClass,
-                type = oldField.type().snapshot(typeVariableMap),
-                isEnumConstant = oldField.isEnumConstant(),
-                constantValueProvider = constantValueSnapshot.provider(),
+        return globalTypeItemFactory
+            .from(
+                containingClass,
+                isStaticContext = oldField.modifiers.isStatic(),
+                sourceCodebase = oldField.codebase,
             )
-        }
+            .inScope {
+                itemFactory.createFieldItem(
+                    fileLocationSource = oldField.fileLocationSource,
+                    sourcePosition = oldField.sourcePosition,
+                    sourceLanguage = oldField.sourceLanguage,
+                    targetLanguages = oldField.targetLanguages,
+                    modifiers = oldField.modifiers.snapshot(snapshotCodebase),
+                    documentationFactory = snapshotDocumentation(oldField, documentedItem),
+                    name = oldField.name(),
+                    containingClass = containingClass,
+                    type = oldField.type().snapshot(typeVariableMap),
+                    isEnumConstant = oldField.isEnumConstant(),
+                    constantValueProvider = constantValueSnapshot.provider(),
+                )
+            }
     }
 
     /** Snapshot a restored [PropertyItem] from [oldProperty] onto [containingClass]. */
@@ -757,12 +805,18 @@ private constructor(
         typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem>,
     ): PropertyItem {
         val (typeParameterList, propertyTypeItemFactory) =
-            globalTypeItemFactory.from(containingClass).inScope {
-                oldProperty.typeParameterList.snapshot(
-                    oldProperty.describe(),
-                    typeVariableMap = typeVariableMap,
+            globalTypeItemFactory
+                .from(
+                    containingClass,
+                    isStaticContext = oldProperty.modifiers.isStatic(),
+                    sourceCodebase = oldProperty.codebase,
                 )
-            }
+                .inScope {
+                    oldProperty.typeParameterList.snapshot(
+                        oldProperty.describe(),
+                        typeVariableMap = typeVariableMap,
+                    )
+                }
         val documentedItem = donorProperty ?: oldProperty
         val donorContextParams = donorProperty?.contextParameters
         return propertyTypeItemFactory.inScope {
@@ -910,10 +964,6 @@ private constructor(
         internal fun TypeItem.snapshot(
             typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem>
         ) = if (typeVariableMap.isEmpty()) snapshot() else convertType(typeVariableMap).snapshot()
-
-        /** [ClassTypeItem] specific snapshot. */
-        internal fun ClassTypeItem.snapshot() =
-            typeItemFactory.getGeneralType(this) as ClassTypeItem
 
         /**
          * Create a snapshot of this list of [ExceptionTypeItem]s, first remapping renamed class

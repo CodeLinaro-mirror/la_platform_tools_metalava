@@ -3868,10 +3868,7 @@ class CommonFlagTest : BaseModelTest() {
                 val snapshotBox = snapshot.assertClass("test.pkg.Box")
                 val revertedCtor = snapshotBox.assertConstructor(emptyList())
                 assertFalse(revertedCtor.originallyDeprecated)
-
-                // TODO(b/588340459): visitConstructor should use containingClass.type()
-                //  ("test.pkg.Box<T>") unconditionally rather than oldBoxCtor.returnType().
-                assertEquals("test.pkg.Box", revertedCtor.returnType().toTypeString())
+                assertEquals("test.pkg.Box<T>", revertedCtor.returnType().toTypeString())
             }
         }
     }

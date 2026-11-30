@@ -19,6 +19,7 @@ package com.android.tools.metalava.model.api
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SourceLanguage
+import com.android.tools.metalava.model.TypeParameterItem
 import com.android.tools.metalava.model.api.flags.ApiFlagAction
 import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.api.surface.ApiVariant
@@ -135,11 +136,13 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
      *
      * Only tracked on classes (packages always retain the default [ApiFlagAction.FINALIZE], and
      * class members cannot have enclosed items). Initialized from `parent.maxValidFlagAction` by
-     * [SelectedApiUpdater.updateSelectedApi] and lowered by [SelectedApiUpdater.checkFlaggedApi] if
-     * [item] itself is an unreleased class with a `@FlaggedApi` annotation with a less permanent
-     * [ApiFlagAction]. This allows enclosed items with `@FlaggedApi` annotations to immediately
-     * detect whether any enclosing `@FlaggedApi` is in a conflicting (less permanent) state
-     * (`action > parent.maxValidFlagAction`) without walking the ancestor chain.
+     * [SelectedApiUpdater.updateSelectedApi], lowered by [SelectedApiUpdater.updateSelectedApi]
+     * when an unreleased class depends on an enclosing class's [newlyAddedTypeParameters] (even if
+     * unannotated), and lowered by [SelectedApiUpdater.checkFlaggedApi] if [item] itself is an
+     * unreleased class with a `@FlaggedApi` annotation with a less permanent [ApiFlagAction]. This
+     * allows enclosed items with `@FlaggedApi` annotations to immediately detect whether any
+     * enclosing `@FlaggedApi` is in a conflicting (less permanent) state (`action >
+     * parent.maxValidFlagAction`) without walking the ancestor chain.
      *
      * Unlike [flaggedApiAnnotation], this is never cleared once set, so subsequent enclosed items
      * with conflicting `@FlaggedApi` annotations will still detect the conflict even after the
@@ -149,15 +152,46 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         internal set
 
     /**
-     * The non-finalized `@FlaggedApi` [AnnotationItem] directly on [item] if [item] is an
-     * unreleased class and has not yet had [Issues.INVALID_FLAG_NESTING] reported on it, or `null`
+     * Newly added [TypeParameterItem]s declared on [item] (when [item] is a previously released
+     * class with a non-finalized `@FlaggedApi` annotation or a reverting previously released class)
+     * that did not exist on the corresponding class in the previously released API.
+     */
+    internal var newlyAddedTypeParameters: Set<TypeParameterItem> = emptySet()
+
+    /**
+     * The number of type parameters on the previously released class when
+     * [newlyAddedTypeParameters] is non-empty or the class's type-parameter arity changed, or `-1`
      * otherwise.
+     */
+    internal var previousTypeParameterCount: Int = -1
+
+    /**
+     * The effective [ApiFlagAction] guarding [newlyAddedTypeParameters] or a type-parameter arity
+     * change on [item] (capped to [ApiFlagAction.REVERT] when [item] itself reverts), or
+     * [ApiFlagAction.FINALIZE] if none.
+     */
+    internal var typeParameterFlagAction: ApiFlagAction = ApiFlagAction.FINALIZE
+
+    /**
+     * Enclosing [SourceSelectedApi] ancestors whose [newlyAddedTypeParameters] or type-parameter
+     * arity change this unreleased class depends on (directly or via an enclosing unreleased
+     * class), so enclosed items also report [Issues.INVALID_FLAG_NESTING] on those outer classes.
+     */
+    internal var dependentTypeParamApis: Set<SourceSelectedApi<*>> = emptySet()
+
+    /**
+     * The non-finalized `@FlaggedApi` [AnnotationItem] guarding [item] (directly on [item], or
+     * inherited from an enclosing class when [item] is a previously released class with
+     * [newlyAddedTypeParameters] or a type-parameter arity change) if [item] is an unreleased class
+     * or a previously released class with tracked type-parameter changes and has not yet had
+     * [Issues.INVALID_FLAG_NESTING] reported on it, or `null` otherwise.
      *
-     * Set by [SelectedApiUpdater.checkFlaggedApi] when a `@FlaggedApi` annotation with an action
-     * other than [ApiFlagAction.FINALIZE] is found on an unreleased class, and cleared to `null` by
-     * [SelectedApiUpdater.reportConflictingOuterFlags] once [Issues.INVALID_FLAG_NESTING] has been
-     * reported on it. Clearing this ensures that an outer `@FlaggedApi` annotation is reported at
-     * most once, even if it encloses multiple conflicting `@FlaggedApi` annotations.
+     * Set by [SelectedApiUpdater.checkFlaggedApi] or
+     * [SelectedApiUpdater.recordNewlyAddedTypeParameters] when a non-finalized `@FlaggedApi`
+     * annotation (or a reverting class's annotation) applies to such a class, and cleared to `null`
+     * by [SelectedApiUpdater.reportConflictingOuterFlags] once [Issues.INVALID_FLAG_NESTING] has
+     * been reported on it. Clearing this ensures that an outer `@FlaggedApi` annotation is reported
+     * at most once per class, even if it encloses multiple conflicting `@FlaggedApi` annotations.
      */
     var flaggedApiAnnotation: AnnotationItem? = null
         internal set
