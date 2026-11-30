@@ -3330,4 +3330,165 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                 ),
         )
     }
+
+    /**
+     * Verify that an unflagged override on a subclass (both `public` and `@SystemApi`) is not
+     * elided from the reverted signature file when the superclass's `@FlaggedApi` addition of the
+     * interface declaring that `default` method is reverted.
+     */
+    @Test
+    fun `Test that unflagged subclass override is not elided when superclass interface is reverted`() {
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    public interface ExistingDefaultInterface {
+                        default void foo() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class Super implements ExistingDefaultInterface {
+                        public Super() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    public class Sub extends Super {
+                        public Sub() {}
+
+                        @Override
+                        public void foo() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.SystemApi;
+
+                    @SystemApi
+                    public class SystemSub extends Super {
+                        @SystemApi
+                        public SystemSub() {}
+
+                        @Override
+                        public void foo() {}
+                    }
+                """
+            ),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public interface ExistingDefaultInterface {
+                                method public default void foo();
+                              }
+                              public class Sub extends test.pkg.Super {
+                                ctor public Sub();
+                                method public void foo();
+                              }
+                              public class Super {
+                                ctor public Super();
+                              }
+                            }
+                        """,
+                    Surface.SYSTEM to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class SystemSub extends test.pkg.Super {
+                                ctor public SystemSub();
+                                method public void foo();
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public interface ExistingDefaultInterface {
+                                    method public default void foo();
+                                  }
+                                  public class Sub extends test.pkg.Super {
+                                    ctor public Sub();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class Super implements test.pkg.ExistingDefaultInterface {
+                                    ctor public Super();
+                                  }
+                                }
+                            """,
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            // TODO(b/588340459): Sub.foo() must not be elided once Super reverts
+                            //  away implements ExistingDefaultInterface.
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public interface ExistingDefaultInterface {
+                                    method public default void foo();
+                                  }
+                                  public class Sub extends test.pkg.Super {
+                                    ctor public Sub();
+                                  }
+                                  public class Super {
+                                    ctor public Super();
+                                  }
+                                }
+                            """,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class SystemSub extends test.pkg.Super {
+                                    ctor public SystemSub();
+                                  }
+                                }
+                            """,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            // TODO(b/588340459): SystemSub.foo() must not be elided once Super
+                            //  reverts away implements ExistingDefaultInterface.
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class SystemSub extends test.pkg.Super {
+                                    ctor public SystemSub();
+                                  }
+                                }
+                            """,
+                    ),
+                ),
+        )
+    }
 }

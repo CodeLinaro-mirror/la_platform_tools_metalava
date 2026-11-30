@@ -3923,4 +3923,592 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             format = FileFormat.V4,
         )
     }
+
+    /**
+     * Verify that reverting an unrelated `@FlaggedApi` interface addition on a `@Deprecated` class
+     * preserves a previously released override of a `@Deprecated` superclass method that does not
+     * repeat `@Deprecated` in source (which was explicitly emitted in the previously released
+     * signature file).
+     */
+    @Test
+    fun `Test reverting class supertype preserves previously released deprecated override`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface FlaggedInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @deprecated */
+                            @Deprecated
+                            public class DeprecatedBase {
+                                public DeprecatedBase() {}
+
+                                /** @deprecated */
+                                @Deprecated
+                                public void onStart() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            /** @deprecated */
+                            @Deprecated
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class DeprecatedSub extends DeprecatedBase implements FlaggedInterface {
+                                public DeprecatedSub() {}
+
+                                @Override
+                                public void onStart() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @Deprecated public class DeprecatedBase {
+                        ctor @Deprecated public DeprecatedBase();
+                        method @Deprecated public void onStart();
+                      }
+                      @Deprecated public class DeprecatedSub extends test.pkg.DeprecatedBase {
+                        ctor @Deprecated public DeprecatedSub();
+                        method @Deprecated public void onStart();
+                      }
+                      public interface FlaggedInterface {
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @Deprecated public class DeprecatedBase {
+                        ctor @Deprecated public DeprecatedBase();
+                        method @Deprecated public void onStart();
+                      }
+                      @Deprecated public class DeprecatedSub extends test.pkg.DeprecatedBase {
+                        ctor @Deprecated public DeprecatedSub();
+                        method @Deprecated public void onStart();
+                      }
+                      public interface FlaggedInterface {
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that when a `@Deprecated` superclass reverts to its previously released signature
+     * (whose method carries a signature-synthesized `@Deprecated` modifier even though source did
+     * not repeat `@Deprecated` on the method), a non-reverted `@Deprecated` subclass override that
+     * likewise omits `@Deprecated` in source stays elided instead of being spuriously emitted.
+     */
+    @Test
+    fun `Test reverting deprecated superclass preserves elision of deprecated subclass override`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface FlaggedInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            /** @deprecated */
+                            @Deprecated
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class DeprecatedBase implements FlaggedInterface {
+                                public DeprecatedBase() {}
+
+                                public void onStart() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @deprecated */
+                            @Deprecated
+                            public class DeprecatedSub extends DeprecatedBase {
+                                public DeprecatedSub() {}
+
+                                @Override
+                                public void onStart() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @Deprecated public class DeprecatedBase {
+                        ctor @Deprecated public DeprecatedBase();
+                        method @Deprecated public void onStart();
+                      }
+                      @Deprecated public class DeprecatedSub extends test.pkg.DeprecatedBase {
+                        ctor @Deprecated public DeprecatedSub();
+                      }
+                      public interface FlaggedInterface {
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @Deprecated public class DeprecatedBase {
+                        ctor @Deprecated public DeprecatedBase();
+                        method @Deprecated public void onStart();
+                      }
+                      @Deprecated public class DeprecatedSub extends test.pkg.DeprecatedBase {
+                        ctor @Deprecated public DeprecatedSub();
+                      }
+                      public interface FlaggedInterface {
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that when a `@Deprecated` superclass reverts to its previously released signature
+     * (whose method carries a signature-synthesized `@Deprecated` modifier not repeated in source),
+     * an explicitly `@Deprecated` override on a non-deprecated subclass is not falsely elided.
+     */
+    @Test
+    fun `Test reverting deprecated superclass does not elide deprecated override on non-deprecated subclass`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface FlaggedInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            /** @deprecated */
+                            @Deprecated
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class DeprecatedBase implements FlaggedInterface {
+                                public DeprecatedBase() {}
+
+                                public void onStart() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public class NonDeprecatedSub extends DeprecatedBase {
+                                public NonDeprecatedSub() {}
+
+                                /** @deprecated */
+                                @Deprecated
+                                @Override
+                                public void onStart() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @Deprecated public class DeprecatedBase {
+                        ctor @Deprecated public DeprecatedBase();
+                        method @Deprecated public void onStart();
+                      }
+                      public interface FlaggedInterface {
+                      }
+                      public class NonDeprecatedSub {
+                        ctor public NonDeprecatedSub();
+                        method @Deprecated public void onStart();
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_SUPERCLASS.name,
+                ),
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @Deprecated public class DeprecatedBase {
+                        ctor @Deprecated public DeprecatedBase();
+                        method @Deprecated public void onStart();
+                      }
+                      public interface FlaggedInterface {
+                      }
+                      @FlaggedApi("test.pkg.kept_flag") public class NonDeprecatedSub extends test.pkg.DeprecatedBase {
+                        ctor public NonDeprecatedSub();
+                        method @Deprecated public void onStart();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that an undeprecated reverted subclass override whose `revertItem` is synthesized from
+     * an undeprecated previously released generic superclass is not falsely elided when the generic
+     * superclass is newly `@Deprecated` (without repeating `@Deprecated` on its method) under a
+     * kept `@FlaggedApi`.
+     */
+    @Test
+    fun `Test synthesized reverted override not elided against kept deprecated generic superclass`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            /** @deprecated */
+                            @Deprecated
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public class GenericBase<T> {
+                                public GenericBase() {}
+
+                                public T get() { return null; }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Sub extends GenericBase<Object> {
+                                public Sub() {}
+
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                @Override
+                                public Object get() { return null; }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class GenericBase<T> {
+                        ctor public GenericBase();
+                        method public T get();
+                      }
+                      public class Sub extends test.pkg.GenericBase<java.lang.Object> {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @Deprecated @FlaggedApi("test.pkg.kept_flag") public class GenericBase<T> {
+                        ctor @Deprecated public GenericBase();
+                        method @Deprecated public T get();
+                      }
+                      public class Sub extends test.pkg.GenericBase<java.lang.Object> {
+                        ctor public Sub();
+                        method public Object get();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that when a previously released outer class reverts its `@Deprecated` modifier while a
+     * newly added nested class under a kept `@FlaggedApi` overrides an undeprecated superclass
+     * method with `@Deprecated`, the nested override is not elided once the outer class is no
+     * longer deprecated.
+     */
+    @Test
+    fun `Test reverting outer class deprecation does not elide kept nested deprecated override`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Base {
+                                public Base() {}
+
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            /** @deprecated */
+                            @Deprecated
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Outer {
+                                public Outer() {}
+
+                                @FlaggedApi("test.pkg.kept_flag")
+                                public static class Inner extends Base {
+                                    public Inner() {}
+
+                                    /** @deprecated */
+                                    @Deprecated
+                                    @Override
+                                    public void foo() {}
+                                }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Base {
+                        ctor public Base();
+                        method public void foo();
+                      }
+                      public class Outer {
+                        ctor public Outer();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): Outer.Inner.foo() is @Deprecated overriding undeprecated
+                //  Base.foo() and must not be elided once Outer's deprecation is reverted.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Base {
+                        ctor public Base();
+                        method public void foo();
+                      }
+                      public class Outer {
+                        ctor public Outer();
+                      }
+                      @FlaggedApi("test.pkg.kept_flag") public static class Outer.Inner extends test.pkg.Base {
+                        ctor public Outer.Inner();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that recomputing override elision terminates cleanly without overflowing the stack on
+     * a mixed-flag hierarchy inversion cycle (`A extends B` in previous release, `B extends A`
+     * under a kept flag, `C extends B` with a `@Deprecated` override that never matches `A.foo()`
+     * or `B.foo()`).
+     */
+    @Test
+    fun `Test recomputing override elision terminates on mixed-flag supertype inversion cycle`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class A {
+                                public A() {}
+
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public class B extends A {
+                                public B() {}
+
+                                @Override
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class C extends B {
+                                public C() {}
+
+                                /** @deprecated */
+                                @Deprecated
+                                @Override
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class A extends test.pkg.B {
+                        ctor public A();
+                        method public void foo();
+                      }
+                      public class B {
+                        ctor public B();
+                        method public void foo();
+                      }
+                      public class C extends test.pkg.B {
+                        ctor public C();
+                        method @Deprecated public void foo();
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_SUPERCLASS.name,
+                ),
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class A extends test.pkg.B {
+                        ctor public A();
+                        method public void foo();
+                      }
+                      @FlaggedApi("test.pkg.kept_flag") public class B extends test.pkg.A {
+                        ctor public B();
+                      }
+                      public class C extends test.pkg.B {
+                        ctor public C();
+                        method @Deprecated public void foo();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
 }

@@ -1431,4 +1431,127 @@ class FilterSignatureCommandTest :
             }
         }
     }
+
+    /**
+     * Verifies that `filter-signature` does not recompute override elision on a parsed signature
+     * codebase even when ancestor supertypes are reverted against `prev-api.txt`, preserving:
+     * - overrides on `@Deprecated` classes of `@Deprecated` superclass methods, and
+     * - diamond interface methods whose intermediate interface overrides were already elided under
+     *   `add-additional-overrides=yes`.
+     */
+    @Test
+    fun `Test filtering signature file preserves deprecated overrides and diamond interface methods`() {
+        commandTest {
+            args += "filter-signature"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags/>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_PREVIOUSLY_RELEASED_API to
+                    signature(
+                        "prev-api.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            package test.pkg {
+                              @Deprecated public class DeprecatedBase {
+                                ctor @Deprecated public DeprecatedBase();
+                                method @Deprecated public void onStart();
+                              }
+                              @Deprecated public class DeprecatedSub extends test.pkg.DeprecatedBase {
+                                ctor @Deprecated public DeprecatedSub();
+                                method @Deprecated public void onStart();
+                              }
+                              public interface Diamond extends test.pkg.Left test.pkg.Right {
+                                method public void op();
+                              }
+                              public interface ExtraInterface {
+                              }
+                              public interface Left extends test.pkg.Root {
+                              }
+                              public interface Right extends test.pkg.Root {
+                              }
+                              public interface Root {
+                                method public void op();
+                              }
+                            }
+                        """,
+                    )
+
+            val output = outputFile("filtered.txt")
+            args += ARG_OUTPUT_FILE to output
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "current-api.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            package test.pkg {
+                              @Deprecated @FlaggedApi("test.pkg.disabled_flag") public class DeprecatedBase implements test.pkg.ExtraInterface {
+                                ctor @Deprecated public DeprecatedBase();
+                                method @Deprecated public void onStart();
+                              }
+                              @Deprecated public class DeprecatedSub extends test.pkg.DeprecatedBase {
+                                ctor @Deprecated public DeprecatedSub();
+                                method @Deprecated public void onStart();
+                              }
+                              public interface Diamond extends test.pkg.Left test.pkg.Right {
+                                method public void op();
+                              }
+                              public interface ExtraInterface {
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public interface Left extends test.pkg.ExtraInterface test.pkg.Root {
+                              }
+                              public interface Right extends test.pkg.Root {
+                              }
+                              public interface Root {
+                                method public void op();
+                              }
+                            }
+                        """,
+                    )
+
+            verify {
+                output.assertSignatureContents(
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        package test.pkg {
+                          @Deprecated public class DeprecatedBase {
+                            ctor @Deprecated public DeprecatedBase();
+                            method @Deprecated public void onStart();
+                          }
+                          @Deprecated public class DeprecatedSub extends test.pkg.DeprecatedBase {
+                            ctor @Deprecated public DeprecatedSub();
+                            method @Deprecated public void onStart();
+                          }
+                          public interface Diamond extends test.pkg.Left test.pkg.Right {
+                            method public void op();
+                          }
+                          public interface ExtraInterface {
+                          }
+                          public interface Left extends test.pkg.Root {
+                          }
+                          public interface Right extends test.pkg.Root {
+                          }
+                          public interface Root {
+                            method public void op();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
 }
