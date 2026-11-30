@@ -29,6 +29,7 @@ import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.createMutableModifiers
 import com.android.tools.metalava.model.hasAnnotation
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
+import org.jetbrains.kotlin.analysis.api.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassKind
 import org.jetbrains.kotlin.analysis.api.symbols.KaContextParameterSymbol
@@ -45,7 +46,10 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.isTopLevel
 
 /** Creates modifiers for ka symbols. */
-internal class KaModifierFactory(private val processor: KaModuleProcessor) {
+internal class KaModifierFactory(
+    private val processor: KaModuleProcessor,
+    private val propagateFileAnnotations: Boolean
+) {
     /** Creates modifiers for the [propertySymbol]. */
     fun createForProperty(
         propertySymbol: KaPropertySymbol,
@@ -90,7 +94,33 @@ internal class KaModifierFactory(private val processor: KaModuleProcessor) {
             }
         }
 
+        propagateFileAnnotations(propertySymbol, modifiers)
+
         return modifiers
+    }
+
+    /**
+     * When [propagateFileAnnotations] is true and [callable] is top-level, propagates file-level
+     * showability and suppress compatibility annotations from the containing file to the
+     * [modifiers].
+     */
+    private fun propagateFileAnnotations(
+        callable: KaCallableSymbol,
+        modifiers: MutableModifierList
+    ) {
+        if (callable.isTopLevel && propagateFileAnnotations && modifiers.hasApiVisibility()) {
+            analyze(processor.kaModule) {
+                callable.containingFile?.annotations?.forEach { kaAnnotation ->
+                    val annotationItem = processor.createAnnotation(kaAnnotation) ?: return@forEach
+                    if (
+                        annotationItem.isShowabilityAnnotation() ||
+                            annotationItem.isSuppressCompatibilityAnnotation()
+                    ) {
+                        modifiers.addAnnotation(annotationItem)
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -197,6 +227,8 @@ internal class KaModifierFactory(private val processor: KaModuleProcessor) {
         if (functionSymbol.isSuspend) {
             modifiers.setSuspend(true)
         }
+        propagateFileAnnotations(functionSymbol, modifiers)
+
         return modifiers
     }
 
