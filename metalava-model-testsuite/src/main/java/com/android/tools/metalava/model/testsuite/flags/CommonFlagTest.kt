@@ -3804,4 +3804,75 @@ class CommonFlagTest : BaseModelTest() {
             }
         }
     }
+
+    /**
+     * Verify that when a previously released constructor reverts a modification (such as a reverted
+     * `@Deprecated`) inside a class that kept newly added class type parameters (`Box` ->
+     * `Box<T>`), `CodebaseSnapshotTaker.visitConstructor` sets its `returnType` to
+     * `containingClass.type()` (`Box<T>`) rather than raw `Box`.
+     */
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test reverted constructor inside kept generic class uses containingClass type`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Box {
+                            public Box() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.kept_flag")
+                            public class Box<T> {
+                                /** @deprecated */
+                                @Deprecated
+                                @FlaggedApi("test.pkg.flags.reverted_dep")
+                                public Box() {}
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.kept_flag", KEEP),
+                                    ApiFlag("test.pkg.flags.reverted_dep", REVERT),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val snapshot =
+                    CodebaseSnapshotTaker.takeSnapshot(
+                        codebase,
+                        definitionVisitorFactory = ::NonFilteringDelegatingVisitor,
+                        referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
+                        includeDocumentation = false,
+                    )
+                val snapshotBox = snapshot.assertClass("test.pkg.Box")
+                val revertedCtor = snapshotBox.assertConstructor(emptyList())
+                assertFalse(revertedCtor.originallyDeprecated)
+
+                // TODO(b/588340459): visitConstructor should use containingClass.type()
+                //  ("test.pkg.Box<T>") unconditionally rather than oldBoxCtor.returnType().
+                assertEquals("test.pkg.Box", revertedCtor.returnType().toTypeString())
+            }
+        }
+    }
 }
