@@ -554,4 +554,44 @@ class ClassMergerTest : BaseTextCodebaseTest() {
                 .assertItemApiVariants("ApiVariantSet[main(R)]")
         }
     }
+
+    @Test
+    fun `Test incompatible real CLASS_PATH class followed by COMMAND_LINE throws exception`() {
+        val exception =
+            assertFailsWith<ApiParseException> {
+                ApiFile.parseApi(
+                    listOf(
+                        SignatureFile.fromText(
+                            "classpath.txt",
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                    public final class Foo {
+                                    }
+                                }
+                            """
+                                .trimIndent(),
+                            classOrigin = ClassOrigin.CLASS_PATH,
+                        ),
+                        SignatureFile.fromText(
+                            "source.txt",
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                    public abstract class Foo {
+                                    }
+                                }
+                            """
+                                .trimIndent(),
+                            classOrigin = ClassOrigin.COMMAND_LINE,
+                        ),
+                    )
+                )
+            }
+
+        assertEquals(
+            "source.txt:3: Incompatible class test.pkg.Foo definitions",
+            exception.message,
+        )
+    }
 }
