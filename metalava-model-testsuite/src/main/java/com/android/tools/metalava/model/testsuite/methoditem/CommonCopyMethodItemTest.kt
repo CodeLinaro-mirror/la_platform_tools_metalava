@@ -990,4 +990,202 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             )
         }
     }
+
+    @Test
+    fun `test duplicate erases class type variables for raw supertype`() {
+        runCodebaseTest(
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Source<T extends java.lang.Number> {
+                            method public T method(T);
+                          }
+                          public class Target extends test.pkg.Source {
+                          }
+                        }
+                    """
+                ),
+            ),
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Source<T extends Number> {
+                            public T method(T input) { return input; }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Target extends Source {}
+                    """
+                ),
+            ),
+        ) {
+            val sourceClass = codebase.assertClass("test.pkg.Source")
+            val targetClass = codebase.assertClass("test.pkg.Target")
+            val original = sourceClass.assertMethod("method", listOf("T"))
+            val duplicate = original.duplicate(targetClass)
+
+            // TODO(b/588340459): Duplicating onto a raw subclass should erase T to
+            //  java.lang.Number instead of leaving out-of-scope T.
+            assertEquals("T", duplicate.returnType().toTypeString())
+            assertEquals("T", duplicate.parameters().single().type().toTypeString())
+        }
+    }
+
+    @Test
+    fun `test duplicate maps outer class type variables for non-static inner supertype`() {
+        runCodebaseTest(
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Outer<T> {
+                          }
+                          public class Outer.Inner {
+                            method public T method(T);
+                          }
+                          public class Target extends test.pkg.Outer<java.lang.String>.Inner {
+                          }
+                        }
+                    """
+                ),
+            ),
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Outer<T> {
+                            public class Inner {
+                                public T method(T input) { return input; }
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Target extends Outer<String>.Inner {
+                            public Target(Outer<String> outer) { outer.super(); }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val sourceClass = codebase.assertClass("test.pkg.Outer.Inner")
+            val targetClass = codebase.assertClass("test.pkg.Target")
+            val original = sourceClass.assertMethod("method", listOf("T"))
+            val duplicate = original.duplicate(targetClass)
+
+            // TODO(b/588340459): Duplicating from a non-static inner superclass should map outer
+            //  type parameter T to java.lang.String instead of leaving out-of-scope T.
+            assertEquals("T", duplicate.returnType().toTypeString())
+            assertEquals("T", duplicate.parameters().single().type().toTypeString())
+        }
+    }
+
+    @Test
+    fun `test duplicate preserves outer type variable on unqualified inner supertype`() {
+        runCodebaseTest(
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 5.0
+                        package test.pkg {
+                          public class Outer<T extends java.lang.Number> {
+                          }
+                          public class Outer.Base<U> {
+                            method public java.util.List<@test.pkg.TypeUseAnno T> getList();
+                            method public T getT();
+                            method public U getU();
+                          }
+                          public class Outer.Derived extends test.pkg.Outer.Base<java.lang.String> {
+                          }
+                          public class Outer.DerivedRaw extends test.pkg.Outer.Base {
+                          }
+                          @java.lang.annotation.Target(java.lang.annotation.ElementType.TYPE_USE) public @interface TypeUseAnno {
+                          }
+                        }
+                    """
+                ),
+            ),
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+
+                        import java.lang.annotation.ElementType;
+                        import java.lang.annotation.Target;
+
+                        @Target(ElementType.TYPE_USE)
+                        public @interface TypeUseAnno {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        import java.util.List;
+
+                        public class Outer<T extends Number> {
+                            public class Base<U> {
+                                public List<@TypeUseAnno T> getList() { return null; }
+                                public T getT() { return null; }
+                                public U getU() { return null; }
+                            }
+                            public class Derived extends Base<String> {}
+                            public class DerivedRaw extends Base {}
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val outer = codebase.assertClass("test.pkg.Outer")
+            val base = codebase.assertClass("test.pkg.Outer.Base")
+            val derived = codebase.assertClass("test.pkg.Outer.Derived")
+            val derivedRaw = codebase.assertClass("test.pkg.Outer.DerivedRaw")
+
+            val getList = base.assertMethod("getList", emptyList())
+            val getT = base.assertMethod("getT", emptyList())
+            val getU = base.assertMethod("getU", emptyList())
+
+            val dupDerivedGetList = getList.duplicate(derived)
+            val dupDerivedListArg =
+                (dupDerivedGetList.returnType() as ClassTypeItem).arguments.single()
+                    as VariableTypeItem
+            val dupDerivedGetT = getT.duplicate(derived)
+            val dupDerivedGetU = getU.duplicate(derived)
+            assertSame(outer.typeParameterList[0], dupDerivedListArg.asTypeParameter)
+            assertEquals(
+                listOf("test.pkg.TypeUseAnno"),
+                dupDerivedListArg.modifiers.annotations.map { it.qualifiedName },
+            )
+            assertSame(
+                outer.typeParameterList[0],
+                (dupDerivedGetT.returnType() as VariableTypeItem).asTypeParameter,
+            )
+            assertEquals(
+                getT.returnType().modifiers.nullability,
+                dupDerivedGetT.returnType().modifiers.nullability,
+            )
+            assertEquals("java.lang.String", dupDerivedGetU.returnType().toTypeString())
+
+            val dupRawGetT = getT.duplicate(derivedRaw)
+            val dupRawGetU = getU.duplicate(derivedRaw)
+
+            // TODO(b/588340459): Raw inner supertype should erase T -> java.lang.Number and
+            //  U -> java.lang.Object while parameterized unqualified Derived preserves Outer.T.
+            assertEquals("T", dupRawGetT.returnType().toTypeString())
+            assertEquals("U", dupRawGetU.returnType().toTypeString())
+        }
+    }
 }
