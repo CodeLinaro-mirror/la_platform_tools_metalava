@@ -6734,4 +6734,819 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             format = FileFormat.V5,
         )
     }
+
+    /**
+     * Verify that `CompatibilityCheck` runs against the reverted API snapshot when some
+     * `@FlaggedApi` items are reverted while another flag in the same build is kept, avoiding
+     * spurious `ChangedAbstract` and `RemovedMethod` errors on reverted classes.
+     */
+    @Test
+    fun `Test compatibility check with reverted abstract class and kept flag`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public abstract class AbstractBase {
+                                public AbstractBase() {}
+                                public abstract void bar();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public abstract class Mid extends AbstractBase {
+                                private Mid() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Other {
+                                public Other() {}
+
+                                @FlaggedApi("test.pkg.kept_flag")
+                                public void keptMethod() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public abstract class AbstractBase {
+                        ctor public AbstractBase();
+                        method public abstract void bar();
+                      }
+                      public class Mid extends test.pkg.AbstractBase {
+                        ctor public Mid();
+                        method public void bar();
+                      }
+                      public class Other {
+                        ctor public Other();
+                      }
+                    }
+                """,
+            // TODO(b/588340459): CompatibilityCheck should check the reverted snapshot codebase
+            //  and report no issues.
+            expectedIssues =
+                """
+                    released-api.txt:8: error: Binary breaking change: Removed constructor test.pkg.Mid() [RemovedMethod]
+                    src/test/pkg/AbstractBase.java:5: error: Binary breaking change: Method test.pkg.Mid.bar has changed 'abstract' qualifier [ChangedAbstract]
+                    src/test/pkg/Mid.java:6: error: Binary breaking change: Class test.pkg.Mid changed 'abstract' qualifier [ChangedAbstract]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public abstract class AbstractBase {
+                        ctor public AbstractBase();
+                        method public abstract void bar();
+                      }
+                      public class Mid extends test.pkg.AbstractBase {
+                        ctor public Mid();
+                        method public void bar();
+                      }
+                      public class Other {
+                        ctor public Other();
+                        method @FlaggedApi("test.pkg.kept_flag") public void keptMethod();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that when a codebase contains reverted `@FlaggedApi` items, `CompatibilityCheck` still
+     * reports real breaking changes on unreverted items with their original source `file:line`.
+     */
+    @Test
+    fun `Test compatibility check with reverted items reports real breaking change with source location`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public abstract class RevertedAbstract {
+                                private RevertedAbstract() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Other {
+                                public Other() {}
+
+                                public long changedReturn() { return 0L; }
+
+                                @FlaggedApi("test.pkg.kept_flag")
+                                public void keptMethod() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Other {
+                        ctor public Other();
+                        method public int changedReturn();
+                      }
+                      public class RevertedAbstract {
+                        ctor public RevertedAbstract();
+                      }
+                    }
+                """,
+            // TODO(b/588340459): RevertedAbstract's spurious RemovedMethod and ChangedAbstract
+            //  errors should disappear once CompatibilityCheck runs against the reverted snapshot,
+            //  while Other.changedReturn() must still be reported with its original source
+            //  file:line.
+            expectedIssues =
+                """
+                    released-api.txt:8: error: Binary breaking change: Removed constructor test.pkg.RevertedAbstract() [RemovedMethod]
+                    src/test/pkg/Other.java:8: error: Binary breaking change: Method test.pkg.Other.changedReturn has changed return type from int to long [ChangedType]
+                    src/test/pkg/RevertedAbstract.java:6: error: Binary breaking change: Class test.pkg.RevertedAbstract changed 'abstract' qualifier [ChangedAbstract]
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that when a codebase contains reverted `@FlaggedApi` items and both
+     * `checkCompatibilityApiReleased` and `checkCompatibilityRemovedApiReleased` are configured,
+     * the reverted snapshot preserves `REMOVED` APIs (avoiding spurious errors on kept removed
+     * methods) while still reporting genuinely deleted removed methods.
+     */
+    @Test
+    fun `Test compatibility check with reverted items checks removed API released`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public abstract class RevertedAbstract {
+                                private RevertedAbstract() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+
+                            public class Other {
+                                public Other() {}
+
+                                @RemovedFromApi
+                                public void keptRemoved() {}
+
+                                @FlaggedApi("test.pkg.kept_flag")
+                                public void keptMethod() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Other {
+                        ctor public Other();
+                      }
+                      public class RevertedAbstract {
+                        ctor public RevertedAbstract();
+                      }
+                    }
+                """,
+            checkCompatibilityRemovedApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Other {
+                        method public void deletedFromRemoved();
+                        method public void keptRemoved();
+                      }
+                    }
+                """,
+            // TODO(b/588340459): Once CompatibilityCheck runs against the reverted snapshot, the
+            //  core check will pass cleanly (without spurious RevertedAbstract errors) and the
+            //  removed API check will execute and report Other.deletedFromRemoved() while
+            //  preserving Other.keptRemoved().
+            expectedIssues =
+                """
+                    released-api.txt:7: error: Binary breaking change: Removed constructor test.pkg.RevertedAbstract() [RemovedMethod]
+                    src/test/pkg/RevertedAbstract.java:6: error: Binary breaking change: Class test.pkg.RevertedAbstract changed 'abstract' qualifier [ChangedAbstract]
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that `CompatibilityCheck` terminates cleanly without overflowing the stack when a
+     * mixed-flag build creates a supertype inversion cycle (`A <-> B` and `I <-> J`) with genuinely
+     * removed methods and fields.
+     */
+    @Test
+    fun `Test compatibility check terminates on mixed-flag supertype inversion cycle with removed members`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class A {
+                                public A() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public class B extends A {
+                                public B() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public interface I {
+                                default void run() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public interface J extends I {
+                                @Override
+                                default void run() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Impl implements I, J {
+                                public Impl() {}
+
+                                @Override
+                                public void run() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class A extends test.pkg.B {
+                        ctor public A();
+                      }
+                      public class B {
+                        ctor public B();
+                      }
+                      public interface I extends test.pkg.J {
+                        method public default void run();
+                      }
+                      public class Impl implements test.pkg.I test.pkg.J {
+                        ctor public Impl();
+                        method public void run();
+                      }
+                      public interface J {
+                        method public default void run();
+                      }
+                    }
+                """,
+            checkCompatibilityRemovedApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class B {
+                        method public void deletedRemovedMethod();
+                        field public static final int DELETED_REMOVED_FIELD = 1;
+                      }
+                      public interface J {
+                        method public default void deletedRemovedItfMethod();
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_SUPERCLASS.name,
+                    "--hide",
+                    Issues.REMOVED_INTERFACE.name,
+                    "--hide",
+                    Issues.ADDED_INTERFACE.name,
+                ),
+            expectedIssues =
+                """
+                    removed-released-api.txt:4: error: Binary breaking change: Removed method test.pkg.B.deletedRemovedMethod() [RemovedMethod]
+                    removed-released-api.txt:5: error: Binary breaking change: Removed field test.pkg.B.DELETED_REMOVED_FIELD [RemovedField]
+                    removed-released-api.txt:8: error: Binary breaking change: Removed method test.pkg.J.deletedRemovedItfMethod() [RemovedMethod]
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that under `FileFormat.V2` (`addAdditionalOverrides = false` for signature output),
+     * `CompatibilityCheck` still constructs its reverted snapshot with `addAdditionalOverrides =
+     * true` so a required concrete override of an abstract superclass method and interface default
+     * method is restored rather than reported as `ChangedAbstract`.
+     */
+    @Test
+    fun `Test compatibility check restores required concrete override under Format V2`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public abstract class AbstractBase {
+                                public AbstractBase() {}
+                                public abstract void run();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface DefaultRunner {
+                                default void run() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class ConcreteHelper extends AbstractBase {
+                                public ConcreteHelper() {}
+                                @Override
+                                public void run() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Runner extends ConcreteHelper implements DefaultRunner {
+                                public Runner() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class Other {
+                                public Other() {}
+
+                                @FlaggedApi("test.pkg.kept_flag")
+                                public void keptMethod() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public abstract class AbstractBase {
+                        ctor public AbstractBase();
+                        method public abstract void run();
+                      }
+                      public class ConcreteHelper extends test.pkg.AbstractBase {
+                        ctor public ConcreteHelper();
+                        method public void run();
+                      }
+                      public interface DefaultRunner {
+                        method public default void run();
+                      }
+                      public class Other {
+                        ctor public Other();
+                      }
+                      public class Runner extends test.pkg.AbstractBase implements test.pkg.DefaultRunner {
+                        ctor public Runner();
+                        method public void run();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that an acyclic hidden diamond hierarchy retains required concrete overrides under
+     * `add-additional-overrides=yes` (regression guard so cycle protection in
+     * `MethodItem.requiresOverride` does not treat a shared diamond ancestor as a cycle back-edge).
+     */
+    @Test
+    fun `Test acyclic hidden diamond retains required concrete override in add-additional-overrides format`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface Top {
+                                default void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            interface Left extends Top {
+                                @Override
+                                void foo();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            interface Right extends Top {
+                                @Override
+                                void foo();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            abstract class Bottom implements Left, Right {
+                                @Override
+                                public abstract void foo();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Impl extends Bottom {
+                                public Impl() {}
+
+                                @Override
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                ),
+            extraArguments = arrayOf("--format-defaults", "add-additional-overrides=yes"),
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Impl implements test.pkg.Top {
+                        ctor public Impl();
+                        method public void foo();
+                      }
+                      public interface Top {
+                        method public default void foo();
+                      }
+                    }
+                """,
+            format = FileFormat.V5,
+        )
+    }
+
+    /**
+     * Verify that `CompatibilityCheck` terminates cleanly on mixed-flag supertype cycles when
+     * checking a `CORE` method throwing a `@removed` cyclic exception (`ClassItem.allSuperClasses`)
+     * and adding a kept abstract method to cyclic effectively-sealed abstract classes.
+     */
+    @Test
+    fun `Test compatibility check handles mixed-flag supertype cycles in throws and effectively sealed classes`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            checkCompilation = false,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            /** @removed */
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class ExA extends Exception {
+                                public ExA() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            /** @removed */
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public class ExB extends ExA {
+                                public ExB() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Thrower {
+                                public Thrower() {}
+                                public void run() throws ExB {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public abstract class SealedA {
+                                SealedA() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            public abstract class SealedB extends SealedA {
+                                SealedB() {}
+
+                                @FlaggedApi("test.pkg.kept_flag")
+                                public abstract void addedAbstract();
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public abstract class SealedA extends test.pkg.SealedB {
+                      }
+                      public abstract class SealedB {
+                      }
+                      public class Thrower {
+                        ctor public Thrower();
+                        method public void run() throws java.lang.Exception;
+                      }
+                    }
+                """,
+            checkCompatibilityRemovedApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class ExA extends test.pkg.ExB {
+                        ctor public ExA();
+                      }
+                      public class ExB extends java.lang.Exception {
+                        ctor public ExB();
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_SUPERCLASS.name,
+                    "--hide",
+                    Issues.CHANGED_THROWS.name,
+                    "--hide",
+                    Issues.HIDDEN_SUPERCLASS.name,
+                    "--hide",
+                    Issues.REFERENCES_HIDDEN.name,
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that `CompatibilityCheck` terminates cleanly on a mixed-flag Kotlin supertype cycle
+     * when removing a parameter default value (which walks `ClassItem.filteredMethods` with
+     * `includeSuperClassMethods = true`).
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test compatibility check handles mixed-flag Kotlin supertype cycle when checking default params`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags>
+                                    <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                </api-flags>
+                            </config>
+                        """,
+                    ),
+                ),
+            checkCompilation = false,
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            import android.annotation.FlaggedApi
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            open class KtA
+
+                            @FlaggedApi("test.pkg.kept_flag")
+                            open class KtB : KtA() {
+                                fun action(x: Int) {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 4.0
+                    package test.pkg {
+                      public class KtA extends test.pkg.KtB {
+                        ctor public KtA();
+                      }
+                      public class KtB {
+                        ctor public KtB();
+                        method public final void action(optional int x);
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.CHANGED_SUPERCLASS.name,
+                ),
+            expectedIssues =
+                """
+                    src/test/pkg/KtA.kt:10: error: Source breaking change: Attempted to remove default value from parameter x in test.pkg.KtB.action(int x) [DefaultValueChange]
+                """,
+            format = FileFormat.V4,
+        )
+    }
 }
