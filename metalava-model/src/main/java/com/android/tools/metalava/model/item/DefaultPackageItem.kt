@@ -143,6 +143,11 @@ internal class DefaultPackageItem(
         topClasses.add(classItem)
     }
 
+    /** Remove [classItem] from [topClasses]. */
+    internal fun removeTopClass(classItem: ClassItem) {
+        topClasses.remove(classItem)
+    }
+
     override fun addChildPackage(pkg: PackageItem) {
         childPackages.add(pkg)
     }

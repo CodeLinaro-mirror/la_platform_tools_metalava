@@ -58,7 +58,7 @@ internal class DefaultClassItem(
     documentationFactory: ItemDocumentationFactory,
     private val source: SourceFile?,
     classKind: ClassKind,
-    private val containingClass: ClassItem?,
+    private var containingClass: ClassItem?,
     private val containingPackage: PackageItem,
     private val qualifiedName: String,
     override val typeParameterList: TypeParameterList,
@@ -94,13 +94,14 @@ internal class DefaultClassItem(
 
     private val simpleName = qualifiedName.extractSimpleName()
 
-    private val fullName: String
+    private var fullName: String
 
     /**
      * Whether this class has been added to its parent ([containingClass] if nested, or
      * [containingPackage] if top-level).
      */
-    private var addedToParent = false
+    internal var addedToParent = false
+        private set
 
     /**
      * Return the outermost containing class of this class, or `this` if this is a top-level class.
@@ -111,6 +112,65 @@ internal class DefaultClassItem(
             topClass = topClass.containingClass as DefaultClassItem
         }
         return topClass
+    }
+
+    /**
+     * Remove this class from its parent ([containingClass] or [containingPackage]) and clear
+     * [addedToParent].
+     */
+    internal fun detachFromParent() {
+        if (!addedToParent) return
+        val parent = containingClass as? DefaultClassItem
+        if (parent != null) {
+            parent.removeNestedClass(this)
+        } else {
+            (containingPackage as DefaultPackageItem).removeTopClass(this)
+        }
+        addedToParent = false
+    }
+
+    /** Ensure that no nested descendant of this class is frozen before reparenting. */
+    internal fun ensureNestedClassesNotFrozen() {
+        for (nested in mutableNestedClasses) {
+            val defaultNested = nested as DefaultClassItem
+            defaultNested.ensureNotFrozen()
+            defaultNested.ensureNestedClassesNotFrozen()
+        }
+    }
+
+    /**
+     * Transfer all nested classes from this fabricated stub class to [replacement], reparenting
+     * each nested class to [replacement].
+     */
+    internal fun transferNestedClassesTo(replacement: DefaultClassItem) {
+        if (mutableNestedClasses.isEmpty()) return
+
+        val nestedToTransfer = mutableNestedClasses.toList()
+        mutableNestedClasses.clear()
+        for (nested in nestedToTransfer) {
+            val defaultNested = nested as DefaultClassItem
+            defaultNested.reparentTo(replacement)
+            replacement.addNestedClass(defaultNested)
+        }
+    }
+
+    /**
+     * Update this nested class's [containingClass] to [newParent] and recompute [fullName] for this
+     * class and its nested descendants.
+     */
+    private fun reparentTo(newParent: DefaultClassItem) {
+        ensureNotFrozen()
+        containingClass = newParent
+        updateFullName()
+    }
+
+    /** Recompute [fullName] from [containingClass] and recurse into nested descendants. */
+    private fun updateFullName() {
+        ensureNotFrozen()
+        fullName = containingClass?.let { "${it.fullName()}.$simpleName" } ?: simpleName
+        for (nested in mutableNestedClasses) {
+            (nested as DefaultClassItem).updateFullName()
+        }
     }
 
     /**
@@ -125,7 +185,7 @@ internal class DefaultClassItem(
      * and any command-line containing class's [ClassItem.nestedClasses] list so they are not
      * traversed by package visitors or mutated during traversal.
      */
-    private fun addToParentHierarchy() {
+    internal fun addToParentHierarchy() {
         var current = this
         while (true) {
             val parent = current.containingClass as? DefaultClassItem
@@ -198,12 +258,7 @@ internal class DefaultClassItem(
                 (containingClass as DefaultClassItem).addNestedClass(classItem)
             }
 
-            fullName =
-                if (containingClass == null) {
-                    simpleName
-                } else {
-                    "${containingClass.fullName()}.$simpleName"
-                }
+            fullName = containingClass?.let { "${it.fullName()}.$simpleName" } ?: simpleName
         } else {
             // The fullName needs to be initialized to something so initializing it to something
             // invalid will ensure it is not accidentally used.
@@ -499,6 +554,12 @@ internal class DefaultClassItem(
     private fun addNestedClass(classItem: ClassItem) {
         ensureNotFrozen()
         mutableNestedClasses.add(classItem)
+    }
+
+    /** Remove [classItem] from [mutableNestedClasses]. */
+    private fun removeNestedClass(classItem: ClassItem) {
+        ensureNotFrozen()
+        mutableNestedClasses.remove(classItem)
     }
 
     override val containingScope: ReferencableNameScope?

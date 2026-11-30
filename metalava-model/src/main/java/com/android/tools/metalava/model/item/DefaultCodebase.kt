@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.item
 
 import com.android.tools.metalava.model.AnnotationManager
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.SelectableItem
@@ -158,6 +159,58 @@ open class DefaultCodebase(
 
         // The class was registered.
         return true
+    }
+
+    /**
+     * Replace a fabricated [ClassOrigin.CLASS_PATH] [stubClass] in this codebase with a real class
+     * created by [createReplacement].
+     *
+     * Detaches [stubClass] from its parent and unregisters it from [allClassesByName], invokes
+     * [createReplacement] to construct and register the real class, preserves [stubClass]'s parent
+     * attachment if it was previously attached, and transfers any nested classes from [stubClass]
+     * to the replacement.
+     */
+    fun replaceStubClass(
+        stubClass: SkeletonClassItem,
+        createReplacement: () -> SkeletonClassItem,
+    ): SkeletonClassItem {
+        val stub = stubClass as DefaultClassItem
+        val qualifiedName = stub.qualifiedName()
+        require(allClassesByName[qualifiedName] === stub) {
+            "Stub class $qualifiedName is not registered in this codebase"
+        }
+        require(stub.origin == ClassOrigin.CLASS_PATH) {
+            "Cannot replace non-classpath class $qualifiedName (origin=${stub.origin})"
+        }
+        require(!stub.frozen) { "Cannot replace frozen stub class $qualifiedName" }
+        require(
+            stub.constructors().isEmpty() &&
+                stub.methods().isEmpty() &&
+                stub.fields().isEmpty() &&
+                stub.properties().isEmpty()
+        ) {
+            "Cannot replace stub class $qualifiedName that already has members"
+        }
+
+        stub.ensureNestedClassesNotFrozen()
+
+        val wasAddedToParent = stub.addedToParent
+        stub.detachFromParent()
+        allClassesByName.remove(qualifiedName)
+
+        val replacement = createReplacement() as DefaultClassItem
+        check(replacement.qualifiedName() == qualifiedName) {
+            "Replacement class ${replacement.qualifiedName()} does not match stub class $qualifiedName"
+        }
+        check(allClassesByName[qualifiedName] === replacement) {
+            "Replacement class $qualifiedName was not registered in this codebase"
+        }
+
+        if (wasAddedToParent && !replacement.addedToParent) {
+            replacement.addToParentHierarchy()
+        }
+        stub.transferNestedClassesTo(replacement)
+        return replacement
     }
 
     /** Map from name to an external class that was registered using [] */
