@@ -728,6 +728,41 @@ class MutableSelectedApiTest {
             FlagState.additionFlag("test.pkg.dep_field_flag", ApiFlagAction.KEEP),
             dupDeprecatedFieldFlaggedProperty.selectedApi.deprecatedFlagState,
         )
+
+        // Verify `copyForDuplicate` recomputes `codeReferenceFlagState` distinctly from `flagState`
+        // when duplicating a previously released `@FlaggedApi` method or `@field:FlaggedApi`
+        // property onto a previously released target class.
+        val releasedTargetClass =
+            createClass(
+                assembler,
+                pkg,
+                "test.pkg.ReleasedTarget",
+                listOf(
+                    AnnotationItem.createFromSource(
+                        codebase,
+                        "@$ANDROID_FLAGGED_API(\"test.pkg.target_flag\")",
+                    )!!
+                ),
+            )
+        populateSnapshot(
+            releasedTargetClass,
+            variants = mainCoreSet,
+            previouslyReleased = true,
+            flagState = FlagState.NONE,
+        )
+        val dupReleasedOnReleasedTarget = deprecatedMethod.duplicate(releasedTargetClass)
+        assertEquals(FlagState.NONE, dupReleasedOnReleasedTarget.selectedApi.flagState)
+        assertEquals(
+            targetFlagState,
+            dupReleasedOnReleasedTarget.selectedApi.codeReferenceFlagState,
+        )
+        val dupReleasedPropOnReleasedTarget =
+            deprecatedFieldFlaggedProperty.duplicate(releasedTargetClass)
+        assertEquals(FlagState.NONE, dupReleasedPropOnReleasedTarget.selectedApi.flagState)
+        assertEquals(
+            FlagState.additionFlag("test.pkg.dep_field_flag", ApiFlagAction.KEEP),
+            dupReleasedPropOnReleasedTarget.selectedApi.codeReferenceFlagState,
+        )
     }
 
     @Test

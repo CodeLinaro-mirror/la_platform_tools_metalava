@@ -484,14 +484,17 @@ class ApiAnalyzer(
         // otherwise unavailable abstract methods that would prevent third-party subclasses or
         // implementations from compiling.
         for (cl in notStrippable) {
+            val effectiveCl = cl.effectiveClassForStripping()
             if (referenceStrategy.isValidReference(null, cl, ReferenceKind.CODE)) {
                 val publiclyConstructable =
-                    !cl.modifiers.isSealed() && cl.constructors().any { it.isApiCandidate() }
+                    !effectiveCl.modifiers.isSealed() &&
+                        cl.constructors().any { it.isApiCandidate() }
                 for (m in
                 // Don't run checks on elements that only exist in bytecode.
                 cl.methods().filter { it.targetLanguages != TargetLanguageSet.BYTECODE_ONLY }) {
+                    val effectiveM = (m.selectedApi.revertItem as? MethodItem) ?: m
                     if (!m.isApiCandidate()) {
-                        if (publiclyConstructable && m.modifiers.isAbstract()) {
+                        if (publiclyConstructable && effectiveM.modifiers.isAbstract()) {
                             reporter.report(
                                 Issues.HIDDEN_ABSTRACT_METHOD,
                                 m,
@@ -500,9 +503,9 @@ class ApiAnalyzer(
                                     "third-party attempts to subclass it."
                             )
                         } else if (
-                            cl.classKind == ClassKind.INTERFACE &&
-                                !cl.modifiers.isSealed() &&
-                                m.modifiers.isAbstract()
+                            effectiveCl.classKind == ClassKind.INTERFACE &&
+                                !effectiveCl.modifiers.isSealed() &&
+                                effectiveM.modifiers.isAbstract()
                         ) {
                             reporter.report(
                                 Issues.HIDDEN_ABSTRACT_METHOD_IN_INTERFACE,
@@ -514,7 +517,7 @@ class ApiAnalyzer(
                         }
                         continue
                     }
-                    if (m.originallyDeprecated) {
+                    if (effectiveM.originallyDeprecated) {
                         // don't bother reporting deprecated methods unless they are public and
                         // explicitly marked as deprecated.
                         reporter.report(
@@ -524,15 +527,15 @@ class ApiAnalyzer(
                         )
                     }
 
-                    checkTypeReferencesDeprecated(m.returnType(), m, cl, "Return type")
-                    for (p in m.parameters()) {
+                    checkTypeReferencesDeprecated(effectiveM.returnType(), m, cl, "Return type")
+                    for (p in effectiveM.parameters()) {
                         checkTypeReferencesDeprecated(p.type(), m, cl, "Parameter")
                     }
                 }
 
-                if (!cl.effectivelyDeprecated) {
-                    val s = cl.superClass()
-                    if (s?.effectivelyDeprecated == true) {
+                if (!cl.isEffectivelyDeprecatedForStripping()) {
+                    val s = cl.effectiveSuperClass()
+                    if (s?.isEffectivelyDeprecatedForStripping() == true) {
                         reporter.report(
                             Issues.EXTENDS_DEPRECATED,
                             cl,
@@ -540,8 +543,10 @@ class ApiAnalyzer(
                         )
                     }
 
-                    for (t in cl.interfaceTypes()) {
-                        if (t.resolveClass(codebase)?.effectivelyDeprecated == true) {
+                    for (t in cl.effectiveInterfaceTypes()) {
+                        if (
+                            t.resolveClass(codebase)?.isEffectivelyDeprecatedForStripping() == true
+                        ) {
                             reporter.report(
                                 Issues.EXTENDS_DEPRECATED,
                                 cl,
@@ -550,12 +555,42 @@ class ApiAnalyzer(
                         }
                     }
                 }
-            } else if (cl.originallyDeprecated) {
+            } else if (effectiveCl.originallyDeprecated) {
                 // not hidden, but deprecated
                 reporter.report(Issues.DEPRECATED, cl, "Class ${cl.qualifiedName()} is deprecated")
             }
         }
     }
+
+    /** Resolve the effective post-revert [ClassItem] for stripping checks on this class. */
+    private fun ClassItem.effectiveClassForStripping(): ClassItem =
+        (selectedApi.revertItem as? ClassItem) ?: this
+
+    /**
+     * Compute whether this item is effectively deprecated after accounting for any `@FlaggedApi`
+     * reversion on itself or its enclosing classes/properties.
+     */
+    private fun SelectableItem.isEffectivelyDeprecatedForStripping(): Boolean =
+        when (this) {
+            is ClassItem -> {
+                val effective = effectiveClassForStripping()
+                effective.originallyDeprecated ||
+                    containingClass()?.isEffectivelyDeprecatedForStripping() == true
+            }
+            is MethodItem -> {
+                val effective = (selectedApi.revertItem as? MethodItem) ?: this
+                effective.originallyDeprecated ||
+                    containingClass().isEffectivelyDeprecatedForStripping() ||
+                    property
+                        ?.takeIf { !it.selectedApi.revert || it.selectedApi.revertItem != null }
+                        ?.isEffectivelyDeprecatedForStripping() == true
+            }
+            else -> {
+                val effective = selectedApi.revertItem ?: this
+                effective.originallyDeprecated ||
+                    containingClass()?.isEffectivelyDeprecatedForStripping() == true
+            }
+        }
 
     /** Checks if the type (method parameter or return type) references a deprecated class. */
     private fun checkTypeReferencesDeprecated(
@@ -564,11 +599,15 @@ class ApiAnalyzer(
         containingClass: ClassItem,
         usage: String
     ) {
-        if (!containingMethod.effectivelyDeprecated) {
+        if (!containingMethod.isEffectivelyDeprecatedForStripping()) {
             type.accept(
                 object : BaseTypeVisitor() {
                     override fun visitClassType(classType: ClassTypeItem) {
-                        if (classType.resolveClass(codebase)?.effectivelyDeprecated == true) {
+                        if (
+                            classType
+                                .resolveClass(codebase)
+                                ?.isEffectivelyDeprecatedForStripping() == true
+                        ) {
                             reporter.report(
                                 Issues.REFERENCES_DEPRECATED,
                                 containingMethod,

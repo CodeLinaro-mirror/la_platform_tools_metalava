@@ -1149,15 +1149,7 @@ class ApiContentsTest : DriverTest() {
             extraArguments = arrayOf("--hide", "ChangedType", "--hide", "ChangedThrows"),
             sourceFiles = sources,
             checkCompatibilityApiReleased = releasedApi,
-
-            // TODO(b/588340459): Should be empty once codeReferenceFlagState is used in
-            //  ApiContents.
-            expectedIssues =
-                """
-                    src/test/pkg/DirectMemberHost.java:6: error: Class test.pkg.FlaggedException is guarded by @FlaggedApi(test.pkg.my_flag) but was referenced (as exception) from public method test.pkg.DirectMemberHost.run() [ReferencesHidden]
-                    src/test/pkg/ReleasedHost.java:7: error: Class test.pkg.FlaggedType is guarded by @FlaggedApi(test.pkg.my_flag) but was referenced (in field type) from public field test.pkg.ReleasedHost.field [ReferencesHidden]
-                    src/test/pkg/ReleasedHost.java:8: error: Class test.pkg.FlaggedType is guarded by @FlaggedApi(test.pkg.my_flag) but was referenced (in return type) from public method test.pkg.ReleasedHost.getItems() [ReferencesHidden]
-                """,
+            expectedIssues = "",
         )
 
         // Reverted flag: ApiContents should inspect the effective reverted member signatures.
@@ -1185,15 +1177,7 @@ class ApiContentsTest : DriverTest() {
             extraArguments = arrayOf("--hide", "ChangedType", "--hide", "ChangedThrows"),
             sourceFiles = sources,
             checkCompatibilityApiReleased = releasedApi,
-
-            // TODO(b/588340459): Should be empty once ApiContents inspects effective reverted
-            //  member signatures.
-            expectedIssues =
-                """
-                    src/test/pkg/DirectMemberHost.java:6: error: Class test.pkg.FlaggedException is hidden but was referenced (as exception) from public method test.pkg.DirectMemberHost.run() [ReferencesHidden]
-                    src/test/pkg/ReleasedHost.java:7: error: Class test.pkg.FlaggedType is hidden but was referenced (in field type) from public field test.pkg.ReleasedHost.field [ReferencesHidden]
-                    src/test/pkg/ReleasedHost.java:8: error: Class test.pkg.FlaggedType is hidden but was referenced (in return type) from public method test.pkg.ReleasedHost.getItems() [ReferencesHidden]
-                """,
+            expectedIssues = "",
         )
     }
 

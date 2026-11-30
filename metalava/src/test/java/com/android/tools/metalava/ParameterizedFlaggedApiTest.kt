@@ -3290,16 +3290,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.KEEP_ALL,
-                        // TODO(b/588340459): Remove false-positive HiddenSuperclass and
-                        //  ReferencesHidden diagnostics on previously released @FlaggedApi classes
-                        //  and members.
-                        expectedIssues =
-                            """
-                                src/test/pkg/Foo.java:8: warning: Public class test.pkg.Foo stripped of unavailable superclass test.pkg.NewInterface [HiddenSuperclass]
-                                src/test/pkg/Foo.java:8: error: Class test.pkg.NewInterface is guarded by @FlaggedApi(test.pkg.flags.foo_bar) but was referenced (as type parameter) from public class test.pkg.Foo [ReferencesHidden]
-                                src/test/pkg/Foo.java:10: error: Class test.pkg.NewInterface is guarded by @FlaggedApi(test.pkg.flags.foo_bar) but was referenced (in parameter type) from public parameter items in test.pkg.Foo.accept(java.util.List<test.pkg.NewInterface> items) [ReferencesHidden]
-                                src/test/pkg/MemberHost.java:11: error: Class test.pkg.NewInterface is guarded by @FlaggedApi(test.pkg.flags.foo_bar) but was referenced (as type parameter) from public method test.pkg.MemberHost.process(U) [ReferencesHidden]
-                            """,
                         expectedApiSignature =
                             """
                                 // Signature format: 2.0
@@ -3316,44 +3306,11 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        // TODO(b/588340459): Enable stubsKeepAll once KEEP_ALL reports no
-                        //  ReferencesHidden errors.
-                        expectedStubFiles = emptyArray(),
-                    ),
-                    // TODO(b/588340459): Remove explicit FINALIZE_FOO_BAR_APIS expectation once
-                    //  KEEP_ALL has no expectedIssues.
-                    Expectations(
-                        Surface.PUBLIC,
-                        Flagged.FINALIZE_FOO_BAR_APIS,
-                        expectedApiSignature =
-                            """
-                                // Signature format: 2.0
-                                package test.pkg {
-                                  public class Foo<T extends test.pkg.NewInterface> implements test.pkg.NewInterface {
-                                    ctor public Foo();
-                                    method public void accept(java.util.List<test.pkg.NewInterface>);
-                                  }
-                                  public class MemberHost {
-                                    ctor public MemberHost();
-                                    method public <U extends java.util.List<test.pkg.NewInterface>> void process(U);
-                                  }
-                                  public interface NewInterface {
-                                  }
-                                }
-                            """,
+                        expectedStubFiles = stubsKeepAll,
                     ),
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
-                        // TODO(b/588340459): ApiContents should inspect the effective reverted
-                        //  signatures of Foo and MemberHost and report no issues.
-                        expectedIssues =
-                            """
-                                src/test/pkg/Foo.java:8: warning: Public class test.pkg.Foo stripped of unavailable superclass test.pkg.NewInterface [HiddenSuperclass]
-                                src/test/pkg/Foo.java:8: error: Class test.pkg.NewInterface is hidden but was referenced (as type parameter) from public class test.pkg.Foo [ReferencesHidden]
-                                src/test/pkg/Foo.java:10: error: Class test.pkg.NewInterface is hidden but was referenced (in parameter type) from public parameter items in test.pkg.Foo.accept(java.util.List<test.pkg.NewInterface> items) [ReferencesHidden]
-                                src/test/pkg/MemberHost.java:11: error: Class test.pkg.NewInterface is hidden but was referenced (as type parameter) from public method test.pkg.MemberHost.process(U) [ReferencesHidden]
-                            """,
                         expectedApiSignature =
                             """
                                 // Signature format: 2.0
@@ -3368,9 +3325,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        // TODO(b/588340459): Enable stubsRevertAll once REVERT_ALL reports no
-                        //  ReferencesHidden errors.
-                        expectedStubFiles = emptyArray(),
+                        expectedStubFiles = stubsRevertAll,
                     ),
                 ),
         )

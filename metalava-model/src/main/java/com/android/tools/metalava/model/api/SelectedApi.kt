@@ -28,6 +28,7 @@ import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.api.flags.AdditionFlagState
 import com.android.tools.metalava.model.api.flags.FlagState
+import com.android.tools.metalava.model.api.flags.RemovalFlagState
 import com.android.tools.metalava.model.api.flags.optionalFlagName
 import com.android.tools.metalava.model.api.surface.ApiVariant
 import com.android.tools.metalava.model.api.surface.ApiVariantSet
@@ -110,6 +111,19 @@ sealed class SelectedApi {
     abstract val deprecatedFlagState: FlagState
 
     /**
+     * Effective `@FlaggedApi` [FlagState] of the associated [SelectableItem]'s active code
+     * signature for `ReferenceKind.CODE` reference checks.
+     *
+     * Unlike [flagState] (which treats previously released items as [AdditionFlagState.Finalized]
+     * with respect to item existence and documentation), a previously released item whose current
+     * code signature has not reverted (`revertItem == null`) may have newly added code references
+     * (such as supertypes, type parameter bounds, `throws` types, or narrowed return types) guarded
+     * by an addition `@FlaggedApi` annotation; reverting that flag reverts the item's code
+     * signature back to [revertItem].
+     */
+    abstract val codeReferenceFlagState: FlagState
+
+    /**
      * Whether any `@FlaggedApi` annotation directly on the associated [SelectableItem] should be
      * ignored when computing [flagState] (e.g. when a `@RemovedFromApi @FlaggedApi` annotation on a
      * method override was invalidated because the overridden method remains active in the API).
@@ -146,12 +160,83 @@ sealed class SelectedApi {
     }
 
     /**
+     * Computes [codeReferenceFlagState] for [item].
+     *
+     * [directAnnotationSource] defaults to [item] and may be set to the original item when
+     * recomputing state for a duplicated [PropertyItem] whose exposed `backingField` is not
+     * duplicated.
+     */
+    internal fun computeCodeReferenceFlagState(
+        item: SelectableItem,
+        traversal: OverrideFlagStateTraversal? = null,
+        directAnnotationSource: SelectableItem = item,
+    ): FlagState {
+        val effectiveTraversal = traversal ?: OverrideFlagStateTraversal()
+        val baseState =
+            if (traversal == null) flagState else flagStateForTraversal(effectiveTraversal)
+        if (revertItem != null) {
+            effectiveTraversal.lastResultWasCycleOnly = false
+            return baseState
+        }
+
+        var state = baseState
+        if (wasPreviouslyReleased()) {
+            val isRemoved = itemApiVariants.isNotEmpty() && itemApiVariants.isHiddenOrRemoved()
+            val directAnnotation =
+                if (ignoreOwnFlaggedApi) null else findDirectFlaggedApi(directAnnotationSource)
+            state =
+                state combineWith
+                    computeAdditionFlagState(
+                        item,
+                        directAnnotation,
+                        isRemoved,
+                        includeSuperMethods = false,
+                    )
+        }
+
+        // Unannotated subclass overrides inherit revert behavior whenever any overridden effective
+        // super method reverts (unless this method is removed), so also incorporate overridden
+        // super methods' code-reference addition flags (e.g. covariant return-type narrowing on a
+        // previously released super method).
+        if (item is MethodItem && state.removal !== RemovalFlagState.Removed) {
+            val superAddition =
+                computeSuperMethodsAdditionFlagState(
+                    item,
+                    forCodeReference = true,
+                    traversal = effectiveTraversal,
+                )
+            if (superAddition == null) {
+                effectiveTraversal.lastResultWasCycleOnly =
+                    state.addition === AdditionFlagState.Finalized
+            } else {
+                effectiveTraversal.lastResultWasCycleOnly = false
+                if (superAddition !== AdditionFlagState.Finalized) {
+                    state = state combineWith FlagState(addition = superAddition)
+                }
+            }
+        } else if (state.addition !== AdditionFlagState.Finalized) {
+            effectiveTraversal.lastResultWasCycleOnly = false
+        }
+
+        return state
+    }
+
+    /**
      * Returns the [FlagState] of this item during an override traversal in
      * [computeSuperMethodsAdditionFlagState], passing [traversal] to break re-entrant cycles on
      * mixed-flag hierarchy inversions while still memoizing acyclic subtrees.
      */
     internal open fun flagStateForTraversal(traversal: OverrideFlagStateTraversal): FlagState =
         flagState
+
+    /**
+     * Returns the [codeReferenceFlagState] of this item during an override traversal in
+     * [computeSuperMethodsAdditionFlagState], passing [traversal] to break re-entrant cycles on
+     * mixed-flag hierarchy inversions while still memoizing acyclic subtrees.
+     */
+    internal open fun codeReferenceFlagStateForTraversal(
+        traversal: OverrideFlagStateTraversal,
+    ): FlagState = codeReferenceFlagState
 
     /**
      * Computes [deprecatedFlagState] for [item].
@@ -240,11 +325,13 @@ sealed class SelectedApi {
      * addition flags required by overridden [MethodItem.effectiveSuperMethods] when
      * [includeSuperMethods] is `true`.
      *
-     * Used both for [computeOwnFlagState] on unreleased items (with `includeSuperMethods = true`)
-     * and for [computeDeprecatedFlagState] on previously released items that are newly deprecated
-     * under `@FlaggedApi` (with `includeSuperMethods = false`, since an unreleased super method's
-     * `@FlaggedApi` does not revert a previously released overriding method's deprecation when its
-     * enclosing superinterface or superclass is reverted).
+     * Used for [computeOwnFlagState] on unreleased items (with `includeSuperMethods = true`),
+     * [computeCodeReferenceFlagState] on previously released items guarding code-level changes
+     * (with `includeSuperMethods = false`, since super-method code-reference flags are combined
+     * separately), and [computeDeprecatedFlagState] on previously released items that are newly
+     * deprecated under `@FlaggedApi` (with `includeSuperMethods = false`, since an unreleased super
+     * method's `@FlaggedApi` does not revert a previously released overriding method's deprecation
+     * when its enclosing superinterface or superclass is reverted).
      */
     private fun computeAdditionFlagState(
         item: SelectableItem,
@@ -273,11 +360,14 @@ sealed class SelectedApi {
         // overrides of `@FlaggedApi` methods and overrides annotated with an additional
         // `@FlaggedApi` require the overridden super methods' flags as well.
         if (includeSuperMethods && item is MethodItem) {
-            val superAddition = computeSuperMethodsAdditionFlagState(item, traversal)
+            val superAddition =
+                computeSuperMethodsAdditionFlagState(
+                    item,
+                    forCodeReference = false,
+                    traversal = traversal,
+                )
             if (superAddition == null) {
-                if (state.addition === AdditionFlagState.Finalized) {
-                    traversal.lastResultWasCycleOnly = true
-                }
+                traversal.lastResultWasCycleOnly = state.addition === AdditionFlagState.Finalized
             } else if (superAddition !== AdditionFlagState.Finalized) {
                 state =
                     state combineWith
@@ -356,15 +446,23 @@ sealed class SelectedApi {
      * methods rather than treating the cycle back-edge as a genuine [AdditionFlagState.Finalized]
      * base method).
      *
-     * If at least one overridden active API super method is genuinely
-     * [AdditionFlagState.Finalized], returns [AdditionFlagState.Finalized] because
-     * [MethodSourceSelectedApi] keeps the override in the API as long as any overridden API method
-     * remains active. Otherwise, combines the addition states of all overridden active API super
-     * methods (recursing across hidden or package-private intermediate classes).
+     * When [forCodeReference] is `false` (for [flagState]), if at least one overridden active API
+     * super method is genuinely [AdditionFlagState.Finalized], returns
+     * [AdditionFlagState.Finalized] because [MethodSourceSelectedApi] keeps the override in the API
+     * as long as any overridden API method remains active.
+     *
+     * When [forCodeReference] is `true` (for [codeReferenceFlagState]), reads each super method's
+     * `codeReferenceFlagState.addition`, and skips a [AdditionFlagState.Finalized] super method
+     * only when [method] itself has a revert target in the previously released API
+     * ([hasRevertItem], so `findRevertItem` will revert [method]'s signature) or its erased JVM
+     * descriptor differs from the super method (so [MethodSourceSelectedApi] will not unhide it on
+     * revert). Otherwise, combines the addition states of all overridden active API super methods
+     * (recursing across hidden or package-private intermediate classes).
      */
     private fun computeSuperMethodsAdditionFlagState(
         method: MethodItem,
-        traversal: OverrideFlagStateTraversal,
+        forCodeReference: Boolean = false,
+        traversal: OverrideFlagStateTraversal = OverrideFlagStateTraversal(),
     ): AdditionFlagState? {
         if (!traversal.inProgress.add(method)) {
             traversal.cycleEncountered = true
@@ -374,11 +472,13 @@ sealed class SelectedApi {
             var combinedFlagged: AdditionFlagState? = null
             var skippedCycle = false
             val visitedHidden = HashSet<MethodItem>()
+            val hasRevertTarget = forCodeReference && method.selectedApi.hasRevertItem()
 
             /**
              * Recursively accumulates the [AdditionFlagState] of active API methods overridden by
              * [current], returning `true` to short-circuit as soon as a genuine
-             * [AdditionFlagState.Finalized] super method is found.
+             * [AdditionFlagState.Finalized] super method is found that prevents [method] from
+             * reverting on flag revert.
              */
             fun visitSuperMethods(current: MethodItem): Boolean {
                 if (!visitedHidden.add(current)) return false
@@ -400,14 +500,32 @@ sealed class SelectedApi {
                         continue
                     }
                     traversal.lastResultWasCycleOnly = false
-                    val superAddition = superSelectedApi.flagStateForTraversal(traversal).addition
+                    val superAddition =
+                        if (forCodeReference) {
+                            superSelectedApi.codeReferenceFlagStateForTraversal(traversal).addition
+                        } else {
+                            superSelectedApi.flagStateForTraversal(traversal).addition
+                        }
                     if (traversal.lastResultWasCycleOnly) {
                         skippedCycle = true
                         continue
                     }
                     if (superAddition === AdditionFlagState.Finalized) {
-                        combinedFlagged = AdditionFlagState.Finalized
-                        return true
+                        // Under `forCodeReference = true`, skipping a `Finalized` super method is
+                        // only sound when either `method` itself has a revert target in the
+                        // previously released API (so `findRevertItem` can revert `method`'s
+                        // signature) or the erased descriptor differs (matching
+                        // `MethodSourceSelectedApi`, where a differing erased signature prevents
+                        // unhiding on revert).
+                        val skipFinalized =
+                            forCodeReference &&
+                                (hasRevertTarget ||
+                                    method.internalDesc() != superMethod.internalDesc())
+                        if (!skipFinalized) {
+                            combinedFlagged = AdditionFlagState.Finalized
+                            return true
+                        }
+                        continue
                     }
                     combinedFlagged =
                         if (combinedFlagged == null) {
@@ -443,8 +561,9 @@ sealed class SelectedApi {
         var cycleEncountered: Boolean = false
 
         /**
-         * Whether the most recent `flagStateForTraversal` result had no own addition flag and all
-         * of its active super methods were skipped solely due to cycle back-edges.
+         * Whether the most recent `flagStateForTraversal` or `codeReferenceFlagStateForTraversal`
+         * result had no own addition flag and all of its active super methods were skipped solely
+         * due to cycle back-edges.
          */
         var lastResultWasCycleOnly: Boolean = false
 
@@ -489,6 +608,12 @@ sealed class SelectedApi {
      * previously released API.
      */
     open fun wasPreviouslyDeprecated(): Boolean = false
+
+    /**
+     * Checks to see whether the associated [SelectableItem] has a revert target in the previously
+     * released API (either declared directly or inherited from a previously released ancestor).
+     */
+    internal open fun hasRevertItem(): Boolean = wasPreviouslyReleased()
 
     /**
      * Initialize this instance.

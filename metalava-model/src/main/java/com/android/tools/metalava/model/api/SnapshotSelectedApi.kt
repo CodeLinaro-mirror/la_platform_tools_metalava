@@ -50,6 +50,10 @@ internal class SnapshotSelectedApi : SelectedApi() {
     override var deprecatedFlagState: FlagState = FlagState.NONE
         private set
 
+    /** Effective code-signature [FlagState] copied from the snapshotted item. */
+    override var codeReferenceFlagState: FlagState = FlagState.NONE
+        private set
+
     /** Whether the snapshotted item has a removed annotation. */
     private var hasRemovedAnnotation: Boolean = false
 
@@ -85,6 +89,7 @@ internal class SnapshotSelectedApi : SelectedApi() {
         elidableApiVariants = original.elidableApiVariants
         flagState = original.flagState
         deprecatedFlagState = original.deprecatedFlagState
+        codeReferenceFlagState = original.codeReferenceFlagState
         hasRemovedAnnotation = original.hasRemovedAnnotation()
         wasPreviouslyReleased = original.wasPreviouslyReleased()
         wasPreviouslyDeprecated = original.wasPreviouslyDeprecated()
@@ -100,6 +105,8 @@ internal class SnapshotSelectedApi : SelectedApi() {
         ignoreOwnFlaggedApi = originalSelectedApi.ignoreOwnFlaggedApi
         flagState = computeFlagState(item, directAnnotationSource = original)
         deprecatedFlagState = computeDeprecatedFlagState(item, directAnnotationSource = original)
+        codeReferenceFlagState =
+            computeCodeReferenceFlagState(item, directAnnotationSource = original)
     }
 
     /**

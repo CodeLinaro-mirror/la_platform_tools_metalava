@@ -669,6 +669,14 @@ class SelectedApiUpdater(
         return previouslyReleasedCodebase?.let { item.findCorrespondingItemIn(it) }
     }
 
+    /**
+     * Check whether [item] has a revert target in [previouslyReleasedCodebase] (either declared
+     * directly or inherited from a previously released ancestor), without reporting
+     * [Issues.NO_PREVIOUSLY_RELEASED_API] when no previously released API was provided.
+     */
+    internal fun hasRevertItem(item: SelectableItem): Boolean =
+        previouslyReleasedCodebase?.let { findRevertItemInCodebase(it, item) != null } == true
+
     companion object {
         /**
          * Find the item to which [item] will be reverted.

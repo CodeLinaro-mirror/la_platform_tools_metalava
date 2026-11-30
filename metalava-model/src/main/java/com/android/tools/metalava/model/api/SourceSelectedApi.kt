@@ -193,6 +193,19 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
             )
     }
 
+    override fun codeReferenceFlagStateForTraversal(
+        traversal: OverrideFlagStateTraversal,
+    ): FlagState {
+        adoptedSelectedApi?.let {
+            return it.codeReferenceFlagStateForTraversal(traversal)
+        }
+        return _codeReferenceFlagState
+            ?: traversal.runSubtree(
+                compute = { computeCodeReferenceFlagState(item, traversal) },
+                onAcyclicResult = { _codeReferenceFlagState = it },
+            )
+    }
+
     /** Backing property for [deprecatedFlagState], or `null` if it has not yet been computed. */
     private var _deprecatedFlagState: FlagState? = null
 
@@ -201,6 +214,15 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
             adoptedSelectedApi?.deprecatedFlagState
                 ?: _deprecatedFlagState
                 ?: computeDeprecatedFlagState(item).also { _deprecatedFlagState = it }
+
+    /** Backing property for [codeReferenceFlagState], or `null` if it has not yet been computed. */
+    private var _codeReferenceFlagState: FlagState? = null
+
+    override val codeReferenceFlagState: FlagState
+        get() =
+            adoptedSelectedApi?.codeReferenceFlagState
+                ?: _codeReferenceFlagState
+                ?: computeCodeReferenceFlagState(item).also { _codeReferenceFlagState = it }
 
     /**
      * Backing property for [itemApiVariants] so internal updates and checks during initialization
@@ -256,6 +278,9 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
     /** Cached result of [wasPreviouslyDeprecated] (valid once [wasPreviouslyReleased] != null). */
     private var wasPreviouslyDeprecated: Boolean = false
 
+    /** Cached result of [hasRevertItem], or `null` if it has not yet been computed. */
+    private var hasRevertItem: Boolean? = null
+
     override fun wasPreviouslyReleased(): Boolean =
         adoptedSelectedApi?.wasPreviouslyReleased()
             ?: wasPreviouslyReleased
@@ -270,6 +295,13 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         }
         return wasPreviouslyDeprecated
     }
+
+    override fun hasRevertItem(): Boolean =
+        adoptedSelectedApi?.hasRevertItem()
+            ?: hasRevertItem
+            ?: (revertItem != null || selectedApiUpdater.hasRevertItem(item)).also {
+                hasRevertItem = it
+            }
 
     /**
      * Look up [item] once in `previouslyReleasedCodebase` and cache both [wasPreviouslyReleased]

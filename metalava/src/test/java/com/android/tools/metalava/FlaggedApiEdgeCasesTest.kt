@@ -2728,16 +2728,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-
-            // TODO(b/588340459): handleStripping should inspect effective post-revert signatures
-            //  and deprecation and report no ReferencesDeprecated or ExtendsDeprecated warnings.
-            expectedIssues =
-                """
-                    src/test/pkg/Child.java:3: warning: Extending deprecated super class class test.pkg.NewlyDeprecated from test.pkg.Child: this class should also be deprecated [ExtendsDeprecated]
-                    src/test/pkg/Host.java:10: warning: Return type references deprecated type test.pkg.AlreadyDeprecated in test.pkg.Host.getList(): this method should also be deprecated [ReferencesDeprecated]
-                    src/test/pkg/Host.java:13: warning: Parameter references deprecated type test.pkg.AlreadyDeprecated in test.pkg.Host.accept(): this method should also be deprecated [ReferencesDeprecated]
-                    src/test/pkg/Host.java:15: warning: Parameter references deprecated type test.pkg.NewlyDeprecated in test.pkg.Host.useNewlyDeprecated(): this method should also be deprecated [ReferencesDeprecated]
-                """,
+            expectedIssues = "",
             expectedApiSignature =
                 """
                     // Signature format: 2.0
@@ -2908,9 +2899,10 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/588340459): `Host.getProp()` reverts to a non-deprecated Format 2.0 method, so
-            //  `handleStripping` should report `ReferencesDeprecated` on `Host.getProp()`.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/DeprecatedType.kt:11: warning: Return type references deprecated type test.pkg.DeprecatedType in test.pkg.Host.getProp(): this method should also be deprecated [ReferencesDeprecated]
+                """,
             format = FileFormat.V4,
         )
     }
