@@ -3732,4 +3732,293 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                 ),
         )
     }
+
+    /**
+     * Verify that when a class's `@FlaggedApi` superclass or superinterface change is reverted,
+     * `HiddenAspectsInheritor` traverses the effective post-revert hierarchy rather than leaking
+     * constants, concrete methods, or interfaces from hidden or reverted supertypes onto reverted
+     * subclasses.
+     */
+    @Test
+    fun `Test that reverting supertypes does not inherit unreleased members from hidden or reverted supertypes`() {
+        val publicStubsKeepAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public abstract class Child extends test.pkg.RevertedMid implements test.pkg.PublicInterface {
+                        public Child() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class GrandParent {
+                        public GrandParent() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Parent implements test.pkg.PublicInterface, test.pkg.RevertedInterface {
+                        public Parent() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void action() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int HIDDEN_SUPER_CONST = 10;
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public interface PublicInterface {
+                        public void action();
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public interface RevertedInterface {
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int UNRELEASED_ITF_CONST = 20;
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public class RevertedMid extends test.pkg.GrandParent implements test.pkg.PublicInterface {
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public RevertedMid() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void action() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int REVERTED_MID_CONST = 30;
+                        }
+                    """
+                ),
+            )
+
+        val publicStubsRevertAll =
+            arrayOf(
+                // TODO(b/588340459): Child should not inherit action() from RevertedMid once Child
+                //  reverts its superclass back to GrandParent.
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public abstract class Child extends test.pkg.GrandParent implements test.pkg.PublicInterface {
+                        public Child() { throw new RuntimeException("Stub!"); }
+                        public abstract void action();
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class GrandParent {
+                        public GrandParent() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Parent {
+                        public Parent() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public interface PublicInterface {
+                        public void action();
+                        }
+                    """
+                ),
+            )
+
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    public interface PublicInterface {
+                        void action();
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    class HiddenHelper implements PublicInterface {
+                        public static final int HIDDEN_SUPER_CONST = 10;
+
+                        @Override
+                        public void action() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public interface RevertedInterface {
+                        int UNRELEASED_ITF_CONST = 20;
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class Parent extends HiddenHelper implements RevertedInterface {
+                        public Parent() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    public class GrandParent {
+                        public GrandParent() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class RevertedMid extends GrandParent implements PublicInterface {
+                        public RevertedMid() {}
+
+                        public static final int REVERTED_MID_CONST = 30;
+
+                        @Override
+                        public void action() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public abstract class Child extends RevertedMid implements PublicInterface {
+                        public Child() {}
+                    }
+                """
+            ),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public abstract class Child extends test.pkg.GrandParent implements test.pkg.PublicInterface {
+                                ctor public Child();
+                              }
+                              public class GrandParent {
+                                ctor public GrandParent();
+                              }
+                              public class Parent {
+                                ctor public Parent();
+                              }
+                              public interface PublicInterface {
+                                method public void action();
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public abstract class Child extends test.pkg.RevertedMid implements test.pkg.PublicInterface {
+                                    ctor public Child();
+                                  }
+                                  public class GrandParent {
+                                    ctor public GrandParent();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class Parent implements test.pkg.PublicInterface test.pkg.RevertedInterface {
+                                    ctor public Parent();
+                                    method public void action();
+                                    field public static final int HIDDEN_SUPER_CONST = 10; // 0xa
+                                  }
+                                  public interface PublicInterface {
+                                    method public void action();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public interface RevertedInterface {
+                                    field public static final int UNRELEASED_ITF_CONST = 20; // 0x14
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class RevertedMid extends test.pkg.GrandParent implements test.pkg.PublicInterface {
+                                    ctor public RevertedMid();
+                                    method public void action();
+                                    field public static final int REVERTED_MID_CONST = 30; // 0x1e
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = publicStubsKeepAll,
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public abstract class Child extends test.pkg.GrandParent implements test.pkg.PublicInterface {
+                                    ctor public Child();
+                                  }
+                                  public class GrandParent {
+                                    ctor public GrandParent();
+                                  }
+                                  public class Parent {
+                                    ctor public Parent();
+                                  }
+                                  public interface PublicInterface {
+                                    method public void action();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = publicStubsRevertAll,
+                    ),
+                ),
+        )
+    }
 }

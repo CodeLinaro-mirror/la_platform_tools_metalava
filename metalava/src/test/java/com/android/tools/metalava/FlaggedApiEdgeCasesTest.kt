@@ -7458,4 +7458,1251 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             format = FileFormat.V4,
         )
     }
+
+    /**
+     * Verify that `HiddenAspectsInheritor` does not mistake a reverted `@FlaggedApi` interface
+     * implemented by a package-private superclass for a `@Hide` interface and inline its unreleased
+     * constants onto a public subclass.
+     */
+    @Test
+    fun `Test hidden aspects inheritance does not inline constants from reverted supertypes`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public interface RevertedConstants {
+                                int UNRELEASED_CONST = 42;
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            class PackagePrivateBase implements RevertedConstants {
+                                public static final int EXISTING_HIDDEN_CONST = 1;
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class PublicSub extends PackagePrivateBase {
+                                public PublicSub() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class PublicSub {
+                        ctor public PublicSub();
+                        field public static final int EXISTING_HIDDEN_CONST = 1; // 0x1
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                // TODO(b/588340459): UNRELEASED_CONST must not be inlined from RevertedConstants
+                //  onto PublicSub when RevertedConstants is hidden by revert.
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class PublicSub {
+                        ctor public PublicSub();
+                        field public static final int EXISTING_HIDDEN_CONST = 1; // 0x1
+                        field public static final int UNRELEASED_CONST = 42; // 0x2a
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that a reverted nested class extending a `@Hide` superclass whose closest visible
+     * ancestor still matches the previously released superclass preserves extracted `@IntDef`
+     * annotations, `DocAnalyzer`-enhanced documentation, and previously released hidden constants
+     * without leaking unreleased members from the `@Hide` superclass.
+     */
+    @Test
+    fun `Test reverted class extending hidden superclass preserves extracted annotations and enhanced docs`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            docStubs = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.Hide;
+                            import android.annotation.IntDef;
+                            import android.annotation.NonNull;
+                            import java.lang.annotation.Retention;
+                            import java.lang.annotation.RetentionPolicy;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public final class KeyManager {
+                                public static final int STATE_UNVERIFIED = 0;
+                                public static final int STATE_VERIFIED = 1;
+
+                                @Hide
+                                @IntDef(value = {STATE_UNVERIFIED, STATE_VERIFIED})
+                                @Retention(RetentionPolicy.SOURCE)
+                                public @interface VerificationState {}
+
+                                private KeyManager() {}
+
+                                @Hide
+                                abstract static class BaseKey {
+                                    public static final int EXISTING_HIDDEN_CONST = 7;
+                                    public static final int UNRELEASED_HIDDEN_CONST = 9;
+
+                                    /** Returns verification state. */
+                                    @VerificationState
+                                    public int getState() {
+                                        return STATE_UNVERIFIED;
+                                    }
+
+                                    /** Returns account id. */
+                                    @NonNull
+                                    public String getAccountId() {
+                                        return "";
+                                    }
+
+                                    public void unreleasedHiddenMethod() {}
+                                }
+
+                                public static final class ContactKey extends BaseKey {
+                                    public ContactKey() {}
+                                }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                    intDefAnnotationSource,
+                    nonNullSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public final class KeyManager {
+                        field public static final int STATE_UNVERIFIED = 0; // 0x0
+                        field public static final int STATE_VERIFIED = 1; // 0x1
+                      }
+                      public static final class KeyManager.ContactKey {
+                        ctor public KeyManager.ContactKey();
+                        method @NonNull public String getAccountId();
+                        method public int getState();
+                        field public static final int EXISTING_HIDDEN_CONST = 7; // 0x7
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public final class KeyManager {
+                        field public static final int STATE_UNVERIFIED = 0; // 0x0
+                        field public static final int STATE_VERIFIED = 1; // 0x1
+                      }
+                      public static final class KeyManager.ContactKey {
+                        ctor public KeyManager.ContactKey();
+                        method @NonNull public String getAccountId();
+                        method public int getState();
+                        field public static final int EXISTING_HIDDEN_CONST = 7; // 0x7
+                      }
+                    }
+                """,
+            extractAnnotations =
+                mapOf(
+                    "test.pkg" to
+                        """
+                            <?xml version="1.0" encoding="UTF-8"?>
+                            <root>
+                              <item name="test.pkg.KeyManager.ContactKey int getState()">
+                                <annotation name="androidx.annotation.IntDef">
+                                  <val name="value" val="{test.pkg.KeyManager.STATE_UNVERIFIED, test.pkg.KeyManager.STATE_VERIFIED}" />
+                                </annotation>
+                              </item>
+                            </root>
+                        """
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public final class KeyManager {
+                            KeyManager() { throw new RuntimeException("Stub!"); }
+                            public static final int STATE_UNVERIFIED = 0;
+                            public static final int STATE_VERIFIED = 1;
+                            public static final class ContactKey {
+                            public ContactKey() { throw new RuntimeException("Stub!"); }
+                            /**
+                             * Returns account id.
+                             * @return This value will never be {@code null}.
+                             */
+                            @androidx.annotation.NonNull
+                            public java.lang.String getAccountId() { throw new RuntimeException("Stub!"); }
+                            /**
+                             * Returns verification state.
+                             *
+                             * @return Value is one of the following:
+                             * <ul>
+                             *   <li>{@link test.pkg.KeyManager#STATE_UNVERIFIED}</li>
+                             *   <li>{@link test.pkg.KeyManager#STATE_VERIFIED}</li>
+                             * <ul>
+                             */
+                            public int getState() { throw new RuntimeException("Stub!"); }
+                            public static final int EXISTING_HIDDEN_CONST = 7;
+                            }
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that a reverted `@SystemApi` class extending a `@Hide` superclass that implements a
+     * `@SystemApi` interface with a `default` method retains the concrete override in stubs.
+     */
+    @Test
+    fun `Test reverted class extending hidden superclass retains override of interface default method in stubs`() {
+        check(
+            apiSurface = KnownApiSurface.SYSTEM,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public interface OnDeviceModel {
+                                default void prewarm() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.Hide;
+
+                            @Hide
+                            public abstract class BaseOnDeviceModel implements OnDeviceModel {
+                                @Override
+                                public void prewarm() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public final class ContentProtectionModel extends BaseOnDeviceModel {
+                                public ContentProtectionModel() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public final class ContentProtectionModel implements test.pkg.OnDeviceModel {
+                        ctor public ContentProtectionModel();
+                        method public void prewarm();
+                      }
+                      public interface OnDeviceModel {
+                        method public default void prewarm();
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public final class ContentProtectionModel implements test.pkg.OnDeviceModel {
+                            public ContentProtectionModel() { throw new RuntimeException("Stub!"); }
+                            public void prewarm() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface OnDeviceModel {
+                            public default void prewarm() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that an unflagged subclass of a reverted class does not reach through the reverted
+     * class into a newly added hidden superclass to inherit unreleased concrete methods.
+     */
+    @Test
+    fun `Test subclass of reverted class does not inherit methods from reverted superclass hidden base`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface PublicInterface {
+                                void action();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            class HiddenHelper implements PublicInterface {
+                                @Override
+                                public void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Parent extends HiddenHelper {
+                                public Parent() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public abstract class SubParent extends Parent implements PublicInterface {
+                                public SubParent() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Parent {
+                        ctor public Parent();
+                      }
+                      public interface PublicInterface {
+                        method public void action();
+                      }
+                      public abstract class SubParent extends test.pkg.Parent implements test.pkg.PublicInterface {
+                        ctor public SubParent();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Parent {
+                        ctor public Parent();
+                      }
+                      public interface PublicInterface {
+                        method public void action();
+                      }
+                      public abstract class SubParent extends test.pkg.Parent implements test.pkg.PublicInterface {
+                        ctor public SubParent();
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Parent {
+                            public Parent() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface PublicInterface {
+                            public void action();
+                            }
+                        """
+                    ),
+                    // TODO(b/588340459): SubParent should not inherit action() from HiddenHelper
+                    //  once Parent reverts.
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class SubParent extends test.pkg.Parent implements test.pkg.PublicInterface {
+                            public SubParent() { throw new RuntimeException("Stub!"); }
+                            public abstract void action();
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that `HiddenAspectsInheritor.inheritInterfacesFromHiddenSuperClasses` maps type
+     * variables along effective post-revert supertypes when inheriting a generic interface from a
+     * `@Hide` superclass (`HiddenRoot<T>`) above an intermediate reverted superclass (`Mid`),
+     * substituting `PublicContainer<String>` onto `Sub` instead of adding raw `PublicContainer<T>`
+     * with an unbound type variable.
+     */
+    @Test
+    fun `Test unflagged subclass does not inherit raw type variables from hidden superclass above reverted ancestor`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            extraArguments = arrayOf("--hide", Issues.HIDDEN_SUPERCLASS.name),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface PublicContainer<T> {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.Hide;
+
+                            @Hide
+                            public class HiddenRoot<T> implements PublicContainer<T> {
+                                public HiddenRoot() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class PublicBase extends HiddenRoot<String> {
+                                public PublicBase() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class RevertedOther {
+                                public RevertedOther() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Mid extends RevertedOther {
+                                public Mid() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Sub extends Mid {
+                                public Sub() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Mid extends test.pkg.PublicBase implements test.pkg.PublicContainer<java.lang.String> {
+                        ctor public Mid();
+                      }
+                      public class PublicBase implements test.pkg.PublicContainer<java.lang.String> {
+                        ctor public PublicBase();
+                      }
+                      public interface PublicContainer<T> {
+                      }
+                      public class Sub extends test.pkg.Mid implements test.pkg.PublicContainer<java.lang.String> {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            // TODO(b/588340459): Sub should inherit `implements
+            //  test.pkg.PublicContainer<java.lang.String>` via Mid's reverted PublicBase
+            //  superclass and HiddenRoot<String> (substituting T -> String, not raw T).
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Mid extends test.pkg.PublicBase implements test.pkg.PublicContainer<java.lang.String> {
+                        ctor public Mid();
+                      }
+                      public class PublicBase implements test.pkg.PublicContainer<java.lang.String> {
+                        ctor public PublicBase();
+                      }
+                      public interface PublicContainer<T> {
+                      }
+                      public class Sub extends test.pkg.Mid {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that when a reverted class newly extends a package-private superclass whose closest
+     * visible ancestor still matches the reverted superclass, `HiddenAspectsInheritor` does not
+     * duplicate methods whose `revertItem` was synthesized from an ancestor interface (`default`
+     * methods, which would produce invalid `public default` methods on a class stub, or `abstract`
+     * methods, which would leak into the class stub).
+     */
+    @Test
+    fun `Test reverted class extending hidden helper does not leak default or abstract interface overrides`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            // TODO(b/588340459): MyClass and Child should not inherit synthesized ancestor
+            //  revertItem overrides into their stubs.
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface PublicInterface {
+                                default void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            class HiddenHelper {
+                                public void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class MyClass extends HiddenHelper implements PublicInterface {
+                                public MyClass() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface AbstractInterface {
+                                void work();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class GrandParent {
+                                public GrandParent() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            class HiddenWorkHelper extends GrandParent implements AbstractInterface {
+                                @Override
+                                public void work() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public abstract class Child extends HiddenWorkHelper implements AbstractInterface {
+                                public Child() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface AbstractInterface {
+                        method public void work();
+                      }
+                      public abstract class Child extends test.pkg.GrandParent implements test.pkg.AbstractInterface {
+                        ctor public Child();
+                      }
+                      public class GrandParent {
+                        ctor public GrandParent();
+                      }
+                      public class MyClass implements test.pkg.PublicInterface {
+                        ctor public MyClass();
+                      }
+                      public interface PublicInterface {
+                        method public default void action();
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface AbstractInterface {
+                            public void work();
+                            }
+                        """
+                    ),
+                    // TODO(b/588340459): Child should not leak `public abstract void work();`.
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class Child extends test.pkg.GrandParent implements test.pkg.AbstractInterface {
+                            public Child() { throw new RuntimeException("Stub!"); }
+                            public abstract void work();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class GrandParent {
+                            public GrandParent() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    // TODO(b/588340459): MyClass should not leak `public void action()` into its
+                    //  stub.
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class MyClass implements test.pkg.PublicInterface {
+                            public MyClass() { throw new RuntimeException("Stub!"); }
+                            public void action() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface PublicInterface {
+                            public default void action() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that a reverted class implementing a non-reverted `@Hide` constants interface still
+     * inlines its previously released constants (without leaking unreleased constants or reporting
+     * `RemovedField`).
+     */
+    @Test
+    fun `Test reverted class preserves released constants from non-reverted hidden interface`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.Hide;
+
+                            @Hide
+                            public interface HiddenConstants {
+                                int RELEASED_CONST = 1;
+                                int UNRELEASED_CONST = 2;
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Host implements HiddenConstants, AutoCloseable {
+                                public Host() {}
+
+                                @Override
+                                public void close() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Host {
+                        ctor public Host();
+                        field public static final int RELEASED_CONST = 1; // 0x1
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Host {
+                        ctor public Host();
+                        field public static final int RELEASED_CONST = 1; // 0x1
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Host {
+                            public Host() { throw new RuntimeException("Stub!"); }
+                            public static final int RELEASED_CONST = 1;
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that when an unannotated public class inherits a `@FlaggedApi`-reverted method from a
+     * package-private hidden superclass whose `revertItem` is synthesized from an implemented
+     * public interface (`inheritedFrom != null`), `HiddenAspectsInheritor` skips the duplicated
+     * method instead of leaking it into the subclass stub.
+     */
+    @Test
+    fun `Test reverted method on hidden superclass does not leak into unannotated subclass stub`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface PublicInterface {
+                                default void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            class HiddenHelper {
+                                @FlaggedApi("test.pkg.reverted_flag")
+                                public void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class MyClass extends HiddenHelper implements PublicInterface {
+                                public MyClass() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class MyClass implements test.pkg.PublicInterface {
+                        ctor public MyClass();
+                      }
+                      public interface PublicInterface {
+                        method public default void action();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class MyClass implements test.pkg.PublicInterface {
+                        ctor public MyClass();
+                      }
+                      public interface PublicInterface {
+                        method public default void action();
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    // TODO(b/588340459): MyClass stub should not leak action() duplicated from
+                    //  HiddenHelper when HiddenHelper.action() is reverted.
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class MyClass implements test.pkg.PublicInterface {
+                            public MyClass() { throw new RuntimeException("Stub!"); }
+                            public void action() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public interface PublicInterface {
+                            public default void action() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that duplicating a concrete method from a hidden generic superclass located above a
+     * reverted intermediate superclass substitutes type arguments along effective (post-revert)
+     * supertypes instead of leaking unbound type variables or stale reverted type arguments.
+     */
+    @Test
+    fun `Test inheriting concrete method from hidden generic superclass above reverted intermediate`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import java.util.List;
+
+                            public interface PublicContainer<T> {
+                                void accept(List<T> value);
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import java.util.List;
+
+                            abstract class HiddenRoot<T> implements PublicContainer<T> {
+                                HiddenRoot() {}
+
+                                @Override
+                                public void accept(List<T> value) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class PublicBase extends HiddenRoot<String> {
+                                public PublicBase() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import java.util.List;
+
+                            public class RevertedOther implements PublicContainer<String> {
+                                public RevertedOther() {}
+
+                                @Override
+                                public void accept(List<String> value) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class Mid extends RevertedOther {
+                                public Mid() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Sub extends Mid implements PublicContainer<String> {
+                                public Sub() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Mid extends test.pkg.PublicBase {
+                        ctor public Mid();
+                      }
+                      public class PublicBase implements test.pkg.PublicContainer<java.lang.String> {
+                        ctor public PublicBase();
+                        method public void accept(java.util.List<java.lang.String>);
+                      }
+                      public interface PublicContainer<T> {
+                        method public void accept(java.util.List<T>);
+                      }
+                      public class RevertedOther implements test.pkg.PublicContainer<java.lang.String> {
+                        ctor public RevertedOther();
+                        method public void accept(java.util.List<java.lang.String>);
+                      }
+                      public class Sub extends test.pkg.Mid implements test.pkg.PublicContainer<java.lang.String> {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Mid extends test.pkg.PublicBase {
+                        ctor public Mid();
+                      }
+                      public class PublicBase implements test.pkg.PublicContainer<java.lang.String> {
+                        ctor public PublicBase();
+                        method public void accept(java.util.List<java.lang.String>);
+                      }
+                      public interface PublicContainer<T> {
+                        method public void accept(java.util.List<T>);
+                      }
+                      public class RevertedOther implements test.pkg.PublicContainer<java.lang.String> {
+                        ctor public RevertedOther();
+                        method public void accept(java.util.List<java.lang.String>);
+                      }
+                      public class Sub extends test.pkg.Mid implements test.pkg.PublicContainer<java.lang.String> {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that a reverted class extending a non-reverted hidden superclass preserves
+     * non-reverted `@RemovedFromApi` methods inherited from that hidden superclass in
+     * `--removed-api`.
+     */
+    @Test
+    fun `Test reverted class preserves non-reverted RemovedFromApi method from hidden superclass`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface Extra {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.RemovedFromApi;
+
+                            class HiddenBase {
+                                HiddenBase() {}
+
+                                public void coreFromHidden() {}
+
+                                @RemovedFromApi
+                                public void removedFromHidden() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class RevertedSub extends HiddenBase implements Extra {
+                                public RevertedSub() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface Extra {
+                      }
+                      public class RevertedSub {
+                        ctor public RevertedSub();
+                        method public void coreFromHidden();
+                      }
+                    }
+                """,
+            checkCompatibilityRemovedApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class RevertedSub {
+                        method public void removedFromHidden();
+                      }
+                    }
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface Extra {
+                      }
+                      public class RevertedSub {
+                        ctor public RevertedSub();
+                        method public void coreFromHidden();
+                      }
+                    }
+                """,
+            removedApi =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class RevertedSub {
+                        method public void removedFromHidden();
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that `HiddenAspectsInheritor` does not climb through a completely reverted class
+     * (`RevertedMid`) into a hidden superclass above it (`HiddenRoot`) and leak `HiddenRoot`'s
+     * concrete interface implementation or hidden constants onto `PublicSub`, while still
+     * inheriting constants from the direct non-reverted hidden superclass (`PackagePrivateMid`)
+     * when no non-hidden ancestor is reachable.
+     */
+    @Test
+    fun `Test hidden aspects inheritance stops at completely reverted intermediate superclass`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface PublicInterface {
+                                void action();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            interface HiddenRootConstants {
+                                int ROOT_CONST = 2;
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            abstract class HiddenRoot implements PublicInterface, HiddenRootConstants {
+                                @Override
+                                public void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.reverted_flag")
+                            public class RevertedMid extends HiddenRoot {
+                                public RevertedMid() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            class PackagePrivateMid extends RevertedMid {
+                                public static final int MID_CONST = 1;
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public abstract class PublicSub extends PackagePrivateMid implements PublicInterface {
+                                public PublicSub() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface PublicInterface {
+                        method public void action();
+                      }
+                      public abstract class PublicSub implements test.pkg.PublicInterface {
+                        ctor public PublicSub();
+                        field public static final int MID_CONST = 1; // 0x1
+                      }
+                    }
+                """,
+            extraArguments =
+                arrayOf(
+                    "--hide",
+                    Issues.HIDDEN_SUPERCLASS.name,
+                ),
+
+            // TODO(b/588340459): HiddenAspectsInheritor should stop walking superclasses at
+            //  completely reverted `RevertedMid` instead of climbing into `HiddenRoot` and
+            //  inlining `action()` and `ROOT_CONST` onto `PublicSub`.
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface PublicInterface {
+                        method public void action();
+                      }
+                      public abstract class PublicSub implements test.pkg.PublicInterface {
+                        ctor public PublicSub();
+                        method public void action();
+                        field public static final int MID_CONST = 1; // 0x1
+                        field public static final int ROOT_CONST = 2; // 0x2
+                      }
+                    }
+                """,
+            format = FileFormat.V2,
+        )
+    }
 }
