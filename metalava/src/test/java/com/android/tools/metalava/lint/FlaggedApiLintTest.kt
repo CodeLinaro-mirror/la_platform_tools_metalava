@@ -22,11 +22,14 @@ import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
 import com.android.tools.metalava.androidRestrictedForEnvironment
 import com.android.tools.metalava.androidXRestrictedForEnvironment
+import com.android.tools.metalava.model.provider.Capability
+import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.requiresPermissionSource
 import com.android.tools.metalava.testing.KnownJarFiles
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.kotlin
 import com.android.tools.metalava.testing.xml
 import org.junit.Test
 
@@ -38,6 +41,24 @@ class FlaggedApiLintTest : DriverTest() {
                 package android.foobar;
 
                 /** @hide */
+                public class Flags {
+                    public static final String FLAG_MY_FEATURE = "android.foobar.my_feature";
+                }
+            """
+        )
+
+    /**
+     * A `Flags` class hidden with `@Hide` for tests that configure API surfaces via
+     * [KnownApiSurface], where Javadoc `@hide` tags are ignored.
+     */
+    private val hiddenFlagsFile =
+        java(
+            """
+                package android.foobar;
+
+                import android.annotation.Hide;
+
+                @Hide
                 public class Flags {
                     public static final String FLAG_MY_FEATURE = "android.foobar.my_feature";
                 }
@@ -56,6 +77,7 @@ class FlaggedApiLintTest : DriverTest() {
         expectedRemovedApiSignature: String? = null,
         checkCompilation: Boolean = false,
         checkCompatibilityApiReleased: String? = null,
+        javaLanguageLevel: String? = null,
     ) {
         check(
             apiSurface = apiSurface,
@@ -73,6 +95,7 @@ class FlaggedApiLintTest : DriverTest() {
             removedApi = expectedRemovedApiSignature,
             checkCompatibilityApiReleased = checkCompatibilityApiReleased,
             checkCompilation = checkCompilation,
+            javaLanguageLevel = javaLanguageLevel,
         )
     }
 
@@ -1909,6 +1932,1143 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                 ),
             extraArguments = errorIssues(Issues.UNFLAGGED_API),
+        )
+    }
+
+    /**
+     * Verify that changing a previously released class's effective superclass (adding, removing,
+     * replacing, or changing generic type arguments) without `@FlaggedApi` reports `UnflaggedApi`,
+     * while `@FlaggedApi`-annotated classes and unchanged superclasses (including via a hidden
+     * intermediate superclass, enums, and annotations) do not.
+     */
+    @Test
+    fun `Require @FlaggedApi on superclass changes`() {
+        checkFlaggedApiLint(
+            apiSurface = KnownApiSurface.PUBLIC,
+
+            // TODO(b/588340459): Should report UnflaggedApi on AddedSuperClass,
+            //  ChangedGenericSuperClass, ChangedSuperClass, and RemovedSuperClass.
+            expectedIssues = "",
+            apiLint =
+                """
+                    // Signature format: 2.0
+                    package android.foobar {
+                      public class AddedSuperClass {
+                        ctor public AddedSuperClass();
+                      }
+                      public class ChangedGenericSuperClass extends android.foobar.GenericSuper<java.lang.String> {
+                        ctor public ChangedGenericSuperClass();
+                      }
+                      public class ChangedSuperClass extends android.foobar.SuperA {
+                        ctor public ChangedSuperClass();
+                      }
+                      public class FlaggedSuperClassChange {
+                        ctor public FlaggedSuperClassChange();
+                      }
+                      public class GenericSuper<T> {
+                        ctor public GenericSuper();
+                      }
+                      @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS) public @interface MyAnnotation {
+                      }
+                      public enum MyEnum {
+                        enum_constant public static final android.foobar.MyEnum VALUE;
+                      }
+                      public class RemovedSuperClass extends android.foobar.SuperA {
+                        ctor public RemovedSuperClass();
+                      }
+                      public class SuperA {
+                        ctor public SuperA();
+                      }
+                      public class SuperB {
+                        ctor public SuperB();
+                      }
+                      public class UnchangedViaHiddenSuperClass extends android.foobar.SuperA {
+                        ctor public UnchangedViaHiddenSuperClass();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class SuperA {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class SuperB {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class GenericSuper<T> {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            class HiddenSuper extends SuperA {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class AddedSuperClass extends SuperA {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class RemovedSuperClass {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class ChangedSuperClass extends SuperB {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class ChangedGenericSuperClass extends GenericSuper<CharSequence> {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi(Flags.FLAG_MY_FEATURE)
+                            public class FlaggedSuperClassChange extends SuperA {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class UnchangedViaHiddenSuperClass extends HiddenSuper {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public enum MyEnum {
+                                VALUE
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public @interface MyAnnotation {}
+                        """
+                    ),
+                    hiddenFlagsFile,
+                ),
+            extraArguments =
+                errorIssues(Issues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+        )
+    }
+
+    /**
+     * Verify that changing a previously released class or interface's effective interface list
+     * (adding, removing, changing generic type arguments, or inheriting a new public interface
+     * through a hidden supertype) without `@FlaggedApi` reports `UnflaggedApi`, while
+     * `@FlaggedApi`-annotated classes and reordered but equivalent interface lists do not.
+     */
+    @Test
+    fun `Require @FlaggedApi on interface changes`() {
+        checkFlaggedApiLint(
+            apiSurface = KnownApiSurface.PUBLIC,
+
+            // TODO(b/588340459): Should report UnflaggedApi on AddedInterface,
+            //  AddedInterfaceViaHiddenSuper, ChangedGenericInterface, ExtendedInterface, and
+            //  RemovedInterface.
+            expectedIssues = "",
+            apiLint =
+                """
+                    // Signature format: 2.0
+                    package android.foobar {
+                      public class AddedInterface {
+                        ctor public AddedInterface();
+                      }
+                      public class AddedInterfaceViaHiddenSuper {
+                        ctor public AddedInterfaceViaHiddenSuper();
+                      }
+                      public class ChangedGenericInterface implements android.foobar.GenericInterface<java.lang.String> {
+                        ctor public ChangedGenericInterface();
+                      }
+                      public interface ExtendedInterface {
+                      }
+                      public class FlaggedInterfaceAddition {
+                        ctor public FlaggedInterfaceAddition();
+                      }
+                      public interface GenericInterface<T> {
+                      }
+                      public class RemovedInterface implements java.lang.Runnable {
+                        ctor public RemovedInterface();
+                        method public void run();
+                      }
+                      public class ReorderedInterfaces implements java.lang.Runnable java.io.Closeable {
+                        ctor public ReorderedInterfaces();
+                        method public void close();
+                        method public void run();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package android.foobar;
+
+                            public interface GenericInterface<T> {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class AddedInterface implements AutoCloseable {
+                                @FlaggedApi(Flags.FLAG_MY_FEATURE)
+                                @Override
+                                public void close() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            class HiddenCloseable implements AutoCloseable {
+                                @Override
+                                public void close() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.FlaggedApi;
+
+                            public class AddedInterfaceViaHiddenSuper extends HiddenCloseable {
+                                @FlaggedApi(Flags.FLAG_MY_FEATURE)
+                                @Override
+                                public void close() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class RemovedInterface {
+                                public void run() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class ChangedGenericInterface implements GenericInterface<CharSequence> {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public interface ExtendedInterface extends AutoCloseable {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi(Flags.FLAG_MY_FEATURE)
+                            public class FlaggedInterfaceAddition implements AutoCloseable {
+                                @Override
+                                public void close() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import java.io.Closeable;
+
+                            public class ReorderedInterfaces implements Closeable, Runnable {
+                                @Override
+                                public void close() {}
+
+                                @Override
+                                public void run() {}
+                            }
+                        """
+                    ),
+                    hiddenFlagsFile,
+                ),
+            extraArguments =
+                errorIssues(Issues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+        )
+    }
+
+    /**
+     * Verify that changing a previously released class's type parameter list (adding, removing,
+     * renaming, or changing bounds) without `@FlaggedApi` reports `UnflaggedApi`, while
+     * `@FlaggedApi`-annotated classes and unchanged generic classes do not.
+     */
+    @Test
+    fun `Require @FlaggedApi on class type parameter changes`() {
+        checkFlaggedApiLint(
+            apiSurface = KnownApiSurface.PUBLIC,
+
+            // TODO(b/588340459): Should report UnflaggedApi on AddedTypeParameter,
+            //  ChangedTypeParameterBound, RemovedTypeParameter, and RenamedTypeParameter.
+            expectedIssues = "",
+            apiLint =
+                """
+                    // Signature format: 2.0
+                    package android.foobar {
+                      public class AddedTypeParameter {
+                        ctor public AddedTypeParameter();
+                      }
+                      public class ChangedTypeParameterBound<T> {
+                        ctor public ChangedTypeParameterBound();
+                      }
+                      public class FlaggedTypeParameterChange {
+                        ctor public FlaggedTypeParameterChange();
+                      }
+                      public class RemovedTypeParameter<T> {
+                        ctor public RemovedTypeParameter();
+                      }
+                      public class RenamedTypeParameter<T> {
+                        ctor public RenamedTypeParameter();
+                      }
+                      public class UnchangedGenericClass<T, V extends java.lang.Number> {
+                        ctor public UnchangedGenericClass();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class AddedTypeParameter<T> {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class RemovedTypeParameter {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class ChangedTypeParameterBound<T extends Number> {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class RenamedTypeParameter<U> {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi(Flags.FLAG_MY_FEATURE)
+                            public class FlaggedTypeParameterChange<T> {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class UnchangedGenericClass<T, V extends Number> {}
+                        """
+                    ),
+                    hiddenFlagsFile,
+                ),
+            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+        )
+    }
+
+    /**
+     * Verify that Kotlin generic bounds (`<T, U : Any, V : Number>`) and Kotlin supertypes matching
+     * a format 2.0 signature file do not falsely report `UnflaggedApi`, while unflagged supertype
+     * or type parameter changes on Kotlin classes do report `UnflaggedApi`.
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Require @FlaggedApi on Kotlin class header and supertype changes`() {
+        checkFlaggedApiLint(
+            apiSurface = KnownApiSurface.PUBLIC,
+
+            // TODO(b/588340459): Should report UnflaggedApi on KotlinAddedInterface and
+            //  KotlinAddedTypeParameter.
+            expectedIssues = "",
+            apiLint =
+                """
+                    // Signature format: 2.0
+                    package android.foobar {
+                      public class BaseClass {
+                        ctor public BaseClass();
+                      }
+                      public interface BaseInterface<T> {
+                      }
+                      public final class KotlinAddedInterface {
+                        ctor public KotlinAddedInterface();
+                      }
+                      public final class KotlinAddedTypeParameter {
+                        ctor public KotlinAddedTypeParameter();
+                      }
+                      public final class UnchangedKotlinClass<T, U, V extends java.lang.Number> extends android.foobar.BaseClass implements android.foobar.BaseInterface<java.lang.String> {
+                        ctor public UnchangedKotlinClass();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package android.foobar
+
+                            open class BaseClass
+                            interface BaseInterface<T>
+                            class KotlinAddedInterface : BaseInterface<String>
+                            class KotlinAddedTypeParameter<T>
+                            class UnchangedKotlinClass<T, U : Any, V : Number> : BaseClass(), BaseInterface<String>
+                        """
+                    ),
+                    hiddenFlagsFile,
+                ),
+            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+        )
+    }
+
+    /**
+     * Verify that when a previously released `public` class changes `@SystemApi` superclasses or
+     * interfaces without `@FlaggedApi` (adding or removing them, directly or through a `@Hide`
+     * intermediate superclass), `UnflaggedApi` is reported when checking the `system` API surface,
+     * while unchanged or properly flagged classes do not report `UnflaggedApi`.
+     */
+    @Test
+    fun `Require @FlaggedApi on SystemApi supertype changes on public classes`() {
+        checkFlaggedApiLint(
+            apiSurface = KnownApiSurface.SYSTEM,
+
+            // TODO(b/588340459): Should report UnflaggedApi on PublicClassAddingSystemSuper,
+            //  PublicClassAddingSystemSuperViaHidden, PublicClassAddingSystemInterface,
+            //  PublicClassAddingSystemMarker, PublicClassRemovingSystemSuper,
+            //  PublicClassRemovingSystemInterface, and PublicContainerRemovingSystemSuper.
+            expectedIssues = "",
+            apiLint =
+                """
+                    // Signature format: 2.0
+                    package android.foobar {
+                      public interface ExistingSystemInterface {
+                        method public void bar();
+                      }
+                      public interface ExistingSystemMarker {
+                      }
+                      public class ExistingSystemSuper {
+                        ctor public ExistingSystemSuper();
+                      }
+                      public class FlaggedPublicClassAddingSystemSuper {
+                        ctor public FlaggedPublicClassAddingSystemSuper();
+                      }
+                      public class FlaggedPublicClassRemovingSystemSuper extends android.foobar.ExistingSystemSuper {
+                        ctor public FlaggedPublicClassRemovingSystemSuper();
+                      }
+                      public class PublicClassAddingSystemInterface {
+                        ctor public PublicClassAddingSystemInterface();
+                      }
+                      public class PublicClassAddingSystemMarker {
+                        ctor public PublicClassAddingSystemMarker();
+                      }
+                      public class PublicClassAddingSystemSuper {
+                        ctor public PublicClassAddingSystemSuper();
+                      }
+                      public class PublicClassAddingSystemSuperViaHidden {
+                        ctor public PublicClassAddingSystemSuperViaHidden();
+                      }
+                      public class PublicClassRemovingSystemInterface implements android.foobar.ExistingSystemInterface {
+                        ctor public PublicClassRemovingSystemInterface();
+                      }
+                      public class PublicClassRemovingSystemSuper extends android.foobar.ExistingSystemSuper {
+                        ctor public PublicClassRemovingSystemSuper();
+                      }
+                      public class PublicContainerRemovingSystemSuper extends android.foobar.ExistingSystemSuper {
+                        ctor public PublicContainerRemovingSystemSuper();
+                        method public void existingSystemMethod();
+                      }
+                      public class UnchangedPublicClassWithSystemSuper extends android.foobar.ExistingSystemSuper {
+                        ctor public UnchangedPublicClassWithSystemSuper();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public class ExistingSystemSuper {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public interface ExistingSystemInterface {
+                                void bar();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public interface ExistingSystemMarker {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.Hide;
+
+                            @Hide
+                            public class HiddenIntermediateSuper extends ExistingSystemSuper {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicClassAddingSystemSuper extends ExistingSystemSuper {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicClassAddingSystemSuperViaHidden extends HiddenIntermediateSuper {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.SystemApi;
+
+                            public class PublicClassAddingSystemInterface implements ExistingSystemInterface {
+                                @SystemApi
+                                @FlaggedApi(Flags.FLAG_MY_FEATURE)
+                                @Override
+                                public void bar() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicClassAddingSystemMarker implements ExistingSystemMarker {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicClassRemovingSystemSuper {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicClassRemovingSystemInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.SystemApi;
+
+                            public class PublicContainerRemovingSystemSuper {
+                                @SystemApi
+                                public void existingSystemMethod() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class UnchangedPublicClassWithSystemSuper extends ExistingSystemSuper {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi(Flags.FLAG_MY_FEATURE)
+                            public class FlaggedPublicClassAddingSystemSuper extends ExistingSystemSuper {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi(Flags.FLAG_MY_FEATURE)
+                            public class FlaggedPublicClassRemovingSystemSuper {}
+                        """
+                    ),
+                    hiddenFlagsFile,
+                ),
+            extraArguments =
+                errorIssues(Issues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+        )
+    }
+
+    /**
+     * Verify that unflagged `ClassKind` changes (such as `class` to `interface`, `class` to `enum`,
+     * or `class extends Base` to `interface`) report `UnflaggedApi`, while compatible `final class`
+     * to `record` transitions and properly flagged changes do not.
+     */
+    @Test
+    fun `Require @FlaggedApi on class kind changes`() {
+        checkFlaggedApiLint(
+            apiSurface = KnownApiSurface.PUBLIC,
+
+            // TODO(b/588340459): Should report UnflaggedApi on ClassToInterface, ClassToEnum,
+            //  ClassWithSuperToInterface, FinalClassWithSuperToRecord, and report class kind
+            //  (rather than modifiers) on AbstractClassToInterface.
+            expectedIssues =
+                """
+                    src/android/foobar/AbstractClassToInterface.java:3: error: Changes to modifiers, from 'public abstract' to 'public' must be flagged with @FlaggedApi: class android.foobar.AbstractClassToInterface [UnflaggedApi]
+                    src/android/foobar/NonFinalClassToRecord.java:3: error: Changes to modifiers, from 'public' to 'public final' must be flagged with @FlaggedApi: class android.foobar.NonFinalClassToRecord [UnflaggedApi]
+                """,
+            apiLint =
+                """
+                    // Signature format: 5.0
+                    package android.foobar {
+                      public abstract class AbstractClassToInterface {
+                      }
+                      public class BaseClass {
+                        ctor public BaseClass();
+                      }
+                      public class ClassToEnum {
+                      }
+                      public class ClassToInterface {
+                      }
+                      public class ClassWithSuperToInterface extends android.foobar.BaseClass {
+                      }
+                      public final class FinalClassToRecord {
+                        ctor public FinalClassToRecord();
+                      }
+                      public final class FinalClassWithSuperToRecord extends android.foobar.BaseClass {
+                        ctor public FinalClassWithSuperToRecord();
+                      }
+                      public class FlaggedClassToInterface {
+                      }
+                      public class NonFinalClassToRecord {
+                        ctor public NonFinalClassToRecord();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package android.foobar;
+
+                            public interface AbstractClassToInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class BaseClass {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public interface ClassToInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public enum ClassToEnum {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public interface ClassWithSuperToInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public record FinalClassToRecord() {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public record FinalClassWithSuperToRecord() {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi(Flags.FLAG_MY_FEATURE)
+                            public interface FlaggedClassToInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public record NonFinalClassToRecord() {}
+                        """
+                    ),
+                    hiddenFlagsFile,
+                ),
+            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            javaLanguageLevel = "16",
+        )
+    }
+
+    /**
+     * Verify that unflagged Kotlin `typealias` target-type changes report `UnflaggedApi`, while
+     * unchanged or properly flagged `typealias` declarations do not.
+     */
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Require @FlaggedApi on Kotlin typealias changes`() {
+        checkFlaggedApiLint(
+            apiSurface = KnownApiSurface.PUBLIC,
+
+            // TODO(b/588340459): Should report UnflaggedApi on ChangedTypeAlias and
+            //  RenamedTypeParamTypeAlias (reporting type parameter changes before aliased type).
+            expectedIssues = "",
+            apiLint =
+                """
+                    // Signature format: 5.0
+                    package android.foobar {
+                      public typealias ChangedTypeAlias = java.lang.String;
+                      public typealias FlaggedTypeAlias = java.lang.String;
+                      public typealias RenamedTypeParamTypeAlias<T> = java.util.List<T>;
+                      public typealias UnchangedTypeAlias = java.lang.String;
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package android.foobar
+
+                            import android.annotation.FlaggedApi
+
+                            typealias ChangedTypeAlias = CharSequence
+
+                            @FlaggedApi(Flags.FLAG_MY_FEATURE)
+                            typealias FlaggedTypeAlias = CharSequence
+
+                            typealias RenamedTypeParamTypeAlias<U> = List<U>
+
+                            typealias UnchangedTypeAlias = String
+                        """
+                    ),
+                    hiddenFlagsFile,
+                ),
+            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+        )
+    }
+
+    /**
+     * Verify that when linting an extending (`system`) API surface against a combined `public` +
+     * `system` previously released API, `public`-only class header changes (such as adding a
+     * `public` superclass, `public` interface, or class type parameter on a `public` class or
+     * container) are not spuriously reported during the `system` lint pass, while `@SystemApi`
+     * supertype changes on `public` classes are still reported.
+     */
+    @Test
+    fun `Public-only header changes are not reported when linting SystemApi surface`() {
+        checkFlaggedApiLint(
+            apiSurface = KnownApiSurface.SYSTEM,
+            javaLanguageLevel = "16",
+
+            // TODO(b/588340459): Should report UnflaggedApi ONLY on
+            //  AnnoToPublicAddingSystemItf, PublicClassRemovingSystemSuper,
+            //  PublicContainerRemovingSystemSuper, PublicFinalToRecordDroppingSystemSuper, and
+            //  PublicToAnnoDroppingSystemItf — NOT on public-only header/modifier/deprecation
+            //  changes (including classes emitted via superClassApiVariants or referencing
+            //  @RemovedFromApi public supertypes).
+            expectedIssues =
+                """
+                    src/android/foobar/PublicAbstractToInterfaceWithSystemItf.java:3: error: Changes to modifiers, from 'public abstract' to 'public' must be flagged with @FlaggedApi: class android.foobar.PublicAbstractToInterfaceWithSystemItf [UnflaggedApi]
+                    src/android/foobar/PublicClassFinalDeprecatedWithSystemItf.java:4: error: Changes from not deprecated to deprecated must be flagged with @FlaggedApi: class android.foobar.PublicClassFinalDeprecatedWithSystemItf [UnflaggedApi]
+                """,
+            apiLint =
+                """
+                    // Signature format: 2.0
+                    package android.foobar {
+                      public @interface AnnoToPublicAddingSystemItf {
+                      }
+                      public interface ExistingSystemInterface {
+                      }
+                      public class ExistingSystemSuper {
+                        ctor public ExistingSystemSuper();
+                      }
+                      public abstract class PublicAbstractToInterfaceWithSystemItf implements android.foobar.ExistingSystemInterface {
+                      }
+                      public class PublicBase {
+                        ctor public PublicBase();
+                      }
+                      public class PublicClassAddingPublicInterface {
+                        ctor public PublicClassAddingPublicInterface();
+                      }
+                      public class PublicClassAddingPublicSuper {
+                        ctor public PublicClassAddingPublicSuper();
+                      }
+                      public class PublicClassFinalDeprecatedWithSystemItf implements android.foobar.ExistingSystemInterface {
+                        ctor public PublicClassFinalDeprecatedWithSystemItf();
+                      }
+                      public class PublicClassRemovingSystemSuper extends android.foobar.ExistingSystemSuper {
+                        ctor public PublicClassRemovingSystemSuper();
+                      }
+                      public class PublicContainerAddingTypeParam {
+                        ctor public PublicContainerAddingTypeParam();
+                        method public void existingSystemMethod();
+                      }
+                      public class PublicContainerRemovingSystemSuper extends android.foobar.ExistingSystemSuper {
+                        ctor public PublicContainerRemovingSystemSuper();
+                        method public void existingSystemMethod();
+                      }
+                      public final class PublicFinalToRecordDroppingSystemSuper extends android.foobar.ExistingSystemSuper {
+                        ctor public PublicFinalToRecordDroppingSystemSuper();
+                      }
+                      public interface PublicInterface {
+                      }
+                      public class PublicSubOfRemovedPublicBase extends android.foobar.RemovedPublicBase {
+                        ctor public PublicSubOfRemovedPublicBase();
+                      }
+                      public class PublicToAnnoDroppingSystemItf implements android.foobar.ExistingSystemInterface {
+                        ctor public PublicToAnnoDroppingSystemItf();
+                      }
+                      public class RemovedPublicBase {
+                        ctor public RemovedPublicBase();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package android.foobar;
+
+                            public interface AnnoToPublicAddingSystemItf extends ExistingSystemInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public interface ExistingSystemInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public class ExistingSystemSuper {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public interface PublicAbstractToInterfaceWithSystemItf extends ExistingSystemInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicBase {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicClassAddingPublicInterface implements PublicInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicClassAddingPublicSuper extends PublicBase {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            /** @deprecated */
+                            @Deprecated
+                            public final class PublicClassFinalDeprecatedWithSystemItf implements ExistingSystemInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicClassRemovingSystemSuper {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.SystemApi;
+
+                            public class PublicContainerAddingTypeParam<T> {
+                                @SystemApi
+                                public void existingSystemMethod() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.SystemApi;
+
+                            public class PublicContainerRemovingSystemSuper {
+                                @SystemApi
+                                public void existingSystemMethod() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public record PublicFinalToRecordDroppingSystemSuper() {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public interface PublicInterface {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicSubOfRemovedPublicBase extends RemovedPublicBase {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public @interface PublicToAnnoDroppingSystemItf {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.RemovedFromApi;
+
+                            @RemovedFromApi
+                            public class RemovedPublicBase {}
+                        """
+                    ),
+                    hiddenFlagsFile,
+                ),
+            extraArguments =
+                errorIssues(Issues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+        )
+    }
+
+    /**
+     * Verify that when the codebase contains an unrelated reverted `@FlaggedApi` item (triggering a
+     * reverted delta snapshot in `Driver`), `FlaggedApiLint` still checks `FlaggedApiLiteral` and
+     * still detects dropped `@SystemApi` supertypes on unvisited `public` classes.
+     */
+    @Test
+    fun `FlaggedApiLint checks FlaggedApiLiteral and dropped SystemApi supertype with reverted item`() {
+        val releasedApi =
+            """
+                // Signature format: 2.0
+                package android.foobar {
+                  public class ExistingSystemSuper {
+                    ctor public ExistingSystemSuper();
+                  }
+                  public class LiteralFlagClass {
+                    ctor public LiteralFlagClass();
+                  }
+                  public class OtherSystemClass {
+                    ctor public OtherSystemClass();
+                    method public void otherMethod();
+                  }
+                  public class PublicClassRemovingSystemSuper extends android.foobar.ExistingSystemSuper {
+                    ctor public PublicClassRemovingSystemSuper();
+                  }
+                }
+            """
+        checkFlaggedApiLint(
+            apiSurface = KnownApiSurface.SYSTEM,
+            apiFlagsConfig =
+                xml(
+                    "config-flags.xml",
+                    """
+                        <config xmlns="http://www.google.com/tools/metalava/config">
+                            <api-flags>
+                                <api-flag package="android.foobar" name="my_feature" mutability="mutable" status="enabled"/>
+                                <api-flag package="android.foobar" name="disabled_feature" mutability="immutable" status="disabled"/>
+                            </api-flags>
+                        </config>
+                    """,
+                ),
+
+            // TODO(b/588340459): Should report FlaggedApiLiteral on LiteralFlagClass.literalMethod
+            //  and UnflaggedApi on PublicClassRemovingSystemSuper even when OtherSystemClass has a
+            //  reverted item.
+            expectedIssues = "",
+            apiLint = releasedApi,
+            checkCompatibilityApiReleased = releasedApi,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public class ExistingSystemSuper {}
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public class LiteralFlagClass {
+                                @FlaggedApi("android.foobar.my_feature")
+                                public void literalMethod() {}
+
+                                @FlaggedApi(Flags.FLAG_MY_FEATURE)
+                                public void fieldRefMethod() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public class OtherSystemClass {
+                                /** @deprecated */
+                                @Deprecated
+                                @FlaggedApi("android.foobar.disabled_feature")
+                                public void otherMethod() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicClassRemovingSystemSuper {}
+                        """
+                    ),
+                    hiddenFlagsFile,
+                ),
+            extraArguments =
+                errorIssues(Issues.UNFLAGGED_API) +
+                    errorIssues(Issues.FLAGGED_API_LITERAL) +
+                    hiddenIssues(Issues.CHANGED_SUPERCLASS, Issues.UNEXPORTED_FLAGGED_API),
         )
     }
 }
