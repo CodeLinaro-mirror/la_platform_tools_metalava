@@ -32,12 +32,14 @@ import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.bundling.Zip
+import org.gradle.work.DisableCachingByDefault
 import java.io.File
 import java.io.Serializable
 import java.util.Objects
 
 const val CREATE_BUILD_INFO_TASK = "createBuildInfo"
 
+@DisableCachingByDefault(because = "Writes build info directly into the distribution directory")
 abstract class CreateLibraryBuildInfoTask : DefaultTask() {
     @get:Input abstract val artifactId: Property<String>
     @get:Input abstract val groupId: Property<String>

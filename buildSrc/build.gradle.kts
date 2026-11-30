@@ -16,6 +16,7 @@
 
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
+import org.gradle.plugin.devel.tasks.ValidatePlugins
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -58,6 +59,11 @@ kotlin {
         jvmTarget = JvmTarget.JVM_17
         allWarningsAsErrors = true
     }
+}
+
+tasks.withType<ValidatePlugins>().configureEach {
+    enableStricterValidation.set(true)
+    failOnWarning.set(true)
 }
 
 tasks.withType<Test>().configureEach {

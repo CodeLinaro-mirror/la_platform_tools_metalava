@@ -24,6 +24,7 @@ import com.android.tools.metalava.setUpVerifyPublishedArtifactsTask
 defaultTasks =
     mutableListOf(
         "buildSrc:test",
+        "buildSrc:validatePlugins",
         "installDist",
         "test",
         "publish",
