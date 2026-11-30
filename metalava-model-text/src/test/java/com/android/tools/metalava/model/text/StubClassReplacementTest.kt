@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.text
 
 import com.android.tools.metalava.model.ClassKind
+import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.TypeNullability
 import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
@@ -61,6 +62,57 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
                     apiFlags = apiFlags,
                 ),
         )
+    }
+
+    @Test
+    fun `Test deprecated outer class defined after nested class`() {
+        runSignatureTest(
+            signature(
+                "first.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        public class Before {
+                        }
+                        @Deprecated public static interface Outer.Nested {
+                            method @Deprecated public void onEvent();
+                        }
+                        public class Other {
+                        }
+                    }
+                """,
+            ),
+            signature(
+                "second.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        @Deprecated public class Outer {
+                            method @Deprecated public void doSomething();
+                        }
+                    }
+                """,
+            ),
+        ) {
+            val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
+            assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
+            assertTrue(outer.modifiers.isDeprecated())
+            assertEquals("java.lang.Object", outer.superClassType()?.toTypeString())
+            assertEquals("second.txt", outer.fileLocation.path?.fileName?.toString())
+            assertEquals(3, outer.fileLocation.line)
+            assertEquals(listOf("doSomething"), outer.methods().map { it.name() })
+
+            val before = codebase.assertClass("test.pkg.Before", expectedEmit = true)
+            val nested = codebase.assertClass("test.pkg.Outer.Nested", expectedEmit = true)
+            val other = codebase.assertClass("test.pkg.Other", expectedEmit = true)
+            assertSame(outer, nested.containingClass())
+            assertEquals(listOf(nested), outer.nestedClasses())
+
+            // TODO(b/591740776): Replacing the fabricated stub currently appends Outer at the end
+            //   of topLevelClasses() instead of preserving the stub's original position between
+            //   Before and Other.
+            assertEquals(listOf(before, other, outer), outer.containingPackage().topLevelClasses())
+        }
     }
 
     @Test
@@ -273,6 +325,87 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
     }
 
     @Test
+    fun `Test multi-level nested classes with enclosing classes defined in later files`() {
+        val files =
+            listOf(
+                SignatureFile.fromText(
+                    "first.txt",
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                            public static class Outer.BeforeNested {
+                            }
+                            public static class Outer.Middle.Inner {
+                                ctor public Outer.Middle.Inner();
+                            }
+                            public static class Outer.OtherNested {
+                            }
+                        }
+                    """
+                        .trimIndent(),
+                ),
+                SignatureFile.fromText(
+                    "outer.txt",
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                            @Deprecated public class Outer {
+                                method @Deprecated public void outerMethod();
+                            }
+                        }
+                    """
+                        .trimIndent(),
+                ),
+                SignatureFile.fromText(
+                    "middle.txt",
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                            @Deprecated public static class Outer.Middle {
+                                method @Deprecated public void middleMethod();
+                            }
+                        }
+                    """
+                        .trimIndent(),
+                ),
+            )
+
+        fun verifyHierarchy(orderedFiles: List<SignatureFile>) {
+            val codebase = ApiFile.parseApi(orderedFiles)
+            val pkg = codebase.assertPackage("test.pkg")
+            val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
+            val middle = codebase.assertClass("test.pkg.Outer.Middle", expectedEmit = true)
+            val inner = codebase.assertClass("test.pkg.Outer.Middle.Inner", expectedEmit = true)
+            val beforeNested =
+                codebase.assertClass("test.pkg.Outer.BeforeNested", expectedEmit = true)
+            val otherNested =
+                codebase.assertClass("test.pkg.Outer.OtherNested", expectedEmit = true)
+
+            assertTrue(outer.modifiers.isDeprecated())
+            assertTrue(middle.modifiers.isDeprecated())
+            assertEquals(listOf("outerMethod"), outer.methods().map { it.name() })
+            assertEquals(listOf("middleMethod"), middle.methods().map { it.name() })
+
+            assertEquals(listOf(outer), pkg.topLevelClasses())
+
+            // TODO(b/591740776): Replacing the fabricated Outer.Middle stub appends it after
+            //   OtherNested instead of preserving its original position in outer.nestedClasses().
+            assertEquals(listOf(beforeNested, otherNested, middle), outer.nestedClasses())
+            assertEquals(listOf(inner), middle.nestedClasses())
+            assertSame(outer, beforeNested.containingClass())
+            assertSame(outer, middle.containingClass())
+            assertSame(outer, otherNested.containingClass())
+            assertSame(middle, inner.containingClass())
+            assertEquals("Outer", outer.fullName())
+            assertEquals("Outer.Middle", middle.fullName())
+            assertEquals("Outer.Middle.Inner", inner.fullName())
+        }
+
+        verifyHierarchy(files)
+        verifyHierarchy(listOf(files[0], files[2], files[1]))
+    }
+
+    @Test
     fun `Test incompatible re-declaration after stub replacement still throws exception`() {
         val exception =
             assertFailsWith<ApiParseException> {
@@ -348,6 +481,62 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         assertSame(
             flaggedApi,
             foo.modifiers.findAnnotation("android.annotation.FlaggedApi")?.resolve(),
+        )
+    }
+
+    @Test
+    fun `Test COMMAND_LINE nested class followed by CLASS_PATH outer class`() {
+        val codebase =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "source.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                public class Before {
+                                }
+                                public static class Outer.Nested {
+                                }
+                                public class Other {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.COMMAND_LINE,
+                    ),
+                    SignatureFile.fromText(
+                        "classpath.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                                @Deprecated public class Outer {
+                                }
+                            }
+                        """
+                            .trimIndent(),
+                        classOrigin = ClassOrigin.CLASS_PATH,
+                    ),
+                )
+            )
+
+        val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = false)
+        assertEquals(ClassOrigin.CLASS_PATH, outer.origin)
+        assertTrue(outer.modifiers.isDeprecated())
+
+        val before = codebase.assertClass("test.pkg.Before", expectedEmit = true)
+        val nested = codebase.assertClass("test.pkg.Outer.Nested", expectedEmit = true)
+        val other = codebase.assertClass("test.pkg.Other", expectedEmit = true)
+        assertSame(outer, nested.containingClass())
+        assertEquals(listOf(nested), outer.nestedClasses())
+
+        // TODO(b/591740776): Replacing the attached Outer stub appends the CLASS_PATH replacement
+        //   after Other instead of preserving the stub's original position between Before and
+        //   Other.
+        assertEquals(listOf(before, other, outer), outer.containingPackage().topLevelClasses())
+        assertEquals(
+            listOf(before, other, outer, nested),
+            outer.containingPackage().allClasses().toList(),
         )
     }
 }
