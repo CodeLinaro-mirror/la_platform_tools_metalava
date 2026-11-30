@@ -18,8 +18,10 @@ package com.android.tools.metalava.model.testsuite.flags
 
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.ANNOTATION_IN_ALL_STUBS
+import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.NO_ANNOTATION_TARGETS
+import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.SurfaceSelectionRule
 import com.android.tools.metalava.model.api.flags.AdditionFlagState
@@ -2101,6 +2103,814 @@ class CommonFlagTest : BaseModelTest() {
                 assertEquals(keptFlagA, methodA.selectedApi.flagState)
                 assertEquals(keptFlagA combineWith keptFlagE, methodB.selectedApi.flagState)
                 assertEquals(keptFlagA, methodC.selectedApi.flagState)
+            }
+        }
+    }
+
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test effective supertype and supermethod helpers handle cycles, detached inheritedFrom, and generic reverts`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class CycleA {
+                            public CycleA() {}
+                            public void ping() {}
+                            public void onlyOnA() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class CycleB extends CycleA {
+                            public CycleB() {}
+                            @Override
+                            public void ping() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public interface I1 {
+                            void run();
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public interface I2 extends I1 {
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public interface MyConsumer<T> {
+                            void accept(T value);
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class GenericHost implements MyConsumer<String> {
+                            public GenericHost() {}
+                            @Override
+                            public void accept(String value) {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public interface HiddenRoot {
+                            void fromHidden();
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class HiddenBase implements HiddenRoot {
+                            public HiddenBase() {}
+                            @Override
+                            public void fromHidden() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class PublicParent {
+                            public PublicParent() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class PublicChild extends PublicParent {
+                            public PublicChild() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.kept_flag")
+                            public class CycleA extends CycleB {
+                                public CycleA() {}
+                                @Override
+                                public void ping() {}
+                                public void onlyOnA() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class CycleB {
+                                public CycleB() {}
+                                public void ping() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.kept_flag")
+                            public interface I1 extends I2 {
+                                void run();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public interface I2 {
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public interface MyConsumer<T> {
+                                void accept(T value);
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class GenericHost implements MyConsumer<Object> {
+                                public GenericHost() {}
+                                @Override
+                                public void accept(Object value) {}
+                                public void accept(String value) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public interface HiddenRoot {
+                                void fromHidden();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class HiddenBase implements HiddenRoot {
+                                public HiddenBase() {}
+                                @Override
+                                public void fromHidden() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class PublicParent extends HiddenBase {
+                                public PublicParent() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class PublicChild extends PublicParent {
+                                public PublicChild() {}
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.kept_flag", KEEP),
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                // Mixed-flag cycles must terminate cleanly without StackOverflowError or infinite
+                // sequences.
+                val neverMatch =
+                    object : FilterPredicate() {
+                        override fun test(t: SelectableItem) = false
+                    }
+                val cycleA = codebase.assertClass("test.pkg.CycleA")
+                val cycleB = codebase.assertClass("test.pkg.CycleB")
+                assertEquals(listOf(cycleB), cycleA.effectiveAllSuperClasses().toList())
+                assertEquals(listOf(cycleA), cycleB.effectiveAllSuperClasses().toList())
+                val cycleAPing = cycleA.assertMethod("ping", emptyList())
+                val cycleBPing = cycleB.assertMethod("ping", emptyList())
+                assertEquals(listOf(cycleBPing), cycleAPing.effectiveSuperMethods())
+                assertNull(cycleAPing.findEffectivePredicateSuperMethod(neverMatch))
+                val cycleAOnly = cycleA.assertMethod("onlyOnA", emptyList())
+                assertEquals(emptyList(), cycleAOnly.effectiveSuperMethods())
+                assertNull(cycleAOnly.findEffectivePredicateSuperMethod(null))
+
+                val i1 = codebase.assertClass("test.pkg.I1")
+                val i2 = codebase.assertClass("test.pkg.I2")
+                assertEquals(listOf(i1, i2), i1.effectiveAllInterfaces().toList())
+                assertEquals(listOf(i2, i1), i2.effectiveAllInterfaces().toList())
+                val i1Run = i1.assertMethod("run", emptyList())
+                assertEquals(emptyList(), i1Run.effectiveSuperMethods())
+                assertNull(i1Run.findEffectivePredicateSuperMethod(null))
+                assertNull(i1Run.findEffectivePredicateSuperMethod(neverMatch))
+
+                // Generic type argument reverted from MyConsumer<Object> back to
+                // MyConsumer<String>: effectiveMapTypeVariables and effectiveSuperMethods follow
+                // the effective hierarchy.
+                val myConsumer = codebase.assertClass("test.pkg.MyConsumer")
+                val genericHost = codebase.assertClass("test.pkg.GenericHost")
+                val bindings = genericHost.effectiveMapTypeVariables(myConsumer)
+                assertEquals(
+                    "java.lang.String",
+                    bindings[myConsumer.typeParameterList.single()]?.toTypeString(),
+                )
+                val acceptString = genericHost.assertMethod("accept", listOf("java.lang.String"))
+                val consumerAccept = myConsumer.assertMethod("accept", listOf("T"))
+                assertEquals(listOf(consumerAccept), acceptString.effectiveSuperMethods())
+
+                // When an intermediate ancestor (PublicParent) reverts away extends HiddenBase, a
+                // method duplicated onto PublicChild with inheritedFrom == HiddenBase must not
+                // traverse HiddenBase's supertypes.
+                val hiddenBase = codebase.assertClass("test.pkg.HiddenBase")
+                val publicChild = codebase.assertClass("test.pkg.PublicChild")
+                val duplicatedMethod =
+                    hiddenBase.assertMethod("fromHidden", emptyList()).duplicate(publicChild)
+                assertEquals(emptyList(), duplicatedMethod.effectiveSuperMethods())
+            }
+        }
+    }
+
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test effectiveMapTypeVariables rebinds renamed type params and links multi-level reverted intermediates`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public interface Root<R> {
+                            void consume(R value);
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Mid<T> implements Root<T> {
+                            public Mid() {}
+                            @Override
+                            public void consume(T value) {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Sub extends Mid<String> {
+                            public Sub() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package test.pkg;
+                            public interface Root<R> {
+                                void consume(R value);
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class Mid<U, Extra> {
+                                public Mid() {}
+                                public void consume(U value) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class Sub extends Mid<String, Integer> {
+                                public Sub() {}
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val root = codebase.assertClass("test.pkg.Root")
+                val mid = codebase.assertClass("test.pkg.Mid")
+                val sub = codebase.assertClass("test.pkg.Sub")
+                val rootParam = root.typeParameterList.single()
+
+                // Mid reverted from `<U, Extra>` (no Root) back to `<T> implements Root<T>`.
+                // Rebinding old `T` by index to current `U` allows `Mid.effectiveMapTypeVariables`
+                // to map `Root.R -> Mid.U` and `Sub.effectiveMapTypeVariables` to link across
+                // `Mid` to map `Root.R -> java.lang.String`.
+                assertEquals(
+                    "U",
+                    mid.effectiveMapTypeVariables(root)[rootParam]?.toTypeString(),
+                )
+                assertEquals(
+                    "java.lang.String",
+                    sub.effectiveMapTypeVariables(root)[rootParam]?.toTypeString(),
+                )
+            }
+        }
+    }
+
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test effectiveMapTypeVariables handles inner outer rebinding, dual revert arity changes, raw erasure, and arrays`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public interface Root<R> {
+                            void consume(R value);
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Outer<T> {
+                            public class Inner implements Root<T> {
+                                @Override
+                                public void consume(T value) {}
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubInner extends Outer<String>.Inner {
+                            public SubInner(Outer<String> outer) { outer.super(); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class MidPrepended<T> implements Root<T> {
+                            @Override
+                            public void consume(T value) {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubPrepended extends MidPrepended<String> {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class MidDropped<T> implements Root<T> {
+                            @Override
+                            public void consume(T value) {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubDropped extends MidDropped<String> {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class MidConcrete<X> implements Root<String> {
+                            @Override
+                            public void consume(String value) {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class RawSub extends MidConcrete {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class MidArray<X> implements Root<X[]> {
+                            @Override
+                            public void consume(X[] value) {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubArray extends MidArray<String> {}
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package test.pkg;
+                            public interface Root<R> {
+                                void consume(R value);
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            public class Outer<T> {
+                                @FlaggedApi("test.pkg.flags.reverted_flag")
+                                public class Inner {
+                                    public void consume(T value) {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class SubInner extends Outer<String>.Inner {
+                                public SubInner(Outer<String> outer) { outer.super(); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class MidPrepended<Extra, T> {
+                                public void consume(T value) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class SubPrepended {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class MidDropped {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class SubDropped {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class MidConcrete<X> implements Root<String> {
+                                @Override
+                                public void consume(String value) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class RawSub {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class MidArray<X> implements Root<X[]> {
+                                @Override
+                                public void consume(X[] value) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class SubArray {}
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val root = codebase.assertClass("test.pkg.Root")
+                val rootParam = root.typeParameterList.single()
+
+                assertEquals(
+                    "java.lang.String",
+                    codebase
+                        .assertClass("test.pkg.SubInner")
+                        .effectiveMapTypeVariables(root)[rootParam]
+                        ?.toTypeString(),
+                )
+                assertEquals(
+                    "java.lang.String",
+                    codebase
+                        .assertClass("test.pkg.SubPrepended")
+                        .effectiveMapTypeVariables(root)[rootParam]
+                        ?.toTypeString(),
+                )
+                assertEquals(
+                    "java.lang.String",
+                    codebase
+                        .assertClass("test.pkg.SubDropped")
+                        .effectiveMapTypeVariables(root)[rootParam]
+                        ?.toTypeString(),
+                )
+                assertEquals(
+                    "java.lang.Object",
+                    codebase
+                        .assertClass("test.pkg.RawSub")
+                        .effectiveMapTypeVariables(root)[rootParam]
+                        ?.toTypeString(),
+                )
+                assertEquals(
+                    "java.lang.String[]",
+                    codebase
+                        .assertClass("test.pkg.SubArray")
+                        .effectiveMapTypeVariables(root)[rootParam]
+                        ?.toTypeString(),
+                )
+            }
+        }
+    }
+
+    /**
+     * Verify that `effectiveMapTypeVariables` and `effectiveSuperMethods` resolve unqualified inner
+     * supertypes through the enclosing class's effective post-revert hierarchy and propagate
+     * rawness across multi-hop enclosing raw supertypes.
+     */
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test effectiveMapTypeVariables on unqualified inner supertype with reverting enclosing class`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Base<T> {
+                            public Base() {}
+                            public class BaseInner {
+                                public BaseInner() {}
+                                public void accept(T value) {}
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Outer extends Base<String> {
+                            public Outer() {}
+                            public class SubInner extends Base.BaseInner {
+                                public SubInner() {}
+                                @Override
+                                public void accept(String value) {}
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class GenericSuper<X extends Number> {
+                            public GenericSuper() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class RawOuter<R> {
+                            public RawOuter() {}
+                            public class RawBase extends GenericSuper<Integer> {
+                                public RawBase() {}
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class MidRawOuter extends RawOuter {
+                            public MidRawOuter() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubRawOuter extends MidRawOuter {
+                            public SubRawOuter() {}
+                            public class SubRawDerived extends RawBase {
+                                public SubRawDerived() {}
+                            }
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package test.pkg;
+                            public class Base<T> {
+                                public Base() {}
+                                public class BaseInner {
+                                    public BaseInner() {}
+                                    public void accept(T value) {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class NewBase<T> extends Base<T> {
+                                public NewBase() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class Outer extends NewBase<Integer> {
+                                public Outer() {}
+                                public class SubInner extends Base.BaseInner {
+                                    public SubInner() {}
+                                    public void accept(String value) {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class GenericSuper<X extends Number> {
+                                public GenericSuper() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class RawOuter<R> {
+                                public RawOuter() {}
+                                public class RawBase extends GenericSuper<Integer> {
+                                    public RawBase() {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class MidRawOuter extends RawOuter {
+                                public MidRawOuter() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class SubRawOuter extends RawOuter<String> {
+                                public SubRawOuter() {}
+                                public class SubRawDerived extends RawBase {
+                                    public SubRawDerived() {}
+                                }
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val base = codebase.assertClass("test.pkg.Base")
+                val baseInner = codebase.assertClass("test.pkg.Base.BaseInner")
+                val subInner = codebase.assertClass("test.pkg.Outer.SubInner")
+                val baseT = base.typeParameterList.single()
+
+                assertEquals(
+                    "java.lang.String",
+                    subInner.effectiveMapTypeVariables(baseInner)[baseT]?.toTypeString(),
+                )
+
+                val subAccept = subInner.assertMethod("accept", listOf("java.lang.String"))
+                val baseAccept = baseInner.assertMethod("accept", listOf("T"))
+                assertEquals(listOf(baseAccept), subAccept.effectiveSuperMethods())
+
+                val genericSuper = codebase.assertClass("test.pkg.GenericSuper")
+                val genericX = genericSuper.typeParameterList.single()
+                val subRawDerived = codebase.assertClass("test.pkg.SubRawOuter.SubRawDerived")
+
+                assertEquals(
+                    "java.lang.Number",
+                    subRawDerived.effectiveMapTypeVariables(genericSuper)[genericX]?.toTypeString(),
+                )
             }
         }
     }

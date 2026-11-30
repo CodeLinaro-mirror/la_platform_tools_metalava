@@ -178,6 +178,74 @@ interface ClassItem :
     fun allInterfaces(): Sequence<ClassItem>
 
     /**
+     * The effective super class type of this class after accounting for any `@FlaggedApi`
+     * reversion.
+     *
+     * If this class is being reverted to a previously released [ClassItem]
+     * (`selectedApi.revertItem`), returns that previously released class's [superClassType];
+     * otherwise returns this class's [superClassType].
+     */
+    fun effectiveSuperClassType(): ClassTypeItem? {
+        val oldClass = selectedApi.revertItem as? ClassItem
+        return if (oldClass != null) oldClass.superClassType() else superClassType()
+    }
+
+    /**
+     * The effective super class of this class in [codebase] after accounting for any `@FlaggedApi`
+     * reversion.
+     */
+    fun effectiveSuperClass(): ClassItem? = effectiveSuperClassType()?.resolveClass(codebase)
+
+    /**
+     * All effective super classes of this class in [codebase] after accounting for any
+     * `@FlaggedApi` reversion on this class or its ancestors.
+     *
+     * Guards against cycles that can arise when a hierarchy inversion spans mixed flag states.
+     */
+    fun effectiveAllSuperClasses(): Sequence<ClassItem> = sequence {
+        val visited = HashSet<ClassItem>()
+        visited.add(this@ClassItem)
+        var superClass = effectiveSuperClass()
+        while (superClass != null && visited.add(superClass)) {
+            yield(superClass)
+            superClass = superClass.effectiveSuperClass()
+        }
+    }
+
+    /**
+     * The effective direct interface types implemented by this class after accounting for any
+     * `@FlaggedApi` reversion.
+     */
+    fun effectiveInterfaceTypes(): List<ClassTypeItem> {
+        val oldClass = selectedApi.revertItem as? ClassItem
+        return if (oldClass != null) oldClass.interfaceTypes() else interfaceTypes()
+    }
+
+    /**
+     * All classes and interfaces implemented by this class and its effective supertypes in
+     * [codebase] after accounting for any `@FlaggedApi` reversion.
+     *
+     * Deduplicates visited classes and guards against cycles in mixed-flag hierarchies.
+     */
+    fun effectiveAllInterfaces(): Sequence<ClassItem> = sequence {
+        val visited = HashSet<ClassItem>()
+
+        suspend fun SequenceScope<ClassItem>.visit(cls: ClassItem) {
+            if (!visited.add(cls)) return
+            if (cls.isInterface()) {
+                yield(cls)
+            }
+            cls.effectiveSuperClass()?.let { superClass -> visit(superClass) }
+            for (interfaceType in cls.effectiveInterfaceTypes()) {
+                val itf = interfaceType.resolveClass(codebase) ?: continue
+                visit(itf)
+            }
+        }
+
+        visit(this@ClassItem)
+    }
+
+    /**
      * Any classes nested in this class, that includes inner classes which are just non-static
      * nested classes.
      */
@@ -791,17 +859,178 @@ interface ClassItem :
     }
 
     /**
+     * Like [mapTypeVariables], but traverses the effective (post-revert) supertype hierarchy via
+     * [effectiveSuperClassType] and [effectiveInterfaceTypes], guarding against cycles in
+     * mixed-flag graphs.
+     */
+    fun effectiveMapTypeVariables(target: ClassItem): TypeParameterBindings {
+        if (this === target) return emptyMap()
+        return effectiveMapTypeVariablesWithRaw(target, HashSet()).first
+    }
+
+    /**
+     * Maps type parameters of [oldClass] (and any captured non-static enclosing outer classes,
+     * walked in tandem with [currentClass]) to the corresponding [TypeParameterItem]s on
+     * [currentClass], matching by name first and falling back to positional index.
+     */
+    private fun mapOldToCurrentTypeParameters(
+        oldClass: ClassItem,
+        currentClass: ClassItem,
+    ): Map<TypeParameterItem, TypeParameterItem> = buildMap {
+        var oldCls: ClassItem? = oldClass
+        var curCls: ClassItem? = currentClass
+        while (oldCls != null && curCls != null) {
+            val oldParams = oldCls.typeParameterList
+            val curParams = curCls.typeParameterList
+            if (oldParams.isNotEmpty() && curParams.isNotEmpty()) {
+                val currentByName = curParams.associateBy { it.name() }
+                for ((index, oldParam) in oldParams.withIndex()) {
+                    val currentParam = currentByName[oldParam.name()] ?: curParams.getOrNull(index)
+                    if (currentParam != null) {
+                        put(oldParam, currentParam)
+                    }
+                }
+            }
+            oldCls =
+                if (oldCls.isClass() && !oldCls.modifiers.isStatic()) {
+                    oldCls.containingClass()
+                } else {
+                    null
+                }
+            curCls =
+                if (curCls.isClass() && !curCls.modifiers.isStatic()) {
+                    curCls.containingClass()
+                } else {
+                    null
+                }
+        }
+    }
+
+    /**
+     * Recursive helper for [effectiveMapTypeVariables] tracking [visited] classes to guard against
+     * cycles and returning `(bindings, isRaw)` so JLS 4.8 raw supertype erasure applies across
+     * reverted hierarchies.
+     */
+    private fun effectiveMapTypeVariablesWithRaw(
+        target: ClassItem,
+        visited: MutableSet<ClassItem>,
+    ): Pair<TypeParameterBindings, Boolean> {
+        if (this === target || !visited.add(this)) return Pair(emptyMap(), false)
+
+        // When this class reverts to a previously released declaration, any type arguments on its
+        // reverted supertype references use the previously released class's (and its captured
+        // enclosing outer classes') type parameters; rebind them to this class's type parameters so
+        // multi-level mapping links across codebases.
+        val oldClass = selectedApi.revertItem as? ClassItem
+        val oldToCurrentTypeParams: TypeParameterBindings =
+            if (oldClass != null) {
+                mapOldToCurrentTypeParameters(oldClass, this).mapValues { it.value.type() }
+            } else {
+                emptyMap()
+            }
+
+        fun mapStep(
+            declaringClass: ClassItem,
+            superClassType: ClassTypeItem,
+            includeOldKeys: Boolean,
+        ): Pair<TypeParameterBindings, Boolean> {
+            val oldDeclaring =
+                if (oldClass != null) {
+                    (declaringClass.selectedApi.revertItem as? ClassItem)
+                        ?: superClassType.resolveClass(oldClass.codebase)
+                } else {
+                    null
+                }
+            if (oldDeclaring == null) {
+                return mapTypeVariablesWithRaw(
+                    declaringClass,
+                    superClassType,
+                    useEffectiveHierarchy = true,
+                )
+            }
+            val (rawBindings, isRaw) =
+                mapTypeVariablesWithRaw(
+                    oldDeclaring,
+                    superClassType,
+                    useEffectiveHierarchy = true,
+                )
+            val declaringParamMap = mapOldToCurrentTypeParameters(oldDeclaring, declaringClass)
+            val mappedBindings = buildMap {
+                for ((oldParam, value) in rawBindings) {
+                    val convertedValue =
+                        if (oldToCurrentTypeParams.isNotEmpty()) {
+                            value.convertType(oldToCurrentTypeParams)
+                        } else {
+                            value
+                        }
+                    val currentParam = declaringParamMap[oldParam]
+                    if (includeOldKeys) {
+                        put(oldParam, convertedValue)
+                        if (currentParam != null) {
+                            put(currentParam, convertedValue)
+                        }
+                    } else {
+                        put(currentParam ?: oldParam, convertedValue)
+                    }
+                }
+            }
+            return Pair(mappedBindings, isRaw)
+        }
+
+        val candidates =
+            if (target.isInterface()) {
+                effectiveInterfaceTypes() + effectiveSuperClassType()
+            } else {
+                listOf(effectiveSuperClassType())
+            }
+
+        for (rawSuperType in candidates.filterNotNull()) {
+            val superClassType =
+                if (oldToCurrentTypeParams.isNotEmpty()) {
+                    rawSuperType.convertType(oldToCurrentTypeParams)
+                } else {
+                    rawSuperType
+                }
+            val declaringClass = superClassType.resolveClass(codebase) ?: continue
+
+            if (declaringClass.qualifiedName() == target.qualifiedName()) {
+                return mapStep(target, superClassType, includeOldKeys = false)
+            } else {
+                val (nextLevelMap, nextLevelRaw) =
+                    declaringClass.effectiveMapTypeVariablesWithRaw(target, visited)
+                if (nextLevelMap.isNotEmpty()) {
+                    val (thisLevelMap, isRaw) =
+                        mapStep(declaringClass, superClassType, includeOldKeys = true)
+                    val linkedMap =
+                        if (isRaw) {
+                            // JLS 4.8: the supertypes of a raw type are the erasures of the
+                            // supertypes of any parameterization of that generic type.
+                            nextLevelMap.keys.associateWith { it.asErasedType() }
+                        } else {
+                            nextLevelMap.mapValues { (_, value) -> value.convertType(thisLevelMap) }
+                        }
+                    return Pair(linkedMap, isRaw || nextLevelRaw)
+                }
+            }
+        }
+        return Pair(emptyMap(), false)
+    }
+
+    /**
      * Creates a map between the type parameters of [declaringClass] (and any enclosing outer
      * classes captured by a non-static inner [declaringClass]) and the arguments of
      * [classTypeItem], together with whether [classTypeItem] is a raw type per JLS 4.8.
      *
      * When an enclosing outer class type has empty arguments on a non-raw inner supertype, checks
      * whether that enclosing class is captured by `this`'s non-static enclosing class chain
-     * (unqualified inner supertype reference) before treating it as raw.
+     * (unqualified inner supertype reference) before treating it as raw, traversing either the
+     * effective post-revert hierarchy (when [useEffectiveHierarchy] is `true`) or the source
+     * hierarchy.
      */
     private fun mapTypeVariablesWithRaw(
         declaringClass: ClassItem,
         classTypeItem: ClassTypeItem,
+        useEffectiveHierarchy: Boolean = false,
     ): Pair<TypeParameterBindings, Boolean> {
         val bindings = mutableMapOf<TypeParameterItem, TypeArgumentTypeItem>()
         var isRaw = false
@@ -865,7 +1094,14 @@ interface ClassItem :
                         return
                     }
                     val (inheritedBindings, inheritedRaw) =
-                        enclosing.mapTypeVariablesWithRaw(cls, mutableSetOf(this@ClassItem))
+                        if (useEffectiveHierarchy) {
+                            enclosing.effectiveMapTypeVariablesWithRaw(
+                                cls,
+                                mutableSetOf(this@ClassItem),
+                            )
+                        } else {
+                            enclosing.mapTypeVariablesWithRaw(cls, mutableSetOf(this@ClassItem))
+                        }
                     if (inheritedBindings.isNotEmpty() || inheritedRaw) {
                         bindings.putAll(inheritedBindings)
                         if (inheritedRaw) {
