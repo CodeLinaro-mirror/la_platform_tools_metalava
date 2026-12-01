@@ -58,8 +58,8 @@ internal open class LabeledRefTagType(name: String, form: TagTypeForm) :
         text: CharSequence
     ): ExtractDataResult<LabeledRefTagData>? {
         val referenceStart = text.skipForwardsOverLeadingWhitespace(0)
+        if (referenceStart >= text.length) return null
         val referenceEndExclusive = text.findEndOfReference(referenceStart)
-        if (referenceEndExclusive == 0) return null
 
         // Find the start of the label.
         val labelStart = text.skipForwardsOverLeadingWhitespace(referenceEndExclusive)

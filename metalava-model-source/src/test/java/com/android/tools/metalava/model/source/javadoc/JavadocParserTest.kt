@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.model.source.javadoc
 
-import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class JavadocParserTest : BaseJavadocTest() {
@@ -481,20 +480,48 @@ class JavadocParserTest : BaseJavadocTest() {
 
     @Test
     fun `Test newline-only labeled reference inline tags`() {
-        // TODO(b/591714134): Stop throwing StringIndexOutOfBoundsException and treat newline-only
-        // labeled reference inline tags as having no extracted reference.
-        for (tag in listOf("link", "linkplain", "see")) {
-            assertThrows(StringIndexOutOfBoundsException::class.java) {
-                checkParse(
-                    """
-                        /**
-                         * {@$tag
-                         * }
-                         */
-                    """,
-                    expectedStructure = "",
-                )
-            }
-        }
+        checkParse(
+            """
+                /**
+                 * {@link
+                 * }
+                 */
+            """,
+            expectedStructure =
+                """
+                    inlineTag: link
+                      text: '\n '
+                """,
+        )
+        checkParse(
+            """
+                /**
+                 * {@linkplain
+                 * }
+                 */
+            """,
+            expectedStructure =
+                """
+                    inlineTag: linkplain
+                      text: '\n '
+                """,
+        )
+        checkParse(
+            """
+                /**
+                 * {@see
+                 * }
+                 */
+            """,
+            expectedStructure =
+                """
+                    inlineTag: see
+                      text: '\n '
+                """,
+            expectedJavadocIssues =
+                """
+                    2:6: Cannot use 'see' as an inline tag [InvalidTagForm]
+                """,
+        )
     }
 }
