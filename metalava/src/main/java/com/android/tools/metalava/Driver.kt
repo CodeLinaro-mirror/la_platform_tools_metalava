@@ -104,6 +104,7 @@ class Driver(
     private val issueReportingOptions: ComputedIssueReportingOptions,
     private val multiplatformOptions: MultiplatformOptions,
     private val nullabilityValidationOptions: ComputedNullabilityValidationOptions,
+    private val proguardOptions: ProguardOptions,
     private val signatureFileOptions: SignatureFileOptions,
     private val signatureFormatOptions: ComputedSignatureFormatOptions,
     private val sourceOptions: SourceOptions,
@@ -328,7 +329,7 @@ class Driver(
             codebase,
         )
 
-        miscellaneousOptions.proguardFile?.let { proguard ->
+        proguardOptions.proguardFile?.let { proguard ->
             val apiFilters =
                 if (codebase.preFiltered) {
                     // Pre-filtered so does not need any filters.

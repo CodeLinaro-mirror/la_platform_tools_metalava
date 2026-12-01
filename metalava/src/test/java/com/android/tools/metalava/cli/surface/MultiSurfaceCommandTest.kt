@@ -23,6 +23,7 @@ import com.android.tools.metalava.GENERAL_REPORTING_OPTIONS_HELP
 import com.android.tools.metalava.KnownApiSurface
 import com.android.tools.metalava.MISCELLANEOUS_OPTIONS_HELP
 import com.android.tools.metalava.NULLABILITY_VALIDATION_HELP
+import com.android.tools.metalava.PROGUARD_OPTIONS_HELP
 import com.android.tools.metalava.SIGNATURE_FILE_OPTIONS_HELP
 import com.android.tools.metalava.STUB_GENERATION_OPTIONS_HELP
 import com.android.tools.metalava.cli.common.COMMON_BASELINE_OPTIONS_HELP
@@ -68,6 +69,7 @@ class MultiSurfaceCommandTest : BaseMultiSurfaceCommandTest() {
                     SIGNATURE_FORMAT_OPTIONS_HELP,
                     STUB_GENERATION_OPTIONS_HELP,
                     API_LEVELS_GENERATION_OPTIONS_HELP,
+                    PROGUARD_OPTIONS_HELP,
                     MISCELLANEOUS_OPTIONS_HELP,
                 )
                 .joinToString("\n\n")
