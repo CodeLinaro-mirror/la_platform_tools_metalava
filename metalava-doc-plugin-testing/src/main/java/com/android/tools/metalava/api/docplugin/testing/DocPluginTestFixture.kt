@@ -17,6 +17,7 @@
 package com.android.tools.metalava.api.docplugin.testing
 
 import com.android.tools.metalava.ARG_API_SURFACE
+import com.android.tools.metalava.ARG_API_VERSION_LABEL
 import com.android.tools.metalava.ARG_CONFIG_FILE
 import com.android.tools.metalava.ARG_DOC_PLUGIN
 import com.android.tools.metalava.ARG_DOC_PLUGIN_OPTION
@@ -55,6 +56,7 @@ class DocPluginTestFixture private constructor() {
         private val sources = mutableListOf<DocPluginTestSource>()
         private val pluginOptions = linkedMapOf<String, MutableMap<String, String>>()
         private val apiFlags = linkedMapOf<String, Boolean>()
+        private val apiVersionLabels = linkedMapOf<String, String>()
         private var surface: DocPluginTestSurface? = null
         private val classpath = mutableListOf<File>()
         private val extraArgs = mutableListOf<String>()
@@ -106,6 +108,19 @@ class DocPluginTestFixture private constructor() {
 
         /** Configures multiple feature flags (`qualifiedFlagName -> enabled`). */
         fun apiFlags(flags: Map<String, Boolean>): Builder = apply { apiFlags.putAll(flags) }
+
+        /**
+         * Configures a `--api-version-label <version>:<label>` mapping (for example,
+         * `apiVersionLabel("36.0", "Baklava")` or `apiVersionLabel("10000", "CinnamonBun")`).
+         */
+        fun apiVersionLabel(version: String, label: String): Builder = apply {
+            apiVersionLabels[version] = label
+        }
+
+        /** Configures multiple `--api-version-label` mappings (`version -> label`). */
+        fun apiVersionLabels(labels: Map<String, String>): Builder = apply {
+            apiVersionLabels.putAll(labels)
+        }
 
         /** Selects an API surface preset (`PUBLIC` or `SYSTEM`). */
         fun surface(surface: DocPluginTestSurface): Builder = apply { this.surface = surface }
@@ -219,6 +234,11 @@ class DocPluginTestFixture private constructor() {
                     args.add(ARG_DOC_PLUGIN_OPTION)
                     args.add("$pluginId:$key=$value")
                 }
+            }
+
+            for ((version, label) in apiVersionLabels) {
+                args.add(ARG_API_VERSION_LABEL)
+                args.add("$version:$label")
             }
 
             args.add(ARG_DOC_STUBS)

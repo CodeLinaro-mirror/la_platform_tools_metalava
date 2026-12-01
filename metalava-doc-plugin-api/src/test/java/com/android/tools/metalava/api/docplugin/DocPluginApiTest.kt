@@ -131,6 +131,9 @@ class DocPluginApiTest {
             .isEqualTo("ifFlagBlock:pkg.Flags.FLAG_A:@see Foo:null")
         assertThat(context.ifFlagBlock("pkg.Flags.FLAG_A", "@see Foo", "@see Bar"))
             .isEqualTo("ifFlagBlock:pkg.Flags.FLAG_A:@see Foo:@see Bar")
+
+        assertThat(context.apiVersionLabel("36.0")).isEqualTo("label:36.0")
+        assertThat(context.unfinalizedApiVersionLabel()).isEqualTo("label:10000")
     }
 
     @Test
@@ -209,6 +212,10 @@ class DocPluginApiTest {
             "method:$qualifiedClassName#$methodName(${erasedParameterTypes.joinToString(",")}):$label"
 
         override fun isFlagReverted(flagName: String): Boolean = false
+
+        override fun apiVersionLabel(apiVersion: String): String = "label:$apiVersion"
+
+        override fun unfinalizedApiVersionLabel(): String = "label:10000"
 
         override fun ifFlag(flagFieldRef: String, thenDoc: String, elseDoc: String?): String =
             "ifFlag:$flagFieldRef:$thenDoc:$elseDoc"

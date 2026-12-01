@@ -358,4 +358,69 @@ class DocPluginTestFixtureTest {
         assertThat(result.issues).isEmpty()
         assertThat(result.stubFor("test.pkg.KotlinApi")).contains("Kotlin plugin doc: from-kt")
     }
+
+    @Test
+    fun `apiVersionLabel configures labels for released and unfinalized versions`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.versions"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Tag")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            val released = context.apiVersionLabel("36.0")
+                            val next = context.unfinalizedApiVersionLabel()
+                            sink.append("Released=$released, Next=$next.")
+                        }
+                    }
+            }
+
+        val sources =
+            listOf(
+                DocPluginTestSource.java(
+                    """
+                        package test.pkg;
+
+                        /** @hide */
+                        public @interface Tag {}
+                    """,
+                ),
+                DocPluginTestSource.java(
+                    """
+                        package test.pkg;
+
+                        @Tag
+                        public class Api {}
+                    """,
+                ),
+            )
+
+        val defaultResult =
+            DocPluginTestFixture.run {
+                plugin(plugin)
+                sources(sources)
+            }
+        assertThat(defaultResult.exitCode).isEqualTo(0)
+        assertThat(defaultResult.issues).isEmpty()
+        assertThat(defaultResult.stubFor("test.pkg.Api")).contains("Released=36.0, Next=10000.")
+
+        val labeledResult =
+            DocPluginTestFixture.run {
+                plugin(plugin)
+                sources(sources)
+                apiVersionLabel("36.0", "Baklava")
+                apiVersionLabel("10000", "CinnamonBun")
+            }
+        assertThat(labeledResult.exitCode).isEqualTo(0)
+        assertThat(labeledResult.issues).isEmpty()
+        assertThat(labeledResult.stubFor("test.pkg.Api"))
+            .contains("Released=Baklava, Next=CinnamonBun.")
+    }
 }

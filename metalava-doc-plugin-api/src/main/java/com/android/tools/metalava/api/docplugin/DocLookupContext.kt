@@ -154,6 +154,22 @@ interface DocLookupContext {
     fun isFlagReverted(flagName: String): Boolean
 
     /**
+     * Returns the display label configured for [apiVersion] via `--api-version-label` (for example,
+     * `"36.0"` to `"Baklava"`), or the normalized version string if no custom label is configured.
+     *
+     * If [apiVersion] is not a valid API version string, reports a plugin error anchored to the
+     * item currently being processed and returns [apiVersion] unchanged.
+     */
+    fun apiVersionLabel(apiVersion: String): String
+
+    /**
+     * Returns the display label for unfinalized APIs (for example, active flagged changes targeting
+     * the next release), as configured via `--api-version-label` for Metalava's unfinalized API
+     * version placeholder (defaulting to `"10000"`).
+     */
+    fun unfinalizedApiVersionLabel(): String
+
+    /**
      * Formats an inline conditional Javadoc directive (`{@if (flag(...)) { ... }}`) that emits
      * [thenDoc] only when [flagFieldRef] — a fully qualified Java flag constant reference (e.g.,
      * `"android.app.admin.flags.Flags.FLAG_NAME"`, unlike [isFlagReverted]'s `"pkg.flag_name"`) —

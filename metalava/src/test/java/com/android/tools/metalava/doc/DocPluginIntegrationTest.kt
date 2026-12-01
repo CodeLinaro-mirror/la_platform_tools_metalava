@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.doc
 
+import com.android.tools.metalava.ARG_API_VERSION_LABEL
 import com.android.tools.metalava.ARG_DOC_PLUGIN
 import com.android.tools.metalava.ARG_DOC_PLUGIN_OPTION
 import com.android.tools.metalava.ARG_ENHANCE_DOCUMENTATION
@@ -1402,6 +1403,178 @@ class DocPluginIntegrationTest : DriverTest() {
                 ),
         )
         assertThat(firstClosed).isTrue()
+    }
+
+    @Test
+    fun `apiVersionLabel and unfinalizedApiVersionLabel resolve configured labels and defaults`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.versions"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Versioned")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            val v36 = context.apiVersionLabel("36.0")
+                            val v35Normalized = context.apiVersionLabel("035.0")
+                            val v34 = context.apiVersionLabel("34")
+                            val next = context.unfinalizedApiVersionLabel()
+                            sink.append("Versions: $v36, $v35Normalized, $v34, next=$next.")
+                        }
+                    }
+            }
+
+        val sources =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+
+                        /** @hide */
+                        public @interface Versioned {}
+                    """,
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Foo {
+                            @Versioned
+                            public void bar() {}
+                        }
+                    """,
+                ),
+            )
+
+        // Default behavior without --api-version-label uses normalized numeric versions and 10000.
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+            sourceFiles = sources,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Foo {
+                            public Foo() { throw new RuntimeException("Stub!"); }
+                            /** Versions: 36.0, 35.0, 34, next=10000. */
+                            public void bar() { throw new RuntimeException("Stub!"); }
+                            }
+                        """,
+                    ),
+                ),
+        )
+
+        // Configured --api-version-label mappings override matching released and unfinalized
+        // labels.
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            extraArguments =
+                arrayOf(
+                    ARG_ENHANCE_DOCUMENTATION,
+                    ARG_API_VERSION_LABEL,
+                    "36.0:Baklava",
+                    ARG_API_VERSION_LABEL,
+                    "10000:CinnamonBun",
+                ),
+            sourceFiles = sources,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Foo {
+                            public Foo() { throw new RuntimeException("Stub!"); }
+                            /** Versions: Baklava, 35.0, 34, next=CinnamonBun. */
+                            public void bar() { throw new RuntimeException("Stub!"); }
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `apiVersionLabel reports DocPluginError and returns input unchanged on invalid version`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.versions"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.BadVersion")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            val badWord = context.apiVersionLabel("not-a-version")
+                            val empty = context.apiVersionLabel("")
+                            val overflow = context.apiVersionLabel("99999999999999999999")
+                            sink.append("Fallback: [$badWord] [$empty] [$overflow].")
+                        }
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+            expectedIssues =
+                """
+                    src/test/pkg/Foo.java:5: error: [test.versions] Invalid API version '' [DocPluginError]
+                    src/test/pkg/Foo.java:5: error: [test.versions] Invalid API version '99999999999999999999' [DocPluginError]
+                    src/test/pkg/Foo.java:5: error: [test.versions] Invalid API version 'not-a-version' [DocPluginError]
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface BadVersion {}
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {
+                                @BadVersion
+                                public void bar() {}
+                            }
+                        """,
+                    ),
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Foo {
+                            public Foo() { throw new RuntimeException("Stub!"); }
+                            /** Fallback: [not-a-version] [] [99999999999999999999]. */
+                            public void bar() { throw new RuntimeException("Stub!"); }
+                            }
+                        """,
+                    ),
+                ),
+        )
     }
 
     /** Compiles [sources] into a real test plugin JAR under [temporaryFolder]. */

@@ -29,6 +29,7 @@ import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.doc.linkToClass as docLinkToClass
 import com.android.tools.metalava.doc.linkToField as docLinkToField
@@ -45,6 +46,7 @@ import com.android.tools.metalava.model.RecordComponentItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.annotation.binding.bindTo
 import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.reporter.Reportable
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
 
@@ -62,11 +64,11 @@ private constructor(
     private val sessionsByAnnotation: Map<String, List<ActivePluginSession>>,
 ) : AutoCloseable {
 
-    /** Active per-invocation plugin session paired with its scoped [DocLookupContext]. */
+    /** Active per-invocation plugin session paired with its scoped [DocLookupContextImpl]. */
     private class ActivePluginSession(
         val pluginId: String,
         val session: AnnotationDocSession,
-        val lookupContext: DocLookupContext,
+        val lookupContext: DocLookupContextImpl,
     )
 
     /**
@@ -77,7 +79,9 @@ private constructor(
         val matching = sessionsByAnnotation[annotation.qualifiedName] ?: return
         for (active in matching) {
             val sink = DocOutputSinkImpl(item, active.pluginId, reporter)
-            active.session.process(annotation, item, active.lookupContext, sink)
+            active.lookupContext.withCurrentTarget(item) {
+                active.session.process(annotation, item, active.lookupContext, sink)
+            }
         }
     }
 
@@ -124,6 +128,7 @@ private constructor(
             extraPlugins: List<AnnotationDocPlugin>,
             pluginOptions: Map<String, Map<String, String>>,
             cliOptionPluginIds: Set<String>,
+            apiVersionLabelProvider: ApiVersionLabelProvider = ApiVersion::toString,
         ): DocPluginRuntime {
             if (pluginJars.isEmpty() && extraPlugins.isEmpty() && cliOptionPluginIds.isEmpty()) {
                 return EMPTY
@@ -178,6 +183,7 @@ private constructor(
                                     pluginId = plugin.id,
                                     codebase = codebase,
                                     reporter = reporter,
+                                    apiVersionLabelProvider = apiVersionLabelProvider,
                                 ),
                         )
                     activeSessions.add(active)
@@ -253,7 +259,25 @@ private class DocLookupContextImpl(
     private val pluginId: String,
     private val codebase: Codebase,
     private val reporter: Reporter,
+    private val apiVersionLabelProvider: ApiVersionLabelProvider,
 ) : DocLookupContext {
+    /**
+     * Item currently being processed by [AnnotationDocSession.process], used to anchor diagnostics
+     * from methods that do not take an explicit target item (such as [apiVersionLabel]).
+     */
+    private var currentTarget: Item? = null
+
+    /** Executes [block] with [target] recorded as the active item for diagnostics. */
+    inline fun withCurrentTarget(target: Item, block: () -> Unit) {
+        val previous = currentTarget
+        currentTarget = target
+        try {
+            block()
+        } finally {
+            currentTarget = previous
+        }
+    }
+
     /** Verifies [apiItem] is an internal [Item] belonging to the active [codebase]. */
     private fun requireActiveItem(apiItem: ApiItem): Item {
         val item =
@@ -351,6 +375,23 @@ private class DocLookupContextImpl(
         return apiFlags[flagName].action.revert
     }
 
+    override fun apiVersionLabel(apiVersion: String): String {
+        val parsed =
+            ApiVersion.fromStringOrNull(apiVersion)
+                ?: run {
+                    reporter.report(
+                        Issues.DOC_PLUGIN_ERROR,
+                        currentTarget as Reportable?,
+                        "[$pluginId] Invalid API version '$apiVersion'",
+                    )
+                    return apiVersion
+                }
+        return apiVersionLabelProvider(parsed)
+    }
+
+    override fun unfinalizedApiVersionLabel(): String =
+        apiVersionLabelProvider(UNFINALIZED_API_VERSION)
+
     override fun ifFlag(flagFieldRef: String, thenDoc: String, elseDoc: String?): String =
         if (elseDoc == null) {
             "{@if (flag($flagFieldRef)) {$thenDoc}}"
@@ -392,6 +433,9 @@ private class DocLookupContextImpl(
     }
 
     companion object {
+        /** Placeholder [ApiVersion] used by Metalava for unfinalized APIs. */
+        private val UNFINALIZED_API_VERSION = ApiVersion.fromLevel(10000)
+
         /**
          * Formats block tag lines for placement inside an `@if (...) { ... }` block, prefixing
          * line-starting `@<tag>` directives with `:` as required by Metalava's conditional block

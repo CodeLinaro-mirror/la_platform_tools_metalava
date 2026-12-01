@@ -150,6 +150,7 @@ class DocAnalyzer(
                 extraPlugins = executionEnvironment.testEnvironment?.docPlugins.orEmpty(),
                 pluginOptions = docPluginOptions,
                 cliOptionPluginIds = docPluginCliOptionIds,
+                apiVersionLabelProvider = apiVersionLabelProvider,
             )
             .use { docPluginRuntime -> documentsFromAnnotations(docPluginRuntime) }
     }

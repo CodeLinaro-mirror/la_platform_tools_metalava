@@ -67,7 +67,16 @@ public class DocPluginApiJavaTest {
                         DocOutputSink sink) {
                     String link =
                             lookup.linkToClass(target, "test.Foo", () -> "fallback");
-                    sink.append((prefix != null ? prefix : "") + link);
+                    String version = lookup.apiVersionLabel("36.0");
+                    String next = lookup.unfinalizedApiVersionLabel();
+                    sink.append(
+                            (prefix != null ? prefix : "")
+                                    + link
+                                    + " ("
+                                    + version
+                                    + "->"
+                                    + next
+                                    + ")");
                     sink.append("returns value", DocPlacement.RETURN);
                 }
             };
@@ -161,6 +170,16 @@ public class DocPluginApiJavaTest {
                     }
 
                     @Override
+                    public String apiVersionLabel(String apiVersion) {
+                        return "36.0".equals(apiVersion) ? "Baklava" : apiVersion;
+                    }
+
+                    @Override
+                    public String unfinalizedApiVersionLabel() {
+                        return "CinnamonBun";
+                    }
+
+                    @Override
                     public String ifFlag(String flagFieldRef, String thenDoc, String elseDoc) {
                         return thenDoc;
                     }
@@ -203,6 +222,9 @@ public class DocPluginApiJavaTest {
             session.close();
         }
 
-        assertThat(emitted).containsExactly("MAIN:See: {@link test.Foo}", "RETURN:returns value");
+        assertThat(emitted)
+                .containsExactly(
+                        "MAIN:See: {@link test.Foo} (Baklava->CinnamonBun)",
+                        "RETURN:returns value");
     }
 }

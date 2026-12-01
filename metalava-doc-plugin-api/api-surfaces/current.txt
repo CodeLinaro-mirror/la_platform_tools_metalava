@@ -17,6 +17,7 @@ package com.android.tools.metalava.api.docplugin {
   }
 
   public interface DocLookupContext {
+    method public String apiVersionLabel(String apiVersion);
     method public <T> T? bind(com.android.tools.metalava.api.model.ApiAnnotation annotation, com.android.tools.metalava.api.model.ApiItem target, Class<T> clazz);
     method public com.android.tools.metalava.api.model.ApiClass? findClass(String qualifiedName);
     method public default String ifFlag(String flagFieldRef, String thenDoc);
@@ -36,6 +37,7 @@ package com.android.tools.metalava.api.docplugin {
     method public void reportWarning(com.android.tools.metalava.api.model.ApiItem target, String message);
     method public com.android.tools.metalava.api.model.ApiClass? resolveClass(com.android.tools.metalava.api.model.ApiType type);
     method public com.android.tools.metalava.api.model.ApiClass? resolveClass(String erasedName);
+    method public String unfinalizedApiVersionLabel();
   }
 
   public final class DocLookupContextKt {
