@@ -22,7 +22,11 @@ import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.DelegatedVisitor
 import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.JAVA_ENUM_VALUES
+import com.android.tools.metalava.model.JAVA_ENUM_VALUE_OF
+import com.android.tools.metalava.model.JAVA_LANG_STRING
 import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeStringConfiguration
 import com.android.tools.metalava.model.VisibilityLevel
@@ -41,13 +45,22 @@ class ProguardWriter(
     private val config: Config = Config.FORMAT_1,
 ) : DelegatedVisitor {
     /** Configuration controlling ProGuard keep-rule generation behavior. */
-    class Config {
+    data class Config(
+        /**
+         * Whether to emit synthetic `valueOf`, `values`, and (when [ClassItem.sourceLanguage] is
+         * [SourceLanguage.KOTLIN]) `getEntries` methods on enums.
+         */
+        val emitSyntheticEnumMethods: Boolean = false,
+    ) {
         companion object {
             /** Legacy ProGuard keep-file behavior (format `1`). */
             val FORMAT_1 = Config()
 
             /** Bytecode-accurate ProGuard keep-file behavior (format `2`). */
-            val FORMAT_2 = Config()
+            val FORMAT_2 =
+                Config(
+                    emitSyntheticEnumMethods = true,
+                )
         }
     }
 
@@ -73,7 +86,10 @@ class ProguardWriter(
     private val classKeepRules = TreeMap<ClassKey, MutableMap<String, MemberRule>>()
 
     override fun visitClass(cls: ClassItem) {
-        getOrCreateMembers(cls)
+        val members = getOrCreateMembers(cls)
+        if (config.emitSyntheticEnumMethods && cls.isEnum()) {
+            addEnumSyntheticMethods(cls, members)
+        }
     }
 
     override fun visitConstructor(constructor: ConstructorItem) {
@@ -216,6 +232,47 @@ class ProguardWriter(
         }
     }
 
+    /**
+     * Add synthetic enum methods (`valueOf`, `values`, and Kotlin's `getEntries`) that are omitted
+     * by Metalava's model builders so signature files stay concise but must be kept in JVM
+     * bytecode.
+     */
+    private fun addEnumSyntheticMethods(cls: ClassItem, members: MutableMap<String, MemberRule>) {
+        val binaryName = getCleanTypeName(cls.type())
+        addMemberRule(
+            members,
+            MemberRule(
+                kind = MemberKind.METHOD,
+                name = JAVA_ENUM_VALUE_OF,
+                parameterSortKeys = listOf(JAVA_LANG_STRING),
+                rule = "public static $binaryName $JAVA_ENUM_VALUE_OF($JAVA_LANG_STRING);",
+            ),
+        )
+        addMemberRule(
+            members,
+            MemberRule(
+                kind = MemberKind.METHOD,
+                name = JAVA_ENUM_VALUES,
+                parameterSortKeys = emptyList(),
+                rule = "public static $binaryName[] $JAVA_ENUM_VALUES();",
+            ),
+        )
+
+        // Compare sourceLanguage directly instead of calling isKotlin(), which throws on
+        // SourceLanguage.UNKNOWN (omitting getEntries() when the source language is unknown).
+        if (cls.sourceLanguage == SourceLanguage.KOTLIN) {
+            addMemberRule(
+                members,
+                MemberRule(
+                    kind = MemberKind.METHOD,
+                    name = KOTLIN_ENUM_GET_ENTRIES,
+                    parameterSortKeys = emptyList(),
+                    rule = "public static $KOTLIN_ENUM_ENTRIES $KOTLIN_ENUM_GET_ENTRIES();",
+                ),
+            )
+        }
+    }
+
     /** Append a parenthesized, comma-separated list of erased [parameterTypes]. */
     private fun StringBuilder.appendParametersKeepList(parameterTypes: List<String>) {
         append("(")
@@ -291,6 +348,9 @@ class ProguardWriter(
 
             first.rule.compareTo(second.rule)
         }
+
+        private const val KOTLIN_ENUM_GET_ENTRIES = "getEntries"
+        private const val KOTLIN_ENUM_ENTRIES = "kotlin.enums.EnumEntries"
 
         private val PROGUARD_TYPE_STRING_CONFIGURATION =
             TypeStringConfiguration(

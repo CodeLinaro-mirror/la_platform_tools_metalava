@@ -838,23 +838,27 @@ class KeepFileTest : DriverTest() {
                         """
                     ),
                 ),
-            // TODO: Emit synthetic valueOf(java.lang.String) and values() methods on API enums in
-            // format 2.
             proguard =
                 """
                     -keep class test.pkg.Color {
                         public int code();
+                        public static test.pkg.Color valueOf(java.lang.String);
+                        public static test.pkg.Color[] values();
                         public static test.pkg.Color GREEN;
                         public static test.pkg.Color RED;
                     }
                     -keep class test.pkg.Operation {
                         public abstract int apply(int, int);
+                        public static test.pkg.Operation valueOf(java.lang.String);
+                        public static test.pkg.Operation[] values();
                         public static test.pkg.Operation PLUS;
                     }
                     -keep class test.pkg.Outer {
                         <init>();
                     }
                     -keep class test.pkg.Outer${"$"}Nested {
+                        public static test.pkg.Outer${"$"}Nested valueOf(java.lang.String);
+                        public static test.pkg.Outer${"$"}Nested[] values();
                         public static test.pkg.Outer${"$"}Nested ONE;
                     }
                 """,
@@ -891,12 +895,13 @@ class KeepFileTest : DriverTest() {
                         """
                     ),
                 ),
-            // TODO: Emit synthetic getEntries(), valueOf(java.lang.String), and values() methods
-            // on Kotlin API enums in format 2.
             proguard =
                 """
                     -keep class test.pkg.Direction {
+                        public static kotlin.enums.EnumEntries getEntries();
                         public java.lang.String label();
+                        public static test.pkg.Direction valueOf(java.lang.String);
+                        public static test.pkg.Direction[] values();
                         public static test.pkg.Direction NORTH;
                         public static test.pkg.Direction SOUTH;
                     }
@@ -904,6 +909,9 @@ class KeepFileTest : DriverTest() {
                         <init>();
                     }
                     -keep class test.pkg.Outer${"$"}Nested {
+                        public static kotlin.enums.EnumEntries getEntries();
+                        public static test.pkg.Outer${"$"}Nested valueOf(java.lang.String);
+                        public static test.pkg.Outer${"$"}Nested[] values();
                         public static test.pkg.Outer${"$"}Nested ALPHA;
                     }
                 """,
@@ -1108,7 +1116,7 @@ class KeepFileTest : DriverTest() {
                     ),
                 ),
             // TODO: Include the implicit enclosing class parameter in non-static inner class
-            // constructors, and emit synthetic enum methods on OuterEnum in format 2.
+            // constructors in format 2.
             proguard =
                 """
                     -keep class test.pkg.Outer {
@@ -1128,6 +1136,8 @@ class KeepFileTest : DriverTest() {
                         <init>(java.lang.String);
                     }
                     -keep class test.pkg.OuterEnum {
+                        public static test.pkg.OuterEnum valueOf(java.lang.String);
+                        public static test.pkg.OuterEnum[] values();
                         public static test.pkg.OuterEnum VALUE;
                     }
                     -keep class test.pkg.OuterEnum${"$"}EnumInner {
@@ -1510,11 +1520,12 @@ class KeepFileTest : DriverTest() {
                         }
                     """
                 ),
-            // TODO: Filter out typealias and @KotlinOnly methods, and emit enum valueOf/values
-            // synthetic methods in format 2.
+            // TODO: Filter out typealias and @KotlinOnly methods in format 2.
             proguard =
                 """
                     -keep class test.pkg.Mode {
+                        public static test.pkg.Mode valueOf(java.lang.String);
+                        public static test.pkg.Mode[] values();
                         public static test.pkg.Mode FAST;
                     }
                     -keep class test.pkg.Service {
