@@ -44,6 +44,7 @@ import com.android.tools.metalava.model.item.DefaultCodebaseAssembler
 import com.android.tools.metalava.model.item.DefaultItemFactory
 import com.android.tools.metalava.model.item.PackageInfo
 import com.android.tools.metalava.model.source.doc.DocCommentContext
+import com.android.tools.metalava.model.source.doc.DocCommentFormat
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces
 import com.android.tools.metalava.model.value.OptionalValueProvider
 import com.android.tools.metalava.model.value.Value
@@ -58,7 +59,9 @@ import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import org.junit.Test
 
 /** Unit tests for [AbstractItemDocumentation], including [DocCommentContext.checkReference]. */
@@ -173,6 +176,7 @@ class AbstractItemDocumentationTest {
             annotationNames: List<String> = emptyList(),
             flagName: String? = null,
             containingClass: ClassItem? = null,
+            documentationFactory: ItemDocumentationFactory? = null,
         ): SkeletonClassItem {
             val packageName =
                 containingClass?.containingPackage?.qualifiedName
@@ -184,7 +188,7 @@ class AbstractItemDocumentationTest {
                         visibility,
                         createAnnotations(annotationNames, flagName),
                     ),
-                documentationFactory = docFactory(doc),
+                documentationFactory = documentationFactory ?: docFactory(doc),
                 classKind = classKind,
                 containingClass = containingClass,
                 containingPackage = pkg,
@@ -815,5 +819,142 @@ class AbstractItemDocumentationTest {
         )
         assertEquals(true, context.reportedReportables.isNotEmpty())
         assertEquals(true, context.reportedReportables.all { it === method })
+    }
+
+    @Test
+    fun `Test Markdown documentation short-circuits surface and deprecated queries without reading text`() {
+        val context = TestContext()
+
+        // Custom Markdown SourceComment whose `text` property fails if accessed, proving that
+        // API-selection queries never materialize or parse Markdown comment text.
+        val nonReadableMarkdownComment =
+            object : SourceComment {
+                override val fileLocation: FileLocation
+                    get() = FileLocation.UNKNOWN
+
+                override val startOffset: Int
+                    get() = -1
+
+                override val format: DocCommentFormat
+                    get() = DocCommentFormat.MARKDOWN
+
+                override val text: String
+                    get() =
+                        error("SourceComment.text must not be read for Markdown surface queries")
+            }
+
+        val markdownClass =
+            context.createClass(
+                "test.pkg.MarkdownClass",
+                documentationFactory = { item ->
+                    createSourceItemDocumentation(item, nonReadableMarkdownComment)
+                },
+            )
+
+        // Initializing `selectedApi` checks `isHidden`, `isRemoved`, `hasBlockTagOfType("hide")`,
+        // and `isDeprecated`; none of them may access `SourceComment.text`.
+        markdownClass.selectedApi
+        assertFalse(markdownClass.originallyDeprecated)
+
+        val doc = markdownClass.documentation!!
+        for (instance in listOf(doc, doc.duplicate(markdownClass), doc.snapshot(markdownClass))) {
+            assertFalse(instance.isHidden)
+            assertFalse(instance.isRemoved)
+            assertFalse(instance.isDeprecated)
+            assertFalse(instance.hasBlockTagOfType("hide"))
+            assertFalse(instance.hasBlockTagOfType("removed"))
+            assertFalse(instance.hasBlockTagOfType("doconly"))
+        }
+
+        // Counterfactual: traditional `/** ... */` comments still honor `@hide` and `@deprecated`.
+        val hiddenJavadoc = context.createClass("test.pkg.HiddenJavadoc", doc = "/** @hide */")
+        assertTrue(hiddenJavadoc.documentation!!.isHidden)
+        assertTrue(hiddenJavadoc.documentation!!.hasBlockTagOfType("hide"))
+
+        val deprecatedJavadoc =
+            context.createClass("test.pkg.DeprecatedJavadoc", doc = "/** @deprecated use other */")
+        deprecatedJavadoc.selectedApi
+        assertTrue(deprecatedJavadoc.documentation!!.isDeprecated)
+        assertTrue(deprecatedJavadoc.originallyDeprecated)
+    }
+
+    @Test
+    fun `Test Markdown documentation checks and strips dangling deprecated tag when printing`() {
+        val context = TestContext()
+
+        fun markdownComment(commentText: String) =
+            object : SourceComment {
+                override val fileLocation: FileLocation
+                    get() = FileLocation.UNKNOWN
+
+                override val startOffset: Int
+                    get() = -1
+
+                override val format: DocCommentFormat
+                    get() = DocCommentFormat.MARKDOWN
+
+                override val text: String
+                    get() = commentText
+            }
+
+        // Use bare lines (no `/**` or `///`) so this test works both before and after Stage 1
+        // switches to MarkdownCommentLexer (before Stage 2 MarkdownContentSupplier strips `///`).
+        val commentWithDeprecated = "Summary.\n@deprecated use other"
+
+        // Un-annotated item with a Markdown `@deprecated` tag: reports DeprecationMismatch and
+        // strips `@deprecated` before printing so converted `/** ... */` stubs match `javac` 23+.
+        val unannotatedClass =
+            context.createClass(
+                "test.pkg.UnannotatedMarkdown",
+                documentationFactory = { item ->
+                    createSourceItemDocumentation(item, markdownComment(commentWithDeprecated))
+                },
+            )
+        assertEquals("/** Summary. */\n", context.printDoc(unannotatedClass))
+        assertEquals(
+            "error: Class test.pkg.UnannotatedMarkdown: @Deprecated annotation (not present) and @deprecated doc tag (present) do not match [DeprecationMismatch]",
+            context.removeReportedIssues(),
+        )
+
+        // Counterfactual: when `@Deprecated` is present (`originallyDeprecated == true`), printing
+        // preserves `@deprecated` with no issue.
+        val annotatedClass =
+            context.createClass(
+                "test.pkg.AnnotatedMarkdown",
+                documentationFactory = { item ->
+                    createSourceItemDocumentation(item, markdownComment(commentWithDeprecated))
+                },
+            )
+        annotatedClass.mutateModifiers { setDeprecated(true) }
+        assertEquals(
+            """
+                /**
+                 * Summary.
+                 * @deprecated use other
+                 */
+            """
+                .trimIndent() + "\n",
+            context.printDoc(annotatedClass),
+        )
+        assertEquals("", context.removeReportedIssues())
+
+        // Un-annotated member inside a `@Deprecated` class (`effectivelyDeprecated == true`,
+        // `originallyDeprecated == false`) still reports DeprecationMismatch and strips the tag,
+        // matching `javac` 23+.
+        val nestedInDeprecated =
+            context.createClass(
+                "test.pkg.AnnotatedMarkdown.Nested",
+                containingClass = annotatedClass,
+                documentationFactory = { item ->
+                    createSourceItemDocumentation(item, markdownComment(commentWithDeprecated))
+                },
+            )
+        assertTrue(nestedInDeprecated.effectivelyDeprecated)
+        assertFalse(nestedInDeprecated.originallyDeprecated)
+        assertEquals("/** Summary. */\n", context.printDoc(nestedInDeprecated))
+        assertEquals(
+            "error: Class test.pkg.AnnotatedMarkdown.Nested: @Deprecated annotation (not present) and @deprecated doc tag (present) do not match [DeprecationMismatch]",
+            context.removeReportedIssues(),
+        )
     }
 }

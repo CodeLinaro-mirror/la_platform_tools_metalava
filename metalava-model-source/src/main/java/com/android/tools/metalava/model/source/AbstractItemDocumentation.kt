@@ -71,7 +71,9 @@ internal interface DocCommentSupplier {
 
 /**
  * Legacy API-surface block tags (`@hide`, `@doconly`, `@removed`) that are stripped before printing
- * documentation comments so downstream tools (such as `doclava`) do not act on them.
+ * documentation comments so downstream tools (such as `doclava`) do not act on them, and disallowed
+ * in JEP 467 `///` Markdown documentation comments (where querying them short-circuits to `false`
+ * without parsing the comment).
  */
 private val LEGACY_SURFACE_BLOCK_TAGS = setOf("hide", "doconly", "removed")
 
@@ -91,6 +93,10 @@ internal abstract class AbstractItemDocumentation(
 
     override val fileLocation: FileLocation
         get() = docCommentSupplier?.fileLocation ?: FileLocation.UNKNOWN
+
+    /** The syntax format of this documentation comment, checked without forcing parsing. */
+    private val format: DocCommentFormat
+        get() = _docComment?.format ?: docCommentSupplier?.format ?: DocCommentFormat.JAVADOC
 
     /**
      * Obtain the initial [DocComment] for this documentation when [docComment] is first accessed
@@ -353,10 +359,22 @@ internal abstract class AbstractItemDocumentation(
         }
 
     override val isDeprecated: Boolean
-        get() = hasBlockTagOfType("deprecated")
+        get() {
+            // JEP 467 `///` Markdown comments do not mark an item as deprecated via `@deprecated`
+            // alone (matching `javac` 23+); `@Deprecated` must be used instead.
+            if (format == DocCommentFormat.MARKDOWN) {
+                return false
+            }
+            return hasBlockTagOfType("deprecated")
+        }
 
-    override fun hasBlockTagOfType(blockTagType: String) =
-        docComment.hasBlockTagOfType(blockTagType)
+    override fun hasBlockTagOfType(blockTagType: String): Boolean {
+        // Disallow legacy surface doc tags in Markdown comments without forcing comment parsing.
+        if (format == DocCommentFormat.MARKDOWN && blockTagType in LEGACY_SURFACE_BLOCK_TAGS) {
+            return false
+        }
+        return docComment.hasBlockTagOfType(blockTagType)
+    }
 
     override fun print(writer: PrintWriter) {
         // Ensure [item.selectedApi] is initialized before stripping `@hide` tags below; otherwise,
@@ -384,7 +402,7 @@ internal abstract class AbstractItemDocumentation(
      * Check the documentation content [docComment] before printing it.
      *
      * Verifies that it does not contain anything which could cause problems downstream, e.g. in
-     * `doclava`.
+     * `doclava`, and that Markdown `@deprecated` tags match `@Deprecated`.
      */
     private fun checkDocumentationBeforePrinting() {
         if (docComment.check(InvalidBlockUseVisitor.INSTANCE)) {
@@ -394,6 +412,23 @@ internal abstract class AbstractItemDocumentation(
                 "Documentation contains '@hide', `@removed` or '@doconly' that is not used as a block tag; that could cause unexpected behavior downstream.",
                 fileLocation,
             )
+        }
+
+        // JEP 467 `///` comments do not mark items as deprecated without `@Deprecated` (matching
+        // `javac` 23+), so `ApiAnalyzer` does not visit non-`@Deprecated` items for them. Check
+        // the reverse direction here when documentation is being printed, and strip the dangling
+        // `@deprecated` tag so converted `/** ... */` stubs stay consistent with `javac`.
+        if (
+            format == DocCommentFormat.MARKDOWN &&
+                !item.originallyDeprecated &&
+                docComment.hasBlockTagOfType("deprecated")
+        ) {
+            item.codebase.reporter.report(
+                Issues.DEPRECATION_MISMATCH,
+                item,
+                "${item.describe(capitalize = true)}: @Deprecated annotation (not present) and @deprecated doc tag (present) do not match",
+            )
+            docComment = docComment.removeBlockTagSections { it.tagType == TagTypes.DEPRECATED }
         }
     }
 

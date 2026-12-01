@@ -404,7 +404,9 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         // If the item is already deprecated then no point in checking javadoc, at least not here.
         if (modifiers.isDeprecated) return
 
-        // Check if the documentation marks the item as deprecated.
+        // Check if the documentation marks the item as deprecated (only traditional `/** ... */`
+        // Javadoc `@deprecated` tags mark an item as deprecated; JEP 467 `///` Markdown comments
+        // require `@Deprecated`, matching `javac` 23+).
         if (documentation?.isDeprecated != true) return
 
         // The item is deprecated.

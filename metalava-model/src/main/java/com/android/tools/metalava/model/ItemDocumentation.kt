@@ -56,7 +56,10 @@ interface ItemDocumentation {
 
     /**
      * True if the documentation itself marks the [Item] as deprecated (i.e. contains an
-     * `@deprecated` block tag).
+     * `@deprecated` block tag in a traditional `/** ... */` Javadoc comment).
+     *
+     * Returns `false` for JEP 467 `///` Markdown documentation comments, matching `javac` 23+ where
+     * `@Deprecated` is required to deprecate an API element.
      */
     val isDeprecated: Boolean
 
