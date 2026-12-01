@@ -18,6 +18,7 @@ package com.android.tools.metalava.api.docplugin
 
 import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiPackage
@@ -92,6 +93,28 @@ class DocPluginApiTest {
     }
 
     @Test
+    fun `DocLookupContext default overloads delegate cleanly`() {
+        val context = RecordingLookupContext()
+        val item = fakeItem()
+        val field = fakeField()
+
+        assertThat(context.linkToField(item, field) { "fallback" }).isEqualTo("field:null")
+        assertThat(context.linkToField(item, field, "lbl") { "fallback" }).isEqualTo("field:lbl")
+
+        assertThat(context.linkToClass(item, "test.Foo") { "fallback" })
+            .isEqualTo("class:test.Foo:null")
+        assertThat(context.linkToClass(item, "test.Foo", "Foo") { "fallback" })
+            .isEqualTo("class:test.Foo:Foo")
+
+        assertThat(context.linkToMethod(item, "test.Foo", "bar", listOf("int")) { "fallback" })
+            .isEqualTo("method:test.Foo#bar(int):null")
+        assertThat(
+                context.linkToMethod(item, "test.Foo", "bar", listOf("int"), "bar") { "fallback" }
+            )
+            .isEqualTo("method:test.Foo#bar(int):bar")
+    }
+
+    @Test
     fun `DocOutputSink default overload appends to MAIN`() {
         val sink = RecordingSink()
         sink.append("main doc")
@@ -128,6 +151,30 @@ class DocPluginApiTest {
 
         override fun resolveClass(type: ApiType): ApiClass? = null
 
+        override fun linkToField(
+            from: ApiItem,
+            field: ApiField,
+            label: String?,
+            onHidden: () -> String,
+        ): String = "field:$label"
+
+        override fun linkToClass(
+            from: ApiItem,
+            qualifiedClassName: String,
+            label: String?,
+            onHidden: () -> String,
+        ): String = "class:$qualifiedClassName:$label"
+
+        override fun linkToMethod(
+            from: ApiItem,
+            qualifiedClassName: String,
+            methodName: String,
+            erasedParameterTypes: List<String>,
+            label: String?,
+            onHidden: () -> String,
+        ): String =
+            "method:$qualifiedClassName#$methodName(${erasedParameterTypes.joinToString(",")}):$label"
+
         override fun reportError(target: ApiItem, message: String) {}
 
         override fun reportWarning(target: ApiItem, message: String) {}
@@ -155,4 +202,12 @@ class DocPluginApiTest {
             override val containingPackage: ApiPackage? = null
             override val itemDescription: String = "item test.Foo"
         }
+
+    private fun fakeField(): ApiField =
+        Proxy.newProxyInstance(
+            ApiField::class.java.classLoader,
+            arrayOf(ApiField::class.java),
+        ) { _, _, _ ->
+            throw UnsupportedOperationException()
+        } as ApiField
 }

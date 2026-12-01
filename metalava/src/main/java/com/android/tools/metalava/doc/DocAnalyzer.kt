@@ -973,12 +973,14 @@ internal inline fun linkToMethod(
  *
  * @param from the [Item] from whose documentation the class is being referenced.
  * @param qualifiedClassName the qualified name of the [ClassItem] to link to.
+ * @param label optional label to include in the `{@link ...}` tag.
  * @param alternate lambda invoked to report an issue and/or return alternate content if the class
  *   cannot be referenced.
  */
 internal inline fun linkToClass(
     from: Item,
     qualifiedClassName: String,
+    label: String? = null,
     alternate: () -> String,
 ): String {
     val codebase = from.codebase
@@ -987,7 +989,8 @@ internal inline fun linkToClass(
     return if (
         cls != null && referenceStrategy.isValidReference(from, cls, ReferenceKind.DOCUMENTATION)
     ) {
-        "{@link ${cls.qualifiedName()}}"
+        val labelSuffix = if (label == null) "" else " $label"
+        "{@link ${cls.qualifiedName()}$labelSuffix}"
     } else {
         alternate()
     }

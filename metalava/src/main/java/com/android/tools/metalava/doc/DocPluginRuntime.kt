@@ -25,13 +25,18 @@ import com.android.tools.metalava.api.docplugin.DocPlacement
 import com.android.tools.metalava.api.docplugin.DocPluginInitContext
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.cli.common.cliError
+import com.android.tools.metalava.doc.linkToClass as docLinkToClass
+import com.android.tools.metalava.doc.linkToField as docLinkToField
+import com.android.tools.metalava.doc.linkToMethod as docLinkToMethod
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.ParameterItem
@@ -258,6 +263,13 @@ private class DocLookupContextImpl(
         return item
     }
 
+    /** Verifies [apiField] is an internal [FieldItem] belonging to the active [codebase]. */
+    private fun requireActiveField(apiField: ApiField): FieldItem {
+        val item = requireActiveItem(apiField)
+        return item as? FieldItem
+            ?: throw IllegalArgumentException("ApiField was not produced by Metalava: $apiField")
+    }
+
     override fun findClass(qualifiedName: String): ApiClass? =
         codebase.findClass(qualifiedName)?.takeIf { it.origin != ClassOrigin.CLASS_PATH }
 
@@ -269,6 +281,37 @@ private class DocLookupContextImpl(
             is ApiClassType -> codebase.resolveClass(type.qualifiedName)
             else -> null
         }
+
+    override fun linkToField(
+        from: ApiItem,
+        field: ApiField,
+        label: String?,
+        onHidden: () -> String,
+    ): String = docLinkToField(requireActiveItem(from), requireActiveField(field), label, onHidden)
+
+    override fun linkToClass(
+        from: ApiItem,
+        qualifiedClassName: String,
+        label: String?,
+        onHidden: () -> String,
+    ): String = docLinkToClass(requireActiveItem(from), qualifiedClassName, label, onHidden)
+
+    override fun linkToMethod(
+        from: ApiItem,
+        qualifiedClassName: String,
+        methodName: String,
+        erasedParameterTypes: List<String>,
+        label: String?,
+        onHidden: () -> String,
+    ): String =
+        docLinkToMethod(
+            from = requireActiveItem(from),
+            qualifiedClassName = qualifiedClassName,
+            methodName = methodName,
+            parameters = erasedParameterTypes.joinToString(", "),
+            label = label,
+            alternate = onHidden,
+        )
 
     override fun reportError(target: ApiItem, message: String) {
         reporter.report(Issues.DOC_PLUGIN_ERROR, requireActiveItem(target), "[$pluginId] $message")

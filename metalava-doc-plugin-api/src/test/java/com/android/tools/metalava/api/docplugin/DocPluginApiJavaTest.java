@@ -20,6 +20,7 @@ import static com.google.common.truth.Truth.assertThat;
 
 import com.android.tools.metalava.api.model.ApiAnnotation;
 import com.android.tools.metalava.api.model.ApiClass;
+import com.android.tools.metalava.api.model.ApiField;
 import com.android.tools.metalava.api.model.ApiItem;
 import com.android.tools.metalava.api.model.ApiType;
 import java.io.File;
@@ -28,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import kotlin.jvm.functions.Function0;
 import org.junit.Test;
 
 /** Verifies Java interoperability of the `:metalava-doc-plugin-api` SPI interfaces. */
@@ -63,7 +65,9 @@ public class DocPluginApiJavaTest {
                         ApiItem target,
                         DocLookupContext lookup,
                         DocOutputSink sink) {
-                    sink.append((prefix != null ? prefix : "") + "generated");
+                    String link =
+                            lookup.linkToClass(target, "test.Foo", () -> "fallback");
+                    sink.append((prefix != null ? prefix : "") + link);
                     sink.append("returns value", DocPlacement.RETURN);
                 }
             };
@@ -118,6 +122,35 @@ public class DocPluginApiJavaTest {
                     }
 
                     @Override
+                    public String linkToField(
+                            ApiItem from,
+                            ApiField field,
+                            String label,
+                            Function0<String> onHidden) {
+                        return onHidden.invoke();
+                    }
+
+                    @Override
+                    public String linkToClass(
+                            ApiItem from,
+                            String qualifiedClassName,
+                            String label,
+                            Function0<String> onHidden) {
+                        return "{@link " + qualifiedClassName + "}";
+                    }
+
+                    @Override
+                    public String linkToMethod(
+                            ApiItem from,
+                            String qualifiedClassName,
+                            String methodName,
+                            List<String> erasedParameterTypes,
+                            String label,
+                            Function0<String> onHidden) {
+                        return onHidden.invoke();
+                    }
+
+                    @Override
                     public void reportError(ApiItem target, String message) {}
 
                     @Override
@@ -144,6 +177,6 @@ public class DocPluginApiJavaTest {
             session.close();
         }
 
-        assertThat(emitted).containsExactly("MAIN:See: generated", "RETURN:returns value");
+        assertThat(emitted).containsExactly("MAIN:See: {@link test.Foo}", "RETURN:returns value");
     }
 }

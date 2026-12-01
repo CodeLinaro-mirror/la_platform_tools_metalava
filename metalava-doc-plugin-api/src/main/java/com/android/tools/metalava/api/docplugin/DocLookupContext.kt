@@ -17,14 +17,16 @@
 package com.android.tools.metalava.api.docplugin
 
 import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiType
 
 /**
- * Per-invocation lookup and diagnostic context provided to [AnnotationDocSession.process].
+ * Per-invocation lookup, linking, and diagnostic context provided to
+ * [AnnotationDocSession.process].
  *
- * Implemented exclusively by Metalava. All [ApiItem] instances passed back to methods on this
- * interface must originate from the active Metalava invocation.
+ * Implemented exclusively by Metalava. All [ApiItem] and [ApiField] instances passed back to
+ * methods on this interface must originate from the active Metalava invocation.
  */
 interface DocLookupContext {
     /**
@@ -47,6 +49,82 @@ interface DocLookupContext {
      * type or cannot be resolved.
      */
     fun resolveClass(type: ApiType): ApiClass?
+
+    /**
+     * Returns a `{@link ...}` tag pointing to [field] if [field] is a valid documentation reference
+     * from [from] in the active API surface, or invokes [onHidden] to produce fallback text (and
+     * optionally report a diagnostic) otherwise.
+     */
+    fun linkToField(
+        from: ApiItem,
+        field: ApiField,
+        onHidden: () -> String,
+    ): String = linkToField(from, field, null, onHidden)
+
+    /**
+     * Returns a `{@link ...}` tag pointing to [field] with an optional display [label] if [field]
+     * is a valid documentation reference from [from] in the active API surface, or invokes
+     * [onHidden] to produce fallback text (and optionally report a diagnostic) otherwise.
+     */
+    fun linkToField(
+        from: ApiItem,
+        field: ApiField,
+        label: String?,
+        onHidden: () -> String,
+    ): String
+
+    /**
+     * Returns a `{@link ...}` tag pointing to the class named [qualifiedClassName] if it resolves
+     * and is a valid documentation reference from [from] in the active API surface, or invokes
+     * [onHidden] to produce fallback text otherwise.
+     */
+    fun linkToClass(
+        from: ApiItem,
+        qualifiedClassName: String,
+        onHidden: () -> String,
+    ): String = linkToClass(from, qualifiedClassName, null, onHidden)
+
+    /**
+     * Returns a `{@link ...}` tag pointing to the class named [qualifiedClassName] with an optional
+     * display [label] if it resolves and is a valid documentation reference from [from] in the
+     * active API surface, or invokes [onHidden] to produce fallback text otherwise.
+     */
+    fun linkToClass(
+        from: ApiItem,
+        qualifiedClassName: String,
+        label: String?,
+        onHidden: () -> String,
+    ): String
+
+    /**
+     * Returns a `{@link ...}` tag pointing to method [methodName] with [erasedParameterTypes]
+     * (e.g., `listOf("int", "java.lang.String")`) on [qualifiedClassName] if it resolves and is a
+     * valid documentation reference from [from] in the active API surface, or invokes [onHidden] to
+     * produce fallback text otherwise.
+     */
+    fun linkToMethod(
+        from: ApiItem,
+        qualifiedClassName: String,
+        methodName: String,
+        erasedParameterTypes: List<String>,
+        onHidden: () -> String,
+    ): String =
+        linkToMethod(from, qualifiedClassName, methodName, erasedParameterTypes, null, onHidden)
+
+    /**
+     * Returns a `{@link ...}` tag pointing to method [methodName] with [erasedParameterTypes] and
+     * an optional display [label] on [qualifiedClassName] if it resolves and is a valid
+     * documentation reference from [from] in the active API surface, or invokes [onHidden] to
+     * produce fallback text otherwise.
+     */
+    fun linkToMethod(
+        from: ApiItem,
+        qualifiedClassName: String,
+        methodName: String,
+        erasedParameterTypes: List<String>,
+        label: String?,
+        onHidden: () -> String,
+    ): String
 
     /**
      * Reports a plugin error diagnostic anchored to [target]'s source location and prefixed with

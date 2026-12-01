@@ -33,6 +33,7 @@ import com.android.tools.metalava.api.model.ApiClassObjectValue
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.xml
 import com.google.common.truth.Truth.assertThat
@@ -339,6 +340,146 @@ class DocPluginIntegrationTest : DriverTest() {
                             public class Foo {
                                 @Checked
                                 public void bad() {}
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `linkToClass, linkToField, linkToMethod validate visibility and raw hidden link is caught`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.links"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> =
+                    setOf("test.pkg.LinkCheck", "test.pkg.RawHiddenLink")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            if (annotation.qualifiedName == "test.pkg.RawHiddenLink") {
+                                sink.append("Raw {@link test.pkg.HiddenHelper}.", DocPlacement.MAIN)
+                                return
+                            }
+                            val visibleCls =
+                                context.linkToClass(target, "test.pkg.VisibleHelper", "Helper") {
+                                    "HIDDEN_CLS"
+                                }
+                            val hiddenCls =
+                                context.linkToClass(target, "test.pkg.HiddenHelper") {
+                                    "FALLBACK_HIDDEN_CLS"
+                                }
+                            val visibleMethod =
+                                context.linkToMethod(
+                                    target,
+                                    "test.pkg.VisibleHelper",
+                                    "compute",
+                                    listOf("int", "java.lang.String"),
+                                    "computeIt",
+                                ) {
+                                    "HIDDEN_METHOD"
+                                }
+                            val hiddenMethod =
+                                context.linkToMethod(
+                                    target,
+                                    "test.pkg.VisibleHelper",
+                                    "secret",
+                                    emptyList(),
+                                ) {
+                                    "FALLBACK_HIDDEN_METHOD"
+                                }
+                            val hiddenField =
+                                context.findClass("test.pkg.VisibleHelper")?.findField("SECRET")!!
+                            val hiddenFieldLink =
+                                context.linkToField(target, hiddenField) { "FALLBACK_HIDDEN_FIELD" }
+                            sink.append(
+                                "$visibleCls | $hiddenCls | $visibleMethod | $hiddenMethod | $hiddenFieldLink",
+                                DocPlacement.MAIN,
+                            )
+                        }
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            extraArguments = arrayOf("--warning", Issues.HIDDEN_DOC_REFERENCE.name),
+            expectedIssues =
+                """
+                    src/test/pkg/Foo.java:8: warning: Class test.pkg.HiddenHelper is hidden [HiddenDocReference]
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface LinkCheck {}
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface RawHiddenLink {}
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public class HiddenHelper {}
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class VisibleHelper {
+                                /** @hide */
+                                public static final int SECRET = 1;
+                                public void compute(int count, String name) {}
+                                /** @hide */
+                                public void secret() {}
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {
+                                @LinkCheck
+                                public void ok() {}
+
+                                @RawHiddenLink
+                                public void rawHidden() {}
+                            }
+                        """,
+                    ),
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Foo {
+                            public Foo() { throw new RuntimeException("Stub!"); }
+                            /** {@link test.pkg.VisibleHelper Helper} | FALLBACK_HIDDEN_CLS | {@link test.pkg.VisibleHelper#compute(int,java.lang.String) computeIt} | FALLBACK_HIDDEN_METHOD | FALLBACK_HIDDEN_FIELD */
+                            public void ok() { throw new RuntimeException("Stub!"); }
+                            /** Raw ERROR[hidden: test.pkg.HiddenHelper]. */
+                            public void rawHidden() { throw new RuntimeException("Stub!"); }
                             }
                         """,
                     ),
