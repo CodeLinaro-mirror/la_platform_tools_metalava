@@ -16,8 +16,11 @@
 
 package com.android.tools.metalava
 
+import com.android.tools.metalava.model.provider.Capability
+import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.kotlin
 import org.junit.Test
 
 class KeepFileTest : DriverTest() {
@@ -432,6 +435,154 @@ class KeepFileTest : DriverTest() {
                     <init>();
                     public void systemMethod();
                 }
+                """,
+        )
+    }
+
+    @Test
+    fun `Buffered rules preserve class and member ordering`() {
+        check(
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Ordered<T> {
+                                public int zField;
+                                public int aField;
+
+                                public Ordered(T value) {}
+
+                                public Ordered(int a, String b) {}
+
+                                public Ordered(String value) {}
+
+                                public Ordered(int a) {}
+
+                                public Ordered() {}
+
+                                public void alpha(T value) {}
+
+                                public void alpha(String a, int b) {}
+
+                                public void alpha(String value) {}
+
+                                public void alpha() {}
+
+                                public static class Inner {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Ordered${"$"}Z {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public enum OrderedEnum {
+                                ZETA,
+                                ALPHA;
+
+                                public static final int zExtra = 2;
+                                public static final int A_FIELD = 1;
+                            }
+                        """
+                    ),
+                ),
+            proguard =
+                """
+                    -keep class test.pkg.Ordered {
+                        <init>();
+                        <init>(int);
+                        <init>(int, java.lang.String);
+                        <init>(java.lang.String);
+                        <init>(java.lang.Object);
+                        public void alpha();
+                        public void alpha(java.lang.String);
+                        public void alpha(java.lang.String, int);
+                        public void alpha(java.lang.Object);
+                        public int aField;
+                        public int zField;
+                    }
+                    -keep class test.pkg.Ordered${"$"}Z {
+                        <init>();
+                    }
+                    -keep class test.pkg.Ordered${"$"}Inner {
+                        <init>();
+                    }
+                    -keep class test.pkg.OrderedEnum {
+                        public static test.pkg.OrderedEnum ALPHA;
+                        public static test.pkg.OrderedEnum ZETA;
+                        public static int A_FIELD;
+                        public static int zExtra;
+                    }
+                """,
+        )
+    }
+
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Buffered rules order typealiases after classes`() {
+        check(
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            typealias ATypeAlias = String
+
+                            class ZClass
+                        """
+                    ),
+                ),
+            proguard =
+                """
+                    -keep class test.pkg.ZClass {
+                        <init>();
+                    }
+                    -keep class test.pkg.ATypeAlias {
+                    }
+                """,
+        )
+    }
+
+    @Test
+    fun `Buffered rules deduplicate identical emitted rules`() {
+        check(
+            signatureSources =
+                arrayOf(
+                    """
+                        // Signature format: 5.0
+                        package test.pkg {
+                          public class Dup {
+                            method public void accept(test.pkg.Ref[]);
+                            method public void accept(test.pkg.Ref2);
+                            method public void accept(test.pkg.Ref...);
+                          }
+                          public class Ref {
+                          }
+                          public class Ref2 {
+                          }
+                        }
+                    """
+                ),
+            proguard =
+                """
+                    -keep class test.pkg.Dup {
+                        public void accept(test.pkg.Ref[]);
+                        public void accept(test.pkg.Ref2);
+                    }
+                    -keep class test.pkg.Ref {
+                    }
+                    -keep class test.pkg.Ref2 {
+                    }
                 """,
         )
     }
