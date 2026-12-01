@@ -34,6 +34,7 @@ class DevicePolicyHistoryTest : BasePolicyAnnotationHandlerTest() {
                       </policy>
                     </policy-changes>
                 """,
+            apiFlags = mapOf("android.app.admin.flags.test_flag" to false),
             policySource =
                 """
                     package test.pkg;
@@ -132,6 +133,7 @@ class DevicePolicyHistoryTest : BasePolicyAnnotationHandlerTest() {
                       </policy>
                     </policy-changes>
                 """,
+            apiFlags = mapOf("android.app.admin.flags.test_flag" to false),
             policySource =
                 """
                     package test.pkg;
@@ -219,6 +221,7 @@ class DevicePolicyHistoryTest : BasePolicyAnnotationHandlerTest() {
                       </policy>
                     </policy-changes>
                 """,
+            apiFlags = mapOf("android.app.admin.flags.test_flag" to false),
             policySource =
                 """
                     package test.pkg;
@@ -834,6 +837,7 @@ class DevicePolicyHistoryTest : BasePolicyAnnotationHandlerTest() {
                       </policy>
                     </policy-changes>
                 """,
+            apiFlags = mapOf("android.app.admin.flags.test_flag" to false),
             policySource =
                 """
                     package test.pkg;
