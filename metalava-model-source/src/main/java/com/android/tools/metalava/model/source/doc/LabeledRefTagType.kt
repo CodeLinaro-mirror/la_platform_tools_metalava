@@ -83,40 +83,26 @@ internal open class LabeledRefTagType(name: String, form: TagTypeForm) :
 
         // Parse the source reference, reporting an error if it could not be done.
         val parsedReference = parseReference(sourceReference, context.docTypeParser)
-        if (parsedReference == null) {
-            reporter.report(
-                Issues.MALFORMED_DOC_REFERENCE,
-                malformedReferenceMessage(sourceReference),
-            )
-        }
-
-        // Resolve the parsed source reference, if available, including any `{@if (flag(...))}`
-        // scope covering `[referenceStart, referenceEndExclusive)`.
         val referenceContext = context.forTextRange(text, referenceStart, referenceEndExclusive)
-        val resolved =
-            // Resolve the reference.
-            parsedReference?.resolveReference(referenceContext, reporter)?.also {
-                checkSourceReferenceValidForResolvedReference(
-                    reporter,
-                    sourceReference,
-                    it.resolvedReference,
+        val tagData =
+            if (parsedReference == null) {
+                reporter.report(
+                    Issues.MALFORMED_DOC_REFERENCE,
+                    malformedReferenceMessage(sourceReference),
+                )
+                LabeledRefTagData(name, sourceReference, null)
+            } else {
+                resolveCodeReference(
+                    context = referenceContext,
+                    reporter = reporter,
+                    parsedReference = parsedReference,
+                    rawSourceReference = sourceReference,
+                    tagName = name,
                 )
             }
 
-        // Get a normalized form of the source reference for use as the label if the resolved
-        // reference is different.
-        val normalizedSourceReference =
-            resolved?.normalizedSourceReference
-                ?: parsedReference?.normalizedForm
-                ?: sourceReference
-
         return ExtractDataResult(
-            LabeledRefTagData(
-                name,
-                normalizedSourceReference,
-                resolved?.resolvedReference,
-                rawSourceReference = sourceReference,
-            ),
+            tagData,
 
             // The source reference and any following whitespace must be removed from the content as
             // they are part of [LinkTagData].
@@ -141,43 +127,78 @@ internal open class LabeledRefTagType(name: String, form: TagTypeForm) :
         return "Malformed reference `$sourceReference`, URLs are not valid in `@$name`, use $replacement instead"
     }
 
-    /**
-     * Check to make sure that the [sourceReference] is valid for [resolved].
-     *
-     * Resolving can handle references which are not valid, e.g. a qualified field reference without
-     * a #. Make sure that the source reference is a valid form for the resolved item.
-     */
-    private fun checkSourceReferenceValidForResolvedReference(
-        reporter: LocationSpecificReporter,
-        sourceReference: String,
-        resolved: ResolvedReference
-    ) {
-        when (resolved) {
-            is FieldReference -> {
-                // Check if the source reference was qualified.
-                val lastDotIndex = sourceReference.lastIndexOf('.')
-                if (lastDotIndex > -1) {
-                    // The source reference was qualified so must have a '#'
-                    val hashIndex = sourceReference.indexOf('#', lastDotIndex)
-                    if (hashIndex == -1) {
-                        reporter.report(
-                            Issues.MALFORMED_DOC_REFERENCE,
-                            "Malformed reference `$sourceReference`, missing '#', should be '${
-                                sourceReference.replaceRange(
-                                    lastDotIndex,
-                                    lastDotIndex + 1,
-                                    "#"
-                                )
-                            }"
-                        )
+    companion object {
+        /**
+         * Resolve an already-parsed [parsedReference] within [context], validate source syntax
+         * (such as `#` on qualified field references), and return the resulting
+         * [LabeledRefTagData].
+         *
+         * Shared by traditional Javadoc `{@link}` / `{@linkplain}` / `@see` tags and JEP 467
+         * Markdown `[ref]` program-element reference links.
+         */
+        internal fun resolveCodeReference(
+            context: DocCommentContext,
+            reporter: LocationSpecificReporter,
+            parsedReference: ParsedReference,
+            rawSourceReference: String,
+            tagName: String,
+        ): LabeledRefTagData {
+            val resolved =
+                parsedReference.resolveReference(context, reporter)?.also {
+                    checkSourceReferenceValidForResolvedReference(
+                        reporter,
+                        rawSourceReference,
+                        it.resolvedReference,
+                    )
+                }
+
+            val normalizedSourceReference =
+                resolved?.normalizedSourceReference ?: parsedReference.normalizedForm
+
+            return LabeledRefTagData(
+                tagName,
+                normalizedSourceReference,
+                resolved?.resolvedReference,
+                rawSourceReference = rawSourceReference,
+            )
+        }
+
+        /**
+         * Check to make sure that the [sourceReference] is valid for [resolved].
+         *
+         * Resolving can handle references which are not valid, e.g. a qualified field reference
+         * without a `#`. Make sure that the source reference is a valid form for the resolved item.
+         */
+        private fun checkSourceReferenceValidForResolvedReference(
+            reporter: LocationSpecificReporter,
+            sourceReference: String,
+            resolved: ResolvedReference,
+        ) {
+            when (resolved) {
+                is FieldReference -> {
+                    // Check if the source reference was qualified.
+                    val lastDotIndex = sourceReference.lastIndexOf('.')
+                    if (lastDotIndex > -1) {
+                        // The source reference was qualified so must have a '#'
+                        val hashIndex = sourceReference.indexOf('#', lastDotIndex)
+                        if (hashIndex == -1) {
+                            reporter.report(
+                                Issues.MALFORMED_DOC_REFERENCE,
+                                "Malformed reference `$sourceReference`, missing '#', should be '${
+                                    sourceReference.replaceRange(
+                                        lastDotIndex,
+                                        lastDotIndex + 1,
+                                        "#",
+                                    )
+                                }",
+                            )
+                        }
                     }
                 }
+                else -> {}
             }
-            else -> {}
         }
-    }
 
-    companion object {
         /**
          * Return `true` if this [String] starts with an RFC 3986 URI scheme followed by `://` (such
          * as `http://` or `https://`).
@@ -1317,6 +1338,38 @@ internal data class LabeledRefTagData(
         printErrorReference(contentPrinter, checkResult, inlineTag.content)
     }
 
+    /** The invalid [ReferenceCheckResult.Invalid] if reference checking failed, or `null`. */
+    val invalidCheckResult: ReferenceCheckResult.Invalid?
+        get() = resolvedReference?.checkResult as? ReferenceCheckResult.Invalid
+
+    /** The normalized source reference (with mapped annotations rewritten). */
+    val effectiveSourceReference: String
+        get() = sourceReference
+
+    /** Format the resolved reference target relative to [containingClassName]. */
+    fun formatTargetReference(containingClassName: String?): String =
+        resolvedReference?.formatForTagReference(containingClassName) ?: sourceReference
+
+    /**
+     * Return the synthesized fallback label to preserve the author's original display text when
+     * qualifying the reference changes its rendered display, or `null` if no extra label is needed.
+     */
+    fun defaultLabelForReference(containingClassName: String?): String? {
+        val formattedReference = formatTargetReference(containingClassName)
+        if (formattedReference == sourceReference || resolvedReference == null) {
+            return null
+        }
+        if (resolvedReference.fullyQualifiedForm == sourceReference) {
+            return null
+        }
+        val sourceReferenceAsLabel = sourceReference.referenceAsLabel()
+        val formattedReferenceAsLabel = formattedReference.referenceAsLabel()
+        if (formattedReferenceAsLabel == sourceReferenceAsLabel) {
+            return null
+        }
+        return sourceReferenceAsLabel
+    }
+
     /**
      * Print the tag contents which consists of the [sourceReference] and the [content] which is the
      * optional label.
@@ -1326,8 +1379,8 @@ internal data class LabeledRefTagData(
      */
     override fun printTagContents(contentPrinter: JavadocContentPrinter, content: JavadocContent?) {
         val writer = contentPrinter.writer
-        val checkResult = resolvedReference?.checkResult
-        if (checkResult is ReferenceCheckResult.Invalid) {
+        val checkResult = invalidCheckResult
+        if (checkResult != null) {
             writer.print(" \"")
             printErrorReference(contentPrinter, checkResult, content)
             writer.print("\"")
@@ -1335,9 +1388,8 @@ internal data class LabeledRefTagData(
         }
 
         writer.print(" ")
-        val formattedReference =
-            resolvedReference?.formatForTagReference(contentPrinter.containingClassName)
-                ?: sourceReference
+        val containingClassName = contentPrinter.containingClassName
+        val formattedReference = formatTargetReference(containingClassName)
 
         writer.print(formattedReference)
 
@@ -1353,45 +1405,11 @@ internal data class LabeledRefTagData(
 
         // Check to see whether it is necessary to add a label to try and preserve the developer's
         // original intent.
-
-        // If the formatted reference is the same as the source reference then there is no point in
-        // duplicating the source reference as the label. This will also be the case if resolved
-        // reference is `null`. It is explicitly checked here to allow the remaining code to take
-        // advantage of smart casting.
-        if (formattedReference == sourceReference || resolvedReference == null) {
-            return
-        }
-
-        // If the fully qualified reference is the same as the source reference then there is no
-        // point in duplicating the source reference as the label. That is because if the formatted
-        // version is not the same as the source reference (checked above) but the fully qualified
-        // form is the same as the source reference then the formatted reference must be a shortened
-        // form of the source reference. The shortening rules implemented here are those mandated by
-        // Javadoc when determining how to display absolute references so the shortened form and the
-        // fully qualified form will have identical representation in the final documentation.
-        // e.g. if the source reference is `test.pkg.Class#FIELD` and it is in the `test.pkg.Class`
-        // then `{@link test.pkg.Class#FIELD}` and `{@link #FIELD}` are identical and will behave as
-        // `{@link test.pkg.Class#FIELD FIELD}`. Using the shorter version saves space and matches
-        // the legacy behavior of the Psi specific qualification process so reduces insignificant
-        // differences in the generated documentation making it easier to see any significant
-        // differences.
-        if (resolvedReference.fullyQualifiedForm == sourceReference) {
-            return
-        }
-
-        // If the source reference and formatted reference would evaluate to the same label then
-        // there is no point in using source reference as the label. This is needed as multiple
-        // references can map to the same label, e.g. `#field` and `field` both map to a label of
-        // `field`.
-        val sourceReferenceAsLabel = sourceReference.referenceAsLabel()
-        val formattedReferenceAsLabel = formattedReference.referenceAsLabel()
-        if (formattedReferenceAsLabel == sourceReferenceAsLabel) {
-            return
-        }
+        val defaultLabel = defaultLabelForReference(containingClassName) ?: return
 
         // Use the source reference as the label.
         writer.print(" ")
-        writer.print(sourceReferenceAsLabel)
+        writer.print(defaultLabel)
     }
 
     /**
