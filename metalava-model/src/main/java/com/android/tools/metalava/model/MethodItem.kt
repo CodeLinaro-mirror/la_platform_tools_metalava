@@ -16,12 +16,16 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.model.value.LegacyValueFormatter
 import com.android.tools.metalava.model.value.StringValue
 import com.android.tools.metalava.model.value.Value
 
 @MetalavaApi
-interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated {
+interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, ApiMethod {
+    override val hasTypeParameters: Boolean
+        get() = typeParameterList.isNotEmpty()
+
     /**
      * The property this method is an accessor for; inverse of [PropertyItem.getter] and
      * [PropertyItem.setter]

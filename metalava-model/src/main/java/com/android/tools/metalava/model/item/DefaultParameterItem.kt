@@ -35,11 +35,11 @@ internal class DefaultParameterItem(
     sourcePosition: SourcePosition,
     sourceLanguage: SourceLanguage,
     modifiers: BaseModifierList,
-    private val name: String,
+    override val name: String,
     protected val publicName: String?,
     private val containingItem: MemberItem,
     override val parameterIndex: Int,
-    private var type: TypeItem,
+    type: TypeItem,
     private val hasDefaultValue: Boolean,
     override val kind: ParameterKind,
 ) :
@@ -51,6 +51,9 @@ internal class DefaultParameterItem(
         modifiers = modifiers,
     ),
     ParameterItem {
+
+    override var type: TypeItem = type
+        private set
 
     init {
         // Set the varargs modifier to true if the type is a varargs.

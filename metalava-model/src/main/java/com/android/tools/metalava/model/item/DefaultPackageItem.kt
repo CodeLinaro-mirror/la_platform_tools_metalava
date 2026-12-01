@@ -38,8 +38,8 @@ internal class DefaultPackageItem(
     targetLanguages: Set<TargetLanguage>,
     modifiers: BaseModifierList,
     documentationFactory: ItemDocumentationFactory,
-    private val qualifiedName: String,
-    val containingPackage: PackageItem?,
+    override val qualifiedName: String,
+    override val containingPackage: PackageItem?,
     override val overviewDocumentation: ResourceFile?,
 ) :
     DefaultSelectableItem(

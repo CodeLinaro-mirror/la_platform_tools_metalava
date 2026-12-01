@@ -33,8 +33,8 @@ internal sealed class DefaultMemberItem(
     targetLanguages: Set<TargetLanguage>,
     modifiers: BaseModifierList,
     documentationFactory: ItemDocumentationFactory,
-    private val name: String,
-    private val containingClass: ClassItem,
+    final override val name: String,
+    final override val containingClass: ClassItem,
 ) :
     DefaultSelectableItem(
         codebase = codebase,

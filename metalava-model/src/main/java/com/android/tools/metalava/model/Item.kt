@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
 import com.android.tools.metalava.model.item.FileLocationSource
@@ -35,13 +36,25 @@ import com.android.tools.metalava.reporter.Reportable
  * files, to do compatibility checks.
  */
 @MetalavaApi
-interface Item : Reportable {
+interface Item : Reportable, ApiItem {
     val codebase: Codebase
 
     /** Return the modifiers of this class */
-    @MetalavaApi val modifiers: ModifierList
+    @MetalavaApi override val modifiers: ModifierList
 
     fun parent(): SelectableItem?
+
+    override val parent: Item?
+        get() = parent()
+
+    override val containingClass: ClassItem?
+        get() = containingClass()
+
+    override val containingPackage: PackageItem?
+        get() = containingPackage()
+
+    override val itemDescription: String
+        get() = describe(capitalize = false)
 
     /**
      * Recursive check to see if compatibility checks should be suppressed for this item or any of

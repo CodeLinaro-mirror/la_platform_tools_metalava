@@ -41,7 +41,7 @@ internal class DefaultPropertyItem(
     sourceLanguage: SourceLanguage,
     documentationFactory: ItemDocumentationFactory,
     modifiers: BaseModifierList,
-    val name: String,
+    name: String,
     containingClass: ClassItem,
     private var type: TypeItem,
     override val getter: MethodItem?,

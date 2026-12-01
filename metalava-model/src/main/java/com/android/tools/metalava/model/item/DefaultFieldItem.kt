@@ -42,7 +42,7 @@ internal class DefaultFieldItem(
     documentationFactory: ItemDocumentationFactory,
     name: String,
     containingClass: ClassItem,
-    private var type: TypeItem,
+    type: TypeItem,
     override val isEnumConstant: Boolean,
     private val constantValueProvider: OptionalValueProvider?,
 ) :
@@ -58,6 +58,9 @@ internal class DefaultFieldItem(
         containingClass = containingClass,
     ),
     FieldItem {
+
+    override var type: TypeItem = type
+        private set
 
     override var inheritedFrom: ClassItem? = null
 

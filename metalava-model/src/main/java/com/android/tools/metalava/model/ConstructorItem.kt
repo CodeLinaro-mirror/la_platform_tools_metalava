@@ -16,11 +16,16 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiConstructor
+
 @MetalavaApi
-interface ConstructorItem : CallableItem {
+interface ConstructorItem : CallableItem, ApiConstructor {
 
     /** Override to specialize return type. */
     @MetalavaApi override fun returnType(): ClassTypeItem
+
+    override val returnType: ClassTypeItem
+        get() = returnType()
 
     /** Override to specialize return type. */
     override fun type() = returnType()

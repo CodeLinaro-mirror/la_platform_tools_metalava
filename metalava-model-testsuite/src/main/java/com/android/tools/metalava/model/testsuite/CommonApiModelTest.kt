@@ -1,0 +1,239 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.model.testsuite
+
+import com.android.tools.metalava.api.model.ApiAnnotation
+import com.android.tools.metalava.api.model.ApiArrayType
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiClassKind
+import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiFieldReferenceValue
+import com.android.tools.metalava.api.model.ApiItem
+import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiVisibility
+import com.android.tools.metalava.api.model.ApiWildcardType
+import com.android.tools.metalava.api.model.isFinal
+import com.android.tools.metalava.api.model.isPublic
+import com.android.tools.metalava.api.model.isStatic
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
+import com.android.tools.metalava.testing.java
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import org.junit.Test
+
+/**
+ * Cross-provider tests verifying that `:metalava-model` directly implements `:metalava-api-model`
+ * across text, PSI, and Turbine codebases.
+ */
+class CommonApiModelTest : BaseModelTest() {
+
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
+    @Test
+    fun `Test direct zero-wrapper ApiModel implementation across providers`() {
+        runCodebaseTest(
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public @interface MyPolicy {
+                            method public abstract int level() default 7;
+                            method public abstract Class<?> intDef() default Object.class;
+                            method public abstract String value();
+                          }
+                          public enum Color {
+                            enum_constant public static final test.pkg.Color RED;
+                          }
+                          public class Outer<T> extends java.lang.Exception implements java.io.Serializable {
+                            ctor public Outer(String... args) throws java.io.IOException;
+                            method public <U> java.util.List<? extends U> transform(U input);
+                            field @test.pkg.MyPolicy(value="feature.flag", intDef=test.pkg.Color.class) public static final String FLAG_NAME = "flag_value";
+                          }
+                          public static class Outer.Inner {
+                            ctor public Outer.Inner();
+                          }
+                        }
+                    """
+                ),
+            ),
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+
+                        public @interface MyPolicy {
+                            int level() default 7;
+                            Class<?> intDef() default Object.class;
+                            String value();
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public enum Color {
+                            RED
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        import java.io.IOException;
+                        import java.io.Serializable;
+                        import java.util.List;
+
+                        public class Outer<T> extends Exception implements Serializable {
+                            @MyPolicy(value = "feature.flag", intDef = Color.class)
+                            public static final String FLAG_NAME = "flag_value";
+
+                            public Outer(String... args) throws IOException {}
+
+                            public <U> List<? extends U> transform(U input) {
+                                return null;
+                            }
+
+                            public static class Inner {
+                                public Inner() {}
+                            }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val outerClassItem = codebase.assertClass("test.pkg.Outer")
+            val apiOuter: ApiClass = outerClassItem
+            assertSame(outerClassItem, apiOuter)
+            assertEquals("test.pkg.Outer", apiOuter.qualifiedName)
+            assertEquals("Outer", apiOuter.simpleName)
+            assertEquals("Outer", apiOuter.fullName)
+            assertEquals(ApiClassKind.CLASS, apiOuter.kind)
+            assertTrue(apiOuter.hasTypeParameters)
+            assertEquals("java.lang.Exception", apiOuter.superClassType?.toErasedTypeString())
+            assertEquals(
+                listOf("java.io.Serializable"),
+                apiOuter.interfaceTypes.map { it.toErasedTypeString() },
+            )
+            assertNull(apiOuter.containingClass)
+            assertEquals("test.pkg", apiOuter.containingPackage.qualifiedName)
+
+            val apiInner: ApiClass = codebase.assertClass("test.pkg.Outer.Inner")
+            assertEquals("Outer.Inner", apiInner.fullName)
+            assertEquals("Inner", apiInner.simpleName)
+            assertSame(apiOuter, apiInner.containingClass)
+            assertSame(apiOuter, apiInner.parent)
+            assertFalse(apiInner.hasTypeParameters)
+
+            val apiColor: ApiClass = codebase.assertClass("test.pkg.Color")
+            assertEquals(ApiClassKind.ENUM, apiColor.kind)
+            val redField = assertNotNull(apiColor.findField("RED"))
+            assertTrue(redField.isEnumConstant)
+
+            val ctor = apiOuter.constructors.single()
+            assertEquals("test.pkg.Outer", ctor.returnType.toErasedTypeString())
+            val ctorParam = ctor.parameters.single()
+            assertEquals("args", ctorParam.name)
+            // Formal parameters carry no explicit visibility modifier and default to
+            // PACKAGE_PRIVATE across providers; accessing visibility must not fail.
+            assertEquals(ApiVisibility.PACKAGE_PRIVATE, ctorParam.modifiers.visibility)
+            assertFalse(ctorParam.modifiers.isPublic)
+            val varargsType = assertIs<ApiArrayType>(ctorParam.type)
+            assertTrue(varargsType.isVarargs)
+            assertEquals("java.lang.String", varargsType.componentType.toErasedTypeString())
+            assertEquals(
+                listOf("java.io.IOException"),
+                ctor.throwsTypes.map { it.toErasedTypeString() },
+            )
+
+            val transformMethod = apiOuter.methods.single { it.name == "transform" }
+            assertTrue(transformMethod.hasTypeParameters)
+            val returnClassType = assertIs<ApiClassType>(transformMethod.returnType)
+            assertEquals("java.util.List", returnClassType.qualifiedName)
+            val wildcard = assertIs<ApiWildcardType>(returnClassType.arguments.single())
+            assertEquals("U", wildcard.extendsBound?.toTypeString())
+
+            val flagField = assertNotNull(apiOuter.findField("FLAG_NAME"))
+            assertFalse(flagField.isEnumConstant)
+            assertEquals("flag_value", flagField.constantValue?.asString())
+            assertTrue(flagField.modifiers.isPublic)
+            assertTrue(flagField.modifiers.isStatic)
+            assertTrue(flagField.modifiers.isFinal)
+            assertEquals(ApiVisibility.PUBLIC, flagField.modifiers.visibility)
+            assertTrue(flagField.modifiers.hasModifier(ApiModifier.STATIC))
+
+            val policyAnno: ApiAnnotation =
+                assertNotNull(flagField.modifiers.findAnnotation("test.pkg.MyPolicy"))
+            assertEquals("feature.flag", policyAnno.explicitAttributeValue("value")?.asString())
+            assertEquals("feature.flag", policyAnno.attributeValue("value")?.asString())
+            // `level` was omitted on the usage, so explicitAttributeValue is null while
+            // attributeValue resolves the declared default (7).
+            assertNull(policyAnno.explicitAttributeValue("level"))
+            assertEquals(7, policyAnno.attributeValue("level")?.asInt())
+            assertNull(policyAnno.attributeValue("nonExistent"))
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE)
+    @Test
+    fun `Test attributeValue on undeclared annotation does not crash or pollute packages`() {
+        runCodebaseTest(
+            signature(
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @android.annotation.FlaggedApi("my.flag") public class Flagged {
+                        field @test.pkg.RefAnno(test.pkg.Flagged.CONST) public static final int CONST = 1;
+                      }
+                    }
+                """
+            ),
+        ) {
+            assertEquals(
+                listOf("test.pkg"),
+                codebase.getPackages().packages.filter { it.emit }.map { it.qualifiedName },
+            )
+            val flagged: ApiClass = codebase.assertClass("test.pkg.Flagged")
+            val flaggedAnno =
+                assertNotNull(flagged.modifiers.findAnnotation("android.annotation.FlaggedApi"))
+
+            assertEquals("my.flag", flaggedAnno.attributeValue("value")?.asString())
+            assertNull(flaggedAnno.attributeValue("missingAttr"))
+            // Reading attributes on an undeclared annotation must not expose synthetic stub
+            // packages in emitted packages.
+            assertEquals(
+                listOf("test.pkg"),
+                codebase.getPackages().packages.filter { it.emit }.map { it.qualifiedName },
+            )
+
+            val constField = assertNotNull(flagged.findField("CONST"))
+            val refAnno = assertNotNull(constField.modifiers.findAnnotation("test.pkg.RefAnno"))
+            val refVal = assertIs<ApiFieldReferenceValue>(refAnno.attributeValue("value"))
+            assertEquals("test.pkg.Flagged", refVal.qualifiedClassName)
+            assertEquals("CONST", refVal.fieldName)
+            assertSame(constField, refVal.resolve())
+            assertIs<ApiItem>(constField)
+        }
+    }
+}

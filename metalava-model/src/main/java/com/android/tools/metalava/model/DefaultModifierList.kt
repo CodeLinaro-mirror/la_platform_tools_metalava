@@ -56,8 +56,10 @@ import java.lang.annotation.RetentionPolicy
 /** Default [BaseModifierList]. */
 internal sealed class DefaultBaseModifierList(
     protected var flags: Int,
-    protected var annotations: List<AnnotationItem> = emptyList(),
+    annotations: List<AnnotationItem> = emptyList(),
 ) : BaseModifierList {
+    override var annotations: List<AnnotationItem> = annotations
+        protected set
 
     override val keywordList = ModifierKeyword.entries.filter { it.isSetIn(flags) }
 

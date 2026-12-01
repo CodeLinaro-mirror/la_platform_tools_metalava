@@ -16,19 +16,27 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiMember
+
 @MetalavaApi
-interface MemberItem : ClassContentItem, SelectableItem {
+interface MemberItem : ClassContentItem, SelectableItem, ApiMember {
     /**
      * The name of this method/field. Constructors have the same name as their containing class'
      * simple name
      */
     @MetalavaApi fun name(): String
 
+    override val name: String
+        get() = name()
+
     /** Returns the internal name of the method, as seen in bytecode */
     fun internalName(): String = name()
 
     /** The containing class */
     @MetalavaApi override fun containingClass(): ClassItem
+
+    override val containingClass: ClassItem
+        get() = containingClass()
 
     override fun containingPackage(): PackageItem = containingClass().containingPackage()
 

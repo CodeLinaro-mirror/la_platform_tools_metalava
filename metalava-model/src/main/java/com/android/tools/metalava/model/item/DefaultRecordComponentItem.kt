@@ -31,7 +31,7 @@ internal class DefaultRecordComponentItem(
     sourceLanguage: SourceLanguage,
     modifiers: BaseModifierList,
     override val name: String,
-    private val containingClass: ClassItem,
+    override val containingClass: ClassItem,
     type: TypeItem,
     override val recordComponentIndex: Int,
 ) :

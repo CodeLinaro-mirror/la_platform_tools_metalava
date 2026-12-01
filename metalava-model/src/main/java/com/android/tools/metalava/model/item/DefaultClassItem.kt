@@ -58,13 +58,13 @@ internal class DefaultClassItem(
     documentationFactory: ItemDocumentationFactory,
     private val source: SourceFile?,
     classKind: ClassKind,
-    private var containingClass: ClassItem?,
-    private val containingPackage: PackageItem,
-    private val qualifiedName: String,
+    containingClass: ClassItem?,
+    override val containingPackage: PackageItem,
+    override val qualifiedName: String,
     override val typeParameterList: TypeParameterList,
     origin: ClassOrigin,
-    private var superClassType: ClassTypeItem?,
-    private var interfaceTypes: List<ClassTypeItem>,
+    superClassType: ClassTypeItem?,
+    interfaceTypes: List<ClassTypeItem>,
     permitTypes: List<ClassTypeItem>,
     override val isFileFacade: Boolean,
     /**
@@ -92,9 +92,19 @@ internal class DefaultClassItem(
     ClassItem,
     SkeletonClassItem {
 
-    private val simpleName = qualifiedName.extractSimpleName()
+    override var containingClass: ClassItem? = containingClass
+        private set
 
-    private var fullName: String
+    override var superClassType: ClassTypeItem? = superClassType
+        private set
+
+    override var interfaceTypes: List<ClassTypeItem> = interfaceTypes
+        private set
+
+    override val simpleName = qualifiedName.extractSimpleName()
+
+    override var fullName: String
+        private set
 
     /**
      * Whether this class has been added to its parent ([containingClass] if nested, or

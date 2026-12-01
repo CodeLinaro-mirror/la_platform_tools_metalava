@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.model.annotation.AnnotationClass
 import com.android.tools.metalava.model.annotation.AnnotationDefaults
 import com.android.tools.metalava.model.annotation.binding.AnnotationBindingFactory
@@ -69,7 +70,7 @@ enum class AnnotationPurpose {
 }
 
 @MetalavaApi
-sealed interface AnnotationItem {
+sealed interface AnnotationItem : ApiAnnotation {
     val annotationContext: AnnotationContext
 
     /**
@@ -81,7 +82,7 @@ sealed interface AnnotationItem {
     val fileLocation: FileLocation
 
     /** Fully qualified name of the annotation */
-    @MetalavaApi val qualifiedName: String
+    @MetalavaApi override val qualifiedName: String
 
     /**
      * The original name in the sources before normalizing the name.
@@ -212,6 +213,15 @@ sealed interface AnnotationItem {
 
     /** Returns the given named attribute if specified */
     @MetalavaApi fun findAttribute(name: String) = attributes.firstOrNull { it.name == name }
+
+    override val explicitAttributes: Map<String, Value>
+        get() = attributes.associate { it.name to it.value }
+
+    override fun attributeValue(name: String): Value? =
+        findAttribute(name)?.value
+            ?: annotationContext.defaultsForAnnotationClass(originalName)[name]
+
+    override fun explicitAttributeValue(name: String): Value? = findAttribute(name)?.value
 
     /** Find the class declaration for the given annotation */
     fun resolve(): ClassItem?

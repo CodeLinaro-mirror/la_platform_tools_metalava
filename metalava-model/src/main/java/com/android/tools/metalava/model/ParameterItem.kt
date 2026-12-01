@@ -16,14 +16,21 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiParameter
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
 
 @MetalavaApi
 interface ParameterItem :
-    ClassContentItem, Item, PossiblyPropertyRelated, PossiblyRecordComponentRelated {
+    ClassContentItem, Item, PossiblyPropertyRelated, PossiblyRecordComponentRelated, ApiParameter {
     /** The name of this field */
     @MetalavaApi fun name(): String
+
+    override val name: String
+        get() = name()
+
+    override val type: TypeItem
+        get() = type()
 
     override fun describe(capitalize: Boolean) = buildString {
         append(if (capitalize) "Parameter" else "parameter")

@@ -56,7 +56,7 @@ internal sealed class DefaultCallableItem(
     override val typeParameterList: TypeParameterList,
     returnType: TypeItem,
     parameterItemsFactory: ParameterItemsFactory,
-    internal val throwsTypes: List<ExceptionTypeItem>,
+    override val throwsTypes: List<ExceptionTypeItem>,
 ) :
     DefaultMemberItem(
         codebase,
@@ -71,9 +71,10 @@ internal sealed class DefaultCallableItem(
     ),
     CallableItem {
 
-    /** Make it readable to subclasses but not writable. */
-    protected var returnType: TypeItem = returnType
-        private set
+    private var _returnType: TypeItem = returnType
+
+    override val returnType: TypeItem
+        get() = _returnType
 
     /**
      * Create the [ParameterItem] list during initialization of this callable to allow them to
@@ -82,12 +83,12 @@ internal sealed class DefaultCallableItem(
      * The leaking of `this` to `parameterItemsFactory` is ok as implementations follow the rules
      * explained in the documentation of [ParameterItemsFactory].
      */
-    @Suppress("LeakingThis") internal val parameters = parameterItemsFactory(this)
+    @Suppress("LeakingThis") override val parameters = parameterItemsFactory(this)
 
-    override fun returnType(): TypeItem = returnType
+    override fun returnType(): TypeItem = _returnType
 
     override fun setType(type: TypeItem) {
-        returnType = type
+        _returnType = type
     }
 
     final override fun parameters(): List<ParameterItem> = parameters

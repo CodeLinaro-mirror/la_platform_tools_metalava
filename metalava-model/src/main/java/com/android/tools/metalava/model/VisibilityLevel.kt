@@ -15,6 +15,8 @@
  */
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiVisibility
+
 /**
  * The visibility levels for classes and class members.
  *
@@ -61,5 +63,16 @@ enum class VisibilityLevel(
         javaSourceCodeModifier = "public",
         userVisibleDescription = "public",
         visibilityFlagValue = ModifierFlags.PUBLIC,
-    )
+    ),
+    ;
+
+    /** Converts this [VisibilityLevel] to its public [ApiVisibility] equivalent. */
+    fun toApiVisibility(): ApiVisibility =
+        when (this) {
+            PUBLIC -> ApiVisibility.PUBLIC
+            PROTECTED -> ApiVisibility.PROTECTED
+            INTERNAL -> ApiVisibility.INTERNAL
+            PACKAGE_PRIVATE -> ApiVisibility.PACKAGE_PRIVATE
+            PRIVATE -> ApiVisibility.PRIVATE
+        }
 }

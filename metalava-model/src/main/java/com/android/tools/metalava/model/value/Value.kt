@@ -16,6 +16,12 @@
 
 package com.android.tools.metalava.model.value
 
+import com.android.tools.metalava.api.model.ApiAnnotationValue
+import com.android.tools.metalava.api.model.ApiArrayValue
+import com.android.tools.metalava.api.model.ApiClassObjectValue
+import com.android.tools.metalava.api.model.ApiFieldReferenceValue
+import com.android.tools.metalava.api.model.ApiLiteralValue
+import com.android.tools.metalava.api.model.ApiValue
 import com.android.tools.metalava.model.AnnotationAttribute
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.AnnotationPurpose
@@ -91,20 +97,20 @@ import kotlin.reflect.KClass
  * See `assertValuesAreStrictlyEqual(...)`.
  */
 @MetalavaApi
-sealed interface Value {
+sealed interface Value : ApiValue {
     /** The kind of this [Value]. */
     val kind: ValueKind
 
     /**
-     * Get this [Value] as a [LiteralValue], or return `null` if it cannot be represented as one.
+     * Get this [Value] as a [ConstantValue], or return `null` if it cannot be represented as one.
      *
      * This will return `null` for every [Value] except [LiteralValue] and maybe
      * [FieldReferenceValue], which will return its constant value if it has one.
      */
-    fun asLiteralValue(): LiteralValue<*>? = null
+    override fun asLiteralValue(): ConstantValue? = null
 
-    /** Get this [Value] as a flat list of [ArrayElementValue]s. */
-    fun asFlatList(): List<ArrayElementValue>
+    /** Get this [Value] as a flat list of [Value]s. */
+    override fun asFlatList(): List<Value>
 
     /**
      * Create a snapshot for this suitable for use in [targetContext].
@@ -129,6 +135,8 @@ sealed interface Value {
     fun toValueString(
         configuration: ValueStringConfiguration = ValueStringConfiguration.DEFAULT
     ): String
+
+    override fun toValueString(): String = toValueString(ValueStringConfiguration.DEFAULT)
 
     /**
      * Append a string representation of this to [builder] as required by [configuration].
@@ -222,23 +230,21 @@ interface ValueContext : ClassResolver
 /** Get this [Value] as an [Any], or `null` if it cannot be represented as an [Any]. */
 fun Value.asAny() = asLiteralValue()?.underlyingValue
 
-/** Get this [Value] as a [Boolean], or `null` if it cannot be represented as a [Boolean]. */
-fun Value.asBoolean() = (asLiteralValue() as? BooleanValue)?.underlyingValue
-
 /** Get this [Value] as a [Double], or `null` if it cannot be represented as a [Double]. */
 fun Value.asDouble() = (asLiteralValue() as? DoubleValue)?.underlyingValue
 
 /** Get this [Value] as a [Float], or `null` if it cannot be represented as a [Float]. */
 fun Value.asFloat() = (asLiteralValue() as? FloatValue)?.underlyingValue
 
-/** Get this [Value] as an [Int], or `null` if it cannot be represented as a [Int]. */
-fun Value.asInt() = (asLiteralValue() as? IntValue)?.underlyingValue
-
-/** Get this [Value] as a [Long], or `null` if it cannot be represented as a [Long]. */
-fun Value.asLong() = (asLiteralValue() as? LongValue)?.underlyingValue
-
-/** Get this [Value] as a [String], or `null` if it cannot be represented as a [String]. */
-@MetalavaApi fun Value.asString() = (asLiteralValue() as? StringValue)?.underlyingValue
+/**
+ * Get this [Value] as a [String], or `null` if it cannot be represented as a [String].
+ *
+ * Retained for `@MetalavaApi` binary compatibility; callers should use the member
+ * [ApiValue.asString] directly.
+ */
+@Suppress("EXTENSION_SHADOWED_BY_MEMBER")
+@MetalavaApi
+fun Value.asString() = (asLiteralValue() as? StringValue)?.underlyingValue
 
 /**
  * Configuration options for how to represent a value as a string.
@@ -477,7 +483,10 @@ sealed interface ArrayElementValue : Value {
 
 /** A [Value] that can be used in a constant field as defined by JLS 15.28. */
 @MetalavaApi
-sealed interface ConstantValue : ArrayElementValue {
+sealed interface ConstantValue : ArrayElementValue, ApiLiteralValue {
+    /** This is a [ConstantValue]. */
+    override fun asLiteralValue(): ConstantValue = this
+
     /**
      * Convert this [ConstantValue] to be of the [optionalTypeItem].
      *
@@ -507,7 +516,7 @@ sealed interface LiteralValue<T : Any> : ConstantValue {
      *
      * Will be a primitive type's object wrapper (e.g. [java.lang.Integer]) or a [String].
      */
-    val underlyingValue: T
+    override val underlyingValue: T
 
     /** This is a [LiteralValue]. */
     override fun asLiteralValue() = this
@@ -689,18 +698,18 @@ sealed interface StringValue : LiteralValue<String> {
  *
  * It has an optional [constantValue].
  */
-sealed interface FieldReferenceValue : ArrayElementValue {
+sealed interface FieldReferenceValue : ArrayElementValue, ApiFieldReferenceValue {
     override val kind: ValueKind
         get() = ValueKind.FIELD
 
     /** The qualified name of the class that contains the field. */
-    val qualifiedClassName: String
+    override val qualifiedClassName: String
 
     /** The name of the field. */
-    val fieldName: String
+    override val fieldName: String
 
     /** Resolve this to a [FieldItem], if possible. */
-    fun resolve(): FieldItem?
+    override fun resolve(): FieldItem?
 
     override fun equalToValue(other: Value) =
         other is FieldReferenceValue &&
@@ -721,7 +730,7 @@ sealed interface FieldReferenceValue : ArrayElementValue {
 }
 
 /** A [Value] wrapper around an [annotationItem]. */
-sealed interface AnnotationValue : ArrayElementValue {
+sealed interface AnnotationValue : ArrayElementValue, ApiAnnotationValue {
     override val kind: ValueKind
         get() = ValueKind.ANNOTATION
 
@@ -730,6 +739,9 @@ sealed interface AnnotationValue : ArrayElementValue {
      * annotation's attribute method.
      */
     val annotationItem: AnnotationItem
+
+    override val annotation: AnnotationItem
+        get() = annotationItem
 
     /**
      * Get this [AnnotationItem]'s [AnnotationItem.attributes] as a map from
@@ -759,7 +771,7 @@ sealed interface AnnotationValue : ArrayElementValue {
 }
 
 /** A [Value] reference to a [Class] object. */
-sealed interface ClassObjectValue : ArrayElementValue {
+sealed interface ClassObjectValue : ArrayElementValue, ApiClassObjectValue {
     override val kind: ValueKind
         get() = ValueKind.CLASS
 
@@ -772,6 +784,9 @@ sealed interface ClassObjectValue : ArrayElementValue {
      * * An [ArrayTypeItem] of one of these (including [ArrayTypeItem]).
      */
     val typeItem: TypeItem
+
+    override val type: TypeItem
+        get() = typeItem
 
     override fun equalToValue(other: Value) =
         other is ClassObjectValue && typeItem == other.typeItem
@@ -787,12 +802,12 @@ sealed interface ClassObjectValue : ArrayElementValue {
 }
 
 /** A [Value] that is an array whose contents are [elements]. */
-sealed interface ArrayValue : Value {
+sealed interface ArrayValue : Value, ApiArrayValue {
     override val kind: ValueKind
         get() = ValueKind.ARRAY
 
     /** The array elements. */
-    val elements: List<ArrayElementValue>
+    override val elements: List<ArrayElementValue>
 
     override fun asFlatList() = elements
 

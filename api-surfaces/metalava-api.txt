@@ -8,23 +8,27 @@ package com.android.tools.metalava.model {
     property public abstract com.android.tools.metalava.model.value.Value value;
   }
 
-  public sealed nonexhaustive interface AnnotationItem {
+  public sealed nonexhaustive interface AnnotationItem extends com.android.tools.metalava.api.model.ApiAnnotation {
+    method public default com.android.tools.metalava.model.value.Value? attributeValue(String name);
+    method public default com.android.tools.metalava.model.value.Value? explicitAttributeValue(String name);
     method public default com.android.tools.metalava.model.AnnotationAttribute? findAttribute(String name);
-    method @InaccessibleFromKotlin public String getQualifiedName();
+    method @InaccessibleFromKotlin public default java.util.Map<String, com.android.tools.metalava.model.value.Value> getExplicitAttributes();
     property public abstract String qualifiedName;
   }
 
-  public interface ArrayTypeItem extends com.android.tools.metalava.model.ReferenceTypeItem com.android.tools.metalava.model.TypeItem {
+  public interface ArrayTypeItem extends com.android.tools.metalava.api.model.ApiArrayType com.android.tools.metalava.model.ReferenceTypeItem com.android.tools.metalava.model.TypeItem {
     method public default void accept(com.android.tools.metalava.model.TypeVisitor visitor);
     method @InaccessibleFromKotlin public com.android.tools.metalava.model.TypeItem getComponentType();
-    method @InaccessibleFromKotlin public boolean isVarargs();
     property public abstract com.android.tools.metalava.model.TypeItem componentType;
     property public abstract boolean isVarargs;
   }
 
-  public interface BaseModifierList {
+  public interface BaseModifierList extends com.android.tools.metalava.api.model.ApiModifiers {
     method public java.util.List<com.android.tools.metalava.model.AnnotationItem> annotations();
     method public default com.android.tools.metalava.model.AnnotationItem? findAnnotation(String qualifiedName);
+    method @InaccessibleFromKotlin public default java.util.List<com.android.tools.metalava.model.AnnotationItem> getAnnotations();
+    method @InaccessibleFromKotlin public default java.util.Set<com.android.tools.metalava.api.model.ApiModifier> getModifiers();
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.api.model.ApiVisibility getVisibility();
     method public com.android.tools.metalava.model.VisibilityLevel getVisibilityLevel();
     method public boolean isAbstract();
     method public boolean isFinal();
@@ -50,18 +54,34 @@ package com.android.tools.metalava.model {
     method public void visitWildcardType(com.android.tools.metalava.model.WildcardTypeItem wildcardType);
   }
 
-  public interface CallableItem extends com.android.tools.metalava.model.MemberItem com.android.tools.metalava.model.TypeParameterListOwner {
+  public interface CallableItem extends com.android.tools.metalava.api.model.ApiCallable com.android.tools.metalava.model.MemberItem com.android.tools.metalava.model.TypeParameterListOwner {
+    method @InaccessibleFromKotlin public default java.util.List<com.android.tools.metalava.model.ParameterItem> getParameters();
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.model.TypeItem getReturnType();
+    method @InaccessibleFromKotlin public default java.util.List<com.android.tools.metalava.model.ExceptionTypeItem> getThrowsTypes();
     method public boolean isConstructor();
     method public java.util.List<com.android.tools.metalava.model.ParameterItem> parameters();
     method public com.android.tools.metalava.model.TypeItem returnType();
     method public java.util.List<com.android.tools.metalava.model.ExceptionTypeItem> throwsTypes();
   }
 
-  public interface ClassItem extends com.android.tools.metalava.model.Item com.android.tools.metalava.model.TypeParameterListOwner {
+  public interface ClassItem extends com.android.tools.metalava.api.model.ApiClass com.android.tools.metalava.model.Item com.android.tools.metalava.model.TypeParameterListOwner {
     method public java.util.List<com.android.tools.metalava.model.ConstructorItem> constructors();
     method public com.android.tools.metalava.model.ClassItem? containingClass();
     method public java.util.List<com.android.tools.metalava.model.FieldItem> fields();
+    method public default com.android.tools.metalava.model.FieldItem? findField(String fieldName);
     method public String fullName();
+    method @InaccessibleFromKotlin public default java.util.List<com.android.tools.metalava.model.ConstructorItem> getConstructors();
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.model.PackageItem getContainingPackage();
+    method @InaccessibleFromKotlin public default java.util.List<com.android.tools.metalava.model.FieldItem> getFields();
+    method @InaccessibleFromKotlin public default String getFullName();
+    method @InaccessibleFromKotlin public default boolean getHasTypeParameters();
+    method @InaccessibleFromKotlin public default java.util.List<com.android.tools.metalava.model.ClassTypeItem> getInterfaceTypes();
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.api.model.ApiClassKind getKind();
+    method @InaccessibleFromKotlin public default java.util.List<com.android.tools.metalava.model.MethodItem> getMethods();
+    method @InaccessibleFromKotlin public default String getQualifiedName();
+    method @InaccessibleFromKotlin public default String getSimpleName();
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.model.ClassItem? getSuperClass();
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.model.ClassTypeItem? getSuperClassType();
     method public java.util.List<com.android.tools.metalava.model.ClassTypeItem> interfaceTypes();
     method public default boolean isEnum();
     method public default boolean isNestedClass();
@@ -72,10 +92,9 @@ package com.android.tools.metalava.model {
     method public com.android.tools.metalava.model.ClassTypeItem? superClassType();
   }
 
-  public interface ClassTypeItem extends com.android.tools.metalava.model.ExceptionTypeItem com.android.tools.metalava.model.ReferenceTypeItem com.android.tools.metalava.model.TypeItem {
+  public interface ClassTypeItem extends com.android.tools.metalava.api.model.ApiClassType com.android.tools.metalava.model.ExceptionTypeItem com.android.tools.metalava.model.ReferenceTypeItem com.android.tools.metalava.model.TypeItem {
     method public default void accept(com.android.tools.metalava.model.TypeVisitor visitor);
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.model.TypeArgumentTypeItem> getArguments();
-    method @InaccessibleFromKotlin public String getQualifiedName();
     property public abstract java.util.List<com.android.tools.metalava.model.TypeArgumentTypeItem> arguments;
     property public abstract String qualifiedName;
   }
@@ -85,7 +104,8 @@ package com.android.tools.metalava.model {
     method public com.android.tools.metalava.model.PackageList getPackages();
   }
 
-  public interface ConstructorItem extends com.android.tools.metalava.model.CallableItem {
+  public interface ConstructorItem extends com.android.tools.metalava.api.model.ApiConstructor com.android.tools.metalava.model.CallableItem {
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.model.ClassTypeItem getReturnType();
     method @Deprecated public default boolean isConstructor();
     method public com.android.tools.metalava.model.ClassTypeItem returnType();
   }
@@ -93,16 +113,20 @@ package com.android.tools.metalava.model {
   public sealed exhaustive interface ExceptionTypeItem extends com.android.tools.metalava.model.ReferenceTypeItem com.android.tools.metalava.model.TypeItem {
   }
 
-  public interface FieldItem extends com.android.tools.metalava.model.MemberItem {
+  public interface FieldItem extends com.android.tools.metalava.api.model.ApiField com.android.tools.metalava.model.MemberItem {
     method @InaccessibleFromKotlin public com.android.tools.metalava.model.value.ConstantValue? getConstantValue();
-    method @InaccessibleFromKotlin public boolean isEnumConstant();
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.model.TypeItem getType();
     method public com.android.tools.metalava.model.TypeItem type();
     property public abstract com.android.tools.metalava.model.value.ConstantValue? constantValue;
     property public abstract boolean isEnumConstant;
   }
 
-  public interface Item {
+  public interface Item extends com.android.tools.metalava.api.model.ApiItem {
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.model.ClassItem? getContainingClass();
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.model.PackageItem? getContainingPackage();
+    method @InaccessibleFromKotlin public default String getItemDescription();
     method @InaccessibleFromKotlin public com.android.tools.metalava.model.ModifierList getModifiers();
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.model.Item? getParent();
     property public abstract com.android.tools.metalava.model.ModifierList modifiers;
   }
 
@@ -110,20 +134,25 @@ package com.android.tools.metalava.model {
     method public default void accept(com.android.tools.metalava.model.TypeVisitor visitor);
   }
 
-  public interface MemberItem extends com.android.tools.metalava.model.Item {
+  public interface MemberItem extends com.android.tools.metalava.api.model.ApiMember com.android.tools.metalava.model.Item {
     method public com.android.tools.metalava.model.ClassItem containingClass();
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.model.ClassItem getContainingClass();
+    method @InaccessibleFromKotlin public default String getName();
     method public String name();
   }
 
-  public interface MethodItem extends com.android.tools.metalava.model.CallableItem com.android.tools.metalava.model.MemberItem {
+  public interface MethodItem extends com.android.tools.metalava.api.model.ApiMethod com.android.tools.metalava.model.CallableItem com.android.tools.metalava.model.MemberItem {
+    method @InaccessibleFromKotlin public default boolean getHasTypeParameters();
     method @Deprecated public default boolean isConstructor();
   }
 
   public interface ModifierList extends com.android.tools.metalava.model.BaseModifierList {
   }
 
-  public interface PackageItem extends com.android.tools.metalava.model.Item {
+  public interface PackageItem extends com.android.tools.metalava.api.model.ApiPackage com.android.tools.metalava.model.Item {
     method public default kotlin.sequences.Sequence<com.android.tools.metalava.model.ClassItem> allClasses();
+    method @InaccessibleFromKotlin public default java.util.List<com.android.tools.metalava.model.ClassItem> getAllClasses();
+    method @InaccessibleFromKotlin public default String getQualifiedName();
     method public String qualifiedName();
   }
 
@@ -133,7 +162,9 @@ package com.android.tools.metalava.model {
     property public java.util.List<com.android.tools.metalava.model.PackageItem> packages;
   }
 
-  public interface ParameterItem extends com.android.tools.metalava.model.Item {
+  public interface ParameterItem extends com.android.tools.metalava.api.model.ApiParameter com.android.tools.metalava.model.Item {
+    method @InaccessibleFromKotlin public default String getName();
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.model.TypeItem getType();
     method public String name();
     method public com.android.tools.metalava.model.TypeItem type();
   }
@@ -148,9 +179,10 @@ package com.android.tools.metalava.model {
   public sealed exhaustive interface TypeArgumentTypeItem extends com.android.tools.metalava.model.TypeItem {
   }
 
-  public interface TypeItem {
+  public interface TypeItem extends com.android.tools.metalava.api.model.ApiType {
     method public void accept(com.android.tools.metalava.model.TypeVisitor visitor);
-    method public String toErasedTypeString();
+    method public default String toSimpleTypeString();
+    method public default String toTypeString();
     method public String toTypeString(optional com.android.tools.metalava.model.TypeStringConfiguration configuration);
   }
 
@@ -197,7 +229,7 @@ package com.android.tools.metalava.model {
     enum_constant public static final com.android.tools.metalava.model.VisibilityLevel PUBLIC;
   }
 
-  public interface WildcardTypeItem extends com.android.tools.metalava.model.TypeArgumentTypeItem com.android.tools.metalava.model.TypeItem {
+  public interface WildcardTypeItem extends com.android.tools.metalava.api.model.ApiWildcardType com.android.tools.metalava.model.TypeArgumentTypeItem com.android.tools.metalava.model.TypeItem {
     method public default void accept(com.android.tools.metalava.model.TypeVisitor visitor);
     method @InaccessibleFromKotlin public com.android.tools.metalava.model.ReferenceTypeItem? getExtendsBound();
     method @InaccessibleFromKotlin public com.android.tools.metalava.model.ReferenceTypeItem? getSuperBound();
@@ -249,10 +281,14 @@ package com.android.tools.metalava.model.text {
 
 package com.android.tools.metalava.model.value {
 
-  public sealed exhaustive interface ConstantValue extends com.android.tools.metalava.model.value.Value {
+  public sealed exhaustive interface ConstantValue extends com.android.tools.metalava.api.model.ApiLiteralValue com.android.tools.metalava.model.value.Value {
+    method public default com.android.tools.metalava.model.value.ConstantValue asLiteralValue();
   }
 
-  public sealed nonexhaustive interface Value {
+  public sealed nonexhaustive interface Value extends com.android.tools.metalava.api.model.ApiValue {
+    method public java.util.List<com.android.tools.metalava.model.value.Value> asFlatList();
+    method public default com.android.tools.metalava.model.value.ConstantValue? asLiteralValue();
+    method public default String toValueString();
   }
 
   public final class ValueKt {

@@ -16,6 +16,10 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiArrayType
+import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiWildcardType
 import com.android.tools.metalava.model.type.InternalTypeItemFactory
 import com.android.tools.metalava.model.utils.extractSimpleName
 
@@ -30,7 +34,7 @@ const val SUPPORT_TYPE_USE_ANNOTATIONS = false
  * Represents a {@link https://docs.oracle.com/javase/8/docs/api/java/lang/reflect/Type.html Type}
  */
 @MetalavaApi
-interface TypeItem {
+interface TypeItem : ApiType {
     /** Modifiers for the type. Contains type-use annotation information. */
     val modifiers: TypeModifiers
 
@@ -72,6 +76,8 @@ interface TypeItem {
         configuration: TypeStringConfiguration = TypeStringConfiguration.DEFAULT
     ): String
 
+    override fun toTypeString(): String = toTypeString(TypeStringConfiguration.DEFAULT)
+
     /**
      * Get a string representation of the erased type.
      *
@@ -82,12 +88,12 @@ interface TypeItem {
      * `[]`, not the special source `...` syntax. The reason for that is that the erased type is
      * mainly used at runtime which treats a vararg parameter as a standard array type.
      */
-    @MetalavaApi fun toErasedTypeString(): String
+    @MetalavaApi override fun toErasedTypeString(): String
 
     /** Returns the internal name of the type, as seen in bytecode. */
     fun internalName(): String
 
-    fun toSimpleTypeString() = toTypeString(SIMPLE_TYPE_CONFIGURATION)
+    override fun toSimpleTypeString(): String = toTypeString(SIMPLE_TYPE_CONFIGURATION)
 
     /**
      * Provide a canonical string representation of this type.
@@ -1011,12 +1017,12 @@ interface PrimitiveTypeItem : TypeItem {
 
 /** Represents an array type, including vararg types. */
 @MetalavaApi
-interface ArrayTypeItem : TypeItem, ReferenceTypeItem {
+interface ArrayTypeItem : TypeItem, ReferenceTypeItem, ApiArrayType {
     /** The array's inner type (which for multidimensional arrays is another array type). */
-    @MetalavaApi val componentType: TypeItem
+    @MetalavaApi override val componentType: TypeItem
 
     /** Whether this array type represents a varargs parameter. */
-    @MetalavaApi val isVarargs: Boolean
+    @MetalavaApi override val isVarargs: Boolean
 
     /** Get the innermost component type of this [ArrayTypeItem]. */
     fun innermostComponentType(): TypeItem {
@@ -1085,9 +1091,10 @@ interface ArrayTypeItem : TypeItem, ReferenceTypeItem {
 
 /** Represents a class type. */
 @MetalavaApi
-interface ClassTypeItem : TypeItem, BoundsTypeItem, ReferenceTypeItem, ExceptionTypeItem {
+interface ClassTypeItem :
+    TypeItem, BoundsTypeItem, ReferenceTypeItem, ExceptionTypeItem, ApiClassType {
     /** The qualified name of this class, e.g. "java.lang.String". */
-    @MetalavaApi val qualifiedName: String
+    @MetalavaApi override val qualifiedName: String
 
     /**
      * The class type's arguments, empty if it has none.
@@ -1095,7 +1102,7 @@ interface ClassTypeItem : TypeItem, BoundsTypeItem, ReferenceTypeItem, Exception
      * i.e. The specific types that this class type assigns to each of the referenced [ClassItem]'s
      * type parameters.
      */
-    @MetalavaApi val arguments: List<TypeArgumentTypeItem>
+    @MetalavaApi override val arguments: List<TypeArgumentTypeItem>
 
     /** The outer class type of this class, if it is a nested type. */
     val outerClassType: ClassTypeItem?
@@ -1420,12 +1427,12 @@ interface VariableTypeItem : TypeItem, BoundsTypeItem, ReferenceTypeItem, Except
  * `out String`, and `in String` in Kotlin.
  */
 @MetalavaApi
-interface WildcardTypeItem : TypeItem, TypeArgumentTypeItem {
+interface WildcardTypeItem : TypeItem, TypeArgumentTypeItem, ApiWildcardType {
     /** The type this wildcard must extend. If null, the extends bound is implicitly `Object`. */
-    @MetalavaApi val extendsBound: ReferenceTypeItem?
+    @MetalavaApi override val extendsBound: ReferenceTypeItem?
 
     /** The type this wildcard must be a super class of. */
-    @MetalavaApi val superBound: ReferenceTypeItem?
+    @MetalavaApi override val superBound: ReferenceTypeItem?
 
     override fun accept(visitor: TypeVisitor) {
         visitor.visit(this)

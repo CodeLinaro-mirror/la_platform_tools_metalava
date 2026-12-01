@@ -247,7 +247,7 @@ class AnnotationsMerger(
 
         config.nullabilityAnnotationsValidator?.validateAll(
             codebase,
-            javaStubsCodebase.getTopLevelClassesFromSource().map(ClassItem::qualifiedName)
+            javaStubsCodebase.getTopLevelClassesFromSource().map { it.qualifiedName() }
         )
     }
 

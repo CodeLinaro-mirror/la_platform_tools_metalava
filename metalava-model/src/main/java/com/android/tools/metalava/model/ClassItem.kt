@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiClassKind
 import com.android.tools.metalava.model.annotation.AnnotationClass
 import com.android.tools.metalava.model.scope.QualifiedNameScope
 
@@ -35,7 +37,47 @@ interface ClassItem :
     // imports of `new` expressions. Instead, the class is referenced giving access to its
     // constructors. Having ClassItem extend ReferencableCallableItem models that behavior.
     ReferencableCallableItem,
-    QualifiedNameScope {
+    QualifiedNameScope,
+    ApiClass {
+    override val qualifiedName: String
+        get() = qualifiedName()
+
+    override val simpleName: String
+        get() = simpleName()
+
+    override val fullName: String
+        get() = fullName()
+
+    override val kind: ApiClassKind
+        get() = classKind.apiClassKind
+
+    override val superClassType: ClassTypeItem?
+        get() = superClassType()
+
+    override val superClass: ClassItem?
+        get() = superClass()
+
+    override val interfaceTypes: List<ClassTypeItem>
+        get() = interfaceTypes()
+
+    override val constructors: List<ConstructorItem>
+        get() = constructors()
+
+    override val methods: List<MethodItem>
+        get() = methods()
+
+    override val fields: List<FieldItem>
+        get() = fields()
+
+    override val hasTypeParameters: Boolean
+        get() = typeParameterList.isNotEmpty()
+
+    override val containingPackage: PackageItem
+        get() = containingPackage()
+
+    override fun findField(fieldName: String): FieldItem? =
+        findField(fieldName, includeSuperClasses = false, includeInterfaces = false)
+
     /**
      * The qualified name of a class. In class foo.bar.Outer.Inner, the qualified name is the whole
      * thing.

@@ -16,8 +16,12 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiModifiers
+import com.android.tools.metalava.api.model.ApiVisibility
+
 @MetalavaApi
-interface BaseModifierList {
+interface BaseModifierList : ApiModifiers {
     /**
      * List of [ModifierList]s contained within this.
      *
@@ -27,7 +31,28 @@ interface BaseModifierList {
 
     @MetalavaApi fun annotations(): List<AnnotationItem>
 
+    override val annotations: List<AnnotationItem>
+        get() = annotations()
+
     @MetalavaApi fun getVisibilityLevel(): VisibilityLevel
+
+    override val visibility: ApiVisibility
+        get() = getVisibilityLevel().toApiVisibility()
+
+    override val modifiers: Set<ApiModifier>
+        get() = buildSet {
+            if (isStatic()) add(ApiModifier.STATIC)
+            if (isAbstract()) add(ApiModifier.ABSTRACT)
+            if (isFinal()) add(ApiModifier.FINAL)
+        }
+
+    override fun hasModifier(modifier: ApiModifier): Boolean =
+        when (modifier) {
+            ApiModifier.STATIC -> isStatic()
+            ApiModifier.ABSTRACT -> isAbstract()
+            ApiModifier.FINAL -> isFinal()
+            else -> false
+        }
 
     @MetalavaApi fun isPublic(): Boolean
 
@@ -149,7 +174,7 @@ interface BaseModifierList {
      * list
      */
     @MetalavaApi
-    fun findAnnotation(qualifiedName: String): AnnotationItem? {
+    override fun findAnnotation(qualifiedName: String): AnnotationItem? {
         return findAnnotation { qualifiedName == it.qualifiedName }
     }
 
