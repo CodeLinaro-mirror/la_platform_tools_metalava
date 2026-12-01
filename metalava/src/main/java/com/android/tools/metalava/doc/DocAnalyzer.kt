@@ -165,7 +165,11 @@ class DocAnalyzer(
             object : ApiFiltersVisitor(apiFilters = apiFilters) {
                 /** Contextual information for [BaseDevicePolicyAnnotationHandler]s. */
                 private val devicePolicyContext =
-                    DevicePolicyContext(filterReference, policyHistory = devicePolicyHistory)
+                    DevicePolicyContext(
+                        filterReference,
+                        policyHistory = devicePolicyHistory,
+                        apiVersionLabelProvider = apiVersionLabelProvider,
+                    )
 
                 override fun visitItem(item: Item) {
                     val annotations = item.modifiers.annotations()
