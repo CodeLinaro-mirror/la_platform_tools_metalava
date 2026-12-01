@@ -16,30 +16,21 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.apilevels.ApiVersion
-import com.android.tools.metalava.doc.ApiVersionLabelProvider
-import com.android.tools.metalava.model.FilterPredicate
-import com.android.tools.metalava.model.Item
+import com.android.tools.metalava.api.docplugin.DocLookupContext
 
-/** Contextual information for [DevicePolicyAnnotationHandler]. */
+/** Contextual information for generating device policy documentation. */
 class DevicePolicyContext(
-    val filterReference: FilterPredicate?,
-    val policyHistory: DevicePolicyHistory? = null,
-    private val apiVersionLabelProvider: ApiVersionLabelProvider = ApiVersion::toString,
+    val lookup: DocLookupContext,
+    val policyHistory: DevicePolicyHistory = DevicePolicyHistory.EMPTY,
 ) {
     /**
      * Returns true if the given feature flag is reverted (disabled) in this codebase configuration.
      */
-    fun isFlagReverted(flag: String, item: Item): Boolean {
-        val apiFlags = item.codebase.config.apiFlags ?: return true
-        return apiFlags[flag]?.action?.revert ?: true
-    }
+    fun isFlagReverted(flag: String): Boolean = lookup.isFlagReverted(flag)
 
-    /** Returns the display label for [version] (using `"10000"` for active flagged changes). */
-    fun getApiVersionLabel(version: String = UNFINALIZED_API_VERSION): String =
-        apiVersionLabelProvider(ApiVersion.fromString(version))
+    /** Returns the display label for [version]. */
+    fun getApiVersionLabel(version: String): String = lookup.apiVersionLabel(version)
 
-    private companion object {
-        const val UNFINALIZED_API_VERSION = "10000"
-    }
+    /** Returns the display label for unfinalized APIs (active flagged changes). */
+    fun getApiVersionLabel(): String = lookup.unfinalizedApiVersionLabel()
 }

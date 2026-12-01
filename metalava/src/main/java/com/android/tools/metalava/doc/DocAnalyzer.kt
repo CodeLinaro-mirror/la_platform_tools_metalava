@@ -20,9 +20,7 @@ import com.android.tools.metalava.PROGRAM_NAME
 import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.containsNullWord
-import com.android.tools.metalava.doc.annotationhandlers.DevicePolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.DevicePolicyContext
-import com.android.tools.metalava.doc.annotationhandlers.DevicePolicyHistory
+import com.android.tools.metalava.doc.annotationhandlers.DevicePolicyDocPlugin
 import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PREFIX
 import com.android.tools.metalava.model.ANDROIDX_FLOAT_RANGE
 import com.android.tools.metalava.model.ANDROIDX_INT_RANGE
@@ -88,8 +86,8 @@ class DocAnalyzer(
 
     /** The [ApiSurface] whose items will be analyzed and/or enhanced. */
     apiSurface: ApiSurface,
-    /** The [DevicePolicyHistory] containing information about older, released device policies. */
-    private val devicePolicyHistory: DevicePolicyHistory? = null,
+    /** Optional `policy-history.xml` file passed to the built-in [DevicePolicyDocPlugin]. */
+    private val devicePolicyHistoryFile: File? = null,
     /** External documentation plugin JARs to load via `--doc-plugin`. */
     private val docPluginJars: List<File> = emptyList(),
     /** Merged documentation plugin options keyed by plugin ID and option name. */
@@ -143,6 +141,14 @@ class DocAnalyzer(
         }
 
     private fun documentsFromAnnotations() {
+        val devicePolicyOptions =
+            devicePolicyHistoryFile?.let { file ->
+                mapOf(
+                    DevicePolicyDocPlugin.PLUGIN_ID to
+                        mapOf(DevicePolicyDocPlugin.OPTION_HISTORY to file.path)
+                )
+            } ?: emptyMap()
+
         DocPluginRuntime.open(
                 codebase = codebase,
                 reporter = reporter,
@@ -152,10 +158,29 @@ class DocAnalyzer(
                 cliOptionPluginIds = docPluginCliOptionIds,
                 apiVersionLabelProvider = apiVersionLabelProvider,
             )
-            .use { docPluginRuntime -> documentsFromAnnotations(docPluginRuntime) }
+            .use { docPluginRuntime ->
+                // Run the migrated DevicePolicyDocPlugin via a dedicated built-in runtime until it
+                // is extracted into a standalone plugin module, keeping --device-policy-history
+                // wired without affecting external --doc-plugin-option validation.
+                DocPluginRuntime.open(
+                        codebase = codebase,
+                        reporter = reporter,
+                        pluginJars = emptyList(),
+                        extraPlugins = listOf(DevicePolicyDocPlugin()),
+                        pluginOptions = devicePolicyOptions,
+                        cliOptionPluginIds = emptySet(),
+                        apiVersionLabelProvider = apiVersionLabelProvider,
+                    )
+                    .use { builtInDevicePolicyRuntime ->
+                        documentsFromAnnotations(docPluginRuntime, builtInDevicePolicyRuntime)
+                    }
+            }
     }
 
-    private fun documentsFromAnnotations(docPluginRuntime: DocPluginRuntime) {
+    private fun documentsFromAnnotations(
+        docPluginRuntime: DocPluginRuntime,
+        builtInDevicePolicyRuntime: DocPluginRuntime,
+    ) {
         // Note: Doclava1 inserts its own Javadoc parameters into the documentation,
         // which is then later processed by Javadoc to insert actual descriptions.
         // This indirection makes the actual descriptions of the annotations more
@@ -171,16 +196,6 @@ class DocAnalyzer(
 
         codebase.accept(
             object : ApiFiltersVisitor(apiFilters = apiFilters) {
-                /** Handler for Android device policy definition annotations. */
-                private val devicePolicyAnnotationHandler =
-                    DevicePolicyAnnotationHandler(
-                        DevicePolicyContext(
-                            filterReference,
-                            policyHistory = devicePolicyHistory,
-                            apiVersionLabelProvider = apiVersionLabelProvider,
-                        )
-                    )
-
                 override fun visitItem(item: Item) {
                     val annotations = item.modifiers.annotations()
                     if (annotations.isEmpty()) {
@@ -263,10 +278,6 @@ class DocAnalyzer(
                     handleInliningDocs(annotation, item)
 
                     when (name) {
-                        in DevicePolicyAnnotationHandler.SUPPORTED_ANNOTATIONS ->
-                            devicePolicyAnnotationHandler
-                                .processPolicyAnnotation(annotation, item)
-                                ?.let { doc -> appendDocumentation(doc, item, returnValue = false) }
                         "androidx.annotation.RequiresPermission" ->
                             handleRequiresPermission(annotation, item)
                         ANDROIDX_INT_RANGE,
@@ -286,6 +297,7 @@ class DocAnalyzer(
                             handleRestrictedForEnvironment(annotation, item)
                     }
 
+                    builtInDevicePolicyRuntime.process(annotation, item, reporter)
                     docPluginRuntime.process(annotation, item, reporter)
 
                     visitedClasses.add(name)

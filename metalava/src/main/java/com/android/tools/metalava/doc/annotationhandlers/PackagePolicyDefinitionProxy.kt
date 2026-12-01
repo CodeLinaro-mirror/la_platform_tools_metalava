@@ -16,17 +16,13 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.model.annotation.binding.bindTo
-
 /**
  * Proxy class bound to an instance of the `android.processor.devicepolicy.PackagePolicyDefinition`
  * annotation class.
- *
- * @see bindTo
  */
 data class PackagePolicyDefinitionProxy(val base: PolicyDefinitionProxy) : DevicePolicy {
     override fun generateDocRows(context: DevicePolicyContext): List<TableRow> = buildList {
-        addAll(base.generateDocRows())
+        addAll(base.generateDocRows(context.lookup))
         add(TableRow("Policy value", renderPolicyValue("Package", emptyList())))
     }
 

@@ -16,20 +16,17 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.model.ClassItem
-import com.android.tools.metalava.model.Item
-import com.android.tools.metalava.model.annotation.binding.bindTo
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiItem
 
 /**
  * Proxy class bound to an instance of the
  * `android.processor.devicepolicy.ListOfEnumPolicyDefinition` annotation class.
- *
- * @see bindTo
  */
 data class ListOfEnumPolicyDefinitionProxy(
-    val item: Item,
+    val item: ApiItem,
     val base: PolicyDefinitionProxy,
-    val intDef: ClassItem?,
+    val intDef: ApiClass?,
     val emptyListAllowed: Boolean,
     val resolutionMechanism: ListResolutionMechanismProxy,
     val maxListLength: Int,
@@ -37,9 +34,10 @@ data class ListOfEnumPolicyDefinitionProxy(
     val excludedEnumValues: Set<Int> = emptySet(),
 ) : DevicePolicy {
     override fun generateDocRows(context: DevicePolicyContext): List<TableRow> = buildList {
-        addAll(base.generateDocRows())
+        val lookup = context.lookup
+        addAll(base.generateDocRows(lookup))
 
-        val resolutionMechanismDocs = resolutionMechanism.generateDocs(base.item)
+        val resolutionMechanismDocs = resolutionMechanism.generateDocs(base.item, lookup)
         if (resolutionMechanismDocs.isNotEmpty()) {
             add(TableRow("Conflict resolution mechanism", resolutionMechanismDocs))
         }
@@ -54,7 +52,7 @@ data class ListOfEnumPolicyDefinitionProxy(
 
     private fun getValueValidation(context: DevicePolicyContext): List<String> = buildList {
         val enumValueToCodeReference =
-            buildEnumValueToCodeReferenceMap(intDef, item, context.filterReference).filterKeys {
+            buildEnumValueToCodeReferenceMap(intDef, item, context.lookup).filterKeys {
                 it !in excludedEnumValues
             }
 

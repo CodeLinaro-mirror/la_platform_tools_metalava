@@ -148,7 +148,7 @@ class ListOfStringPolicyAnnotationHandlerTest : BasePolicyAnnotationHandlerTest(
                 """,
             expectedIssues =
                 """
-                    src/test/pkg/TestPolicy.java:49: error: ListResolutionMechanism must have either 'custom' or 'union' set to true. [InvalidDevicePolicyAnnotation]
+                    src/test/pkg/TestPolicy.java:49: error: [android.devicepolicy] ListResolutionMechanism must have either 'custom' or 'union' set to true. [DocPluginError]
                 """,
             expectedStub =
                 """

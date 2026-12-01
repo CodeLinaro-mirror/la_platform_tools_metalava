@@ -16,38 +16,35 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.model.ClassItem
-import com.android.tools.metalava.model.Item
-import com.android.tools.metalava.model.annotation.binding.bindTo
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.api.docplugin.DocLookupContext
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiItem
 
 /**
  * Proxy class bound to an instance of the `android.processor.devicepolicy.EnumPolicyDefinition`
  * annotation class.
- *
- * @see bindTo
  */
 data class EnumPolicyDefinitionProxy(
-    val item: Item,
+    val item: ApiItem,
     val base: PolicyDefinitionProxy,
     val resolutionMechanism: EnumResolutionMechanismProxy,
-    val intDef: ClassItem?,
+    val intDef: ApiClass?,
     val defaultValue: Int = -1,
     /** Enum values to exclude from documentation since they are flag-disabled. */
     val excludedEnumValues: Set<Int> = emptySet(),
 ) : DevicePolicy {
-    val reporter = item.codebase.reporter
-
     override fun generateDocRows(context: DevicePolicyContext): List<TableRow> {
+        val lookup = context.lookup
         val enumValueToCodeReference =
-            buildEnumValueToCodeReferenceMap(intDef, item, context.filterReference).filterKeys {
+            buildEnumValueToCodeReferenceMap(intDef, item, lookup).filterKeys {
                 it !in excludedEnumValues
             }
         val defaultValue = defaultValue
 
         return buildList {
-            addAll(base.generateDocRows())
-            val resolutionMechanismDoc = resolutionMechanism.generateDocs(enumValueToCodeReference)
+            addAll(base.generateDocRows(lookup))
+            val resolutionMechanismDoc =
+                resolutionMechanism.generateDocs(enumValueToCodeReference, lookup)
             if (resolutionMechanismDoc.isNotEmpty()) {
                 add(TableRow("Conflict resolution mechanism", resolutionMechanismDoc))
             }
@@ -66,11 +63,7 @@ data class EnumPolicyDefinitionProxy(
                 }
                 add(TableRow("Policy value", valuesDoc))
             } else {
-                reporter.report(
-                    Issues.INVALID_DEVICE_POLICY_ANNOTATION,
-                    item,
-                    "No enum values found for @EnumPolicyDefinition"
-                )
+                lookup.reportError(item, "No enum values found for @EnumPolicyDefinition")
                 add(TableRow("Policy value", "<code>Integer</code>"))
             }
         }
@@ -89,16 +82,17 @@ data class EnumPolicyDefinitionProxy(
 /**
  * Proxy class bound to an instance of the `android.processor.devicepolicy.EnumResolutionMechanism`
  * annotation class.
- *
- * @see bindTo
  */
 data class EnumResolutionMechanismProxy(
-    val item: Item,
+    val item: ApiItem,
     val custom: Boolean,
     val mostRestrictive: List<Int>,
     val notCoexistable: Boolean,
 ) {
-    fun generateDocs(enumValueToCodeReference: Map<Int, String>) =
+    fun generateDocs(
+        enumValueToCodeReference: Map<Int, String>,
+        context: DocLookupContext,
+    ) =
         if (custom) {
             ""
         } else if (notCoexistable) {
@@ -112,7 +106,7 @@ data class EnumResolutionMechanismProxy(
                 "If this policy is set by multiple admins, the most restrictive value applies. The most restrictive value is ${mostRestrictiveDocs[0]}, followed by ${mostRestrictiveDocs.drop(1).joinToString(", ")}, in that order."
             }
         } else {
-            item.codebase.reporter.reportOnMissingFields("resolutionMechanism", item)
+            context.reportOnMissingFields("resolutionMechanism", item)
             ""
         }
 }

@@ -16,15 +16,12 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.model.Item
-import com.android.tools.metalava.model.annotation.binding.bindTo
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.api.docplugin.DocLookupContext
+import com.android.tools.metalava.api.model.ApiItem
 
 /**
  * Proxy class bound to an instance of the `android.processor.devicepolicy.LongPolicyDefinition`
  * annotation class.
- *
- * @see bindTo
  */
 data class LongPolicyDefinitionProxy(
     val base: PolicyDefinitionProxy,
@@ -32,8 +29,9 @@ data class LongPolicyDefinitionProxy(
     val resolutionMechanism: LongResolutionMechanismProxy,
 ) : DevicePolicy {
     override fun generateDocRows(context: DevicePolicyContext): List<TableRow> = buildList {
-        addAll(base.generateDocRows())
-        val resolutionMechanismDoc = resolutionMechanism.generateDocs()
+        val lookup = context.lookup
+        addAll(base.generateDocRows(lookup))
+        val resolutionMechanismDoc = resolutionMechanism.generateDocs(lookup)
         if (resolutionMechanismDoc.isNotEmpty()) {
             add(TableRow("Conflict resolution mechanism", resolutionMechanismDoc))
         }
@@ -47,8 +45,6 @@ data class LongPolicyDefinitionProxy(
 /**
  * Proxy class bound to an instance of the `android.processor.devicepolicy.LongValidation`
  * annotation class.
- *
- * @see bindTo
  */
 data class LongValidationProxy(val minValue: Long, val maxValue: Long) {
     fun getPolicyValueValidations(): List<String> = buildList {
@@ -60,22 +56,19 @@ data class LongValidationProxy(val minValue: Long, val maxValue: Long) {
 /**
  * Proxy class bound to an instance of the `android.processor.devicepolicy.LongResolutionMechanism`
  * annotation class.
- *
- * @see bindTo
  */
 data class LongResolutionMechanismProxy(
-    val item: Item,
+    val item: ApiItem,
     val custom: Boolean,
     val notCoexistable: Boolean,
 ) {
-    fun generateDocs() =
+    fun generateDocs(context: DocLookupContext) =
         if (custom) {
             ""
         } else if (notCoexistable) {
             "This policy can not be set by multiple admins at the same time. When multiple values are set, the resulting behavior is undefined and is monitored to avoid widespread usage."
         } else {
-            item.codebase.reporter.report(
-                Issues.INVALID_DEVICE_POLICY_ANNOTATION,
+            context.reportError(
                 item,
                 "LongResolutionMechanism must have either 'custom' or 'notCoexistable' set to true.",
             )

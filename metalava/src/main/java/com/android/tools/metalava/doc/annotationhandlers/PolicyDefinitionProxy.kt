@@ -16,21 +16,17 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.doc.linkToField
-import com.android.tools.metalava.model.Item
-import com.android.tools.metalava.model.annotation.binding.BindingConstructor
-import com.android.tools.metalava.model.annotation.binding.bindTo
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.api.docplugin.DocLookupContext
+import com.android.tools.metalava.api.model.ApiItem
+import com.android.tools.metalava.api.model.binding.ApiBindingConstructor
 
 /**
  * Proxy class bound to an instance of the `android.processor.devicepolicy.PolicyDefinition`
  * annotation class.
- *
- * @see bindTo
  */
 class PolicyDefinitionProxy(
     /** The item on which this was annotated. */
-    val item: Item,
+    val item: ApiItem,
     private val allowedScopes: List<Int>,
     private val affectedResource: Int,
     private val requiredPermission: String?,
@@ -41,9 +37,9 @@ class PolicyDefinitionProxy(
     private val allowedRoles: AllowedRolesProxy,
 ) {
     /** Binds annotation attributes from [AllowedDpcTypesProxy] into a [Set] of [AllowedDpcType]. */
-    @BindingConstructor
+    @ApiBindingConstructor
     constructor(
-        item: Item,
+        item: ApiItem,
         allowedScopes: List<Int>,
         affectedResource: Int,
         requiredPermission: String?,
@@ -62,9 +58,6 @@ class PolicyDefinitionProxy(
         allowedRoles = allowedRoles,
     )
 
-    private val codebase = item.codebase
-    private val reporter = codebase.reporter
-
     private val allowedDpcTypesForLoginScreen =
         listOf(
             AllowedDpcType.DEVICE_OWNER,
@@ -72,35 +65,26 @@ class PolicyDefinitionProxy(
             AllowedDpcType.FINANCED_DEVICE_OWNER,
         )
 
-    init {
-        // Validate the properties.
-        if (allowedScopes.isEmpty()) {
-            reporter.report(
-                Issues.INVALID_DEVICE_POLICY_ANNOTATION,
-                item,
-                "'allowedScopes' is empty on $item: Must provide at least one scope",
-            )
-        }
-    }
-
     /** Resolves a permission code link to a format suitable for documentation. */
-    private fun resolvePermissionCodeLink(value: String, item: Item): String {
-        val permissionClass = codebase.findClass("android.Manifest.permission")
+    private fun resolvePermissionCodeLink(
+        value: String,
+        item: ApiItem,
+        context: DocLookupContext,
+    ): String {
+        val permissionClass = context.resolveClass("android.Manifest.permission")
         val fieldName = value.substringAfterLast(".").uppercase()
         val field = permissionClass?.findField(fieldName)
         return if (field == null) {
-            reporter.report(
-                Issues.INVALID_DEVICE_POLICY_ANNOTATION,
+            context.reportError(
                 item,
-                "Cannot find permission field for $value required by $item (may be hidden or removed)",
+                "Cannot find permission field for $value required by ${item.itemDescription} (may be hidden or removed)",
             )
             value
         } else {
-            linkToField(item, field, label = value) {
-                reporter.report(
-                    Issues.INVALID_DEVICE_POLICY_ANNOTATION,
+            context.linkToField(item, field, label = value) {
+                context.reportError(
                     item,
-                    "Permission $value required by $item is hidden or removed",
+                    "Permission $value required by ${item.itemDescription} is hidden or removed",
                 )
                 value
             }
@@ -113,7 +97,10 @@ class PolicyDefinitionProxy(
      * Keep it in sync with:
      * cts/tools/cts-policy-tests-generator/src/com/android/cts/policytestsgenerator/AppliedByGenerator.kt
      */
-    private fun getDpcTypesWithCrossUserPermission(crossUserPermission: String) =
+    private fun getDpcTypesWithCrossUserPermission(
+        crossUserPermission: String,
+        context: DocLookupContext,
+    ) =
         when (crossUserPermission) {
             "" -> AllowedDpcType.entries.toList()
             "android.permission.MANAGE_DEVICE_POLICY_ACROSS_USERS" ->
@@ -135,11 +122,7 @@ class PolicyDefinitionProxy(
                     AllowedDpcType.AFFILIATED_FULL_USER_PROFILE_OWNER,
                 )
             else -> {
-                reporter.report(
-                    Issues.INVALID_DEVICE_POLICY_ANNOTATION,
-                    item,
-                    "Unknown cross-user permission: $crossUserPermission",
-                )
+                context.reportError(item, "Unknown cross-user permission: $crossUserPermission")
                 emptyList()
             }
         }
@@ -147,30 +130,38 @@ class PolicyDefinitionProxy(
     private fun getAllowedDPCTypesForScope(
         crossUserPermission: String,
         scope: Int,
+        context: DocLookupContext,
     ): List<AllowedDpcType> {
         return if (scope == PolicyScope.USER.id) {
             allowedDpcTypes.toList()
         } else if (scope == PolicyScope.DEVICE.id || scope == PolicyScope.PARENT_USER.id) {
-            val crossUserDpcs = getDpcTypesWithCrossUserPermission(crossUserPermission)
+            val crossUserDpcs = getDpcTypesWithCrossUserPermission(crossUserPermission, context)
             allowedDpcTypes.filter { it in crossUserDpcs }
         } else if (scope == PolicyScope.LOGIN_SCREEN.id) {
-            val crossUserDpcs = getDpcTypesWithCrossUserPermission(crossUserPermission)
+            val crossUserDpcs = getDpcTypesWithCrossUserPermission(crossUserPermission, context)
             allowedDpcTypes.filter { it in crossUserDpcs && it in allowedDpcTypesForLoginScreen }
         } else {
-            reporter.report(Issues.INVALID_DEVICE_POLICY_ANNOTATION, item, "Invalid scope: $scope")
+            context.reportError(item, "Invalid scope: $scope")
             emptyList()
         }
     }
 
-    private fun getAllowedDpcForScopeDoc(scopeId: Int): String {
-        val dpcs = getAllowedDPCTypesForScope(requiredCrossUserPermission ?: "", scopeId)
+    private fun getAllowedDpcForScopeDoc(scopeId: Int, context: DocLookupContext): String {
+        val dpcs = getAllowedDPCTypesForScope(requiredCrossUserPermission ?: "", scopeId, context)
         return if (dpcs.isNotEmpty()) {
             "<ul>\n" + dpcs.joinToString("") { "    <li>${it.description}</li>\n" } + "</ul>\n"
         } else ""
     }
 
     /** Generates documentation table rows for the base policy definition. */
-    fun generateDocRows(): List<TableRow> = buildList {
+    fun generateDocRows(context: DocLookupContext): List<TableRow> = buildList {
+        if (allowedScopes.isEmpty()) {
+            context.reportError(
+                item,
+                "'allowedScopes' is empty on ${item.itemDescription}: Must provide at least one scope",
+            )
+        }
+
         if (applyOnFullUsersOnly) {
             add(
                 TableRow(
@@ -189,8 +180,10 @@ class PolicyDefinitionProxy(
             val hasLoginScreen = allowedScopes.contains(PolicyScope.LOGIN_SCREEN.id)
 
             if (hasUser) {
-                val allowedDpcDoc = getAllowedDpcForScopeDoc(PolicyScope.USER.id).ifEmpty { null }
-                val permission = requiredPermission?.let { resolvePermissionCodeLink(it, item) }
+                val allowedDpcDoc =
+                    getAllowedDpcForScopeDoc(PolicyScope.USER.id, context).ifEmpty { null }
+                val permission =
+                    requiredPermission?.let { resolvePermissionCodeLink(it, item, context) }
                 docLines.add(
                     formatSettableByEntry(
                         scope = "<code>User</code>",
@@ -206,9 +199,10 @@ class PolicyDefinitionProxy(
                     if (hasDevice && hasParent) "<code>Device</code> and <code>Parent User</code>"
                     else if (hasDevice) "<code>Device</code>" else "<code>Parent User</code>"
 
-                val allowedDpcDoc = getAllowedDpcForScopeDoc(scopeId).ifEmpty { null }
+                val allowedDpcDoc = getAllowedDpcForScopeDoc(scopeId, context).ifEmpty { null }
 
-                val permission = formatPermissions(requiredPermission, requiredCrossUserPermission)
+                val permission =
+                    formatPermissions(requiredPermission, requiredCrossUserPermission, context)
                 docLines.add(
                     if (hasUser) {
                         formatAlsoSettableByEntry(
@@ -228,8 +222,9 @@ class PolicyDefinitionProxy(
 
             if (hasLoginScreen) {
                 val allowedDpcDoc =
-                    getAllowedDpcForScopeDoc(PolicyScope.LOGIN_SCREEN.id).ifEmpty { null }
-                val permission = formatPermissions(requiredPermission, requiredCrossUserPermission)
+                    getAllowedDpcForScopeDoc(PolicyScope.LOGIN_SCREEN.id, context).ifEmpty { null }
+                val permission =
+                    formatPermissions(requiredPermission, requiredCrossUserPermission, context)
                 docLines.add(
                     if (hasUser && (hasDevice || hasParent)) {
                         formatAlsoSettableByEntry(
@@ -295,9 +290,13 @@ class PolicyDefinitionProxy(
         )
     }
 
-    private fun formatPermissions(first: String?, second: String?): String? {
-        val firstCodeLink = first?.let { resolvePermissionCodeLink(it, item) }
-        val secondCodeLink = second?.let { resolvePermissionCodeLink(it, item) }
+    private fun formatPermissions(
+        first: String?,
+        second: String?,
+        context: DocLookupContext,
+    ): String? {
+        val firstCodeLink = first?.let { resolvePermissionCodeLink(it, item, context) }
+        val secondCodeLink = second?.let { resolvePermissionCodeLink(it, item, context) }
         return if (firstCodeLink != null && secondCodeLink != null) {
             "$firstCodeLink and $secondCodeLink"
         } else {
@@ -341,10 +340,6 @@ class PolicyDefinitionProxy(
     }
 
     companion object {
-        /** Converts scope ID from [allowedScopes] to a human-readable name. */
-        private fun getScopeName(scope: Int) =
-            PolicyScope.fromId(scope)?.scopeName ?: scope.toString()
-
         /** Converts resource type from [affectedResource] to a human-readable name. */
         private fun getResourceName(resource: Int) =
             PolicyResource.fromId(resource)?.resourceName ?: resource.toString()

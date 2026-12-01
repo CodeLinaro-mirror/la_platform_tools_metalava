@@ -222,8 +222,8 @@ class EnumPolicyAnnotationHandlerTest : BasePolicyAnnotationHandlerTest() {
                 """,
             expectedIssues =
                 """
-                    src/test/pkg/TestPolicy.java:53: error: Cannot find permission field for android.permission.DOES_NOT_EXIST required by field test.pkg.TestPolicy.POLICY_FIELD (may be hidden or removed) [InvalidDevicePolicyAnnotation]
-                    src/test/pkg/TestPolicy.java:53: error: Missing required field 'resolutionMechanism' inside field test.pkg.TestPolicy.POLICY_FIELD [InvalidDevicePolicyAnnotation]
+                    src/test/pkg/TestPolicy.java:53: error: [android.devicepolicy] Cannot find permission field for android.permission.DOES_NOT_EXIST required by field test.pkg.TestPolicy.POLICY_FIELD (may be hidden or removed) [DocPluginError]
+                    src/test/pkg/TestPolicy.java:53: error: [android.devicepolicy] Missing required field 'resolutionMechanism' inside field test.pkg.TestPolicy.POLICY_FIELD [DocPluginError]
                 """,
             expectedStub =
                 """

@@ -16,21 +16,17 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.doc.linkToField
-import com.android.tools.metalava.model.ANDROIDX_INT_DEF
-import com.android.tools.metalava.model.ClassItem
-import com.android.tools.metalava.model.FilterPredicate
-import com.android.tools.metalava.model.Item
-import com.android.tools.metalava.model.annotation.binding.bindTo
-import com.android.tools.metalava.model.value.FieldReferenceValue
-import com.android.tools.metalava.model.value.asAny
-import com.android.tools.metalava.reporter.Issues
-import com.android.tools.metalava.reporter.Reporter
+import com.android.tools.metalava.api.docplugin.DocLookupContext
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiFieldReferenceValue
+import com.android.tools.metalava.api.model.ApiItem
+
+private const val ANDROIDX_INT_DEF = "androidx.annotation.IntDef"
 
 /**
  * A single row in a policy details documentation table.
  *
- * See documentation of [DevicePolicyAnnotationHandler] for examples.
+ * See documentation of [DevicePolicyDocPlugin] for examples.
  */
 data class TableRow(
     /** The label shown in the left column of the row. */
@@ -97,12 +93,8 @@ fun renderPolicyValue(type: String, policyValueValidations: List<String>): Strin
 }
 
 /** Report missing required fields inside the annotation. */
-fun Reporter.reportOnMissingFields(fieldName: String, item: Item) {
-    report(
-        Issues.INVALID_DEVICE_POLICY_ANNOTATION,
-        item,
-        "Missing required field '$fieldName' inside $item",
-    )
+fun DocLookupContext.reportOnMissingFields(fieldName: String, item: ApiItem) {
+    reportError(item, "Missing required field '$fieldName' inside ${item.itemDescription}")
 }
 
 /**
@@ -129,40 +121,31 @@ fun Reporter.reportOnMissingFields(fieldName: String, item: Item) {
  * ```
  */
 fun buildEnumValueToCodeReferenceMap(
-    intDef: ClassItem?,
-    item: Item,
-    @Suppress("UNUSED_PARAMETER") filterReference: FilterPredicate?,
+    intDef: ApiClass?,
+    item: ApiItem,
+    context: DocLookupContext,
 ): Map<Int, String> {
-    val reporter = item.codebase.reporter
-
     // Find the @IntDef annotation of the enum value class
-    val intDefAnnotation =
-        intDef?.modifiers?.annotations()?.find { it.qualifiedName == ANDROIDX_INT_DEF }
+    val intDefAnnotation = intDef?.modifiers?.findAnnotation(ANDROIDX_INT_DEF)
 
-    val enumValueAttrs =
-        intDefAnnotation?.findAttribute("value")?.value?.asFlatList() ?: emptyList()
+    val enumValueAttrs = intDefAnnotation?.attributeValue("value")?.asFlatList() ?: emptyList()
 
-    val enumValueToName = mutableMapOf<Int, String>()
+    val enumValueToName = linkedMapOf<Int, String>()
 
     for (enumValueAttr in enumValueAttrs) {
-        if (enumValueAttr is FieldReferenceValue) {
+        if (enumValueAttr is ApiFieldReferenceValue) {
             val fieldName = enumValueAttr.fieldName
             val fieldItem = enumValueAttr.resolve()
-            val fieldValue = fieldItem?.constantValue?.asAny() as? Int
-            if (fieldValue == null) {
-                reporter.report(
-                    Issues.INVALID_DEVICE_POLICY_ANNOTATION,
-                    item,
-                    "Failed to resolve the value of: $fieldName",
-                )
+            val fieldValue = fieldItem?.constantValue?.asInt()
+            if (fieldItem == null || fieldValue == null) {
+                context.reportError(item, "Failed to resolve the value of: $fieldName")
                 continue
             }
             enumValueToName[fieldValue] =
-                linkToField(item, fieldItem) {
-                    reporter.report(
-                        Issues.INVALID_DEVICE_POLICY_ANNOTATION,
+                context.linkToField(item, fieldItem) {
+                    context.reportError(
                         item,
-                        "Cannot locate $fieldName required by $item (may be hidden or removed)",
+                        "Cannot locate $fieldName required by ${item.itemDescription} (may be hidden or removed)",
                     )
                     fieldName
                 }
@@ -174,19 +157,16 @@ fun buildEnumValueToCodeReferenceMap(
 /**
  * Proxy class bound to an instance of the `android.processor.devicepolicy.ListResolutionMechanism`
  * annotation class.
- *
- * @see bindTo
  */
 data class ListResolutionMechanismProxy(val custom: Boolean = false, val union: Boolean = false) {
     // TODO(b/492421367): Enrich the doc for resolution mechanism.
-    fun generateDocs(item: Item): String {
+    fun generateDocs(item: ApiItem, context: DocLookupContext): String {
         if (custom) {
             return ""
         } else if (union) {
             return "If this policy is set by multiple admins, the union of all provided values takes effect."
         } else {
-            item.codebase.reporter.report(
-                Issues.INVALID_DEVICE_POLICY_ANNOTATION,
+            context.reportError(
                 item,
                 "ListResolutionMechanism must have either 'custom' or 'union' set to true.",
             )

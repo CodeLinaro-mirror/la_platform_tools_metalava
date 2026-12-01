@@ -16,20 +16,16 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.model.annotation.binding.bindTo
-
 /**
  * Proxy class bound to an instance of the `android.processor.devicepolicy.StringPolicyDefinition`
  * annotation class.
- *
- * @see bindTo
  */
 data class StringPolicyDefinitionProxy(
     val base: PolicyDefinitionProxy,
     val validation: StringValidationProxy,
 ) : DevicePolicy {
     override fun generateDocRows(context: DevicePolicyContext): List<TableRow> = buildList {
-        addAll(base.generateDocRows())
+        addAll(base.generateDocRows(context.lookup))
         val policyValueValidations = validation.getPolicyValueValidations()
         add(TableRow("Policy value", renderPolicyValue("String", policyValueValidations)))
     }
@@ -40,8 +36,6 @@ data class StringPolicyDefinitionProxy(
 /**
  * Proxy class bound to an instance of the `android.processor.devicepolicy.StringValidation`
  * annotation class.
- *
- * @see bindTo
  */
 data class StringValidationProxy(
     val emptyStringAllowed: Boolean,

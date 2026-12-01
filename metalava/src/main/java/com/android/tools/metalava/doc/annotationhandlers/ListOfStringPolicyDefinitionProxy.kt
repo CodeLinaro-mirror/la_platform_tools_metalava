@@ -16,13 +16,9 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.model.annotation.binding.bindTo
-
 /**
  * Proxy class bound to an instance of the
  * `android.processor.devicepolicy.ListOfStringPolicyDefinition` annotation class.
- *
- * @see bindTo
  */
 data class ListOfStringPolicyDefinitionProxy(
     val base: PolicyDefinitionProxy,
@@ -35,8 +31,9 @@ data class ListOfStringPolicyDefinitionProxy(
     val maxListLength: Int,
 ) : DevicePolicy {
     override fun generateDocRows(context: DevicePolicyContext): List<TableRow> = buildList {
-        addAll(base.generateDocRows())
-        val resMechDocs = resolutionMechanism.generateDocs(base.item)
+        val lookup = context.lookup
+        addAll(base.generateDocRows(lookup))
+        val resMechDocs = resolutionMechanism.generateDocs(base.item, lookup)
         if (resMechDocs.isNotEmpty()) {
             add(TableRow("Conflict resolution mechanism", resMechDocs))
         }
