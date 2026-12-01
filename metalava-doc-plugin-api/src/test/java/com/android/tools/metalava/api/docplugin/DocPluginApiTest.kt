@@ -1,0 +1,151 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.api.docplugin
+
+import com.android.tools.metalava.api.model.ApiAnnotation
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiItem
+import com.android.tools.metalava.api.model.ApiModifiers
+import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.api.model.ApiValue
+import com.google.common.truth.Truth.assertThat
+import java.io.File
+import java.lang.reflect.Proxy
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+/** Unit tests verifying the `:metalava-doc-plugin-api` SPI contract and runtime isolation. */
+class DocPluginApiTest {
+
+    @Test
+    fun `kotlin-reflect is absent from runtime classpath`() {
+        assertThrows(ClassNotFoundException::class.java) {
+            Class.forName("kotlin.reflect.full.KClasses")
+        }
+    }
+
+    @Test
+    fun `DocPluginSpi and plugin lifecycle`() {
+        assertThat(DocPluginSpi.SPI_VERSION).isEqualTo(1)
+
+        var closed = false
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.plugin"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.MyAnnotation")
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            sink.append("generated")
+                        }
+
+                        override fun close() {
+                            closed = true
+                        }
+                    }
+            }
+
+        assertThat(plugin.spiVersion).isEqualTo(DocPluginSpi.SPI_VERSION)
+
+        val initContext = FakeInitContext()
+        val session = plugin.createSession(initContext)
+        val sink = RecordingSink()
+        session.use { it.process(fakeAnnotation(), fakeItem(), RecordingLookupContext(), sink) }
+        assertThat(closed).isTrue()
+        assertThat(sink.appended).containsExactly("generated" to DocPlacement.MAIN)
+    }
+
+    @Test
+    fun `AnnotationDocSession default close is a no-op`() {
+        val session =
+            object : AnnotationDocSession {
+                override fun process(
+                    annotation: ApiAnnotation,
+                    target: ApiItem,
+                    context: DocLookupContext,
+                    sink: DocOutputSink,
+                ) {}
+            }
+        session.close()
+    }
+
+    @Test
+    fun `DocOutputSink default overload appends to MAIN`() {
+        val sink = RecordingSink()
+        sink.append("main doc")
+        sink.append("return doc", DocPlacement.RETURN)
+
+        assertThat(sink.appended)
+            .containsExactly(
+                "main doc" to DocPlacement.MAIN,
+                "return doc" to DocPlacement.RETURN,
+            )
+            .inOrder()
+    }
+
+    private class FakeInitContext : DocPluginInitContext {
+        override fun stringOption(key: String): String? = null
+
+        override fun fileOption(key: String): File? = null
+
+        override fun reportConfigError(message: String) {}
+    }
+
+    private class RecordingSink : DocOutputSink {
+        val appended = mutableListOf<Pair<String, DocPlacement>>()
+
+        override fun append(doc: String, placement: DocPlacement) {
+            appended.add(doc to placement)
+        }
+    }
+
+    private class RecordingLookupContext : DocLookupContext {
+        override fun reportError(target: ApiItem, message: String) {}
+
+        override fun reportWarning(target: ApiItem, message: String) {}
+    }
+
+    private fun fakeAnnotation(): ApiAnnotation =
+        object : ApiAnnotation {
+            override val qualifiedName: String = "test.MyAnnotation"
+            override val explicitAttributes: Map<String, ApiValue> = emptyMap()
+
+            override fun attributeValue(name: String): ApiValue? = null
+        }
+
+    private fun fakeItem(): ApiItem =
+        object : ApiItem {
+            override val modifiers: ApiModifiers =
+                Proxy.newProxyInstance(
+                    ApiModifiers::class.java.classLoader,
+                    arrayOf(ApiModifiers::class.java),
+                ) { _, _, _ ->
+                    throw UnsupportedOperationException()
+                } as ApiModifiers
+            override val parent: ApiItem? = null
+            override val containingClass: ApiClass? = null
+            override val containingPackage: ApiPackage? = null
+            override val itemDescription: String = "item test.Foo"
+        }
+}

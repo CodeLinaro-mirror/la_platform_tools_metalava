@@ -1,0 +1,132 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.api.docplugin;
+
+import static com.google.common.truth.Truth.assertThat;
+
+import com.android.tools.metalava.api.model.ApiAnnotation;
+import com.android.tools.metalava.api.model.ApiItem;
+import java.io.File;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import org.junit.Test;
+
+/** Verifies Java interoperability of the `:metalava-doc-plugin-api` SPI interfaces. */
+public class DocPluginApiJavaTest {
+
+    /**
+     * Minimal Java plugin providing an explicit {@code getSpiVersion} and relying on the JVM
+     * default method for {@code close}.
+     */
+    private static final class JavaExamplePlugin implements AnnotationDocPlugin {
+        @Override
+        public String getId() {
+            return "java.example";
+        }
+
+        @Override
+        public int getSpiVersion() {
+            return DocPluginSpi.SPI_VERSION;
+        }
+
+        @Override
+        public Set<String> getSupportedAnnotations() {
+            return Collections.singleton("test.JavaAnnotation");
+        }
+
+        @Override
+        public AnnotationDocSession createSession(DocPluginInitContext context) {
+            final String prefix = context.stringOption("prefix");
+            return new AnnotationDocSession() {
+                @Override
+                public void process(
+                        ApiAnnotation annotation,
+                        ApiItem target,
+                        DocLookupContext lookup,
+                        DocOutputSink sink) {
+                    sink.append((prefix != null ? prefix : "") + "generated");
+                    sink.append("returns value", DocPlacement.RETURN);
+                }
+            };
+        }
+    }
+
+    @Test
+    public void javaPluginUsesExplicitSpiVersionAndDefaultClose() {
+        AnnotationDocPlugin plugin = new JavaExamplePlugin();
+        assertThat(plugin.getSpiVersion()).isEqualTo(DocPluginSpi.SPI_VERSION);
+
+        DocPluginInitContext initContext =
+                new DocPluginInitContext() {
+                    @Override
+                    public String stringOption(String key) {
+                        return "prefix".equals(key) ? "See: " : null;
+                    }
+
+                    @Override
+                    public File fileOption(String key) {
+                        return null;
+                    }
+
+                    @Override
+                    public void reportConfigError(String message) {}
+                };
+
+        List<String> emitted = new ArrayList<>();
+        DocOutputSink sink =
+                new DocOutputSink() {
+                    @Override
+                    public void append(String doc, DocPlacement placement) {
+                        emitted.add(placement + ":" + doc);
+                    }
+                };
+
+        DocLookupContext lookup =
+                new DocLookupContext() {
+                    @Override
+                    public void reportError(ApiItem target, String message) {}
+
+                    @Override
+                    public void reportWarning(ApiItem target, String message) {}
+                };
+
+        ApiAnnotation annotation =
+                (ApiAnnotation)
+                        Proxy.newProxyInstance(
+                                ApiAnnotation.class.getClassLoader(),
+                                new Class<?>[] {ApiAnnotation.class},
+                                (proxy, method, args) -> null);
+        ApiItem item =
+                (ApiItem)
+                        Proxy.newProxyInstance(
+                                ApiItem.class.getClassLoader(),
+                                new Class<?>[] {ApiItem.class},
+                                (proxy, method, args) -> null);
+
+        AnnotationDocSession session = plugin.createSession(initContext);
+        try {
+            session.process(annotation, item, lookup, sink);
+        } finally {
+            session.close();
+        }
+
+        assertThat(emitted).containsExactly("MAIN:See: generated", "RETURN:returns value");
+    }
+}

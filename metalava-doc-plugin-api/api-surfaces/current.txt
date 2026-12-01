@@ -1,0 +1,47 @@
+// Signature format: 6.0
+package com.android.tools.metalava.api.docplugin {
+
+  public interface AnnotationDocPlugin {
+    method public com.android.tools.metalava.api.docplugin.AnnotationDocSession createSession(com.android.tools.metalava.api.docplugin.DocPluginInitContext context);
+    method @InaccessibleFromKotlin public String getId();
+    method @InaccessibleFromKotlin public int getSpiVersion();
+    method @InaccessibleFromKotlin public java.util.Set<String> getSupportedAnnotations();
+    property public abstract String id;
+    property public abstract int spiVersion;
+    property public abstract java.util.Set<String> supportedAnnotations;
+  }
+
+  public interface AnnotationDocSession extends AutoCloseable {
+    method public default void close();
+    method public void process(com.android.tools.metalava.api.model.ApiAnnotation annotation, com.android.tools.metalava.api.model.ApiItem target, com.android.tools.metalava.api.docplugin.DocLookupContext context, com.android.tools.metalava.api.docplugin.DocOutputSink sink);
+  }
+
+  public interface DocLookupContext {
+    method public void reportError(com.android.tools.metalava.api.model.ApiItem target, String message);
+    method public void reportWarning(com.android.tools.metalava.api.model.ApiItem target, String message);
+  }
+
+  public interface DocOutputSink {
+    method public default void append(String doc);
+    method public void append(String doc, com.android.tools.metalava.api.docplugin.DocPlacement placement);
+  }
+
+  public enum DocPlacement {
+    enum_constant public static final com.android.tools.metalava.api.docplugin.DocPlacement MAIN;
+    enum_constant public static final com.android.tools.metalava.api.docplugin.DocPlacement RETURN;
+  }
+
+  public interface DocPluginInitContext {
+    method public java.io.File? fileOption(String key);
+    method public void reportConfigError(String message);
+    method public String? stringOption(String key);
+  }
+
+  public final class DocPluginSpi {
+    property public static int SPI_VERSION;
+    field public static final com.android.tools.metalava.api.docplugin.DocPluginSpi INSTANCE;
+    field public static final int SPI_VERSION = 1; // 0x1
+  }
+
+}
+

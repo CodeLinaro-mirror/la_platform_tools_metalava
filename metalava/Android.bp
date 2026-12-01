@@ -40,6 +40,7 @@ java_library_host {
     ],
     static_libs: [
         "metalava-api-model",
+        "metalava-doc-plugin-api",
         "metalava-model",
         "metalava-model-source",
         "metalava-model-text",
