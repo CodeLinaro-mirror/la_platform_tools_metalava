@@ -987,13 +987,13 @@ class KeepFileTest : DriverTest() {
                     hiddenIssues(
                         Issues.INHERIT_CHANGES_SIGNATURE,
                     ),
-            // TODO: Emit inherited hidden-superclass and hidden-interface members under their
-            // declaring classes (StampStyle$Builder and HiddenConstants) with unsubstituted erased
-            // signatures in format 2 instead of duplicating specialized signatures onto subclasses.
             proguard =
                 """
                     -keep class test.pkg.BitmapDescriptor {
                         <init>();
+                    }
+                    -keep class test.pkg.HiddenConstants {
+                        public static java.lang.Object INTERFACE_TOKEN;
                     }
                     -keep class test.pkg.SpriteStyle {
                         <init>();
@@ -1001,15 +1001,16 @@ class KeepFileTest : DriverTest() {
                     -keep class test.pkg.SpriteStyle${"$"}Builder {
                         <init>();
                         public test.pkg.SpriteStyle build();
-                        public void common();
-                        public java.lang.String overloaded(java.lang.String);
-                        public test.pkg.SpriteStyle${"$"}Builder overloaded(test.pkg.SpriteStyle${"$"}Builder);
-                        public test.pkg.SpriteStyle${"$"}Builder stamp(test.pkg.BitmapDescriptor);
-                        public static java.lang.Object INTERFACE_TOKEN;
-                        public static java.lang.Object SHARED_TOKEN;
                     }
                     -keep class test.pkg.StampStyle {
                         <init>();
+                    }
+                    -keep class test.pkg.StampStyle${"$"}Builder {
+                        public void common();
+                        public java.lang.String overloaded(java.lang.String);
+                        public test.pkg.StampStyle${"$"}Builder overloaded(test.pkg.StampStyle${"$"}Builder);
+                        public test.pkg.StampStyle${"$"}Builder stamp(test.pkg.BitmapDescriptor);
+                        public static java.lang.Object SHARED_TOKEN;
                     }
                     -keep class test.pkg.TextureStyle {
                         <init>();
@@ -1017,11 +1018,6 @@ class KeepFileTest : DriverTest() {
                     -keep class test.pkg.TextureStyle${"$"}Builder {
                         <init>();
                         public test.pkg.TextureStyle build();
-                        public void common();
-                        public java.lang.String overloaded(java.lang.String);
-                        public test.pkg.TextureStyle${"$"}Builder overloaded(test.pkg.TextureStyle${"$"}Builder);
-                        public test.pkg.TextureStyle${"$"}Builder stamp(test.pkg.BitmapDescriptor);
-                        public static java.lang.Object SHARED_TOKEN;
                     }
                 """,
         )
@@ -1057,15 +1053,11 @@ class KeepFileTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO: Omit inherited members declared on CLASS_PATH superclasses in format 2 instead
-            // of emitting them on the subclass.
             proguard =
                 """
                     -keep class test.pkg.PublicSub {
                         <init>();
-                        public void fromClasspath();
                         public void ownMethod();
-                        public static java.lang.Object EXT_TOKEN;
                     }
                 """,
         )

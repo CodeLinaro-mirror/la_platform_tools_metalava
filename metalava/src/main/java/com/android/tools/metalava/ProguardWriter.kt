@@ -18,6 +18,7 @@ package com.android.tools.metalava
 
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
+import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.DelegatedVisitor
@@ -37,8 +38,8 @@ import java.util.TreeMap
  * A [DelegatedVisitor] that generates ProGuard `-keep` rules for the visited API.
  *
  * Keep rules are buffered per class and flushed in deterministic sorted order in
- * [afterVisitCodebase] so that rules added to the same class from multiple places are merged,
- * deduplicated, and ordered consistently.
+ * [afterVisitCodebase] so that synthetic enum methods and members inherited from hidden
+ * superclasses are merged, deduplicated, and ordered consistently under their declaring classes.
  */
 class ProguardWriter(
     private val writer: PrintWriter,
@@ -51,6 +52,13 @@ class ProguardWriter(
          * [SourceLanguage.KOTLIN]) `getEntries` methods on enums.
          */
         val emitSyntheticEnumMethods: Boolean = false,
+
+        /**
+         * Whether to route members inherited from hidden superclasses or interfaces to their
+         * declaring class with unsubstituted erased signatures (and omit `CLASS_PATH` inherited
+         * members).
+         */
+        val routeInheritedHiddenMembers: Boolean = false,
     ) {
         companion object {
             /** Legacy ProGuard keep-file behavior (format `1`). */
@@ -60,6 +68,7 @@ class ProguardWriter(
             val FORMAT_2 =
                 Config(
                     emitSyntheticEnumMethods = true,
+                    routeInheritedHiddenMembers = true,
                 )
         }
     }
@@ -112,10 +121,39 @@ class ProguardWriter(
     }
 
     override fun visitMethod(method: MethodItem) {
+        if (config.routeInheritedHiddenMembers) {
+            // Members duplicated from a hidden superclass onto a public subclass do not exist on
+            // the subclass in bytecode (and may have specialized generic types); emit the original
+            // erased signature on the declaring class instead unless it comes from the external
+            // classpath.
+            val originalMethod = method.inheritedFromItem?.rootInheritedFromItem()
+            if (originalMethod != null) {
+                val declaringClass = originalMethod.containingClass()
+                if (declaringClass.origin != ClassOrigin.CLASS_PATH) {
+                    addMethodRule(declaringClass, originalMethod)
+                }
+                return
+            }
+        }
+
         addMethodRule(method.containingClass(), method)
     }
 
     override fun visitField(field: FieldItem) {
+        if (config.routeInheritedHiddenMembers) {
+            // Fields duplicated from a hidden superclass or interface onto a public subclass live
+            // on the declaring class in bytecode; emit them there unless they come from the
+            // external classpath.
+            val originalField = field.inheritedFromItem?.rootInheritedFromItem()
+            if (originalField != null) {
+                val declaringClass = originalField.containingClass()
+                if (declaringClass.origin != ClassOrigin.CLASS_PATH) {
+                    addFieldRule(declaringClass, originalField)
+                }
+                return
+            }
+        }
+
         addFieldRule(field.containingClass(), field)
     }
 
@@ -208,6 +246,18 @@ class ProguardWriter(
                 rule = rule,
             ),
         )
+    }
+
+    /** Follow any chain of [MethodItem.inheritedFromItem] links to the original declared method. */
+    private tailrec fun MethodItem.rootInheritedFromItem(): MethodItem {
+        val parent = inheritedFromItem ?: return this
+        return parent.rootInheritedFromItem()
+    }
+
+    /** Follow any chain of [FieldItem.inheritedFromItem] links to the original declared field. */
+    private tailrec fun FieldItem.rootInheritedFromItem(): FieldItem {
+        val parent = inheritedFromItem ?: return this
+        return parent.rootInheritedFromItem()
     }
 
     /** Return the buffered [MemberRule] map for [cls], creating it if necessary. */
