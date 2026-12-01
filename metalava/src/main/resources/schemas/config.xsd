@@ -137,6 +137,15 @@
             <xs:field xpath="@prefix"/>
         </xs:key>
 
+        <!--
+         ! A key that makes sure that documentation plugin IDs are unique within the containing
+         ! file.
+         !-->
+        <xs:key name="DocPluginId">
+            <xs:selector xpath=".//config:documentation/config:plugin"/>
+            <xs:field xpath="@id"/>
+        </xs:key>
+
     </xs:element>
 
     <xs:complexType name="ApiSurfacesType">
@@ -694,13 +703,24 @@
                 The type of the `documentation` element defined inside `config`.
             </xs:documentation>
         </xs:annotation>
-        <xs:choice>
-            <xs:element name="external-package" type="config:ExternalPackageType" minOccurs="0" maxOccurs="unbounded">
+        <xs:choice minOccurs="0" maxOccurs="unbounded">
+            <xs:element name="external-package" type="config:ExternalPackageType">
                 <xs:annotation>
                     <xs:documentation>
                         External package configuration.
                     </xs:documentation>
                 </xs:annotation>
+            </xs:element>
+            <xs:element name="plugin" type="config:DocPluginType">
+                <xs:annotation>
+                    <xs:documentation>
+                        Documentation plugin configuration.
+                    </xs:documentation>
+                </xs:annotation>
+                <xs:key name="DocPluginOptionName">
+                    <xs:selector xpath="config:option"/>
+                    <xs:field xpath="@name"/>
+                </xs:key>
             </xs:element>
         </xs:choice>
     </xs:complexType>
@@ -728,6 +748,76 @@
         </xs:annotation>
         <xs:restriction base="xs:string">
             <xs:pattern value="[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:complexType name="DocPluginType">
+        <xs:annotation>
+            <xs:documentation>
+                The type of the `plugin` element defined inside `DocumentationType`.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:choice>
+            <xs:element name="option" type="config:DocPluginOptionType" minOccurs="0" maxOccurs="unbounded">
+                <xs:annotation>
+                    <xs:documentation>
+                        Key-value option passed to this documentation plugin.
+                    </xs:documentation>
+                </xs:annotation>
+            </xs:element>
+        </xs:choice>
+        <xs:attribute name="id" type="config:DocPluginIdType" use="required">
+            <xs:annotation>
+                <xs:documentation>
+                    The required unique identifier of the documentation plugin.
+                </xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+    </xs:complexType>
+
+    <xs:simpleType name="DocPluginIdType">
+        <xs:annotation>
+            <xs:documentation>
+                The allowable type of a documentation plugin ID. Must be non-empty and must not
+                contain `:`, `=`, or whitespace.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[^:=\s]+"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:complexType name="DocPluginOptionType">
+        <xs:annotation>
+            <xs:documentation>
+                The type of the `option` element defined inside `DocPluginType`.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:attribute name="name" type="config:DocPluginOptionNameType" use="required">
+            <xs:annotation>
+                <xs:documentation>
+                    The required name of the documentation plugin option.
+                </xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="value" type="xs:string" use="required">
+            <xs:annotation>
+                <xs:documentation>
+                    The required value of the documentation plugin option.
+                </xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+    </xs:complexType>
+
+    <xs:simpleType name="DocPluginOptionNameType">
+        <xs:annotation>
+            <xs:documentation>
+                The allowable type of a documentation plugin option name. Must be non-empty and
+                must not contain `=` or whitespace.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[^=\s]+"/>
         </xs:restriction>
     </xs:simpleType>
 </xs:schema>
