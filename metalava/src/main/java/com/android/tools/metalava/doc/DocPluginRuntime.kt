@@ -1,0 +1,312 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.doc
+
+import com.android.tools.metalava.ARG_DOC_PLUGIN_OPTION
+import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
+import com.android.tools.metalava.api.docplugin.AnnotationDocSession
+import com.android.tools.metalava.api.docplugin.DocLookupContext
+import com.android.tools.metalava.api.docplugin.DocOutputSink
+import com.android.tools.metalava.api.docplugin.DocPlacement
+import com.android.tools.metalava.api.docplugin.DocPluginInitContext
+import com.android.tools.metalava.api.model.ApiItem
+import com.android.tools.metalava.cli.common.cliError
+import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.Item
+import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.ParameterItem
+import com.android.tools.metalava.model.RecordComponentItem
+import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.reporter.Reporter
+import java.io.File
+
+/**
+ * Manages the per-invocation lifecycle of all active [AnnotationDocPlugin]s and their
+ * [AnnotationDocSession]s during a [DocAnalyzer] run.
+ *
+ * Closing this runtime deterministically closes every active session in reverse creation order
+ * before closing the isolated plugin [java.net.URLClassLoader]s.
+ */
+internal class DocPluginRuntime
+private constructor(
+    private val loadedPlugins: LoadedDocPlugins,
+    private val sessions: List<ActivePluginSession>,
+    private val sessionsByAnnotation: Map<String, List<ActivePluginSession>>,
+) : AutoCloseable {
+
+    /** Active per-invocation plugin session paired with its scoped [DocLookupContext]. */
+    private class ActivePluginSession(
+        val pluginId: String,
+        val session: AnnotationDocSession,
+        val lookupContext: DocLookupContext,
+    )
+
+    /**
+     * Dispatches [annotation] on [item] to all plugins registered for
+     * [AnnotationItem.qualifiedName] in declared plugin order.
+     */
+    fun process(annotation: AnnotationItem, item: Item, reporter: Reporter) {
+        val matching = sessionsByAnnotation[annotation.qualifiedName] ?: return
+        for (active in matching) {
+            val sink = DocOutputSinkImpl(item, active.pluginId, reporter)
+            active.session.process(annotation, item, active.lookupContext, sink)
+        }
+    }
+
+    override fun close() {
+        var firstError: Throwable? = null
+        // Close sessions in reverse creation order before closing plugin ClassLoaders so session
+        // cleanup can still load classes from its JAR if needed.
+        for (active in sessions.asReversed()) {
+            try {
+                active.session.close()
+            } catch (t: Throwable) {
+                if (firstError == null) firstError = t else firstError.addSuppressed(t)
+            }
+        }
+        try {
+            loadedPlugins.close()
+        } catch (t: Throwable) {
+            if (firstError == null) firstError = t else firstError.addSuppressed(t)
+        }
+        if (firstError != null) {
+            throw firstError
+        }
+    }
+
+    companion object {
+        private val EMPTY =
+            DocPluginRuntime(
+                loadedPlugins = LoadedDocPlugins(emptyList(), emptyList()),
+                sessions = emptyList(),
+                sessionsByAnnotation = emptyMap(),
+            )
+
+        /**
+         * Loads plugins from [pluginJars], validates them together with [extraPlugins] and
+         * [cliOptionPluginIds], and opens per-invocation sessions with [pluginOptions].
+         *
+         * If any validation or initialization error occurs, any already-opened sessions and class
+         * loaders are closed before throwing.
+         */
+        fun open(
+            codebase: Codebase,
+            reporter: Reporter,
+            pluginJars: List<File>,
+            extraPlugins: List<AnnotationDocPlugin>,
+            pluginOptions: Map<String, Map<String, String>>,
+            cliOptionPluginIds: Set<String>,
+        ): DocPluginRuntime {
+            if (pluginJars.isEmpty() && extraPlugins.isEmpty() && cliOptionPluginIds.isEmpty()) {
+                return EMPTY
+            }
+
+            val loadedPlugins = DocPluginLoader.load(pluginJars)
+            val activeSessions = mutableListOf<ActivePluginSession>()
+
+            try {
+                val seenIds = loadedPlugins.plugins.mapTo(mutableSetOf()) { it.id }
+                for (extraPlugin in extraPlugins) {
+                    DocPluginLoader.validatePlugin(
+                        plugin = extraPlugin,
+                        seenIds = seenIds,
+                        sourceDescription = extraPlugin.javaClass.name,
+                    )
+                }
+
+                val allPlugins = loadedPlugins.plugins + extraPlugins
+                val unknownOptionIds = cliOptionPluginIds.filter { it !in seenIds }
+                if (unknownOptionIds.isNotEmpty()) {
+                    val unknownList = unknownOptionIds.joinToString(", ") { "'$it'" }
+                    val loadedDescription =
+                        if (seenIds.isEmpty()) {
+                            "no documentation plugins were loaded"
+                        } else {
+                            "loaded plugins: ${seenIds.sorted().joinToString(", ") { "'$it'" }}"
+                        }
+                    cliError(
+                        "Unknown documentation plugin id(s) in $ARG_DOC_PLUGIN_OPTION: " +
+                            "$unknownList ($loadedDescription)."
+                    )
+                }
+
+                val configErrors = mutableListOf<String>()
+                val sessionsByAnnotation = linkedMapOf<String, MutableList<ActivePluginSession>>()
+
+                for (plugin in allPlugins) {
+                    val initContext =
+                        DocPluginInitContextImpl(
+                            pluginId = plugin.id,
+                            options = pluginOptions[plugin.id].orEmpty(),
+                            configErrors = configErrors,
+                        )
+                    val session = plugin.createSession(initContext)
+                    val active =
+                        ActivePluginSession(
+                            pluginId = plugin.id,
+                            session = session,
+                            lookupContext =
+                                DocLookupContextImpl(
+                                    pluginId = plugin.id,
+                                    codebase = codebase,
+                                    reporter = reporter,
+                                ),
+                        )
+                    activeSessions.add(active)
+                    for (annotationName in plugin.supportedAnnotations) {
+                        sessionsByAnnotation
+                            .getOrPut(annotationName) { mutableListOf() }
+                            .add(active)
+                    }
+                }
+
+                if (configErrors.isNotEmpty()) {
+                    cliError(
+                        "Documentation plugin configuration error(s):\n" +
+                            configErrors.joinToString("\n") { "    $it" }
+                    )
+                }
+
+                return DocPluginRuntime(
+                    loadedPlugins = loadedPlugins,
+                    sessions = activeSessions,
+                    sessionsByAnnotation = sessionsByAnnotation,
+                )
+            } catch (t: Throwable) {
+                for (active in activeSessions.asReversed()) {
+                    try {
+                        active.session.close()
+                    } catch (suppressed: Throwable) {
+                        t.addSuppressed(suppressed)
+                    }
+                }
+                try {
+                    loadedPlugins.close()
+                } catch (suppressed: Throwable) {
+                    t.addSuppressed(suppressed)
+                }
+                throw t
+            }
+        }
+    }
+}
+
+/** Metalava implementation of [DocPluginInitContext] scoped to a single plugin ID. */
+private class DocPluginInitContextImpl(
+    private val pluginId: String,
+    private val options: Map<String, String>,
+    private val configErrors: MutableList<String>,
+) : DocPluginInitContext {
+    override fun stringOption(key: String): String? = options[key]
+
+    override fun fileOption(key: String): File? {
+        val rawPath = options[key] ?: return null
+        val file = File(rawPath)
+        if (!file.isFile || !file.canRead()) {
+            reportConfigError(
+                "Option '$key' points to '$rawPath', which does not exist or is not a readable " +
+                    "file."
+            )
+            return null
+        }
+        return file
+    }
+
+    override fun reportConfigError(message: String) {
+        configErrors.add("[$pluginId] $message")
+    }
+}
+
+/**
+ * Metalava implementation of [DocLookupContext] scoped to a single [pluginId] and active
+ * [codebase].
+ */
+private class DocLookupContextImpl(
+    private val pluginId: String,
+    private val codebase: Codebase,
+    private val reporter: Reporter,
+) : DocLookupContext {
+    /** Verifies [apiItem] is an internal [Item] belonging to the active [codebase]. */
+    private fun requireActiveItem(apiItem: ApiItem): Item {
+        val item =
+            apiItem as? Item
+                ?: throw IllegalArgumentException("ApiItem was not produced by Metalava: $apiItem")
+        require(item.codebase === codebase) {
+            "ApiItem does not belong to the active Metalava codebase: $item"
+        }
+        return item
+    }
+
+    override fun reportError(target: ApiItem, message: String) {
+        reporter.report(Issues.DOC_PLUGIN_ERROR, requireActiveItem(target), "[$pluginId] $message")
+    }
+
+    override fun reportWarning(target: ApiItem, message: String) {
+        reporter.report(
+            Issues.DOC_PLUGIN_WARNING,
+            requireActiveItem(target),
+            "[$pluginId] $message",
+        )
+    }
+}
+
+/** Metalava implementation of [DocOutputSink] routing plugin output to [item]'s documentation. */
+private class DocOutputSinkImpl(
+    private val item: Item,
+    private val pluginId: String,
+    private val reporter: Reporter,
+) : DocOutputSink {
+    override fun append(doc: String, placement: DocPlacement) {
+        when (placement) {
+            DocPlacement.MAIN -> {
+                when (item) {
+                    is ParameterItem -> {
+                        item.parent().requiredDocumentation.appendParamDoc(item.name(), doc)
+                    }
+                    is RecordComponentItem -> {
+                        item.containingClass().requiredDocumentation.appendParamDoc(item.name, doc)
+                    }
+                    is SelectableItem -> {
+                        item.requiredDocumentation.appendDocComment(doc)
+                    }
+                    else -> {
+                        reporter.report(
+                            Issues.DOC_PLUGIN_ERROR,
+                            item,
+                            "[$pluginId] Cannot append documentation to unsupported item: " +
+                                item.describe(),
+                        )
+                    }
+                }
+            }
+            DocPlacement.RETURN -> {
+                if (item is MethodItem) {
+                    item.requiredDocumentation.appendReturnDoc(doc)
+                } else {
+                    reporter.report(
+                        Issues.DOC_PLUGIN_ERROR,
+                        item,
+                        "[$pluginId] DocPlacement.RETURN can only be used on methods, not on " +
+                            item.describe(),
+                    )
+                }
+            }
+        }
+    }
+}

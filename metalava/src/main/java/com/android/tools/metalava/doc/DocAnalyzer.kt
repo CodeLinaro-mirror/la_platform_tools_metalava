@@ -90,6 +90,12 @@ class DocAnalyzer(
     apiSurface: ApiSurface,
     /** The [DevicePolicyHistory] containing information about older, released device policies. */
     private val devicePolicyHistory: DevicePolicyHistory? = null,
+    /** External documentation plugin JARs to load via `--doc-plugin`. */
+    private val docPluginJars: List<File> = emptyList(),
+    /** Merged documentation plugin options keyed by plugin ID and option name. */
+    private val docPluginOptions: Map<String, Map<String, String>> = emptyMap(),
+    /** Plugin IDs explicitly referenced on the CLI via `--doc-plugin-option`. */
+    private val docPluginCliOptionIds: Set<String> = emptySet(),
 ) {
     /** Filters that selects items that will be analyzed and/or enhanced. */
     private val apiFilters = ApiFilters(reference = ApiSurfacePredicate.wholeCoreApi(apiSurface))
@@ -137,6 +143,18 @@ class DocAnalyzer(
         }
 
     private fun documentsFromAnnotations() {
+        DocPluginRuntime.open(
+                codebase = codebase,
+                reporter = reporter,
+                pluginJars = docPluginJars,
+                extraPlugins = executionEnvironment.testEnvironment?.docPlugins.orEmpty(),
+                pluginOptions = docPluginOptions,
+                cliOptionPluginIds = docPluginCliOptionIds,
+            )
+            .use { docPluginRuntime -> documentsFromAnnotations(docPluginRuntime) }
+    }
+
+    private fun documentsFromAnnotations(docPluginRuntime: DocPluginRuntime) {
         // Note: Doclava1 inserts its own Javadoc parameters into the documentation,
         // which is then later processed by Javadoc to insert actual descriptions.
         // This indirection makes the actual descriptions of the annotations more
@@ -266,6 +284,8 @@ class DocAnalyzer(
                         "androidx.annotation.RestrictedForEnvironment" ->
                             handleRestrictedForEnvironment(annotation, item)
                     }
+
+                    docPluginRuntime.process(annotation, item, reporter)
 
                     visitedClasses.add(name)
                     // Thread annotations are ignored here because they're handled as a group

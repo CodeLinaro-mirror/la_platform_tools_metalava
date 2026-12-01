@@ -152,6 +152,9 @@ internal class StubGenerator(
                             DevicePolicyHistory.fromFile(it)
                         }
                     },
+                docPluginJars = config.docPluginJars,
+                docPluginOptions = config.docPluginOptions,
+                docPluginCliOptionIds = config.docPluginCliOptionIds,
             )
         tracer.trace("DocAnalyzer.enhance") { docAnalyzer.enhance() }
 

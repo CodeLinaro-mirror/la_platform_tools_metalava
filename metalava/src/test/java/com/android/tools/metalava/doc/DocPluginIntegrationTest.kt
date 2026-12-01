@@ -1,0 +1,621 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.doc
+
+import com.android.tools.metalava.ARG_DOC_PLUGIN
+import com.android.tools.metalava.ARG_DOC_PLUGIN_OPTION
+import com.android.tools.metalava.ARG_ENHANCE_DOCUMENTATION
+import com.android.tools.metalava.DriverTest
+import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
+import com.android.tools.metalava.api.docplugin.AnnotationDocSession
+import com.android.tools.metalava.api.docplugin.DocLookupContext
+import com.android.tools.metalava.api.docplugin.DocOutputSink
+import com.android.tools.metalava.api.docplugin.DocPlacement
+import com.android.tools.metalava.api.docplugin.DocPluginInitContext
+import com.android.tools.metalava.api.docplugin.DocPluginSpi
+import com.android.tools.metalava.api.model.ApiAnnotation
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiItem
+import com.android.tools.metalava.api.model.ApiModifiers
+import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.xml
+import com.google.common.truth.Truth.assertThat
+import java.io.File
+import java.lang.reflect.Proxy
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+/**
+ * End-to-end integration tests for [DocPluginRuntime] and [DocAnalyzer] plugin dispatch across
+ * compiled plugin JARs and in-process plugins.
+ */
+class DocPluginIntegrationTest : DriverTest() {
+
+    @Test
+    fun `compiled JAR plugin runs via --doc-plugin with XML and CLI option merge`() {
+        val dataFile =
+            temporaryFolder.newFile("plugin-data.txt").apply { writeText("from-data-file") }
+        val pluginJar =
+            compilePluginJar(
+                jarName = "sample-doc-plugin.jar",
+                sources =
+                    mapOf(
+                        "test/plugin/SampleDocPlugin.java" to
+                            """
+                                package test.plugin;
+
+                                import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin;
+                                import com.android.tools.metalava.api.docplugin.AnnotationDocSession;
+                                import com.android.tools.metalava.api.docplugin.DocLookupContext;
+                                import com.android.tools.metalava.api.docplugin.DocOutputSink;
+                                import com.android.tools.metalava.api.docplugin.DocPlacement;
+                                import com.android.tools.metalava.api.docplugin.DocPluginInitContext;
+                                import com.android.tools.metalava.api.docplugin.DocPluginSpi;
+                                import com.android.tools.metalava.api.model.ApiAnnotation;
+                                import com.android.tools.metalava.api.model.ApiItem;
+                                import com.android.tools.metalava.api.model.ApiValue;
+                                import java.io.File;
+                                import java.io.IOException;
+                                import java.nio.file.Files;
+                                import java.util.Collections;
+                                import java.util.Set;
+
+                                public final class SampleDocPlugin implements AnnotationDocPlugin {
+                                    @Override
+                                    public String getId() {
+                                        return "test.sample";
+                                    }
+
+                                    @Override
+                                    public int getSpiVersion() {
+                                        return DocPluginSpi.SPI_VERSION;
+                                    }
+
+                                    @Override
+                                    public Set<String> getSupportedAnnotations() {
+                                        return Collections.singleton("test.pkg.DocTag");
+                                    }
+
+                                    @Override
+                                    public AnnotationDocSession createSession(DocPluginInitContext context) {
+                                        String label = context.stringOption("label");
+                                        String xmlOnly = context.stringOption("xmlOnly");
+                                        File dataFile = context.fileOption("data");
+                                        String data = "";
+                                        if (dataFile != null) {
+                                            try {
+                                                data = Files.readString(dataFile.toPath()).trim();
+                                            } catch (IOException e) {
+                                                context.reportConfigError("Cannot read data: " + e.getMessage());
+                                            }
+                                        }
+                                        final String prefix = label + "/" + xmlOnly + "/" + data + ": ";
+                                        return new AnnotationDocSession() {
+                                            @Override
+                                            public void process(
+                                                    ApiAnnotation annotation,
+                                                    ApiItem target,
+                                                    DocLookupContext lookup,
+                                                    DocOutputSink sink) {
+                                                ApiValue val = annotation.attributeValue("value");
+                                                String text = val != null ? val.asString() : "";
+                                                sink.append(prefix + text, DocPlacement.MAIN);
+                                            }
+                                        };
+                                    }
+                                }
+                            """
+                                .trimIndent(),
+                    ),
+                serviceProviders = listOf("test.plugin.SampleDocPlugin"),
+            )
+
+        check(
+            docStubs = true,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <documentation>
+                                <plugin id="test.sample">
+                                  <option name="label" value="xml-label"/>
+                                  <option name="xmlOnly" value="kept-from-xml"/>
+                                </plugin>
+                              </documentation>
+                            </config>
+                        """,
+                    ),
+                ),
+            extraArguments =
+                arrayOf(
+                    ARG_DOC_PLUGIN,
+                    pluginJar.path,
+                    ARG_DOC_PLUGIN_OPTION,
+                    "test.sample:label=cli-label",
+                    ARG_DOC_PLUGIN_OPTION,
+                    "test.sample:data=${dataFile.path}",
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface DocTag {
+                                String value() default "default-val";
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** Existing doc. */
+                            @DocTag
+                            public class Foo {
+                                @DocTag("custom")
+                                public void bar() {}
+                            }
+                        """,
+                    ),
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            /**
+                             * Existing doc.
+                             * <br>
+                             * cli-label/kept-from-xml/from-data-file: default-val
+                             */
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Foo {
+                            public Foo() { throw new RuntimeException("Stub!"); }
+                            /** cli-label/kept-from-xml/from-data-file: custom */
+                            public void bar() { throw new RuntimeException("Stub!"); }
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `reportError and reportWarning report prefixed DocPlugin diagnostics`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.diag"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Checked")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            context.reportWarning(target, "heads up")
+                            context.reportError(target, "bad annotation")
+                        }
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+            expectedIssues =
+                """
+                    src/test/pkg/Foo.java:5: warning: [test.diag] heads up [DocPluginWarning]
+                    src/test/pkg/Foo.java:5: error: [test.diag] bad annotation [DocPluginError]
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface Checked {}
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {
+                                @Checked
+                                public void bad() {}
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `DocPlacement MAIN on parameter and RETURN on method vs field`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.place"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> =
+                    setOf("test.pkg.ParamDoc", "test.pkg.ReturnDoc")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            when (annotation.qualifiedName) {
+                                "test.pkg.ParamDoc" ->
+                                    sink.append("must be positive", DocPlacement.MAIN)
+                                "test.pkg.ReturnDoc" ->
+                                    sink.append("never negative", DocPlacement.RETURN)
+                            }
+                        }
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            expectedIssues =
+                """
+                    src/test/pkg/Foo.java:5: error: [test.place] DocPlacement.RETURN can only be used on methods, not on field test.pkg.Foo.BAD_FIELD [DocPluginError]
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface ParamDoc {}
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface ReturnDoc {}
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {
+                                @ReturnDoc
+                                public static final int BAD_FIELD = 0;
+
+                                @ReturnDoc
+                                public int compute(@ParamDoc int count) {
+                                    return count;
+                                }
+                            }
+                        """,
+                    ),
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Foo {
+                            public Foo() { throw new RuntimeException("Stub!"); }
+                            /**
+                             * @param count must be positive
+                             * @return never negative
+                             */
+                            public int compute(int count) { throw new RuntimeException("Stub!"); }
+                            public static final int BAD_FIELD = 0;
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `multiple plugins run in declared order after built-in handlers and close deterministically`() {
+        val events = mutableListOf<String>()
+
+        fun makePlugin(id: String, text: String) =
+            object : AnnotationDocPlugin {
+                override val id: String = id
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> =
+                    setOf("androidx.annotation.IntRange")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            events.add("process:$id")
+                            sink.append(text, DocPlacement.MAIN)
+                        }
+
+                        override fun close() {
+                            events.add("close:$id")
+                        }
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins =
+                listOf(
+                    makePlugin("test.first", "First plugin."),
+                    makePlugin("test.second", "Second plugin."),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package androidx.annotation;
+
+                            public @interface IntRange {
+                                long from() default Long.MIN_VALUE;
+                                long to() default Long.MAX_VALUE;
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {
+                                @androidx.annotation.IntRange(from = 0)
+                                public static final int VALUE = 1;
+                            }
+                        """,
+                    ),
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Foo {
+                            public Foo() { throw new RuntimeException("Stub!"); }
+                            /**
+                             * Value is 0 or greater.
+                             * <br>
+                             * First plugin.
+                             * <br>
+                             * Second plugin.
+                             */
+                            public static final int VALUE = 1;
+                            }
+                        """,
+                    ),
+                ),
+        )
+
+        assertThat(events)
+            .containsExactly(
+                "process:test.first",
+                "process:test.second",
+                "close:test.second",
+                "close:test.first",
+            )
+            .inOrder()
+    }
+
+    @Test
+    fun `forged ApiItem passed to DocLookupContext is rejected`() {
+        val fakeItem =
+            object : ApiItem {
+                override val modifiers: ApiModifiers =
+                    Proxy.newProxyInstance(
+                        ApiModifiers::class.java.classLoader,
+                        arrayOf(ApiModifiers::class.java),
+                    ) { _, _, _ ->
+                        throw UnsupportedOperationException()
+                    } as ApiModifiers
+                override val parent: ApiItem? = null
+                override val containingClass: ApiClass? = null
+                override val containingPackage: ApiPackage? = null
+                override val itemDescription: String = "fake item"
+            }
+
+        var closed = false
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.forged"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Trigger")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            context.reportError(fakeItem, "should fail")
+                        }
+
+                        override fun close() {
+                            closed = true
+                        }
+                    }
+            }
+
+        val exception =
+            assertThrows(IllegalArgumentException::class.java) {
+                check(
+                    docStubs = true,
+                    docPlugins = listOf(plugin),
+                    extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+                    sourceFiles =
+                        arrayOf(
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    /** @hide */
+                                    public @interface Trigger {}
+                                """,
+                            ),
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    @Trigger
+                                    public class Foo {}
+                                """,
+                            ),
+                        ),
+                )
+            }
+        assertThat(exception.message).contains("ApiItem was not produced by Metalava")
+        assertThat(closed).isTrue()
+    }
+
+    @Test
+    fun `unknown --doc-plugin-option plugin id fails fast`() {
+        check(
+            docStubs = true,
+            extraArguments =
+                arrayOf(
+                    ARG_ENHANCE_DOCUMENTATION,
+                    ARG_DOC_PLUGIN_OPTION,
+                    "unknown.plugin:key=val",
+                ),
+            expectedFail =
+                "Aborting: Unknown documentation plugin id(s) in --doc-plugin-option: " +
+                    "'unknown.plugin' (no documentation plugins were loaded).",
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {}
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `unreadable fileOption and reportConfigError fail fast and close already-opened sessions`() {
+        var firstClosed = false
+        val firstPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.ok"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Unused")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {}
+
+                        override fun close() {
+                            firstClosed = true
+                        }
+                    }
+            }
+        val failingPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.badconfig"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Unused")
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession {
+                    assertThat(context.fileOption("missing")).isNull()
+                    context.reportConfigError("required option 'mode' was not provided")
+                    return object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {}
+                    }
+                }
+            }
+
+        val missingFile = File(temporaryFolder.root, "no-such-file.xml")
+        check(
+            docStubs = true,
+            docPlugins = listOf(firstPlugin, failingPlugin),
+            extraArguments =
+                arrayOf(
+                    ARG_ENHANCE_DOCUMENTATION,
+                    ARG_DOC_PLUGIN_OPTION,
+                    "test.badconfig:missing=${missingFile.path}",
+                ),
+            expectedFail =
+                """
+                    Aborting: Documentation plugin configuration error(s):
+                        [test.badconfig] Option 'missing' points to 'TESTROOT/no-such-file.xml', which does not exist or is not a readable file.
+                        [test.badconfig] required option 'mode' was not provided
+                """
+                    .trimIndent(),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {}
+                        """,
+                    ),
+                ),
+        )
+        assertThat(firstClosed).isTrue()
+    }
+
+    /** Compiles [sources] into a real test plugin JAR under [temporaryFolder]. */
+    private fun compilePluginJar(
+        jarName: String,
+        sources: Map<String, String>,
+        serviceProviders: List<String>,
+    ): File =
+        compileDocPluginJar(
+            workDir = temporaryFolder.newFolder("jar-${jarName.removeSuffix(".jar")}"),
+            jarName = jarName,
+            sources = sources,
+            serviceProviders = serviceProviders,
+        )
+}

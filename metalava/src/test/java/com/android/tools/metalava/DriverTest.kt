@@ -22,6 +22,7 @@ import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.lint.checks.infrastructure.TestFiles.java
 import com.android.tools.lint.checks.infrastructure.TestFiles.kotlin
 import com.android.tools.lint.client.api.LintClient
+import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
 import com.android.tools.metalava.cli.common.ARG_ERROR
 import com.android.tools.metalava.cli.common.ARG_HIDE
 import com.android.tools.metalava.cli.common.ARG_JAVA_SOURCE
@@ -594,6 +595,8 @@ abstract class DriverTest :
          * [com.android.tools.metalava.model.source.DEFAULT_JAVA_LANGUAGE_LEVEL] is used.
          */
         javaLanguageLevel: String? = null,
+        /** In-process documentation plugins injected via [TestEnvironment.docPlugins]. */
+        docPlugins: List<AnnotationDocPlugin> = emptyList(),
         /**
          * Called on a [CheckerContext] after the analysis phase in the metalava main command.
          *
@@ -1119,6 +1122,7 @@ abstract class DriverTest :
                 modelOptions = codebaseCreatorConfig.modelOptions,
                 postAnalysisChecker = postAnalysisChecker,
                 apiHistoryProviderLoader = apiHistoryProviderLoader,
+                docPlugins = docPlugins,
             )
 
         val actualOutput =
