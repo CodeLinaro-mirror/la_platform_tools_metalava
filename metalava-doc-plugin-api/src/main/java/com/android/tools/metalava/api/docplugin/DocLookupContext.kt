@@ -23,7 +23,7 @@ import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiType
 
 /**
- * Per-invocation lookup, linking, and diagnostic context provided to
+ * Per-invocation lookup, linking, flag-query, and diagnostic context provided to
  * [AnnotationDocSession.process].
  *
  * Implemented exclusively by Metalava. All [ApiAnnotation], [ApiItem], and [ApiField] instances
@@ -143,6 +143,58 @@ interface DocLookupContext {
         label: String?,
         onHidden: () -> String,
     ): String
+
+    /**
+     * Returns `true` if feature flag [flagName] (e.g., `"android.app.admin.flags.flag_name"`) is
+     * reverted (disabled) in the active `<api-flags>` configuration, or `false` if the flag is
+     * enabled/finalized or if no `<api-flags>` configuration was supplied (matching [ifFlag] and
+     * [ifFlagBlock]). When `<api-flags>` is supplied, unknown flags follow the configured
+     * unknown-flag action.
+     */
+    fun isFlagReverted(flagName: String): Boolean
+
+    /**
+     * Formats an inline conditional Javadoc directive (`{@if (flag(...)) { ... }}`) that emits
+     * [thenDoc] only when [flagFieldRef] — a fully qualified Java flag constant reference (e.g.,
+     * `"android.app.admin.flags.Flags.FLAG_NAME"`, unlike [isFlagReverted]'s `"pkg.flag_name"`) —
+     * is enabled in the target surface.
+     */
+    fun ifFlag(flagFieldRef: String, thenDoc: String): String = ifFlag(flagFieldRef, thenDoc, null)
+
+    /**
+     * Formats an inline conditional Javadoc directive that emits [thenDoc] when [flagFieldRef]
+     * (e.g., `"android.app.admin.flags.Flags.FLAG_NAME"`) is enabled and optional [elseDoc] when
+     * reverted.
+     */
+    fun ifFlag(flagFieldRef: String, thenDoc: String, elseDoc: String?): String
+
+    /**
+     * Formats an inline conditional Javadoc directive (`{@if (surface("...")) { ... }}`) that emits
+     * [thenDoc] only when generating documentation for [surfaceName].
+     */
+    fun ifSurface(surfaceName: String, thenDoc: String): String =
+        ifSurface(surfaceName, thenDoc, null)
+
+    /**
+     * Formats an inline conditional Javadoc directive that emits [thenDoc] when generating
+     * documentation for [surfaceName] and optional [elseDoc] for other surfaces.
+     */
+    fun ifSurface(surfaceName: String, thenDoc: String, elseDoc: String?): String
+
+    /**
+     * Formats a block-level conditional Javadoc directive (`@if (flag(...)) { ... }`) wrapping one
+     * or more block tags in [thenTags] when [flagFieldRef] (e.g.,
+     * `"android.app.admin.flags.Flags.FLAG_NAME"`) is enabled.
+     */
+    fun ifFlagBlock(flagFieldRef: String, thenTags: String): String =
+        ifFlagBlock(flagFieldRef, thenTags, null)
+
+    /**
+     * Formats a block-level conditional Javadoc directive wrapping [thenTags] when [flagFieldRef]
+     * (e.g., `"android.app.admin.flags.Flags.FLAG_NAME"`) is enabled and optional [elseTags] when
+     * reverted.
+     */
+    fun ifFlagBlock(flagFieldRef: String, thenTags: String, elseTags: String?): String
 
     /**
      * Reports a plugin error diagnostic anchored to [target]'s source location and prefixed with

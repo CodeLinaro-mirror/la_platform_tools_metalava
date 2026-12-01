@@ -117,6 +117,20 @@ class DocPluginApiTest {
                 context.linkToMethod(item, "test.Foo", "bar", listOf("int"), "bar") { "fallback" }
             )
             .isEqualTo("method:test.Foo#bar(int):bar")
+
+        assertThat(context.ifFlag("pkg.Flags.FLAG_A", "yes"))
+            .isEqualTo("ifFlag:pkg.Flags.FLAG_A:yes:null")
+        assertThat(context.ifFlag("pkg.Flags.FLAG_A", "yes", "no"))
+            .isEqualTo("ifFlag:pkg.Flags.FLAG_A:yes:no")
+
+        assertThat(context.ifSurface("public", "pub")).isEqualTo("ifSurface:public:pub:null")
+        assertThat(context.ifSurface("public", "pub", "other"))
+            .isEqualTo("ifSurface:public:pub:other")
+
+        assertThat(context.ifFlagBlock("pkg.Flags.FLAG_A", "@see Foo"))
+            .isEqualTo("ifFlagBlock:pkg.Flags.FLAG_A:@see Foo:null")
+        assertThat(context.ifFlagBlock("pkg.Flags.FLAG_A", "@see Foo", "@see Bar"))
+            .isEqualTo("ifFlagBlock:pkg.Flags.FLAG_A:@see Foo:@see Bar")
     }
 
     @Test
@@ -193,6 +207,20 @@ class DocPluginApiTest {
             onHidden: () -> String,
         ): String =
             "method:$qualifiedClassName#$methodName(${erasedParameterTypes.joinToString(",")}):$label"
+
+        override fun isFlagReverted(flagName: String): Boolean = false
+
+        override fun ifFlag(flagFieldRef: String, thenDoc: String, elseDoc: String?): String =
+            "ifFlag:$flagFieldRef:$thenDoc:$elseDoc"
+
+        override fun ifSurface(surfaceName: String, thenDoc: String, elseDoc: String?): String =
+            "ifSurface:$surfaceName:$thenDoc:$elseDoc"
+
+        override fun ifFlagBlock(
+            flagFieldRef: String,
+            thenTags: String,
+            elseTags: String?,
+        ): String = "ifFlagBlock:$flagFieldRef:$thenTags:$elseTags"
 
         override fun reportError(target: ApiItem, message: String) {}
 

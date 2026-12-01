@@ -346,6 +346,39 @@ private class DocLookupContextImpl(
             alternate = onHidden,
         )
 
+    override fun isFlagReverted(flagName: String): Boolean {
+        val apiFlags = codebase.config.apiFlags ?: return false
+        return apiFlags[flagName].action.revert
+    }
+
+    override fun ifFlag(flagFieldRef: String, thenDoc: String, elseDoc: String?): String =
+        if (elseDoc == null) {
+            "{@if (flag($flagFieldRef)) {$thenDoc}}"
+        } else {
+            "{@if (flag($flagFieldRef)) {$thenDoc} else {$elseDoc}}"
+        }
+
+    override fun ifSurface(surfaceName: String, thenDoc: String, elseDoc: String?): String =
+        if (elseDoc == null) {
+            "{@if (surface(\"$surfaceName\")) {$thenDoc}}"
+        } else {
+            "{@if (surface(\"$surfaceName\")) {$thenDoc} else {$elseDoc}}"
+        }
+
+    override fun ifFlagBlock(flagFieldRef: String, thenTags: String, elseTags: String?): String =
+        buildString {
+            append("@if (flag(")
+            append(flagFieldRef)
+            append(")) {\n")
+            append(formatBlockTagsForIfBranch(thenTags))
+            append("\n}")
+            if (elseTags != null) {
+                append(" else {\n")
+                append(formatBlockTagsForIfBranch(elseTags))
+                append("\n}")
+            }
+        }
+
     override fun reportError(target: ApiItem, message: String) {
         reporter.report(Issues.DOC_PLUGIN_ERROR, requireActiveItem(target), "[$pluginId] $message")
     }
@@ -356,6 +389,23 @@ private class DocLookupContextImpl(
             requireActiveItem(target),
             "[$pluginId] $message",
         )
+    }
+
+    companion object {
+        /**
+         * Formats block tag lines for placement inside an `@if (...) { ... }` block, prefixing
+         * line-starting `@<tag>` directives with `:` as required by Metalava's conditional block
+         * Javadoc syntax.
+         */
+        private fun formatBlockTagsForIfBranch(tags: String): String =
+            tags.lines().joinToString("\n") { line ->
+                val trimmed = line.trimStart()
+                when {
+                    trimmed.isEmpty() -> ""
+                    trimmed.startsWith("@") -> "    :$trimmed"
+                    else -> "    $trimmed"
+                }
+            }
     }
 }
 

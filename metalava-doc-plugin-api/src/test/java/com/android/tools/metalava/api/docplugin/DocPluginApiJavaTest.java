@@ -156,6 +156,27 @@ public class DocPluginApiJavaTest {
                     }
 
                     @Override
+                    public boolean isFlagReverted(String flagName) {
+                        return false;
+                    }
+
+                    @Override
+                    public String ifFlag(String flagFieldRef, String thenDoc, String elseDoc) {
+                        return thenDoc;
+                    }
+
+                    @Override
+                    public String ifSurface(String surfaceName, String thenDoc, String elseDoc) {
+                        return thenDoc;
+                    }
+
+                    @Override
+                    public String ifFlagBlock(
+                            String flagFieldRef, String thenTags, String elseTags) {
+                        return thenTags;
+                    }
+
+                    @Override
                     public void reportError(ApiItem target, String message) {}
 
                     @Override

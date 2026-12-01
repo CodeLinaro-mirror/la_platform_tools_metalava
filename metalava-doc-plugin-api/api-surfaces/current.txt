@@ -19,6 +19,13 @@ package com.android.tools.metalava.api.docplugin {
   public interface DocLookupContext {
     method public <T> T? bind(com.android.tools.metalava.api.model.ApiAnnotation annotation, com.android.tools.metalava.api.model.ApiItem target, Class<T> clazz);
     method public com.android.tools.metalava.api.model.ApiClass? findClass(String qualifiedName);
+    method public default String ifFlag(String flagFieldRef, String thenDoc);
+    method public String ifFlag(String flagFieldRef, String thenDoc, String? elseDoc);
+    method public default String ifFlagBlock(String flagFieldRef, String thenTags);
+    method public String ifFlagBlock(String flagFieldRef, String thenTags, String? elseTags);
+    method public default String ifSurface(String surfaceName, String thenDoc);
+    method public String ifSurface(String surfaceName, String thenDoc, String? elseDoc);
+    method public boolean isFlagReverted(String flagName);
     method public String linkToClass(com.android.tools.metalava.api.model.ApiItem from, String qualifiedClassName, String? label, kotlin.jvm.functions.Function0<String> onHidden);
     method public default String linkToClass(com.android.tools.metalava.api.model.ApiItem from, String qualifiedClassName, kotlin.jvm.functions.Function0<String> onHidden);
     method public String linkToField(com.android.tools.metalava.api.model.ApiItem from, com.android.tools.metalava.api.model.ApiField field, String? label, kotlin.jvm.functions.Function0<String> onHidden);
