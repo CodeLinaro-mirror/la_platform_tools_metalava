@@ -201,8 +201,29 @@ internal abstract class AbstractDocLexer(
     }
 
     /**
-     * Skips horizontal whitespace and newlines (including leading `*` comment continuation margins
-     * on new lines), returning `true` if at least one newline was crossed.
+     * Skip an optional leading comment continuation margin immediately after a newline inside
+     * [skipWhitespaceAndNewlines].
+     *
+     * Traditional Javadoc lexers skip leading horizontal whitespace followed by one or more `*`
+     * characters; subclasses with different line margins (such as JEP 467 `///` Markdown lexers or
+     * lexers operating on already-normalized text) override this.
+     */
+    protected open fun skipLeadingLineMargin() {
+        var p = index
+        while (p < endExclusive && isHorizontalWhitespace(text[p])) {
+            p++
+        }
+        if (p < endExclusive && text[p] == '*') {
+            while (p < endExclusive && text[p] == '*') {
+                p++
+            }
+            index = p
+        }
+    }
+
+    /**
+     * Skips horizontal whitespace and newlines (including leading comment continuation margins via
+     * [skipLeadingLineMargin]), returning `true` if at least one newline was crossed.
      */
     protected fun skipWhitespaceAndNewlines(): Boolean {
         var crossedNewline = false
@@ -218,18 +239,9 @@ internal abstract class AbstractDocLexer(
                     index++
                 }
 
-                // Consume optional leading horizontal whitespace and `*` comment margin on the new
-                // line so the outer loop can continue skipping spaces after `*`.
-                var p = index
-                while (p < endExclusive && isHorizontalWhitespace(text[p])) {
-                    p++
-                }
-                if (p < endExclusive && text[p] == '*') {
-                    while (p < endExclusive && text[p] == '*') {
-                        p++
-                    }
-                    index = p
-                }
+                // Consume optional leading comment margin on the new line so the outer loop can
+                // continue skipping horizontal whitespace after the margin.
+                skipLeadingLineMargin()
             } else {
                 break
             }
