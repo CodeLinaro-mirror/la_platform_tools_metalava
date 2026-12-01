@@ -97,6 +97,8 @@ Available Issues                             |  Category                        
   Deprecated                                 |  documentation                        |   hidden
   DeprecatedSurfaceDocTag                    |  unknown                              |   hidden
   DeprecationMismatch                        |  documentation                        |   error
+  DocPluginError                             |  documentation                        |   error
+  DocPluginWarning                           |  documentation                        |   warning
   DuplicateSourceClass                       |  unknown                              |   warning
   EmptyBuilder                               |  api_lint                             |   warning
   EndsWithImpl                               |  api_lint                             |   error
