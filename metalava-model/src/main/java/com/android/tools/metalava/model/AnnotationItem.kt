@@ -483,6 +483,16 @@ interface AnnotationContext : ClassResolver, ValueContext {
         }
     }
 
+    /**
+     * Called when an [AnnotationItem] referencing [originalName] is created in this
+     * [AnnotationContext].
+     *
+     * Allows implementations (such as text codebases) to record that [originalName] is used as an
+     * annotation type so that any fabricated stub class is created with
+     * [ClassKind.ANNOTATION_TYPE].
+     */
+    fun annotationClassReferenced(originalName: String) {}
+
     /** Get an [AnnotationBindingFactory] for [kClass] with [defaults]. */
     fun <T : Any> bindingFactoryFor(
         kClass: KClass<T>,
@@ -518,6 +528,10 @@ internal abstract class BaseAnnotationItem(
     /** Fully qualified name of the annotation (after name mapping) */
     override val qualifiedName: String,
 ) : AnnotationItem {
+
+    init {
+        annotationContext.annotationClassReferenced(originalName)
+    }
 
     override val targets
         get() = info.targets

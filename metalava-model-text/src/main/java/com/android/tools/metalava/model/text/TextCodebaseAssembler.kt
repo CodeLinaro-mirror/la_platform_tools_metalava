@@ -125,18 +125,26 @@ internal class TextCodebaseAssembler(
      * [StubKind] for the [ClassTypeItem.qualifiedName], making sure that it does not conflict with
      * any previous requirements.
      */
-    fun requireStubKindFor(classTypeItem: ClassTypeItem, stubKind: StubKind) {
-        val qualifiedName = classTypeItem.qualifiedName
+    fun requireStubKindFor(classTypeItem: ClassTypeItem, stubKind: StubKind) =
+        requireStubKindFor(classTypeItem.qualifiedName, stubKind)
 
+    /**
+     * Register that [qualifiedName] requires [stubKind] if a stub class later needs to be
+     * fabricated.
+     */
+    fun requireStubKindFor(qualifiedName: String, stubKind: StubKind) {
         // If a real class already exists then a stub will not need to be created.
         if (codebase.findClass(qualifiedName) != null) return
 
-        val existing = requiredStubKindForClass.put(qualifiedName, stubKind)
-        if (existing != null && existing != stubKind) {
-            error(
-                "Mismatching required stub kinds for $qualifiedName, found $existing and $stubKind"
-            )
-        }
+        val existing = requiredStubKindForClass[qualifiedName]
+        val combined =
+            if (existing == null) stubKind
+            else
+                existing.combineWith(stubKind)
+                    ?: error(
+                        "Mismatching required stub kinds for $qualifiedName, found $existing and $stubKind"
+                    )
+        requiredStubKindForClass[qualifiedName] = combined
     }
 
     /**
@@ -237,6 +245,13 @@ internal class TextCodebaseAssembler(
                                 // parsing the signature files.
                                 selectedApiFactory = SelectedApi.MUTABLE_FACTORY,
                             ) {
+                            override fun annotationClassReferenced(originalName: String) {
+                                (assembler as TextCodebaseAssembler).requireStubKindFor(
+                                    originalName,
+                                    StubKind.ANNOTATION_TYPE,
+                                )
+                            }
+
                             override fun defaultsForAnnotationClass(
                                 qualifiedName: String,
                             ): AnnotationDefaults {
