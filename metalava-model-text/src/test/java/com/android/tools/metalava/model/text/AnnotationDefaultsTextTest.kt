@@ -16,9 +16,9 @@
 
 package com.android.tools.metalava.model.text
 
+import com.android.tools.metalava.model.annotation.AnnotationDefaults
 import com.android.tools.metalava.model.value.Value
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import org.junit.Test
 
@@ -65,22 +65,13 @@ class AnnotationDefaultsTextTest : BaseTextCodebaseTest() {
         ) {
             val packagesBefore = codebase.getPackages().packages.map { it.qualifiedName() }
 
-            // TODO(b/591909876): Calling defaultsForAnnotationClass on an annotation class that is
-            //  not declared in the signature file currently fabricates a StubKind.CLASS stub (and
-            //  registers stub packages in PackageTracker), causing ClassItem.annotationClass to
-            //  throw IllegalStateException instead of returning AnnotationDefaults.EMPTY.
-            val exception =
-                assertFailsWith<IllegalStateException> {
-                    codebase.defaultsForAnnotationClass("android.annotation.FlaggedApi")
-                }
+            val defaults = codebase.defaultsForAnnotationClass("android.annotation.FlaggedApi")
+            assertEquals(AnnotationDefaults.EMPTY, defaults)
             assertEquals(
-                "annotationClass can only be accessed on annotation classes but android.annotation.FlaggedApi is CLASS",
-                exception.message,
+                packagesBefore,
+                codebase.getPackages().packages.map { it.qualifiedName() },
             )
-            assertEquals(
-                (packagesBefore + listOf("android", "android.annotation")).sorted(),
-                codebase.getPackages().packages.map { it.qualifiedName() }.sorted(),
-            )
+            assertNull(codebase.findClass("android.annotation.FlaggedApi"))
         }
     }
 
@@ -97,17 +88,8 @@ class AnnotationDefaultsTextTest : BaseTextCodebaseTest() {
                 """
             )
         ) {
-            // TODO(b/591909876): Calling defaultsForAnnotationClass on a non-annotation class
-            //  currently throws IllegalStateException instead of returning
-            //  AnnotationDefaults.EMPTY.
-            val exception =
-                assertFailsWith<IllegalStateException> {
-                    codebase.defaultsForAnnotationClass("test.pkg.NotAnAnnotation")
-                }
-            assertEquals(
-                "annotationClass can only be accessed on annotation classes but test.pkg.NotAnAnnotation is CLASS",
-                exception.message,
-            )
+            val defaults = codebase.defaultsForAnnotationClass("test.pkg.NotAnAnnotation")
+            assertEquals(AnnotationDefaults.EMPTY, defaults)
         }
     }
 }

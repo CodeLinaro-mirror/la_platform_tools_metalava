@@ -474,8 +474,14 @@ interface AnnotationContext : ClassResolver, ValueContext {
      * subclasses to provide defaults without resolving a [ClassItem] as that can have side effects
      * which cause problems if done during [Codebase] construction.
      */
-    fun defaultsForAnnotationClass(qualifiedName: String) =
-        resolveClass(qualifiedName)?.annotationClass?.defaults ?: AnnotationDefaults.EMPTY
+    fun defaultsForAnnotationClass(qualifiedName: String): AnnotationDefaults {
+        val classItem = resolveClass(qualifiedName)
+        return if (classItem?.isAnnotationType() == true) {
+            classItem.annotationClass.defaults
+        } else {
+            AnnotationDefaults.EMPTY
+        }
+    }
 
     /** Get an [AnnotationBindingFactory] for [kClass] with [defaults]. */
     fun <T : Any> bindingFactoryFor(

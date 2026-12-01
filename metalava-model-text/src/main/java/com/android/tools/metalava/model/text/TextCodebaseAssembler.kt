@@ -25,6 +25,7 @@ import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.WellKnownTypes.JAVA_LANG_ANNOTATION_NON_NULL_TYPE
+import com.android.tools.metalava.model.annotation.AnnotationDefaults
 import com.android.tools.metalava.model.api.SelectedApi
 import com.android.tools.metalava.model.bestGuessAtFullName
 import com.android.tools.metalava.model.item.DefaultCodebase
@@ -223,18 +224,34 @@ internal class TextCodebaseAssembler(
             val assembler =
                 TextCodebaseAssembler(
                     codebaseFactory = { assembler ->
-                        DefaultCodebase(
-                            location = location,
-                            description = description,
-                            preFiltered = true,
-                            config = codebaseConfig,
-                            trustedApi = true,
-                            supportsDocumentation = false,
-                            assembler = assembler,
-                            // Create a [SelecteApi] instance that will be populated while parsing
-                            // the signature files.
-                            selectedApiFactory = SelectedApi.MUTABLE_FACTORY,
-                        )
+                        object :
+                            DefaultCodebase(
+                                location = location,
+                                description = description,
+                                preFiltered = true,
+                                config = codebaseConfig,
+                                trustedApi = true,
+                                supportsDocumentation = false,
+                                assembler = assembler,
+                                // Create a [SelecteApi] instance that will be populated while
+                                // parsing the signature files.
+                                selectedApiFactory = SelectedApi.MUTABLE_FACTORY,
+                            ) {
+                            override fun defaultsForAnnotationClass(
+                                qualifiedName: String,
+                            ): AnnotationDefaults {
+                                // Look up existing classes or classpath classes without
+                                // fabricating an empty stub class and polluting packageTracker.
+                                val classItem =
+                                    findClass(qualifiedName)
+                                        ?: classPathResolver?.resolveClass(qualifiedName)
+                                return if (classItem?.isAnnotationType() == true) {
+                                    classItem.annotationClass.defaults
+                                } else {
+                                    AnnotationDefaults.EMPTY
+                                }
+                            }
+                        }
                     },
                     classPathResolver = classPathResolver,
                 )
