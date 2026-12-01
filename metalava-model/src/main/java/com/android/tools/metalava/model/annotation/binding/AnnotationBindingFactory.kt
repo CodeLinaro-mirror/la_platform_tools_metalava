@@ -32,10 +32,16 @@ import kotlin.reflect.KClass
 
 /** A binding factory that will create an instance of [T] from an [AnnotationItem]. */
 interface AnnotationBindingFactory<T : Any> {
-    /** Create an instance of [T] from [annotationItem] that was applied to [item]. */
+    /**
+     * Create an instance of [T] from [annotationItem] that was applied to [item].
+     *
+     * If [errorReporter] is non-null, binding error messages are routed to it instead of being
+     * reported directly to `item.codebase.reporter`.
+     */
     fun createInstanceFrom(
         annotationItem: AnnotationItem,
         item: Item,
+        errorReporter: ((String) -> Unit)? = null,
     ): T?
 }
 
@@ -91,14 +97,26 @@ interface AnnotationBindingFactory<T : Any> {
  * If a parameter type does not have a default value or a zero value then it must be made nullable
  * to avoid exceptions being thrown when creating an instance from sources with missing required
  * attributes.
+ *
+ * If [errorReporter] is non-null, binding error messages (including from nested bindings) are
+ * routed to it instead of `item.codebase.reporter`.
  */
-inline fun <reified T : Any> AnnotationItem.bindTo(item: Item) = bindTo(T::class, item)
+inline fun <reified T : Any> AnnotationItem.bindTo(
+    item: Item,
+    noinline errorReporter: ((String) -> Unit)? = null,
+) = bindTo(T::class, item, errorReporter)
 
-/** Bind this [AnnotationItem] from [item] to [kClass]. */
+/**
+ * Bind this [AnnotationItem] from [item] to [kClass].
+ *
+ * If [errorReporter] is non-null, binding error messages (including from nested bindings) are
+ * routed to it instead of `item.codebase.reporter`.
+ */
 fun <T : Any> AnnotationItem.bindTo(
     kClass: KClass<T>,
     item: Item,
+    errorReporter: ((String) -> Unit)? = null,
 ): T? {
     val factory = item.codebase.bindingFactoryFor(kClass, annotationClass?.defaults)
-    return factory.createInstanceFrom(this, item)
+    return factory.createInstanceFrom(this, item, errorReporter)
 }

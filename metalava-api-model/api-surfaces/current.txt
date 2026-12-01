@@ -276,6 +276,13 @@ package com.android.tools.metalava.api.model {
 
 }
 
+package com.android.tools.metalava.api.model.binding {
+
+  @kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.RUNTIME) @kotlin.annotation.Target(allowedTargets=kotlin.annotation.AnnotationTarget.CONSTRUCTOR) public @interface ApiBindingConstructor {
+  }
+
+}
+
 package com.android.tools.metalava.api.signature {
 
   public final class SignatureInput {

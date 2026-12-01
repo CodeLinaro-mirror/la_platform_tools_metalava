@@ -48,7 +48,7 @@ class AnnotationBindingTest {
             }
 
         assertEquals(
-            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleConstructors; please annotate one with @BindingConstructor",
+            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleConstructors; please annotate one with @BindingConstructor or @ApiBindingConstructor",
             exception.message
         )
     }
@@ -66,7 +66,7 @@ class AnnotationBindingTest {
             }
 
         assertEquals(
-            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleAnnotatedConstructors that are annotated with @BindingConstructor, please annotate only one",
+            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleAnnotatedConstructors that are annotated with @BindingConstructor or @ApiBindingConstructor, please annotate only one",
             exception.message
         )
     }

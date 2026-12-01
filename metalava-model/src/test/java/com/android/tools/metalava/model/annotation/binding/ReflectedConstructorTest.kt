@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.annotation.binding
 
+import com.android.tools.metalava.api.model.binding.ApiBindingConstructor
 import java.lang.reflect.InvocationTargetException
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -359,6 +360,29 @@ class ReflectedConstructorTest {
                 usedDefaultMasks = false,
             )
         )
+    }
+
+    @Suppress("unused")
+    class ApiAnnotatedSecondary(val combined: String) {
+        @ApiBindingConstructor constructor(a: String, b: Int) : this("$a:$b")
+    }
+
+    @Suppress("unused")
+    class MixedAnnotatedConstructors @BindingConstructor constructor(val a: String) {
+        @ApiBindingConstructor constructor(a: String, b: Int) : this("$a:$b")
+    }
+
+    @Test
+    fun `Test ApiBindingConstructor selects constructor and conflicts with BindingConstructor`() {
+        val reflected = ReflectedConstructor.of(ApiAnnotatedSecondary::class.java)
+        val instance = reflected.newInstance(arrayOf("x", 7), null, Any())
+        assertEquals("x:7", instance.combined)
+
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                ReflectedConstructor.of(MixedAnnotatedConstructors::class.java)
+            }
+        assertTrue(exception.message!!.contains("please annotate only one"))
     }
 
     @Test

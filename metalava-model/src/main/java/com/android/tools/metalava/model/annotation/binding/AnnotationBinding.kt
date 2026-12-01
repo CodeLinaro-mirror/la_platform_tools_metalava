@@ -16,6 +16,11 @@
 
 package com.android.tools.metalava.model.annotation.binding
 
+import com.android.tools.metalava.api.model.ApiAnnotation
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiItem
+import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiValue
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassResolver
@@ -77,14 +82,25 @@ internal class AnnotationBinding<T : Any>(
                         "internal error: ${reflectedConstructor.qualifiedDisplayName}: Cannot get name for parameter $index"
                     )
             val type = parameters[index].parameterizedType
-            val nullableConverter = converterForType(type) ?: continue
-            val rawClass = type.rawClass ?: error("internal error: Cannot support $type")
+            val rawClass = type.rawClass ?: continue
+            val isTargetItem = isTargetItemType(rawClass)
+            val nullableConverter: ValueConverter<*> =
+                if (isTargetItem) {
+                    // Target-item parameters bind directly from the annotated item rather than an
+                    // attribute value; returning `null` ensures that an unexpected attribute with
+                    // the same name still reports an error. Handling this here (instead of in
+                    // `converterForType`) prevents `List<ApiItem>` / `List<Item>` from being
+                    // accepted as a list element type.
+                    { null }
+                } else {
+                    converterForType(type) ?: continue
+                }
             val nullable = parameterNullability[index]
 
             // Get the default value specified in the annotation class declaration, if any.
             val default = annotationDefaults?.get(name)
             val defaultProvider: DefaultProvider? =
-                if (default != null) {
+                if (default != null && !isTargetItem) {
                     // Wrap the default [Value] in a lambda that will convert it into an
                     // appropriate value for the parameter.
                     {
@@ -99,10 +115,6 @@ internal class AnnotationBinding<T : Any>(
                         }
                         any
                     }
-                } else if (rawClass == Item::class.java) {
-                    // A parameter of type Item must be bound to the annotated item. This makes
-                    // the annotated item the default value of the parameter.
-                    { item }
                 } else {
                     null
                 }
@@ -123,6 +135,8 @@ internal class AnnotationBinding<T : Any>(
                     index = index,
                     name = name,
                     type = type,
+                    rawClass = rawClass,
+                    isTargetItem = isTargetItem,
                     nullable = nullable,
                     nullableConverter = nullableConverter,
                     defaultProvider = defaultProvider,
@@ -139,8 +153,9 @@ internal class AnnotationBinding<T : Any>(
     override fun createInstanceFrom(
         annotationItem: AnnotationItem,
         item: Item,
+        errorReporter: ((String) -> Unit)?,
     ): T? {
-        val context = ConverterContext(annotationItem, item)
+        val context = ConverterContext(annotationItem, item, errorReporter)
         val args = Array<Any?>(parameterCount) { UNSET }
         var defaultMasks: IntArray? = null
 
@@ -202,12 +217,7 @@ internal class AnnotationBinding<T : Any>(
             ) {
                 return null
             }
-            item.codebase.reporter.report(
-                Issues.INVALID_ANNOTATION_BINDING,
-                item,
-                "internal error: could not bind ${reflectedConstructor.qualifiedDisplayName} to ${annotationItem.qualifiedName}: ${cause.message}",
-                location = annotationItem.fileLocation,
-            )
+            context.reportInvocationFailure(reflectedConstructor.qualifiedDisplayName, cause)
             null
         }
     }
@@ -222,6 +232,12 @@ internal class AnnotationBinding<T : Any>(
 
         /** Generic [Type] of the parameter, used in diagnostic messages. */
         private val type: Type,
+
+        /** Erased [Class] of the parameter. */
+        private val rawClass: Class<*>,
+
+        /** Whether this parameter binds directly to the annotated target item. */
+        private val isTargetItem: Boolean,
 
         /** Indicates whether the parameter accepts `null`. */
         private val nullable: Boolean,
@@ -274,6 +290,22 @@ internal class AnnotationBinding<T : Any>(
             // If the parameter has already been set to a non-null value then there is no need to
             // provide a default.
             if (current !== UNSET && current != null) return false
+
+            // Bind target-item parameters directly before the nullable short-circuit so nullable
+            // target parameters (e.g. `ApiField?`, `ApiItem?`) receive the annotated item when it
+            // matches and `null` only when a narrower subtype does not match.
+            if (isTargetItem) {
+                if (current === UNSET) {
+                    if (rawClass.isInstance(context.item)) {
+                        args[index] = context.item
+                    } else if (nullable) {
+                        args[index] = null
+                    } else {
+                        context.reportInvalidTargetItem(name, rawClass)
+                    }
+                }
+                return false
+            }
 
             // If the parameter is nullable and not yet been set then set it to `null`.
             if (nullable) {
@@ -368,7 +400,7 @@ internal class AnnotationBinding<T : Any>(
             @Suppress("UNCHECKED_CAST") val bindingClass = (type.rawClass as Class<T>).kotlin
             return { value ->
                 val annotationItem = annotationItemConverter(value)
-                annotationItem?.bindTo(bindingClass, item)
+                annotationItem?.bindTo(bindingClass, item, errorReporter)
             }
         }
     }
@@ -385,14 +417,21 @@ internal class AnnotationBinding<T : Any>(
                     else -> null
                 }
 
+        /** Convert a [Value] to a [TypeItem]. */
+        private val typeItemConverter: ValueConverter<TypeItem> = { value ->
+            (value as? ClassObjectValue)?.typeItem
+        }
+
         /** Map from [Class] to the [ValueConverter]. */
         private val valueConvertersByClass: Map<Class<*>, ValueConverter<*>> = buildMap {
             val register = { cls: Class<*>, converter: ValueConverter<*> -> put(cls, converter) }
 
-            // Convert from a [Value] to an [AnnotationItem].
-            register(AnnotationItem::class.java) { value ->
+            // Convert from a [Value] to an [AnnotationItem] or [ApiAnnotation].
+            val annotationConverter: ValueConverter<AnnotationItem> = { value ->
                 (value as? AnnotationValue)?.annotationItem
             }
+            register(AnnotationItem::class.java, annotationConverter)
+            register(ApiAnnotation::class.java, annotationConverter)
 
             // Converter from a [Value] to an [ArrayElementValue].
             register(ArrayElementValue::class.java) { value -> value as? ArrayElementValue }
@@ -402,14 +441,12 @@ internal class AnnotationBinding<T : Any>(
             register(Boolean::class.javaPrimitiveType!!, booleanConverter)
             register(Boolean::class.javaObjectType, booleanConverter)
 
-            // Converter from a [Value] to a [TypeItem].
-            val typeItemConverter: ValueConverter<TypeItem> = { value ->
-                (value as? ClassObjectValue)?.typeItem
-            }
+            // Converter from a [Value] to a [TypeItem] or [ApiType].
             register(TypeItem::class.java, typeItemConverter)
+            register(ApiType::class.java, typeItemConverter)
 
-            // Converter from a [Value] to a [ClassItem].
-            register(ClassItem::class.java) { value ->
+            // Converter from a [Value] to a [ClassItem] or [ApiClass].
+            val classItemConverter: ValueConverter<ClassItem> = { value ->
                 typeItemConverter(this, value)?.let { typeItem ->
                     (typeItem as? ClassTypeItem)?.let { classTypeItem ->
                         val qualifiedName = classTypeItem.qualifiedName
@@ -417,6 +454,8 @@ internal class AnnotationBinding<T : Any>(
                     }
                 }
             }
+            register(ClassItem::class.java, classItemConverter)
+            register(ApiClass::class.java, classItemConverter)
 
             // Converter from a [Value] to an [Int].
             val intConverter: ValueConverter<Int> = { value -> value.asInt() }
@@ -446,21 +485,35 @@ internal class AnnotationBinding<T : Any>(
         /** Create [ValueConverter] that will bind a nested [AnnotationItem] to a nested class. */
         private val nestedBindingConverterFactory = NestedBindingConverterFactory<Any>()
 
+        /**
+         * Returns `true` if [rawClass] represents the annotated target item ([Item], [ApiItem], or
+         * a non-[ApiClass] `ApiItem` subinterface such as `ApiField`). [ClassItem] and [ApiClass]
+         * are excluded because they bind from class-literal annotation attributes instead.
+         */
+        private fun isTargetItemType(rawClass: Class<*>): Boolean =
+            rawClass == Item::class.java ||
+                (rawClass.isInterface &&
+                    ApiItem::class.java.isAssignableFrom(rawClass) &&
+                    !ApiClass::class.java.isAssignableFrom(rawClass))
+
         /** Get the [ValueConverter] to use for converting [Value]s to [type]. */
         private fun converterForType(type: Type): (ValueConverter<*>)? {
             val rawClass = type.rawClass ?: return null
 
-            // If binding to the annotated item then there is no value to convert. This returns a
-            // non-null converter to prevent an error being reported. The converter returns null to
-            // ensure that if a value was provided for a parameter of that type that it would
-            // report an error.
-            if (rawClass == Item::class.java) {
-                return { null }
-            }
-
             // Try one of the built-in conversions first.
             valueConvertersByClass[rawClass]?.let {
                 return it
+            }
+
+            // Support public API value subinterfaces (e.g. ApiValue, ApiFieldReferenceValue) and
+            // type subinterfaces (e.g. ApiClassType).
+            if (rawClass.isInterface && ApiValue::class.java.isAssignableFrom(rawClass)) {
+                return { value -> value.takeIf { rawClass.isInstance(it) } }
+            }
+            if (rawClass.isInterface && ApiType::class.java.isAssignableFrom(rawClass)) {
+                return { value ->
+                    typeItemConverter(this, value)?.takeIf { rawClass.isInstance(it) }
+                }
             }
 
             // Get the factory for the raw class.
@@ -551,6 +604,12 @@ internal class ConverterContext(
 
     /** The [Item] to which the [annotation] belongs. */
     val item: Item,
+
+    /**
+     * Optional callback receiving binding error messages instead of reporting directly to
+     * `item.codebase.reporter`.
+     */
+    val errorReporter: ((String) -> Unit)? = null,
 ) {
     /** Tracks whether an error was encountered which would prevent instantiation. */
     var doNotInstantiate = false
@@ -563,13 +622,24 @@ internal class ConverterContext(
     var hasNullPlaceholderForMissingParameter = false
         private set
 
+    private fun report(issue: Issues.Issue, message: String) {
+        if (errorReporter != null) {
+            errorReporter.invoke(message)
+        } else {
+            item.codebase.reporter.report(
+                issue,
+                item,
+                message,
+                location = annotation.fileLocation,
+            )
+        }
+    }
+
     /** Report that attribute [name]'s [value] cannot be converted to [type]. */
     fun reportInvalidAttributeValue(name: String, value: Value, type: Type, label: String = "") {
-        item.codebase.reporter.report(
+        report(
             Issues.INVALID_ANNOTATION_BINDING,
-            item,
             "Attribute '$name' is invalid: $label`${value.toValueString()}` cannot be converted to ${type.typeName}",
-            location = annotation.fileLocation,
         )
 
         // There was some inconsistency encountered between the source annotation instance and the
@@ -579,11 +649,26 @@ internal class ConverterContext(
 
     /** Report that no value was provided for the required attribute [name]. */
     fun reportMissingAttribute(name: String) {
-        item.codebase.reporter.report(
+        report(
             Issues.MISSING_REQUIRED_ATTRIBUTE,
-            item,
             "Required attribute '$name' is missing on @${annotation.originalName}",
-            location = annotation.fileLocation,
+        )
+    }
+
+    /** Report that [item] cannot be assigned to target-item parameter [name] of type [type]. */
+    fun reportInvalidTargetItem(name: String, type: Class<*>) {
+        report(
+            Issues.INVALID_ANNOTATION_BINDING,
+            "Target ${item.itemDescription} cannot be bound to ${type.typeName} for parameter '$name'",
+        )
+        doNotInstantiate = true
+    }
+
+    /** Report an unexpected failure while invoking the binding constructor for [displayName]. */
+    fun reportInvocationFailure(displayName: String, cause: Throwable) {
+        report(
+            Issues.INVALID_ANNOTATION_BINDING,
+            "internal error: could not bind $displayName to ${annotation.qualifiedName}: ${cause.message}",
         )
     }
 
