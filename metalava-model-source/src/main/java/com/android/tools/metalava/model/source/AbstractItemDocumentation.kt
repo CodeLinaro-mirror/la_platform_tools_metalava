@@ -346,6 +346,9 @@ internal abstract class AbstractItemDocumentation(
             return hasBlockTagOfType("removed")
         }
 
+    override val isDeprecated: Boolean
+        get() = hasBlockTagOfType("deprecated")
+
     override fun hasBlockTagOfType(blockTagType: String) =
         docComment.hasBlockTagOfType(blockTagType)
 

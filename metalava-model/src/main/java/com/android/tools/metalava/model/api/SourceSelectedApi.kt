@@ -404,8 +404,8 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         // If the item is already deprecated then no point in checking javadoc, at least not here.
         if (modifiers.isDeprecated()) return
 
-        // If the documentation does not have an @deprecated block then the item is not deprecated.
-        if (documentation?.hasBlockTagOfType("deprecated") != true) return
+        // Check if the documentation marks the item as deprecated.
+        if (documentation?.isDeprecated != true) return
 
         // The item is deprecated.
         mutateModifiers { setDeprecated(true) }
