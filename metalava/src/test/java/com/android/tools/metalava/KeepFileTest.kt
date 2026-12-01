@@ -1202,20 +1202,18 @@ class KeepFileTest : DriverTest() {
                         """
                     ),
                 ),
-            // TODO: Omit non-descriptor modifiers (synchronized, transient, volatile) from keep
-            // rules in format 2.
             proguard =
                 """
                     -keep class test.pkg.ModifiersClass {
                         <init>();
                         public abstract void abstractMethod();
-                        protected synchronized void protectedSyncMethod();
-                        public static synchronized int staticSyncMethod();
-                        public synchronized void syncMethod();
-                        protected transient boolean protectedTransientField;
-                        public static volatile long staticVolatileField;
-                        public transient int transientField;
-                        public volatile java.lang.String volatileField;
+                        protected void protectedSyncMethod();
+                        public static int staticSyncMethod();
+                        public void syncMethod();
+                        protected boolean protectedTransientField;
+                        public static long staticVolatileField;
+                        public int transientField;
+                        public java.lang.String volatileField;
                     }
                 """,
         )

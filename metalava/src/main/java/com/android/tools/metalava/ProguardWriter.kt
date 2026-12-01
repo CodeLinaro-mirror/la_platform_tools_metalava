@@ -75,6 +75,9 @@ class ProguardWriter(
          * exclude `KOTLIN_ONLY` items.
          */
         val filterToBytecodeTargetLanguage: Boolean = false,
+
+        /** Whether to omit non-descriptor modifiers (`synchronized`, `transient`, `volatile`). */
+        val omitNonDescriptorModifiers: Boolean = false,
     ) {
         companion object {
             /** Legacy ProGuard keep-file behavior (format `1`). */
@@ -87,6 +90,7 @@ class ProguardWriter(
                     routeInheritedHiddenMembers = true,
                     includeInnerClassOuterConstructorParam = true,
                     filterToBytecodeTargetLanguage = true,
+                    omitNonDescriptorModifiers = true,
                 )
         }
     }
@@ -221,7 +225,7 @@ class ProguardWriter(
             if (modifiers.isAbstract()) {
                 append("abstract ")
             }
-            if (modifiers.isSynchronized()) {
+            if (!config.omitNonDescriptorModifiers && modifiers.isSynchronized()) {
                 append("synchronized ")
             }
 
@@ -252,11 +256,13 @@ class ProguardWriter(
             if (modifiers.isStatic()) {
                 append("static ")
             }
-            if (modifiers.isTransient()) {
-                append("transient ")
-            }
-            if (modifiers.isVolatile()) {
-                append("volatile ")
+            if (!config.omitNonDescriptorModifiers) {
+                if (modifiers.isTransient()) {
+                    append("transient ")
+                }
+                if (modifiers.isVolatile()) {
+                    append("volatile ")
+                }
             }
 
             append(getCleanTypeName(field.type()))
