@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.source.javadoc
 
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class JavadocParserTest : BaseJavadocTest() {
@@ -476,5 +477,24 @@ class JavadocParserTest : BaseJavadocTest() {
                     text: 'Before  after.'
                 """,
         )
+    }
+
+    @Test
+    fun `Test newline-only labeled reference inline tags`() {
+        // TODO(b/591714134): Stop throwing StringIndexOutOfBoundsException and treat newline-only
+        // labeled reference inline tags as having no extracted reference.
+        for (tag in listOf("link", "linkplain", "see")) {
+            assertThrows(StringIndexOutOfBoundsException::class.java) {
+                checkParse(
+                    """
+                        /**
+                         * {@$tag
+                         * }
+                         */
+                    """,
+                    expectedStructure = "",
+                )
+            }
+        }
     }
 }
