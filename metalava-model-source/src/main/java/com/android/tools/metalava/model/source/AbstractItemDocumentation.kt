@@ -41,6 +41,7 @@ import com.android.tools.metalava.model.source.doc.ContentSupplier
 import com.android.tools.metalava.model.source.doc.DefaultDocComment
 import com.android.tools.metalava.model.source.doc.DocComment
 import com.android.tools.metalava.model.source.doc.DocCommentContext
+import com.android.tools.metalava.model.source.doc.DocCommentFormat
 import com.android.tools.metalava.model.source.doc.DocCommentPredicate
 import com.android.tools.metalava.model.source.doc.DocTypeParser
 import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
@@ -59,6 +60,10 @@ import java.io.PrintWriter
 internal interface DocCommentSupplier {
     /** The location of the start of the documentation comment. */
     val fileLocation: FileLocation
+
+    /** The source syntax format of the documentation comment. */
+    val format: DocCommentFormat
+        get() = DocCommentFormat.JAVADOC
 
     /** Obtain the initial [DocComment]. */
     fun obtainInitialDocComment(): DocComment

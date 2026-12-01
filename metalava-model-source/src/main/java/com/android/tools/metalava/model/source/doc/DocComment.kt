@@ -32,6 +32,10 @@ import kotlin.collections.plus
  * Implementations of these are immutable.
  */
 internal interface DocComment {
+    /** The source syntax format of this documentation comment. */
+    val format: DocCommentFormat
+        get() = DocCommentFormat.JAVADOC
+
     /** The main description, i.e. the part before any block tags. */
     val description: JavadocContent?
 
@@ -134,8 +138,14 @@ internal interface DocComment {
             context: DocCommentContext,
             text: String,
             reporter: DocumentationIssueReporter,
+            format: DocCommentFormat = DocCommentFormat.JAVADOC,
         ): DocComment {
-            return DocCommentParser.parseText(context, text, reporter)
+            return DocCommentParser.parseText(
+                context = context,
+                text = text,
+                reporter = reporter,
+                format = format,
+            )
         }
     }
 }
@@ -175,6 +185,7 @@ internal class DefaultDocComment(
     override val blockTagSections: List<BlockTagSection>,
     noComment: Boolean,
     initializedDescription: Optional<JavadocContent>? = null,
+    override val format: DocCommentFormat = DocCommentFormat.JAVADOC,
 ) :
     DescriptionOwner<DefaultDocComment>(
         context,
@@ -191,6 +202,7 @@ internal class DefaultDocComment(
             blockTagSections = blockTagSections,
             noComment = noComment,
             initializedDescription = Optional.ofNullable(newDescription),
+            format = format,
         )
 
     /** Return a copy of this with [blockTagSections] set to [newBlockTagSections]. */
@@ -201,6 +213,7 @@ internal class DefaultDocComment(
             blockTagSections = newBlockTagSections,
             noComment = noComment,
             initializedDescription = initializedDescription,
+            format = format,
         )
 
     override fun hasBlockTagOfType(tagTypeName: String) =

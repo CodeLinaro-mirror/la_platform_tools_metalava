@@ -21,6 +21,7 @@ import com.android.tools.metalava.model.ItemDocumentationFactory
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SourcePosition
 import com.android.tools.metalava.model.source.doc.DocComment
+import com.android.tools.metalava.model.source.doc.DocCommentFormat
 import com.android.tools.metalava.reporter.FileLocation
 
 /**
@@ -37,6 +38,9 @@ internal class SourceItemDocumentation(
 
     override val fileLocation: FileLocation
         get() = sourceComment.fileLocation
+
+    override val format: DocCommentFormat
+        get() = sourceComment.format
 
     override fun fileLocation(charOffset: Int): FileLocation {
         val startOffset = sourceComment.startOffset
@@ -62,8 +66,9 @@ internal class SourceItemDocumentation(
             initialDocComment =
                 DocComment.createDocComment(
                     context = this,
-                    sourceComment.text,
+                    text = sourceComment.text,
                     reporter = this,
+                    format = sourceComment.format,
                 )
         }
         return initialDocComment
@@ -89,12 +94,16 @@ interface SourceComment {
 
     /** The text contents of the source comment, including javadoc start and end tokens */
     val text: String
+
+    /** The syntax format of the source comment. */
+    val format: DocCommentFormat
+        get() = DocCommentFormat.JAVADOC
 }
 
 /**
- * An abstract [SourceComment] that initializes [fileLocation], [startOffset], and [text] lazily
- * through subclass provided methods [obtainFileLocation], [obtainStartOffset], and [obtainText]
- * respectively.
+ * An abstract [SourceComment] that initializes [fileLocation], [startOffset], [text], and [format]
+ * lazily through subclass provided methods [obtainFileLocation], [obtainStartOffset], [obtainText],
+ * and [obtainFormat] respectively.
  */
 abstract class LazySourceComment : SourceComment {
     /** Lazily initialized backing property for [fileLocation]. */
@@ -141,15 +150,42 @@ abstract class LazySourceComment : SourceComment {
             }
             return _text
         }
+
+    /** Lazily initialized backing property for [format]. */
+    private lateinit var _format: DocCommentFormat
+
+    /** Obtain the [DocCommentFormat] of the comment, called when [format] is first accessed. */
+    protected open fun obtainFormat(): DocCommentFormat = DocCommentFormat.JAVADOC
+
+    override val format: DocCommentFormat
+        get() {
+            if (!::_format.isInitialized) {
+                _format = obtainFormat()
+            }
+            return _format
+        }
 }
 
 /** A [SourceComment] that provides the content from a [String]. */
-private data class SourceCommentFromString(override val text: String) : SourceComment {
+private data class SourceCommentFromString(
+    override val text: String,
+    override val format: DocCommentFormat = detectFormat(text),
+) : SourceComment {
     override val fileLocation: FileLocation
         get() = FileLocation.UNKNOWN
 
     override val startOffset: Int
         get() = -1
+
+    companion object {
+        /** Detect whether raw [text] starts with a `///` Markdown documentation comment. */
+        private fun detectFormat(text: String): DocCommentFormat =
+            if (text.trimStart().startsWith("///")) {
+                DocCommentFormat.MARKDOWN
+            } else {
+                DocCommentFormat.JAVADOC
+            }
+    }
 }
 
 /** Wrap a [String] in an [ItemDocumentationFactory]. */

@@ -48,6 +48,9 @@ private constructor(
 
     /** Reporter for documentation issues found while parsing block tags and descriptions. */
     private val reporter: DocumentationIssueReporter,
+
+    /** Format of the documentation comment being parsed (traditional Javadoc or Markdown). */
+    private val format: DocCommentFormat = DocCommentFormat.JAVADOC,
 ) {
     /**
      * Active [DocCommentContext] at the current parse position, updated inside active `@if`
@@ -101,6 +104,7 @@ private constructor(
             description,
             blockTagSections.toList(),
             noComment = false,
+            format = format,
         )
     }
 
@@ -368,6 +372,7 @@ private constructor(
             context: DocCommentContext,
             text: String,
             reporter: DocumentationIssueReporter,
+            format: DocCommentFormat = DocCommentFormat.JAVADOC,
         ): DocComment {
             val length = text.length
 
@@ -383,6 +388,7 @@ private constructor(
                     ContentSupplier.NULL,
                     emptyList(),
                     noComment = true,
+                    format = format,
                 )
             }
 
@@ -402,6 +408,7 @@ private constructor(
                     text,
                     lexer.tokenize(),
                     reporter,
+                    format,
                 )
                 .parse()
         }
