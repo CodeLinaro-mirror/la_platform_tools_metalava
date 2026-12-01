@@ -76,6 +76,5 @@ val ApiClass.isTypeAlias: Boolean
 val ApiCallable.isConstructor: Boolean
     get() = this is ApiConstructor
 
-/** `true` if this type is the class type `java.lang.String`. */
-val ApiType.isString: Boolean
-    get() = this is ApiClassType && qualifiedName == "java.lang.String"
+/** Returns `true` if this type is the class type `java.lang.String`. */
+fun ApiType.isString(): Boolean = this is ApiClassType && qualifiedName == "java.lang.String"

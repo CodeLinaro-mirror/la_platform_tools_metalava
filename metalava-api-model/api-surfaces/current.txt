@@ -171,7 +171,7 @@ package com.android.tools.metalava.api.model {
     method @InaccessibleFromKotlin public static boolean isPublic(com.android.tools.metalava.api.model.ApiModifiers);
     method @InaccessibleFromKotlin public static boolean isRecord(com.android.tools.metalava.api.model.ApiClass);
     method @InaccessibleFromKotlin public static boolean isStatic(com.android.tools.metalava.api.model.ApiModifiers);
-    method @InaccessibleFromKotlin public static boolean isString(com.android.tools.metalava.api.model.ApiType);
+    method public static boolean isString(com.android.tools.metalava.api.model.ApiType);
     method @InaccessibleFromKotlin public static boolean isTypeAlias(com.android.tools.metalava.api.model.ApiClass);
     property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isAbstract;
     property public static boolean com.android.tools.metalava.api.model.ApiClass.isAnnotationType;
@@ -187,7 +187,6 @@ package com.android.tools.metalava.api.model {
     property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isPublic;
     property public static boolean com.android.tools.metalava.api.model.ApiClass.isRecord;
     property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isStatic;
-    property public static boolean com.android.tools.metalava.api.model.ApiType.isString;
     property public static boolean com.android.tools.metalava.api.model.ApiClass.isTypeAlias;
   }
 

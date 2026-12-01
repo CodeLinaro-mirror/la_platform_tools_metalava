@@ -182,14 +182,14 @@ class ApiModelTest {
         assertThat(stringType.toTypeString()).isEqualTo("java.lang.String")
         assertThat(stringType.toErasedTypeString()).isEqualTo("java.lang.String")
         assertThat(stringType.toSimpleTypeString()).isEqualTo("String")
-        assertThat(stringType.isString).isTrue()
+        assertThat(stringType.isString()).isTrue()
         assertThat(FakeApiClassType("test.pkg.Mode").toSimpleTypeString())
             .isEqualTo("test.pkg.Mode")
-        assertThat(FakeApiClassType("java.lang.Integer").isString).isFalse()
-        assertThat(FakeApiArrayType(stringType, isVarargs = false).isString).isFalse()
+        assertThat(FakeApiClassType("java.lang.Integer").isString()).isFalse()
+        assertThat(FakeApiArrayType(stringType, isVarargs = false).isString()).isFalse()
         // Non-class types whose erased form is java.lang.String must not match isString.
-        assertThat(FakeApiType("T", erasedTypeString = "java.lang.String").isString).isFalse()
-        assertThat(FakeApiWildcardType(extendsBound = stringType).isString).isFalse()
+        assertThat(FakeApiType("T", erasedTypeString = "java.lang.String").isString()).isFalse()
+        assertThat(FakeApiWildcardType(extendsBound = stringType).isString()).isFalse()
     }
 }
 

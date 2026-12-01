@@ -178,7 +178,7 @@ class SignatureReaderEndToEndTest {
         // SystemFeatures consumer pattern: String constant fields + value resolution.
         val featureField = assertNotNull(manager.findField("FEATURE_SAMPLE"))
         assertFalse(featureField.isEnumConstant)
-        assertTrue(featureField.type.isString)
+        assertTrue(featureField.type.isString())
         assertEquals("android.software.sample", featureField.constantValue?.asString())
 
         val countField = assertNotNull(manager.findField("DEFAULT_COUNT"))
