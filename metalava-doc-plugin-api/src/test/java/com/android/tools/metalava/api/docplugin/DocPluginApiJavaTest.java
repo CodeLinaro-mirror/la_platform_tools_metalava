@@ -19,7 +19,9 @@ package com.android.tools.metalava.api.docplugin;
 import static com.google.common.truth.Truth.assertThat;
 
 import com.android.tools.metalava.api.model.ApiAnnotation;
+import com.android.tools.metalava.api.model.ApiClass;
 import com.android.tools.metalava.api.model.ApiItem;
+import com.android.tools.metalava.api.model.ApiType;
 import java.io.File;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -100,6 +102,21 @@ public class DocPluginApiJavaTest {
 
         DocLookupContext lookup =
                 new DocLookupContext() {
+                    @Override
+                    public ApiClass findClass(String qualifiedName) {
+                        return null;
+                    }
+
+                    @Override
+                    public ApiClass resolveClass(String erasedName) {
+                        return null;
+                    }
+
+                    @Override
+                    public ApiClass resolveClass(ApiType type) {
+                        return null;
+                    }
+
                     @Override
                     public void reportError(ApiItem target, String message) {}
 

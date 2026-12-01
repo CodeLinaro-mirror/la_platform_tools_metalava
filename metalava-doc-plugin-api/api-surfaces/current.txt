@@ -17,8 +17,11 @@ package com.android.tools.metalava.api.docplugin {
   }
 
   public interface DocLookupContext {
+    method public com.android.tools.metalava.api.model.ApiClass? findClass(String qualifiedName);
     method public void reportError(com.android.tools.metalava.api.model.ApiItem target, String message);
     method public void reportWarning(com.android.tools.metalava.api.model.ApiItem target, String message);
+    method public com.android.tools.metalava.api.model.ApiClass? resolveClass(com.android.tools.metalava.api.model.ApiType type);
+    method public com.android.tools.metalava.api.model.ApiClass? resolveClass(String erasedName);
   }
 
   public interface DocOutputSink {

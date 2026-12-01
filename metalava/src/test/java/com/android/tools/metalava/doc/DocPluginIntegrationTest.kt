@@ -29,6 +29,7 @@ import com.android.tools.metalava.api.docplugin.DocPluginInitContext
 import com.android.tools.metalava.api.docplugin.DocPluginSpi
 import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiClassObjectValue
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiPackage
@@ -192,6 +193,97 @@ class DocPluginIntegrationTest : DriverTest() {
                             public Foo() { throw new RuntimeException("Stub!"); }
                             /** cli-label/kept-from-xml/from-data-file: custom */
                             public void bar() { throw new RuntimeException("Stub!"); }
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `findClass and resolveClass look up source, classpath, and ApiType declarations`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.lookup"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Lookup")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            val foundSrc = context.findClass("test.pkg.Foo")?.simpleName
+                            val foundNested = context.findClass("test.pkg.Foo.Inner")?.qualifiedName
+                            val foundMissing = context.findClass("test.pkg.DoesNotExist")
+                            val foundCpBefore = context.findClass("java.lang.String")
+                            val resolvedCp = context.resolveClass("java.lang.String")?.qualifiedName
+                            val foundCpAfter = context.findClass("java.lang.String")
+                            val resolvedNested =
+                                context.resolveClass("test.pkg.Foo.Inner")?.qualifiedName
+                            val resolvedMissing = context.resolveClass("test.pkg.DoesNotExist")
+                            val classType =
+                                (annotation.attributeValue("type") as? ApiClassObjectValue)?.type
+                            val resolvedType =
+                                classType?.let { context.resolveClass(it)?.qualifiedName }
+                            val primType =
+                                (annotation.attributeValue("primitiveType") as? ApiClassObjectValue)
+                                    ?.type
+                            val resolvedPrim = primType?.let { context.resolveClass(it) }
+                            sink.append(
+                                "foundSrc=$foundSrc; foundNested=$foundNested; " +
+                                    "foundMissing=$foundMissing; foundCpBefore=$foundCpBefore; " +
+                                    "resolvedCp=$resolvedCp; foundCpAfter=$foundCpAfter; " +
+                                    "resolvedNested=$resolvedNested; missing=$resolvedMissing; " +
+                                    "resolvedType=$resolvedType; resolvedPrim=$resolvedPrim",
+                                DocPlacement.MAIN,
+                            )
+                        }
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface Lookup {
+                                Class<?> type();
+                                Class<?> primitiveType();
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            @Lookup(type = java.lang.String.class, primitiveType = int.class)
+                            public class Foo {
+                                public static class Inner {}
+                            }
+                        """,
+                    ),
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            /** foundSrc=Foo; foundNested=test.pkg.Foo.Inner; foundMissing=null; foundCpBefore=null; resolvedCp=java.lang.String; foundCpAfter=null; resolvedNested=test.pkg.Foo.Inner; missing=null; resolvedType=java.lang.String; resolvedPrim=null */
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Foo {
+                            public Foo() { throw new RuntimeException("Stub!"); }
+                            public static class Inner {
+                            public Inner() { throw new RuntimeException("Stub!"); }
+                            }
                             }
                         """,
                     ),

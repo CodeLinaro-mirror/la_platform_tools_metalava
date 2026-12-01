@@ -23,9 +23,14 @@ import com.android.tools.metalava.api.docplugin.DocLookupContext
 import com.android.tools.metalava.api.docplugin.DocOutputSink
 import com.android.tools.metalava.api.docplugin.DocPlacement
 import com.android.tools.metalava.api.docplugin.DocPluginInitContext
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiItem
+import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.ClassOrigin
+import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.MethodItem
@@ -252,6 +257,18 @@ private class DocLookupContextImpl(
         }
         return item
     }
+
+    override fun findClass(qualifiedName: String): ApiClass? =
+        codebase.findClass(qualifiedName)?.takeIf { it.origin != ClassOrigin.CLASS_PATH }
+
+    override fun resolveClass(erasedName: String): ApiClass? = codebase.resolveClass(erasedName)
+
+    override fun resolveClass(type: ApiType): ApiClass? =
+        when (type) {
+            is ClassTypeItem -> type.resolveClass(codebase)
+            is ApiClassType -> codebase.resolveClass(type.qualifiedName)
+            else -> null
+        }
 
     override fun reportError(target: ApiItem, message: String) {
         reporter.report(Issues.DOC_PLUGIN_ERROR, requireActiveItem(target), "[$pluginId] $message")

@@ -21,6 +21,7 @@ import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiValue
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -121,6 +122,12 @@ class DocPluginApiTest {
     }
 
     private class RecordingLookupContext : DocLookupContext {
+        override fun findClass(qualifiedName: String): ApiClass? = null
+
+        override fun resolveClass(erasedName: String): ApiClass? = null
+
+        override fun resolveClass(type: ApiType): ApiClass? = null
+
         override fun reportError(target: ApiItem, message: String) {}
 
         override fun reportWarning(target: ApiItem, message: String) {}

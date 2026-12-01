@@ -16,7 +16,9 @@
 
 package com.android.tools.metalava.api.docplugin
 
+import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiItem
+import com.android.tools.metalava.api.model.ApiType
 
 /**
  * Per-invocation lookup and diagnostic context provided to [AnnotationDocSession.process].
@@ -25,6 +27,27 @@ import com.android.tools.metalava.api.model.ApiItem
  * interface must originate from the active Metalava invocation.
  */
 interface DocLookupContext {
+    /**
+     * Looks up a class declared in the API sources being processed by its fully qualified name
+     * (e.g., `"android.app.admin.DevicePolicyManager"`), or returns `null` if not present in the
+     * source codebase.
+     */
+    fun findClass(qualifiedName: String): ApiClass?
+
+    /**
+     * Resolves a class by its erased fully qualified name, searching both the API sources and the
+     * compile classpath (for example, `"android.Manifest.permission"` or
+     * `"android.content.ContentProvider"`), or returns `null` if it cannot be resolved.
+     */
+    fun resolveClass(erasedName: String): ApiClass?
+
+    /**
+     * Resolves the declaration of [type] (when [type] represents a class or interface type) across
+     * both the API sources and the compile classpath, or returns `null` if [type] is not a class
+     * type or cannot be resolved.
+     */
+    fun resolveClass(type: ApiType): ApiClass?
+
     /**
      * Reports a plugin error diagnostic anchored to [target]'s source location and prefixed with
      * this plugin's [AnnotationDocPlugin.id]. Fails the Metalava invocation unless downgraded via
