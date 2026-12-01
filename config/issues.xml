@@ -29,5 +29,10 @@
     <issue name="PrivateSuperclass" severity="error"/>
     <issue name="ReferencesHidden" severity="error"/>
     <issue name="ShowingMemberInHiddenClass" severity="error"/>
+
+    <!-- Host-JVM library overrides for Android-SDK-specific API lint checks. -->
+    <issue name="Enum" severity="hidden"/>
+    <issue name="InternalClasses" severity="hidden"/>
+    <issue name="UserHandleName" severity="hidden"/>
   </issues>
 </config>
