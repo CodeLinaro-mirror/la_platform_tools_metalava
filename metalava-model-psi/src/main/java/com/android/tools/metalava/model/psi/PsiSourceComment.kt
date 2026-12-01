@@ -145,11 +145,10 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
                             tree = tree.treePrev
                         }
 
-                        // If a field is found then check to see if it has a doc comment. It will be
-                        // the first child if it is present. If it is present then use it, otherwise
-                        // drop out.
+                        // If a preceding first field was found in a multi-field declaration, look
+                        // up its closest doc comment so subsequent fields match the first field.
                         if (firstField != null) {
-                            val docComment = firstField.firstChildNode as? PsiDocComment
+                            val docComment = closestDocComment(firstField)
                             if (docComment != null) {
                                 val text = docComment.text
                                 // Make sure that the text is a doc comment, i.e. starts with /**.
@@ -158,6 +157,8 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
                                     return text
                                 }
                             }
+                            psiComment = null
+                            return ""
                         }
                     }
                 }
@@ -165,7 +166,7 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
                 // Get the PsiDocComment closest to the declaration, if any. That could be a
                 // traditional doc comment or a Markdown comment. If it is a Markdown comment then
                 // it will be ignored as Metalava does not yet support parsing Markdown comments.
-                val docComment = closestDocComment(psiElement)
+                val docComment = closestDocComment(psiElement.node as? CompositeElement)
                 if (docComment != null) {
                     val text = docComment.text
                     // Make sure that the text is a doc comment, i.e. starts with /**.
@@ -194,16 +195,12 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
     }
 
     /**
-     * Find the closest [PsiDocComment], if any, to a declaration [element].
+     * Find the closest [PsiDocComment], if any, to a declaration [parent].
      *
      * The [PsiDocComment] could be either a traditional doc comment, or a Markdown comment.
      */
-    private fun closestDocComment(element: PsiElement): PsiDocComment? {
-        // The PsiElement should be composed of multiple ASTNodes. That includes everything from
-        // the first doc comment that precedes the declaration element to the end of the
-        // declaration (e.g. closing `}` of a class declaration or concrete method, `;` of an
-        // abstract method or field. That also includes whitespace and line or block comments.
-        val parent = element.node as? CompositeElement ?: return null
+    private fun closestDocComment(parent: CompositeElement?): PsiDocComment? {
+        parent ?: return null
 
         // The last PsiDocComment that has been found
         var docComment: PsiDocComment? = null
