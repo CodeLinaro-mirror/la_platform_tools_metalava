@@ -105,6 +105,8 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
                     "java.lang.String",
                     duplicate.parameters().single().type().toTypeString(),
                 )
+                assertSame(original, duplicate.inheritedFromItem)
+                assertEquals("T", duplicate.inheritedFromItem?.returnType()?.toTypeString())
             }
         }
     }

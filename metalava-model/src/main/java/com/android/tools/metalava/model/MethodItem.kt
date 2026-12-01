@@ -91,6 +91,12 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
     @Deprecated("This property should not be accessed directly.") var _requiresOverride: Boolean?
 
     /**
+     * If this method is inherited from a super class (typically via [duplicate]) this property
+     * points to the original [MethodItem] it was duplicated from.
+     */
+    override val inheritedFromItem: MethodItem?
+
+    /**
      * Duplicates this method item.
      *
      * Override to specialize the return type.

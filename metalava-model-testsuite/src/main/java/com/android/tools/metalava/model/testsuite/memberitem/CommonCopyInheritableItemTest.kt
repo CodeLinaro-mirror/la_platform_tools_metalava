@@ -97,6 +97,8 @@ abstract class CommonCopyInheritableItemTest<M : InheritableItem> : BaseModelTes
                 val duplicate = original.duplicate(targetClassItem)
 
                 assertSame(targetClassItem.codebase, duplicate.codebase)
+                assertSame(original, duplicate.inheritedFromItem)
+                assertSame(sourceClassItem, duplicate.inheritedFrom)
             }
         }
     }

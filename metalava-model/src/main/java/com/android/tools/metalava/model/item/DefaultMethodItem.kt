@@ -72,7 +72,7 @@ internal class DefaultMethodItem(
     ),
     MethodItem {
 
-    override var inheritedFrom: ClassItem? = null
+    override var inheritedFromItem: MethodItem? = null
 
     override fun isExtensionMethod(): Boolean = isExtensionMethod
 
@@ -228,7 +228,7 @@ internal class DefaultMethodItem(
                 isKotlinProperty = isKotlinProperty,
             )
 
-        duplicate.inheritedFrom = containingClass()
+        duplicate.inheritedFromItem = this
 
         if (duplicate.modifiers.isDefault() && !duplicate.containingClass().isInterface()) {
             duplicate.mutateModifiers { setDefault(false) }

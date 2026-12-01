@@ -89,7 +89,7 @@ internal class DefaultPropertyItem(
         // Property does not define a name scope.
         null
 
-    override var inheritedFrom: ClassItem? = null
+    override var inheritedFromItem: PropertyItem? = null
 
     override fun duplicate(targetContainingClass: ClassItem): PropertyItem {
         return DefaultPropertyItem(
@@ -117,7 +117,7 @@ internal class DefaultPropertyItem(
                 },
             )
             .also { duplicated ->
-                duplicated.inheritedFrom = containingClass()
+                duplicated.inheritedFromItem = this
                 duplicated.copySelectedApiForDuplicateFrom(this)
             }
     }

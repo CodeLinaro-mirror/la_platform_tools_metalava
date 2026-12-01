@@ -62,7 +62,7 @@ internal class DefaultFieldItem(
     override var type: TypeItem = type
         private set
 
-    override var inheritedFrom: ClassItem? = null
+    override var inheritedFromItem: FieldItem? = null
 
     override fun type(): TypeItem = type
 
@@ -89,7 +89,7 @@ internal class DefaultFieldItem(
                 constantValueProvider = constantValueProvider,
             )
             .also { duplicated ->
-                duplicated.inheritedFrom = containingClass()
+                duplicated.inheritedFromItem = this
                 duplicated.copySelectedApiForDuplicateFrom(this)
             }
 

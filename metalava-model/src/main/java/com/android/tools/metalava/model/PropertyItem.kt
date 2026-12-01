@@ -90,6 +90,12 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
     }
 
     /**
+     * If this property is inherited from a super class (typically via [duplicate]) this property
+     * points to the original [PropertyItem] it was duplicated from.
+     */
+    override val inheritedFromItem: PropertyItem?
+
+    /**
      * Duplicates this property item.
      *
      * Override to specialize the return type.

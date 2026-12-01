@@ -70,6 +70,12 @@ interface FieldItem :
     @MetalavaApi override val isEnumConstant: Boolean
 
     /**
+     * If this field is inherited from a super class (typically via [duplicate]) this property
+     * points to the original [FieldItem] it was duplicated from.
+     */
+    override val inheritedFromItem: FieldItem?
+
+    /**
      * Duplicates this field item.
      *
      * Override to specialize the return type.
