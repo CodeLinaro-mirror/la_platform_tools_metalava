@@ -416,6 +416,8 @@ class Driver(
                 signatureFileLoader = signatureFileCache::load,
                 javaRecordClasses = signatureFormatOptions.fileFormat[JAVA_RECORD_CLASSES],
                 javaSealedClasses = signatureFormatOptions.fileFormat[JAVA_SEALED_CLASSES],
+                docPluginConfigOptions =
+                    configFileOptions.config.documentation?.toPluginOptions() ?: emptyMap(),
             )
         StubGenerator(
                 generatorConfig,

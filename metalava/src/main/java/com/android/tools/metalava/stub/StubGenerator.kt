@@ -91,6 +91,21 @@ internal class StubGenerator(
 
         /** Optional policy-history.xml file containing device policy version history. */
         val devicePolicyHistoryFile: File? = null,
+
+        /** External documentation plugin JARs supplied via `--doc-plugin`. */
+        val docPluginJars: List<File> = emptyList(),
+
+        /**
+         * Merged documentation plugin options keyed by plugin ID and option name (combining XML
+         * `<documentation><plugin>` configuration with CLI `--doc-plugin-option` overrides).
+         */
+        val docPluginOptions: Map<String, Map<String, String>> = emptyMap(),
+
+        /**
+         * Plugin IDs explicitly referenced via `--doc-plugin-option` on the CLI, validated against
+         * loaded plugins so typos fail fast.
+         */
+        val docPluginCliOptionIds: Set<String> = emptySet(),
     )
 
     /** Generate the stubs. */

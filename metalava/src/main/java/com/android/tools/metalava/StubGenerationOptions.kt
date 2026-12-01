@@ -51,6 +51,8 @@ const val ARG_MIGRATE_NULLNESS = "--migrate-nullness"
 const val ARG_APPLY_API_LEVELS = "--apply-api-levels"
 const val ARG_API_VERSION_LABEL = "--api-version-label"
 const val ARG_DEVICE_POLICY_HISTORY = "--device-policy-history"
+const val ARG_DOC_PLUGIN = "--doc-plugin"
+const val ARG_DOC_PLUGIN_OPTION = "--doc-plugin-option"
 
 class StubGenerationOptions :
     MetalavaOptionGroup(
@@ -223,6 +225,70 @@ class StubGenerationOptions :
             )
             .existingFile()
 
+    /** External documentation plugin JARs loaded during documentation enhancement. */
+    private val docPluginJars: List<File> by
+        option(
+                ARG_DOC_PLUGIN,
+                metavar = "<jar>",
+                help =
+                    """
+                        JAR file providing one or more `AnnotationDocPlugin` implementations via
+                        `META-INF/services/com.android.tools.metalava.api.docplugin.AnnotationDocPlugin`.
+                        Can be specified multiple times; plugins run in declared order during
+                        documentation enhancement.
+                    """
+                        .trimIndent(),
+            )
+            .existingFile()
+            .multiple()
+
+    /** Parsed `--doc-plugin-option` entries supplied on the command line. */
+    private val docPluginCliOptions: List<DocPluginOptionArg> by
+        option(
+                ARG_DOC_PLUGIN_OPTION,
+                metavar = "<plugin-id>:<key>=<value>",
+                help =
+                    """
+                        Passes a key-value option to the documentation plugin identified by
+                        `<plugin-id>`. Can be specified multiple times. Overrides any option with
+                        the same `<plugin-id>` and `<key>` from XML `<documentation><plugin>`
+                        configuration.
+                    """
+                        .trimIndent(),
+            )
+            .docPluginOption()
+            .multiple()
+
+    /** Parsed `<plugin-id>:<key>=<value>` CLI option argument. */
+    private data class DocPluginOptionArg(
+        val pluginId: String,
+        val key: String,
+        val value: String,
+    )
+
+    /** Parse a `<plugin-id>:<key>=<value>` option value into a [DocPluginOptionArg]. */
+    private fun OptionWithValues<String?, String, String>.docPluginOption() = convert { text ->
+        val colonIndex = text.indexOf(':')
+        if (colonIndex <= 0) {
+            fail("Must be of the form <plugin-id>:<key>=<value> but found '$text'")
+        }
+        val pluginId = text.substring(0, colonIndex)
+        val remainder = text.substring(colonIndex + 1)
+        val equalsIndex = remainder.indexOf('=')
+        if (equalsIndex <= 0) {
+            fail("Must be of the form <plugin-id>:<key>=<value> but found '$text'")
+        }
+        val key = remainder.substring(0, equalsIndex)
+        val value = remainder.substring(equalsIndex + 1)
+        if (pluginId.any { it.isWhitespace() || it == '=' }) {
+            fail("Invalid plugin id '$pluginId' in '$text'")
+        }
+        if (key.any { it.isWhitespace() }) {
+            fail("Invalid option key '$key' in '$text'")
+        }
+        DocPluginOptionArg(pluginId, key, value)
+    }
+
     /** A map from [ApiVersion] to a [String] label. */
     private val apiVersionToLabel by
         option(
@@ -273,6 +339,9 @@ class StubGenerationOptions :
      *   configured via [ARG_MIGRATE_NULLNESS].
      * @param javaRecordClasses Whether the target language level supports Java `record` classes.
      * @param javaSealedClasses Whether the target language level supports Java `sealed` classes.
+     * @param docPluginConfigOptions Documentation plugin options loaded from XML
+     *   `<documentation><plugin>` configuration files, overridden by any matching
+     *   [ARG_DOC_PLUGIN_OPTION] CLI flags.
      */
     internal fun generatorConfig(
         signatureFileLoader: (List<SignatureFile>) -> Codebase = {
@@ -280,6 +349,7 @@ class StubGenerationOptions :
         },
         javaRecordClasses: Boolean = false,
         javaSealedClasses: Boolean = false,
+        docPluginConfigOptions: Map<String, Map<String, String>> = emptyMap(),
     ): StubGenerator.Config {
         // Always include documentations in the doc stubs and include documentation in the normal
         // stubs unless explicitly excluded.
@@ -304,6 +374,16 @@ class StubGenerationOptions :
                         "$ARG_APPLY_API_LEVELS file '$file' does not exist or is not readable"
                     )
             }
+
+        val mergedDocPluginOptions = linkedMapOf<String, MutableMap<String, String>>()
+        for ((pluginId, options) in docPluginConfigOptions) {
+            mergedDocPluginOptions.getOrPut(pluginId) { linkedMapOf() }.putAll(options)
+        }
+        val cliPluginIds = linkedSetOf<String>()
+        for ((pluginId, key, value) in docPluginCliOptions) {
+            cliPluginIds.add(pluginId)
+            mergedDocPluginOptions.getOrPut(pluginId) { linkedMapOf() }[key] = value
+        }
 
         return StubGenerator.Config(
             // Create configuration for StubWriter.
@@ -339,6 +419,9 @@ class StubGenerationOptions :
             // Provide access to any custom labels that have been defined.
             apiVersionLabelProvider = ::getApiVersionLabel,
             devicePolicyHistoryFile = devicePolicyHistoryFile,
+            docPluginJars = docPluginJars,
+            docPluginOptions = mergedDocPluginOptions.mapValues { (_, options) -> options.toMap() },
+            docPluginCliOptionIds = cliPluginIds,
         )
     }
 }
