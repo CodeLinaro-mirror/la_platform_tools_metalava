@@ -1309,18 +1309,14 @@ class KeepFileTest : DriverTest() {
                         """
                     ),
                 ),
-            // TODO: Filter out KOTLIN_ONLY items (originalKotlinName, reifiedOnly, and typealias
-            // StringAlias) that do not exist in JVM bytecode in format 2.
             proguard =
                 """
                     -keep class test.pkg.KotlinApi {
                         <init>();
                         public static test.pkg.KotlinApi create();
                         public java.lang.Object loadAsync(int, kotlin.coroutines.Continuation);
-                        public java.lang.String originalKotlinName(int);
                         public void overloaded(int);
                         public void overloaded(int, java.lang.String);
-                        public java.lang.Object reifiedOnly();
                         public java.lang.String renamedForJava(int);
                         public java.lang.String withLambda(kotlin.jvm.functions.Function1);
                         public static test.pkg.KotlinApi${"$"}Companion Companion;
@@ -1343,8 +1339,6 @@ class KeepFileTest : DriverTest() {
                     -keep class test.pkg.Singleton {
                         public java.lang.String ping();
                         public static test.pkg.Singleton INSTANCE;
-                    }
-                    -keep class test.pkg.StringAlias {
                     }
                 """,
         )
@@ -1452,18 +1446,15 @@ class KeepFileTest : DriverTest() {
                         "Y43xJ0LIP4XpXxEXP/8rPyEIiH93Gv7KudjG6z9x2Mj/z1/nV+TF/rH+jKT4" +
                         "7TRgEGKSH7cRn1/O5+/kQ/Gjv/8CqVZ6XvkMAAA="
                 ),
-            // TODO: Filter out KOTLIN_ONLY unmangled value-class methods and map Kotlin internal
-            // visibility to public for JVM bytecode keep rules in format 2.
             proguard =
                 """
                     -keep class test.pkg.BytecodeApi {
                         <init>();
                         <init>(int);
                         <init>(int, int, kotlin.jvm.internal.DefaultConstructorMarker);
-                        public test.pkg.UserId acceptValueClass(test.pkg.UserId);
                         public int acceptValueClass-CuXPRBQ(int);
                         public int getX();
-                        internal int publishedHelper();
+                        public int publishedHelper();
                         public void withDefaults(int, java.lang.String);
                         public static void withDefaults${"$"}default(test.pkg.BytecodeApi, int, java.lang.String, int, java.lang.Object);
                     }
@@ -1472,7 +1463,6 @@ class KeepFileTest : DriverTest() {
                         public void helper();
                     }
                     -keep class test.pkg.UserId {
-                        <init>(int);
                         public static test.pkg.UserId box-impl(int);
                         public static int constructor-impl(int);
                         public boolean equals(java.lang.Object);
@@ -1508,7 +1498,6 @@ class KeepFileTest : DriverTest() {
                         }
                     """
                 ),
-            // TODO: Filter out typealias and @KotlinOnly methods in format 2.
             proguard =
                 """
                     -keep class test.pkg.Mode {
@@ -1520,10 +1509,7 @@ class KeepFileTest : DriverTest() {
                         <init>();
                         public static void call${"$"}default(test.pkg.Service, int, int, java.lang.Object);
                         public void kotlinAndBytecode();
-                        public void kotlinOnlyName();
                         public void renamedJvmName();
-                    }
-                    -keep class test.pkg.Alias {
                     }
                 """,
         )

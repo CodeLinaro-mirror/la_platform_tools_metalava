@@ -61,6 +61,7 @@ import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.CodebaseFragment
 import com.android.tools.metalava.model.DelegatedVisitor
 import com.android.tools.metalava.model.EmittedOnlyPredicate
+import com.android.tools.metalava.model.TargetLanguageSet
 import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
@@ -331,9 +332,9 @@ class Driver(
 
         proguardOptions.proguardFile?.let { proguard ->
             val proguardConfig = proguardOptions.proguardFormat.config
-            val apiFilters =
+            val baseApiFilters =
                 if (codebase.preFiltered) {
-                    // Pre-filtered so does not need any filters.
+                    // Pre-filtered so does not need surface filters.
                     null
                 } else {
                     // ProGuard rules emit items matching the whole API surface, and referenced
@@ -349,6 +350,17 @@ class Driver(
                         )
 
                     ApiFilters(reference = apiReference, emit = apiEmit)
+                }
+            val apiFilters =
+                if (proguardConfig.filterToBytecodeTargetLanguage) {
+                    // ProGuard operates on JVM bytecode, so only include items that exist in
+                    // bytecode (excluding KOTLIN_ONLY items such as typealiases and @JvmName source
+                    // names).
+                    (baseApiFilters ?: ApiFilters.ALL).forTargetLanguages(
+                        TargetLanguageSet.BYTECODE_ONLY
+                    )
+                } else {
+                    baseApiFilters
                 }
 
             val codebaseFragment =

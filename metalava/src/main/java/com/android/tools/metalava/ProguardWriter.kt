@@ -65,6 +65,16 @@ class ProguardWriter(
          * inner classes.
          */
         val includeInnerClassOuterConstructorParam: Boolean = false,
+
+        /**
+         * Whether to restrict emitted rules to JVM bytecode targets, skip `typealias`, and map
+         * Kotlin `internal` visibility to `public`.
+         *
+         * Callers are expected to pair this flag with
+         * `ApiFilters.forTargetLanguages(TargetLanguageSet.BYTECODE_ONLY)` (as [Driver] does) to
+         * exclude `KOTLIN_ONLY` items.
+         */
+        val filterToBytecodeTargetLanguage: Boolean = false,
     ) {
         companion object {
             /** Legacy ProGuard keep-file behavior (format `1`). */
@@ -76,6 +86,7 @@ class ProguardWriter(
                     emitSyntheticEnumMethods = true,
                     routeInheritedHiddenMembers = true,
                     includeInnerClassOuterConstructorParam = true,
+                    filterToBytecodeTargetLanguage = true,
                 )
         }
     }
@@ -102,6 +113,9 @@ class ProguardWriter(
     private val classKeepRules = TreeMap<ClassKey, MutableMap<String, MemberRule>>()
 
     override fun visitClass(cls: ClassItem) {
+        // Typealiases do not produce `.class` files in JVM bytecode.
+        if (config.filterToBytecodeTargetLanguage && cls.classKind == ClassKind.TYPEALIAS) return
+
         val members = getOrCreateMembers(cls)
         if (config.emitSyntheticEnumMethods && cls.isEnum()) {
             addEnumSyntheticMethods(cls, members)
@@ -199,11 +213,7 @@ class ProguardWriter(
         val parameterTypes = method.parameters().map { getCleanTypeName(it.type()) }
         val rule = buildString {
             val modifiers = method.modifiers
-            val visibilityLevel = modifiers.getVisibilityLevel()
-            if (visibilityLevel != VisibilityLevel.PACKAGE_PRIVATE) {
-                append(visibilityLevel.javaSourceCodeModifier)
-                append(" ")
-            }
+            appendVisibility(modifiers.getVisibilityLevel())
 
             if (modifiers.isStatic()) {
                 append("static ")
@@ -237,11 +247,7 @@ class ProguardWriter(
     private fun addFieldRule(cls: ClassItem, field: FieldItem) {
         val rule = buildString {
             val modifiers = field.modifiers
-            val visibilityLevel = modifiers.getVisibilityLevel()
-            if (visibilityLevel != VisibilityLevel.PACKAGE_PRIVATE) {
-                append(visibilityLevel.javaSourceCodeModifier)
-                append(" ")
-            }
+            appendVisibility(modifiers.getVisibilityLevel())
 
             if (modifiers.isStatic()) {
                 append("static ")
@@ -269,6 +275,32 @@ class ProguardWriter(
                 rule = rule,
             ),
         )
+    }
+
+    /**
+     * Append the visibility modifier for [visibilityLevel] followed by a trailing space, or nothing
+     * for package-private.
+     *
+     * When [Config.filterToBytecodeTargetLanguage] is enabled, Kotlin `internal` declarations are
+     * emitted as `public` to match JVM bytecode visibility (since `internal` is not a valid
+     * ProGuard modifier).
+     */
+    private fun StringBuilder.appendVisibility(visibilityLevel: VisibilityLevel) {
+        val modifier =
+            when (visibilityLevel) {
+                VisibilityLevel.PACKAGE_PRIVATE -> return
+                VisibilityLevel.PRIVATE -> "private"
+                VisibilityLevel.PROTECTED -> "protected"
+                VisibilityLevel.PUBLIC -> "public"
+                VisibilityLevel.INTERNAL ->
+                    if (config.filterToBytecodeTargetLanguage) {
+                        "public"
+                    } else {
+                        visibilityLevel.javaSourceCodeModifier
+                    }
+            }
+        append(modifier)
+        append(" ")
     }
 
     /** Follow any chain of [MethodItem.inheritedFromItem] links to the original declared method. */
