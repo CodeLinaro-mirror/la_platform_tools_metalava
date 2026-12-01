@@ -1001,13 +1001,7 @@ class CommonDocReferenceTest : BaseModelTest() {
             testClass
                 .assertMethod("removedMethod", emptyList())
                 .assertPrintedDocumentation(
-                    expectedOutput =
-                        """
-                            /**
-                             * {@link test.pkg.RemovedClass RemovedClass}
-                             * @removed
-                             */
-                        """,
+                    expectedOutput = "/** {@link test.pkg.RemovedClass RemovedClass} */",
                 )
 
             // Only `publicMethod()` reports `HiddenDocReference`; `removedMethod()` is itself

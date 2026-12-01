@@ -64,6 +64,12 @@ internal interface DocCommentSupplier {
 }
 
 /**
+ * Legacy API-surface block tags (`@hide`, `@doconly`, `@removed`) that are stripped before printing
+ * documentation comments so downstream tools (such as `doclava`) do not act on them.
+ */
+private val LEGACY_SURFACE_BLOCK_TAGS = setOf("hide", "doconly", "removed")
+
+/**
  * Abstract [ItemDocumentation] into which functionality that is common to all models will be added.
  */
 internal abstract class AbstractItemDocumentation(
@@ -349,14 +355,11 @@ internal abstract class AbstractItemDocumentation(
         // printing would initialize [item.selectedApi] after `@hide` was removed.
         item.selectedApi
 
-        // Remove all `@hide`, and `@doconly` tags before printing to prevent them from being
-        // visible to the documentation generation tool that consumes the stubs. That is because the
-        // tool may act upon them, e.g. hiding any APIs that are tagged with `@hide`.
+        // Remove all `@hide`, `@doconly`, and `@removed` tags before printing to prevent them from
+        // being visible to the documentation generation tool that consumes the stubs. That is
+        // because the tool may act upon them, e.g. hiding any APIs that are tagged with `@hide`.
         docComment =
-            docComment.removeBlockTagSections {
-                val type = it.tagType.name
-                type == "hide" || type == "doconly"
-            }
+            docComment.removeBlockTagSections { it.tagType.name in LEGACY_SURFACE_BLOCK_TAGS }
 
         checkDocumentationBeforePrinting()
 
