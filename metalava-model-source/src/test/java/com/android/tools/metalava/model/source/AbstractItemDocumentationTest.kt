@@ -45,11 +45,15 @@ import com.android.tools.metalava.model.item.DefaultItemFactory
 import com.android.tools.metalava.model.item.PackageInfo
 import com.android.tools.metalava.model.source.doc.DocCommentContext
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces
+import com.android.tools.metalava.model.value.OptionalValueProvider
 import com.android.tools.metalava.model.value.Value
 import com.android.tools.metalava.reporter.FileLocation
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.LocationSpecificReporter
 import com.android.tools.metalava.reporter.RecordingReporter
+import com.android.tools.metalava.reporter.Reportable
+import com.android.tools.metalava.reporter.Reporter
+import com.android.tools.metalava.reporter.Severity
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -71,19 +75,37 @@ class AbstractItemDocumentationTest {
         private val apiSurfaceRules = TestableApiSurfaces.publicStandaloneRules
         private val codebaseReporter =
             RecordingReporter(excludedIssues = setOf(Issues.DEPRECATED_SURFACE_DOC_TAG))
+        val reportedReportables = mutableListOf<Reportable?>()
+        private val capturingReporter: Reporter =
+            object : Reporter by codebaseReporter {
+                override fun report(
+                    id: Issues.Issue,
+                    reportable: Reportable?,
+                    message: String,
+                    location: FileLocation,
+                    maximumSeverity: Severity,
+                ): Boolean {
+                    val reported =
+                        codebaseReporter.report(id, reportable, message, location, maximumSeverity)
+                    if (reported) {
+                        reportedReportables.add(reportable)
+                    }
+                    return reported
+                }
+            }
         private val codebaseConfig =
             Codebase.Config(
                 annotationManager =
                     DefaultAnnotationManager(
                         DefaultAnnotationManager.Config(
-                            reporter = codebaseReporter,
+                            reporter = capturingReporter,
                             apiSurfaceSelector = ApiSurfaceSelector(apiSurfaceRules),
                             apiFlags = apiFlags,
                         )
                     ),
                 apiFlags = apiFlags,
                 apiSurfaces = apiSurfaceRules.apiSurfaces,
-                reporter = codebaseReporter,
+                reporter = capturingReporter,
             )
 
         private val assembler =
@@ -104,6 +126,8 @@ class AbstractItemDocumentationTest {
                     DefaultItemFactory(codebase, SourceLanguage.JAVA)
 
                 override fun createClassFromUnderlyingModel(qualifiedName: String) = null
+
+                override fun isValidPackage(packageName: String) = false
 
                 override fun getPackageInfoFromUnderlyingModel(packageName: String): PackageInfo {
                     val doc = packageDocs[packageName]
@@ -176,6 +200,7 @@ class AbstractItemDocumentationTest {
             visibility: VisibilityLevel = VisibilityLevel.PUBLIC,
             doc: String = "",
             annotationNames: List<String> = emptyList(),
+            constantValue: Any? = null,
         ): FieldItem {
             val field =
                 assembler.itemFactory.createFieldItem(
@@ -186,7 +211,13 @@ class AbstractItemDocumentationTest {
                     containingClass = containingClass,
                     type = containingClass.type(),
                     isEnumConstant = false,
-                    constantValueProvider = null,
+                    constantValueProvider =
+                        constantValue?.let { value ->
+                            object : OptionalValueProvider {
+                                override val optionalValue: Value =
+                                    Value.createLiteralValue(null, value)
+                            }
+                        },
                 )
             containingClass.addField(field)
             return field
@@ -244,6 +275,16 @@ class AbstractItemDocumentationTest {
             )
             return issues
         }
+
+        /** Prints [item]'s documentation comment to a [String]. */
+        fun printDoc(item: SelectableItem): String {
+            val writer = StringWriter()
+            PrintWriter(writer).use { item.requiredDocumentation.print(it) }
+            return writer.toString()
+        }
+
+        /** Removes and returns any issues reported to [codebaseReporter]. */
+        fun removeReportedIssues(): String = codebaseReporter.removeIssues()
     }
 
     @Test
@@ -593,5 +634,168 @@ class AbstractItemDocumentationTest {
             "warning: Method android.annotation.NonNull.unmappedMethod() is hidden (ErrorWhenNew) [HiddenDocReference]",
             context.checkReference(referencer, androidNonNullUnmappedMethod),
         )
+    }
+
+    @Test
+    fun `Test appendDocComment evaluates inline and block conditionals`() {
+        val apiFlags =
+            ApiFlags(
+                listOf(
+                    ApiFlag("test.pkg.flag_on", ApiFlagAction.FINALIZE, isExported = false),
+                    ApiFlag("test.pkg.flag_off", ApiFlagAction.REVERT, isExported = false),
+                )
+            )
+        val context = TestContext(apiFlags = apiFlags)
+        val flags = context.createClass("test.pkg.Flags", doc = "/** @hide */")
+        context.createField(flags, "FLAG_ON", constantValue = "test.pkg.flag_on")
+        context.createField(flags, "FLAG_OFF", constantValue = "test.pkg.flag_off")
+        context.createClass("test.pkg.OnTarget")
+        context.createClass("test.pkg.OffTarget")
+        context.createClass("test.pkg.FallbackTarget")
+
+        val subject = context.createClass("test.pkg.Subject", doc = "/** Existing summary. */")
+        subject.requiredDocumentation.appendDocComment(
+            """
+                Added {@if (flag(test.pkg.Flags.FLAG_ON)) {on-text} else {off-text}}.
+                @if (flag(test.pkg.Flags.FLAG_ON)) {
+                    :@see test.pkg.OnTarget
+                } else {
+                    :@see test.pkg.FallbackTarget
+                }
+                @if (flag(test.pkg.Flags.FLAG_OFF)) {
+                    :@see test.pkg.OffTarget
+                } else {
+                    :@see test.pkg.FallbackTarget
+                }
+            """
+                .trimIndent(),
+        )
+
+        assertEquals(
+            """
+                /**
+                 * Existing summary.
+                 * <br>
+                 * Added on-text.
+                 *
+                 * @see test.pkg.OnTarget
+                 * @see test.pkg.FallbackTarget
+                 */
+            """
+                .trimIndent() + "\n",
+            context.printDoc(subject),
+        )
+        assertEquals("", context.removeReportedIssues())
+    }
+
+    @Test
+    fun `Test appendDocComment reports hidden links via codebase reporter`() {
+        val context = TestContext()
+        context.createClass("test.pkg.HiddenTarget", doc = "/** @hide */")
+        val subject = context.createClass("test.pkg.Subject")
+
+        subject.requiredDocumentation.appendDocComment("See {@link test.pkg.HiddenTarget}.")
+
+        assertEquals(
+            "/** See ERROR[hidden: test.pkg.HiddenTarget]. */\n",
+            context.printDoc(subject),
+        )
+        assertEquals(
+            "warning: Class test.pkg.HiddenTarget is hidden (ErrorWhenNew) [HiddenDocReference]",
+            context.removeReportedIssues(),
+        )
+    }
+
+    @Test
+    fun `Test appendDocComment with inactive conditional leaves empty doc untouched`() {
+        val apiFlags =
+            ApiFlags(
+                listOf(ApiFlag("test.pkg.flag_off", ApiFlagAction.REVERT, isExported = false)),
+            )
+        val context = TestContext(apiFlags = apiFlags)
+        val flags = context.createClass("test.pkg.Flags", doc = "/** @hide */")
+        context.createField(flags, "FLAG_OFF", constantValue = "test.pkg.flag_off")
+        context.createClass("test.pkg.Target")
+        val subject = context.createClass("test.pkg.Subject")
+
+        subject.requiredDocumentation.appendDocComment(
+            """
+                @if (flag(test.pkg.Flags.FLAG_OFF)) {
+                    :@see test.pkg.Target
+                }
+            """
+                .trimIndent(),
+        )
+
+        assertEquals(false, subject.requiredDocumentation.requiresSourceComment())
+        assertEquals("", context.printDoc(subject))
+        assertEquals("", context.removeReportedIssues())
+    }
+
+    @Test
+    fun `Test appendReturnDoc and appendParamDoc validate links via codebase reporter`() {
+        val context = TestContext()
+        context.createClass("test.pkg.VisibleTarget")
+        context.createClass("test.pkg.HiddenTarget", doc = "/** @hide */")
+        val owner = context.createClass("test.pkg.Owner")
+        val method = context.createMethod(owner, "compute")
+
+        method.requiredDocumentation.appendParamDoc("input", "uses {@link test.pkg.VisibleTarget}")
+        method.requiredDocumentation.appendReturnDoc("returns {@link test.pkg.HiddenTarget}")
+
+        assertEquals(
+            """
+                /**
+                 * @param input uses {@link test.pkg.VisibleTarget}
+                 * @return returns ERROR[hidden: test.pkg.HiddenTarget]
+                 */
+            """
+                .trimIndent() + "\n",
+            context.printDoc(method),
+        )
+        assertEquals(
+            "warning: Class test.pkg.HiddenTarget is hidden (ErrorWhenNew) [HiddenDocReference]",
+            context.removeReportedIssues(),
+        )
+    }
+
+    @Test
+    fun `Test synthetic doc helpers anchor docTypeParser diagnostics to item`() {
+        val context = TestContext()
+        val target = context.createClass("test.pkg.Target")
+        context.createMethod(target, "foo")
+        val linkWithMalformedType = "See {@link test.pkg.Target#foo(test.pkg.Target<? bogus>)}."
+
+        val undocumented = context.createClass("test.pkg.Undocumented")
+        undocumented.requiredDocumentation.appendDocComment(linkWithMalformedType)
+        context.printDoc(undocumented)
+        assertEquals(
+            true,
+            context.removeReportedIssues().contains("doesn't appear to be wildcard"),
+        )
+        assertEquals(true, context.reportedReportables.isNotEmpty())
+        assertEquals(true, context.reportedReportables.all { it === undocumented })
+        context.reportedReportables.clear()
+
+        val documented = context.createClass("test.pkg.Documented", doc = "/** Existing. */")
+        documented.requiredDocumentation.appendDocComment("@deprecated $linkWithMalformedType")
+        context.printDoc(documented)
+        assertEquals(
+            true,
+            context.removeReportedIssues().contains("doesn't appear to be wildcard"),
+        )
+        assertEquals(true, context.reportedReportables.isNotEmpty())
+        assertEquals(true, context.reportedReportables.all { it === documented })
+        context.reportedReportables.clear()
+
+        val method = context.createMethod(documented, "compute")
+        method.requiredDocumentation.appendReturnDoc(linkWithMalformedType)
+        context.printDoc(method)
+        assertEquals(
+            true,
+            context.removeReportedIssues().contains("doesn't appear to be wildcard"),
+        )
+        assertEquals(true, context.reportedReportables.isNotEmpty())
+        assertEquals(true, context.reportedReportables.all { it === method })
     }
 }

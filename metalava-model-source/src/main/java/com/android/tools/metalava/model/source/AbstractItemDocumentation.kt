@@ -45,6 +45,7 @@ import com.android.tools.metalava.model.source.doc.DocCommentPredicate
 import com.android.tools.metalava.model.source.doc.DocTypeParser
 import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
 import com.android.tools.metalava.model.source.doc.JavaSummaryTruncationWorkaround
+import com.android.tools.metalava.model.source.doc.LazyContentSupplier
 import com.android.tools.metalava.model.source.doc.TagTypes
 import com.android.tools.metalava.model.source.javadoc.ExprContext
 import com.android.tools.metalava.model.source.javadoc.InvalidBlockUseVisitor
@@ -469,6 +470,65 @@ internal abstract class AbstractItemDocumentation(
             docComment
                 .removeBlockTagSections { it.tagType.name == tagTypeName }
                 .addBlockTagSection(tagTypeName, text.toOptionalJavadocContent())
+    }
+
+    /**
+     * Reporter for synthetic appended documentation (such as doc plugin output) that anchors
+     * diagnostics to [item] instead of translating synthetic character offsets against any original
+     * source comment.
+     */
+    private fun createSyntheticIssueReporter(): DocumentationIssueReporter =
+        object : DocumentationIssueReporter {
+            override fun report(issue: Issues.Issue, message: String, charOffset: Int) {
+                item.codebase.reporter.report(issue, item, message)
+            }
+        }
+
+    /**
+     * Context wrapper for synthetic appended documentation whose [docTypeParser] routes diagnostics
+     * through [reporter] instead of `this`, preserving the wrapper across scoped child contexts.
+     */
+    private fun createSyntheticDocCommentContext(
+        reporter: DocumentationIssueReporter,
+    ): DocCommentContext =
+        object : DocCommentContext by this {
+            override val docTypeParser: DocTypeParser
+                get() = DocTypeParser.create(reporter = reporter, item)
+
+            override fun withConditionFlagState(flagState: FlagState): DocCommentContext =
+                super<DocCommentContext>.withConditionFlagState(flagState)
+
+            override fun forDeprecatedSection(): DocCommentContext =
+                super<DocCommentContext>.forDeprecatedSection()
+        }
+
+    override fun appendDocComment(text: String) {
+        val reporter = createSyntheticIssueReporter()
+        val parsed =
+            DocComment.createDocComment(
+                context = createSyntheticDocCommentContext(reporter),
+                text = text,
+                reporter = reporter,
+            )
+        docComment = docComment.appendDocComment(parsed)
+    }
+
+    override fun appendReturnDoc(text: String) {
+        val reporter = createSyntheticIssueReporter()
+        val content =
+            LazyContentSupplier(createSyntheticDocCommentContext(reporter), reporter, text).content
+        if (content != null) {
+            docComment = docComment.appendBlockTagDescription("return", content)
+        }
+    }
+
+    override fun appendParamDoc(name: String, text: String) {
+        val reporter = createSyntheticIssueReporter()
+        val content =
+            LazyContentSupplier(createSyntheticDocCommentContext(reporter), reporter, text).content
+        if (content != null) {
+            docComment = docComment.appendParamTagDescription(name, content)
+        }
     }
 
     override fun report(issue: Issues.Issue, message: String, charOffset: Int) {

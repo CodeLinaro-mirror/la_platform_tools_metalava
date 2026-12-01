@@ -52,6 +52,12 @@ internal interface DocComment {
     fun append(text: String): DocComment
 
     /**
+     * Return a copy of this with [other]'s main [description] (if any) and [blockTagSections]
+     * appended.
+     */
+    fun appendDocComment(other: DocComment): DocComment
+
+    /**
      * Return a copy of this with a [BlockTagSection] of [tagTypeName] with [description] added to
      * the list.
      */
@@ -234,6 +240,15 @@ internal class DefaultDocComment(
         } else {
             updated
         }
+    }
+
+    override fun appendDocComment(other: DocComment): DocComment {
+        var updated: DefaultDocComment = this
+        other.description?.let { desc -> updated = updated.append(desc) }
+        for (section in other.blockTagSections) {
+            updated = updated.addBlockTagSection(section)
+        }
+        return updated
     }
 
     /**

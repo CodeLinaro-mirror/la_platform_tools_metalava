@@ -156,6 +156,28 @@ interface ItemDocumentation {
      */
     fun addUniqueBlockTagSectionWithSimpleText(tagTypeName: String, text: String)
 
+    /**
+     * Parses [text] as a documentation comment fragment (supporting main description text, inline
+     * tags such as `{@link}` and `{@if ...}`, block tags, and block-level `@if` conditionals) and
+     * appends any active description and block tag sections to this documentation.
+     *
+     * Diagnostics produced while parsing or validating references in [text] are anchored to the
+     * documented item rather than offsetting into any original source comment.
+     */
+    fun appendDocComment(text: String)
+
+    /**
+     * Parses [text] as inline Javadoc content and appends it to the `@return` block tag, anchoring
+     * any diagnostics to the documented item.
+     */
+    fun appendReturnDoc(text: String)
+
+    /**
+     * Parses [text] as inline Javadoc content and appends it to the `@param` block tag for [name],
+     * anchoring any diagnostics to the documented item.
+     */
+    fun appendParamDoc(name: String, text: String)
+
     companion object {
         /**
          * A special [ItemDocumentationFactory] that returns `null`.
