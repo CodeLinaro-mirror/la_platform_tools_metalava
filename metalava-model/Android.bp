@@ -29,6 +29,9 @@ java_library_host {
     kotlincflags: [
         "-java-parameters",
     ],
+    libs: [
+        "metalava-api-model",
+    ],
     static_libs: [
         "metalava-reporter",
     ],

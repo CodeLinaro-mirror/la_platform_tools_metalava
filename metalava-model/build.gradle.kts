@@ -23,6 +23,7 @@ plugins {
 }
 
 dependencies {
+    embedApi(project(":metalava-api-model"))
     implementation(project(":metalava-reporter"))
 
     testImplementation(project(":metalava-testing"))

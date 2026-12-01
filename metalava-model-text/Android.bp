@@ -24,6 +24,7 @@ java_library_host {
         "src/main/java/**/*.kt",
     ],
     libs: [
+        "metalava-api-model",
         "metalava-model",
     ],
 }
