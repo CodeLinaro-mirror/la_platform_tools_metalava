@@ -59,6 +59,12 @@ class ProguardWriter(
          * members).
          */
         val routeInheritedHiddenMembers: Boolean = false,
+
+        /**
+         * Whether to prepend the immediate enclosing class parameter on constructors of non-static
+         * inner classes.
+         */
+        val includeInnerClassOuterConstructorParam: Boolean = false,
     ) {
         companion object {
             /** Legacy ProGuard keep-file behavior (format `1`). */
@@ -69,6 +75,7 @@ class ProguardWriter(
                 Config(
                     emitSyntheticEnumMethods = true,
                     routeInheritedHiddenMembers = true,
+                    includeInnerClassOuterConstructorParam = true,
                 )
         }
     }
@@ -103,7 +110,23 @@ class ProguardWriter(
 
     override fun visitConstructor(constructor: ConstructorItem) {
         val containingClass = constructor.containingClass()
-        val parameterTypes = constructor.parameters().map { getCleanTypeName(it.type()) }
+        val parameterTypes = buildList {
+            if (config.includeInnerClassOuterConstructorParam) {
+                // In JVM bytecode, constructors of non-static inner classes take the immediately
+                // enclosing class instance (`this$0`) as an implicit leading parameter.
+                val outerClass =
+                    containingClass
+                        .takeIf { it.classKind == ClassKind.CLASS && !it.modifiers.isStatic() }
+                        ?.containingClass()
+                        ?.takeIf { !it.isInterface() && !it.isAnnotationType() }
+                if (outerClass != null) {
+                    add(getCleanTypeName(outerClass.type()))
+                }
+            }
+            for (parameter in constructor.parameters()) {
+                add(getCleanTypeName(parameter.type()))
+            }
+        }
         val rule = buildString {
             append("<init>")
             appendParametersKeepList(parameterTypes)

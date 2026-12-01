@@ -1107,25 +1107,23 @@ class KeepFileTest : DriverTest() {
                         """
                     ),
                 ),
-            // TODO: Include the implicit enclosing class parameter in non-static inner class
-            // constructors in format 2.
             proguard =
                 """
                     -keep class test.pkg.Outer {
                         <init>();
                     }
                     -keep class test.pkg.Outer${"$"}Inner {
-                        <init>();
-                        <init>(java.lang.Object, java.lang.Object);
+                        <init>(test.pkg.Outer);
+                        <init>(test.pkg.Outer, java.lang.Object, java.lang.Object);
                     }
                     -keep class test.pkg.Outer${"$"}Inner${"$"}DeepInner {
-                        <init>(int);
+                        <init>(test.pkg.Outer${"$"}Inner, int);
                     }
                     -keep class test.pkg.Outer${"$"}StaticNested {
                         <init>();
                     }
                     -keep class test.pkg.Outer${"$"}StaticNested${"$"}InnerInStatic {
-                        <init>(java.lang.String);
+                        <init>(test.pkg.Outer${"$"}StaticNested, java.lang.String);
                     }
                     -keep class test.pkg.OuterEnum {
                         public static test.pkg.OuterEnum valueOf(java.lang.String);
@@ -1133,7 +1131,7 @@ class KeepFileTest : DriverTest() {
                         public static test.pkg.OuterEnum VALUE;
                     }
                     -keep class test.pkg.OuterEnum${"$"}EnumInner {
-                        <init>(int);
+                        <init>(test.pkg.OuterEnum, int);
                     }
                 """,
         )
@@ -1160,19 +1158,17 @@ class KeepFileTest : DriverTest() {
                         """
                     ),
                 ),
-            // TODO: Include the implicit enclosing class parameter in Kotlin inner class
-            // constructors in format 2.
             proguard =
                 """
                     -keep class test.pkg.Outer {
                         <init>();
                     }
                     -keep class test.pkg.Outer${"$"}Inner {
-                        <init>(int);
+                        <init>(test.pkg.Outer, int);
                         public int getX();
                     }
                     -keep class test.pkg.Outer${"$"}Inner${"$"}DeepInner {
-                        <init>();
+                        <init>(test.pkg.Outer${"$"}Inner);
                     }
                     -keep class test.pkg.Outer${"$"}Nested {
                         <init>(java.lang.String);
