@@ -7740,7 +7740,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                              * <ul>
                              *   <li>{@link test.pkg.KeyManager#STATE_UNVERIFIED}</li>
                              *   <li>{@link test.pkg.KeyManager#STATE_VERIFIED}</li>
-                             * <ul>
+                             * </ul>
                              */
                             public int getState() { throw new RuntimeException("Stub!"); }
                             public static final int EXISTING_HIDDEN_CONST = 7;

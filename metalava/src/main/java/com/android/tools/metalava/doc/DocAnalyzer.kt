@@ -525,7 +525,7 @@ class DocAnalyzer(
                         sb.append(valueAsJavadoc)
                         sb.append("</li>")
                     }
-                    sb.append("\n <ul>")
+                    sb.append("\n </ul>")
 
                     appendDocumentation(sb.toString(), item, true)
                 }
