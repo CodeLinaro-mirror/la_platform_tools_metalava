@@ -38,7 +38,19 @@ import java.util.TreeMap
  */
 class ProguardWriter(
     private val writer: PrintWriter,
+    private val config: Config = Config.FORMAT_1,
 ) : DelegatedVisitor {
+    /** Configuration controlling ProGuard keep-rule generation behavior. */
+    class Config {
+        companion object {
+            /** Legacy ProGuard keep-file behavior (format `1`). */
+            val FORMAT_1 = Config()
+
+            /** Bytecode-accurate ProGuard keep-file behavior (format `2`). */
+            val FORMAT_2 = Config()
+        }
+    }
+
     /**
      * [ProguardWriter] buffers and sorts classes itself in [afterVisitCodebase], so callers do not
      * need to pre-sort classes.

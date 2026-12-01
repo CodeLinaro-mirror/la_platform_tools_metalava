@@ -17,15 +17,40 @@
 package com.android.tools.metalava
 
 import com.android.tools.metalava.cli.common.MetalavaOptionGroup
+import com.android.tools.metalava.cli.common.enumOption
 import com.android.tools.metalava.cli.common.newFile
 import com.github.ajalt.clikt.parameters.options.option
 import java.io.File
 
 /** Used by Firebase, see b/116185431#comment15, not used by Android Platform or AndroidX */
 const val ARG_PROGUARD = "--proguard"
+const val ARG_PROGUARD_FORMAT = "--proguard-format"
 
 /** The name of the group, can be used in help text to refer to the options in this group. */
 const val PROGUARD_OPTIONS_GROUP = "ProGuard"
+
+/** Supported ProGuard keep-file output formats. */
+enum class ProguardFormat(
+    /** The numeric CLI option value. */
+    val optionValue: String,
+
+    /** Help text describing this format version. */
+    val help: String,
+
+    /** Writer and filtering configuration for this format version. */
+    val config: ProguardWriter.Config,
+) {
+    FORMAT_1(
+        optionValue = "1",
+        help = "Legacy ProGuard keep-file format.",
+        config = ProguardWriter.Config.FORMAT_1,
+    ),
+    FORMAT_2(
+        optionValue = "2",
+        help = "Bytecode-accurate ProGuard keep-file format.",
+        config = ProguardWriter.Config.FORMAT_2,
+    ),
+}
 
 /** Options controlling the generation of ProGuard keep files. */
 class ProguardOptions :
@@ -41,4 +66,14 @@ class ProguardOptions :
                 help = "Write a ProGuard keep file for the API.",
             )
             .newFile()
+
+    /** The [ProguardFormat] controlling keep-rule generation behavior. */
+    val proguardFormat: ProguardFormat by
+        enumOption(
+            ARG_PROGUARD_FORMAT,
+            help = "The format version to use when writing a ProGuard keep file.",
+            enumValueHelpGetter = { it.help },
+            key = { it.optionValue },
+            default = ProguardFormat.FORMAT_1,
+        )
 }

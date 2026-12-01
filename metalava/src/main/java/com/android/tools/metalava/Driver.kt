@@ -330,6 +330,7 @@ class Driver(
         )
 
         proguardOptions.proguardFile?.let { proguard ->
+            val proguardConfig = proguardOptions.proguardFormat.config
             val apiFilters =
                 if (codebase.preFiltered) {
                     // Pre-filtered so does not need any filters.
@@ -363,7 +364,7 @@ class Driver(
                     codebaseFragment,
                     proguard,
                 ) { printWriter ->
-                    ProguardWriter(printWriter)
+                    ProguardWriter(printWriter, proguardConfig)
                 }
             }
         }

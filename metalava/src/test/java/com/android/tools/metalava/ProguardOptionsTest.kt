@@ -17,6 +17,8 @@
 package com.android.tools.metalava
 
 import com.android.tools.metalava.cli.common.BaseOptionGroupTest
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
 
 val PROGUARD_OPTIONS_HELP =
     """
@@ -25,6 +27,11 @@ ProGuard:
   Options controlling the generation of ProGuard keep files.
 
   --proguard <file>                          Write a ProGuard keep file for the API.
+  --proguard-format [1|2]                    The format version to use when writing a ProGuard keep file.
+
+                                             1 (default) - Legacy ProGuard keep-file format.
+
+                                             2 - Bytecode-accurate ProGuard keep-file format.
     """
         .trimIndent()
 
@@ -33,4 +40,36 @@ class ProguardOptionsTest :
         PROGUARD_OPTIONS_HELP,
     ) {
     override fun createOptions() = ProguardOptions()
+
+    @Test
+    fun `Test default --proguard-format`() {
+        runTest { assertThat(options.proguardFormat).isEqualTo(ProguardFormat.FORMAT_1) }
+    }
+
+    @Test
+    fun `Test --proguard-format 1`() {
+        runTest(ARG_PROGUARD_FORMAT, "1") {
+            assertThat(options.proguardFormat).isEqualTo(ProguardFormat.FORMAT_1)
+        }
+    }
+
+    @Test
+    fun `Test --proguard-format 2`() {
+        runTest(ARG_PROGUARD_FORMAT, "2") {
+            assertThat(options.proguardFormat).isEqualTo(ProguardFormat.FORMAT_2)
+        }
+    }
+
+    @Test
+    fun `Test invalid --proguard-format`() {
+        runTest(ARG_PROGUARD_FORMAT, "3") {
+            assertThat(stderr)
+                .isEqualTo(
+                    """
+                        Invalid value for "--proguard-format": invalid choice: 3. (choose from 1, 2)
+                    """
+                        .trimIndent()
+                )
+        }
+    }
 }
