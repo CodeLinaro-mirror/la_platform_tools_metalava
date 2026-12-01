@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.model.api.flags.ApiFlags
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.reporter.Reporter
@@ -27,7 +28,7 @@ import java.io.File
  * potentially backed by .jar files or even signature files
  */
 @MetalavaApi
-interface Codebase : ClassPathResolver, AnnotationContext {
+interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
     /** Description of what this codebase is (useful during debugging) */
     val description: String
 
@@ -49,6 +50,9 @@ interface Codebase : ClassPathResolver, AnnotationContext {
     /** The packages in the codebase (may include packages that are not included in the API) */
     @MetalavaApi fun getPackages(): PackageList
 
+    override val allPackages: List<PackageItem>
+        get() = getPackages().packages.filter { it.emit }
+
     /** The rough size of the codebase (package count) */
     fun size(): Int
 
@@ -67,7 +71,10 @@ interface Codebase : ClassPathResolver, AnnotationContext {
     fun freezeClasses()
 
     /** Returns a class identified by fully qualified name, if in the codebase */
-    @MetalavaApi fun findClass(className: String): ClassItem?
+    @MetalavaApi override fun findClass(className: String): ClassItem?
+
+    override fun findApiClass(className: String): ClassItem? =
+        findClass(className)?.takeIf { it.emit }
 
     /**
      * Resolve a class identified by fully qualified name.

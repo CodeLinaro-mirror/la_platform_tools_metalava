@@ -21,6 +21,7 @@ import com.android.tools.metalava.api.model.ApiArrayType
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassKind
 import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiModifier
@@ -123,9 +124,14 @@ class CommonApiModelTest : BaseModelTest() {
                 ),
             ),
         ) {
+            val apiCodebase: ApiCodebase = codebase
+            assertSame(codebase, apiCodebase)
+
             val outerClassItem = codebase.assertClass("test.pkg.Outer")
-            val apiOuter: ApiClass = outerClassItem
+            val apiOuter: ApiClass = assertNotNull(apiCodebase.findClass("test.pkg.Outer"))
             assertSame(outerClassItem, apiOuter)
+            assertSame(apiOuter, apiCodebase.findApiClass("test.pkg.Outer"))
+            assertNull(apiCodebase.findApiClass("java.lang.Exception"))
             assertEquals("test.pkg.Outer", apiOuter.qualifiedName)
             assertEquals("Outer", apiOuter.simpleName)
             assertEquals("Outer", apiOuter.fullName)
@@ -137,16 +143,16 @@ class CommonApiModelTest : BaseModelTest() {
                 apiOuter.interfaceTypes.map { it.toErasedTypeString() },
             )
             assertNull(apiOuter.containingClass)
-            assertEquals("test.pkg", apiOuter.containingPackage.qualifiedName)
+            assertEquals("test.pkg", apiOuter.containingPackage?.qualifiedName)
 
-            val apiInner: ApiClass = codebase.assertClass("test.pkg.Outer.Inner")
+            val apiInner = assertNotNull(apiCodebase.findClass("test.pkg.Outer.Inner"))
             assertEquals("Outer.Inner", apiInner.fullName)
             assertEquals("Inner", apiInner.simpleName)
             assertSame(apiOuter, apiInner.containingClass)
             assertSame(apiOuter, apiInner.parent)
             assertFalse(apiInner.hasTypeParameters)
 
-            val apiColor: ApiClass = codebase.assertClass("test.pkg.Color")
+            val apiColor = assertNotNull(apiCodebase.findClass("test.pkg.Color"))
             assertEquals(ApiClassKind.ENUM, apiColor.kind)
             val redField = assertNotNull(apiColor.findField("RED"))
             assertTrue(redField.isEnumConstant)
@@ -210,22 +216,17 @@ class CommonApiModelTest : BaseModelTest() {
                 """
             ),
         ) {
-            assertEquals(
-                listOf("test.pkg"),
-                codebase.getPackages().packages.filter { it.emit }.map { it.qualifiedName },
-            )
-            val flagged: ApiClass = codebase.assertClass("test.pkg.Flagged")
+            val apiCodebase: ApiCodebase = codebase
+            assertEquals(listOf("test.pkg"), apiCodebase.allPackages.map { it.qualifiedName })
+            val flagged = assertNotNull(apiCodebase.findClass("test.pkg.Flagged"))
             val flaggedAnno =
                 assertNotNull(flagged.modifiers.findAnnotation("android.annotation.FlaggedApi"))
 
             assertEquals("my.flag", flaggedAnno.attributeValue("value")?.asString())
             assertNull(flaggedAnno.attributeValue("missingAttr"))
             // Reading attributes on an undeclared annotation must not expose synthetic stub
-            // packages in emitted packages.
-            assertEquals(
-                listOf("test.pkg"),
-                codebase.getPackages().packages.filter { it.emit }.map { it.qualifiedName },
-            )
+            // packages in allPackages.
+            assertEquals(listOf("test.pkg"), apiCodebase.allPackages.map { it.qualifiedName })
 
             val constField = assertNotNull(flagged.findField("CONST"))
             val refAnno = assertNotNull(constField.modifiers.findAnnotation("test.pkg.RefAnno"))

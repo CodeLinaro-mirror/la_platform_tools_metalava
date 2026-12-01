@@ -99,8 +99,10 @@ package com.android.tools.metalava.model {
     property public abstract String qualifiedName;
   }
 
-  public interface Codebase {
+  public interface Codebase extends com.android.tools.metalava.api.model.ApiCodebase {
+    method public default com.android.tools.metalava.model.ClassItem? findApiClass(String className);
     method public com.android.tools.metalava.model.ClassItem? findClass(String className);
+    method @InaccessibleFromKotlin public default java.util.List<com.android.tools.metalava.model.PackageItem> getAllPackages();
     method public com.android.tools.metalava.model.PackageList getPackages();
   }
 
