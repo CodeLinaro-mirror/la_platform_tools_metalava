@@ -93,10 +93,15 @@ class DocPluginApiTest {
     }
 
     @Test
-    fun `DocLookupContext default overloads delegate cleanly`() {
+    fun `DocLookupContext default overloads and reified bind delegate cleanly`() {
         val context = RecordingLookupContext()
         val item = fakeItem()
         val field = fakeField()
+        val annotation = fakeAnnotation()
+
+        val bound: SampleProxy? = context.bind(annotation, item)
+        assertThat(bound).isEqualTo(SampleProxy("bound"))
+        assertThat(context.lastBoundClass).isEqualTo(SampleProxy::class.java)
 
         assertThat(context.linkToField(item, field) { "fallback" }).isEqualTo("field:null")
         assertThat(context.linkToField(item, field, "lbl") { "fallback" }).isEqualTo("field:lbl")
@@ -128,6 +133,8 @@ class DocPluginApiTest {
             .inOrder()
     }
 
+    private data class SampleProxy(val value: String)
+
     private class FakeInitContext : DocPluginInitContext {
         override fun stringOption(key: String): String? = null
 
@@ -145,11 +152,23 @@ class DocPluginApiTest {
     }
 
     private class RecordingLookupContext : DocLookupContext {
+        var lastBoundClass: Class<*>? = null
+
         override fun findClass(qualifiedName: String): ApiClass? = null
 
         override fun resolveClass(erasedName: String): ApiClass? = null
 
         override fun resolveClass(type: ApiType): ApiClass? = null
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : Any> bind(
+            annotation: ApiAnnotation,
+            target: ApiItem,
+            clazz: Class<T>,
+        ): T? {
+            lastBoundClass = clazz
+            return if (clazz == SampleProxy::class.java) SampleProxy("bound") as T else null
+        }
 
         override fun linkToField(
             from: ApiItem,

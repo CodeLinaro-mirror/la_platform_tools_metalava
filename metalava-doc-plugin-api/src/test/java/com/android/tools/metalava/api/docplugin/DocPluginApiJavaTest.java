@@ -122,6 +122,11 @@ public class DocPluginApiJavaTest {
                     }
 
                     @Override
+                    public <T> T bind(ApiAnnotation annotation, ApiItem target, Class<T> clazz) {
+                        return null;
+                    }
+
+                    @Override
                     public String linkToField(
                             ApiItem from,
                             ApiField field,

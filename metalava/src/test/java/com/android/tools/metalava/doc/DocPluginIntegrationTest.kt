@@ -27,12 +27,15 @@ import com.android.tools.metalava.api.docplugin.DocOutputSink
 import com.android.tools.metalava.api.docplugin.DocPlacement
 import com.android.tools.metalava.api.docplugin.DocPluginInitContext
 import com.android.tools.metalava.api.docplugin.DocPluginSpi
+import com.android.tools.metalava.api.docplugin.bind
 import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassObjectValue
+import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.xml
@@ -322,6 +325,203 @@ class DocPluginIntegrationTest : DriverTest() {
                 """
                     src/test/pkg/Foo.java:5: warning: [test.diag] heads up [DocPluginWarning]
                     src/test/pkg/Foo.java:5: error: [test.diag] bad annotation [DocPluginError]
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface Checked {}
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {
+                                @Checked
+                                public void bad() {}
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    data class NestedConfigProxy(
+        val note: String = "kotlin-fallback",
+    )
+
+    data class BoundPolicyProxy(
+        val target: ApiItem,
+        val valuesType: ApiClass?,
+        val valueRef: ApiFieldReferenceValue?,
+        val nested: NestedConfigProxy,
+        val rawType: ApiType?,
+    )
+
+    @Test
+    fun `bind resolves nested proxies, defaults, ApiClass, ApiType, and IntDef fields`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.binder"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Policy")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            val proxy = context.bind<BoundPolicyProxy>(annotation, target) ?: return
+                            val resolvedFromType =
+                                proxy.rawType?.let { context.resolveClass(it)?.qualifiedName }
+                            val resolvedField = proxy.valueRef?.resolve()
+                            val fieldLink =
+                                if (resolvedField != null) {
+                                    context.linkToField(target, resolvedField) { "HIDDEN" }
+                                } else {
+                                    "NONE"
+                                }
+                            val intDefValues =
+                                proxy.valuesType
+                                    ?.modifiers
+                                    ?.findAnnotation("test.pkg.MyIntDef")
+                                    ?.attributeValue("value")
+                                    ?.asFlatList()
+                                    .orEmpty()
+                                    .mapNotNull { (it as? ApiFieldReferenceValue)?.resolve() }
+                                    .map { field ->
+                                        val num = field.constantValue?.asInt()
+                                        "$num=" + context.linkToField(target, field) { "HIDDEN" }
+                                    }
+                            val foundClass = context.findClass("test.pkg.Foo")?.simpleName
+                            sink.append(
+                                "found=$foundClass; type=$resolvedFromType; " +
+                                    "ref=$fieldLink; note=${proxy.nested.note}; " +
+                                    "vals=${intDefValues.joinToString(",")}",
+                                DocPlacement.MAIN,
+                            )
+                        }
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface MyIntDef {
+                                int[] value();
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface NestedConfig {
+                                String note() default "default-note";
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface Policy {
+                                Class<?> valuesType();
+                                int valueRef();
+                                NestedConfig nested() default @NestedConfig;
+                                Class<?> rawType() default String.class;
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {
+                                public static final int MODE_A = 1;
+                                public static final int MODE_B = 2;
+
+                                /** @hide */
+                                @MyIntDef({MODE_A, MODE_B})
+                                public @interface Mode {}
+
+                                @Policy(
+                                    valuesType = Mode.class,
+                                    valueRef = MODE_A,
+                                    rawType = java.lang.String.class
+                                )
+                                public void apply() {}
+                            }
+                        """,
+                    ),
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Foo {
+                            public Foo() { throw new RuntimeException("Stub!"); }
+                            /** found=Foo; type=java.lang.String; ref={@link #MODE_A}; note=default-note; vals=1={@link #MODE_A},2={@link #MODE_B} */
+                            public void apply() { throw new RuntimeException("Stub!"); }
+                            public static final int MODE_A = 1;
+                            public static final int MODE_B = 2;
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    data class RequiredIntProxy(val count: Int)
+
+    @Test
+    fun `binding error and reportWarning report prefixed DocPlugin diagnostics`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.diag"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Checked")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            context.reportWarning(target, "heads up")
+                            context.bind<RequiredIntProxy>(annotation, target)
+                        }
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+            expectedIssues =
+                """
+                    src/test/pkg/Foo.java:5: warning: [test.diag] heads up [DocPluginWarning]
+                    src/test/pkg/Foo.java:5: error: [test.diag] Required attribute 'count' is missing on @test.pkg.Checked [DocPluginError]
                 """,
             sourceFiles =
                 arrayOf(
@@ -737,6 +937,90 @@ class DocPluginIntegrationTest : DriverTest() {
             }
         assertThat(exception.message).contains("ApiItem was not produced by Metalava")
         assertThat(closed).isTrue()
+    }
+
+    @Test
+    fun `bind rejects stale ApiAnnotation from another invocation`() {
+        var capturedAnnotation: ApiAnnotation? = null
+        val capturePlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.capture"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.NestedConfig")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            capturedAnnotation = annotation
+                        }
+                    }
+            }
+
+        val sources =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+
+                        /** @hide */
+                        public @interface NestedConfig {
+                            String note() default "default-note";
+                        }
+                    """,
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        @NestedConfig
+                        public class Foo {}
+                    """,
+                ),
+            )
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(capturePlugin),
+            extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+            sourceFiles = sources,
+        )
+        val staleAnnotation = checkNotNull(capturedAnnotation)
+
+        val reusePlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.reuse"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.NestedConfig")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            context.bind<NestedConfigProxy>(staleAnnotation, target)
+                        }
+                    }
+            }
+
+        val exception =
+            assertThrows(IllegalArgumentException::class.java) {
+                check(
+                    docStubs = true,
+                    docPlugins = listOf(reusePlugin),
+                    extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+                    sourceFiles = sources,
+                )
+            }
+        assertThat(exception.message)
+            .contains("ApiAnnotation does not belong to the active Metalava codebase")
     }
 
     @Test

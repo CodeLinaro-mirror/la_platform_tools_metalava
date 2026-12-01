@@ -23,6 +23,7 @@ import com.android.tools.metalava.api.docplugin.DocLookupContext
 import com.android.tools.metalava.api.docplugin.DocOutputSink
 import com.android.tools.metalava.api.docplugin.DocPlacement
 import com.android.tools.metalava.api.docplugin.DocPluginInitContext
+import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiField
@@ -42,6 +43,7 @@ import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.ParameterItem
 import com.android.tools.metalava.model.RecordComponentItem
 import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.annotation.binding.bindTo
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
@@ -270,6 +272,27 @@ private class DocLookupContextImpl(
             ?: throw IllegalArgumentException("ApiField was not produced by Metalava: $apiField")
     }
 
+    /**
+     * Verifies [apiAnnotation] is an internal [AnnotationItem] belonging to the active [codebase]
+     * when its `annotationContext` is a [Codebase].
+     */
+    private fun requireActiveAnnotation(apiAnnotation: ApiAnnotation): AnnotationItem {
+        val annotationItem =
+            apiAnnotation as? AnnotationItem
+                ?: throw IllegalArgumentException(
+                    "ApiAnnotation was not produced by Metalava: $apiAnnotation"
+                )
+        if (annotationItem.annotationContext is Codebase) {
+            require(annotationItem.annotationContext === codebase) {
+                // Use qualifiedName rather than toString() so a stale PSI annotation from a
+                // disposed invocation does not throw PsiInvalidElementAccessException.
+                "ApiAnnotation does not belong to the active Metalava codebase: " +
+                    "@${annotationItem.qualifiedName}"
+            }
+        }
+        return annotationItem
+    }
+
     override fun findClass(qualifiedName: String): ApiClass? =
         codebase.findClass(qualifiedName)?.takeIf { it.origin != ClassOrigin.CLASS_PATH }
 
@@ -281,6 +304,16 @@ private class DocLookupContextImpl(
             is ApiClassType -> codebase.resolveClass(type.qualifiedName)
             else -> null
         }
+
+    override fun <T : Any> bind(
+        annotation: ApiAnnotation,
+        target: ApiItem,
+        clazz: Class<T>,
+    ): T? {
+        val item = requireActiveItem(target)
+        val annotationItem = requireActiveAnnotation(annotation)
+        return annotationItem.bindTo(clazz.kotlin, item) { message -> reportError(target, message) }
+    }
 
     override fun linkToField(
         from: ApiItem,

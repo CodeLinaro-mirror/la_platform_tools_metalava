@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.api.docplugin
 
+import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiItem
@@ -25,8 +26,8 @@ import com.android.tools.metalava.api.model.ApiType
  * Per-invocation lookup, linking, and diagnostic context provided to
  * [AnnotationDocSession.process].
  *
- * Implemented exclusively by Metalava. All [ApiItem] and [ApiField] instances passed back to
- * methods on this interface must originate from the active Metalava invocation.
+ * Implemented exclusively by Metalava. All [ApiAnnotation], [ApiItem], and [ApiField] instances
+ * passed back to methods on this interface must originate from the active Metalava invocation.
  */
 interface DocLookupContext {
     /**
@@ -49,6 +50,23 @@ interface DocLookupContext {
      * type or cannot be resolved.
      */
     fun resolveClass(type: ApiType): ApiClass?
+
+    /**
+     * Binds [annotation]'s attributes (including declared annotation defaults and nested
+     * annotations) onto an instance of [clazz] using Metalava's cached annotation binder.
+     *
+     * Proxy classes with multiple constructors must mark the binding constructor with
+     * [com.android.tools.metalava.api.model.binding.ApiBindingConstructor]. Constructor parameters
+     * of type [ApiItem] (or a non-[ApiClass] subinterface) bind to [target]; parameters of type
+     * [ApiClass] resolve via [resolveClass]. Missing required attributes, target mismatches, and
+     * type mismatches are reported via [reportError] anchored at [target]; returns `null` if the
+     * proxy cannot be instantiated.
+     */
+    fun <T : Any> bind(
+        annotation: ApiAnnotation,
+        target: ApiItem,
+        clazz: Class<T>,
+    ): T?
 
     /**
      * Returns a `{@link ...}` tag pointing to [field] if [field] is a valid documentation reference
@@ -139,3 +157,14 @@ interface DocLookupContext {
      */
     fun reportWarning(target: ApiItem, message: String)
 }
+
+/**
+ * Reified Kotlin convenience delegating to [DocLookupContext.bind].
+ *
+ * Compiles to a direct call to the non-inline [DocLookupContext.bind] method with `T::class.java`,
+ * avoiding inline ABI fragility across Kotlin versions.
+ */
+inline fun <reified T : Any> DocLookupContext.bind(
+    annotation: ApiAnnotation,
+    target: ApiItem,
+): T? = bind(annotation, target, T::class.java)
