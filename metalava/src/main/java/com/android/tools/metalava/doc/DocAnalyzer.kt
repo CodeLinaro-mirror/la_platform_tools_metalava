@@ -20,17 +20,9 @@ import com.android.tools.metalava.PROGRAM_NAME
 import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.containsNullWord
-import com.android.tools.metalava.doc.annotationhandlers.BaseDevicePolicyAnnotationHandler
+import com.android.tools.metalava.doc.annotationhandlers.DevicePolicyAnnotationHandler
 import com.android.tools.metalava.doc.annotationhandlers.DevicePolicyContext
 import com.android.tools.metalava.doc.annotationhandlers.DevicePolicyHistory
-import com.android.tools.metalava.doc.annotationhandlers.EnumPolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.IntegerPolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.ListOfEnumPolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.ListOfPackagePolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.ListOfStringPolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.LongPolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.PackagePolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.StringPolicyAnnotationHandler
 import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PREFIX
 import com.android.tools.metalava.model.ANDROIDX_FLOAT_RANGE
 import com.android.tools.metalava.model.ANDROIDX_INT_RANGE
@@ -160,12 +152,14 @@ class DocAnalyzer(
 
         codebase.accept(
             object : ApiFiltersVisitor(apiFilters = apiFilters) {
-                /** Contextual information for [BaseDevicePolicyAnnotationHandler]s. */
-                private val devicePolicyContext =
-                    DevicePolicyContext(
-                        filterReference,
-                        policyHistory = devicePolicyHistory,
-                        apiVersionLabelProvider = apiVersionLabelProvider,
+                /** Handler for Android device policy definition annotations. */
+                private val devicePolicyAnnotationHandler =
+                    DevicePolicyAnnotationHandler(
+                        DevicePolicyContext(
+                            filterReference,
+                            policyHistory = devicePolicyHistory,
+                            apiVersionLabelProvider = apiVersionLabelProvider,
+                        )
                     )
 
                 override fun visitItem(item: Item) {
@@ -226,18 +220,6 @@ class DocAnalyzer(
                     return permClass?.fields()?.firstOrNull { it.constantValue?.asString() == perm }
                 }
 
-                /**
-                 * Handle the device policy [annotation] by generating some documentation and
-                 * appending it to [item].
-                 */
-                private fun BaseDevicePolicyAnnotationHandler.handlePolicyAnnotation(
-                    annotation: AnnotationItem,
-                    item: Item,
-                ) {
-                    val doc = processPolicyAnnotation(annotation, item)
-                    appendDocumentation(doc, item, returnValue = false)
-                }
-
                 private fun handleAnnotation(
                     annotation: AnnotationItem,
                     item: Item,
@@ -262,30 +244,10 @@ class DocAnalyzer(
                     handleInliningDocs(annotation, item)
 
                     when (name) {
-                        "android.processor.devicepolicy.EnumPolicyDefinition" ->
-                            EnumPolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.StringPolicyDefinition" ->
-                            StringPolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.IntegerPolicyDefinition" ->
-                            IntegerPolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.LongPolicyDefinition" ->
-                            LongPolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.ListOfStringPolicyDefinition" ->
-                            ListOfStringPolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.ListOfPackagePolicyDefinition" ->
-                            ListOfPackagePolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.ListOfEnumPolicyDefinition" ->
-                            ListOfEnumPolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.PackagePolicyDefinition" ->
-                            PackagePolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
+                        in DevicePolicyAnnotationHandler.SUPPORTED_ANNOTATIONS ->
+                            devicePolicyAnnotationHandler
+                                .processPolicyAnnotation(annotation, item)
+                                ?.let { doc -> appendDocumentation(doc, item, returnValue = false) }
                         "androidx.annotation.RequiresPermission" ->
                             handleRequiresPermission(annotation, item)
                         ANDROIDX_INT_RANGE,

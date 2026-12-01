@@ -16,6 +16,19 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
+import com.android.tools.metalava.ARG_API_VERSION_LABEL
+import com.android.tools.metalava.ARG_CONFIG_FILE
+import com.android.tools.metalava.ARG_DEVICE_POLICY_HISTORY
+import com.android.tools.metalava.DriverTest
+import com.android.tools.metalava.config.ApiFlagActionConfig.Mutability.IMMUTABLE
+import com.android.tools.metalava.config.ApiFlagActionConfig.Status.DISABLED
+import com.android.tools.metalava.config.ApiFlagActionConfig.Status.ENABLED
+import com.android.tools.metalava.config.ApiFlagConfig
+import com.android.tools.metalava.config.ApiFlagsConfig
+import com.android.tools.metalava.config.Config
+import com.android.tools.metalava.config.writeTo
+import com.android.tools.metalava.testing.java
+
 /** Common Java import statements used by device policy annotation handler tests. */
 val POLICY_IMPORTS =
     """
@@ -51,7 +64,7 @@ private val EXTRA_ENUM_POLICY_IMPORTS =
     """
         .trimIndent()
 
-/** Java import statements used by enum and list-of-enum device policy annotation handler tests. */
+/** Java import statements used by enum and list-of-enum device policy tests. */
 val ENUM_POLICY_IMPORTS = "$POLICY_IMPORTS\n$EXTRA_ENUM_POLICY_IMPORTS"
 
 /** Common scope, resource, and default value constants used in test policy classes. */
@@ -66,3 +79,77 @@ val POLICY_DEFINES =
         private static final int DEFAULT_VALUE = 1;
     """
         .trimIndent()
+
+/** Base test class executing device policy documentation generation against test policy sources. */
+abstract class BasePolicyAnnotationHandlerTest : DriverTest() {
+    /**
+     * Generates documentation stubs for [policySource] (plus the shared policy annotation stubs)
+     * and verifies generated doc stubs and diagnostics.
+     */
+    protected fun checkPolicyDocs(
+        policySource: String,
+        includeEnumSources: Boolean = false,
+        expectedStub: String,
+        expectedIssues: String = "",
+        policyHistoryXml: String? = null,
+        apiFlags: Map<String, Boolean> = emptyMap(),
+        apiVersionLabels: Map<String, String> = emptyMap(),
+    ) {
+        val sources = buildList {
+            add(PolicyDefinitionAnnotationTestFiles.ANDROID_MANIFEST_SOURCE)
+            add(PolicyDefinitionAnnotationTestFiles.DEVICE_POLICY_MANAGER_SOURCE)
+            add(PolicyDefinitionAnnotationTestFiles.POLICY_DEFINITION_SOURCE)
+            if (includeEnumSources) {
+                add(PolicyDefinitionAnnotationTestFiles.ENUM_POLICY_DEFINITION_SOURCE)
+                add(PolicyDefinitionAnnotationTestFiles.INT_DEF_ANNOTATION_SOURCE)
+            }
+            add(java(policySource))
+        }
+        val extraArgs = buildList {
+            if (policyHistoryXml != null) {
+                val historyXmlFile = temporaryFolder.newFile("policy-history.xml")
+                historyXmlFile.writeText(policyHistoryXml.trimIndent())
+                add(ARG_DEVICE_POLICY_HISTORY)
+                add(historyXmlFile.path)
+            }
+            if (apiFlags.isNotEmpty()) {
+                val configFile = temporaryFolder.newFile("flags-config.xml")
+                Config(
+                        apiFlags =
+                            ApiFlagsConfig(
+                                flags =
+                                    apiFlags.map { (qualifiedName, enabled) ->
+                                        val dot = qualifiedName.lastIndexOf('.')
+                                        require(dot > 0 && dot < qualifiedName.lastIndex) {
+                                            "Invalid flag name: $qualifiedName"
+                                        }
+                                        ApiFlagConfig(
+                                            pkg = qualifiedName.substring(0, dot),
+                                            name = qualifiedName.substring(dot + 1),
+                                            isExported = true,
+                                            mutability = IMMUTABLE,
+                                            status = if (enabled) ENABLED else DISABLED,
+                                        )
+                                    },
+                            ),
+                    )
+                    .writeTo(configFile)
+                add(ARG_CONFIG_FILE)
+                add(configFile.path)
+            }
+            for ((version, label) in apiVersionLabels) {
+                add(ARG_API_VERSION_LABEL)
+                add("$version:$label")
+            }
+        }
+
+        check(
+            sourceFiles = sources.toTypedArray(),
+            extraArguments = extraArgs.toTypedArray(),
+            checkCompilation = true,
+            docStubs = true,
+            expectedIssues = expectedIssues.trimIndent(),
+            expectedStubFiles = arrayOf(java(expectedStub)),
+        )
+    }
+}

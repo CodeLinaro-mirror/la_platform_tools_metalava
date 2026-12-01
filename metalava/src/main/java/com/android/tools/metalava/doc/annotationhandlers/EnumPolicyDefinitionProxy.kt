@@ -16,26 +16,10 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.annotation.binding.bindTo
 import com.android.tools.metalava.reporter.Issues
-
-/** Handles @android.processor.devicepolicy.EnumPolicyDefinition annotation. */
-class EnumPolicyAnnotationHandler(
-    context: DevicePolicyContext,
-) : BaseDevicePolicyAnnotationHandler(context) {
-
-    /** Processes a policy annotation and returns a documentation string. */
-    override fun processPolicyAnnotation(
-        annotation: AnnotationItem,
-        item: Item,
-    ): String {
-        val proxy = annotation.bindTo<EnumPolicyDefinitionProxy>(item) ?: return ""
-        return generateDocs(proxy, item)
-    }
-}
 
 /**
  * Proxy class bound to an instance of the `android.processor.devicepolicy.EnumPolicyDefinition`
