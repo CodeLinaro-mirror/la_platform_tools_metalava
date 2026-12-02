@@ -106,7 +106,7 @@ internal sealed class DefaultCallableItem(
         isFirstSimpleName: Boolean
     ) =
         // Check for type parameters.
-        nameClassification.findTypeParameter { typeParameterList.find { it.name() == simpleName } }
+        nameClassification.findTypeParameter { typeParameterList.find { it.name == simpleName } }
 
     companion object {
         /**

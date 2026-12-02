@@ -204,7 +204,7 @@ class CommonClassItemTest : BaseModelTest() {
                     .assertClass("test.pkg.Outer.Middle.Inner")
                     .typeParameterList
                     .first()
-                    .typeBounds()
+                    .typeBounds
                     .first()
 
             extendsType.assertReferencesTypeParameter(oTypeParameter)

@@ -291,7 +291,7 @@ private constructor(
             checkListenerLast(callable)
 
             for (typeParameterItem in callable.typeParameterList) {
-                checkEveryType(typeParameterItem.type(), callable, TypeUseSite.TYPE_PARAMETER)
+                checkEveryType(typeParameterItem.type, callable, TypeUseSite.TYPE_PARAMETER)
             }
 
             val returnType = callable.returnType()
@@ -480,8 +480,8 @@ private constructor(
     fun <T> checkTypeParameterNames(item: T) where T : Item, T : TypeParameterListOwner {
         val invalidTypeParameters =
             item.typeParameterList
-                .filter { !isValidGenericTypeName(it.name()) }
-                .map { "\"${it.name()}\"" }
+                .filter { !isValidGenericTypeName(it.name) }
+                .map { "\"${it.name}\"" }
 
         if (invalidTypeParameters.isNotEmpty()) {
             report(
@@ -566,7 +566,7 @@ private constructor(
 
         // Check class types.
         for (typeParameterItem in cls.typeParameterList) {
-            checkEveryType(typeParameterItem.type(), cls, TypeUseSite.TYPE_PARAMETER)
+            checkEveryType(typeParameterItem.type, cls, TypeUseSite.TYPE_PARAMETER)
         }
         superClass?.let {
             cls.superClassType()?.let { checkEveryType(it, cls, TypeUseSite.SUPER_CLASS) }
@@ -2104,7 +2104,7 @@ private constructor(
             // Make sure that there are no references to the class in the type parameter.
             is VariableTypeItem ->
                 checkVariableTypes &&
-                    asTypeParameter.typeBounds().any {
+                    asTypeParameter.typeBounds.any {
                         it.usesAnyClassIn(
                             qualifiedClassNames,
                             // Always set this to `true` to avoid getting trapped in a cycle.

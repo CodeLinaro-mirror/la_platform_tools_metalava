@@ -267,7 +267,7 @@ private constructor(
     ): Boolean {
         val zippedParameters = baseOwner.typeParameterList.zip(extensionOwner.typeParameterList)
         for ((baseParameter, callableParameter) in zippedParameters) {
-            if (baseParameter.isReified() != callableParameter.isReified()) return false
+            if (baseParameter.isReified != callableParameter.isReified) return false
         }
         return true
     }

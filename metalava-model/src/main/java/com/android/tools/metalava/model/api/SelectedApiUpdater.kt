@@ -948,8 +948,8 @@ class SelectedApiUpdater(
             if (cls.typeParameterList.isEmpty()) {
                 emptySet()
             } else {
-                val oldNames = oldClass.typeParameterList.mapTo(HashSet()) { it.name() }
-                cls.typeParameterList.filterTo(HashSet()) { it.name() !in oldNames }
+                val oldNames = oldClass.typeParameterList.mapTo(HashSet()) { it.name }
+                cls.typeParameterList.filterTo(HashSet()) { it.name !in oldNames }
             }
         if (added.isNotEmpty() || arityChanged) {
             if (added.isNotEmpty()) {
@@ -1153,7 +1153,7 @@ class SelectedApiUpdater(
                                     // `<T> void f(Box<T>.Inner x)` is also treated as implicit
                                     // until type-parameter owner identity is preserved in the
                                     // underlying models.
-                                    arg is VariableTypeItem && arg.name == typeParams[index].name()
+                                    arg is VariableTypeItem && arg.name == typeParams[index].name
                                 }
                         if (!isImplicitOwnTypeParams) {
                             recordArityChangedEnclosingReference(outer)
@@ -1217,7 +1217,7 @@ class SelectedApiUpdater(
         when (item) {
             is ClassItem -> {
                 for (tp in item.typeParameterList) {
-                    for (bound in tp.typeBounds()) {
+                    for (bound in tp.typeBounds) {
                         bound.accept(visitor)
                     }
                 }
@@ -1236,7 +1236,7 @@ class SelectedApiUpdater(
             }
             is ConstructorItem -> {
                 for (tp in item.typeParameterList) {
-                    for (bound in tp.typeBounds()) {
+                    for (bound in tp.typeBounds) {
                         bound.accept(visitor)
                     }
                 }
@@ -1249,7 +1249,7 @@ class SelectedApiUpdater(
             }
             is MethodItem -> {
                 for (tp in item.typeParameterList) {
-                    for (bound in tp.typeBounds()) {
+                    for (bound in tp.typeBounds) {
                         bound.accept(visitor)
                     }
                 }
@@ -1266,7 +1266,7 @@ class SelectedApiUpdater(
             }
             is PropertyItem -> {
                 for (tp in item.typeParameterList) {
-                    for (bound in tp.typeBounds()) {
+                    for (bound in tp.typeBounds) {
                         bound.accept(visitor)
                     }
                 }

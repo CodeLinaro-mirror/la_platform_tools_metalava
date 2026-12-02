@@ -687,15 +687,15 @@ private class CoreFlaggedApiLint(
     ): Boolean {
         if (previous.size != current.size) return false
         return previous.zip(current).all { (prevParam, currParam) ->
-            prevParam.name() == currParam.name() &&
-                prevParam.isReified() == currParam.isReified() &&
+            prevParam.name == currParam.name &&
+                prevParam.isReified == currParam.isReified &&
                 equivalentBounds(prevParam.normalizedBounds(), currParam.normalizedBounds())
         }
     }
 
     /** Return this [TypeParameterItem]'s bounds, omitting an implicit single `java.lang.Object`. */
     private fun TypeParameterItem.normalizedBounds(): List<BoundsTypeItem> =
-        typeBounds().let { bounds ->
+        typeBounds.let { bounds ->
             if (bounds.singleOrNull()?.isJavaLangObject() == true) emptyList() else bounds
         }
 

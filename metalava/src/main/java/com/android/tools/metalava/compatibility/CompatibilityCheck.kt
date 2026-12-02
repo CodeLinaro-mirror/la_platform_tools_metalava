@@ -1072,8 +1072,8 @@ private constructor(
                     is VariableTypeItem -> {
                         // If both return types are parameterized then the constraints must be
                         // exactly the same.
-                        val oldBounds = old.asTypeParameter.typeBounds()
-                        val newBounds = new.asTypeParameter.typeBounds()
+                        val oldBounds = old.asTypeParameter.typeBounds
+                        val newBounds = new.asTypeParameter.typeBounds
                         return oldBounds.size == newBounds.size &&
                             oldBounds.zip(newBounds).all { (b1, b2) ->
                                 TypeComparator.IGNORE_NULLABILITY.compare(b1, b2)
@@ -1087,7 +1087,7 @@ private constructor(
                         // If the old return type was not parameterized but the new return type is,
                         // the new type parameter must have the old return type in its bounds
                         // (e.g. changing return type from `String` to `T extends String` is valid).
-                        val constraints = new.asTypeParameter.typeBounds()
+                        val constraints = new.asTypeParameter.typeBounds
 
                         // Check that all the constraints are compatible with the old type as the
                         // type bounds form an intersection type.
@@ -1360,9 +1360,9 @@ private constructor(
                 if (i == newTypes.size) {
                     break
                 }
-                if (newTypes[i].isReified() && !oldTypes[i].isReified()) {
+                if (newTypes[i].isReified && !oldTypes[i].isReified) {
                     val message =
-                        "${new.describeCallableItem(capitalize = true)} made type variable ${newTypes[i].name()} reified: incompatible change"
+                        "${new.describeCallableItem(capitalize = true)} made type variable ${newTypes[i].name} reified: incompatible change"
                     report(Issues.ADDED_REIFIED, new, message, oldItem = old)
                 }
             }
@@ -1382,7 +1382,7 @@ private constructor(
                 buildString {
                     append(type.name)
                     append(" (extends ")
-                    type.asTypeParameter.typeBounds().joinTo(this, separator = " & ") {
+                    type.asTypeParameter.typeBounds.joinTo(this, separator = " & ") {
                         it.toTypeString()
                     }
                     append(")")

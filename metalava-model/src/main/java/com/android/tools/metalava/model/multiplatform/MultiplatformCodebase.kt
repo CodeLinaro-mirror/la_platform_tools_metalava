@@ -863,13 +863,13 @@ class MultiplatformTypeParameterItem(
      * The compiler allows an expect/actual type parameter to have different names between the
      * expect and actual.
      */
-    val name: SourceSetDependent<String> = sourceSetDependentValue { it.name() }
+    val name: SourceSetDependent<String> = sourceSetDependentValue { it.name }
 
     /**
      * A mapping from source set where this type parameter exists to whether the type parameter is
      * reified in that source set.
      */
-    val isReified: SourceSetDependent<Boolean> = sourceSetDependentValue { it.isReified() }
+    val isReified: SourceSetDependent<Boolean> = sourceSetDependentValue { it.isReified }
 
     override fun toString(): String {
         return "multiplatform type parameter #$typeParameterIndex of $owner"

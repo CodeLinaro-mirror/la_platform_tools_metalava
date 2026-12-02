@@ -560,8 +560,8 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
 
             val uParam = duplicate.typeParameterList[0]
             val vParam = duplicate.typeParameterList[1]
-            assertEquals("java.lang.Integer", uParam.typeBounds().single().toTypeString())
-            val vBound = vParam.typeBounds().single() as VariableTypeItem
+            assertEquals("java.lang.Integer", uParam.typeBounds.single().toTypeString())
+            val vBound = vParam.typeBounds.single() as VariableTypeItem
             assertSame(uParam, vBound.asTypeParameter)
             assertSame(vParam, (duplicate.returnType() as VariableTypeItem).asTypeParameter)
             assertSame(
@@ -618,7 +618,7 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
 
             assertEquals(
                 "java.lang.Object",
-                duplicate.typeParameterList[0].typeBounds().single().toTypeString(),
+                duplicate.typeParameterList[0].typeBounds.single().toTypeString(),
             )
         }
     }
@@ -665,7 +665,7 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
 
             assertEquals(
                 "java.io.IOException",
-                copiedMemberItem.typeParameterList[0].typeBounds().single().toTypeString(),
+                copiedMemberItem.typeParameterList[0].typeBounds.single().toTypeString(),
             )
             assertSame(copiedMemberItem.typeParameterList[0], throwsVar.asTypeParameter)
         }
@@ -721,7 +721,7 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val original = sourceClass.assertMethod("method", listOf("U"))
             val duplicate = original.duplicate(targetClass)
 
-            val bounds = duplicate.typeParameterList[0].typeBounds()
+            val bounds = duplicate.typeParameterList[0].typeBounds
             val comparableBound = bounds[0] as ClassTypeItem
             val comparableArg = comparableBound.arguments.single() as VariableTypeItem
 
@@ -774,7 +774,7 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val duplicate = original.duplicate(targetClass)
 
             val dupU = duplicate.typeParameterList[0]
-            val uBound = dupU.typeBounds().single() as VariableTypeItem
+            val uBound = dupU.typeBounds.single() as VariableTypeItem
 
             assertSame(targetClass.typeParameterList[0], uBound.asTypeParameter)
             assertSame(dupU, (duplicate.returnType() as VariableTypeItem).asTypeParameter)
@@ -830,9 +830,9 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
 
             val dupT = duplicate.typeParameterList[0]
             val dupU = duplicate.typeParameterList[1]
-            val uBound = dupU.typeBounds().single() as VariableTypeItem
+            val uBound = dupU.typeBounds.single() as VariableTypeItem
 
-            assertEquals("java.lang.Integer", dupT.typeBounds().single().toTypeString())
+            assertEquals("java.lang.Integer", dupT.typeBounds.single().toTypeString())
             assertSame(dupT, uBound.asTypeParameter)
             assertSame(dupT, (duplicate.parameters()[0].type() as VariableTypeItem).asTypeParameter)
             assertSame(dupU, (duplicate.parameters()[1].type() as VariableTypeItem).asTypeParameter)

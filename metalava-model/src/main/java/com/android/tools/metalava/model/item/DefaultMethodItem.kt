@@ -129,9 +129,7 @@ internal class DefaultMethodItem(
         val hasMappedTypeParameterBounds =
             typeVariableMap.isNotEmpty() &&
                 typeParameterList.any { oldParam ->
-                    oldParam.typeBounds().any { bound ->
-                        bound.convertType(typeVariableMap) != bound
-                    }
+                    oldParam.typeBounds.any { bound -> bound.convertType(typeVariableMap) != bound }
                 }
         if (hasMappedTypeParameterBounds) {
             val duplicatedTypeParameters =
@@ -139,8 +137,8 @@ internal class DefaultMethodItem(
                     oldParam to
                         DefaultTypeParameterItem(
                             modifiers = oldParam.modifiers,
-                            name = oldParam.name(),
-                            isReified = oldParam.isReified(),
+                            name = oldParam.name,
+                            isReified = oldParam.isReified,
                         )
                 }
             val reboundTypeParameters = duplicatedTypeParameters.toMap()
@@ -162,7 +160,7 @@ internal class DefaultMethodItem(
                 }
             for ((oldParam, newParam) in duplicatedTypeParameters) {
                 newParam.bounds =
-                    oldParam.typeBounds().map { bound ->
+                    oldParam.typeBounds.map { bound ->
                         // Fall back to the erased bound (e.g. when a class type parameter is
                         // substituted with an array type, which is not a valid BoundsTypeItem) so
                         // out-of-scope class type variables never leak into the duplicated method.

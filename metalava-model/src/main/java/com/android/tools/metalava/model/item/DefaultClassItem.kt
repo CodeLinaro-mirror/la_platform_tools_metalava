@@ -757,7 +757,7 @@ internal class DefaultClassItem(
         }
             // Then check type parameters, which are only in scope for unqualified names.
             ?: nameClassification.findTypeParameter {
-                if (isFirstSimpleName) typeParameterList.find { it.name() == simpleName } else null
+                if (isFirstSimpleName) typeParameterList.find { it.name == simpleName } else null
             }
             // Then, check to see if it is a field of this class.
             ?: nameClassification.findField { findField(simpleName) }

@@ -1069,9 +1069,9 @@ class CommonPropertyItemTest : BaseModelTest() {
             val oneTypeParameterReceiver =
                 fooClass.assertProperty("oneTypeParameterReceiver", receiverTypeString = "T")
             val oneTypeParameterReceiverT = oneTypeParameterReceiver.typeParameterList.single()
-            assertThat(oneTypeParameterReceiverT.name()).isEqualTo("T")
+            assertThat(oneTypeParameterReceiverT.name).isEqualTo("T")
             oneTypeParameterReceiverT.assertUsesDefaultTypeBounds()
-            assertThat(oneTypeParameterReceiverT.isReified()).isFalse()
+            assertThat(oneTypeParameterReceiverT.isReified).isFalse()
             oneTypeParameterReceiver.receiver.assertVariableTypeItem {
                 assertEquals(asTypeParameter, oneTypeParameterReceiverT)
             }
@@ -1084,9 +1084,9 @@ class CommonPropertyItemTest : BaseModelTest() {
                 )
             val oneTypeParameterListReceiverT =
                 oneTypeParameterListReceiver.typeParameterList.single()
-            assertThat(oneTypeParameterListReceiverT.name()).isEqualTo("T")
+            assertThat(oneTypeParameterListReceiverT.name).isEqualTo("T")
             oneTypeParameterListReceiverT.assertUsesDefaultTypeBounds()
-            assertThat(oneTypeParameterListReceiverT.isReified()).isFalse()
+            assertThat(oneTypeParameterListReceiverT.isReified).isFalse()
             oneTypeParameterListReceiver.receiver.assertClassTypeItem {
                 assertEquals(qualifiedName, "java.util.List")
                 arguments.single().assertVariableTypeItem {
@@ -1102,10 +1102,9 @@ class CommonPropertyItemTest : BaseModelTest() {
                 )
             val oneTypeParameterWithBoundsReceiverT =
                 oneTypeParameterWithBoundsReceiver.typeParameterList.single()
-            assertThat(oneTypeParameterWithBoundsReceiverT.name()).isEqualTo("T")
-            assertThat(oneTypeParameterWithBoundsReceiverT.typeBounds().single().isString())
-                .isTrue()
-            assertThat(oneTypeParameterWithBoundsReceiverT.isReified()).isFalse()
+            assertThat(oneTypeParameterWithBoundsReceiverT.name).isEqualTo("T")
+            assertThat(oneTypeParameterWithBoundsReceiverT.typeBounds.single().isString()).isTrue()
+            assertThat(oneTypeParameterWithBoundsReceiverT.isReified).isFalse()
             oneTypeParameterWithBoundsReceiver.receiver.assertVariableTypeItem {
                 assertEquals(asTypeParameter, oneTypeParameterWithBoundsReceiverT)
             }
@@ -1117,13 +1116,13 @@ class CommonPropertyItemTest : BaseModelTest() {
                     receiverTypeString = "java.util.Map<T1,T2>"
                 )
             val twoTypeParameterMapReceiverT1 = twoTypeParameterMapReceiver.typeParameterList[0]
-            assertThat(twoTypeParameterMapReceiverT1.name()).isEqualTo("T1")
+            assertThat(twoTypeParameterMapReceiverT1.name).isEqualTo("T1")
             twoTypeParameterMapReceiverT1.assertUsesDefaultTypeBounds()
-            assertThat(twoTypeParameterMapReceiverT1.isReified()).isFalse()
+            assertThat(twoTypeParameterMapReceiverT1.isReified).isFalse()
             val twoTypeParameterMapReceiverT2 = twoTypeParameterMapReceiver.typeParameterList[1]
-            assertThat(twoTypeParameterMapReceiverT2.name()).isEqualTo("T2")
+            assertThat(twoTypeParameterMapReceiverT2.name).isEqualTo("T2")
             twoTypeParameterMapReceiverT2.assertUsesDefaultTypeBounds()
-            assertThat(twoTypeParameterMapReceiverT2.isReified()).isFalse()
+            assertThat(twoTypeParameterMapReceiverT2.isReified).isFalse()
             twoTypeParameterMapReceiver.receiver.assertClassTypeItem {
                 assertEquals(qualifiedName, "java.util.Map")
                 assertEquals(arguments.size, 2)
@@ -1143,20 +1142,20 @@ class CommonPropertyItemTest : BaseModelTest() {
                 )
             val twoTypeParameterWithBoundsMapReceiverT1 =
                 twoTypeParameterWithBoundsMapReceiver.typeParameterList[0]
-            assertThat(twoTypeParameterWithBoundsMapReceiverT1.name()).isEqualTo("T1")
-            assertThat(twoTypeParameterWithBoundsMapReceiverT1.typeBounds().single().isString())
+            assertThat(twoTypeParameterWithBoundsMapReceiverT1.name).isEqualTo("T1")
+            assertThat(twoTypeParameterWithBoundsMapReceiverT1.typeBounds.single().isString())
                 .isTrue()
-            assertThat(twoTypeParameterWithBoundsMapReceiverT1.isReified()).isFalse()
+            assertThat(twoTypeParameterWithBoundsMapReceiverT1.isReified).isFalse()
             val twoTypeParameterWithBoundsMapReceiverT2 =
                 twoTypeParameterWithBoundsMapReceiver.typeParameterList[1]
-            assertThat(twoTypeParameterWithBoundsMapReceiverT2.name()).isEqualTo("T2")
-            twoTypeParameterWithBoundsMapReceiverT2.typeBounds().single().assertClassTypeItem {
+            assertThat(twoTypeParameterWithBoundsMapReceiverT2.name).isEqualTo("T2")
+            twoTypeParameterWithBoundsMapReceiverT2.typeBounds.single().assertClassTypeItem {
                 assertEquals(qualifiedName, "java.util.List")
                 arguments.single().assertVariableTypeItem {
                     assertEquals(asTypeParameter, twoTypeParameterWithBoundsMapReceiverT1)
                 }
             }
-            assertThat(twoTypeParameterWithBoundsMapReceiverT2.isReified()).isFalse()
+            assertThat(twoTypeParameterWithBoundsMapReceiverT2.isReified).isFalse()
             twoTypeParameterWithBoundsMapReceiver.receiver.assertClassTypeItem {
                 assertEquals(qualifiedName, "java.util.Map")
                 assertEquals(arguments.size, 2)
@@ -1210,9 +1209,9 @@ class CommonPropertyItemTest : BaseModelTest() {
             val typeParameterExtension =
                 fooClass.assertProperty("typeParameterExtension", receiverTypeString = "T")
             val typeParameterExtensionT = typeParameterExtension.typeParameterList.single()
-            assertThat(typeParameterExtensionT.name()).isEqualTo("T")
+            assertThat(typeParameterExtensionT.name).isEqualTo("T")
             typeParameterExtensionT.assertUsesDefaultTypeBounds()
-            assertThat(typeParameterExtensionT.isReified()).isFalse()
+            assertThat(typeParameterExtensionT.isReified).isFalse()
             typeParameterExtension.type().assertVariableTypeItem {
                 assertEquals(asTypeParameter, typeParameterExtensionT)
             }

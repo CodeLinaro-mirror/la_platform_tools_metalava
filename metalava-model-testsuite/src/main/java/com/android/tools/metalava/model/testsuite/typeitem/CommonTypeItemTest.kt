@@ -1503,8 +1503,8 @@ class CommonTypeItemTest : BaseModelTest() {
             )
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val t = fooClass.typeParameterList.single { it.name() == "T" }
-            val x = fooClass.typeParameterList.single { it.name() == "X" }
+            val t = fooClass.typeParameterList.single { it.name == "T" }
+            val x = fooClass.typeParameterList.single { it.name == "X" }
             val numberType = fooClass.assertField("numberType").type() as ReferenceTypeItem
 
             val matchingBindings = mapOf(t to numberType)
@@ -1639,7 +1639,7 @@ class CommonTypeItemTest : BaseModelTest() {
                         ->
                         append("${"    no change"}: ${result.typeInfo()}\n")
                         val unusedMessage =
-                            "conversion of ${unusedTypeVariable.name()} to $javaLongType in $name"
+                            "conversion of ${unusedTypeVariable.name} to $javaLongType in $name"
                         assertWithMessage(unusedMessage).that(result).isSameInstanceAs(typeToTest)
                     }
 
@@ -1648,7 +1648,7 @@ class CommonTypeItemTest : BaseModelTest() {
                     typeToTest.convertType(mapOf(usedTypeVariable to javaLongType)).also { result ->
                         append("${"    T -> java.lang.Long"}: ${result.typeInfo()}\n")
                         val usedMessage =
-                            "conversion of ${usedTypeVariable.name()} to $javaLongType in $name"
+                            "conversion of ${usedTypeVariable.name} to $javaLongType in $name"
                         if (name == "primitiveTypeItem") {
                             assertWithMessage(usedMessage).that(result).isSameInstanceAs(typeToTest)
                         } else {

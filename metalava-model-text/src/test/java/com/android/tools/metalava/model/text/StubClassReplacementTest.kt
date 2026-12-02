@@ -269,7 +269,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             ),
         ) {
             val outer = codebase.assertClass("test.pkg.GenericOuter", expectedEmit = true)
-            assertEquals(listOf("T"), outer.typeParameterList.map { it.name() })
+            assertEquals(listOf("T"), outer.typeParameterList.map { it.name })
             outer.assertMethod("get", emptyList()).returnType().assertVariableTypeItem {
                 assertSame(outer.typeParameterList.single(), asTypeParameter)
             }

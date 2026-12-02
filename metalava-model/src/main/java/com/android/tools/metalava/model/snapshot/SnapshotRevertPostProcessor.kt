@@ -959,8 +959,8 @@ internal class SnapshotRevertPostProcessor(
                 for (i in oldParams.indices) {
                     val oldParam = oldParams[i]
                     val newParam = newParams[i]
-                    if (oldParam.name() != newParam.name()) {
-                        mapping[oldParam] = newParam.type()
+                    if (oldParam.name != newParam.name) {
+                        mapping[oldParam] = newParam.type
                     }
                 }
             }

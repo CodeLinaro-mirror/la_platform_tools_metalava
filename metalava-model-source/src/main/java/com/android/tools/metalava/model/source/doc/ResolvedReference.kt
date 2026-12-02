@@ -125,7 +125,7 @@ data class TypeParameterReference(private val name: String) : TypeReference {
  * Unlike [SelectableItem] references, type parameters cannot be hidden independently of their
  * declaring item and therefore do not require reference visibility checking.
  */
-internal fun TypeParameterItem.toResolvedReference() = TypeParameterReference(name())
+internal fun TypeParameterItem.toResolvedReference() = TypeParameterReference(name)
 
 /** Base for references to class members, i.e. fields, constructors, methods. */
 sealed interface MemberReference : ResolvedReference

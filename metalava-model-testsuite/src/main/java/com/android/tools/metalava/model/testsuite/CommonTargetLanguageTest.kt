@@ -2367,8 +2367,8 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
 
             val typeParameter = fooMethod.typeParameterList.single()
-            assertThat(typeParameter.name()).isEqualTo("T")
-            assertThat(typeParameter.isReified()).isTrue()
+            assertThat(typeParameter.name).isEqualTo("T")
+            assertThat(typeParameter.isReified).isTrue()
 
             assertThat(fooClass.methods()).hasSize(1)
         }
@@ -2434,8 +2434,8 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(extensionFun.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
             val extensionFunTypeParameter = extensionFun.typeParameterList.single()
-            assertThat(extensionFunTypeParameter.name()).isEqualTo("T")
-            assertThat(extensionFunTypeParameter.isReified()).isTrue()
+            assertThat(extensionFunTypeParameter.name).isEqualTo("T")
+            assertThat(extensionFunTypeParameter.isReified).isTrue()
 
             val suspendFun =
                 fooClass.assertMethod(
@@ -2450,8 +2450,8 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(suspendFun.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
             val suspendFunTypeParameter = suspendFun.typeParameterList.single()
-            assertThat(suspendFunTypeParameter.name()).isEqualTo("T")
-            assertThat(suspendFunTypeParameter.isReified()).isTrue()
+            assertThat(suspendFunTypeParameter.name).isEqualTo("T")
+            assertThat(suspendFunTypeParameter.isReified).isTrue()
 
             val suspendExtensionFun =
                 fooClass.assertMethod(
@@ -2469,8 +2469,8 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(suspendExtensionFun.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
             val suspendExtensionFunTypeParameter = suspendExtensionFun.typeParameterList.single()
-            assertThat(suspendExtensionFunTypeParameter.name()).isEqualTo("T")
-            assertThat(suspendExtensionFunTypeParameter.isReified()).isTrue()
+            assertThat(suspendExtensionFunTypeParameter.name).isEqualTo("T")
+            assertThat(suspendExtensionFunTypeParameter.isReified).isTrue()
 
             // Check that no other methods were created
             assertThat(fooClass.methods()).hasSize(3)
@@ -2603,8 +2603,8 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(kotlinMethod.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
             val typeParameter = kotlinMethod.typeParameterList.single()
-            assertThat(typeParameter.name()).isEqualTo("T")
-            assertThat(typeParameter.isReified()).isTrue()
+            assertThat(typeParameter.name).isEqualTo("T")
+            assertThat(typeParameter.isReified).isTrue()
 
             // No bytecode entry for this method, as all usages will have been inlined
             assertThat(fooClass.methods()).hasSize(1)

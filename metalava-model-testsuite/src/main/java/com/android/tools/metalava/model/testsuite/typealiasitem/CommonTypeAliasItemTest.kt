@@ -313,34 +313,34 @@ class CommonTypeAliasItemTest : BaseModelTest() {
             val oneTypeParameter = codebase.assertTypeAlias("test.pkg.OneTypeParameter")
             assertThat(oneTypeParameter.typeParameterList).hasSize(1)
             val t = oneTypeParameter.typeParameterList.single()
-            assertThat(t.name()).isEqualTo("T")
+            assertThat(t.name).isEqualTo("T")
             val listT = oneTypeParameter.aliasedType
             listT.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.util.List")
                 assertThat(arguments).hasSize(1)
                 arguments.single().assertVariableTypeItem {
                     assertThat(asTypeParameter).isEqualTo(t)
-                    assertThat(t.type()).isEqualTo(this)
+                    assertThat(t.type).isEqualTo(this)
                 }
             }
 
             val twoTypeParameter = codebase.assertTypeAlias("test.pkg.TwoTypeParameter")
             assertThat(twoTypeParameter.typeParameterList).hasSize(2)
             val k = twoTypeParameter.typeParameterList[0]
-            assertThat(k.name()).isEqualTo("K")
+            assertThat(k.name).isEqualTo("K")
             val v = twoTypeParameter.typeParameterList[1]
-            assertThat(v.name()).isEqualTo("V")
+            assertThat(v.name).isEqualTo("V")
             val mapEntryKV = twoTypeParameter.aliasedType
             mapEntryKV.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.util.Map.Entry")
                 assertThat(arguments).hasSize(2)
                 arguments[0].assertVariableTypeItem {
                     assertThat(asTypeParameter).isEqualTo(k)
-                    assertThat(k.type()).isEqualTo(this)
+                    assertThat(k.type).isEqualTo(this)
                 }
                 arguments[1].assertVariableTypeItem {
                     assertThat(asTypeParameter).isEqualTo(v)
-                    assertThat(v.type()).isEqualTo(this)
+                    assertThat(v.type).isEqualTo(this)
                 }
             }
         }

@@ -295,7 +295,7 @@ internal class ApiContents(
         from: Item,
     ) {
         for (typeParameter in typeParameterList) {
-            for (bound in typeParameter.typeBounds()) {
+            for (bound in typeParameter.typeBounds) {
                 checkTypeReferences(bound, from, "as type parameter")
             }
         }

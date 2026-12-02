@@ -702,7 +702,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val typeParameter2 = testClass2.typeParameterList.single()
             typeArgument2.assertReferencesTypeParameter(typeParameter2)
             assertEquals("T", (typeArgument2 as VariableTypeItem).toString())
-            assertEquals("test.pkg.Test", typeParameter2.typeBounds().single().toString())
+            assertEquals("test.pkg.Test", typeParameter2.typeBounds.single().toString())
             assertEquals("test.pkg.Test1<S>.Test2<T>", testClassType2.toString())
             assertEquals(testClassType1, testClassType2.outerClassType)
         }
@@ -779,10 +779,10 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
 
             assertEquals(true, classItem.hasTypeParameters)
 
-            assertEquals(classParameterNames, classTypeParameterList.map { it.name() })
-            assertEquals(emptyList(), annoTypeParameterList.map { it.name() })
-            assertEquals(method1ParameterNames, method1TypeParameterList.map { it.name() })
-            assertEquals(method2TypeParameterNames, method2TypeParameterList.map { it.name() })
+            assertEquals(classParameterNames, classTypeParameterList.map { it.name })
+            assertEquals(emptyList(), annoTypeParameterList.map { it.name })
+            assertEquals(method1ParameterNames, method1TypeParameterList.map { it.name })
+            assertEquals(method2TypeParameterNames, method2TypeParameterList.map { it.name })
 
             assertEquals(
                 "<T, U extends java.util.Map<? super U, java.lang.String>, V extends java.lang.Comparable & java.io.Serializable>",

@@ -557,7 +557,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
         // though these are present in bytecode, there's an error if they're actually used.
         if (
             callableItem.targetLanguages == TargetLanguageSet.KOTLIN_ONLY &&
-                callableItem.typeParameterList.none { it.isReified() }
+                callableItem.typeParameterList.none { it.isReified }
         ) {
             val jvmName = (callableItem as? MethodItem)?.findJvmNameFromAnnotation()
             if (

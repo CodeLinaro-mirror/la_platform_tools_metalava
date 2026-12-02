@@ -296,7 +296,7 @@ internal abstract class AbstractItemDocumentation(
                 val typeParameterName = name.substring(1, name.length - 1)
                 // Type parameters are always at the start of the `@param` list so just return the
                 // ordinal in the type parameter list with unknown at the end.
-                typeParameterList.ordinalInListUnknownAtEnd { it.name() == typeParameterName }
+                typeParameterList.ordinalInListUnknownAtEnd { it.name == typeParameterName }
             } else {
                 // Get the callable parameters list, if any.
                 val parametersList = (item as? CallableItem)?.parameters() ?: emptyList()

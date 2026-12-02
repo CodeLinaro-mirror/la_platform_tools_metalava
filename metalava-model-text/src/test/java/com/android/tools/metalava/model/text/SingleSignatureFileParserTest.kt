@@ -46,13 +46,13 @@ class SingleSignatureFileParserTest : BaseTextCodebaseTest() {
             ),
         ) {
             val typeParams = codebase.assertClass("test.pkg.Foo").typeParameterList
-            assertThat(typeParams.map { it.name() }).containsExactly("X", "DEF", "T", "U").inOrder()
-            assertThat(typeParams[0].typeBounds().map { it.toTypeString() })
+            assertThat(typeParams.map { it.name }).containsExactly("X", "DEF", "T", "U").inOrder()
+            assertThat(typeParams[0].typeBounds.map { it.toTypeString() })
                 .containsExactly("java.lang.Object")
-            assertThat(typeParams[1].typeBounds().map { it.toTypeString() }).containsExactly("X")
-            assertThat(typeParams[2].typeBounds().map { it.toTypeString() })
+            assertThat(typeParams[1].typeBounds.map { it.toTypeString() }).containsExactly("X")
+            assertThat(typeParams[2].typeBounds.map { it.toTypeString() })
                 .containsExactly("java.lang.Comparable<? super T>")
-            assertThat(typeParams[3].typeBounds().map { it.toTypeString() })
+            assertThat(typeParams[3].typeBounds.map { it.toTypeString() })
                 .containsExactly("java.util.List<java.lang.Number>", "java.util.RandomAccess")
                 .inOrder()
         }

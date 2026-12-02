@@ -215,7 +215,7 @@ interface CallableItem :
         for (i in typeParameters1.indices) {
             val typeParameter1 = typeParameters1[i]
             val typeParameter2 = typeParameters2[i]
-            if (typeParameter1.typeBounds() != typeParameter2.typeBounds()) {
+            if (typeParameter1.typeBounds != typeParameter2.typeBounds) {
                 return false
             }
         }
@@ -315,7 +315,7 @@ interface CallableItem :
         if (returnType().hasHiddenType(filterReference)) return true
 
         for (typeParameter in typeParameterList) {
-            if (typeParameter.typeBounds().any { it.hasHiddenType(filterReference) }) return true
+            if (typeParameter.typeBounds.any { it.hasHiddenType(filterReference) }) return true
         }
 
         return false

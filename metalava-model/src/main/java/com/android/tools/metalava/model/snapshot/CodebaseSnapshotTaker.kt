@@ -937,13 +937,13 @@ private constructor(
                     { typeParameterItem ->
                         itemFactory.createTypeParameterItem(
                             modifiers = typeParameterItem.modifiers.snapshot(),
-                            name = typeParameterItem.name(),
-                            isReified = typeParameterItem.isReified(),
+                            name = typeParameterItem.name,
+                            isReified = typeParameterItem.isReified,
                         )
                     },
                     // Create, set and return the [BoundsTypeItem] list.
                     { typeItemFactory, typeParameterItem ->
-                        typeParameterItem.typeBounds().map { bound ->
+                        typeParameterItem.typeBounds.map { bound ->
                             val mappedBound =
                                 if (typeVariableMap.isEmpty()) bound
                                 else

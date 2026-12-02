@@ -1114,9 +1114,9 @@ interface ClassItem :
             val oldParams = oldCls.typeParameterList
             val curParams = curCls.typeParameterList
             if (oldParams.isNotEmpty() && curParams.isNotEmpty()) {
-                val currentByName = curParams.associateBy { it.name() }
+                val currentByName = curParams.associateBy { it.name }
                 for ((index, oldParam) in oldParams.withIndex()) {
-                    val currentParam = currentByName[oldParam.name()] ?: curParams.getOrNull(index)
+                    val currentParam = currentByName[oldParam.name] ?: curParams.getOrNull(index)
                     if (currentParam != null) {
                         put(oldParam, currentParam)
                     }
@@ -1155,7 +1155,7 @@ interface ClassItem :
         val oldClass = selectedApi.revertItem as? ClassItem
         val oldToCurrentTypeParams: TypeParameterBindings =
             if (oldClass != null) {
-                mapOldToCurrentTypeParameters(oldClass, this).mapValues { it.value.type() }
+                mapOldToCurrentTypeParameters(oldClass, this).mapValues { it.value.type }
             } else {
                 emptyMap()
             }
@@ -1294,14 +1294,14 @@ interface ClassItem :
                                 } else {
                                     emptyList()
                                 }
-                            val enclosingParamsByName = enclosingParams.associateBy { it.name() }
+                            val enclosingParamsByName = enclosingParams.associateBy { it.name }
                             for ((index, typeParam) in
                                 currentTarget.typeParameterList.withIndex()) {
                                 val mappedParam =
-                                    enclosingParamsByName[typeParam.name()]
+                                    enclosingParamsByName[typeParam.name]
                                         ?: enclosingParams.getOrNull(index)
                                         ?: typeParam
-                                bindings[typeParam] = mappedParam.type()
+                                bindings[typeParam] = mappedParam.type
                             }
                             currentTarget =
                                 if (

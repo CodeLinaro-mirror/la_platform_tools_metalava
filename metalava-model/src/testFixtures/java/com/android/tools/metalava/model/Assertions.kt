@@ -329,7 +329,7 @@ interface Assertions {
 
     /** Make sure that [this] contains a [TypeParameterItem] called [name], returning it. */
     fun TypeParameterListOwner.assertTypeParameter(name: String): TypeParameterItem {
-        val found = typeParameterList.find { it.name() == name }
+        val found = typeParameterList.find { it.name == name }
         assertNotNull(
             found,
             message =
@@ -345,10 +345,10 @@ interface Assertions {
     ) {
         val bounds = buildString {
             for (typeParameterItem in typeParameterList) {
-                this.append(typeParameterItem.name())
+                this.append(typeParameterItem.name)
                 this.append(" -> ")
                 append(
-                    typeParameterItem.typeBounds().map {
+                    typeParameterItem.typeBounds.map {
                         it.testTypeString(
                             annotations = true,
                             kotlinStyleNulls = true,

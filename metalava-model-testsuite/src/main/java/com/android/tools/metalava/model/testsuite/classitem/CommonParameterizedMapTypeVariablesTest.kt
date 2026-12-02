@@ -85,7 +85,7 @@ class CommonParameterizedMapTypeVariablesTest : BaseModelTest() {
          * [descendantClass]'s [ClassItem.typeParameterList].
          */
         infix fun String.shouldBeBoundTo(descendantName: String) =
-            shouldBeBoundTo(descendantClass.typeParameterList[descendantName].type())
+            shouldBeBoundTo(descendantClass.typeParameterList[descendantName].type)
 
         /**
          * Add an expected binding of the type parameter called [this] in [ancestorTypeParameters]
@@ -98,7 +98,7 @@ class CommonParameterizedMapTypeVariablesTest : BaseModelTest() {
          * Find the [TypeParameterItem] called [name] in this list, or null if no such
          * [TypeParameterItem] exists.
          */
-        private operator fun TypeParameterList.get(name: String) = single { it.name() == name }
+        private operator fun TypeParameterList.get(name: String) = single { it.name == name }
 
         /** Get the built [TypeParameterBindings]. */
         internal fun bindings(): TypeParameterBindings = mutableMap.toMap()
