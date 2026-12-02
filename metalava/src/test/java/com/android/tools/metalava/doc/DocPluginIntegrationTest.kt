@@ -2193,6 +2193,61 @@ class DocPluginIntegrationTest : DriverTest() {
         assertThat(forgedException.message).contains("ApiAnnotation was not produced by Metalava")
     }
 
+    @Test
+    fun `close closes earlier sessions and attaches suppressed exceptions`() {
+        val closeOrder = mutableListOf<String>()
+
+        fun failingClosePlugin(id: String) =
+            object : AnnotationDocPlugin {
+                override val id: String = id
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Unused")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {}
+
+                        override fun close() {
+                            closeOrder.add(id)
+                            throw IllegalStateException("close failed: $id")
+                        }
+                    }
+            }
+
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                check(
+                    docStubs = true,
+                    docPlugins =
+                        listOf(
+                            failingClosePlugin("test.first"),
+                            failingClosePlugin("test.second"),
+                        ),
+                    extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+                    sourceFiles =
+                        arrayOf(
+                            java(
+                                """
+                                    package test.pkg;
+
+                                    public class Foo {}
+                                """,
+                            ),
+                        ),
+                )
+            }
+
+        assertThat(closeOrder).containsExactly("test.second", "test.first").inOrder()
+        assertThat(exception.message).isEqualTo("close failed: test.second")
+        assertThat(exception.suppressed.map { it.message })
+            .containsExactly("close failed: test.first")
+    }
+
     /** Compiles [sources] into a real test plugin JAR under [temporaryFolder]. */
     private fun compilePluginJar(
         jarName: String,
