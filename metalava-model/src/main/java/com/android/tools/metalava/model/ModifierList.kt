@@ -20,7 +20,6 @@ import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiVisibility
 
-@MetalavaApi
 interface BaseModifierList : ApiModifiers {
     /**
      * List of [ModifierList]s contained within this.
@@ -29,12 +28,12 @@ interface BaseModifierList : ApiModifiers {
      */
     val keywordList: List<ModifierKeyword>
 
-    @MetalavaApi fun annotations(): List<AnnotationItem>
+    fun annotations(): List<AnnotationItem>
 
     override val annotations: List<AnnotationItem>
         get() = annotations()
 
-    @MetalavaApi fun getVisibilityLevel(): VisibilityLevel
+    fun getVisibilityLevel(): VisibilityLevel
 
     override val visibility: ApiVisibility
         get() = getVisibilityLevel().toApiVisibility()
@@ -70,9 +69,9 @@ interface BaseModifierList : ApiModifiers {
             else -> false
         }
 
-    @MetalavaApi fun isPublic(): Boolean
+    fun isPublic(): Boolean
 
-    @MetalavaApi fun isProtected(): Boolean
+    fun isProtected(): Boolean
 
     fun isInternal(): Boolean
 
@@ -93,11 +92,11 @@ interface BaseModifierList : ApiModifiers {
      */
     fun hasApiVisibility(): Boolean
 
-    @MetalavaApi fun isStatic(): Boolean
+    fun isStatic(): Boolean
 
-    @MetalavaApi fun isAbstract(): Boolean
+    fun isAbstract(): Boolean
 
-    @MetalavaApi fun isFinal(): Boolean
+    fun isFinal(): Boolean
 
     fun isNative(): Boolean
 
@@ -189,7 +188,6 @@ interface BaseModifierList : ApiModifiers {
      * Returns the annotation of the given qualified name (or equivalent) if found in this modifier
      * list
      */
-    @MetalavaApi
     override fun findAnnotation(qualifiedName: String): AnnotationItem? {
         return findAnnotation { qualifiedName == it.qualifiedName }
     }
@@ -267,7 +265,6 @@ inline fun BaseModifierList.hasAnnotation(predicate: (AnnotationItem) -> Boolean
     return annotations().any(predicate)
 }
 
-@MetalavaApi
 interface ModifierList : BaseModifierList {
     /**
      * Take a snapshot of this for use in [targetCodebase].

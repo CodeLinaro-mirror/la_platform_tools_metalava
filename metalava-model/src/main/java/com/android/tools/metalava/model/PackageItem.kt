@@ -20,7 +20,6 @@ import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.model.item.ResourceFile
 import com.android.tools.metalava.model.scope.QualifiedNameScope
 
-@MetalavaApi
 interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, ApiPackage {
     /** The optional [SourceFile] for packages created from `package-info.java` files. */
     val sourceFile: SourceFile?
@@ -38,7 +37,7 @@ interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, Ap
         get() = null
 
     /** The qualified name of this package */
-    @MetalavaApi fun qualifiedName(): String
+    fun qualifiedName(): String
 
     override val qualifiedName: String
         get() = qualifiedName()
@@ -55,7 +54,6 @@ interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, Ap
      * All top level classes **and nested classes** in this package flattened into a single
      * [Sequence].
      */
-    @MetalavaApi
     fun allClasses(): Sequence<ClassItem> {
         return topLevelClasses().asSequence().flatMap { it.allClasses() }
     }

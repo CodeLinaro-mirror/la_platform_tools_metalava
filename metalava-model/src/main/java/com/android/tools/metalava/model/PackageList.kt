@@ -16,8 +16,7 @@
 
 package com.android.tools.metalava.model
 
-@MetalavaApi
-class PackageList(@MetalavaApi val packages: List<PackageItem>) {
+class PackageList(val packages: List<PackageItem>) {
 
     /** All top level classes in all packages */
     fun allTopLevelClasses(): Sequence<ClassItem> {
@@ -25,7 +24,6 @@ class PackageList(@MetalavaApi val packages: List<PackageItem>) {
     }
 
     /** All top level classes **and nested classes** in all packages */
-    @MetalavaApi
     fun allClasses(): Sequence<ClassItem> {
         return packages.asSequence().flatMap { it.allClasses() }
     }

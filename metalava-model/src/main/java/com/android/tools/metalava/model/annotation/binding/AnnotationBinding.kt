@@ -32,7 +32,6 @@ import com.android.tools.metalava.model.value.AnnotationValue
 import com.android.tools.metalava.model.value.ArrayElementValue
 import com.android.tools.metalava.model.value.ClassObjectValue
 import com.android.tools.metalava.model.value.Value
-import com.android.tools.metalava.model.value.asString
 import com.android.tools.metalava.reporter.Issues
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Modifier

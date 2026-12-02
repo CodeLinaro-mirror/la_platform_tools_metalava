@@ -20,7 +20,6 @@ import com.android.tools.metalava.model.ANNOTATION_ATTR_VALUE
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.api.surface.ReferenceKind
-import com.android.tools.metalava.model.value.asString
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileWriter

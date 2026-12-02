@@ -20,11 +20,10 @@ import com.android.tools.metalava.api.model.ApiParameter
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
 
-@MetalavaApi
 interface ParameterItem :
     ClassContentItem, Item, PossiblyPropertyRelated, PossiblyRecordComponentRelated, ApiParameter {
     /** The name of this field */
-    @MetalavaApi fun name(): String
+    fun name(): String
 
     override val name: String
         get() = name()
@@ -50,7 +49,7 @@ interface ParameterItem :
     }
 
     /** The type of this field */
-    @MetalavaApi override fun type(): TypeItem
+    override fun type(): TypeItem
 
     override fun findCorrespondingItemIn(
         codebase: Codebase,

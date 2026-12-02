@@ -46,7 +46,6 @@ import com.android.tools.metalava.model.doc.DocContentPredicate
 import com.android.tools.metalava.model.hasAnnotation
 import com.android.tools.metalava.model.source.SourceParser
 import com.android.tools.metalava.model.source.doc.DocContentPredicates
-import com.android.tools.metalava.model.value.asString
 import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
 import com.android.tools.metalava.permission.getRequiresPermissionProxy

@@ -22,7 +22,6 @@ import com.android.tools.metalava.model.value.ConstantValue
 import com.android.tools.metalava.model.value.asAny
 import java.io.PrintWriter
 
-@MetalavaApi
 interface FieldItem :
     MemberItem, InheritableItem, ReferencableItem, PossiblyPropertyRelated, ApiField {
     /**
@@ -40,7 +39,7 @@ interface FieldItem :
         }
 
     /** The type of this field */
-    @MetalavaApi override fun type(): TypeItem
+    override fun type(): TypeItem
 
     override val type: TypeItem
         get() = type()
@@ -61,13 +60,13 @@ interface FieldItem :
      * value of a primitive or [String] type (see [ConstantValue]) on a field which is `static` and
      * `final`.
      */
-    @MetalavaApi override val constantValue: ConstantValue?
+    override val constantValue: ConstantValue?
 
     /**
      * An enum can contain both enum constants and fields; this property provides a way to
      * distinguish between them.
      */
-    @MetalavaApi override val isEnumConstant: Boolean
+    override val isEnumConstant: Boolean
 
     /**
      * If this field is inherited from a super class (typically via [duplicate]) this property

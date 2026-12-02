@@ -35,12 +35,11 @@ import com.android.tools.metalava.reporter.Reportable
  * The abstraction also lets us back the model by an alternative implementation read from signature
  * files, to do compatibility checks.
  */
-@MetalavaApi
 interface Item : Reportable, ApiItem {
     val codebase: Codebase
 
     /** Return the modifiers of this class */
-    @MetalavaApi override val modifiers: ModifierList
+    override val modifiers: ModifierList
 
     fun parent(): SelectableItem?
 

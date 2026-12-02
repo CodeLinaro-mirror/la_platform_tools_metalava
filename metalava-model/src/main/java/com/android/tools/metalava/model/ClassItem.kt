@@ -28,7 +28,6 @@ import com.android.tools.metalava.model.scope.QualifiedNameScope
  * If you need to model array dimensions or resolved type parameters, see {@link
  * com.android.tools.metalava.model.TypeItem} instead
  */
-@MetalavaApi
 interface ClassItem :
     ClassContentItem,
     SelectableItem,
@@ -86,16 +85,16 @@ interface ClassItem :
      * The qualified name of a class. In class foo.bar.Outer.Inner, the qualified name is the whole
      * thing.
      */
-    @MetalavaApi fun qualifiedName(): String
+    fun qualifiedName(): String
 
     /** The simple name of a class. In class foo.bar.Outer.Inner, the simple name is "Inner" */
-    @MetalavaApi fun simpleName(): String
+    fun simpleName(): String
 
     /** The full name of a class. In class foo.bar.Outer.Inner, the full name is "Outer.Inner" */
-    @MetalavaApi fun fullName(): String
+    fun fullName(): String
 
     /** Is this a nested class? */
-    @MetalavaApi fun isNestedClass() = containingClass() != null
+    fun isNestedClass() = containingClass() != null
 
     /** Is this a top level class? */
     fun isTopLevelClass(): Boolean = containingClass() == null
@@ -140,7 +139,7 @@ interface ClassItem :
      *
      * Interfaces always return `null` for this.
      */
-    @MetalavaApi fun superClass() = superClassType()?.resolveClass(codebase)
+    fun superClass() = superClassType()?.resolveClass(codebase)
 
     /** All super classes, if any, guarding against supertype cycles. */
     fun allSuperClasses(): Sequence<ClassItem> = sequence {
@@ -158,7 +157,7 @@ interface ClassItem :
      * List<String>" the super class is java.util.List and the super class type is
      * java.util.List<java.lang.String>.
      */
-    @MetalavaApi fun superClassType(): ClassTypeItem?
+    fun superClassType(): ClassTypeItem?
 
     /**
      * A class is effectively sealed if it is either explicitly marked sealed, or is a class with no
@@ -248,7 +247,7 @@ interface ClassItem :
         extends(qualifiedName) || implements(qualifiedName)
 
     /** Any interfaces implemented by this class */
-    @MetalavaApi fun interfaceTypes(): List<ClassTypeItem>
+    fun interfaceTypes(): List<ClassTypeItem>
 
     /** The list of subclasses/subinterfaces permitted to extend this class. */
     val permitTypes: List<ClassTypeItem>
@@ -334,16 +333,16 @@ interface ClassItem :
     fun nestedClasses(): List<ClassItem>
 
     /** The constructors in this class */
-    @MetalavaApi fun constructors(): List<ConstructorItem>
+    fun constructors(): List<ConstructorItem>
 
     /** The non-constructor methods in this class */
-    @MetalavaApi fun methods(): List<MethodItem>
+    fun methods(): List<MethodItem>
 
     /** The properties in this class */
     fun properties(): List<PropertyItem>
 
     /** The fields in this class */
-    @MetalavaApi fun fields(): List<FieldItem>
+    fun fields(): List<FieldItem>
 
     /** The members in this class: constructors, methods, properties, fields/enum constants */
     fun members(): Sequence<MemberItem> {
@@ -363,7 +362,7 @@ interface ClassItem :
     fun isAnnotationType() = classKind == ClassKind.ANNOTATION_TYPE
 
     /** Whether this class is an enum */
-    @MetalavaApi fun isEnum() = classKind == ClassKind.ENUM
+    fun isEnum() = classKind == ClassKind.ENUM
 
     /** Whether this class is a regular class (not an interface, not an enum, etc) */
     fun isClass() = classKind == ClassKind.CLASS
@@ -411,7 +410,7 @@ interface ClassItem :
     }
 
     /** The containing class, for nested classes */
-    @MetalavaApi override fun containingClass(): ClassItem?
+    override fun containingClass(): ClassItem?
 
     /** The containing package */
     override fun containingPackage(): PackageItem

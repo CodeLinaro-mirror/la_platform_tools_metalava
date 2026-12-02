@@ -16,30 +16,26 @@
 
 package com.android.tools.metalava.model
 
-@MetalavaApi
 interface TypeVisitor {
-    @MetalavaApi fun visit(primitiveType: PrimitiveTypeItem) = Unit
+    fun visit(primitiveType: PrimitiveTypeItem) = Unit
 
-    @MetalavaApi fun visit(arrayType: ArrayTypeItem) = Unit
+    fun visit(arrayType: ArrayTypeItem) = Unit
 
-    @MetalavaApi fun visit(classType: ClassTypeItem) = Unit
+    fun visit(classType: ClassTypeItem) = Unit
 
-    @MetalavaApi fun visit(lambdaType: LambdaTypeItem) = Unit
+    fun visit(lambdaType: LambdaTypeItem) = Unit
 
-    @MetalavaApi fun visit(variableType: VariableTypeItem) = Unit
+    fun visit(variableType: VariableTypeItem) = Unit
 
-    @MetalavaApi fun visit(wildcardType: WildcardTypeItem) = Unit
+    fun visit(wildcardType: WildcardTypeItem) = Unit
 }
 
-@MetalavaApi
-open class BaseTypeVisitor @MetalavaApi constructor() : TypeVisitor {
-    @MetalavaApi
+open class BaseTypeVisitor : TypeVisitor {
     override fun visit(primitiveType: PrimitiveTypeItem) {
         visitType(primitiveType)
         visitPrimitiveType(primitiveType)
     }
 
-    @MetalavaApi
     override fun visit(arrayType: ArrayTypeItem) {
         visitType(arrayType)
         visitArrayType(arrayType)
@@ -47,7 +43,6 @@ open class BaseTypeVisitor @MetalavaApi constructor() : TypeVisitor {
         arrayType.componentType.accept(this)
     }
 
-    @MetalavaApi
     override fun visit(classType: ClassTypeItem) {
         visitType(classType)
         visitClassType(classType)
@@ -56,7 +51,6 @@ open class BaseTypeVisitor @MetalavaApi constructor() : TypeVisitor {
         classType.arguments.forEach { it.accept(this) }
     }
 
-    @MetalavaApi
     override fun visit(lambdaType: LambdaTypeItem) {
         visitType(lambdaType)
         visitLambdaType(lambdaType)
@@ -70,13 +64,11 @@ open class BaseTypeVisitor @MetalavaApi constructor() : TypeVisitor {
         lambdaType.returnType.accept(this)
     }
 
-    @MetalavaApi
     override fun visit(variableType: VariableTypeItem) {
         visitType(variableType)
         visitVariableType(variableType)
     }
 
-    @MetalavaApi
     override fun visit(wildcardType: WildcardTypeItem) {
         visitType(wildcardType)
         visitWildcardType(wildcardType)
@@ -85,19 +77,19 @@ open class BaseTypeVisitor @MetalavaApi constructor() : TypeVisitor {
         wildcardType.superBound?.accept(this)
     }
 
-    @MetalavaApi open fun visitType(type: TypeItem) = Unit
+    open fun visitType(type: TypeItem) = Unit
 
-    @MetalavaApi open fun visitPrimitiveType(primitiveType: PrimitiveTypeItem) = Unit
+    open fun visitPrimitiveType(primitiveType: PrimitiveTypeItem) = Unit
 
-    @MetalavaApi open fun visitArrayType(arrayType: ArrayTypeItem) = Unit
+    open fun visitArrayType(arrayType: ArrayTypeItem) = Unit
 
-    @MetalavaApi open fun visitClassType(classType: ClassTypeItem) = Unit
+    open fun visitClassType(classType: ClassTypeItem) = Unit
 
-    @MetalavaApi open fun visitLambdaType(lambdaType: LambdaTypeItem) = Unit
+    open fun visitLambdaType(lambdaType: LambdaTypeItem) = Unit
 
-    @MetalavaApi open fun visitVariableType(variableType: VariableTypeItem) = Unit
+    open fun visitVariableType(variableType: VariableTypeItem) = Unit
 
-    @MetalavaApi open fun visitWildcardType(wildcardType: WildcardTypeItem) = Unit
+    open fun visitWildcardType(wildcardType: WildcardTypeItem) = Unit
 }
 
 /**

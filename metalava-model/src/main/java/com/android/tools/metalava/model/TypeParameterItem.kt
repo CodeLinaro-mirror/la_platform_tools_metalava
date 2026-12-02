@@ -16,10 +16,9 @@
 
 package com.android.tools.metalava.model
 
-@MetalavaApi
 interface TypeParameterItem : ReferencableItem {
     /** Return the modifiers of this class */
-    @MetalavaApi val modifiers: ModifierList
+    val modifiers: ModifierList
 
     /** The name of the type parameter. */
     fun name(): String

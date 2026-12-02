@@ -17,10 +17,9 @@
 package com.android.tools.metalava.model
 
 /** Interface common to all [Item]s that can have type parameters. */
-@MetalavaApi
 sealed interface TypeParameterListOwner {
     /**
      * Any type parameters for the [Item], if there are no parameters then [TypeParameterList.NONE].
      */
-    @MetalavaApi val typeParameterList: TypeParameterList
+    val typeParameterList: TypeParameterList
 }

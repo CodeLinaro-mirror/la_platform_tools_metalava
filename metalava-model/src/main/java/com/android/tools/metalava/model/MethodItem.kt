@@ -21,7 +21,6 @@ import com.android.tools.metalava.model.value.LegacyValueFormatter
 import com.android.tools.metalava.model.value.StringValue
 import com.android.tools.metalava.model.value.Value
 
-@MetalavaApi
 interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, ApiMethod {
     override val hasTypeParameters: Boolean
         get() = typeParameterList.isNotEmpty()
