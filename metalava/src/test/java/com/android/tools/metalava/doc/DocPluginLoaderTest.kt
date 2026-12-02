@@ -80,6 +80,43 @@ class DocPluginLoaderTest {
     }
 
     @Test
+    fun `loads multiple service providers from a single JAR in declared order`() {
+        val multiJar =
+            compilePluginJar(
+                jarName = "multi-provider.jar",
+                sources =
+                    mapOf(
+                        "test/plugin/FirstProvider.java" to
+                            simplePluginSource(
+                                className = "FirstProvider",
+                                id = "test.first",
+                                annotation = "test.AnnFirst",
+                            ),
+                        "test/plugin/SecondProvider.java" to
+                            simplePluginSource(
+                                className = "SecondProvider",
+                                id = "test.second",
+                                annotation = "test.AnnSecond",
+                            ),
+                    ),
+                serviceProviders =
+                    listOf(
+                        "test.plugin.SecondProvider",
+                        "test.plugin.FirstProvider",
+                    ),
+            )
+
+        DocPluginLoader.load(listOf(multiJar)).use { loaded ->
+            assertThat(loaded.plugins.map { it.id })
+                .containsExactly("test.second", "test.first")
+                .inOrder()
+            assertThat(loaded.plugins.map { it.supportedAnnotations })
+                .containsExactly(setOf("test.AnnSecond"), setOf("test.AnnFirst"))
+                .inOrder()
+        }
+    }
+
+    @Test
     fun `isolates plugins from internal Metalava classes and host third-party dependencies`() {
         val isolationPluginJar =
             compilePluginJar(
