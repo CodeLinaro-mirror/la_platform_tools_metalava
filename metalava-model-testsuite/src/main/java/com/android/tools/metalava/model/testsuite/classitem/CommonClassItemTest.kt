@@ -1969,7 +1969,7 @@ class CommonClassItemTest : BaseModelTest() {
             assertEquals("test/pkg/Foo\$Bar", fooBar.internalName())
             assertNull(fooBar.containingClass())
 
-            val annotation = fooBar.modifiers.annotations().single()
+            val annotation = fooBar.modifiers.annotations.single()
             assertEquals("test.pkg.Anno\$1", annotation.qualifiedName)
             assertEquals(
                 "test.pkg.Outer\$1.CONST\$1",

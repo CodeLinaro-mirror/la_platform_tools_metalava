@@ -117,7 +117,7 @@ class CommonParameterItemTest : BaseModelTest() {
         ) {
             val parameterItem =
                 codebase.assertClass("test.pkg.Bar").methods().single().parameters().single()
-            val annotation = parameterItem.modifiers.annotations().single()
+            val annotation = parameterItem.modifiers.annotations.single()
             if (inputFormat == InputFormat.KOTLIN) {
                 assertEquals("kotlin.Deprecated", annotation.qualifiedName)
             } else {

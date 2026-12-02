@@ -194,7 +194,7 @@ private constructor(
                     "Snapshot requires all packages are present in the original codebase but it cannot find '$packageName'"
                 )
 
-        var originalAnnotations = originalPackage.modifiers.annotations()
+        var originalAnnotations = originalPackage.modifiers.annotations
         val annotations = originalAnnotations.map { it.snapshot(snapshotCodebase) }
         return PackageInfo(
             fileLocationSource = originalPackage.fileLocationSource,

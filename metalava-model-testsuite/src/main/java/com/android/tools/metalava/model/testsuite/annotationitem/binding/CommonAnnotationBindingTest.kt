@@ -57,7 +57,7 @@ class CommonAnnotationBindingTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val annotation = testClass.modifiers.annotations().single()
+            val annotation = testClass.modifiers.annotations.single()
             CheckBindContext(
                     annotation = annotation,
                     item = testClass,
@@ -148,7 +148,7 @@ class CommonAnnotationBindingTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val annotation = testClass.modifiers.annotations().single()
+            val annotation = testClass.modifiers.annotations.single()
             val bound = assertNotNull(annotation.bindTo<ApiProxy>(testClass))
             assertSame(testClass, bound.target)
             assertEquals("java.lang.String", bound.cls?.qualifiedName)
@@ -190,7 +190,7 @@ class CommonAnnotationBindingTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val annotation = testClass.modifiers.annotations().single()
+            val annotation = testClass.modifiers.annotations.single()
 
             val targetErrors = mutableListOf<String>()
             val mismatched = annotation.bindTo<FieldTargetProxy>(testClass) { targetErrors.add(it) }
@@ -236,7 +236,7 @@ class CommonAnnotationBindingTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val classAnno = testClass.modifiers.annotations().single()
+            val classAnno = testClass.modifiers.annotations.single()
             val classErrors = mutableListOf<String>()
             val onClass =
                 assertNotNull(
@@ -247,7 +247,7 @@ class CommonAnnotationBindingTest : BaseModelTest() {
             assertEquals(emptyList(), classErrors)
 
             val field = testClass.assertField("VALUE")
-            val fieldAnno = field.modifiers.annotations().single()
+            val fieldAnno = field.modifiers.annotations.single()
             val fieldErrors = mutableListOf<String>()
             val onField =
                 assertNotNull(fieldAnno.bindTo<NullableTargetProxy>(field) { fieldErrors.add(it) })
@@ -287,7 +287,7 @@ class CommonAnnotationBindingTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val annotation = testClass.modifiers.annotations().single()
+            val annotation = testClass.modifiers.annotations.single()
 
             for (proxyClass in
                 listOf(

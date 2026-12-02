@@ -246,8 +246,8 @@ private constructor(
 
     /** Checks if the two items have the same set of annotations. */
     private fun equivalentAnnotations(baseItem: Item, extensionItem: Item): Boolean {
-        val baseAnnotations = baseItem.modifiers.annotations().toSet()
-        val extensionAnnotations = extensionItem.modifiers.annotations().toSet()
+        val baseAnnotations = baseItem.modifiers.annotations.toSet()
+        val extensionAnnotations = extensionItem.modifiers.annotations.toSet()
         return extensionAnnotations == baseAnnotations
     }
 

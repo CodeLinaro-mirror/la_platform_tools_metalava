@@ -90,7 +90,7 @@ class CommonValueTest : BaseModelTest() {
         ) {
             val intValueClass = codebase.assertClass("test.pkg.IntValue")
             val fooMethod = intValueClass.assertMethod("foo", emptyList())
-            val anno = fooMethod.modifiers.annotations().single()
+            val anno = fooMethod.modifiers.annotations.single()
             val classValue = anno.attributes.single()
             assertEquals(classValue.name, "classValue")
             assertEquals(classValue.value.toValueString(), "test.pkg.ClassWithTypeParam.class")
@@ -122,7 +122,7 @@ class CommonValueTest : BaseModelTest() {
             ),
         ) {
             val testItem = codebase.assertPackage("test.pkg")
-            val annotationItem = testItem.modifiers.annotations().single()
+            val annotationItem = testItem.modifiers.annotations.single()
             val annotationAttribute = annotationItem.attributes.single()
             val value = annotationAttribute.value
             assertEquals(fieldReferenceValue("test.pkg.Anno", "CONSTANT"), value)

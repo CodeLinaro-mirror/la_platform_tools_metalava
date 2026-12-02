@@ -160,8 +160,8 @@ internal class PsiClassBuilder(
         // (e.g. it can't be public). Correct the visibility to internal in this case.
         if (
             containingClassItem != null &&
-                containingClassItem.modifiers.getVisibilityLevel() == VisibilityLevel.INTERNAL &&
-                modifiers.getVisibilityLevel() > VisibilityLevel.INTERNAL
+                containingClassItem.modifiers.visibilityLevel == VisibilityLevel.INTERNAL &&
+                modifiers.visibilityLevel > VisibilityLevel.INTERNAL
         ) {
             modifiers.setVisibilityLevel(VisibilityLevel.INTERNAL)
             // With the class visibility now internal, @PublishedApi needs to be added if it was on
@@ -424,7 +424,7 @@ internal class PsiClassBuilder(
                 if (classItem.isEnum()) {
                     VisibilityLevel.PRIVATE
                 } else {
-                    classItem.modifiers.getVisibilityLevel()
+                    classItem.modifiers.visibilityLevel
                 }
             classItem.addConstructor(classItem.createImplicitDefaultConstructor(visibility))
         }
@@ -466,7 +466,7 @@ internal class PsiClassBuilder(
                         targetLanguages = targetLanguages,
                     )
 
-                val hasJvmName = method.modifiers.annotations().any { it.qualifiedName == JVM_NAME }
+                val hasJvmName = method.modifiers.annotations.any { it.qualifiedName == JVM_NAME }
                 // If a method is annotated with JvmName, then mark it as not usable from Kotlin. It
                 // is possible that JvmName is used even though the method signature will be
                 // identical between Java and Kotlin. If that happens, in the KaCodebaseAssembler
@@ -691,7 +691,7 @@ internal class PsiClassBuilder(
             try {
                 enclosingClassTypeItemFactory.getFieldType(
                     underlyingType = PsiTypeInfo(psiField.type, psiField),
-                    itemAnnotations = modifiers.annotations(),
+                    itemAnnotations = modifiers.annotations,
                     isEnumConstant = isEnumConstant,
                     isFinal = modifiers.isFinal(),
                     isInitialValueNonNull = isInitialValueNonNull,
@@ -709,7 +709,7 @@ internal class PsiClassBuilder(
                 @Suppress("UElementAsPsi") // Necessary to work around UAST issue.
                 enclosingClassTypeItemFactory.getFieldType(
                     underlyingType = PsiTypeInfo(typeFromJavaPsi, psiField),
-                    itemAnnotations = modifiers.annotations(),
+                    itemAnnotations = modifiers.annotations,
                     isEnumConstant = isEnumConstant,
                     isFinal = modifiers.isFinal(),
                     isInitialValueNonNull = isInitialValueNonNull,
@@ -842,7 +842,7 @@ internal class PsiClassBuilder(
         val returnType =
             methodTypeItemFactory.getMethodReturnType(
                 underlyingReturnType = PsiTypeInfo(psiMethod.returnType!!, psiMethod),
-                itemAnnotations = modifiers.annotations(),
+                itemAnnotations = modifiers.annotations,
                 fingerprint = fingerprint,
                 isAnnotationElement = isAnnotationElement,
             )
@@ -1012,7 +1012,7 @@ internal class PsiClassBuilder(
         val type =
             enclosingMethodTypeItemFactory.getMethodParameterType(
                 underlyingParameterType = PsiTypeInfo(psiParameter.type, psiParameter),
-                itemAnnotations = modifiers.annotations(),
+                itemAnnotations = modifiers.annotations,
                 fingerprint = fingerprint,
                 parameterIndex = parameterIndex,
                 isVarArg = psiParameter.type is PsiEllipsisType,

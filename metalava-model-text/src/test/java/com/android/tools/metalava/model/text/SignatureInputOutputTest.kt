@@ -173,7 +173,7 @@ class SignatureInputOutputTest : Assertions {
             val prop = foo.properties().single()
             assertThat(prop.name()).isEqualTo("foo")
             assertThat(prop.type().isString()).isTrue()
-            assertThat(prop.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(prop.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
         }
     }
 
@@ -194,7 +194,7 @@ class SignatureInputOutputTest : Assertions {
             val field = foo.fields().single()
             assertThat(field.name()).isEqualTo("foo")
             assertThat(field.type().isString()).isTrue()
-            assertThat(field.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PROTECTED)
+            assertThat(field.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PROTECTED)
             assertThat(field.constantValue).isNull()
         }
     }
@@ -216,7 +216,7 @@ class SignatureInputOutputTest : Assertions {
             val field = foo.fields().single()
             assertThat(field.name()).isEqualTo("foo")
             assertThat(field.type().isString()).isTrue()
-            assertThat(field.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(field.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(field.modifiers.isStatic()).isTrue()
             assertThat(field.constantValue?.asString()).isEqualTo("hi")
         }
@@ -238,7 +238,7 @@ class SignatureInputOutputTest : Assertions {
 
             val method = foo.methods().single()
             assertThat(method.name()).isEqualTo("foo")
-            assertThat(method.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(method.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(method.returnType().isString()).isTrue()
             assertThat(method.parameters()).isEmpty()
         }
@@ -260,7 +260,7 @@ class SignatureInputOutputTest : Assertions {
 
             val method = foo.methods().single()
             assertThat(method.name()).isEqualTo("foo")
-            assertThat(method.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(method.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat((method.returnType() as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             assertThat(method.parameters()).isEmpty()
@@ -287,7 +287,7 @@ class SignatureInputOutputTest : Assertions {
 
             val method = foo.methods().single()
             assertThat(method.name()).isEqualTo("foo")
-            assertThat(method.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(method.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat((method.returnType() as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
             assertThat(method.parameters()).isEmpty()

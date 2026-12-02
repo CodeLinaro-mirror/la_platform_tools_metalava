@@ -81,8 +81,7 @@ private val KOTLIN_ANNOTATION_TARGET_NAME = Target::class.java.name
  * If no [AnnotationUse] can be found then returns null.
  */
 private fun ClassItem.computeAnnotationUse() =
-    modifiers
-        .annotations()
+    modifiers.annotations
         .mapNotNull {
             when (it.qualifiedName) {
                 JAVA_ANNOTATION_TARGET_NAME -> {

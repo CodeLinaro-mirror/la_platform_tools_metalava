@@ -149,7 +149,7 @@ class NullabilityAnnotationsValidator(
         if (type == null) {
             cliError("Missing type on $callable item $label")
         }
-        val annotations = item.modifiers.annotations()
+        val annotations = item.modifiers.annotations
         val nullabilityAnnotations = annotations.filter(this::isAnyNullabilityAnnotation)
         if (nullabilityAnnotations.size > 1) {
             errors.add(Error(callable, label, ErrorType.MULTIPLE))

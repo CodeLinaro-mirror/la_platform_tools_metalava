@@ -103,7 +103,7 @@ internal sealed class DefaultItem(
 
     final override fun suppressedIssues(): Set<String> {
         return buildSet {
-            for (annotation in modifiers.annotations()) {
+            for (annotation in modifiers.annotations) {
                 val annotationName = annotation.qualifiedName
                 if (annotationName in SUPPRESS_ANNOTATIONS) {
                     for (attribute in annotation.attributes) {

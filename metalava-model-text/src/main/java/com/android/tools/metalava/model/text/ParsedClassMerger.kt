@@ -150,8 +150,8 @@ internal class ParsedClassMerger(
         // mutating narrowerModifiers in place.
         val merged = narrowerModifiers.toImmutable().toMutable()
         if (allowClassModifierChanges) {
-            val widerAnnotations = LinkedHashSet(widerModifiers.annotations())
-            if (merged.annotations().toSet() != widerAnnotations) {
+            val widerAnnotations = LinkedHashSet(widerModifiers.annotations)
+            if (merged.annotations.toSet() != widerAnnotations) {
                 merged.mutateAnnotations {
                     clear()
                     addAll(widerAnnotations)
@@ -161,8 +161,8 @@ internal class ParsedClassMerger(
                 merged.makeEquivalentTo(widerModifiers.toImmutable())
             }
         } else {
-            val seen = HashSet(merged.annotations())
-            val extraAnnotations = widerModifiers.annotations().filter { seen.add(it) }
+            val seen = HashSet(merged.annotations)
+            val extraAnnotations = widerModifiers.annotations.filter { seen.add(it) }
             if (extraAnnotations.isNotEmpty()) {
                 merged.mutateAnnotations { addAll(extraAnnotations) }
             }

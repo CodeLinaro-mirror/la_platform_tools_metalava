@@ -131,7 +131,7 @@ class CommonTypeAliasItemTest : BaseModelTest() {
 
             val internalTypeAlias = codebase.assertTypeAlias("test.pkg.InternalTypeAlias")
             assertThat(internalTypeAlias.modifiers.getVisibilityString()).isEqualTo("internal")
-            assertThat(internalTypeAlias.modifiers.annotations().single().qualifiedName)
+            assertThat(internalTypeAlias.modifiers.annotations.single().qualifiedName)
                 .isEqualTo("kotlin.PublishedApi")
         }
     }
@@ -187,9 +187,9 @@ class CommonTypeAliasItemTest : BaseModelTest() {
             ),
         ) {
             val unannotated = codebase.assertTypeAlias("test.pkg.Unannotated")
-            assertThat(unannotated.modifiers.annotations()).isEmpty()
+            assertThat(unannotated.modifiers.annotations).isEmpty()
             val annotated = codebase.assertTypeAlias("test.pkg.Annotated")
-            val annotations = annotated.modifiers.annotations()
+            val annotations = annotated.modifiers.annotations
             assertThat(annotations).hasSize(2)
             assertThat(annotations.map { it.qualifiedName })
                 .containsExactly("test.pkg.AnnoA", "test.pkg.AnnoB")

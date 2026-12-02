@@ -258,8 +258,8 @@ class SourceFieldItemTest : BaseModelTest() {
             val duplicateField = fieldItem.duplicate(targetClassItem)
 
             assertEquals(
-                fieldItem.modifiers.getVisibilityLevel(),
-                duplicateField.modifiers.getVisibilityLevel(),
+                fieldItem.modifiers.visibilityLevel,
+                duplicateField.modifiers.visibilityLevel,
                 message = "duplicated visibilityLevel"
             )
             assertEquals(

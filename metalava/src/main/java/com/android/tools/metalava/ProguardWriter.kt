@@ -217,7 +217,7 @@ class ProguardWriter(
         val parameterTypes = method.parameters().map { getCleanTypeName(it.type()) }
         val rule = buildString {
             val modifiers = method.modifiers
-            appendVisibility(modifiers.getVisibilityLevel())
+            appendVisibility(modifiers.visibilityLevel)
 
             if (modifiers.isStatic()) {
                 append("static ")
@@ -251,7 +251,7 @@ class ProguardWriter(
     private fun addFieldRule(cls: ClassItem, field: FieldItem) {
         val rule = buildString {
             val modifiers = field.modifiers
-            appendVisibility(modifiers.getVisibilityLevel())
+            appendVisibility(modifiers.visibilityLevel)
 
             if (modifiers.isStatic()) {
                 append("static ")

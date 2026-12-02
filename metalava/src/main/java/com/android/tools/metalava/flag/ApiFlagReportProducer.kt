@@ -138,7 +138,7 @@ object ApiFlagReportProducer {
             modifiers: MutableModifierList,
             name: String,
         ) {
-            if (modifiers.annotations().isNotEmpty()) {
+            if (modifiers.annotations.isNotEmpty()) {
                 pendingPackageModifiers = modifiers
                 pendingPackageOffset = sourcePosition.offset
             } else {
@@ -310,7 +310,7 @@ object ApiFlagReportProducer {
          * a diagnostic [FileLocation] from [offset] only if extraction fails.
          */
         private fun collectFromModifiers(modifiers: MutableModifierList, offset: Int) {
-            for (annotation in modifiers.annotations()) {
+            for (annotation in modifiers.annotations) {
                 val flagName =
                     try {
                         annotation.optionalFlagName

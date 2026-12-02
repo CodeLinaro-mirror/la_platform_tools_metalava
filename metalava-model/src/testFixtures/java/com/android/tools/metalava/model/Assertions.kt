@@ -407,7 +407,7 @@ interface Assertions {
 
     /** Get the list of fully qualified annotation names associated with the [Item]. */
     fun Item.annotationNames(): List<String?> {
-        return modifiers.annotations().map { it.qualifiedName }
+        return modifiers.annotations.map { it.qualifiedName }
     }
 
     /**

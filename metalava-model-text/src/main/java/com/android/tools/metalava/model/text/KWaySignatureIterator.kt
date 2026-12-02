@@ -488,7 +488,7 @@ internal class KWaySignatureIterator(
         pkgLocation: FileLocation,
     ) {
         wrapMergeExceptions {
-            val annotations = pkgModifiers.annotations()
+            val annotations = pkgModifiers.annotations
             val existingAnnotations = seenPackageAnnotations[pkgName]
             if (existingAnnotations == null) {
                 seenPackageAnnotations[pkgName] = annotations

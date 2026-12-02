@@ -1086,7 +1086,7 @@ internal class SnapshotRevertPostProcessor(
         val inheritedModifiers = inheritedField.modifiers
         val inheritedType =
             substituteInheritedType(candidateField, inheritedField, inheritedField.type())
-        return inheritedModifiers.getVisibilityLevel() >= candidateModifiers.getVisibilityLevel() &&
+        return inheritedModifiers.visibilityLevel >= candidateModifiers.visibilityLevel &&
             inheritedModifiers.isStatic() == candidateModifiers.isStatic() &&
             inheritedModifiers.isFinal() == candidateModifiers.isFinal() &&
             inheritedField.constantValue == candidateField.constantValue &&
@@ -1119,7 +1119,7 @@ internal class SnapshotRevertPostProcessor(
                 inheritedProperty.setterVisibility == candidateProperty.setterVisibility
         val inheritedType =
             substituteInheritedType(candidateProperty, inheritedProperty, inheritedProperty.type())
-        return inheritedModifiers.getVisibilityLevel() >= candidateModifiers.getVisibilityLevel() &&
+        return inheritedModifiers.visibilityLevel >= candidateModifiers.visibilityLevel &&
             inheritedModifiers.isStatic() == candidateModifiers.isStatic() &&
             finalCompatible &&
             inheritedModifiers.isAbstract() == candidateModifiers.isAbstract() &&

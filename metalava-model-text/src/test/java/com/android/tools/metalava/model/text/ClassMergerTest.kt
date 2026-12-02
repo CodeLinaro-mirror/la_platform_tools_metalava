@@ -61,7 +61,7 @@ class ClassMergerTest : BaseTextCodebaseTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             assertEquals(
                 listOf("@test.pkg.Anno(12)"),
-                fooClass.modifiers.annotations().map { it.toString() },
+                fooClass.modifiers.annotations.map { it.toString() },
             )
 
             val annoClass = codebase.assertClass("test.pkg.Anno")

@@ -295,11 +295,11 @@ class SignatureWriter(
      */
     private fun propagateSuppressAnnotationsToSubclasses(cls: ClassItem) {
         val annotationsToPassDown: List<AnnotationItem> =
-            cls.modifiers.annotations().filter { it.isSuppressCompatibilityAnnotation() }
+            cls.modifiers.annotations.filter { it.isSuppressCompatibilityAnnotation() }
         val addAnnotationsMutator: MutableModifierList.() -> Unit = {
             annotationsToPassDown.forEach { newAnnotation ->
                 if (
-                    !this.annotations().any { existingAnnotation ->
+                    !this.annotations.any { existingAnnotation ->
                         existingAnnotation.qualifiedName.equals(newAnnotation.qualifiedName)
                     }
                 ) {
@@ -352,7 +352,7 @@ class SignatureWriter(
         // Find the closest enclosing [ANDROID_FLAGGED_API] annotation in [item]'s containing
         // [ClassItem], if there is one.
         while (containingClassItem != null) {
-            containingClassItem.modifiers.annotations().findFlaggedApiAnnotation()?.let {
+            containingClassItem.modifiers.annotations.findFlaggedApiAnnotation()?.let {
                 return containingClassItem to it
             }
             containingClassItem = containingClassItem.containingClass()
@@ -363,7 +363,7 @@ class SignatureWriter(
     }
 
     private fun writeModifiers(item: Item) {
-        var annotations = item.modifiers.annotations()
+        var annotations = item.modifiers.annotations
 
         // Target language modifiers and @FlaggedApi / @SdkExtensionApi inheritance only apply to
         // SelectableItems (not parameters or record components).

@@ -547,7 +547,7 @@ class CommonTypeParameterItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val typeParameter = fooClass.typeParameterList.single()
-            val annotation = typeParameter.modifiers.annotations().single()
+            val annotation = typeParameter.modifiers.annotations.single()
             assertThat(annotation.qualifiedName).isEqualTo("test.pkg.TypeParameterAnnotation")
         }
     }

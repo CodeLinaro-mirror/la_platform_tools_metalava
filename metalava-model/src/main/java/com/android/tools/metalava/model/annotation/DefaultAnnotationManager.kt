@@ -655,7 +655,7 @@ private class LazyAnnotationInfo(
         lazy(LazyThreadSafetyMode.NONE) {
             isDirectlyExperimental(qualifiedName) ||
                 checkResolvedAnnotationClass {
-                    it.modifiers.annotations().any { metaAnnotation ->
+                    it.modifiers.annotations.any { metaAnnotation ->
                         isDirectlyExperimental(metaAnnotation.qualifiedName)
                     }
                 }

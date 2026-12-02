@@ -1267,26 +1267,25 @@ class CommonPropertyItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val noSet = fooClass.assertProperty("noSet")
-            assertThat(noSet.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(noSet.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(noSet.setterVisibility).isNull()
 
             val publicSet = fooClass.assertProperty("publicSet")
-            assertThat(publicSet.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicSet.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(publicSet.setterVisibility).isEqualTo(VisibilityLevel.PUBLIC)
 
             val protectedSetOnPublic = fooClass.assertProperty("protectedSetOnPublic")
-            assertThat(protectedSetOnPublic.modifiers.getVisibilityLevel())
+            assertThat(protectedSetOnPublic.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(protectedSetOnPublic.setterVisibility).isEqualTo(VisibilityLevel.PROTECTED)
 
             val privateSetOnPublic = fooClass.assertProperty("privateSetOnPublic")
-            assertThat(privateSetOnPublic.modifiers.getVisibilityLevel())
+            assertThat(privateSetOnPublic.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(privateSetOnPublic.setterVisibility).isEqualTo(VisibilityLevel.PRIVATE)
 
             val protectedSet = fooClass.assertProperty("protectedSet")
-            assertThat(protectedSet.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PROTECTED)
+            assertThat(protectedSet.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PROTECTED)
             assertThat(protectedSet.setterVisibility).isEqualTo(VisibilityLevel.PROTECTED)
         }
     }

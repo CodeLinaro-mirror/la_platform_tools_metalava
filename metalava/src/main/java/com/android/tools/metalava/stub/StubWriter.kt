@@ -112,7 +112,7 @@ internal class StubWriter(
     }
 
     private fun writePackageInfo(pkg: PackageItem) {
-        val annotations = pkg.modifiers.annotations()
+        val annotations = pkg.modifiers.annotations
         val writeAnnotations = annotations.isNotEmpty() && generateAnnotations
         val writeDocumentation =
             config.includeDocumentationInStubs && pkg.documentation?.requiresSourceComment() == true

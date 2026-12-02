@@ -68,8 +68,8 @@ class SourceMethodItemTest : BaseModelTest() {
             val duplicateMethod1 = methodItem1.duplicate(targetClassItem)
 
             assertEquals(
-                methodItem.modifiers.getVisibilityLevel(),
-                duplicateMethod.modifiers.getVisibilityLevel()
+                methodItem.modifiers.visibilityLevel,
+                duplicateMethod.modifiers.visibilityLevel
             )
             assertEquals(
                 true,
@@ -86,8 +86,8 @@ class SourceMethodItemTest : BaseModelTest() {
             checkMethodParameterState(duplicateMethod)
 
             assertEquals(
-                methodItem1.modifiers.getVisibilityLevel(),
-                duplicateMethod1.modifiers.getVisibilityLevel()
+                methodItem1.modifiers.visibilityLevel,
+                duplicateMethod1.modifiers.visibilityLevel
             )
             assertEquals(
                 true,

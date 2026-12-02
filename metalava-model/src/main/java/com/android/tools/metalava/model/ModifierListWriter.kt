@@ -112,7 +112,7 @@ class ModifierListWriter(
     /** Write the modifier list (possibly including annotations) to the supplied [writer]. */
     fun write(
         item: Item,
-        annotations: List<AnnotationItem> = item.modifiers.annotations(),
+        annotations: List<AnnotationItem> = item.modifiers.annotations,
     ) {
         writeAnnotations(item, annotations)
         writeKeywords(item)
@@ -142,7 +142,7 @@ class ModifierListWriter(
         val methodItem = item as? MethodItem
 
         val list = item.modifiers
-        val visibilityLevel = list.getVisibilityLevel()
+        val visibilityLevel = list.visibilityLevel
         val modifier = visibilityLevel.javaSourceCodeModifier
         if (modifier.isNotEmpty()) {
             writer.write("$modifier ")
@@ -283,7 +283,7 @@ class ModifierListWriter(
 
     fun writeAnnotations(
         item: Item,
-        annotations: List<AnnotationItem> = item.modifiers.annotations(),
+        annotations: List<AnnotationItem> = item.modifiers.annotations,
     ) {
         // Generate annotations on separate lines in stub files for packages, classes and
         // methods and also for enum constants.

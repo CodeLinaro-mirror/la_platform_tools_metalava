@@ -492,7 +492,7 @@ internal class TurbineClassBuilder(
             val type =
                 typeItemFactory.getFieldType(
                     underlyingType = field.type(),
-                    itemAnnotations = fieldmodifiers.annotations(),
+                    itemAnnotations = fieldmodifiers.annotations,
                     isEnumConstant = isEnumConstant,
                     isFinal = fieldmodifiers.isFinal(),
                     isInitialValueNonNull = {
@@ -599,7 +599,7 @@ internal class TurbineClassBuilder(
             val returnType =
                 methodTypeItemFactory.getMethodReturnType(
                     underlyingReturnType = method.returnType(),
-                    itemAnnotations = methodmodifiers.annotations(),
+                    itemAnnotations = methodmodifiers.annotations,
                     fingerprint = fingerprint,
                     isAnnotationElement = isAnnotationElement,
                 )
@@ -670,7 +670,7 @@ internal class TurbineClassBuilder(
                 val type =
                     typeItemFactory.getMethodParameterType(
                         underlyingParameterType = parameter.type(),
-                        itemAnnotations = parametermodifiers.annotations(),
+                        itemAnnotations = parametermodifiers.annotations,
                         fingerprint = fingerprint,
                         parameterIndex = parameterIndex,
                         isVarArg = parametermodifiers.isVarArg(),

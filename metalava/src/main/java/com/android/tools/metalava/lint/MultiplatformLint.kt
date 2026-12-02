@@ -108,7 +108,7 @@ class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor()
 
         checkTrueFalseMismatch(
             item.modifiers.valueToSourceSet {
-                it.annotations().any { annotationItem -> annotationItem.isHideAnnotation() }
+                it.annotations.any { annotationItem -> annotationItem.isHideAnnotation() }
             },
             item,
             "hidden with an annotation",
@@ -117,7 +117,7 @@ class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor()
 
         checkTrueFalseMismatch(
             item.modifiers.valueToSourceSet {
-                it.annotations().any { annotationItem -> annotationItem.isShowAnnotation() }
+                it.annotations.any { annotationItem -> annotationItem.isShowAnnotation() }
             },
             item,
             "shown with an annotation",
@@ -126,7 +126,7 @@ class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor()
 
         checkTrueFalseMismatch(
             item.modifiers.valueToSourceSet {
-                it.annotations().any { annotationItem ->
+                it.annotations.any { annotationItem ->
                     annotationItem.isSuppressCompatibilityAnnotation()
                 }
             },
@@ -167,7 +167,7 @@ class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor()
         if (nonExpectActual.isNotEmpty()) {
             // Skip this check on private items since they can be treated as a per-source-set
             // implementation detail.
-            val visibility = item.modifiers.values.map { it.getVisibilityLevel() }.toSet()
+            val visibility = item.modifiers.values.map { it.visibilityLevel }.toSet()
             if (visibility.singleOrNull() == VisibilityLevel.PRIVATE) return
 
             // Find all files where this item is defined. Only report an issue if there is more than

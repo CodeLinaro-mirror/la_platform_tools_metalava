@@ -202,7 +202,7 @@ internal abstract class AbstractItemDocumentation(
     private fun SelectableItem.isDirectlyHiddenOrRemoved(): Boolean =
         documentation?.isHidden == true ||
             documentation?.isRemoved == true ||
-            modifiers.annotations().any {
+            modifiers.annotations.any {
                 val effect = it.surfaceData?.effect
                 effect == SurfaceSelectionRule.Effect.HIDE ||
                     effect == SurfaceSelectionRule.Effect.REMOVED

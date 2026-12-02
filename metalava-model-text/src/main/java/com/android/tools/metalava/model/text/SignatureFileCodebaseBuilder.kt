@@ -317,7 +317,7 @@ internal class SignatureFileCodebaseBuilder(
     private fun shouldMoveToRemovedVariant(modifiers: ModifierList): Boolean {
         // Check if the item has a @FlaggedApi annotation (the only annotation with a non-null
         // apiFlag).
-        val flaggedApiAnnotation = modifiers.annotations().firstOrNull { it.apiFlag != null }
+        val flaggedApiAnnotation = modifiers.annotations.firstOrNull { it.apiFlag != null }
         val action = flaggedApiAnnotation?.apiFlag?.action
 
         // Move the item to REMOVED if the removal is unflagged (action == null) or if the flag
@@ -443,13 +443,13 @@ internal class SignatureFileCodebaseBuilder(
         name: String,
         modifiers: MutableModifierList,
     ): PackageItem {
-        val annotations = modifiers.annotations()
+        val annotations = modifiers.annotations
         // Check to see if the package already exists, if it does then return it.
         codebase.findPackage(name)?.let { existing ->
             // If the same package showed up multiple times, make sure they have the same modifiers.
             // (Packages can't have public/private/etc., but they can have annotations, which are
             // part of ModifierList.)
-            val existingAnnotations = existing.modifiers.annotations()
+            val existingAnnotations = existing.modifiers.annotations
             if (annotations != existingAnnotations) {
                 throw ApiParseException(
                     String.format(
@@ -1014,7 +1014,7 @@ internal class SignatureFileCodebaseBuilder(
         val returnType =
             typeItemFactory.getMethodReturnType(
                 returnTypeString,
-                modifiers.annotations(),
+                modifiers.annotations,
                 MethodFingerprint(name, parameters.size),
                 containingClass.isAnnotationType(),
             )
@@ -1079,7 +1079,7 @@ internal class SignatureFileCodebaseBuilder(
                 isEnumConstant = isEnumConstant,
                 isFinal = modifiers.isFinal(),
                 isInitialValueNonNull = { valueString != null && valueString != "null" },
-                itemAnnotations = modifiers.annotations(),
+                itemAnnotations = modifiers.annotations,
             )
         synchronizeNullability(type, modifiers)
 
@@ -1198,7 +1198,7 @@ internal class SignatureFileCodebaseBuilder(
         val type =
             typeItemFactory.getMethodParameterType(
                 typeString,
-                modifiers.annotations(),
+                modifiers.annotations,
                 methodFingerprint,
                 index,
                 modifiers.isVarArg(),

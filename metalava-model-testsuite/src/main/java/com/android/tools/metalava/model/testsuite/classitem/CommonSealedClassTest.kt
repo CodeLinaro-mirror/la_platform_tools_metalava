@@ -610,7 +610,7 @@ class CommonSealedClassTest : BaseModelTest() {
             testClass.assertConstructor(listOf("int")).also { constructor ->
                 assertEquals(
                     VisibilityLevel.PUBLIC,
-                    constructor.modifiers.getVisibilityLevel(),
+                    constructor.modifiers.visibilityLevel,
                 )
             }
         }
@@ -659,7 +659,7 @@ class CommonSealedClassTest : BaseModelTest() {
             testClass.assertConstructor(listOf("int")).also { constructor ->
                 assertEquals(
                     expectedVisibility,
-                    constructor.modifiers.getVisibilityLevel(),
+                    constructor.modifiers.visibilityLevel,
                 )
             }
         }
@@ -708,7 +708,7 @@ class CommonSealedClassTest : BaseModelTest() {
             testClass.assertConstructor(listOf("int")).also { constructor ->
                 assertEquals(
                     VisibilityLevel.PRIVATE,
-                    constructor.modifiers.getVisibilityLevel(),
+                    constructor.modifiers.visibilityLevel,
                 )
             }
         }
@@ -757,7 +757,7 @@ class CommonSealedClassTest : BaseModelTest() {
             testClass.assertConstructor(listOf("int")).also { constructor ->
                 assertEquals(
                     VisibilityLevel.PRIVATE,
-                    constructor.modifiers.getVisibilityLevel(),
+                    constructor.modifiers.visibilityLevel,
                 )
             }
         }
@@ -842,7 +842,7 @@ class CommonSealedClassTest : BaseModelTest() {
                 assertEquals(constructor.targetLanguages, TargetLanguageSet.KOTLIN_ONLY)
                 assertEquals(
                     VisibilityLevel.PRIVATE,
-                    constructor.modifiers.getVisibilityLevel(),
+                    constructor.modifiers.visibilityLevel,
                 )
             }
         }

@@ -74,27 +74,26 @@ internal sealed class DefaultBaseModifierList(
 
     private fun isSet(mask: Int) = flags and mask != 0
 
-    override fun annotations() = annotations
-
-    override fun getVisibilityLevel(): VisibilityLevel {
-        val visibilityFlags = flags and VISIBILITY_MASK
-        val levels = VISIBILITY_LEVEL_ENUMS
-        if (visibilityFlags >= levels.size) {
-            throw IllegalStateException(
-                "Visibility flags are invalid, expected value in range [0, " +
-                    levels.size +
-                    ") got " +
-                    visibilityFlags
-            )
+    override val visibilityLevel: VisibilityLevel
+        get() {
+            val visibilityFlags = flags and VISIBILITY_MASK
+            val levels = VISIBILITY_LEVEL_ENUMS
+            if (visibilityFlags >= levels.size) {
+                throw IllegalStateException(
+                    "Visibility flags are invalid, expected value in range [0, " +
+                        levels.size +
+                        ") got " +
+                        visibilityFlags
+                )
+            }
+            return levels[visibilityFlags]
         }
-        return levels[visibilityFlags]
-    }
 
-    override fun isPublic() = getVisibilityLevel() == VisibilityLevel.PUBLIC
+    override fun isPublic() = visibilityLevel == VisibilityLevel.PUBLIC
 
-    override fun isProtected() = getVisibilityLevel() == VisibilityLevel.PROTECTED
+    override fun isProtected() = visibilityLevel == VisibilityLevel.PROTECTED
 
-    override fun isInternal() = getVisibilityLevel() == VisibilityLevel.INTERNAL
+    override fun isInternal() = visibilityLevel == VisibilityLevel.INTERNAL
 
     override fun isPublishedApi(): Boolean {
         return isInternal() && hasPublishedApiAnnotation()
@@ -107,7 +106,7 @@ internal sealed class DefaultBaseModifierList(
      * [PublishedApi] annotation.
      */
     override fun hasApiVisibility(): Boolean {
-        return when (getVisibilityLevel()) {
+        return when (visibilityLevel) {
             VisibilityLevel.PUBLIC,
             VisibilityLevel.PROTECTED -> true
             VisibilityLevel.INTERNAL -> hasPublishedApiAnnotation()
@@ -116,12 +115,12 @@ internal sealed class DefaultBaseModifierList(
     }
 
     private fun hasPublishedApiAnnotation(): Boolean {
-        return annotations().any { it.qualifiedName == KOTLIN_PUBLISHED_API }
+        return annotations.any { it.qualifiedName == KOTLIN_PUBLISHED_API }
     }
 
-    override fun isPrivate() = getVisibilityLevel() == VisibilityLevel.PRIVATE
+    override fun isPrivate() = visibilityLevel == VisibilityLevel.PRIVATE
 
-    override fun isPackagePrivate() = getVisibilityLevel() == VisibilityLevel.PACKAGE_PRIVATE
+    override fun isPackagePrivate() = visibilityLevel == VisibilityLevel.PACKAGE_PRIVATE
 
     override fun isStatic() = isSet(STATIC)
 
@@ -542,7 +541,7 @@ private constructor(
         // in some output such as stubs or external annotations) but are not included in signature
         // files.
         val nonSignatureAnnotations =
-            revertFromModifiers?.annotations()?.filter { annotation ->
+            revertFromModifiers?.annotations?.filter { annotation ->
                 val targets = annotation.targets
                 targets.isNotEmpty() && AnnotationTarget.SIGNATURE_FILE !in targets
             } ?: emptyList()

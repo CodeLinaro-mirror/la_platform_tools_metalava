@@ -101,7 +101,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         foo.accept(
             object : BaseItemVisitor() {
                 override fun visitItem(item: Item) {
-                    item.modifiers.annotations().forEach {
+                    item.modifiers.annotations.forEach {
                         addDetails(it.fileLocation, it.toString())
                     }
                     addDetails(item.fileLocation, item.describe())
@@ -297,7 +297,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -357,7 +357,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -412,7 +412,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -467,7 +467,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val testClassTypeItem = classTypeItem("test.pkg.Test")
             val testClassObjectValue = classObjectValue(testClassTypeItem)
@@ -593,7 +593,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -658,7 +658,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -705,7 +705,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             // It is expected to be of array type
             val expectedAnno =
@@ -752,7 +752,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             // It is expected to be of array type
             val expectedAnno =
@@ -817,7 +817,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -882,7 +882,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -931,7 +931,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -1004,7 +1004,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val intValue = anno.assertAttribute("intValue").value
             assertValuesAreStrictlyEqual(
@@ -1100,7 +1100,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
                 .methods()
                 .single { it.name() == "method1" }
                 .let { methodItem ->
-                    val annotation = methodItem.modifiers.annotations().single()
+                    val annotation = methodItem.modifiers.annotations.single()
 
                     val value = annotation.assertAttribute(ANNOTATION_ATTR_VALUE).value
                     assertValuesAreStrictlyEqual(
@@ -1114,7 +1114,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
                 .methods()
                 .single { it.name() == "method2" }
                 .let { methodItem ->
-                    val annotation = methodItem.modifiers.annotations().single()
+                    val annotation = methodItem.modifiers.annotations.single()
 
                     val value = annotation.assertAttribute(ANNOTATION_ATTR_VALUE).value
                     assertValuesAreStrictlyEqual(
@@ -1163,7 +1163,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -1201,7 +1201,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             // This comes from the KaValueFactory, which does not have information about the
             // underlying value being an int.
             val expectedValueKa = primitiveValueForKind(attributePrimitive, underlyingKaValue)
-            property.modifiers.annotations().single().let { anno ->
+            property.modifiers.annotations.single().let { anno ->
                 assertValuesAreStrictlyEqual(
                     expectedValueKa,
                     anno.assertAttribute("attr").value,
@@ -1216,7 +1216,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             val setter = property.setter
             assertNotNull(setter, message = "setter method")
             val parameter = setter.parameters().single()
-            parameter.modifiers.annotations().single().let { anno ->
+            parameter.modifiers.annotations.single().let { anno ->
                 assertValuesAreStrictlyEqual(
                     expectedValuePsi,
                     anno.assertAttribute("attr").value,
@@ -1311,7 +1311,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -1347,7 +1347,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -1393,7 +1393,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -1426,7 +1426,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.FooKt")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val attribute = anno.assertAttribute("value")
             val expected =
@@ -1478,14 +1478,14 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             // Check that the annotation can be resolved to a class.
             val annoClass = anno.resolve()!!
             assertEquals("test.pkg.Test.Anno", annoClass.qualifiedName(), message = "anno class")
 
             // Check that the annotation can be resolved to a class.
-            val retentionAnno = annoClass.modifiers.annotations().single()
+            val retentionAnno = annoClass.modifiers.annotations.single()
             val retentionClass = retentionAnno.resolve()!!
             assertEquals(
                 "java.lang.annotation.Retention",
@@ -1543,7 +1543,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val annotation = testClass.modifiers.annotations().single()
+            val annotation = testClass.modifiers.annotations.single()
 
             assertNotNull(annotation.annotationClass)
         }
@@ -1575,7 +1575,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val annotationItem = testClass.modifiers.annotations().single()
+            val annotationItem = testClass.modifiers.annotations.single()
 
             // Make sure that it correctly computes targets for an annotation class from the
             // source path.
@@ -1697,7 +1697,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val annos = testClass.modifiers.annotations()
+            val annos = testClass.modifiers.annotations
 
             val expectedAnnos =
                 listOf(
@@ -1745,7 +1745,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val value = anno.assertAttribute(ANNOTATION_ATTR_VALUE).value
             assertEquals(literalValue("unknown"), value)
@@ -1783,7 +1783,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val value = anno.assertAttribute("attr").value
             assertEquals(literalValue("unknown"), value)
@@ -1821,7 +1821,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val value = anno.assertAttribute(ANNOTATION_ATTR_VALUE).value
             assertEquals(arrayValue(literalValue("unknown1"), literalValue("unknown2")), value)
@@ -1859,7 +1859,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val value = anno.assertAttribute("attr").value
             assertEquals(arrayValue(literalValue("unknown1"), literalValue("unknown2")), value)
@@ -1875,7 +1875,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
                 this.append(item).append('\n')
 
                 this.append("    annotations = ")
-                append(item.modifiers.annotations())
+                append(item.modifiers.annotations)
                 this.append('\n')
 
                 this.append("    type = ")

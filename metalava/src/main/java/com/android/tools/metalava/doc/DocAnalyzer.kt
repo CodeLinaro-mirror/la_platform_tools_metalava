@@ -168,7 +168,7 @@ class DocAnalyzer(
         codebase.accept(
             object : ApiFiltersVisitor(apiFilters = apiFilters) {
                 override fun visitItem(item: Item) {
-                    val annotations = item.modifiers.annotations()
+                    val annotations = item.modifiers.annotations
                     if (annotations.isEmpty()) {
                         return
                     }
@@ -277,7 +277,7 @@ class DocAnalyzer(
                     // TODO: Resource type annotations
 
                     // Handle nested annotations
-                    annotation.resolve()?.modifiers?.annotations()?.forEach { nested ->
+                    annotation.resolve()?.modifiers?.annotations?.forEach { nested ->
                         if (depth == 20) { // Temp debugging
                             throw StackOverflowError(
                                 "Unbounded recursion, processing annotation $annotation " +

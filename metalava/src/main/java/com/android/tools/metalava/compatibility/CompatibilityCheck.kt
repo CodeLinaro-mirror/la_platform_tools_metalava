@@ -483,8 +483,7 @@ private constructor(
         // Items must have the same name.
         if (candidate.name() != original.name()) return false
         // The new item can't be less visible than the old.
-        if (candidate.modifiers.getVisibilityLevel() < original.modifiers.getVisibilityLevel())
-            return false
+        if (candidate.modifiers.visibilityLevel < original.modifiers.visibilityLevel) return false
         // While it might be possible to switch to a method with a different return type in some
         // cases, in general this is not a safe source compatible change.
         if (
@@ -1493,11 +1492,11 @@ private constructor(
         val oldModifiers = old.modifiers
         val newModifiers = new.modifiers
 
-        if (oldModifiers.getVisibilityLevel() != newModifiers.getVisibilityLevel()) {
+        if (oldModifiers.visibilityLevel != newModifiers.visibilityLevel) {
             report(
                 Issues.CHANGED_SCOPE,
                 new,
-                "${new.describe(capitalize = true)} changed visibility from ${oldModifiers.getVisibilityLevel()} to ${newModifiers.getVisibilityLevel()}"
+                "${new.describe(capitalize = true)} changed visibility from ${oldModifiers.visibilityLevel} to ${newModifiers.visibilityLevel}"
             )
         }
 

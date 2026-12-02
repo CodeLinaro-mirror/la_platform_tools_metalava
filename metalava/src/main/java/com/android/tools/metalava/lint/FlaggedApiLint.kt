@@ -728,7 +728,7 @@ private class CoreFlaggedApiLint(
                     writer = writer,
                     config = NORMALIZING_MODIFIER_LIST_WRITER_CONFIG,
                 )
-            var annotations = item.modifiers.annotations()
+            var annotations = item.modifiers.annotations
             SignatureWriter.sdkExtensionApiAnnotationToInherit(item, annotations)?.let {
                 inheritedAnnotation ->
                 annotations = annotations + inheritedAnnotation

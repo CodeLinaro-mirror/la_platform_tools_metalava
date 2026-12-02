@@ -703,7 +703,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
     /** If this method is annotated with [JvmName], returns the jvm name from the annotation. */
     fun findJvmNameFromAnnotation(): String? {
         val jvmNameAnnotation =
-            modifiers.annotations().firstOrNull { it.qualifiedName == JVM_NAME } ?: return null
+            modifiers.annotations.firstOrNull { it.qualifiedName == JVM_NAME } ?: return null
         return (jvmNameAnnotation.attributes.singleOrNull()?.value as? StringValue)?.underlyingValue
     }
 }

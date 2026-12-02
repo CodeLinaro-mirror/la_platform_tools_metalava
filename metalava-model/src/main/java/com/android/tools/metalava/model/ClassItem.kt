@@ -1401,7 +1401,7 @@ interface ClassItem :
      * @param visibility the visibility of the constructor, defaults to the same as this class.
      */
     fun createImplicitDefaultConstructor(
-        visibility: VisibilityLevel = modifiers.getVisibilityLevel()
+        visibility: VisibilityLevel = modifiers.visibilityLevel
     ): ConstructorItem
 
     /** Add a method to this class. */

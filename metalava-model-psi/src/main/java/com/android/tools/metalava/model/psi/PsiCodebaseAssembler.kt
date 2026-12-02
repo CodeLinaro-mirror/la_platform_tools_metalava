@@ -476,7 +476,7 @@ internal class PsiCodebaseAssembler(
                         // If the annotation should be copied to the item, and it does not already
                         // exist in its annotations then add it to them.
                         if (shouldCopyTypeAnnotationToMethodItem(annotation)) {
-                            val itemAnnotations = item.modifiers.annotations()
+                            val itemAnnotations = item.modifiers.annotations
                             if (annotation !in itemAnnotations) {
                                 item.mutateModifiers { mutateAnnotations { add(annotation) } }
                             }

@@ -314,7 +314,7 @@ class CommonPackageItemTest : BaseModelTest() {
             val packageItem = codebase.assertPackage("test.pkg")
             assertEquals(
                 "@androidx.annotation.NonNull",
-                packageItem.modifiers.annotations().single().toString()
+                packageItem.modifiers.annotations.single().toString()
             )
         }
     }

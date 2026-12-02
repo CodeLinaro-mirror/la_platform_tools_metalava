@@ -28,15 +28,13 @@ interface BaseModifierList : ApiModifiers {
      */
     val keywordList: List<ModifierKeyword>
 
-    fun annotations(): List<AnnotationItem>
-
     override val annotations: List<AnnotationItem>
-        get() = annotations()
 
-    fun getVisibilityLevel(): VisibilityLevel
+    /** The visibility level of this modifier list. */
+    val visibilityLevel: VisibilityLevel
 
     override val visibility: ApiVisibility
-        get() = getVisibilityLevel().toApiVisibility()
+        get() = visibilityLevel.toApiVisibility()
 
     override val modifiers: Set<ApiModifier>
         get() = buildSet {
@@ -197,8 +195,8 @@ interface BaseModifierList : ApiModifiers {
      * ones in the given [other] modifier list
      */
     fun asAccessibleAs(other: BaseModifierList): Boolean {
-        val otherLevel = other.getVisibilityLevel()
-        val thisLevel = getVisibilityLevel()
+        val otherLevel = other.visibilityLevel
+        val thisLevel = visibilityLevel
         // Generally the access level enum order determines relative visibility. However, there is
         // an exception because
         // package private and internal are not directly comparable.
@@ -212,7 +210,7 @@ interface BaseModifierList : ApiModifiers {
 
     /** User visible description of the visibility in this modifier list */
     fun getVisibilityString(): String {
-        return getVisibilityLevel().userVisibleDescription
+        return visibilityLevel.userVisibleDescription
     }
 
     /**
@@ -220,7 +218,7 @@ interface BaseModifierList : ApiModifiers {
      * to the source code for the visibility modifiers in the modifier list
      */
     fun getVisibilityModifiers(): String {
-        return getVisibilityLevel().javaSourceCodeModifier
+        return visibilityLevel.javaSourceCodeModifier
     }
 
     /**
@@ -255,14 +253,14 @@ interface BaseModifierList : ApiModifiers {
 inline fun BaseModifierList.findAnnotation(
     predicate: (AnnotationItem) -> Boolean
 ): AnnotationItem? {
-    return annotations().firstOrNull(predicate)
+    return annotations.firstOrNull(predicate)
 }
 
 /**
  * Returns true iff the modifier list contains any annotation that matches the supplied predicate.
  */
 inline fun BaseModifierList.hasAnnotation(predicate: (AnnotationItem) -> Boolean): Boolean {
-    return annotations().any(predicate)
+    return annotations.any(predicate)
 }
 
 interface ModifierList : BaseModifierList {

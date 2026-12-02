@@ -196,7 +196,7 @@ class SelectedApiUpdater(
         var flaggedApiAnnotation: AnnotationItem? = null
 
         // Iterate over the annotations, checking to see if any match the surface rules.
-        val annotations = item.modifiers.annotations()
+        val annotations = item.modifiers.annotations
         for (annotationItem in annotations) {
             // Ignore any annotation that does not match.
             annotationItem.surfaceData?.let { surfaceData ->
@@ -658,7 +658,7 @@ class SelectedApiUpdater(
      * removed.
      */
     private fun reportOverlappingSurfaces(item: SelectableItem) {
-        val annotations = item.modifiers.annotations()
+        val annotations = item.modifiers.annotations
 
         // Map from matched surface to matched annotations.
         val surfaceToAnnotations =
@@ -718,8 +718,7 @@ class SelectedApiUpdater(
             // flag this warning if the developer explicitly included a `@hide` tag.
             item.documentation?.hasBlockTagOfType("hide") == true
         ) {
-            item.modifiers
-                .annotations()
+            item.modifiers.annotations
                 // Find the first show annotation.
                 .firstOrNull(AnnotationItem::isShowAnnotation)
                 ?.let { annotation ->
@@ -919,7 +918,7 @@ class SelectedApiUpdater(
                 enclosingApi != null && !enclosingApi.removed && !enclosingApi.hasRemovedAnnotation
             ) {
                 val annotation =
-                    enclosing.modifiers.annotations().firstOrNull {
+                    enclosing.modifiers.annotations.firstOrNull {
                         it.qualifiedName == ANDROID_FLAGGED_API && it.apiFlag != null
                     }
                 if (annotation != null) return annotation

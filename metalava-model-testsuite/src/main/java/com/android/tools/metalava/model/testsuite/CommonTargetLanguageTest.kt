@@ -211,7 +211,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
             assertThat(ctorImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(ctorImpl.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(ctorImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(ctorImpl.modifiers.isStatic()).isTrue()
 
             val boxImpl = intValue.assertMethod("box-impl", listOf("int"))
@@ -219,7 +219,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 assertThat(qualifiedName).isEqualTo("test.pkg.IntValue")
             }
             assertThat(boxImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(boxImpl.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(boxImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(boxImpl.modifiers.isStatic()).isTrue()
 
             val unboxImpl = intValue.assertMethod("unbox-impl", emptyList())
@@ -227,7 +227,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
             assertThat(unboxImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(unboxImpl.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(unboxImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(unboxImpl.modifiers.isStatic()).isFalse()
 
             assertThat(intValue.methods().map { it.name() })
@@ -842,7 +842,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val publicMangledMethod =
                 fooClass.assertMethod("publicValueClassFunction-RVb1_dM", emptyList())
             assertThat(publicMangledMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(publicMangledMethod.modifiers.getVisibilityLevel())
+            assertThat(publicMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
             publicMangledMethod.returnType().assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
@@ -852,7 +852,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("protectedValueClassFunction-RVb1_dM", emptyList())
             assertThat(protectedMangledMethod.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE)
-            assertThat(protectedMangledMethod.modifiers.getVisibilityLevel())
+            assertThat(protectedMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PROTECTED)
             protectedMangledMethod.returnType().assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
@@ -862,7 +862,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("internalValueClassFunction-RVb1_dM", emptyList())
             assertThat(internalMangledMethod.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE)
-            assertThat(internalMangledMethod.modifiers.getVisibilityLevel())
+            assertThat(internalMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
             internalMangledMethod.returnType().assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
@@ -874,7 +874,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("publicValueClassFunction", emptyList())
             assertThat(publicNonMangledMethod.targetLanguages)
                 .containsExactly(TargetLanguage.KOTLIN)
-            assertThat(publicNonMangledMethod.modifiers.getVisibilityLevel())
+            assertThat(publicNonMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
             publicNonMangledMethod.returnType().assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.IntValue")
@@ -885,7 +885,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("protectedValueClassFunction", emptyList())
             assertThat(protectedNonMangledMethod.targetLanguages)
                 .containsExactly(TargetLanguage.KOTLIN)
-            assertThat(protectedNonMangledMethod.modifiers.getVisibilityLevel())
+            assertThat(protectedNonMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PROTECTED)
             protectedNonMangledMethod.returnType().assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.IntValue")
@@ -955,7 +955,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val ctorImpl = intValue.assertMethod("constructor-impl", listOf("int"))
             assertThat(ctorImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(ctorImpl.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(ctorImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
 
             // Value class constructor can only be used from kotlin
             val ctor = intValue.assertConstructor(listOf("int"))
@@ -1047,7 +1047,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val publicMangledGetter =
                 fooClass.assertMethod("getPublicValueClassProperty-RVb1_dM", emptyList())
             assertThat(publicMangledGetter.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(publicMangledGetter.modifiers.getVisibilityLevel())
+            assertThat(publicMangledGetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
             publicMangledGetter.returnType().assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
@@ -1055,7 +1055,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val publicMangledSetter =
                 fooClass.assertMethod("setPublicValueClassProperty-Vxmw0xk", listOf("int"))
             assertThat(publicMangledSetter.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(publicMangledSetter.modifiers.getVisibilityLevel())
+            assertThat(publicMangledSetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
             publicMangledSetter.returnType().assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
@@ -1065,7 +1065,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("getProtectedValueClassProperty-RVb1_dM", emptyList())
             assertThat(protectedMangledGetter.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE)
-            assertThat(protectedMangledGetter.modifiers.getVisibilityLevel())
+            assertThat(protectedMangledGetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PROTECTED)
             protectedMangledGetter.returnType().assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
@@ -1074,7 +1074,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("setProtectedValueClassProperty-Vxmw0xk", listOf("int"))
             assertThat(protectedMangledSetter.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE)
-            assertThat(protectedMangledSetter.modifiers.getVisibilityLevel())
+            assertThat(protectedMangledSetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PROTECTED)
             protectedMangledSetter.returnType().assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
@@ -1084,7 +1084,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("getInternalValueClassProperty-RVb1_dM", emptyList())
             assertThat(internalMangledGetter.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE)
-            assertThat(internalMangledGetter.modifiers.getVisibilityLevel())
+            assertThat(internalMangledGetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
             internalMangledGetter.returnType().assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
@@ -1093,7 +1093,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("setInternalValueClassProperty-Vxmw0xk", listOf("int"))
             assertThat(internalMangledSetter.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE)
-            assertThat(internalMangledSetter.modifiers.getVisibilityLevel())
+            assertThat(internalMangledSetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
             internalMangledSetter.returnType().assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
@@ -1624,11 +1624,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(fooClass.properties()).isEmpty()
 
             val getter = fooClass.assertMethod("getFoo-RVb1_dM", emptyList())
-            assertThat(getter.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(getter.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
             assertThat(getter.annotationNames()).contains("kotlin.PublishedApi")
 
             val setter = fooClass.assertMethod("setFoo-Vxmw0xk", listOf("int"))
-            assertThat(setter.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(setter.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
             assertThat(setter.annotationNames()).contains("kotlin.PublishedApi")
         }
     }
@@ -1838,27 +1838,25 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val publicCtorClass = codebase.assertClass("test.pkg.PublicConstructor")
             val publicValueCtor = publicCtorClass.assertConstructor(listOf("test.pkg.IntValue"))
             assertThat(publicValueCtor.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            assertThat(publicValueCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicValueCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             val publicIntCtor =
                 publicCtorClass.assertConstructor(
                     listOf("int", "kotlin.jvm.internal.DefaultConstructorMarker")
                 )
             assertThat(publicIntCtor.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(publicIntCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicIntCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
 
             val internalCtorClass = codebase.assertClass("test.pkg.InternalConstructor")
             val internalValueCtor = internalCtorClass.assertConstructor(listOf("test.pkg.IntValue"))
             assertThat(internalValueCtor.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            assertThat(internalValueCtor.modifiers.getVisibilityLevel())
+            assertThat(internalValueCtor.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
             val internalIntCtor =
                 internalCtorClass.assertConstructor(
                     listOf("int", "kotlin.jvm.internal.DefaultConstructorMarker")
                 )
             assertThat(internalIntCtor.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(internalIntCtor.modifiers.getVisibilityLevel())
+            assertThat(internalIntCtor.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
         }
     }
@@ -3312,7 +3310,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val sourceFooFunction = fooClass.assertMethod("foo", listOf("int", "java.lang.String"))
             assertThat(sourceFooFunction.targetLanguages).isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(sourceFooFunction.modifiers.getVisibilityLevel())
+            assertThat(sourceFooFunction.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
             val generatedFooFunction =
@@ -3322,7 +3320,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 )
             assertThat(generatedFooFunction.targetLanguages)
                 .isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(generatedFooFunction.modifiers.getVisibilityLevel())
+            assertThat(generatedFooFunction.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
             val fooKtClass = codebase.assertClass("test.pkg.FooKt")
@@ -3331,7 +3329,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooKtClass.assertMethod("foo", listOf("int", "java.lang.String"))
             assertThat(sourceFooKtFunction.targetLanguages)
                 .isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(sourceFooKtFunction.modifiers.getVisibilityLevel())
+            assertThat(sourceFooKtFunction.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
             val generatedFooKtFunction =
@@ -3341,7 +3339,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 )
             assertThat(generatedFooKtFunction.targetLanguages)
                 .isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(generatedFooKtFunction.modifiers.getVisibilityLevel())
+            assertThat(generatedFooKtFunction.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
         }
     }
@@ -3580,8 +3578,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val sourceCtor = fooClass.assertConstructor(listOf("int", "java.lang.String"))
             assertThat(sourceCtor.targetLanguages).isEqualTo(TargetLanguageSet.ALL)
-            assertThat(sourceCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(sourceCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
 
             val generatedCtor =
                 fooClass.assertConstructor(
@@ -3593,8 +3590,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                     )
                 )
             assertThat(generatedCtor.targetLanguages).isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(generatedCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(generatedCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
         }
     }
 
@@ -3780,13 +3776,12 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val publicReified =
                 fooClass.assertMethod("publicReified", listOf("int", "java.lang.String"))
             assertThat(publicReified.targetLanguages).isEqualTo(TargetLanguageSet.KOTLIN_ONLY)
-            assertThat(publicReified.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicReified.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
 
             val internalReified =
                 fooClass.assertMethod("internalReified", listOf("int", "java.lang.String"))
             assertThat(internalReified.targetLanguages).isEqualTo(TargetLanguageSet.KOTLIN_ONLY)
-            assertThat(internalReified.modifiers.getVisibilityLevel())
+            assertThat(internalReified.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
             assertThat(fooClass.methods()).hasSize(2)
@@ -3840,13 +3835,12 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val publicReified =
                 testKtClass.assertMethod("publicReified", listOf("int", "java.lang.String"))
             assertThat(publicReified.targetLanguages).isEqualTo(TargetLanguageSet.KOTLIN_ONLY)
-            assertThat(publicReified.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicReified.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
 
             val internalReified =
                 testKtClass.assertMethod("internalReified", listOf("int", "java.lang.String"))
             assertThat(internalReified.targetLanguages).isEqualTo(TargetLanguageSet.KOTLIN_ONLY)
-            assertThat(internalReified.modifiers.getVisibilityLevel())
+            assertThat(internalReified.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
             assertThat(testKtClass.methods()).hasSize(2)

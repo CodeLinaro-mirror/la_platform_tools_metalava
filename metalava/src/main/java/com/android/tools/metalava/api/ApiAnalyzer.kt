@@ -177,7 +177,7 @@ class ApiAnalyzer(
         codebase.topLevelClassesFromSource.forEach { cls ->
             if (
                 cls.isFileFacade &&
-                    cls.modifiers.annotations().none { it.isSuppressCompatibilityAnnotation() } &&
+                    cls.modifiers.annotations.none { it.isSuppressCompatibilityAnnotation() } &&
                     cls.emit &&
                     allEmittableItemsHaveExperimentalAnnotations(cls.methods(), filterEmit) &&
                     allEmittableItemsHaveExperimentalAnnotations(cls.fields(), filterEmit) &&
@@ -202,7 +202,7 @@ class ApiAnalyzer(
         return items
             .filter { filterEmit.test(it) }
             .all { item ->
-                item.modifiers.annotations().any { it.isSuppressCompatibilityAnnotation() }
+                item.modifiers.annotations.any { it.isSuppressCompatibilityAnnotation() }
             }
     }
 

@@ -448,7 +448,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
         // Add annotations from the source version, and update deprecation status and visibility as
         // needed.
         callableItem.mutateModifiers {
-            for (annotationItem in originalCallableItem.modifiers.annotations()) {
+            for (annotationItem in originalCallableItem.modifiers.annotations) {
                 addAnnotation(annotationItem)
                 if (annotationItem.qualifiedName == KOTLIN_DEPRECATED) {
                     setDeprecated(true)

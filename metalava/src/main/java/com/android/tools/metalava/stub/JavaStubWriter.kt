@@ -170,7 +170,7 @@ internal class JavaStubWriter(
             if (item is SelectableItem) {
                 modifySelectableItemAnnotations(item)
             } else {
-                item.modifiers.annotations()
+                item.modifiers.annotations
             }
 
         modifierListWriter.write(item, annotations)
@@ -182,7 +182,7 @@ internal class JavaStubWriter(
      */
     private fun modifySelectableItemAnnotations(item: SelectableItem): List<AnnotationItem> {
         val modifierList = item.modifiers
-        var annotations = modifierList.annotations()
+        var annotations = modifierList.annotations
 
         // @FlaggedApi annotations are always converted to @RequiresFlag in stub files.
         // Developers are not allowed to add @RequiresFlag to flagged APIs to avoid duplicate
@@ -219,7 +219,7 @@ internal class JavaStubWriter(
                     // non-removed @FlaggedApi annotation.
                     if (!containingClassItem.selectedApi.hasRemovedAnnotation()) {
                         val flaggedApiAnnotation =
-                            containingClassItem.modifiers.annotations().findFlaggedApiAnnotation()
+                            containingClassItem.modifiers.annotations.findFlaggedApiAnnotation()
                         if (flaggedApiAnnotation != null) {
                             annotations = annotations + flaggedApiAnnotation
                             break

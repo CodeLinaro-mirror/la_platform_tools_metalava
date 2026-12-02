@@ -186,6 +186,6 @@ class CommonModifierListTest : BaseModelTest() {
         assertTrue(baseModifiers.equivalentTo(owner = null, otherModifiers))
         // Visibility is significant to equivalence, so after makeEquivalentTo the value should be
         // changed to the visibility from other.
-        assertEquals(baseModifiers.getVisibilityLevel(), VisibilityLevel.PROTECTED)
+        assertEquals(baseModifiers.visibilityLevel, VisibilityLevel.PROTECTED)
     }
 }

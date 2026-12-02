@@ -594,7 +594,7 @@ class FilterSignatureCommand :
                         ))
             ) {
                 val annotation =
-                    current.modifiers.annotations().firstOrNull {
+                    current.modifiers.annotations.firstOrNull {
                         it.qualifiedName == ANDROID_FLAGGED_API
                     }
                 if (annotation != null) return annotation

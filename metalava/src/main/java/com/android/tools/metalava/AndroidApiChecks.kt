@@ -235,7 +235,7 @@ class AndroidApiChecks(
         // Check to see if it mentions a constant name that could/should be an IntDef.
         if (type.isIntType() && content.check(CONTAINS_CONSTANT_NAME_PREDICATE)) {
             var foundTypeDef = false
-            for (annotation in item.modifiers.annotations()) {
+            for (annotation in item.modifiers.annotations) {
                 val cls = annotation.resolve() ?: continue
                 val modifiers = cls.modifiers
                 if (modifiers.findAnnotation(ANDROIDX_INT_DEF) != null) {

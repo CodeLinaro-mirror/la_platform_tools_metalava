@@ -260,7 +260,7 @@ class PsiPropertyItemTest : BaseModelTest() {
             val barApi = "ExperimentalBarApi"
 
             val annotationsOnWithFieldBackingField =
-                withFieldBackingField.modifiers.annotations().exceptNullness()
+                withFieldBackingField.modifiers.annotations.exceptNullness()
             assertEquals(1, annotationsOnWithFieldBackingField.size)
             assertEquals(fooApi, annotationsOnWithFieldBackingField.single().qualifiedName)
 
@@ -268,7 +268,7 @@ class PsiPropertyItemTest : BaseModelTest() {
                 propertyItem: PropertyItem,
                 expectedAnnotationName: String = fooApi,
             ) {
-                val annotations = propertyItem.modifiers.annotations().exceptNullness()
+                val annotations = propertyItem.modifiers.annotations.exceptNullness()
                 assertEquals(1, annotations.size)
                 assertEquals(expectedAnnotationName, annotations.single().qualifiedName)
             }
@@ -284,7 +284,7 @@ class PsiPropertyItemTest : BaseModelTest() {
                 expectedAnnotationCounts: Int,
                 expectedAnnotationName: String = barApi,
             ) {
-                val annotations = propertyItem.modifiers.annotations().exceptNullness()
+                val annotations = propertyItem.modifiers.annotations.exceptNullness()
                 assertEquals(expectedAnnotationCounts, annotations.size)
                 annotations.forEach { assertEquals(expectedAnnotationName, it.qualifiedName) }
             }

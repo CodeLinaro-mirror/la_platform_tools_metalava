@@ -1175,7 +1175,7 @@ private constructor(
                 val type =
                     enclosingTypeItemFactory.getMethodParameterType(
                         underlyingParameterType = parameterSymbol.returnType,
-                        itemAnnotations = containingCallable.modifiers.annotations(),
+                        itemAnnotations = containingCallable.modifiers.annotations,
                         fingerprint = fingerprint,
                         parameterIndex = sourceIndex,
                         isVarArg = false,
@@ -1202,7 +1202,7 @@ private constructor(
                 val type =
                     enclosingTypeItemFactory.getMethodParameterType(
                         underlyingParameterType = it.returnType,
-                        itemAnnotations = containingCallable.modifiers.annotations(),
+                        itemAnnotations = containingCallable.modifiers.annotations,
                         fingerprint = fingerprint,
                         parameterIndex = index,
                         isVarArg = false,
@@ -1230,7 +1230,7 @@ private constructor(
                 val type =
                     enclosingTypeItemFactory.getMethodParameterType(
                         underlyingParameterType = parameterSymbol.returnType,
-                        itemAnnotations = containingCallable.modifiers.annotations(),
+                        itemAnnotations = containingCallable.modifiers.annotations,
                         fingerprint = fingerprint,
                         parameterIndex = index,
                         isVarArg = parameterSymbol.isVararg,
@@ -1283,8 +1283,7 @@ private constructor(
 
     /** Finds any exception types listed with the @Throws annotation. */
     private fun throwsTypesFromModifiers(modifiers: MutableModifierList): List<ExceptionTypeItem> {
-        return modifiers
-            .annotations()
+        return modifiers.annotations
             .filter { annotationItem ->
                 annotationItem.qualifiedName == "kotlin.Throws" ||
                     annotationItem.qualifiedName == "kotlin.jvm.Throws"

@@ -341,7 +341,7 @@ class CommonMultiplatformClassItemTest : BaseModelTest() {
         ) {
             val fooClass = multiplatformCodebase.assertClass("test.pkg.Foo")
             fooClass.modifiers
-                .transformValues { modifiers -> modifiers.annotations().map { it.qualifiedName } }
+                .transformValues { modifiers -> modifiers.annotations.map { it.qualifiedName } }
                 .assertSourceSetValues(
                     "commonMain" to listOf("test.pkg.CommonAnnotation"),
                     "androidMain" to listOf("test.pkg.AndroidAnnotation"),

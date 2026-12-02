@@ -150,7 +150,7 @@ class PackageTracker(private val assembler: CodebaseAssembler) {
 
         // The packageItemFactory may provide its own modifiers so check to make sure that they are
         // public.
-        if (packageItem.modifiers.getVisibilityLevel() != VisibilityLevel.PUBLIC)
+        if (packageItem.modifiers.visibilityLevel != VisibilityLevel.PUBLIC)
             error("Package $packageItem is not public")
 
         addPackage(packageItem)

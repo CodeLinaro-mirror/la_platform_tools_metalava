@@ -475,7 +475,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val annoClassItem2 = codebase.assertClass("anno.FieldValue")
             val custAnno2Attr1 = customAnno2.assertAttribute("value")
 
-            assertEquals(3, fieldItem.modifiers.annotations().count())
+            assertEquals(3, fieldItem.modifiers.annotations.count())
 
             assertEquals(true, nullAnno.isNullable())
 
@@ -880,10 +880,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             assertEquals("Test", ctorItem.name())
             assertEquals(classItem, ctorItem.containingClass())
             assertEquals(classItem.type(), ctorItem.returnType())
-            assertEquals(
-                ctorItem.modifiers.getVisibilityLevel(),
-                classItem.modifiers.getVisibilityLevel()
-            )
+            assertEquals(ctorItem.modifiers.visibilityLevel, classItem.modifiers.visibilityLevel)
             assertEquals(emptyList(), ctorItem.throwsTypes())
             assertEquals(emptyList(), ctorItem.parameters())
         }

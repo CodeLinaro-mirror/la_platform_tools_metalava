@@ -381,7 +381,7 @@ class CommonMultiplatformCallableItemTest : BaseModelTest() {
                     "androidMain" to listOf("java.lang.IllegalStateException"),
                 )
             fooMethod.modifiers
-                .transformValues { modifiers -> modifiers.annotations().map { it.qualifiedName } }
+                .transformValues { modifiers -> modifiers.annotations.map { it.qualifiedName } }
                 .assertSourceSetValues(
                     "commonMain" to emptyList(),
                     "androidMain" to listOf("kotlin.jvm.Throws"),
@@ -575,8 +575,7 @@ class CommonMultiplatformCallableItemTest : BaseModelTest() {
             assertThat(stringParameter.parameterIndex).isEqualTo(0)
             stringParameter.modifiers
                 .transformValues { modifiers ->
-                    modifiers
-                        .annotations()
+                    modifiers.annotations
                         // The text model adds nullness annotations based on nullability suffixes.
                         .filter { !it.isNullnessAnnotation() }
                         .map { it.qualifiedName }
@@ -944,9 +943,7 @@ class CommonMultiplatformCallableItemTest : BaseModelTest() {
         ) {
             fun MultiplatformItem<*>.assertAnnotations(vararg expected: String) {
                 modifiers
-                    .transformValues { modifiers ->
-                        modifiers.annotations().map { it.qualifiedName }
-                    }
+                    .transformValues { modifiers -> modifiers.annotations.map { it.qualifiedName } }
                     .assertSourceSetValues(
                         "commonMain" to expected.toList(),
                     )

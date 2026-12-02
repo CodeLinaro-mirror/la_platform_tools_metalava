@@ -113,7 +113,7 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
                     )
             ) {
                 var annotated = false
-                val annotations = clazz.modifiers.annotations()
+                val annotations = clazz.modifiers.annotations
                 if (annotations.isNotEmpty()) {
                     for (annotation in annotations) {
                         if (SDK_WIDGET_ANNOTATION == annotation.qualifiedName) {
