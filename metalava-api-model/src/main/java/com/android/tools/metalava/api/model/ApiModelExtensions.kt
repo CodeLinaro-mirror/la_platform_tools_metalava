@@ -48,6 +48,10 @@ val ApiModifiers.isAbstract: Boolean
 val ApiModifiers.isFinal: Boolean
     get() = hasModifier(ApiModifier.FINAL)
 
+/** `true` if [ApiModifier.DEPRECATED] is present. */
+val ApiModifiers.isDeprecated: Boolean
+    get() = hasModifier(ApiModifier.DEPRECATED)
+
 /** `true` if [ApiClass.kind] is [ApiClassKind.CLASS]. */
 val ApiClass.isClass: Boolean
     get() = kind == ApiClassKind.CLASS

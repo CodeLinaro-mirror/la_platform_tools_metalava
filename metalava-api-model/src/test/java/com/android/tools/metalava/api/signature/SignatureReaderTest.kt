@@ -19,11 +19,14 @@
 package com.android.tools.metalava.api.signature
 
 import com.android.tools.metalava.api.model.ApiCodebase
+import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.FakeApiClass
 import com.android.tools.metalava.api.model.FakeApiCodebase
+import com.android.tools.metalava.api.model.FakeApiModifiers
 import com.android.tools.metalava.api.model.FakeApiPackage
 import com.android.tools.metalava.api.model.InternalMetalavaModelApi
+import com.android.tools.metalava.api.model.isDeprecated
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -97,6 +100,37 @@ class SignatureReaderTest {
         val rootNested = FakeApiClass("Outer.Inner", FakeApiPackage(""))
         assertThat(rootNested.packageName).isEmpty()
         assertThat(rootNested.jvmInternalName).isEqualTo("Outer\$Inner")
+    }
+
+    @Test
+    fun `ApiModifier exposes additional modifier constants and isDeprecated`() {
+        val deprecated = FakeApiModifiers(modifiers = setOf(ApiModifier.DEPRECATED))
+        assertThat(deprecated.isDeprecated).isTrue()
+        assertThat(FakeApiModifiers().isDeprecated).isFalse()
+
+        assertThat(
+                listOf(
+                        ApiModifier.SYNCHRONIZED,
+                        ApiModifier.NATIVE,
+                        ApiModifier.TRANSIENT,
+                        ApiModifier.VOLATILE,
+                        ApiModifier.STRICTFP,
+                        ApiModifier.DEFAULT,
+                        ApiModifier.VARARG,
+                        ApiModifier.DEPRECATED,
+                    )
+                    .map { it.name to it.toString() }
+            )
+            .containsExactly(
+                "synchronized" to "synchronized",
+                "native" to "native",
+                "transient" to "transient",
+                "volatile" to "volatile",
+                "strictfp" to "strictfp",
+                "default" to "default",
+                "vararg" to "vararg",
+                "deprecated" to "deprecated",
+            )
     }
 
     @Test

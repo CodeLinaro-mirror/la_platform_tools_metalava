@@ -176,6 +176,7 @@ package com.android.tools.metalava.api.model {
     method @InaccessibleFromKotlin public static boolean isAnnotationType(com.android.tools.metalava.api.model.ApiClass);
     method @InaccessibleFromKotlin public static boolean isClass(com.android.tools.metalava.api.model.ApiClass);
     method @InaccessibleFromKotlin public static boolean isConstructor(com.android.tools.metalava.api.model.ApiCallable);
+    method @InaccessibleFromKotlin public static boolean isDeprecated(com.android.tools.metalava.api.model.ApiModifiers);
     method @InaccessibleFromKotlin public static boolean isEnum(com.android.tools.metalava.api.model.ApiClass);
     method @InaccessibleFromKotlin public static boolean isFinal(com.android.tools.metalava.api.model.ApiModifiers);
     method @InaccessibleFromKotlin public static boolean isInterface(com.android.tools.metalava.api.model.ApiClass);
@@ -192,6 +193,7 @@ package com.android.tools.metalava.api.model {
     property public static boolean com.android.tools.metalava.api.model.ApiClass.isAnnotationType;
     property public static boolean com.android.tools.metalava.api.model.ApiClass.isClass;
     property public static boolean com.android.tools.metalava.api.model.ApiCallable.isConstructor;
+    property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isDeprecated;
     property public static boolean com.android.tools.metalava.api.model.ApiClass.isEnum;
     property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isFinal;
     property public static boolean com.android.tools.metalava.api.model.ApiClass.isInterface;
@@ -210,14 +212,30 @@ package com.android.tools.metalava.api.model {
     property public String name;
     field public static final com.android.tools.metalava.api.model.ApiModifier ABSTRACT;
     field public static final com.android.tools.metalava.api.model.ApiModifier.Companion Companion;
+    field public static final com.android.tools.metalava.api.model.ApiModifier DEFAULT;
+    field public static final com.android.tools.metalava.api.model.ApiModifier DEPRECATED;
     field public static final com.android.tools.metalava.api.model.ApiModifier FINAL;
+    field public static final com.android.tools.metalava.api.model.ApiModifier NATIVE;
     field public static final com.android.tools.metalava.api.model.ApiModifier STATIC;
+    field public static final com.android.tools.metalava.api.model.ApiModifier STRICTFP;
+    field public static final com.android.tools.metalava.api.model.ApiModifier SYNCHRONIZED;
+    field public static final com.android.tools.metalava.api.model.ApiModifier TRANSIENT;
+    field public static final com.android.tools.metalava.api.model.ApiModifier VARARG;
+    field public static final com.android.tools.metalava.api.model.ApiModifier VOLATILE;
   }
 
   public static final class ApiModifier.Companion {
     property public com.android.tools.metalava.api.model.ApiModifier ABSTRACT;
+    property public com.android.tools.metalava.api.model.ApiModifier DEFAULT;
+    property public com.android.tools.metalava.api.model.ApiModifier DEPRECATED;
     property public com.android.tools.metalava.api.model.ApiModifier FINAL;
+    property public com.android.tools.metalava.api.model.ApiModifier NATIVE;
     property public com.android.tools.metalava.api.model.ApiModifier STATIC;
+    property public com.android.tools.metalava.api.model.ApiModifier STRICTFP;
+    property public com.android.tools.metalava.api.model.ApiModifier SYNCHRONIZED;
+    property public com.android.tools.metalava.api.model.ApiModifier TRANSIENT;
+    property public com.android.tools.metalava.api.model.ApiModifier VARARG;
+    property public com.android.tools.metalava.api.model.ApiModifier VOLATILE;
   }
 
   public interface ApiModifiers {

@@ -38,5 +38,29 @@ private constructor(
 
         /** The `final` modifier. */
         @JvmField val FINAL = ApiModifier("final")
+
+        /** The `synchronized` modifier. */
+        @JvmField val SYNCHRONIZED = ApiModifier("synchronized")
+
+        /** The `native` modifier. */
+        @JvmField val NATIVE = ApiModifier("native")
+
+        /** The `transient` modifier. */
+        @JvmField val TRANSIENT = ApiModifier("transient")
+
+        /** The `volatile` modifier. */
+        @JvmField val VOLATILE = ApiModifier("volatile")
+
+        /** The `strictfp` modifier. */
+        @JvmField val STRICTFP = ApiModifier("strictfp")
+
+        /** The `default` modifier on interface methods. */
+        @JvmField val DEFAULT = ApiModifier("default")
+
+        /** The `vararg` modifier on parameters. */
+        @JvmField val VARARG = ApiModifier("vararg")
+
+        /** The `deprecated` modifier (also set when `@Deprecated` is present). */
+        @JvmField val DEPRECATED = ApiModifier("deprecated")
     }
 }

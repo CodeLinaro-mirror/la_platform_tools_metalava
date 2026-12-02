@@ -44,6 +44,14 @@ interface BaseModifierList : ApiModifiers {
             if (isStatic()) add(ApiModifier.STATIC)
             if (isAbstract()) add(ApiModifier.ABSTRACT)
             if (isFinal()) add(ApiModifier.FINAL)
+            if (isSynchronized()) add(ApiModifier.SYNCHRONIZED)
+            if (isNative()) add(ApiModifier.NATIVE)
+            if (isTransient()) add(ApiModifier.TRANSIENT)
+            if (isVolatile()) add(ApiModifier.VOLATILE)
+            if (isStrictFp()) add(ApiModifier.STRICTFP)
+            if (isDefault()) add(ApiModifier.DEFAULT)
+            if (isVarArg()) add(ApiModifier.VARARG)
+            if (isDeprecated()) add(ApiModifier.DEPRECATED)
         }
 
     override fun hasModifier(modifier: ApiModifier): Boolean =
@@ -51,6 +59,14 @@ interface BaseModifierList : ApiModifiers {
             ApiModifier.STATIC -> isStatic()
             ApiModifier.ABSTRACT -> isAbstract()
             ApiModifier.FINAL -> isFinal()
+            ApiModifier.SYNCHRONIZED -> isSynchronized()
+            ApiModifier.NATIVE -> isNative()
+            ApiModifier.TRANSIENT -> isTransient()
+            ApiModifier.VOLATILE -> isVolatile()
+            ApiModifier.STRICTFP -> isStrictFp()
+            ApiModifier.DEFAULT -> isDefault()
+            ApiModifier.VARARG -> isVarArg()
+            ApiModifier.DEPRECATED -> isDeprecated()
             else -> false
         }
 

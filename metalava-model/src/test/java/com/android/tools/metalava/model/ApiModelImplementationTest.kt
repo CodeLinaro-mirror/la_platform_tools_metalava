@@ -33,6 +33,7 @@ import com.android.tools.metalava.api.model.ApiValue
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.api.model.ApiWildcardType
 import com.android.tools.metalava.api.model.isAbstract
+import com.android.tools.metalava.api.model.isDeprecated
 import com.android.tools.metalava.api.model.isFinal
 import com.android.tools.metalava.api.model.isInternal
 import com.android.tools.metalava.api.model.isProtected
@@ -88,10 +89,31 @@ class ApiModelImplementationTest {
                     setStatic(true)
                     setFinal(true)
                     setAbstract(true)
+                    setSynchronized(true)
+                    setNative(true)
+                    setTransient(true)
+                    setVolatile(true)
+                    setStrictFp(true)
+                    setDefault(true)
+                    setVarArg(true)
+                    setDeprecated(true)
                 }
                 .toImmutable()
         val apiModifiers: ApiModifiers = modifierList
-        val allApiModifiers = setOf(ApiModifier.STATIC, ApiModifier.ABSTRACT, ApiModifier.FINAL)
+        val allApiModifiers =
+            setOf(
+                ApiModifier.STATIC,
+                ApiModifier.ABSTRACT,
+                ApiModifier.FINAL,
+                ApiModifier.SYNCHRONIZED,
+                ApiModifier.NATIVE,
+                ApiModifier.TRANSIENT,
+                ApiModifier.VOLATILE,
+                ApiModifier.STRICTFP,
+                ApiModifier.DEFAULT,
+                ApiModifier.VARARG,
+                ApiModifier.DEPRECATED,
+            )
 
         assertSame(modifierList, apiModifiers)
         assertEquals(ApiVisibility.PUBLIC, apiModifiers.visibility)
@@ -101,6 +123,7 @@ class ApiModelImplementationTest {
         assertTrue(apiModifiers.isStatic)
         assertTrue(apiModifiers.isFinal)
         assertTrue(apiModifiers.isAbstract)
+        assertTrue(apiModifiers.isDeprecated)
         assertEquals(allApiModifiers, apiModifiers.modifiers)
         for (modifier in allApiModifiers) {
             assertTrue(apiModifiers.hasModifier(modifier), "Expected $modifier")
@@ -159,9 +182,22 @@ class ApiModelImplementationTest {
         assertFalse(protectedModifiers.isPublic)
         assertFalse(protectedModifiers.isInternal)
         assertTrue(protectedModifiers.modifiers.isEmpty())
-        assertFalse(protectedModifiers.hasModifier(ApiModifier.STATIC))
-        assertFalse(protectedModifiers.hasModifier(ApiModifier.ABSTRACT))
-        assertFalse(protectedModifiers.hasModifier(ApiModifier.FINAL))
+        for (modifier in
+            listOf(
+                ApiModifier.STATIC,
+                ApiModifier.ABSTRACT,
+                ApiModifier.FINAL,
+                ApiModifier.SYNCHRONIZED,
+                ApiModifier.NATIVE,
+                ApiModifier.TRANSIENT,
+                ApiModifier.VOLATILE,
+                ApiModifier.STRICTFP,
+                ApiModifier.DEFAULT,
+                ApiModifier.VARARG,
+                ApiModifier.DEPRECATED,
+            )) {
+            assertFalse(protectedModifiers.hasModifier(modifier), "Unexpected $modifier")
+        }
 
         val internalModifiers: ApiModifiers = createImmutableModifiers(VisibilityLevel.INTERNAL)
         assertEquals(ApiVisibility.INTERNAL, internalModifiers.visibility)
