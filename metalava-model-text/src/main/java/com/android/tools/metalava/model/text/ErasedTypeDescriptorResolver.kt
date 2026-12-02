@@ -14,14 +14,14 @@
  * limitations under the License.
  */
 
-package com.android.tools.metalava.apilevels
+package com.android.tools.metalava.model.text
 
 /**
  * Resolves raw signature file type strings into erased JVM internal names (`pkg/Outer$Inner`) and
  * JVM type descriptors (`I`, `[Ljava/lang/String;`, etc.) without constructing
  * [com.android.tools.metalava.model.TypeItem] instances.
  */
-internal class ErasedTypeDescriptorResolver {
+class ErasedTypeDescriptorResolver {
 
     /**
      * Resolves a class or interface [type] string (such as from an `extends` or `implements`

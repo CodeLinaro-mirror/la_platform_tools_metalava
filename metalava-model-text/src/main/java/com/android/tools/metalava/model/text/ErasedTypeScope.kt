@@ -14,9 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.tools.metalava.apilevels
-
-import com.android.tools.metalava.model.text.ParsedTypeParameter
+package com.android.tools.metalava.model.text
 
 /**
  * Lexical scope mapping in-scope type parameter names (such as `T` in `<T extends CharSequence>`)
@@ -25,7 +23,7 @@ import com.android.tools.metalava.model.text.ParsedTypeParameter
  *
  * Scopes can be nested (outer class -> inner class -> method/constructor) via [extend].
  */
-internal sealed class ErasedTypeScope {
+sealed class ErasedTypeScope {
 
     /**
      * Looks up the erased JVM descriptor (e.g. `Ljava/lang/Object;`) for the type parameter named

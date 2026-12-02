@@ -26,6 +26,8 @@ import com.android.tools.metalava.model.createMutableModifiers
 import com.android.tools.metalava.model.parser.LineMap
 import com.android.tools.metalava.model.parser.SharedTokenType
 import com.android.tools.metalava.model.parser.TokenStream
+import com.android.tools.metalava.model.text.ErasedTypeDescriptorResolver
+import com.android.tools.metalava.model.text.ErasedTypeScope
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.model.text.ParsedParameter
 import com.android.tools.metalava.model.text.ParsedRecordComponent

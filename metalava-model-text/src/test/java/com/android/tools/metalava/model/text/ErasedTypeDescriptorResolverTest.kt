@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-package com.android.tools.metalava.apilevels
+package com.android.tools.metalava.model.text
 
-import com.android.tools.metalava.model.text.ParsedTypeParameter
 import com.android.tools.metalava.model.type.TypeString
 import kotlin.test.assertEquals
 import org.junit.Test
