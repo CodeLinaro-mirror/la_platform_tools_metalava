@@ -30,7 +30,8 @@ import javax.tools.ToolProvider
 
 /**
  * Compiles Java [sources] with `javac` against only `:metalava-doc-plugin-api`,
- * `:metalava-api-model`, and `kotlin-stdlib`, then packages the compiled classes and optional
+ * `:metalava-api-model`, and `kotlin-stdlib`, then packages the compiled classes, optional
+ * [resources], and optional
  * `META-INF/services/com.android.tools.metalava.api.docplugin.AnnotationDocPlugin` file into a real
  * JAR inside [workDir].
  */
@@ -39,6 +40,7 @@ internal fun compileDocPluginJar(
     jarName: String,
     sources: Map<String, String>,
     serviceProviders: List<String>,
+    resources: Map<String, String> = emptyMap(),
 ): File {
     val srcDir = File(workDir, "src").apply { mkdirs() }
     val classesDir = File(workDir, "classes").apply { mkdirs() }
@@ -105,6 +107,12 @@ internal fun compileDocPluginJar(
                 jos.write(file.readBytes())
                 jos.closeEntry()
             }
+
+        for ((resourcePath, content) in resources) {
+            jos.putNextEntry(JarEntry(resourcePath))
+            jos.write(content.toByteArray(StandardCharsets.UTF_8))
+            jos.closeEntry()
+        }
 
         if (serviceProviders.isNotEmpty()) {
             val servicePath = "META-INF/services/${AnnotationDocPlugin::class.java.name}"

@@ -1577,16 +1577,228 @@ class DocPluginIntegrationTest : DriverTest() {
         )
     }
 
+    @Test
+    fun `compiled JAR plugin binds proxy with ApiBindingConstructor, loads resource, and links cross-class`() {
+        val pluginJar =
+            compilePluginJar(
+                jarName = "external-bind-plugin.jar",
+                sources =
+                    mapOf(
+                        "test/plugin/ExternalProxy.java" to
+                            """
+                                package test.plugin;
+
+                                import com.android.tools.metalava.api.model.ApiFieldReferenceValue;
+                                import com.android.tools.metalava.api.model.ApiItem;
+                                import com.android.tools.metalava.api.model.binding.ApiBindingConstructor;
+
+                                public final class ExternalProxy {
+                                    public final ApiItem target;
+                                    public final String title;
+                                    public final ApiFieldReferenceValue constant;
+
+                                    public ExternalProxy(String title) {
+                                        throw new AssertionError("Unannotated constructor must not be selected");
+                                    }
+
+                                    @ApiBindingConstructor
+                                    public ExternalProxy(
+                                            ApiItem target,
+                                            String title,
+                                            ApiFieldReferenceValue constant) {
+                                        this.target = target;
+                                        this.title = title;
+                                        this.constant = constant;
+                                    }
+                                }
+                            """
+                                .trimIndent(),
+                        "test/plugin/ExternalBindPlugin.java" to
+                            """
+                                package test.plugin;
+
+                                import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin;
+                                import com.android.tools.metalava.api.docplugin.AnnotationDocSession;
+                                import com.android.tools.metalava.api.docplugin.DocLookupContext;
+                                import com.android.tools.metalava.api.docplugin.DocOutputSink;
+                                import com.android.tools.metalava.api.docplugin.DocPlacement;
+                                import com.android.tools.metalava.api.docplugin.DocPluginInitContext;
+                                import com.android.tools.metalava.api.docplugin.DocPluginSpi;
+                                import com.android.tools.metalava.api.model.ApiAnnotation;
+                                import com.android.tools.metalava.api.model.ApiField;
+                                import com.android.tools.metalava.api.model.ApiItem;
+                                import java.io.IOException;
+                                import java.io.InputStream;
+                                import java.nio.charset.StandardCharsets;
+                                import java.util.Collections;
+                                import java.util.Set;
+
+                                public final class ExternalBindPlugin implements AnnotationDocPlugin {
+                                    @Override
+                                    public String getId() {
+                                        return "test.externalbind";
+                                    }
+
+                                    @Override
+                                    public int getSpiVersion() {
+                                        return DocPluginSpi.SPI_VERSION;
+                                    }
+
+                                    @Override
+                                    public Set<String> getSupportedAnnotations() {
+                                        return Collections.singleton("test.pkg.ExternalDoc");
+                                    }
+
+                                    @Override
+                                    public AnnotationDocSession createSession(DocPluginInitContext context) {
+                                        if (context.fileOption("optional") != null) {
+                                            context.reportConfigError("Expected omitted fileOption to be null");
+                                        }
+                                        if (context.stringOption("missing") != null) {
+                                            context.reportConfigError("Expected omitted stringOption to be null");
+                                        }
+                                        final String resourcePrefix;
+                                        try (InputStream stream =
+                                                getClass().getResourceAsStream("/schemas/prefix.txt")) {
+                                            if (stream == null) {
+                                                throw new AssertionError("Missing bundled resource");
+                                            }
+                                            resourcePrefix =
+                                                    new String(
+                                                            stream.readAllBytes(),
+                                                            StandardCharsets.UTF_8)
+                                                            .trim();
+                                        } catch (IOException e) {
+                                            throw new RuntimeException(e);
+                                        }
+                                        return new AnnotationDocSession() {
+                                            @Override
+                                            public void process(
+                                                    ApiAnnotation annotation,
+                                                    ApiItem target,
+                                                    DocLookupContext lookup,
+                                                    DocOutputSink sink) {
+                                                ExternalProxy proxy =
+                                                        lookup.bind(
+                                                                annotation,
+                                                                target,
+                                                                ExternalProxy.class);
+                                                if (proxy == null) {
+                                                    return;
+                                                }
+                                                ApiField field = proxy.constant.resolve();
+                                                String labeledField =
+                                                        lookup.linkToField(
+                                                                target,
+                                                                field,
+                                                                "customLabel",
+                                                                () -> "HIDDEN_FIELD");
+                                                String classLink =
+                                                        lookup.linkToClass(
+                                                                target,
+                                                                "test.other.Constants",
+                                                                () -> "HIDDEN_CLASS");
+                                                String methodLink =
+                                                        lookup.linkToMethod(
+                                                                target,
+                                                                "test.other.Constants",
+                                                                "helper",
+                                                                Collections.emptyList(),
+                                                                () -> "HIDDEN_METHOD");
+                                                sink.append(
+                                                        resourcePrefix
+                                                                + ": "
+                                                                + proxy.title
+                                                                + " | "
+                                                                + proxy.target.getItemDescription()
+                                                                + " | "
+                                                                + labeledField
+                                                                + " | "
+                                                                + classLink
+                                                                + " | "
+                                                                + methodLink,
+                                                        DocPlacement.MAIN);
+                                            }
+                                        };
+                                    }
+                                }
+                            """
+                                .trimIndent(),
+                    ),
+                serviceProviders = listOf("test.plugin.ExternalBindPlugin"),
+                resources = mapOf("schemas/prefix.txt" to "BundledPrefix\n"),
+            )
+
+        check(
+            docStubs = true,
+            checkCompilation = true,
+            extraArguments = arrayOf(ARG_DOC_PLUGIN, pluginJar.path),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface ExternalDoc {
+                                String title();
+                                int constant();
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.other;
+
+                            public final class Constants {
+                                public static final int FLAG_VALUE = 7;
+
+                                public static void helper() {}
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import test.other.Constants;
+
+                            public class Subject {
+                                @ExternalDoc(title = "Details", constant = Constants.FLAG_VALUE)
+                                public void run() {}
+                            }
+                        """,
+                    ),
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Subject {
+                            public Subject() { throw new RuntimeException("Stub!"); }
+                            /** BundledPrefix: Details | method test.pkg.Subject.run() | {@link test.other.Constants#FLAG_VALUE customLabel} | {@link test.other.Constants} | {@link test.other.Constants#helper} */
+                            public void run() { throw new RuntimeException("Stub!"); }
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
     /** Compiles [sources] into a real test plugin JAR under [temporaryFolder]. */
     private fun compilePluginJar(
         jarName: String,
         sources: Map<String, String>,
         serviceProviders: List<String>,
+        resources: Map<String, String> = emptyMap(),
     ): File =
         compileDocPluginJar(
             workDir = temporaryFolder.newFolder("jar-${jarName.removeSuffix(".jar")}"),
             jarName = jarName,
             sources = sources,
             serviceProviders = serviceProviders,
+            resources = resources,
         )
 }
