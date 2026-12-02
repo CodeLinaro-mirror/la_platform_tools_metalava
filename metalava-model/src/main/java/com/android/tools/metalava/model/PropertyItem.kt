@@ -33,7 +33,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
     val constructorParameter: ParameterItem?
 
     /** The type of this property */
-    override fun type(): TypeItem
+    override val type: TypeItem
 
     /** The receiver type of this property, if one exists. */
     val receiver: TypeItem?
@@ -70,7 +70,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
     private fun contextString(): String {
         return if (contextParameters.isNotEmpty()) {
             "(${contextParameters.joinToString(", ") {
-                "context " + it.type().toTypeString(TypeStringConfiguration.DEFAULT_KOTLIN_NULLS)
+                "context " + it.type.toTypeString(TypeStringConfiguration.DEFAULT_KOTLIN_NULLS)
             }})"
         } else {
             ""
@@ -122,7 +122,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
         result =
             31 * result +
                 contextParameters.fold(1) { acc, param ->
-                    31 * acc + TypeComparator.NULLABILITY_AWARE.hash(param.type())
+                    31 * acc + TypeComparator.NULLABILITY_AWARE.hash(param.type)
                 }
         return result
     }
@@ -164,8 +164,8 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
             contextParameters2: List<ParameterItem>
         ): Boolean {
             return equalContextParameterTypes(
-                contextParameters1.map { it.type() },
-                contextParameters2.map { it.type() }
+                contextParameters1.map { it.type },
+                contextParameters2.map { it.type }
             )
         }
 

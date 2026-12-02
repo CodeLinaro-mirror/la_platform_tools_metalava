@@ -257,7 +257,7 @@ class AnnotationsMerger(
                 override fun compareItems(old: Item, new: Item) {
                     val itemAnnotations = old.modifiers.annotations
                     mergeQualifierAnnotations(itemAnnotations, new)
-                    old.type()?.let {
+                    old.type?.let {
                         // Ignore type annotations that are duplicates of the item's annotations.
                         val typeAnnotations =
                             it.modifiers.annotations.filter { it !in itemAnnotations }
@@ -268,7 +268,7 @@ class AnnotationsMerger(
                 override fun removedItem(old: SelectableItem, from: SelectableItem?) {
                     // Do not report missing items if there are no annotations to copy.
                     if (old.modifiers.annotations.isEmpty()) {
-                        old.type()?.let { typeItem ->
+                        old.type?.let { typeItem ->
                             if (typeItem.modifiers.annotations.isEmpty()) return
                         } ?: return
                     }
@@ -784,7 +784,7 @@ class AnnotationsMerger(
         if (item is ClassItem || item is PackageItem) return
 
         // Check to make sure that the item has a type.
-        val typeItem = item.type() ?: return
+        val typeItem = item.type ?: return
 
         // If the nullability after is null then nullability annotations cannot have been added so
         // there is nothing to check.
@@ -822,7 +822,7 @@ class AnnotationsMerger(
         // Convert the pairs of name/value strings into a list of AnnotationAttributes.
         val annotationAttributes =
             attributes.map { (name, sourceValue) ->
-                val attributeType = annotationClass?.methods?.first { it.name == name }?.type()
+                val attributeType = annotationClass?.methods?.first { it.name == name }?.type
                 val value: Value =
                     valueParser.parse(attributeType, sourceValue)
                         // Throw an exception if no value could be found.

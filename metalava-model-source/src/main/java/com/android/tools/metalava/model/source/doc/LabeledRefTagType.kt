@@ -1188,7 +1188,7 @@ private fun TypeItem.fullyQualify(
                                     )
 
                                 // Use the resolved class's type.
-                                resolved.type()
+                                resolved.type
                             }
                             else -> {
                                 // Report any issues with resolving the class.

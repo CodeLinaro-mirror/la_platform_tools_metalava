@@ -207,7 +207,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val intValue = codebase.assertClass("test.pkg.IntValue")
 
             val ctorImpl = intValue.assertMethod("constructor-impl", listOf("int"))
-            ctorImpl.returnType().assertPrimitiveTypeItem {
+            ctorImpl.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
             assertThat(ctorImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
@@ -215,7 +215,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(ctorImpl.modifiers.isStatic).isTrue()
 
             val boxImpl = intValue.assertMethod("box-impl", listOf("int"))
-            boxImpl.returnType().assertClassTypeItem {
+            boxImpl.returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.IntValue")
             }
             assertThat(boxImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
@@ -223,7 +223,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(boxImpl.modifiers.isStatic).isTrue()
 
             val unboxImpl = intValue.assertMethod("unbox-impl", emptyList())
-            unboxImpl.returnType().assertPrimitiveTypeItem {
+            unboxImpl.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
             assertThat(unboxImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
@@ -318,7 +318,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val mangledMethod = fooClass.assertMethod("usesIntValue-Vxmw0xk", listOf("int"))
             assertThat(mangledMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethod.returnType().assertPrimitiveTypeItem {
+            mangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
@@ -390,7 +390,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val mangledMethod = intValue.assertMethod("foo-impl", listOf("int"))
             assertThat(mangledMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethod.returnType().assertPrimitiveTypeItem {
+            mangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
@@ -512,25 +512,25 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val mangledMethodA = foo.assertMethod("foo-GHfTWwk", listOf("int"))
             assertThat(mangledMethodA.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethodA.returnType().assertPrimitiveTypeItem {
+            mangledMethodA.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val mangledMethodB = foo.assertMethod("foo-wveqTnY", listOf("int"))
             assertThat(mangledMethodB.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethodB.returnType().assertPrimitiveTypeItem {
+            mangledMethodB.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val nonMangledMethodA = foo.assertMethod("foo", listOf("test.pkg.IntValueA"))
             assertThat(nonMangledMethodA.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            nonMangledMethodA.returnType().assertPrimitiveTypeItem {
+            nonMangledMethodA.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val nonMangledMethodB = foo.assertMethod("foo", listOf("test.pkg.IntValueB"))
             assertThat(nonMangledMethodB.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            nonMangledMethodB.returnType().assertPrimitiveTypeItem {
+            nonMangledMethodB.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
@@ -669,13 +669,13 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val mangledMethod = barClass.assertMethod("foobar-RVb1_dM", emptyList())
             assertThat(mangledMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethod.returnType().assertPrimitiveTypeItem {
+            mangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
 
             val nonMangledMethod = barClass.assertMethod("foobar", emptyList())
             assertThat(nonMangledMethod.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            nonMangledMethod.returnType().assertClassTypeItem {
+            nonMangledMethod.returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.IntValue")
                 assertThat(modifiers.isNonNull).isTrue()
             }
@@ -753,12 +753,12 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val bytecodeMethod =
                 facadeClass.assertMethod("toIntValue", listOf("int"), TargetLanguage.BYTECODE)
             assertThat(bytecodeMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(bytecodeMethod.returnType().toTypeString()).isEqualTo("int")
+            assertThat(bytecodeMethod.returnType.toTypeString()).isEqualTo("int")
 
             val kotlinMethod =
                 facadeClass.assertMethod("toIntValue", listOf("int"), TargetLanguage.KOTLIN)
             assertThat(kotlinMethod.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            assertThat(kotlinMethod.returnType().toTypeString()).isEqualTo("test.pkg.IntValue")
+            assertThat(kotlinMethod.returnType.toTypeString()).isEqualTo("test.pkg.IntValue")
         }
     }
 
@@ -844,7 +844,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(publicMangledMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
             assertThat(publicMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
-            publicMangledMethod.returnType().assertPrimitiveTypeItem {
+            publicMangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
 
@@ -854,7 +854,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 .containsExactly(TargetLanguage.BYTECODE)
             assertThat(protectedMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PROTECTED)
-            protectedMangledMethod.returnType().assertPrimitiveTypeItem {
+            protectedMangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
 
@@ -864,7 +864,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 .containsExactly(TargetLanguage.BYTECODE)
             assertThat(internalMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
-            internalMangledMethod.returnType().assertPrimitiveTypeItem {
+            internalMangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
 
@@ -876,7 +876,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 .containsExactly(TargetLanguage.KOTLIN)
             assertThat(publicNonMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
-            publicNonMangledMethod.returnType().assertClassTypeItem {
+            publicNonMangledMethod.returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.IntValue")
                 assertThat(modifiers.isNonNull).isTrue()
             }
@@ -887,7 +887,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 .containsExactly(TargetLanguage.KOTLIN)
             assertThat(protectedNonMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PROTECTED)
-            protectedNonMangledMethod.returnType().assertClassTypeItem {
+            protectedNonMangledMethod.returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.IntValue")
                 assertThat(modifiers.isNonNull).isTrue()
             }
@@ -1049,7 +1049,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(publicMangledGetter.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
             assertThat(publicMangledGetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
-            publicMangledGetter.returnType().assertPrimitiveTypeItem {
+            publicMangledGetter.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
             val publicMangledSetter =
@@ -1057,7 +1057,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(publicMangledSetter.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
             assertThat(publicMangledSetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
-            publicMangledSetter.returnType().assertPrimitiveTypeItem {
+            publicMangledSetter.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
@@ -1067,7 +1067,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 .containsExactly(TargetLanguage.BYTECODE)
             assertThat(protectedMangledGetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PROTECTED)
-            protectedMangledGetter.returnType().assertPrimitiveTypeItem {
+            protectedMangledGetter.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
             val protectedMangledSetter =
@@ -1076,7 +1076,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 .containsExactly(TargetLanguage.BYTECODE)
             assertThat(protectedMangledSetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PROTECTED)
-            protectedMangledSetter.returnType().assertPrimitiveTypeItem {
+            protectedMangledSetter.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
@@ -1086,7 +1086,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 .containsExactly(TargetLanguage.BYTECODE)
             assertThat(internalMangledGetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
-            internalMangledGetter.returnType().assertPrimitiveTypeItem {
+            internalMangledGetter.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
             val internalMangledSetter =
@@ -1095,7 +1095,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 .containsExactly(TargetLanguage.BYTECODE)
             assertThat(internalMangledSetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
-            internalMangledSetter.returnType().assertPrimitiveTypeItem {
+            internalMangledSetter.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
@@ -1439,25 +1439,25 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val mangledMethodA = fooClass.assertMethod("fooA-Vxmw0xk", listOf("int"))
             assertThat(mangledMethodA.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethodA.returnType().assertPrimitiveTypeItem {
+            mangledMethodA.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val mangledMethodB = fooClass.assertMethod("fooB-Vxmw0xk", listOf("int"))
             assertThat(mangledMethodB.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethodB.returnType().assertPrimitiveTypeItem {
+            mangledMethodB.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val nonMangledMethodA = fooClass.assertMethod("fooA", listOf("test.pkg.IntValue"))
             assertThat(nonMangledMethodA.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            nonMangledMethodA.returnType().assertPrimitiveTypeItem {
+            nonMangledMethodA.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val nonMangledMethodB = fooClass.assertMethod("fooB", listOf("test.pkg.IntValue"))
             assertThat(nonMangledMethodB.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            nonMangledMethodB.returnType().assertPrimitiveTypeItem {
+            nonMangledMethodB.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
@@ -1538,7 +1538,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val mangledMethod = fooClass.assertMethod("foo-Vxmw0xk", listOf("int"))
             assertThat(mangledMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethod.returnType().assertPrimitiveTypeItem {
+            mangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
             assertThat(mangledMethod.modifiers.isDeprecated).isTrue()
@@ -2358,7 +2358,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fooMethod = fooClass.assertMethod("foo", emptyList())
-            fooMethod.returnType().assertPrimitiveTypeItem {
+            fooMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
             assertThat(fooMethod.targetLanguages)
@@ -2426,7 +2426,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val extensionFun = fooClass.assertMethod("extensionFun", listOf("java.lang.String"))
-            extensionFun.returnType().assertPrimitiveTypeItem {
+            extensionFun.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
             assertThat(extensionFun.targetLanguages)
@@ -2441,7 +2441,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                     listOf("kotlin.coroutines.Continuation<? super java.lang.Void>")
                 )
             // Check that Object return for suspend functions
-            suspendFun.returnType().assertClassTypeItem {
+            suspendFun.returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.lang.Object")
                 assertThat(modifiers.isNullable).isTrue()
             }
@@ -2460,7 +2460,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                     )
                 )
             // Check that Object return for suspend functions
-            suspendExtensionFun.returnType().assertClassTypeItem {
+            suspendExtensionFun.returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.lang.Object")
                 assertThat(modifiers.isNullable).isTrue()
             }
@@ -2648,7 +2648,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fooMethod = fooClass.assertMethod("foo", emptyList())
-            fooMethod.returnType().assertPrimitiveTypeItem {
+            fooMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
             assertThat(fooMethod.targetLanguages)

@@ -159,10 +159,10 @@ class SignatureWriter(
             // Kotlin style: write the name of the field, then the type.
             write(field.name)
             write(": ")
-            writeType(field.type())
+            writeType(field.type)
         } else {
             // Java style: write the type, then the name of the field.
-            writeType(field.type())
+            writeType(field.type)
             write(" ")
             write(field.name)
         }
@@ -183,10 +183,10 @@ class SignatureWriter(
             }
             write(property.name)
             write(": ")
-            writeType(property.type())
+            writeType(property.type)
         } else {
             // Java style: write the type, then the name of the property.
-            writeType(property.type())
+            writeType(property.type)
             write(" ")
             property.receiver?.let {
                 writeType(it)
@@ -226,10 +226,10 @@ class SignatureWriter(
             write(method.name)
             writeParameterList(method.parameters())
             write(": ")
-            writeType(method.returnType())
+            writeType(method.returnType)
         } else {
             // Java style: write the type, then the name of the method and the parameters.
-            writeType(method.returnType())
+            writeType(method.returnType)
             write(" ")
             write(method.name)
             writeParameterList(method.parameters())
@@ -528,10 +528,10 @@ class SignatureWriter(
                 val name = parameter.publicName ?: "_"
                 write(name)
                 write(": ")
-                writeType(parameter.type())
+                writeType(parameter.type)
             } else {
                 // Java style: write the type, then the name if it has a public name.
-                writeType(parameter.type())
+                writeType(parameter.type)
                 val name = parameter.publicName
                 if (name != null) {
                     write(" ")

@@ -71,7 +71,7 @@ internal class InaccessibleSealedSubclass(
         } else {
             writer.write(" extends ")
         }
-        writer.write(sealedClassItem.type().asErasedType().toTypeString())
+        writer.write(sealedClassItem.type.asErasedType().toTypeString())
         writer.write(" {\n")
 
         // Write the subclass's constructor.
@@ -166,7 +166,7 @@ internal class InaccessibleSealedSubclassManager(
                     TypeModifiers.emptyNonNullModifiers,
                     qualifiedName = "${containingClass.qualifiedName}.$simpleName",
                     arguments = emptyList(),
-                    outerClassType = containingClass.type().asErasedType(),
+                    outerClassType = containingClass.type.asErasedType(),
                 )
             }
 

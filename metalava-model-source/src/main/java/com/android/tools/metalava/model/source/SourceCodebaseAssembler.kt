@@ -269,7 +269,7 @@ abstract class SourceCodebaseAssembler : DefaultCodebaseAssembler() {
 
                 override fun visitItem(item: Item) {
                     if (item is ClassItem || item is PackageItem) return
-                    val type = item.type() ?: return
+                    val type = item.type ?: return
 
                     val itemAnnotations = item.modifiers.annotations
                     if (itemAnnotations.typeNullability == null) {

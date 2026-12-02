@@ -1091,7 +1091,7 @@ class CommonClassItemTest : BaseModelTest() {
                     assertSame(hiddenClass, inheritedMethod.inheritedFrom)
                     assertTrue(inheritedMethod.inheritedFromAncestor)
 
-                    val parameterType = inheritedMethod.parameters().single().type()
+                    val parameterType = inheritedMethod.parameters().single().type
                     append("  ")
                     append(name)
                     append(" -> ")
@@ -1199,7 +1199,7 @@ class CommonClassItemTest : BaseModelTest() {
                 assertSame(hiddenClass, inheritedMethod.inheritedFrom)
                 assertTrue(inheritedMethod.inheritedFromAncestor)
 
-                val returnType = inheritedMethod.returnType()
+                val returnType = inheritedMethod.returnType
                 val (expectedType, expectedNullability) = expectedTypesAndNullability[name]!!
                 assertWithMessage("testing type of $name")
                     .that(returnType.testTypeString(kotlinStyleNulls = true))
@@ -1287,7 +1287,7 @@ class CommonClassItemTest : BaseModelTest() {
             val outerClass = codebase.assertClass("test.pkg.Outer")
             val outerClassParameter = outerClass.typeParameterList.single()
 
-            val innerType = innerClass.type()
+            val innerType = innerClass.type
             assertThat(innerType).isInstanceOf(ClassTypeItem::class.java)
             assertThat(innerType.qualifiedName).isEqualTo("test.pkg.Outer.Inner")
 
@@ -1335,7 +1335,7 @@ class CommonClassItemTest : BaseModelTest() {
             val innerClass = codebase.assertClass("test.pkg.Outer.Inner")
             val outerClass = codebase.assertClass("test.pkg.Outer")
 
-            val innerType = innerClass.type()
+            val innerType = innerClass.type
             assertThat(innerType).isInstanceOf(ClassTypeItem::class.java)
             assertThat(innerType.qualifiedName).isEqualTo("test.pkg.Outer.Inner")
 
@@ -1380,7 +1380,7 @@ class CommonClassItemTest : BaseModelTest() {
         ) {
             val innerClass = codebase.assertClass("test.pkg.Outer.Inner")
 
-            val innerType = innerClass.type()
+            val innerType = innerClass.type
             assertThat(innerType.toTypeString()).isEqualTo("test.pkg.Outer<T>.Inner")
 
             val outerClassType = innerType.outerClassType
@@ -1465,7 +1465,7 @@ class CommonClassItemTest : BaseModelTest() {
             val genericClass = codebase.assertClass("test.pkg.Generic")
             val typeParameter = genericClass.typeParameterList.single()
 
-            val methodReturnType = genericClass.methods.single().returnType()
+            val methodReturnType = genericClass.methods.single().returnType
             methodReturnType.assertReferencesTypeParameter(typeParameter)
         }
     }
@@ -1516,7 +1516,7 @@ class CommonClassItemTest : BaseModelTest() {
                 ),
             ),
         ) {
-            val classType = codebase.assertClass("test.pkg.Foo").type()
+            val classType = codebase.assertClass("test.pkg.Foo").type
             val modifiers = classType.modifiers
 
             // Class types are always non-null without needing an annotation
@@ -1992,7 +1992,7 @@ class CommonClassItemTest : BaseModelTest() {
 
             // Unqualified reference to nested class Inner$2 inside Outer$1.
             val unqualifiedInnerType =
-                outer.assertMethod("inner", emptyList()).returnType() as ClassTypeItem
+                outer.assertMethod("inner", emptyList()).returnType as ClassTypeItem
             assertEquals("test.pkg.Outer\$1.Inner\$2", unqualifiedInnerType.qualifiedName)
             assertEquals("test.pkg.Outer\$1", unqualifiedInnerType.outerClassType?.qualifiedName)
             assertNull(unqualifiedInnerType.outerClassType?.outerClassType)
@@ -2000,14 +2000,14 @@ class CommonClassItemTest : BaseModelTest() {
 
             // Qualified reference to nested class Outer$1.Inner$2 from Foo$Bar.
             val qualifiedInnerType =
-                fooBar.assertMethod("inner", emptyList()).returnType() as ClassTypeItem
+                fooBar.assertMethod("inner", emptyList()).returnType as ClassTypeItem
             assertEquals("test.pkg.Outer\$1.Inner\$2", qualifiedInnerType.qualifiedName)
             assertEquals("test.pkg.Outer\$1", qualifiedInnerType.outerClassType?.qualifiedName)
             assertNull(qualifiedInnerType.outerClassType?.outerClassType)
             assertEquals("Ltest/pkg/Outer\$1\$Inner\$2;", qualifiedInnerType.internalName())
 
             // Reference to top-level class Foo$Bar containing a literal '$'.
-            val fooBarType = inner.assertMethod("foo", emptyList()).returnType() as ClassTypeItem
+            val fooBarType = inner.assertMethod("foo", emptyList()).returnType as ClassTypeItem
             assertEquals("test.pkg.Foo\$Bar", fooBarType.qualifiedName)
             assertNull(fooBarType.outerClassType)
             assertEquals("Ltest/pkg/Foo\$Bar;", fooBarType.internalName())

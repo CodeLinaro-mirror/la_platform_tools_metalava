@@ -267,7 +267,7 @@ class SourceFieldItemTest : BaseModelTest() {
                 fieldItem.modifiers.equivalentTo(fieldItem, duplicateField.modifiers),
                 message = "duplicated modifiers"
             )
-            assertEquals(fieldItem.type(), duplicateField.type(), message = "duplicated types")
+            assertEquals(fieldItem.type, duplicateField.type, message = "duplicated types")
             assertEquals(
                 fieldItem.constantValue,
                 duplicateField.constantValue,

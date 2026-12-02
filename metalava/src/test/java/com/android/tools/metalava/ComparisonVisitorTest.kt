@@ -93,7 +93,7 @@ class ComparisonVisitorTest : BaseTemporaryFolderOwner(), Assertions {
         CodebaseComparator.compare(
             object : ComparisonVisitor() {
                 override fun addedMethodItem(new: MethodItem) {
-                    methodType = new.type().toSimpleTypeString()
+                    methodType = new.type.toSimpleTypeString()
                 }
             },
             old,

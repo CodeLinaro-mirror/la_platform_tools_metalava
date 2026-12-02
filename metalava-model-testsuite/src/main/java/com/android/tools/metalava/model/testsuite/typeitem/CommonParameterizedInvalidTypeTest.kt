@@ -435,7 +435,7 @@ class CommonParameterizedInvalidTypeTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertResolvedClass("test.pkg.Test")
             val testField = testClass.fields.single()
-            val type = testField.type()
+            val type = testField.type
             // Ignore nullability when comparing types because expected types created by test
             // helpers do not specify nullability, while actual binary types from the codebase
             // may have model-specific nullability.
@@ -459,7 +459,7 @@ class CommonParameterizedInvalidTypeTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
             val testField = testClass.fields.single()
-            val type = testField.type()
+            val type = testField.type
             // Ignore nullability when comparing types because expected types created by test
             // helpers do not specify nullability, while actual source types from the codebase
             // may have model-specific nullability.

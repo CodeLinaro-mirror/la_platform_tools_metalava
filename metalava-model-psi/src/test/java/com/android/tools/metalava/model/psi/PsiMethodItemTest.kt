@@ -71,10 +71,10 @@ class PsiMethodItemTest : BaseModelTest() {
             )
         runCodebaseTest(sourceFile) {
             val ctorItem = codebase.assertClass("Foo").assertConstructor(emptyList())
-            val ctorReturnType = ctorItem.returnType()
+            val ctorReturnType = ctorItem.returnType
 
             val methodItem = codebase.assertClass("Foo").assertMethod("bar", emptyList())
-            val methodReturnType = methodItem.returnType()
+            val methodReturnType = methodItem.returnType
 
             assertNotNull(ctorReturnType)
             assertEquals(
@@ -343,11 +343,11 @@ class PsiMethodItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val toString = fooClass.assertMethod("toString", emptyList())
-            assertEquals(TypeNullability.NONNULL, toString.returnType().modifiers.nullability)
+            assertEquals(TypeNullability.NONNULL, toString.returnType.modifiers.nullability)
 
             val barClass = codebase.assertClass("test.pkg.Bar")
             val duplicated = toString.duplicate(barClass)
-            assertEquals(TypeNullability.NONNULL, duplicated.returnType().modifiers.nullability)
+            assertEquals(TypeNullability.NONNULL, duplicated.returnType.modifiers.nullability)
         }
     }
 }

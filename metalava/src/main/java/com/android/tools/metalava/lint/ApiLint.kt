@@ -294,12 +294,12 @@ private constructor(
                 checkEveryType(typeParameterItem.type, callable, TypeUseSite.TYPE_PARAMETER)
             }
 
-            val returnType = callable.returnType()
+            val returnType = callable.returnType
             checkEveryType(returnType, callable, TypeUseSite.RETURN)
 
             checkNullableCollections(returnType, callable, TypeUseSite.RETURN)
             for (parameter in callable.parameters()) {
-                val parameterType = parameter.type()
+                val parameterType = parameter.type
                 checkEveryType(parameterType, parameter, TypeUseSite.PARAMETER)
             }
             checkParameterOrder(callable)
@@ -329,7 +329,7 @@ private constructor(
     override fun visitField(field: FieldItem) {
         filteredReporter.withContext(field) {
             checkField(field)
-            val type = field.type()
+            val type = field.type
             checkEveryType(type, field, TypeUseSite.FIELD)
             kotlinInterop?.checkField(field)
         }
@@ -592,7 +592,7 @@ private constructor(
         checkServices(field)
         checkFieldName(field)
         checkSettingKeys(field)
-        checkNullableCollections(field.type(), field, TypeUseSite.FIELD)
+        checkNullableCollections(field.type, field, TypeUseSite.FIELD)
     }
 
     private fun checkEnums(cls: ClassItem) {
@@ -715,16 +715,14 @@ private constructor(
                 field,
                 "Constant field names must be named with only upper case characters: `$qualified#$name`, should be `$suggested`?"
             )
-        } else if (
-            (name.startsWith("MIN_") || name.startsWith("MAX_")) && !field.type().isString()
-        ) {
+        } else if ((name.startsWith("MIN_") || name.startsWith("MAX_")) && !field.type.isString()) {
             report(
                 MIN_MAX_CONSTANT,
                 field,
                 "If min/max could change in future, make them dynamic methods: $qualified#$name"
             )
         } else if (
-            (field.type() is PrimitiveTypeItem || field.type().isString()) &&
+            (field.type is PrimitiveTypeItem || field.type.isString()) &&
                 field.constantValue?.asLiteralValue() == null
         ) {
             report(
@@ -794,7 +792,7 @@ private constructor(
 
         for (parameter in method.parameters()) {
             // We require nonnull collections as parameters to callback methods
-            checkNullableCollections(parameter.type(), parameter, TypeUseSite.PARAMETER)
+            checkNullableCollections(parameter.type, parameter, TypeUseSite.PARAMETER)
         }
     }
 
@@ -845,8 +843,8 @@ private constructor(
         fun isSingleParamCallbackMethod(method: MethodItem) =
             method.parameters().size == 1 &&
                 method.name.startsWith("on") &&
-                method.parameters().first().type() !is PrimitiveTypeItem &&
-                (method.returnType() as? PrimitiveTypeItem)?.kind == Primitive.VOID
+                method.parameters().first().type !is PrimitiveTypeItem &&
+                (method.returnType as? PrimitiveTypeItem)?.kind == Primitive.VOID
 
         if (!methods.all(::isSingleParamCallbackMethod)) return
 
@@ -858,7 +856,7 @@ private constructor(
 
         fun isErrorMethod(method: MethodItem) =
             method.name.run { startsWith("onError") || startsWith("onFail") } &&
-                method.parameters().first().type().extendsThrowable()
+                method.parameters().first().type.extendsThrowable()
 
         if (methods.count(::isErrorMethod) == 1) {
             report(
@@ -877,7 +875,7 @@ private constructor(
         ) {
             return
         }
-        if (!field.type().isString()) {
+        if (!field.type.isString()) {
             return
         }
         val value = field.constantValue?.asString() ?: return
@@ -918,7 +916,7 @@ private constructor(
         }
 
         val name = field.name
-        if (name.startsWith("ACTION_") || !field.type().isString()) {
+        if (name.startsWith("ACTION_") || !field.type.isString()) {
             return
         }
         val value = field.constantValue?.asString() ?: return
@@ -970,11 +968,11 @@ private constructor(
     private fun isEqualsMethod(method: MethodItem): Boolean {
         return method.name == "equals" &&
             method.parameters().size == 1 &&
-            (method.parameters()[0].type().isJavaLangObject() ||
+            (method.parameters()[0].type.isJavaLangObject() ||
                 // For a Kotlin-version of the equals method (which will be used in a multiplatform
                 // codebase, the parameter type will `Any`, which maps to `Object` for JVM.
                 (method.targetLanguages == TargetLanguageSet.KOTLIN_ONLY &&
-                    (method.parameters()[0].type() as? ClassTypeItem)?.qualifiedName ==
+                    (method.parameters()[0].type as? ClassTypeItem)?.qualifiedName ==
                         "kotlin.Any")) &&
             !method.modifiers.isStatic
     }
@@ -1028,7 +1026,7 @@ private constructor(
         val parcelConstructor =
             constructors.firstOrNull {
                 val parameters = it.parameters()
-                parameters.size == 1 && parameters[0].type().toTypeString() == "android.os.Parcel"
+                parameters.size == 1 && parameters[0].type.toTypeString() == "android.os.Parcel"
             }
 
         if (parcelConstructor != null) {
@@ -1095,7 +1093,7 @@ private constructor(
     private fun checkSettingKeys(field: FieldItem) {
         val className = field.containingClass.qualifiedName
         val modifiers = field.modifiers
-        val type = field.type()
+        val type = field.type
 
         if (
             modifiers.isFinal &&
@@ -1168,7 +1166,7 @@ private constructor(
     }
 
     private fun checkIntentBuilder(method: MethodItem) {
-        if (method.returnType().toTypeString() == "android.content.Intent") {
+        if (method.returnType.toTypeString() == "android.content.Intent") {
             val name = method.name
             if (name.startsWith("create") && name.endsWith("Intent")) {
                 return
@@ -1319,7 +1317,7 @@ private constructor(
         // using setter methods.
         for (constructor in constructors) {
             for (arg in constructor.parameters()) {
-                if (arg.type().modifiers.isNullable) {
+                if (arg.type.modifiers.isNullable) {
                     report(
                         OPTIONAL_BUILDER_CONSTRUCTOR_ARGUMENT,
                         arg,
@@ -1332,7 +1330,7 @@ private constructor(
         // Maps each setter to a list of potential getters that would satisfy it.
         val expectedGetters = mutableListOf<Pair<Item, Set<String>>>()
         var builtType: TypeItem? = null
-        val builderType = builderClass.type()
+        val builderType = builderClass.type
 
         for (method in methods) {
             val name = method.name
@@ -1340,7 +1338,7 @@ private constructor(
                 // TODO(b/477255952): Provide stricter checking of the `build` methods.
                 // * What is there are multiple matching methods? At the moment it just uses the
                 //   last one it finds.
-                builtType = method.type()
+                builtType = method.type
                 continue
             } else if (name.startsWith("get") || name.startsWith("is")) {
                 report(
@@ -1351,7 +1349,7 @@ private constructor(
             } else if (
                 name.startsWith("set") || name.startsWith("add") || name.startsWith("clear")
             ) {
-                val returnType = method.returnType()
+                val returnType = method.returnType
 
                 // If the return type and builder type are not equal (after erasing to handle
                 // type variables) then it is an error.
@@ -1364,7 +1362,7 @@ private constructor(
                     )
                 }
 
-                if (method.returnType().modifiers.isNullable) {
+                if (method.returnType.modifiers.isNullable) {
                     report(
                         SETTER_RETURNS_THIS,
                         method,
@@ -1372,7 +1370,7 @@ private constructor(
                     )
                 }
                 val isBool =
-                    when (method.parameters().firstOrNull()?.type()?.toTypeString()) {
+                    when (method.parameters().firstOrNull()?.type?.toTypeString()) {
                         "boolean",
                         "java.lang.Boolean" -> true
                         else -> false
@@ -1634,18 +1632,18 @@ private constructor(
         val classRank = cls.packageRank() ?: return
 
         for (field in fields) {
-            val fieldTypeRank = field.type().packageRank() ?: continue
+            val fieldTypeRank = field.type.packageRank() ?: continue
             if (fieldTypeRank < classRank) {
                 report(
                     PACKAGE_LAYERING,
                     field,
-                    "Field type `${field.type().toTypeString()}` violates package layering: nothing in `$classRank` should depend on `$fieldTypeRank`"
+                    "Field type `${field.type.toTypeString()}` violates package layering: nothing in `$classRank` should depend on `$fieldTypeRank`"
                 )
             }
         }
 
         for (callable in callables) {
-            val returnType = callable.returnType()
+            val returnType = callable.returnType
             val returnTypeRank = returnType.packageRank() ?: continue
             if (returnTypeRank < classRank) {
                 report(
@@ -1656,12 +1654,12 @@ private constructor(
             }
 
             for (parameter in callable.parameters()) {
-                val parameterTypeRank = parameter.type().packageRank() ?: continue
+                val parameterTypeRank = parameter.type.packageRank() ?: continue
                 if (parameterTypeRank < classRank) {
                     report(
                         PACKAGE_LAYERING,
                         parameter,
-                        "Method parameter type `${parameter.type().toTypeString()}` violates package layering: nothing in `$classRank` should depend on `$parameterTypeRank`"
+                        "Method parameter type `${parameter.type.toTypeString()}` violates package layering: nothing in `$classRank` should depend on `$parameterTypeRank`"
                     )
                 }
             }
@@ -1689,7 +1687,7 @@ private constructor(
         */
 
         fun isBooleanGetter(method: MethodItem): Boolean {
-            val returnType = method.returnType()
+            val returnType = method.returnType
             return method.parameters().isEmpty() &&
                 returnType is PrimitiveTypeItem &&
                 returnType.toTypeString() == "boolean"
@@ -1697,7 +1695,7 @@ private constructor(
 
         fun isBooleanSetter(method: MethodItem): Boolean {
             return method.parameters().size == 1 &&
-                method.parameters()[0].type().toTypeString() == "boolean"
+                method.parameters()[0].type.toTypeString() == "boolean"
         }
 
         /**
@@ -1866,7 +1864,7 @@ private constructor(
                         ?.find { it.parameterIndex == item.parameterIndex }
                 else -> null
             }
-        val superType = superItem?.type()
+        val superType = superItem?.type
 
         // Visit all subtypes of the type (paired with the types from the super method) to check for
         // nullable collections.
@@ -2141,14 +2139,12 @@ private constructor(
             // type contains any use of the Manager class name. That includes checking for variable
             // types.
             if (
-                method
-                    .returnType()
-                    .usesAnyClassIn(
-                        setOf(cls.qualifiedName),
-                        // Make sure to check that the manager is not returned through a type
-                        // parameter.
-                        checkVariableTypes = true,
-                    )
+                method.returnType.usesAnyClassIn(
+                    setOf(cls.qualifiedName),
+                    // Make sure to check that the manager is not returned through a type
+                    // parameter.
+                    checkVariableTypes = true,
+                )
             ) {
                 report(
                     MANAGER_LOOKUP,
@@ -2160,7 +2156,7 @@ private constructor(
     }
 
     private fun checkHasNullability(item: Item) {
-        val itemType = item.type() ?: return
+        val itemType = item.type ?: return
         // Skips nullability checks for items generated from Kotlin source for use by Java clients
         // because the nullability of these methods is compiler-generated and can't be changed.
         if (
@@ -2185,7 +2181,7 @@ private constructor(
                 is MethodItem -> item.superMethods()
                 else -> emptyList()
             }
-        val superTypes = superItems.mapNotNull { it.type() }
+        val superTypes = superItems.mapNotNull { it.type }
 
         itemType.accept(
             object : MultipleTypeVisitor() {
@@ -2444,7 +2440,7 @@ private constructor(
             list.add(callable)
 
             for (parameter in callable.parameters()) {
-                val type = parameter.type().toTypeString()
+                val type = parameter.type.toTypeString()
                 if (
                     type.endsWith("Listener") ||
                         type.endsWith("Callback") ||
@@ -2470,7 +2466,7 @@ private constructor(
                 // }
                 if (
                     method.parameters().any {
-                        it.type().toTypeString() == "java.util.concurrent.Executor"
+                        it.type.toTypeString() == "java.util.concurrent.Executor"
                     }
                 ) {
                     takesExec = true
@@ -2498,11 +2494,11 @@ private constructor(
         )
             return
         val firstParameterTypeString =
-            parameters[effectivelyFirstParameterPosition].type().toTypeString()
+            parameters[effectivelyFirstParameterPosition].type.toTypeString()
         if (firstParameterTypeString != "android.content.Context") {
             for (i in effectivelySecondParameterPosition until parameters.size) {
                 val p = parameters[i]
-                if (p.type().toTypeString() == "android.content.Context") {
+                if (p.type.toTypeString() == "android.content.Context") {
                     report(
                         CONTEXT_FIRST,
                         p,
@@ -2514,7 +2510,7 @@ private constructor(
         if (firstParameterTypeString != "android.content.ContentResolver") {
             for (i in effectivelySecondParameterPosition until parameters.size) {
                 val p = parameters[i]
-                if (p.type().toTypeString() == "android.content.ContentResolver") {
+                if (p.type.toTypeString() == "android.content.ContentResolver") {
                     report(
                         CONTEXT_FIRST,
                         p,
@@ -2542,7 +2538,7 @@ private constructor(
         if (parameters.size > 1) {
             var found = false
             for (parameter in parameters) {
-                val type = parameter.type().toTypeString()
+                val type = parameter.type.toTypeString()
                 if (
                     type.endsWith("Callback") ||
                         type.endsWith("Callbacks") ||
@@ -2670,7 +2666,7 @@ private constructor(
         var hasStream: MutableSet<String>? = null
         for (callable in callables) {
             for (parameter in callable.parameters()) {
-                when (parameter.type().toTypeString()) {
+                when (parameter.type.toTypeString()) {
                     "java.io.File" -> {
                         val set =
                             hasFile
@@ -2717,7 +2713,7 @@ private constructor(
             return
         }
         for (method in methods) {
-            val returnType = method.returnType()
+            val returnType = method.returnType
             if (returnType is PrimitiveTypeItem) {
                 return
             }
@@ -2766,7 +2762,7 @@ private constructor(
     }
 
     private fun checkUnits(method: MethodItem) {
-        val returnType = method.returnType()
+        val returnType = method.returnType
         var type = returnType.toTypeString()
         val name = method.name
         if (type == "int" || type == "long" || type == "short") {
@@ -2790,7 +2786,7 @@ private constructor(
             if (method.parameters().size != 1) {
                 return
             }
-            type = method.parameters()[0].type().toTypeString()
+            type = method.parameters()[0].type.toTypeString()
         }
         if (name.endsWith("Fraction") && (type == "int" || type == "long" || type == "short")) {
             report(FRACTION_FLOAT, method, "Fractions must use floats, was `$type` in `$name`")
@@ -2878,8 +2874,7 @@ private constructor(
                 "inc",
                 "dec" -> {
                     if (
-                        method.parameters().isEmpty() &&
-                            method.returnType().toTypeString() != "void"
+                        method.parameters().isEmpty() && method.returnType.toTypeString() != "void"
                     ) {
                         flagKotlinOperator(
                             method,
@@ -2907,7 +2902,7 @@ private constructor(
                         methods.any {
                             it.name == assignName &&
                                 it.parameters().size == 1 &&
-                                it.returnType().toTypeString() == "void"
+                                it.returnType.toTypeString() == "void"
                         }
                     ) {
                         report(
@@ -2921,7 +2916,7 @@ private constructor(
                 "contains" -> {
                     if (
                         method.parameters().size == 1 &&
-                            method.returnType().toTypeString() == "boolean"
+                            method.returnType.toTypeString() == "boolean"
                     ) {
                         flagKotlinOperator(
                             method,
@@ -2964,8 +2959,7 @@ private constructor(
                 "remAssign",
                 "modAssign" -> {
                     if (
-                        method.parameters().size == 1 &&
-                            method.returnType().toTypeString() == "void"
+                        method.parameters().size == 1 && method.returnType.toTypeString() == "void"
                     ) {
                         flagKotlinOperator(
                             method,
@@ -3053,7 +3047,7 @@ private constructor(
             if (name.startsWith("on") && onCallbackNamePattern.matches(name)) {
                 continue
             }
-            val hasArg = parameters.any { it.type().toTypeString() == "android.os.UserHandle" }
+            val hasArg = parameters.any { it.type.toTypeString() == "android.os.UserHandle" }
             if (!hasArg) {
                 continue
             }
@@ -3098,7 +3092,7 @@ private constructor(
     }
 
     private fun checkServices(field: FieldItem) {
-        val type = field.type()
+        val type = field.type
         if (
             !type.isString() ||
                 !field.modifiers.isFinal ||
@@ -3410,7 +3404,7 @@ private constructor(
     }
 
     private fun checkMethodSuffixListenableFutureReturn(method: MethodItem) {
-        val typeString = method.returnType().toTypeString()
+        val typeString = method.returnType.toTypeString()
         if (typeString.contains(listenableFuture) && !method.name.endsWith("Async")) {
             report(
                 ASYNC_SUFFIX_FUTURE,
@@ -3443,7 +3437,7 @@ private constructor(
         val lastRequiredParameter = requiredParameters.last()
         val hasTrailingLambda =
             lastRequiredParameter.parameterIndex == parameters.lastIndex &&
-                lastRequiredParameter.type().isSamCompatibleOrKotlinLambda(codebase)
+                lastRequiredParameter.type.isSamCompatibleOrKotlinLambda(codebase)
         val lastRequiredParameterIndex =
             if (hasTrailingLambda) {
                     requiredParameters.dropLast(1).lastOrNull()
@@ -3499,8 +3493,8 @@ private constructor(
                 methods.singleOrNull { it.name == expectedSetterName && it.parameters().size == 1 }
                     ?: continue
 
-            val getterReturnType = getter.returnType()
-            val setterParamType = setter.parameters().single().type()
+            val getterReturnType = getter.returnType
+            val setterParamType = setter.parameters().single().type
             // Don't check nullness if the methods don't use the same type (this type equality check
             // doesn't consider modifiers).
             if (!TypeComparator.IGNORE_NULLABILITY.compare(getterReturnType, setterParamType))
@@ -3733,8 +3727,7 @@ private constructor(
         private fun isServiceDumpMethod(item: MethodItem) =
             item.name == "dump" &&
                 item.containingClass.extends("android.app.Service") &&
-                item.parameters().map { it.type().toTypeString() } ==
-                    serviceDumpMethodParameterTypes
+                item.parameters().map { it.type.toTypeString() } == serviceDumpMethodParameterTypes
 
         private fun hasAcronyms(name: String, allowedAcronyms: List<String>): Boolean {
             return getFirstAcronym(name, allowedAcronyms) != null

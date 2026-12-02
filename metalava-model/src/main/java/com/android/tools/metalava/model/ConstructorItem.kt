@@ -21,13 +21,11 @@ import com.android.tools.metalava.api.model.ApiConstructor
 interface ConstructorItem : CallableItem, ApiConstructor {
 
     /** Override to specialize return type. */
-    override fun returnType(): ClassTypeItem
-
     override val returnType: ClassTypeItem
-        get() = returnType()
 
     /** Override to specialize return type. */
-    override fun type() = returnType()
+    override val type: ClassTypeItem
+        get() = returnType
 
     override fun accept(visitor: ItemVisitor) {
         visitor.visit(this)

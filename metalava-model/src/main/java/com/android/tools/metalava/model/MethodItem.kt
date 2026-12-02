@@ -285,8 +285,8 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
         var typeVariableMap: TypeParameterBindings? = null
 
         for (i in parameters1.indices) {
-            val parameter1Type = parameters1[i].type()
-            val parameter2Type = parameters2[i].type()
+            val parameter1Type = parameters1[i].type
+            val parameter2Type = parameters2[i].type
             if (equalComparator.compare(parameter1Type, parameter2Type)) continue
             if (TypeComparator.ERASED.compare(parameter1Type, parameter2Type)) {
                 if (TargetLanguage.BYTECODE in candidate.targetLanguages) {
@@ -359,8 +359,8 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
                 return false
             }
             for (i in parameters1.indices) {
-                val pt1 = parameters1[i].type().toErasedTypeString()
-                val pt2 = parameters2[i].type().toErasedTypeString()
+                val pt1 = parameters1[i].type.toErasedTypeString()
+                val pt2 = parameters2[i].type.toErasedTypeString()
                 if (pt1 != pt2) {
                     return false
                 }
@@ -417,8 +417,8 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
             // subclass overrides with more specific return type)
             if (
                 !sameType(
-                    method.returnType(),
-                    superMethod.returnType(),
+                    method.returnType,
+                    superMethod.returnType,
                     addAdditionalOverrides = addAdditionalOverrides
                 )
             ) {
@@ -449,8 +449,8 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
             for (i in parameterList1.indices) {
                 val p1 = parameterList1[i]
                 val p2 = parameterList2[i]
-                val pt1 = p1.type()
-                val pt2 = p2.type()
+                val pt1 = p1.type
+                val pt2 = p2.type
 
                 if (!sameType(pt1, pt2, addAdditionalOverrides)) {
                     return false
@@ -491,7 +491,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
         val parameters = parameters()
         return when (parameters.size) {
             0 -> name.let { name -> name == JAVA_ENUM_VALUES || name == "getEntries" }
-            1 -> name == JAVA_ENUM_VALUE_OF && parameters[0].type().isString()
+            1 -> name == JAVA_ENUM_VALUE_OF && parameters[0].type.isString()
             else -> false
         }
     }

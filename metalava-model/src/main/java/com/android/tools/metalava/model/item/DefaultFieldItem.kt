@@ -64,8 +64,6 @@ internal class DefaultFieldItem(
 
     override var inheritedFromItem: FieldItem? = null
 
-    override fun type(): TypeItem = type
-
     override fun setType(type: TypeItem) {
         this.type = type
     }

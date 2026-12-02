@@ -746,7 +746,7 @@ private constructor(
                 name = containingClass.simpleName,
                 containingClass = containingClass,
                 typeParameterList = typeParameterListAndFactory.typeParameterList,
-                returnType = containingClass.type(),
+                returnType = containingClass.type,
                 parameterItemsFactory = { callableItem ->
                     @OptIn(KaExperimentalApi::class) // for context parameters
                     parameterList(
@@ -756,7 +756,7 @@ private constructor(
                         kaContextParameters = emptyList(), // Constructors can't have context params
                         kaReceiverParameter = null, // Constructors can't have receivers
                         isSuspend = false, // Constructors can't be suspend
-                        returnType = containingClass.type(),
+                        returnType = containingClass.type,
                         fingerprint =
                             MethodFingerprint(
                                 containingClass.simpleName,
@@ -948,10 +948,10 @@ private constructor(
     private fun ClassItem.findMatchingMethod(methodItem: MethodItem): MethodItem? {
         return methods.firstOrNull {
             it.name == methodItem.name &&
-                TypeComparator.ERASED.compare(it.returnType(), methodItem.returnType()) &&
+                TypeComparator.ERASED.compare(it.returnType, methodItem.returnType) &&
                 it.parameters().size == methodItem.parameters().size &&
                 it.parameters().zip(methodItem.parameters()).all { (p1, p2) ->
-                    TypeComparator.ERASED.compare(p1.type(), p2.type())
+                    TypeComparator.ERASED.compare(p1.type, p2.type)
                 }
         }
     }
@@ -1403,7 +1403,7 @@ private constructor(
                 // `List<String>` vs `List<? extends String>` that can exist in the two
                 // representations.
                 methodItem.parameters().zip(parameters).all { (param, expected) ->
-                    TypeComparator.ERASED.compare(param.type(), expected)
+                    TypeComparator.ERASED.compare(param.type, expected)
                 }
         }
     }

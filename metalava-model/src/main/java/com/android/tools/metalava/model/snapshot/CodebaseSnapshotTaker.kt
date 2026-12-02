@@ -473,7 +473,7 @@ private constructor(
                     // class or an outer class reverts newly added type parameters (or when a
                     // constructor reverts inside a kept generic class), the source or reverted
                     // return type can carry stale or out-of-scope type arguments.
-                    returnType = containingClass.type(),
+                    returnType = containingClass.type,
                     parameterItemsFactory = { containingCallable ->
                         constructorToSnapshot
                             .parameters()
@@ -525,7 +525,7 @@ private constructor(
                     name = methodToSnapshot.name,
                     containingClass = containingClass,
                     typeParameterList = typeParameterList,
-                    returnType = methodToSnapshot.returnType().snapshot(),
+                    returnType = methodToSnapshot.returnType.snapshot(),
                     parameterItemsFactory = { containingCallable ->
                         methodToSnapshot
                             .parameters()
@@ -573,7 +573,7 @@ private constructor(
                         documentationFactory = snapshotDocumentation(fieldToSnapshot, field),
                         name = fieldToSnapshot.name,
                         containingClass = containingClass,
-                        type = fieldToSnapshot.type().snapshot(),
+                        type = fieldToSnapshot.type.snapshot(),
                         isEnumConstant = fieldToSnapshot.isEnumConstant,
                         constantValueProvider = constantValueSnapshot.provider(),
                     )
@@ -611,7 +611,7 @@ private constructor(
                     documentationFactory = snapshotDocumentation(propertyToSnapshot, property),
                     name = propertyToSnapshot.name,
                     containingClass = containingClass,
-                    type = propertyToSnapshot.type().snapshot(),
+                    type = propertyToSnapshot.type.snapshot(),
                     getter = property.getter,
                     setter = property.setter,
                     constructorParameter = property.constructorParameter,
@@ -697,7 +697,7 @@ private constructor(
                 name = oldCtor.name,
                 containingClass = containingClass,
                 typeParameterList = typeParameterList,
-                returnType = containingClass.type(),
+                returnType = containingClass.type,
                 parameterItemsFactory = { containingCallable ->
                     oldCtor
                         .parameters()
@@ -748,7 +748,7 @@ private constructor(
                 name = oldMethod.name,
                 containingClass = containingClass,
                 typeParameterList = typeParameterList,
-                returnType = oldMethod.returnType().snapshot(typeVariableMap),
+                returnType = oldMethod.returnType.snapshot(typeVariableMap),
                 parameterItemsFactory = { containingCallable ->
                     oldMethod
                         .parameters()
@@ -790,7 +790,7 @@ private constructor(
                     documentationFactory = snapshotDocumentation(oldField, documentedItem),
                     name = oldField.name,
                     containingClass = containingClass,
-                    type = oldField.type().snapshot(typeVariableMap),
+                    type = oldField.type.snapshot(typeVariableMap),
                     isEnumConstant = oldField.isEnumConstant,
                     constantValueProvider = constantValueSnapshot.provider(),
                 )
@@ -828,7 +828,7 @@ private constructor(
                 documentationFactory = snapshotDocumentation(oldProperty, documentedItem),
                 name = oldProperty.name,
                 containingClass = containingClass,
-                type = oldProperty.type().snapshot(typeVariableMap),
+                type = oldProperty.type.snapshot(typeVariableMap),
                 receiver = oldProperty.receiver?.snapshot(typeVariableMap),
                 typeParameterList = typeParameterList,
                 setterVisibility = oldProperty.setterVisibility,
@@ -1016,7 +1016,7 @@ private constructor(
                     publicName = publicName,
                     containingItem = containingItem,
                     parameterIndex = parameterItem.parameterIndex,
-                    type = parameterItem.type().snapshot(),
+                    type = parameterItem.type.snapshot(),
                     hasDefaultValue = parameterItem.hasDefaultValue,
                     kind = parameterItem.kind,
                 )
@@ -1055,7 +1055,7 @@ private constructor(
                     publicName = publicName,
                     containingItem = containingItem,
                     parameterIndex = parameterItem.parameterIndex,
-                    type = parameterItem.type().snapshot(typeVariableMap),
+                    type = parameterItem.type.snapshot(typeVariableMap),
                     hasDefaultValue = parameterItem.hasDefaultValue,
                     kind = parameterItem.kind,
                 )

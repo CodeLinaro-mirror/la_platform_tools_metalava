@@ -419,7 +419,7 @@ class ModifierListWriter(
                     parameters[0].let { parameter ->
                         parameter.isVarArgs &&
                             // Check type is java.lang.Object[]
-                            parameter.type().let { type ->
+                            parameter.type.let { type ->
                                 type is ArrayTypeItem &&
                                     type.componentType.let { componentType ->
                                         componentType is ClassTypeItem &&

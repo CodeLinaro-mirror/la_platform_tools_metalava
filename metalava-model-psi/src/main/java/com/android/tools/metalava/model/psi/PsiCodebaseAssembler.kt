@@ -432,7 +432,7 @@ internal class PsiCodebaseAssembler(
                 if (methodItem.typeParameterList.isEmpty()) continue
 
                 // Get the return type.
-                val returnType = methodItem.returnType()
+                val returnType = methodItem.returnType
 
                 // Add any declaration annotations in the closest part of the return type to method
                 // item and remove any non-type use annotations. The closest part of the return type

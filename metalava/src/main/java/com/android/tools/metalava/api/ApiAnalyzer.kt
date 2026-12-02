@@ -525,9 +525,9 @@ class ApiAnalyzer(
                         )
                     }
 
-                    checkTypeReferencesDeprecated(effectiveM.returnType(), m, cl, "Return type")
+                    checkTypeReferencesDeprecated(effectiveM.returnType, m, cl, "Return type")
                     for (p in effectiveM.parameters()) {
-                        checkTypeReferencesDeprecated(p.type(), m, cl, "Parameter")
+                        checkTypeReferencesDeprecated(p.type, m, cl, "Parameter")
                     }
                 }
 

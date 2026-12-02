@@ -100,13 +100,13 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
                 val targetClassItem = codebase.assertClass("test.pkg.Target")
                 val duplicate = original.duplicate(targetClassItem)
 
-                assertEquals("java.lang.String", duplicate.returnType().toTypeString())
+                assertEquals("java.lang.String", duplicate.returnType.toTypeString())
                 assertEquals(
                     "java.lang.String",
-                    duplicate.parameters().single().type().toTypeString(),
+                    duplicate.parameters().single().type.toTypeString(),
                 )
                 assertSame(original, duplicate.inheritedFromItem)
-                assertEquals("T", duplicate.inheritedFromItem?.returnType()?.toTypeString())
+                assertEquals("T", duplicate.inheritedFromItem?.returnType?.toTypeString())
             }
         }
     }
@@ -563,14 +563,14 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             assertEquals("java.lang.Integer", uParam.typeBounds.single().toTypeString())
             val vBound = vParam.typeBounds.single() as VariableTypeItem
             assertSame(uParam, vBound.asTypeParameter)
-            assertSame(vParam, (duplicate.returnType() as VariableTypeItem).asTypeParameter)
+            assertSame(vParam, (duplicate.returnType as VariableTypeItem).asTypeParameter)
             assertSame(
                 uParam,
-                (duplicate.parameters()[0].type() as VariableTypeItem).asTypeParameter,
+                (duplicate.parameters()[0].type as VariableTypeItem).asTypeParameter,
             )
             assertSame(
                 vParam,
-                (duplicate.parameters()[1].type() as VariableTypeItem).asTypeParameter,
+                (duplicate.parameters()[1].type as VariableTypeItem).asTypeParameter,
             )
         }
     }
@@ -777,10 +777,10 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val uBound = dupU.typeBounds.single() as VariableTypeItem
 
             assertSame(targetClass.typeParameterList[0], uBound.asTypeParameter)
-            assertSame(dupU, (duplicate.returnType() as VariableTypeItem).asTypeParameter)
+            assertSame(dupU, (duplicate.returnType as VariableTypeItem).asTypeParameter)
             assertSame(
                 dupU,
-                (duplicate.parameters().single().type() as VariableTypeItem).asTypeParameter,
+                (duplicate.parameters().single().type as VariableTypeItem).asTypeParameter,
             )
         }
     }
@@ -834,9 +834,9 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
 
             assertEquals("java.lang.Integer", dupT.typeBounds.single().toTypeString())
             assertSame(dupT, uBound.asTypeParameter)
-            assertSame(dupT, (duplicate.parameters()[0].type() as VariableTypeItem).asTypeParameter)
-            assertSame(dupU, (duplicate.parameters()[1].type() as VariableTypeItem).asTypeParameter)
-            assertSame(dupU, (duplicate.returnType() as VariableTypeItem).asTypeParameter)
+            assertSame(dupT, (duplicate.parameters()[0].type as VariableTypeItem).asTypeParameter)
+            assertSame(dupU, (duplicate.parameters()[1].type as VariableTypeItem).asTypeParameter)
+            assertSame(dupU, (duplicate.returnType as VariableTypeItem).asTypeParameter)
         }
     }
 
@@ -975,9 +975,9 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val duplicate = original.duplicate(targetClass)
 
             val returnVar =
-                (duplicate.returnType() as ClassTypeItem).arguments.single() as VariableTypeItem
+                (duplicate.returnType as ClassTypeItem).arguments.single() as VariableTypeItem
             val paramVar =
-                (duplicate.parameters().single().type() as ClassTypeItem).arguments.single()
+                (duplicate.parameters().single().type as ClassTypeItem).arguments.single()
                     as VariableTypeItem
 
             assertSame(duplicate.typeParameterList[0], returnVar.asTypeParameter)
@@ -1034,8 +1034,8 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val original = sourceClass.assertMethod("method", listOf("T"))
             val duplicate = original.duplicate(targetClass)
 
-            assertEquals("java.lang.Number", duplicate.returnType().toTypeString())
-            assertEquals("java.lang.Number", duplicate.parameters().single().type().toTypeString())
+            assertEquals("java.lang.Number", duplicate.returnType.toTypeString())
+            assertEquals("java.lang.Number", duplicate.parameters().single().type.toTypeString())
         }
     }
 
@@ -1086,8 +1086,8 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             val original = sourceClass.assertMethod("method", listOf("T"))
             val duplicate = original.duplicate(targetClass)
 
-            assertEquals("java.lang.String", duplicate.returnType().toTypeString())
-            assertEquals("java.lang.String", duplicate.parameters().single().type().toTypeString())
+            assertEquals("java.lang.String", duplicate.returnType.toTypeString())
+            assertEquals("java.lang.String", duplicate.parameters().single().type.toTypeString())
         }
     }
 
@@ -1158,7 +1158,7 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
 
             val dupDerivedGetList = getList.duplicate(derived)
             val dupDerivedListArg =
-                (dupDerivedGetList.returnType() as ClassTypeItem).arguments.single()
+                (dupDerivedGetList.returnType as ClassTypeItem).arguments.single()
                     as VariableTypeItem
             val dupDerivedGetT = getT.duplicate(derived)
             val dupDerivedGetU = getU.duplicate(derived)
@@ -1169,18 +1169,18 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             )
             assertSame(
                 outer.typeParameterList[0],
-                (dupDerivedGetT.returnType() as VariableTypeItem).asTypeParameter,
+                (dupDerivedGetT.returnType as VariableTypeItem).asTypeParameter,
             )
             assertEquals(
-                getT.returnType().modifiers.nullability,
-                dupDerivedGetT.returnType().modifiers.nullability,
+                getT.returnType.modifiers.nullability,
+                dupDerivedGetT.returnType.modifiers.nullability,
             )
-            assertEquals("java.lang.String", dupDerivedGetU.returnType().toTypeString())
+            assertEquals("java.lang.String", dupDerivedGetU.returnType.toTypeString())
 
             val dupRawGetT = getT.duplicate(derivedRaw)
             val dupRawGetU = getU.duplicate(derivedRaw)
-            assertEquals("java.lang.Number", dupRawGetT.returnType().toTypeString())
-            assertEquals("java.lang.Object", dupRawGetU.returnType().toTypeString())
+            assertEquals("java.lang.Number", dupRawGetT.returnType.toTypeString())
+            assertEquals("java.lang.Object", dupRawGetU.returnType.toTypeString())
         }
     }
 }

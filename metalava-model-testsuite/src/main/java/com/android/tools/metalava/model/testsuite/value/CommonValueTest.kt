@@ -160,7 +160,7 @@ class CommonValueTest : BaseModelTest() {
         ) {
             val testItem = codebase.assertClass("test.pkg.Test")
             val fieldItem = testItem.fields.single()
-            val annotationItem = fieldItem.type().modifiers.annotations.single()
+            val annotationItem = fieldItem.type.modifiers.annotations.single()
             val annotationAttribute = annotationItem.attributes.single()
             val value = annotationAttribute.value
             assertEquals(fieldReferenceValue("test.pkg.Anno", "CONSTANT"), value)
@@ -199,7 +199,7 @@ class CommonValueTest : BaseModelTest() {
         ) {
             val innerClass = codebase.assertClass("test.pkg.Outer.Inner")
             val fieldItem = innerClass.assertField("field")
-            val annotationItem = fieldItem.type().modifiers.annotations.single()
+            val annotationItem = fieldItem.type.modifiers.annotations.single()
             val annotationAttribute = annotationItem.attributes.single()
             val value = annotationAttribute.value
             assertEquals(fieldReferenceValue("test.pkg.Outer.Inner", "INNER_CONSTANT"), value)

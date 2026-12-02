@@ -187,7 +187,7 @@ class CommonTypeStringTest : BaseModelTest() {
             val method = codebase.assertClass("test.pkg.Foo").methods.single()
             val param = method.parameters().single()
             val type =
-                param.type().let { unfilteredType ->
+                param.type.let { unfilteredType ->
                     val filter = parameters.filter ?: return@let unfilteredType
                     unfilteredType.transform(filter.typeUseAnnotationFilter())
                 }

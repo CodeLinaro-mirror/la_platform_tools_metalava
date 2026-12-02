@@ -1236,7 +1236,7 @@ class SelectedApiUpdater(
                     }
                 }
                 for (param in item.parameters()) {
-                    param.type().accept(visitor)
+                    param.type.accept(visitor)
                 }
                 for (throwsType in item.throwsTypes()) {
                     throwsType.accept(visitor)
@@ -1248,16 +1248,16 @@ class SelectedApiUpdater(
                         bound.accept(visitor)
                     }
                 }
-                item.returnType().accept(visitor)
+                item.returnType.accept(visitor)
                 for (param in item.parameters()) {
-                    param.type().accept(visitor)
+                    param.type.accept(visitor)
                 }
                 for (throwsType in item.throwsTypes()) {
                     throwsType.accept(visitor)
                 }
             }
             is FieldItem -> {
-                item.type().accept(visitor)
+                item.type.accept(visitor)
             }
             is PropertyItem -> {
                 for (tp in item.typeParameterList) {
@@ -1265,10 +1265,10 @@ class SelectedApiUpdater(
                         bound.accept(visitor)
                     }
                 }
-                item.type().accept(visitor)
+                item.type.accept(visitor)
                 item.receiver?.accept(visitor)
                 for (param in item.contextParameters) {
-                    param.type().accept(visitor)
+                    param.type.accept(visitor)
                 }
             }
         }
@@ -1515,8 +1515,8 @@ class SelectedApiUpdater(
             candidate: MethodItem,
             current: MethodItem,
         ): Boolean {
-            val candidateReturn = candidate.returnType()
-            val currentReturn = current.returnType()
+            val candidateReturn = candidate.returnType
+            val currentReturn = current.returnType
             if (currentReturn.isJavaLangObject() && !candidateReturn.isJavaLangObject()) {
                 return true
             }

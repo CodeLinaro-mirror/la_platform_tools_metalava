@@ -134,8 +134,8 @@ private constructor(
         // In a final method, you can change a method return from nullable to nonnull
         val allowNullableToNonNull = new is MethodItem && !new.canBeExternallyOverridden()
         compareTypeNullability(
-            old = old.type(),
-            new = new.type(),
+            old = old.type,
+            new = new.type,
             oldContext = old,
             newContext = new,
             allowNonNullToNullable,
@@ -425,7 +425,7 @@ private constructor(
         newContainingClass: ClassItem?,
     ): MethodItem? {
         val erasedSignature =
-            original.parameters().joinToString(",") { it.type().toErasedTypeString() }
+            original.parameters().joinToString(",") { it.type.toErasedTypeString() }
         return newContainingClass?.findBytecodeMethod(original.name, erasedSignature)
     }
 
@@ -484,18 +484,11 @@ private constructor(
         if (candidate.modifiers.visibilityLevel < original.modifiers.visibilityLevel) return false
         // While it might be possible to switch to a method with a different return type in some
         // cases, in general this is not a safe source compatible change.
-        if (
-            !TypeComparator.IGNORE_NULLABILITY.compare(
-                candidate.returnType(),
-                original.returnType()
-            )
-        )
+        if (!TypeComparator.IGNORE_NULLABILITY.compare(candidate.returnType, original.returnType))
             return false
         // The nullability of the return type also can't change from non-null to nullable, because
         // usages of the return are currently expecting it to be non-null.
-        if (
-            original.returnType().modifiers.isNonNull && candidate.returnType().modifiers.isNullable
-        )
+        if (original.returnType.modifiers.isNonNull && candidate.returnType.modifiers.isNullable)
             return false
 
         // Ensure that the functions are either both suspend or both not suspend.
@@ -533,8 +526,7 @@ private constructor(
         if (original.name != candidate.name) return false
 
         // Parameter types must be compatible.
-        if (!isCompatibleKotlinOverloadParameterType(original.type(), candidate.type()))
-            return false
+        if (!isCompatibleKotlinOverloadParameterType(original.type, candidate.type)) return false
 
         // If there was a default value, an existing caller might not be providing the
         // parameter, so the parameters needs to still be optional.
@@ -1216,8 +1208,8 @@ private constructor(
         val oldModifiers = old.modifiers
         val newModifiers = new.modifiers
 
-        val oldReturnType = old.returnType()
-        val newReturnType = new.returnType()
+        val oldReturnType = old.returnType
+        val newReturnType = new.returnType
 
         if (
             !compatibleReturnTypes(
@@ -1394,8 +1386,8 @@ private constructor(
         val newModifiers = new.modifiers
 
         if (!old.isEnumConstant) {
-            val oldType = old.type()
-            val newType = new.type()
+            val oldType = old.type
+            val newType = new.type
             if (!TypeComparator.IGNORE_NULLABILITY.compare(oldType, newType)) {
                 val message =
                     "${new.describe(capitalize = true)} has changed type from $oldType to $newType"

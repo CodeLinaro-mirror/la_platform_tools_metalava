@@ -43,7 +43,7 @@ internal class DefaultPropertyItem(
     modifiers: BaseModifierList,
     name: String,
     containingClass: ClassItem,
-    private var type: TypeItem,
+    type: TypeItem,
     override val getter: MethodItem?,
     override val setter: MethodItem?,
     override val constructorParameter: ParameterItem?,
@@ -68,9 +68,10 @@ internal class DefaultPropertyItem(
     ),
     PropertyItem {
 
-    override val contextParameters: List<ParameterItem> = contextParameterFactory(this)
+    override var type: TypeItem = type
+        private set
 
-    override fun type(): TypeItem = type
+    override val contextParameters: List<ParameterItem> = contextParameterFactory(this)
 
     override fun setType(type: TypeItem) {
         this.type = type

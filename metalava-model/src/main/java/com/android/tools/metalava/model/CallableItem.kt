@@ -31,10 +31,7 @@ interface CallableItem :
      *
      * Returns the [ClassItem.type] of the [containingClass] for constructors.
      */
-    fun returnType(): TypeItem
-
     override val returnType: TypeItem
-        get() = returnType()
 
     /** The list of parameters */
     fun parameters(): List<ParameterItem>
@@ -58,7 +55,7 @@ interface CallableItem :
         }
         append(' ')
         if (includeReturnValue && !isConstructor) {
-            append(returnType().toSimpleTypeString())
+            append(returnType.toSimpleTypeString())
             append(' ')
         }
         appendCallableSignature(includeParameterNames, includeParameterTypes)
@@ -86,7 +83,7 @@ interface CallableItem :
                     }
                 }
                 if (includeParameterTypes) {
-                    append(parameter.type().toSimpleTypeString())
+                    append(parameter.type.toSimpleTypeString())
                     if (includeParameterNames) {
                         append(' ')
                     }
@@ -99,7 +96,8 @@ interface CallableItem :
         }
     }
 
-    override fun type() = returnType()
+    override val type: TypeItem
+        get() = returnType
 
     /** Types of exceptions that this callable can throw */
     fun throwsTypes(): List<ExceptionTypeItem>
@@ -146,7 +144,7 @@ interface CallableItem :
                         classItem
                             .allSuperClasses()
                             .firstOrNull { superClass -> predicate.test(superClass) }
-                            ?.let { superClass -> throwsTypes.add(superClass.type()) }
+                            ?.let { superClass -> throwsTypes.add(superClass.type) }
                     }
                 }
             }
@@ -170,7 +168,7 @@ interface CallableItem :
         append("#")
         append(name)
         append("(")
-        parameters().joinTo(this) { it.type().toSimpleTypeString() }
+        parameters().joinTo(this) { it.type.toSimpleTypeString() }
         append(")")
     }
 
@@ -200,7 +198,7 @@ interface CallableItem :
         for (i in parameters1.indices) {
             val parameter1 = parameters1[i]
             val parameter2 = parameters2[i]
-            if (!equalParameterTypes(parameter1.type(), parameter2.type())) {
+            if (!equalParameterTypes(parameter1.type, parameter2.type)) {
                 return false
             }
         }
@@ -257,8 +255,8 @@ interface CallableItem :
         }
 
         for (i in parameters1.indices) {
-            val parameter1Type = parameters1[i].type()
-            val parameter2Type = parameters2[i].type()
+            val parameter1Type = parameters1[i].type
+            val parameter2Type = parameters2[i].type
             if (equalParameterTypes(parameter1Type, parameter2Type)) continue
             // If these have the same erased type, they're considered equal for bytecode. If this
             // is a Kotlin-only callable, don't accept any equivalent-erased types as equal, but
@@ -309,10 +307,10 @@ interface CallableItem :
      */
     fun hasHiddenType(filterReference: FilterPredicate): Boolean {
         for (parameter in parameters()) {
-            if (parameter.type().hasHiddenType(filterReference)) return true
+            if (parameter.type.hasHiddenType(filterReference)) return true
         }
 
-        if (returnType().hasHiddenType(filterReference)) return true
+        if (returnType.hasHiddenType(filterReference)) return true
 
         for (typeParameter in typeParameterList) {
             if (typeParameter.typeBounds.any { it.hasHiddenType(filterReference) }) return true
@@ -355,19 +353,19 @@ interface CallableItem :
         // outer type
         if (isConstructor && !containingClass.modifiers.isStatic) {
             containingClass.containingClass?.let { outerClass ->
-                appendInternalName(outerClass.type())
+                appendInternalName(outerClass.type)
             }
         }
 
         for (parameter in parameters()) {
-            appendInternalName(parameter.type())
+            appendInternalName(parameter.type)
         }
 
         append(")")
         if (voidConstructorTypes && isConstructor) {
             append("V")
         } else {
-            appendInternalName(returnType())
+            appendInternalName(returnType)
         }
     }
 
@@ -399,9 +397,9 @@ interface CallableItem :
                 for (i in 0 until minOf(p1n, p2n)) {
                     val compareTypes =
                         p1[i]
-                            .type()
+                            .type
                             .toTypeString()
-                            .compareTo(p2[i].type().toTypeString(), ignoreCase = true)
+                            .compareTo(p2[i].type.toTypeString(), ignoreCase = true)
                     if (compareTypes != 0) {
                         return compareTypes
                     }
@@ -438,7 +436,7 @@ fun CallableItem.getCallableParameterDescriptorUsingDots(): String? {
         buildString {
             append("(")
             for (parameter in parameters()) {
-                append(parameter.type().internalName().replace('/', '.').replace('$', '.'))
+                append(parameter.type.internalName().replace('/', '.').replace('$', '.'))
             }
             append(")")
         }

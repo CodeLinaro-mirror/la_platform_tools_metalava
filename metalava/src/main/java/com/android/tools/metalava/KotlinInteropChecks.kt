@@ -186,7 +186,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             // field is present on the containing class of the companion.
             companionContainer?.findField(name) != null &&
             // The compiler does not allow @JvmField on value class type properties.
-            !type().isValueClassType
+            !type.isValueClassType
     }
 
     private fun ensureFieldNameNotKeyword(field: FieldItem) {
@@ -278,7 +278,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
 
     /** @return whether [parameter] can be invoked by Kotlin callers using SAM conversion. */
     private fun isSamCompatible(parameter: ParameterItem): Boolean {
-        val type = parameter.type()
+        val type = parameter.type
         when (type) {
             // Handle class types and variable types (check their lower bound).
             is ClassOrVariableTypeItem -> {
@@ -343,15 +343,15 @@ class KotlinInteropChecks(val reporter: Reporter) {
         }
 
         val description =
-            if (property.type().isValueClassType) {
+            if (property.type.isValueClassType) {
                 "type"
             } else if (property.receiver?.isValueClassType == true) {
                 "receiver type"
             } else {
                 val valueClassContextParam =
-                    property.contextParameters.firstOrNull { it.type().isValueClassType }
+                    property.contextParameters.firstOrNull { it.type.isValueClassType }
                 if (valueClassContextParam != null) {
-                    "context parameter type `${valueClassContextParam.type().toTypeString()}`"
+                    "context parameter type `${valueClassContextParam.type.toTypeString()}`"
                 } else {
                     return
                 }
@@ -378,7 +378,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
         if (TargetLanguage.KOTLIN !in method.targetLanguages) return
         if (method.modifiers.hasAnnotation { it.qualifiedName == JVM_NAME }) return
 
-        if (method.returnType().isValueClassType) {
+        if (method.returnType.isValueClassType) {
             reporter.report(
                 Issues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
                 method,
@@ -389,7 +389,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
         }
 
         for (parameter in method.parameters()) {
-            if (parameter.type().isValueClassType) {
+            if (parameter.type.isValueClassType) {
                 reporter.report(
                     Issues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
                     method,
@@ -405,7 +405,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
     private fun disallowValueClassUsageInConstructorParameters(constructor: ConstructorItem) {
         if (TargetLanguage.KOTLIN !in constructor.targetLanguages) return
         for (parameter in constructor.parameters()) {
-            if (parameter.type().isValueClassType) {
+            if (parameter.type.isValueClassType) {
                 reporter.report(
                     Issues.VALUE_CLASS_USAGE_FROM_CONSTRUCTOR,
                     constructor,

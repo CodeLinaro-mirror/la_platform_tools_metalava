@@ -3656,8 +3656,8 @@ class CommonFlagTest : BaseModelTest() {
                 val snapshotBox = snapshot.assertClass("test.pkg.Box")
                 val restoredCtor = snapshotBox.assertConstructor(emptyList())
                 assertEquals(
-                    snapshotBox.type().toTypeString(),
-                    restoredCtor.returnType().toTypeString()
+                    snapshotBox.type.toTypeString(),
+                    restoredCtor.returnType.toTypeString()
                 )
 
                 // 2. Restored @Deprecated method preserves wasPreviouslyReleased and
@@ -3868,7 +3868,7 @@ class CommonFlagTest : BaseModelTest() {
                 val snapshotBox = snapshot.assertClass("test.pkg.Box")
                 val revertedCtor = snapshotBox.assertConstructor(emptyList())
                 assertFalse(revertedCtor.originallyDeprecated)
-                assertEquals("test.pkg.Box<T>", revertedCtor.returnType().toTypeString())
+                assertEquals("test.pkg.Box<T>", revertedCtor.returnType.toTypeString())
             }
         }
     }

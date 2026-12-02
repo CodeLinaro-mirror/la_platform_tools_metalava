@@ -174,7 +174,7 @@ class ParameterizedApiReferenceStrategyTest(private val params: Params) {
                     documentationFactory = ItemDocumentation.NONE_FACTORY,
                     name = name,
                     containingClass = containingClass,
-                    type = containingClass.type(),
+                    type = containingClass.type,
                     isEnumConstant = false,
                     constantValueProvider = null,
                 )

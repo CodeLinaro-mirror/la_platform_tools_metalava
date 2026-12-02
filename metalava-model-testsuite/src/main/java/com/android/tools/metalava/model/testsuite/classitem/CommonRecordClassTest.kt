@@ -77,7 +77,7 @@ class CommonRecordClassTest : BaseModelTest() {
         val canonicalConstructor =
             constructors.find {
                 it.parameters().zip(expectedComponents).all { (parameter, component) ->
-                    TypeComparator.IGNORE_NULLABILITY.compare(parameter.type(), component.type)
+                    TypeComparator.IGNORE_NULLABILITY.compare(parameter.type, component.type)
                 }
             }
         assertNotNull(canonicalConstructor, message = "canonical constructor")
@@ -92,7 +92,7 @@ class CommonRecordClassTest : BaseModelTest() {
             // from the codebase may have model-specific nullability.
             assertTypeComparison(
                 expectedComponent.type,
-                method.returnType(),
+                method.returnType,
                 TypeComparator.IGNORE_NULLABILITY,
                 message = "method $name return type",
             )
@@ -444,7 +444,7 @@ class CommonRecordClassTest : BaseModelTest() {
                                 append("\n")
                             }
 
-                            item.type()?.let { type ->
+                            item.type?.let { type ->
                                 // Ignore type for class and constructor.
                                 if (type is PrimitiveTypeItem) {
                                     append("    type: ")

@@ -110,7 +110,7 @@ class NullabilityAnnotationsValidator(
                     ) {
 
                     override fun visitMethod(method: MethodItem) {
-                        checkItem(method, RETURN_LABEL, method.returnType(), method)
+                        checkItem(method, RETURN_LABEL, method.returnType, method)
                     }
 
                     override fun visitParameter(parameter: ParameterItem) {
@@ -118,7 +118,7 @@ class NullabilityAnnotationsValidator(
                             checkItem(
                                 containingCallable,
                                 parameter.toString(),
-                                parameter.type(),
+                                parameter.type,
                                 parameter
                             )
                         }

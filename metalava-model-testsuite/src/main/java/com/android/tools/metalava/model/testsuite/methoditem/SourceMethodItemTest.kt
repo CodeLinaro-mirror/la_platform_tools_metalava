@@ -75,10 +75,10 @@ class SourceMethodItemTest : BaseModelTest() {
                 true,
                 methodItem.modifiers.equivalentTo(methodItem, duplicateMethod.modifiers)
             )
-            assertEquals("void", duplicateMethod.returnType().toTypeString())
+            assertEquals("void", duplicateMethod.returnType.toTypeString())
             assertEquals(
                 listOf("M", "String"),
-                duplicateMethod.parameters().map { it.type().toTypeString() }
+                duplicateMethod.parameters().map { it.type.toTypeString() }
             )
             assertEquals(methodItem.typeParameterList, duplicateMethod.typeParameterList)
             assertEquals(methodItem.throwsTypes(), duplicateMethod.throwsTypes())
@@ -93,10 +93,10 @@ class SourceMethodItemTest : BaseModelTest() {
                 true,
                 methodItem1.modifiers.equivalentTo(methodItem1, duplicateMethod1.modifiers)
             )
-            assertEquals("void", duplicateMethod.returnType().toTypeString())
+            assertEquals("void", duplicateMethod.returnType.toTypeString())
             assertEquals(
                 listOf("C", "D"),
-                duplicateMethod1.parameters().map { it.type().toTypeString() }
+                duplicateMethod1.parameters().map { it.type.toTypeString() }
             )
             assertEquals(methodItem1.typeParameterList, duplicateMethod1.typeParameterList)
             assertEquals(methodItem1.throwsTypes(), duplicateMethod1.throwsTypes())

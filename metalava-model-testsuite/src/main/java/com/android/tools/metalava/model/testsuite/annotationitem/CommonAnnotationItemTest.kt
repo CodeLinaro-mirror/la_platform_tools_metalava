@@ -1877,7 +1877,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
                 this.append('\n')
 
                 this.append("    type = ")
-                this.append(item.type()?.testTypeString(annotations = true))
+                this.append(item.type?.testTypeString(annotations = true))
                 this.append('\n')
 
                 this.append('\n')

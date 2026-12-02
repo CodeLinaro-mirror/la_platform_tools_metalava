@@ -39,10 +39,7 @@ interface FieldItem :
         }
 
     /** The type of this field */
-    override fun type(): TypeItem
-
     override val type: TypeItem
-        get() = type()
 
     override fun findCorrespondingItemIn(
         codebase: Codebase,

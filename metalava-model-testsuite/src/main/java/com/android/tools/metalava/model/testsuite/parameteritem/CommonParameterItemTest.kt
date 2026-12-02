@@ -363,7 +363,7 @@ class CommonParameterItemTest : BaseModelTest() {
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
-                val type = method.parameters().single().type()
+                val type = method.parameters().single().type
                 assertWithMessage(name)
                     .that(type.testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(expectedType)
@@ -426,7 +426,7 @@ class CommonParameterItemTest : BaseModelTest() {
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
-                val type = method.parameters().single().type()
+                val type = method.parameters().single().type
                 assertWithMessage(name)
                     .that(type.testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(expectedType)
@@ -484,7 +484,7 @@ class CommonParameterItemTest : BaseModelTest() {
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
-                val type = method.parameters().single().type()
+                val type = method.parameters().single().type
                 assertWithMessage(name)
                     .that(type.testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(expectedType)
@@ -535,7 +535,7 @@ class CommonParameterItemTest : BaseModelTest() {
 
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
-                val type = parameterItem.type()
+                val type = parameterItem.type
                 val expectedType = expectedTypes[name]!!
                 assertWithMessage("$name type")
                     .that(type.testTypeString(kotlinStyleNulls = true))
@@ -573,7 +573,7 @@ class CommonParameterItemTest : BaseModelTest() {
 
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
-                val type = parameterItem.type()
+                val type = parameterItem.type
                 val expectedType = expectedTypes[name]!!
                 assertWithMessage(name)
                     .that(type.testTypeString(kotlinStyleNulls = true))
@@ -611,7 +611,7 @@ class CommonParameterItemTest : BaseModelTest() {
 
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
-                val type = parameterItem.type()
+                val type = parameterItem.type
                 val expectedType = expectedTypes[name]!!
                 assertWithMessage("$name type")
                     .that(type.testTypeString(kotlinStyleNulls = true))

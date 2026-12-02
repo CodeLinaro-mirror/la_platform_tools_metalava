@@ -749,7 +749,7 @@ internal class TurbineClassBuilder(
                     name = name,
                     containingClass = classItem,
                     typeParameterList = typeParams,
-                    returnType = classItem.type(),
+                    returnType = classItem.type,
                     parameterItemsFactory = { constructorItem ->
                         createParameters(
                             constructorItem,

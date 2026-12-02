@@ -55,7 +55,7 @@ class CommonDataClassTest : BaseModelTest() {
 
             val fields =
                 fooClass.fields.joinToString(separator = "\n") {
-                    "${it.name}: ${it.type().testTypeString(kotlinStyleNulls = true)}"
+                    "${it.name}: ${it.type.testTypeString(kotlinStyleNulls = true)}"
                 }
             assertEquals(
                 """
@@ -173,7 +173,7 @@ class CommonDataClassTest : BaseModelTest() {
 
             val allMembers =
                 (fooClass.fields.asSequence().map {
-                        "${it.name}: ${it.type().testTypeString(kotlinStyleNulls = true)}"
+                        "${it.name}: ${it.type.testTypeString(kotlinStyleNulls = true)}"
                     } +
                         (fooClass.constructors.asSequence() + fooClass.methods.asSequence()).map {
                             it.kotlinLikeDescription()

@@ -207,7 +207,7 @@ interface Item : Reportable, ApiItem {
      * * For packages and files, it's null.
      * * For type aliases it's the underlying type for which the alias is an alternative name.
      */
-    fun type(): TypeItem?
+    val type: TypeItem?
 
     /**
      * Set the type of this.

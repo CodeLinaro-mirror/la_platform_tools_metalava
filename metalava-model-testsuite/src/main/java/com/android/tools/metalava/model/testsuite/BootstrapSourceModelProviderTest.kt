@@ -596,7 +596,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
                 """
             ),
         ) {
-            val fieldTypeItem = codebase.assertClass("test.pkg.Test").assertField("field").type()
+            val fieldTypeItem = codebase.assertClass("test.pkg.Test").assertField("field").type
             assertThat(fieldTypeItem).isInstanceOf(PrimitiveTypeItem::class.java)
             assertEquals(PrimitiveTypeItem.Primitive.INT, (fieldTypeItem as PrimitiveTypeItem).kind)
         }
@@ -633,12 +633,12 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val methodItem1 = classItem.methods[0]
             val methodItem2 = classItem.methods[1]
 
-            val fieldTypeItem = classItem.assertField("field").type()
-            val returnTypeItem1 = methodItem1.returnType()
-            val parameterTypeItem1 = methodItem1.parameters()[0].type()
-            val parameterTypeItem2 = methodItem1.parameters()[1].type()
-            val parameterTypeItem3 = methodItem1.parameters()[2].type()
-            val returnTypeItem2 = methodItem2.returnType()
+            val fieldTypeItem = classItem.assertField("field").type
+            val returnTypeItem1 = methodItem1.returnType
+            val parameterTypeItem1 = methodItem1.parameters()[0].type
+            val parameterTypeItem2 = methodItem1.parameters()[1].type
+            val parameterTypeItem3 = methodItem1.parameters()[2].type
+            val returnTypeItem2 = methodItem2.returnType
 
             assertEquals("int", fieldTypeItem.toTypeString())
             assertEquals("void", returnTypeItem1.toTypeString())
@@ -676,9 +676,9 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             val testClass1 = codebase.assertClass("test.pkg.Test1")
             val testClass2 = codebase.assertClass("test.pkg.Test1.Test2")
-            val testClassType = testClass.type()
-            val testClassType1 = testClass1.type()
-            val testClassType2 = testClass2.type()
+            val testClassType = testClass.type
+            val testClassType1 = testClass1.type
+            val testClassType2 = testClass2.type
 
             assertThat(testClassType).isInstanceOf(ClassTypeItem::class.java)
             assertEquals("test.pkg.Test", testClassType.qualifiedName)
@@ -730,14 +730,14 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             assertEquals(2, testClass.constructors.count())
             val constructorItem = testClass.constructors.first()
             assertEquals("Test", constructorItem.name)
-            assertEquals(testClass.type(), constructorItem.returnType())
+            assertEquals(testClass.type, constructorItem.returnType)
             assertEquals(false, constructorItem.isImplicitConstructor)
 
             val testClass1 = codebase.assertClass("test.pkg.Test.Test1")
             val constructorItem1 = testClass1.constructors.single()
             assertEquals("Test1", constructorItem1.name)
-            assertEquals("test.pkg.Test.Test1", constructorItem1.returnType().toString())
-            assertEquals(testClass1.type(), constructorItem1.returnType())
+            assertEquals("test.pkg.Test.Test1", constructorItem1.returnType.toString())
+            assertEquals(testClass1.type, constructorItem1.returnType)
             assertEquals(true, constructorItem1.isImplicitConstructor)
         }
     }
@@ -879,7 +879,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
 
             assertEquals("Test", ctorItem.name)
             assertEquals(classItem, ctorItem.containingClass)
-            assertEquals(classItem.type(), ctorItem.returnType())
+            assertEquals(classItem.type, ctorItem.returnType)
             assertEquals(ctorItem.modifiers.visibilityLevel, classItem.modifiers.visibilityLevel)
             assertEquals(emptyList(), ctorItem.throwsTypes())
             assertEquals(emptyList(), ctorItem.parameters())

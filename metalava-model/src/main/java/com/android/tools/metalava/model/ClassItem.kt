@@ -393,8 +393,8 @@ interface ClassItem :
         return "$descriptor ${qualifiedName}"
     }
 
-    /** Gets the type for this class */
-    override fun type(): ClassTypeItem
+    /** The type for this class */
+    override val type: ClassTypeItem
 
     override fun setType(type: TypeItem) =
         error("Cannot call setType(TypeItem) on PackageItem: $this")
@@ -789,7 +789,7 @@ interface ClassItem :
             if (index != -1) {
                 parameterString = parameterString.substring(0, index)
             }
-            val parameter = parameters[i].type().toErasedTypeString()
+            val parameter = parameters[i].type.toErasedTypeString()
             if (parameter != parameterString) {
                 return false
             }

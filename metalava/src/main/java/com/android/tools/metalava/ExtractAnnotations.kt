@@ -270,7 +270,7 @@ class ExtractAnnotations(
                 if (isConstructor) {
                     sb.append(escapeXml(containingClass.simpleName))
                 } else {
-                    sb.append(escapeXml(returnType().toTypeString()))
+                    sb.append(escapeXml(returnType.toTypeString()))
                     sb.append(' ')
                     sb.append(escapeXml(name))
                 }
@@ -291,7 +291,7 @@ class ExtractAnnotations(
                     }
                     val type =
                         parameterList[i]
-                            .type()
+                            .type
                             .toTypeString()
                             .replace(" ", "")
                             .replace("?extends", "? extends ")

@@ -196,7 +196,7 @@ class CommonErasedTypeStringTest : BaseModelTest() {
             val fooMethod = codebase.assertClass("test.pkg.Foo").methods.single()
             val erasedParameters =
                 fooMethod.parameters().joinToString { parameter ->
-                    parameter.type().toErasedTypeString()
+                    parameter.type.toErasedTypeString()
                 }
             assertEquals(
                 parameters.expectedErasedParameters,
@@ -217,7 +217,7 @@ class CommonErasedTypeStringTest : BaseModelTest() {
                 Assert.fail(
                     "Searched for method with parameters (${parameters.searchParameters}) but method has erased parameters of (${
                         fooMethod.parameters()
-                            .joinToString(", ") { it.type().toErasedTypeString() }
+                            .joinToString(", ") { it.type.toErasedTypeString() }
                     })"
                 )
             } else {

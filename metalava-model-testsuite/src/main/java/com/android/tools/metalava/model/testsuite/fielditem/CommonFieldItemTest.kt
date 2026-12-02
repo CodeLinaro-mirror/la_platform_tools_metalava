@@ -74,7 +74,7 @@ class CommonFieldItemTest : BaseModelTest() {
         ) {
             val oTypeParameter = codebase.assertClass("test.pkg.Outer").typeParameterList.single()
             val fieldType =
-                codebase.assertClass("test.pkg.Outer.Middle.Inner").assertField("field").type()
+                codebase.assertClass("test.pkg.Outer.Middle.Inner").assertField("field").type
 
             fieldType.assertReferencesTypeParameter(oTypeParameter)
         }
@@ -125,7 +125,7 @@ class CommonFieldItemTest : BaseModelTest() {
             val enumConstant = codebase.assertClass("test.pkg.Foo").fields.single()
 
             // Annotations should not be added as it is implicitly non-null.
-            enumConstant.type().assertHasNonNullNullability(false)
+            enumConstant.type.assertHasNonNullNullability(false)
         }
     }
 
@@ -175,7 +175,7 @@ class CommonFieldItemTest : BaseModelTest() {
         ) {
             val stringConstant = codebase.assertClass("test.pkg.Foo").assertField("CONST")
 
-            stringConstant.type().assertHasNonNullNullability(false)
+            stringConstant.type.assertHasNonNullNullability(false)
         }
     }
 
@@ -197,7 +197,7 @@ class CommonFieldItemTest : BaseModelTest() {
         ) {
             val companionObject = codebase.assertClass("test.pkg.Foo").fields.single()
 
-            companionObject.type().assertHasNonNullNullability(false)
+            companionObject.type.assertHasNonNullNullability(false)
         }
     }
 
@@ -249,7 +249,7 @@ class CommonFieldItemTest : BaseModelTest() {
 
             // Do not check the annotation as type use annotations are ambiguous in signature files
             // that do not specify `kotlin-name-type-order=yes`
-            field.type().assertHasNonNullNullability()
+            field.type.assertHasNonNullNullability()
         }
     }
 
@@ -309,7 +309,7 @@ class CommonFieldItemTest : BaseModelTest() {
                 // Compare the kotlin style format of the field to ensure that only the outermost
                 // type is affected by the not-type-use nullability annotation.
                 assertWithMessage(name)
-                    .that(field.type().testTypeString(kotlinStyleNulls = true))
+                    .that(field.type.testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(expectedType)
             }
         }
@@ -371,7 +371,7 @@ class CommonFieldItemTest : BaseModelTest() {
                 // Compare the kotlin style format of the field to ensure that only the outermost
                 // type is affected by the not-type-use nullability annotation.
                 assertWithMessage(name)
-                    .that(field.type().testTypeString(kotlinStyleNulls = true))
+                    .that(field.type.testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(expectedType)
             }
         }
@@ -427,7 +427,7 @@ class CommonFieldItemTest : BaseModelTest() {
 
             // Do not check the annotation as type use annotations are ambiguous in signature files
             // that do not specify `kotlin-name-type-order=yes`
-            stringConstant.type().assertHasNullableNullability()
+            stringConstant.type.assertHasNullableNullability()
         }
     }
 
@@ -467,7 +467,7 @@ class CommonFieldItemTest : BaseModelTest() {
         ) {
             val stringConstant = codebase.assertClass("test.pkg.Foo").assertField("CONST")
 
-            stringConstant.type().assertHasNonNullNullability(false)
+            stringConstant.type.assertHasNonNullNullability(false)
         }
     }
 

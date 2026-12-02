@@ -177,7 +177,7 @@ enum class ClassKind(
                     modifiers = TypeModifiers.emptyPlatformModifiers,
                     qualifiedName = qualifiedName,
                     arguments = emptyList(),
-                    outerClassType = containingClass?.type()?.substitute(arguments = emptyList()),
+                    outerClassType = containingClass?.type?.substitute(arguments = emptyList()),
                 )
             implicitSuperClassType?.substitute(arguments = listOf(enumType))
         } else {

@@ -89,14 +89,14 @@ class PsiAnnotationMixtureTest : BaseModelTest() {
 
             // @test.pkg.A int
             val primitiveMethod = methods[0]
-            val primitive = primitiveMethod.returnType()
+            val primitive = primitiveMethod.returnType
             assertThat(primitive).isInstanceOf(PrimitiveTypeItem::class.java)
             assertThat(primitive.annotationNames()).containsExactly("test.pkg.A")
             assertThat(primitiveMethod.annotationNames()).isEmpty()
 
             // @test.pkg.A String
             val stringMethod = methods[1]
-            val string = stringMethod.returnType()
+            val string = stringMethod.returnType
             assertThat(string).isInstanceOf(ClassTypeItem::class.java)
             assertThat(string.annotationNames()).containsExactly("test.pkg.A")
             val stringMethodAnnotations = stringMethod.annotationNames()
@@ -110,7 +110,7 @@ class PsiAnnotationMixtureTest : BaseModelTest() {
 
             // @test.pkg.A T
             val variableMethod = methods[2]
-            val variable = variableMethod.returnType()
+            val variable = variableMethod.returnType
             val typeParameter = variableMethod.typeParameterList.single()
             variable.assertReferencesTypeParameter(typeParameter)
             assertThat(variable.annotationNames()).containsExactly("test.pkg.A")

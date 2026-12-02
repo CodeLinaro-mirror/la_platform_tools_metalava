@@ -89,7 +89,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
 
             // @test.pkg.A int
             val primitiveMethod = methods[0]
-            val primitive = primitiveMethod.returnType()
+            val primitive = primitiveMethod.returnType
             primitive.assertPrimitiveTypeItem {
                 assertThat(annotationNames()).containsExactly("test.pkg.A")
             }
@@ -97,7 +97,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
 
             // @test.pkg.A String
             val stringMethod = methods[1]
-            val string = stringMethod.returnType()
+            val string = stringMethod.returnType
             string.assertClassTypeItem {
                 assertThat(annotationNames()).containsExactly("test.pkg.A")
             }
@@ -110,7 +110,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
 
             // @test.pkg.A T
             val variableMethod = methods[2]
-            val variable = variableMethod.returnType()
+            val variable = variableMethod.returnType
             val typeParameter = variableMethod.typeParameterList.single()
             variable.assertReferencesTypeParameter(typeParameter) {
                 assertThat(annotationNames()).containsExactly("test.pkg.A")
@@ -164,7 +164,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
 
             // @test.pkg.A int
             val primitiveMethod = methods[0]
-            val primitive = primitiveMethod.returnType()
+            val primitive = primitiveMethod.returnType
             primitive.assertPrimitiveTypeItem {
                 assertThat(annotationNames()).containsExactly("test.pkg.A")
             }
@@ -172,7 +172,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
 
             // @test.pkg.A String
             val stringMethod = methods[1]
-            val string = stringMethod.returnType()
+            val string = stringMethod.returnType
             string.assertClassTypeItem {
                 assertThat(annotationNames()).containsExactly("test.pkg.A")
             }
@@ -183,7 +183,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
 
             // @test.pkg.A T
             val variableMethod = methods[2]
-            val variable = variableMethod.returnType()
+            val variable = variableMethod.returnType
             val typeParameter = variableMethod.typeParameterList.single()
             variable.assertReferencesTypeParameter(typeParameter) {
                 assertThat(annotationNames()).containsExactly("test.pkg.A")
@@ -221,18 +221,18 @@ class CommonTypeModifiersTest : BaseModelTest() {
             assertThat(methods).hasSize(3)
 
             val primitiveMethod = methods[0]
-            val primitive = primitiveMethod.returnType()
+            val primitive = primitiveMethod.returnType
             primitive.assertPrimitiveTypeItem { assertThat(annotationNames()).isEmpty() }
             assertThat(primitiveMethod.annotationNames()).containsExactly("test.pkg.A")
 
             val stringMethod = methods[1]
-            val string = stringMethod.returnType()
+            val string = stringMethod.returnType
             string.assertClassTypeItem { assertThat(annotationNames()).isEmpty() }
             assertThat(stringMethod.annotationNames())
                 .containsExactly("org.jetbrains.annotations.NotNull", "test.pkg.A")
 
             val variableMethod = methods[2]
-            val variable = variableMethod.returnType()
+            val variable = variableMethod.returnType
             val typeParameter = variableMethod.typeParameterList.single()
             variable.assertReferencesTypeParameter(typeParameter) {
                 assertThat(annotationNames()).isEmpty()
@@ -263,19 +263,19 @@ class CommonTypeModifiersTest : BaseModelTest() {
             // @A is TYPE_USE and PARAMETER, so it should not appear on the method
             val method = fooClass.methods.single()
             assertThat(method.annotationNames()).isEmpty()
-            val methodReturn = method.returnType()
+            val methodReturn = method.returnType
             assertThat(methodReturn.annotationNames()).containsExactly("test.pkg.A")
 
             // @A is TYPE_USE and PARAMETER, so it should appear on the parameter as well as type
             val methodParam = method.parameters().single()
             assertThat(methodParam.annotationNames()).containsExactly("test.pkg.A")
-            val methodParamType = methodParam.type()
+            val methodParamType = methodParam.type
             assertThat(methodParamType.annotationNames()).containsExactly("test.pkg.A")
 
             // @A is TYPE_USE and PARAMETER, so it should not appear on the field
             val field = fooClass.fields.single()
             assertThat(field.annotationNames()).isEmpty()
-            val fieldType = field.type()
+            val fieldType = field.type
             assertThat(fieldType.annotationNames()).containsExactly("test.pkg.A")
         }
     }
@@ -309,7 +309,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val method = codebase.assertClass("test.pkg.Foo").methods.single()
             assertThat(method.annotationNames()).isEmpty()
 
-            val returnType = method.returnType()
+            val returnType = method.returnType
             returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.Foo")
                 assertThat(annotationNames()).containsExactly("test.pkg.A")
@@ -353,7 +353,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val method = codebase.assertClass("test.pkg.Foo").methods.single()
             assertThat(method.annotationNames()).isEmpty()
 
-            val mapType = method.returnType()
+            val mapType = method.returnType
             mapType.assertClassTypeItem {
                 assertThat(annotationNames()).containsExactly("test.pkg.A")
                 assertThat(arguments).hasSize(2)
@@ -404,7 +404,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val method = codebase.assertClass("test.pkg.Foo").methods.single()
             assertThat(method.annotationNames()).isEmpty()
 
-            val returnType = method.returnType()
+            val returnType = method.returnType
             returnType.assertArrayTypeItem {
                 assertThat(annotationNames()).containsExactly("test.pkg.B", "test.pkg.C")
 
@@ -446,7 +446,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
         ) {
             val method = codebase.assertClass("test.pkg.Foo").methods.single()
             val methodTypeParam = method.typeParameterList.single()
-            val returnType = method.returnType()
+            val returnType = method.returnType
             returnType.assertArrayTypeItem {
                 componentType.assertReferencesTypeParameter(methodTypeParam) {
                     assertThat(annotationNames()).containsExactly("test.pkg.A")
@@ -490,7 +490,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val method = codebase.assertClass("test.pkg.Foo").methods.single()
             assertThat(method.annotationNames()).isEmpty()
 
-            val returnType = method.returnType()
+            val returnType = method.returnType
             // Outer array
             returnType.assertArrayTypeItem {
                 assertThat(annotationNames()).containsExactly("test.pkg.B")
@@ -538,7 +538,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             )
         ) {
             val type =
-                codebase.assertClass("test.pkg.Foo").methods.single().parameters().single().type()
+                codebase.assertClass("test.pkg.Foo").methods.single().parameters().single().type
             type.assertArrayTypeItem {
                 assertThat(isVarargs).isTrue()
                 assertThat(annotationNames()).containsExactly("test.pkg.B")
@@ -610,7 +610,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val p2 = methodTypeParameters[1]
 
             // Outer<P1>.Inner<P2>
-            val returnType = method.returnType()
+            val returnType = method.returnType
             returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.Outer.Inner")
                 assertThat(arguments).hasSize(1)
@@ -802,11 +802,11 @@ class CommonTypeModifiersTest : BaseModelTest() {
         ) {
             val foo = codebase.assertClass("test.pkg.Foo")
             val method = foo.methods.single()
-            val returnType = method.returnType()
-            val paramType = method.parameters().single().type()
-            val fieldType = foo.fields.single().type()
+            val returnType = method.returnType
+            val paramType = method.parameters().single().type
+            val fieldType = foo.fields.single().type
             // Properties can't be defined in java, this is only present for signature type
-            val propertyType = foo.properties.singleOrNull()?.type()
+            val propertyType = foo.properties.singleOrNull()?.type
 
             // Do full check for one type, then verify the others are equal
             returnType.assertArrayTypeItem {
@@ -870,13 +870,13 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val fooMethod = fooClass.methods.single()
             val typeParam = fooMethod.typeParameterList.single()
 
-            val parameterType = fooMethod.parameters().single().type()
+            val parameterType = fooMethod.parameters().single().type
             parameterType.assertArrayTypeItem {
                 testModifiers(modifiers)
                 componentType.assertReferencesTypeParameter(typeParam) { testModifiers(modifiers) }
             }
 
-            val stringList = fooMethod.returnType()
+            val stringList = fooMethod.returnType
             stringList.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.util.List")
                 testModifiers(modifiers)
@@ -933,7 +933,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 """
             )
         ) {
-            val primitive = codebase.assertClass("test.pkg.Foo").methods.single().returnType()
+            val primitive = codebase.assertClass("test.pkg.Foo").methods.single().returnType
             // Primitives are always non-null without an annotation needed
             primitive.assertHasNonNullNullability(expectAnnotation = false)
         }
@@ -997,15 +997,14 @@ class CommonTypeModifiersTest : BaseModelTest() {
 
             // Platform nullability isn't possible from Kotlin
             if (inputFormat != InputFormat.KOTLIN) {
-                val platformString =
-                    fooClass.assertMethod("platformString", emptyList()).returnType()
+                val platformString = fooClass.assertMethod("platformString", emptyList()).returnType
                 assertThat(platformString.modifiers.nullability).isEqualTo(PLATFORM)
             }
 
-            val nullableString = fooClass.assertMethod("nullableString", emptyList()).returnType()
+            val nullableString = fooClass.assertMethod("nullableString", emptyList()).returnType
             nullableString.assertHasNullableNullability(nullabilityFromAnnotations)
 
-            val nonNullString = fooClass.assertMethod("nonNullString", emptyList()).returnType()
+            val nonNullString = fooClass.assertMethod("nonNullString", emptyList()).returnType
             nonNullString.assertHasNonNullNullability(nullabilityFromAnnotations)
         }
     }
@@ -1075,7 +1074,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             // Platform nullability isn't possible from Kotlin
             if (inputFormat != InputFormat.KOTLIN) {
                 val platformStringPlatformArray =
-                    fooClass.assertMethod("platformStringPlatformArray", emptyList()).returnType()
+                    fooClass.assertMethod("platformStringPlatformArray", emptyList()).returnType
                 platformStringPlatformArray.assertArrayTypeItem {
                     assertHasPlatformNullability()
                     componentType.assertHasPlatformNullability()
@@ -1085,7 +1084,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             // Platform nullability isn't possible from Kotlin
             if (inputFormat != InputFormat.KOTLIN) {
                 val platformStringNullableArray =
-                    fooClass.assertMethod("platformStringNullableArray", emptyList()).returnType()
+                    fooClass.assertMethod("platformStringNullableArray", emptyList()).returnType
                 platformStringNullableArray.assertArrayTypeItem {
                     assertHasNullableNullability(nullabilityFromAnnotations)
                     componentType.assertHasPlatformNullability()
@@ -1095,7 +1094,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             // Platform nullability isn't possible from Kotlin
             if (inputFormat != InputFormat.KOTLIN) {
                 val nonNullStringPlatformArray =
-                    fooClass.assertMethod("nonNullStringPlatformArray", emptyList()).returnType()
+                    fooClass.assertMethod("nonNullStringPlatformArray", emptyList()).returnType
                 nonNullStringPlatformArray.assertArrayTypeItem {
                     assertHasPlatformNullability()
                     componentType.assertHasNonNullNullability(nullabilityFromAnnotations)
@@ -1103,14 +1102,14 @@ class CommonTypeModifiersTest : BaseModelTest() {
             }
 
             val nullableStringNonNullArray =
-                fooClass.assertMethod("nullableStringNonNullArray", emptyList()).returnType()
+                fooClass.assertMethod("nullableStringNonNullArray", emptyList()).returnType
             nullableStringNonNullArray.assertArrayTypeItem {
                 assertHasNonNullNullability(nullabilityFromAnnotations)
                 componentType.assertHasNullableNullability(nullabilityFromAnnotations)
             }
 
             val nullableStringNullableArray =
-                fooClass.assertMethod("nullableStringNullableArray", emptyList()).returnType()
+                fooClass.assertMethod("nullableStringNullableArray", emptyList()).returnType
             nullableStringNullableArray.assertArrayTypeItem {
                 assertHasNullableNullability(nullabilityFromAnnotations)
                 componentType.assertHasNullableNullability(nullabilityFromAnnotations)
@@ -1169,7 +1168,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val array3d = fooClass.methods.single().returnType()
+            val array3d = fooClass.methods.single().returnType
             array3d.assertArrayTypeItem {
                 assertHasNonNullNullability(nullabilityFromAnnotations)
 
@@ -1254,7 +1253,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                         .assertMethod("platformStringPlatformVararg", listOf("java.lang.String..."))
                         .parameters()
                         .single()
-                        .type()
+                        .type
                 platformStringPlatformVararg.assertArrayTypeItem {
                     assertHasPlatformNullability()
                     componentType.assertHasPlatformNullability()
@@ -1267,7 +1266,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                         .assertMethod("nullableStringPlatformVararg", listOf("java.lang.String..."))
                         .parameters()
                         .single()
-                        .type()
+                        .type
                 nullableStringPlatformVararg.assertArrayTypeItem {
                     assertHasPlatformNullability()
                     componentType.assertHasNullableNullability(nullabilityFromAnnotations)
@@ -1280,7 +1279,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                         .assertMethod("platformStringNullableVararg", listOf("java.lang.String..."))
                         .parameters()
                         .single()
-                        .type()
+                        .type
                 platformStringNullableVararg.assertArrayTypeItem {
                     assertHasNullableNullability(nullabilityFromAnnotations)
                     componentType.assertHasPlatformNullability()
@@ -1293,7 +1292,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                         .assertMethod("nullableStringNullableVararg", listOf("java.lang.String..."))
                         .parameters()
                         .single()
-                        .type()
+                        .type
                 nullableStringNullableVararg.assertArrayTypeItem {
                     assertHasNullableNullability(nullabilityFromAnnotations)
                     componentType.assertHasNullableNullability(nullabilityFromAnnotations)
@@ -1306,7 +1305,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                     .assertMethod("nullableStringNonNullVararg", listOf("java.lang.String..."))
                     .parameters()
                     .single()
-                    .type()
+                    .type
             nullableStringNonNullVararg.assertHasNonNullNullability(nullabilityFromAnnotations)
             nullableStringNonNullVararg.assertArrayTypeItem {
                 componentType.assertHasNullableNullability(nullabilityFromAnnotations)
@@ -1375,7 +1374,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             // Platform type doesn't exist in Kotlin
             if (inputFormat != InputFormat.KOTLIN) {
                 val nullableListPlatformString =
-                    fooClass.assertMethod("nullableListPlatformString", emptyList()).returnType()
+                    fooClass.assertMethod("nullableListPlatformString", emptyList()).returnType
                 nullableListPlatformString.assertClassTypeItem {
                     assertHasNullableNullability(nullabilityFromAnnotations)
                     arguments.single().assertHasPlatformNullability()
@@ -1383,13 +1382,13 @@ class CommonTypeModifiersTest : BaseModelTest() {
             }
 
             val nonNullListNullableString =
-                fooClass.assertMethod("nonNullListNullableString", emptyList()).returnType()
+                fooClass.assertMethod("nonNullListNullableString", emptyList()).returnType
             nonNullListNullableString.assertClassTypeItem {
                 assertHasNonNullNullability(nullabilityFromAnnotations)
                 arguments.single().assertHasNullableNullability(nullabilityFromAnnotations)
             }
 
-            val nullableMap = fooClass.assertMethod("nullableMap", emptyList()).returnType()
+            val nullableMap = fooClass.assertMethod("nullableMap", emptyList()).returnType
             nullableMap.assertClassTypeItem {
                 assertHasNullableNullability(nullabilityFromAnnotations)
                 // Non-null Integer
@@ -1453,7 +1452,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 """
             ),
         ) {
-            val innerClass = codebase.assertClass("test.pkg.Foo").methods.single().returnType()
+            val innerClass = codebase.assertClass("test.pkg.Foo").methods.single().returnType
             innerClass.assertClassTypeItem {
                 assertHasNullableNullability(nullabilityFromAnnotations)
                 arguments.single().assertHasNonNullNullability(nullabilityFromAnnotations)
@@ -1526,7 +1525,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val extendsBoundReturnType =
-                fooClass.assertMethod("extendsBound", emptyList()).returnType()
+                fooClass.assertMethod("extendsBound", emptyList()).returnType
             extendsBoundReturnType.assertClassTypeItem {
                 assertHasNonNullNullability(nullabilityFromAnnotations)
 
@@ -1539,7 +1538,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 }
             }
 
-            val superBoundReturnType = fooClass.assertMethod("superBound", emptyList()).returnType()
+            val superBoundReturnType = fooClass.assertMethod("superBound", emptyList()).returnType
             superBoundReturnType.assertClassTypeItem {
                 assertHasNonNullNullability(nullabilityFromAnnotations)
 
@@ -1552,7 +1551,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 }
             }
 
-            val unboundedReturnType = fooClass.assertMethod("unbounded", emptyList()).returnType()
+            val unboundedReturnType = fooClass.assertMethod("unbounded", emptyList()).returnType
             unboundedReturnType.assertClassTypeItem {
                 assertHasNonNullNullability(nullabilityFromAnnotations)
 
@@ -1592,7 +1591,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
         ) {
             val annotations = inputFormat != InputFormat.KOTLIN
 
-            val stringType = codebase.assertClass("test.pkg.Foo").methods.single().returnType()
+            val stringType = codebase.assertClass("test.pkg.Foo").methods.single().returnType
             // The type is originally nullable
             stringType.assertHasNullableNullability(annotations)
 
@@ -1654,7 +1653,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 )
             )
         ) {
-            val strType = codebase.assertClass("test.pkg.Foo").methods.single().returnType()
+            val strType = codebase.assertClass("test.pkg.Foo").methods.single().returnType
             // The annotation is on the item, not the type.
             strType.assertHasNullableNullability(expectAnnotation = false)
         }
@@ -1690,14 +1689,14 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val nonNullConstantType =
-                fooClass.fields.single { it.name == "nonNullStringConstant" }.type()
+                fooClass.fields.single { it.name == "nonNullStringConstant" }.type
             // Nullability not set through an annotation.
             nonNullConstantType.assertHasNonNullNullability(expectAnnotation = false)
 
-            val nullConstantType = fooClass.fields.single { it.name == "nullStringConstant" }.type()
+            val nullConstantType = fooClass.fields.single { it.name == "nullStringConstant" }.type
             nullConstantType.assertHasPlatformNullability()
 
-            val nonConstantType = fooClass.fields.single { it.name == "nullStringConstant" }.type()
+            val nonConstantType = fooClass.fields.single { it.name == "nullStringConstant" }.type
             nonConstantType.assertHasPlatformNullability()
         }
     }
@@ -1738,7 +1737,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             """
             )
         ) {
-            val ctorReturn = codebase.assertClass("test.pkg.Foo").constructors.single().returnType()
+            val ctorReturn = codebase.assertClass("test.pkg.Foo").constructors.single().returnType
             // Constructor returns are always non-null without needing an annotation
             ctorReturn.assertHasNonNullNullability(expectAnnotation = false)
         }
@@ -1772,7 +1771,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             )
         ) {
             val equals = codebase.assertClass("test.pkg.Foo").methods.single()
-            val objType = equals.parameters().single().type()
+            val objType = equals.parameters().single().type
             // equals must accept null
             objType.assertHasNullableNullability(expectAnnotation = false)
         }
@@ -1805,7 +1804,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 """
             )
         ) {
-            val strType = codebase.assertClass("test.pkg.Foo").methods.single().returnType()
+            val strType = codebase.assertClass("test.pkg.Foo").methods.single().returnType
             // toString must not return null
             strType.assertHasNonNullNullability(expectAnnotation = false)
         }
@@ -1844,7 +1843,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 """
             )
         ) {
-            val strArray = codebase.assertClass("test.pkg.Foo").methods.single().returnType()
+            val strArray = codebase.assertClass("test.pkg.Foo").methods.single().returnType
             strArray.assertArrayTypeItem {
                 assertHasNonNullNullability(expectAnnotation = false)
                 componentType.assertHasNonNullNullability(false)
@@ -1870,7 +1869,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             // enum_constant public static final A: test.pkg.Foo;
             val enumConstant = fooEnum.fields.single()
             assertThat(enumConstant.isEnumConstant).isTrue()
-            enumConstant.type().assertHasNonNullNullability(expectAnnotation = false)
+            enumConstant.type.assertHasNonNullNullability(expectAnnotation = false)
         }
     }
 
@@ -1888,7 +1887,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             )
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val companionType = fooClass.fields.single().type()
+            val companionType = fooClass.fields.single().type
             companionType.assertHasNonNullNullability(expectAnnotation = false)
         }
     }
@@ -1911,7 +1910,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             // () -> String
-            val noParamToString = fooClass.assertMethod("noParamToString", emptyList()).returnType()
+            val noParamToString = fooClass.assertMethod("noParamToString", emptyList()).returnType
             noParamToString.assertLambdaTypeItem {
                 assertHasNonNullNullability(expectAnnotation = false)
                 assertThat(parameterTypes).isEmpty()
@@ -1919,8 +1918,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             }
 
             // (String?) -> String
-            val oneParamToString =
-                fooClass.assertMethod("oneParamToString", emptyList()).returnType()
+            val oneParamToString = fooClass.assertMethod("oneParamToString", emptyList()).returnType
             oneParamToString.assertLambdaTypeItem {
                 assertHasNonNullNullability(expectAnnotation = false)
                 assertThat(parameterTypes).hasSize(1)
@@ -1929,8 +1927,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             }
 
             // (String, Int?) -> String?
-            val twoParamToString =
-                fooClass.assertMethod("twoParamToString", emptyList()).returnType()
+            val twoParamToString = fooClass.assertMethod("twoParamToString", emptyList()).returnType
             twoParamToString.assertLambdaTypeItem {
                 assertHasNonNullNullability(expectAnnotation = false)
                 assertThat(parameterTypes).hasSize(2)
@@ -1940,7 +1937,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             }
 
             // (String) -> Unit
-            val oneParamToUnit = fooClass.assertMethod("oneParamToUnit", emptyList()).returnType()
+            val oneParamToUnit = fooClass.assertMethod("oneParamToUnit", emptyList()).returnType
             oneParamToUnit.assertLambdaTypeItem {
                 assertHasNonNullNullability(expectAnnotation = false)
                 assertThat(parameterTypes).hasSize(1)
@@ -1967,7 +1964,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             // not necessarily. That means the usage of the variable without any nullable suffix
             // doesn't have a nullability on its own, it depends on what type is used as the
             // parameter.
-            val tVar = codebase.assertClass("test.pkg.Foo").methods.single().returnType()
+            val tVar = codebase.assertClass("test.pkg.Foo").methods.single().returnType
             tVar.assertHasUndefinedNullability()
         }
     }
@@ -1989,7 +1986,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             // not necessarily. That means the usage of the variable without any nullable suffix
             // doesn't have a nullability on its own, it depends on what type is used as the
             // parameter. However, when it has a nullable suffix then it is nullable.
-            val tVar = codebase.assertClass("test.pkg.Foo").methods.single().returnType()
+            val tVar = codebase.assertClass("test.pkg.Foo").methods.single().returnType
             tVar.assertHasNullableNullability()
         }
     }
@@ -2009,7 +2006,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
         ) {
             // T is bounded by `Any` so it cannot be nullable which means that the variable on its
             // own is not nullable.
-            val tVar = codebase.assertClass("test.pkg.Foo").methods.single().returnType()
+            val tVar = codebase.assertClass("test.pkg.Foo").methods.single().returnType
             tVar.assertHasNonNullNullability()
         }
     }
@@ -2030,7 +2027,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             // T is bounded by `Number?`, making it possibly nullable, but not necessarily. That
             // means the usage of the variable without any nullable suffix doesn't have a
             // nullability on its own, it depends on what type is used as the parameter.
-            val tVar = codebase.assertClass("test.pkg.Foo").methods.single().returnType()
+            val tVar = codebase.assertClass("test.pkg.Foo").methods.single().returnType
             tVar.assertHasUndefinedNullability()
         }
     }
@@ -2052,21 +2049,21 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val nullableStringProp = fooClass.properties.single { it.name == "nullableString" }
-            nullableStringProp.type().assertHasNullableNullability(expectAnnotation = false)
+            nullableStringProp.type.assertHasNullableNullability(expectAnnotation = false)
             nullableStringProp.getter!!
-                .returnType()
+                .returnType
                 .assertHasNullableNullability(expectAnnotation = false)
             nullableStringProp.setter!!
                 .parameters()
                 .single()
-                .type()
+                .type
                 .assertHasNullableNullability(expectAnnotation = false)
 
             val nonNullListProp =
                 fooClass.properties.single { it.name == "nonNullListNullableString" }
-            val propType = nonNullListProp.type()
-            val getterType = nonNullListProp.getter!!.returnType()
-            val setterType = nonNullListProp.setter!!.parameters().single().type()
+            val propType = nonNullListProp.type
+            val getterType = nonNullListProp.getter!!.returnType
+            val setterType = nonNullListProp.setter!!.parameters().single().type
             propType.assertClassTypeItem {
                 assertHasNonNullNullability(expectAnnotation = false)
                 arguments.single().assertHasNullableNullability(expectAnnotation = false)
@@ -2096,7 +2093,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             )
         ) {
             val extensionFunctionType =
-                codebase.assertClass("test.pkg.Foo").methods.single().returnType()
+                codebase.assertClass("test.pkg.Foo").methods.single().returnType
             extensionFunctionType.assertLambdaTypeItem {
                 assertHasNonNullNullability(expectAnnotation = false)
                 receiverType.assertNotNullTypeItem {
@@ -2124,7 +2121,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 """
             )
         ) {
-            val functionType = codebase.assertClass("test.pkg.Foo").methods.single().returnType()
+            val functionType = codebase.assertClass("test.pkg.Foo").methods.single().returnType
             functionType.assertLambdaTypeItem {
                 assertHasNullableNullability(expectAnnotation = false)
                 assertThat(parameterTypes).hasSize(1)
@@ -2277,12 +2274,12 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 """
             ),
         ) {
-            val foo = codebase.assertClass("test.pkg.Foo").constructors.single().returnType()
+            val foo = codebase.assertClass("test.pkg.Foo").constructors.single().returnType
             foo.assertHasNonNullNullability()
             val f = foo.arguments.single()
             f.assertHasUndefinedNullability()
 
-            val bar = codebase.assertClass("test.pkg.Foo.Bar").constructors.single().returnType()
+            val bar = codebase.assertClass("test.pkg.Foo.Bar").constructors.single().returnType
             bar.assertHasNonNullNullability()
             val b = bar.arguments.single()
             b.assertHasUndefinedNullability()
@@ -2307,7 +2304,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             )
         ) {
             val fooMethod = codebase.assertClass("test.pkg.Foo").methods.single()
-            val wildcardType = (fooMethod.returnType() as ClassTypeItem).arguments.single()
+            val wildcardType = (fooMethod.returnType as ClassTypeItem).arguments.single()
 
             wildcardType.assertHasUndefinedNullability()
             wildcardType.assertWildcardItem {

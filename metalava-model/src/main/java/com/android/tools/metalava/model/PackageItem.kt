@@ -56,7 +56,8 @@ interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, Ap
     override val allClasses: List<ClassItem>
         get() = allClasses().toList()
 
-    override fun type(): TypeItem? = null
+    override val type: TypeItem?
+        get() = null
 
     override fun setType(type: TypeItem) =
         error("Cannot call setType(TypeItem) on PackageItem: $this")

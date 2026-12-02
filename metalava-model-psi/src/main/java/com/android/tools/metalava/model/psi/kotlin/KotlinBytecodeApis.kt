@@ -339,7 +339,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                         // is an extra copy because the source version had an optional parameter.
                         if (
                             hasDefaultConstructorMarker &&
-                                (it.parameters()[it.parameters().size - 2].type()
+                                (it.parameters()[it.parameters().size - 2].type
                                         as? PrimitiveTypeItem)
                                     ?.kind == PrimitiveTypeItem.Primitive.INT &&
                                 it.findMatchingConstructor(metadataContainer) == null
@@ -378,8 +378,8 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                     callableItem.parameters()
                 }
             val erasedSignature =
-                parameterItemsForErasedSignature.joinToString { it.type().toErasedTypeString() }
-            val erasedReturn = callableItem.returnType().toErasedTypeString()
+                parameterItemsForErasedSignature.joinToString { it.type.toErasedTypeString() }
+            val erasedReturn = callableItem.returnType.toErasedTypeString()
             if (
                 erasedSignature != semiErasedSignature &&
                     checkForSignatureMatch(erasedSignature, erasedReturn, potentialMatches)
@@ -434,7 +434,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
         }
 
         // Find the source version of the callable.
-        val erasedParameters = parametersForOriginal.joinToString { it.type().toErasedTypeString() }
+        val erasedParameters = parametersForOriginal.joinToString { it.type.toErasedTypeString() }
         val originalCallableItem =
             if (isConstructor) {
                 containingClassItem.findBytecodeConstructor(erasedParameters)
@@ -529,7 +529,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                     (!hasDefaultConstructorMarker || callable.modifiers.isPrivate)
             }
             .map { callable ->
-                callable to callable.parameters().joinToString { it.type().toErasedTypeString() }
+                callable to callable.parameters().joinToString { it.type.toErasedTypeString() }
             }
     }
 
@@ -562,7 +562,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
             val jvmName = (callableItem as? MethodItem)?.findJvmNameFromAnnotation()
             if (
                 callableItem is ConstructorItem ||
-                    callableItem.returnType().toErasedTypeString() == erasedReturn &&
+                    callableItem.returnType.toErasedTypeString() == erasedReturn &&
                         // Make sure not to merge separate method definitions which use JvmName.
                         (jvmName == null || jvmName == callableItem.name)
             ) {
@@ -683,7 +683,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
             if (containingClass.isFileFacade) {
                 name to removeDefaults
             } else {
-                name to removeDefaults.replaceFirst(containingClass.type().internalName(), "")
+                name to removeDefaults.replaceFirst(containingClass.type.internalName(), "")
             }
         } else {
             name to initialDescriptor

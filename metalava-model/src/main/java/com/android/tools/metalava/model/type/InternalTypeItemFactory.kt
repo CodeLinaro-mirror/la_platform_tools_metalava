@@ -178,7 +178,7 @@ private val ClassItem.outerClassType
     get() =
         // Get the containing class type (if available) and adjust it based on the inner/static
         // nesting state of [classItem].
-        containingClass?.type()?.let { containingType ->
+        containingClass?.type?.let { containingType ->
             if (modifiers.isStatic) {
                 // The type for a static nested class must not include any type arguments from its
                 // containing outer class so remove any that it may have.

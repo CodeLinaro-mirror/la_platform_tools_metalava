@@ -196,7 +196,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             assertEquals(ClassKind.ANNOTATION_TYPE, annoOuter.classKind)
             assertEquals(
                 TypeNullability.NONNULL,
-                annoOuter.assertMethod("value", emptyList()).returnType().modifiers.nullability,
+                annoOuter.assertMethod("value", emptyList()).returnType.modifiers.nullability,
             )
         }
     }
@@ -270,22 +270,22 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         ) {
             val outer = codebase.assertClass("test.pkg.GenericOuter", expectedEmit = true)
             assertEquals(listOf("T"), outer.typeParameterList.map { it.name })
-            outer.assertMethod("get", emptyList()).returnType().assertVariableTypeItem {
+            outer.assertMethod("get", emptyList()).returnType.assertVariableTypeItem {
                 assertSame(outer.typeParameterList.single(), asTypeParameter)
             }
 
             val inner = codebase.assertClass("test.pkg.GenericOuter.Inner")
             assertSame(outer, inner.containingClass)
-            assertEquals("test.pkg.GenericOuter<T>.Inner", inner.type().toTypeString())
+            assertEquals("test.pkg.GenericOuter<T>.Inner", inner.type.toTypeString())
             assertEquals(
                 "test.pkg.GenericOuter<T>.Inner",
-                inner.assertConstructor(emptyList()).returnType().toTypeString(),
+                inner.assertConstructor(emptyList()).returnType.toTypeString(),
             )
 
             val nested = codebase.assertClass("test.pkg.GenericOuter.Nested")
             assertSame(outer, nested.containingClass)
-            assertEquals("test.pkg.GenericOuter", nested.type().outerClassType?.qualifiedName)
-            assertEquals(emptyList(), nested.type().outerClassType?.arguments)
+            assertEquals("test.pkg.GenericOuter", nested.type.outerClassType?.qualifiedName)
+            assertEquals(emptyList(), nested.type.outerClassType?.arguments)
         }
     }
 
@@ -322,7 +322,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             assertEquals(ClassKind.RECORD, recordOuter.classKind)
             assertEquals(
                 listOf("x: int"),
-                recordOuter.recordComponents.map { "${it.name}: ${it.type().toTypeString()}" },
+                recordOuter.recordComponents.map { "${it.name}: ${it.type.toTypeString()}" },
             )
         }
     }

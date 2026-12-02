@@ -36,9 +36,7 @@ interface RecordComponentItem : Item {
     val name: String
 
     /** The type of the component. */
-    val type: TypeItem
-
-    override fun type(): TypeItem = type
+    override val type: TypeItem
 
     override val containingClass: ClassItem
 

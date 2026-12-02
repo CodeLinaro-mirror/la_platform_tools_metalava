@@ -94,7 +94,7 @@ class AndroidApiChecks(
                         method,
                         content,
                         "Return value of '" + method.name + "'",
-                        method.returnType()
+                        method.returnType
                     )
                 }
 
@@ -104,7 +104,7 @@ class AndroidApiChecks(
                     if (field.name.contains("ACTION")) {
                         checkIntentAction(field, documentation)
                     }
-                    checkVariable(field, content, "Field '" + field.name + "'", field.type())
+                    checkVariable(field, content, "Field '" + field.name + "'", field.type)
                 }
 
                 override fun visitParameter(parameter: ParameterItem) {
@@ -118,7 +118,7 @@ class AndroidApiChecks(
                         parameter,
                         content,
                         "Parameter '" + parameter.name + "' of '" + parameter.parent.name + "'",
-                        parameter.type()
+                        parameter.type
                     )
                 }
             }

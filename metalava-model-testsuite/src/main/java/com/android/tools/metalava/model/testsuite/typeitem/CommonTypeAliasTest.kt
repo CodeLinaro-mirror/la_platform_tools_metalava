@@ -106,11 +106,11 @@ class CommonTypeAliasTest : BaseModelTest() {
         ) {
             val commonMethod =
                 codebase.assertClass("test.pkg.FooKt").assertMethod("common", emptyList())
-            assertion(commonMethod.returnType())
+            assertion(commonMethod.returnType)
 
             val androidMethod =
                 codebase.assertClass("test.pkg.Foo_androidKt").assertMethod("android", emptyList())
-            assertion(androidMethod.returnType())
+            assertion(androidMethod.returnType)
         }
     }
 
@@ -271,7 +271,7 @@ class CommonTypeAliasTest : BaseModelTest() {
                 ),
         ) {
             val actualParentClass = codebase.assertClass("test.pkg.ActualParentClass")
-            val actualParentClassType = actualParentClass.type()
+            val actualParentClassType = actualParentClass.type
             val commonChildClass = codebase.assertClass("test.pkg.CommonChildClass")
             assertThat(commonChildClass.superClassType).isEqualTo(actualParentClassType)
         }
@@ -309,7 +309,7 @@ class CommonTypeAliasTest : BaseModelTest() {
                 ),
         ) {
             val actualParentClass = codebase.assertClass("test.pkg.ActualParentClass")
-            val actualParentClassType = actualParentClass.type()
+            val actualParentClassType = actualParentClass.type
             val commonChildClass = codebase.assertClass("test.pkg.CommonChildClass")
             assertThat(commonChildClass.superClassType).isEqualTo(actualParentClassType)
             assertThat(commonChildClass.superClassType!!.modifiers.isNullable).isFalse()
@@ -355,7 +355,7 @@ class CommonTypeAliasTest : BaseModelTest() {
                 )
 
             val testMethod = aliasContainerClass.methods.single()
-            assertThat(testMethod.parameters().joinToString { it.type().testTypeString() })
+            assertThat(testMethod.parameters().joinToString { it.type.testTypeString() })
                 .isEqualTo("kotlin.jvm.functions.Function1<? super java.lang.Integer,kotlin.Unit>")
         }
     }

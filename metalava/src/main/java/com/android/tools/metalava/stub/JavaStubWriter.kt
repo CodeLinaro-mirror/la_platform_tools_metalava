@@ -389,7 +389,7 @@ internal class JavaStubWriter(
         appendModifiers(method)
         generateTypeParameterList(typeList = method.typeParameterList, addSpace = true)
 
-        val returnType = method.returnType()
+        val returnType = method.returnType
         writer.print(returnType.toTypeString())
 
         writer.print(' ')
@@ -421,7 +421,7 @@ internal class JavaStubWriter(
 
         appendDocumentation(field, writer, config)
         appendModifiers(field)
-        writer.print(field.type().toTypeString())
+        writer.print(field.type.toTypeString())
         writer.print(' ')
         writer.print(field.name)
 
@@ -440,7 +440,7 @@ internal class JavaStubWriter(
             if (field.modifiers.isStatic) {
                 writer.print("static ")
             }
-            writer.print("{ ${field.name} = ${field.type().defaultValueString()}; }\n")
+            writer.print("{ ${field.name} = ${field.type.defaultValueString()}; }\n")
         }
     }
 
@@ -494,7 +494,7 @@ internal class JavaStubWriter(
                 writer.print(", ")
             }
             appendModifiers(parameter)
-            writer.print(parameter.type().toTypeString())
+            writer.print(parameter.type.toTypeString())
             writer.print(' ')
             val name = parameter.publicName ?: parameter.name
             writer.print(name)
@@ -526,7 +526,7 @@ internal class JavaStubWriter(
         private fun nonConstantExpressionProvider(field: FieldItem): String? {
             // Classes and enums can just use a separate initializer block.
             if (field.containingClass.classKind.supportsInitializerBlock) return null
-            val fieldType = field.type()
+            val fieldType = field.type
             return when {
                 fieldType is PrimitiveTypeItem -> {
                     nonConstantExpressionForPrimitive[fieldType.kind]!!
@@ -588,7 +588,7 @@ internal fun writeConstructorDelegate(
         // as without the casts the compiler will fail if there is more than one
         // constructor that could match.
         val defaultValueWithCast =
-            defaultValueWithCastForType(parameter.type(), typeParameterBindings)
+            defaultValueWithCastForType(parameter.type, typeParameterBindings)
         writer.write(defaultValueWithCast)
     }
     writer.print("); ")

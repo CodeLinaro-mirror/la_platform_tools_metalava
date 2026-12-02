@@ -362,11 +362,11 @@ private fun CallableItem.methodKey(includeEnclosingClassParam: Boolean): String 
     // requested so that the key matches bytecode-derived <method> entries.
     if (includeEnclosingClassParam && isConstructor && !containingClass.modifiers.isStatic) {
         containingClass.containingClass?.let { outerClass ->
-            append(outerClass.type().internalName().replace('/', '.').replace('$', '.'))
+            append(outerClass.type.internalName().replace('/', '.').replace('$', '.'))
         }
     }
     for (parameter in parameters()) {
-        append(parameter.type().internalName().replace('/', '.').replace('$', '.'))
+        append(parameter.type.internalName().replace('/', '.').replace('$', '.'))
     }
     append(")")
 }

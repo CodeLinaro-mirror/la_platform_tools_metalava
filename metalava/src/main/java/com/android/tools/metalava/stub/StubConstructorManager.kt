@@ -219,9 +219,7 @@ class StubConstructorManager(codebase: Codebase) {
         private val bestStubConstructorComparator: Comparator<ConstructorItem> =
             Comparator.comparingInt<ConstructorItem> { it.throwsTypes().size }
                 .thenComparingInt { it.parameters().size }
-                .thenComparingInt {
-                    it.parameters().sumOf { it.type().toErasedTypeString().length }
-                }
+                .thenComparingInt { it.parameters().sumOf { it.type.toErasedTypeString().length } }
                 .thenComparing(CallableItem.comparator)
     }
 

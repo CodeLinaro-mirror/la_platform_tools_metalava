@@ -102,7 +102,7 @@ class StubKindAnnotationTypeTest : BaseTextCodebaseTest() {
             val method = codebase.assertClass("test.pkg.Foo").methods.single { it.name == "value" }
             val typeAnno =
                 assertNotNull(
-                    method.returnType().modifiers.annotations.firstOrNull {
+                    method.returnType.modifiers.annotations.firstOrNull {
                         it.qualifiedName == "other.pkg.TypeAnno"
                     }
                 )

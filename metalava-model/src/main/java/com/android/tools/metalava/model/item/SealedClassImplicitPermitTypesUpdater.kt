@@ -119,7 +119,7 @@ private constructor(
             // Per JLS 8.1.6, `permits` clauses contain only non-parameterized class names, so
             // erase both the subclass's own type arguments and any enclosing outer-class type
             // arguments.
-            permits.add(subClassItem.type().asErasedType())
+            permits.add(subClassItem.type.asErasedType())
         }
     }
 

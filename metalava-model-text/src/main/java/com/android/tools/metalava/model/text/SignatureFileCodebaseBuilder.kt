@@ -971,7 +971,7 @@ internal class SignatureFileCodebaseBuilder(
                 name = name,
                 containingClass = containingClass,
                 typeParameterList = typeParameterList,
-                returnType = containingClass.type(),
+                returnType = containingClass.type,
                 parameterItemsFactory = { methodItem ->
                     createParameterItems(methodItem, parameters, typeItemFactory)
                 },

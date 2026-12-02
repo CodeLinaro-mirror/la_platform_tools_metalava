@@ -69,7 +69,7 @@ class CommonMultiplatformTypeTest : BaseModelTest() {
             val jsCodebase = multiplatformCodebase.sourceSetToCodebase["jsMain"]!!
             val fooClass = jsCodebase.assertClass("test.pkg.Foo")
 
-            val dynamicType = fooClass.assertMethod("foo", emptyList()).returnType()
+            val dynamicType = fooClass.assertMethod("foo", emptyList()).returnType
             dynamicType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("dynamic")
                 assertThat(outerClassType).isNull()

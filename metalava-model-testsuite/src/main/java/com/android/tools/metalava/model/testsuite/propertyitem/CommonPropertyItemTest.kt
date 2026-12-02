@@ -69,10 +69,7 @@ class CommonPropertyItemTest : BaseModelTest() {
         ) {
             val oTypeParameter = codebase.assertClass("test.pkg.Outer").typeParameterList.single()
             val propertyType =
-                codebase
-                    .assertClass("test.pkg.Outer.Middle.Inner")
-                    .assertProperty("property")
-                    .type()
+                codebase.assertClass("test.pkg.Outer.Middle.Inner").assertProperty("property").type
 
             propertyType.assertReferencesTypeParameter(oTypeParameter)
         }
@@ -128,14 +125,14 @@ class CommonPropertyItemTest : BaseModelTest() {
             // literals.
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val fieldType = fooClass.fields.single().type()
+            val fieldType = fooClass.fields.single().type
             fieldType.assertClassTypeItem {
                 // The type of the field is NOT `String` (that is the type of the property). The
                 // type of the field is the property delegate.
                 assertThat(qualifiedName).isEqualTo("kotlin.properties.ReadOnlyProperty")
             }
 
-            val propertyType = fooClass.properties.single().type()
+            val propertyType = fooClass.properties.single().type
             propertyType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.lang.String")
             }
@@ -159,7 +156,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fieldItem = fooClass.fields.single()
             assertThat(fieldItem.name).isEqualTo("delegatingList\$delegate")
-            val fieldType = fieldItem.type()
+            val fieldType = fieldItem.type
             fieldType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(
@@ -169,7 +166,7 @@ class CommonPropertyItemTest : BaseModelTest() {
 
             val propertyItem = fooClass.properties.single()
             assertThat(propertyItem.name).isEqualTo("delegatingList")
-            val propertyType = propertyItem.type()
+            val propertyType = propertyItem.type
             propertyType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))
                     .isEqualTo("java.util.List<java.lang.String?>")
@@ -194,7 +191,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fieldItem = fooClass.fields.single()
             assertThat(fieldItem.name).isEqualTo("delegatingList\$delegate")
-            val fieldType = fieldItem.type()
+            val fieldType = fieldItem.type
             fieldType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(
@@ -204,7 +201,7 @@ class CommonPropertyItemTest : BaseModelTest() {
 
             val propertyItem = fooClass.properties.single()
             assertThat(propertyItem.name).isEqualTo("delegatingList")
-            val propertyType = propertyItem.type()
+            val propertyType = propertyItem.type
             propertyType.assertLambdaTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(
@@ -229,7 +226,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val propertyType = fooClass.properties.single().type()
+            val propertyType = fooClass.properties.single().type
             propertyType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true)).isEqualTo("java.lang.String")
             }
@@ -255,7 +252,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val propertyType = fooClass.properties.single().type()
+            val propertyType = fooClass.properties.single().type
             propertyType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true)).isEqualTo("java.lang.String?")
             }
@@ -281,7 +278,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val propertyType = fooClass.properties.single().type()
+            val propertyType = fooClass.properties.single().type
             propertyType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))
                     .isEqualTo("java.util.List<java.lang.String>")
@@ -308,7 +305,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val propertyType = fooClass.properties.single().type()
+            val propertyType = fooClass.properties.single().type
             propertyType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))
                     .isEqualTo("java.util.List<java.lang.String?>")
@@ -336,7 +333,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val propertyType = fooClass.properties.single().type()
+            val propertyType = fooClass.properties.single().type
             propertyType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true)).isEqualTo("java.lang.String")
             }
@@ -370,7 +367,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val propertyType = fooClass.properties.single().type()
+            val propertyType = fooClass.properties.single().type
             propertyType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true)).isEqualTo("java.lang.String?")
             }
@@ -404,7 +401,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val propertyType = fooClass.properties.single().type()
+            val propertyType = fooClass.properties.single().type
             propertyType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))
                     .isEqualTo("java.util.List<java.lang.String>")
@@ -439,7 +436,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val propertyType = fooClass.properties.single().type()
+            val propertyType = fooClass.properties.single().type
             propertyType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))
                     .isEqualTo("java.util.List<java.lang.String?>")
@@ -1212,7 +1209,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             assertThat(typeParameterExtensionT.name).isEqualTo("T")
             typeParameterExtensionT.assertUsesDefaultTypeBounds()
             assertThat(typeParameterExtensionT.isReified).isFalse()
-            typeParameterExtension.type().assertVariableTypeItem {
+            typeParameterExtension.type.assertVariableTypeItem {
                 assertEquals(asTypeParameter, typeParameterExtensionT)
             }
         }
@@ -1237,7 +1234,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             val childClass = codebase.assertClass("test.pkg.Child")
             val fooProperty = childClass.assertProperty("foo")
             // Since foo overrides of a property with type T, the primitive type needs to be boxed.
-            fooProperty.type().assertClassTypeItem {
+            fooProperty.type.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.lang.Integer")
             }
         }
@@ -1411,11 +1408,11 @@ class CommonPropertyItemTest : BaseModelTest() {
             testFixture = TestFixture(additionalClassPath = listOf(classpathGzip.toFile()))
         ) {
             val sourceClass = codebase.assertClass("test.pkg.SourceClass")
-            val classpathClassType = sourceClass.assertMethod("foo", emptyList()).returnType()
+            val classpathClassType = sourceClass.assertMethod("foo", emptyList()).returnType
             classpathClassType.assertClassTypeItem {
                 val classpathClass = resolveClass(codebase)!!
                 val property = classpathClass.assertProperty("publicVal")
-                property.type().assertClassTypeItem {
+                property.type.assertClassTypeItem {
                     assertThat(qualifiedName).isEqualTo("java.lang.Integer")
                 }
             }
@@ -1497,7 +1494,7 @@ class CommonPropertyItemTest : BaseModelTest() {
                 assertThat(publicName).isEqualTo(expectedName.takeUnless { it == "_" })
                 assertThat(parameterIndex).isEqualTo(expectedIndex)
                 assertThat(hasDefaultValue).isFalse()
-                assertThat(type().toTypeString()).isEqualTo(expectedTypeString)
+                assertThat(type.toTypeString()).isEqualTo(expectedTypeString)
             }
 
             val fooClass = codebase.assertClass("test.pkg.Foo")

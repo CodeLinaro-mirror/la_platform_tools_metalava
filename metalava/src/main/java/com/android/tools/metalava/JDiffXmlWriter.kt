@@ -161,7 +161,7 @@ class JDiffXmlWriter(
         writer.print("<field name=\"")
         writer.print(field.name)
         writer.print("\"\n type=\"")
-        writer.print(toXmlAttributeValue(formatType(field.type())))
+        writer.print(toXmlAttributeValue(formatType(field.type)))
         writer.print("\"\n transient=\"")
         writer.print(modifiers.isTransient)
         writer.print("\"\n volatile=\"")
@@ -201,7 +201,7 @@ class JDiffXmlWriter(
 
         writer.print("<method name=\"")
         writer.print(method.name)
-        method.returnType().let {
+        method.returnType.let {
             writer.print("\"\n return=\"")
             writer.print(toXmlAttributeValue(formatType(it)))
         }
@@ -263,7 +263,7 @@ class JDiffXmlWriter(
             // NOTE: We report parameter name as "null" rather than the real name to match
             // doclava's behavior
             writer.print("<parameter name=\"null\" type=\"")
-            writer.print(toXmlAttributeValue(formatType(parameter.type())))
+            writer.print(toXmlAttributeValue(formatType(parameter.type)))
             writer.println("\">")
             writer.println("</parameter>")
         }

@@ -621,8 +621,8 @@ object CodebaseComparator {
                                 for (i in 0 until parameterCount1) {
                                     val parameter1 = parameters1[i]
                                     val parameter2 = parameters2[i]
-                                    val type1 = parameter1.type().toTypeString()
-                                    val type2 = parameter2.type().toTypeString()
+                                    val type1 = parameter1.type.toTypeString()
+                                    val type2 = parameter2.type.toTypeString()
                                     delta = type1.compareTo(type2)
                                     if (delta != 0) {
                                         // If the parameter types aren't the same, try a little
@@ -631,8 +631,8 @@ object CodebaseComparator {
                                         //  (2) drop java.lang. prefixes from comparisons in
                                         // wildcard signatures since older signature files may have
                                         // removed those
-                                        val simpleType1 = parameter1.type().toCanonicalTypeString()
-                                        val simpleType2 = parameter2.type().toCanonicalTypeString()
+                                        val simpleType1 = parameter1.type.toCanonicalTypeString()
+                                        val simpleType2 = parameter2.type.toCanonicalTypeString()
                                         delta = simpleType1.compareTo(simpleType2)
                                         if (delta != 0) {
                                             // If still not the same, check the special case for
@@ -722,8 +722,7 @@ object CodebaseComparator {
                             if (delta == 0) {
                                 for ((p1, p2) in
                                     item1.contextParameters.zip(item2.contextParameters)) {
-                                    delta =
-                                        p1.type().toTypeString().compareTo(p2.type().toTypeString())
+                                    delta = p1.type.toTypeString().compareTo(p2.type.toTypeString())
                                     if (delta != 0) break
                                 }
                             }

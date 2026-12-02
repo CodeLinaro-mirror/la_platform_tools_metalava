@@ -591,7 +591,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
                 .isEqualTo(listOf("java.lang.Comparable<?>"))
 
             // The type of Foo.FIELD1 should just be `int`.
-            assertThat(fooClass.assertField("FIELD1").type().toString()).isEqualTo("int")
+            assertThat(fooClass.assertField("FIELD1").type.toString()).isEqualTo("int")
         }
     }
 
@@ -616,7 +616,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             // The type of FIELD1 should just be `int`.
-            assertThat(fooClass.assertField("FIELD1").type().toString()).isEqualTo("int")
+            assertThat(fooClass.assertField("FIELD1").type.toString()).isEqualTo("int")
         }
     }
 

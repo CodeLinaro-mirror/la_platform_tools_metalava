@@ -112,7 +112,7 @@ class CommonConstructorItemTest : BaseModelTest() {
                     .first()
                     .parameters()
                     .last()
-                    .type()
+                    .type
 
             constructorType.assertReferencesTypeParameter(oTypeParameter)
         }

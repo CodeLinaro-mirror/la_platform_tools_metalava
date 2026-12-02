@@ -25,8 +25,8 @@ interface ParameterItem :
     /** The name of this parameter */
     override val name: String
 
+    /** The type of this parameter */
     override val type: TypeItem
-        get() = type()
 
     override fun describe(capitalize: Boolean) = buildString {
         append(if (capitalize) "Parameter" else "parameter")
@@ -44,9 +44,6 @@ interface ParameterItem :
             is PropertyItem -> append(parent.describe(capitalize = false))
         }
     }
-
-    /** The type of this field */
-    override fun type(): TypeItem
 
     override fun findCorrespondingItemIn(
         codebase: Codebase,

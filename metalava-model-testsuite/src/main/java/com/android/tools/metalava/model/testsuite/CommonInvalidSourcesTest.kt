@@ -110,7 +110,7 @@ class CommonInvalidSourcesTest : BaseModelTest() {
                 ),
         ) {
             val field = codebase.assertClass("test.pkg.Test").fields.single()
-            assertEquals("dep.Holder.Inner", field.type().toTypeString())
+            assertEquals("dep.Holder.Inner", field.type.toTypeString())
         }
     }
 }

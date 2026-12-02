@@ -244,7 +244,7 @@ internal class ApiContents(
             return
         }
         val effectiveField = (field.selectedApi.revertItem as? FieldItem) ?: field
-        checkTypeReferences(effectiveField.type(), field, "in field type")
+        checkTypeReferences(effectiveField.type, field, "in field type")
     }
 
     /**
@@ -262,7 +262,7 @@ internal class ApiContents(
         val effectiveProperty = (property.selectedApi.revertItem as? PropertyItem) ?: property
         checkTypeParameterListReferences(effectiveProperty.typeParameterList, property)
         effectiveProperty.receiver?.let { checkTypeReferences(it, property, "in receiver type") }
-        checkTypeReferences(effectiveProperty.type(), property, "in property type")
+        checkTypeReferences(effectiveProperty.type, property, "in property type")
     }
 
     /** Check all the references from [callable] to [ClassItem]s. */
@@ -275,7 +275,7 @@ internal class ApiContents(
         val sourceParameters = callable.parameters()
         for ((index, parameter) in effectiveCallable.parameters().withIndex()) {
             val context = sourceParameters.getOrNull(index) ?: callable
-            checkTypeReferences(parameter.type(), context, "in parameter type")
+            checkTypeReferences(parameter.type, context, "in parameter type")
         }
         for (thrown in effectiveCallable.throwsTypes()) {
             if (thrown is VariableTypeItem) continue
@@ -285,7 +285,7 @@ internal class ApiContents(
         // Constructor return types are the containing class which has already been checked so there
         // is no point in checking that.
         if (!effectiveCallable.isConstructor) {
-            checkTypeReferences(effectiveCallable.returnType(), callable, "in return type")
+            checkTypeReferences(effectiveCallable.returnType, callable, "in return type")
         }
     }
 

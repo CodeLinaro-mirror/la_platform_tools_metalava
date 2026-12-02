@@ -293,7 +293,7 @@ internal class DefaultClassItem(
         fullName = containingClass?.let { "${it.fullName}.$simpleName" } ?: simpleName
         cachedType = null
         if (mutableConstructors.isNotEmpty()) {
-            val updatedType = type()
+            val updatedType = type
             for (constructor in mutableConstructors) {
                 constructor.setType(updatedType)
             }
@@ -449,8 +449,8 @@ internal class DefaultClassItem(
     /** Must only be used by [type] to cache its result. */
     private var cachedType: ClassTypeItem? = null
 
-    override fun type(): ClassTypeItem =
-        cachedType ?: TypeItem.createClassTypeForClassItem(this).also { cachedType = it }
+    override val type: ClassTypeItem
+        get() = cachedType ?: TypeItem.createClassTypeForClassItem(this).also { cachedType = it }
 
     override var frozen = false
         private set

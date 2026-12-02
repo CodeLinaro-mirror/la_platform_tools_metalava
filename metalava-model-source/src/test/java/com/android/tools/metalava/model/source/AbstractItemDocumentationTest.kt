@@ -209,7 +209,7 @@ class AbstractItemDocumentationTest {
                     documentationFactory = docFactory(doc),
                     name = name,
                     containingClass = containingClass,
-                    type = containingClass.type(),
+                    type = containingClass.type,
                     isEnumConstant = false,
                     constantValueProvider =
                         constantValue?.let { value ->
@@ -238,7 +238,7 @@ class AbstractItemDocumentationTest {
                     name = name,
                     containingClass = containingClass,
                     typeParameterList = TypeParameterList.NONE,
-                    returnType = containingClass.type(),
+                    returnType = containingClass.type,
                     parameterItemsFactory = { emptyList() },
                     throwsTypes = emptyList(),
                     defaultValueProvider = null,

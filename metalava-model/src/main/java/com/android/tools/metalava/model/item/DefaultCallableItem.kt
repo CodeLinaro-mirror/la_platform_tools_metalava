@@ -85,8 +85,6 @@ internal sealed class DefaultCallableItem(
      */
     @Suppress("LeakingThis") override val parameters = parameterItemsFactory(this)
 
-    override fun returnType(): TypeItem = _returnType
-
     override fun setType(type: TypeItem) {
         _returnType = type
     }

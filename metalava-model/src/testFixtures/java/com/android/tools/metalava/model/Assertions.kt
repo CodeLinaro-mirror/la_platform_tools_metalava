@@ -198,7 +198,7 @@ interface Assertions {
             it.name == callableName &&
                 it.parameters().size == parameters.size &&
                 it.parameters().zip(parameters).all { (parameterItem, expectedTypeString) ->
-                    parameterItem.type().toTypeString() == expectedTypeString
+                    parameterItem.type.toTypeString() == expectedTypeString
                 } &&
                 (requiredTargetLanguage == null || requiredTargetLanguage in it.targetLanguages)
         }
@@ -266,9 +266,9 @@ interface Assertions {
                         receiverTypeString &&
                     contextParameterTypeStrings ==
                         it.contextParameters.map { contextParameter ->
-                            contextParameter
-                                .type()
-                                .toTypeString(TypeStringConfiguration.DEFAULT_KOTLIN_NULLS)
+                            contextParameter.type.toTypeString(
+                                TypeStringConfiguration.DEFAULT_KOTLIN_NULLS
+                            )
                         }
             }
         assertNotNull(
@@ -383,10 +383,10 @@ interface Assertions {
         append(name)
         append("(")
         parameters().joinTo(this) {
-            "${it.name}: ${it.type().testTypeString(kotlinStyleNulls = true)}"
+            "${it.name}: ${it.type.testTypeString(kotlinStyleNulls = true)}"
         }
         append("): ")
-        append(returnType().testTypeString(kotlinStyleNulls = true))
+        append(returnType.testTypeString(kotlinStyleNulls = true))
     }
 
     /** Get the [AnnotationAttribute] from the [AnnotationItem], failing if it does not exist. */

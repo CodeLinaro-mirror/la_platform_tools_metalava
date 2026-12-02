@@ -408,7 +408,7 @@ internal class PsiClassBuilder(
                 // There will be a private version of a constructor that takes a value class
                 // parameter, by skip generating it here as the non-private source version will be
                 // added in KaCodebaseAssembler.
-                if (constructor.parameters().any { it.type().isValueClassType }) {
+                if (constructor.parameters().any { it.type.isValueClassType }) {
                     continue
                 }
 
@@ -478,12 +478,12 @@ internal class PsiClassBuilder(
                 // source it will still incorrectly exist as a UElement (see
                 // https://youtrack.jetbrains.com/issue/KT-74205).
                 if (
-                    (method.returnType().isValueClassType ||
+                    (method.returnType.isValueClassType ||
                         // If a suspend function returns a value class type, the return is turned
                         // into a final continuation parameter where the argument of the type is
                         // a super bound of the value class type.
                         (method.modifiers.isSuspend &&
-                            ((method.parameters().lastOrNull()?.type() as? ClassTypeItem)
+                            ((method.parameters().lastOrNull()?.type as? ClassTypeItem)
                                     ?.arguments
                                     ?.singleOrNull() as? WildcardTypeItem)
                                 ?.superBound
@@ -929,7 +929,7 @@ internal class PsiClassBuilder(
                 name = name,
                 containingClass = containingClass,
                 typeParameterList = typeParameterList,
-                returnType = containingClass.type(),
+                returnType = containingClass.type,
                 parameterItemsFactory = { containingCallable ->
                     parameterList(
                         psiMethod,

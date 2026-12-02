@@ -271,12 +271,13 @@ class FilteringApiVisitor(
     private inner class FilteringParameterItem(private val delegate: ParameterItem) :
         ParameterItem by delegate {
 
-        override fun type() = delegate.type().transform(typeAnnotationFilter)
+        override val type: TypeItem
+            get() = delegate.type.transform(typeAnnotationFilter)
     }
 
     /** Get the [MethodItem.returnType] and apply the [typeAnnotationFilter] to it. */
     fun filteredReturnType(callableItem: CallableItem) =
-        callableItem.returnType().transform(typeAnnotationFilter)
+        callableItem.returnType.transform(typeAnnotationFilter)
 
     /** Get the [MethodItem.parameters] and wrap each one in a [FilteringParameterItem]. */
     fun filteredParameters(callableItem: CallableItem): List<ParameterItem> =
@@ -303,7 +304,8 @@ class FilteringApiVisitor(
         override val containingClass: ClassItem
             get() = FilteringClassItem(delegate.containingClass)
 
-        override fun returnType() = filteredReturnType(delegate) as ClassTypeItem
+        override val returnType: ClassTypeItem
+            get() = filteredReturnType(delegate) as ClassTypeItem
 
         override fun parameters() = filteredParameters(delegate)
 
@@ -317,9 +319,11 @@ class FilteringApiVisitor(
     private inner class FilteringMethodItem(private val delegate: MethodItem) :
         MethodItem by delegate {
 
-        override fun type() = returnType()
+        override val type: TypeItem
+            get() = returnType
 
-        override fun returnType() = filteredReturnType(delegate)
+        override val returnType: TypeItem
+            get() = filteredReturnType(delegate)
 
         override fun parameters() = filteredParameters(delegate)
 
@@ -333,7 +337,8 @@ class FilteringApiVisitor(
     private inner class FilteringFieldItem(private val delegate: FieldItem) :
         FieldItem by delegate {
 
-        override fun type() = delegate.type().transform(typeAnnotationFilter)
+        override val type: TypeItem
+            get() = delegate.type.transform(typeAnnotationFilter)
     }
 
     /**
@@ -343,6 +348,7 @@ class FilteringApiVisitor(
     private inner class FilteringPropertyItem(private val delegate: PropertyItem) :
         PropertyItem by delegate {
 
-        override fun type() = delegate.type().transform(typeAnnotationFilter)
+        override val type: TypeItem
+            get() = delegate.type.transform(typeAnnotationFilter)
     }
 }

@@ -72,11 +72,9 @@ internal class DefaultConstructorItem(
     // If this is the canonical constructor then set it as the primary constructor.
     override val isPrimary: Boolean = isPrimary || isCanonicalRecordConstructor()
 
-    override val returnType: ClassTypeItem
-        get() = returnType()
-
     /** Override to specialize the return type. */
-    override fun returnType() = super<DefaultCallableItem>.returnType() as ClassTypeItem
+    override val returnType: ClassTypeItem
+        get() = super<DefaultCallableItem>.returnType as ClassTypeItem
 
     /** Override to make sure that [type] is a [ClassTypeItem]. */
     override fun setType(type: TypeItem) {
@@ -108,7 +106,7 @@ internal class DefaultConstructorItem(
                     name = name,
                     containingClass = containingClass,
                     typeParameterList = TypeParameterList.NONE,
-                    returnType = containingClass.type(),
+                    returnType = containingClass.type,
                     parameterItemsFactory = { emptyList() },
                     throwsTypes = emptyList(),
                     // This is an implicit constructor as it was not found in the source.
@@ -138,7 +136,7 @@ internal class DefaultConstructorItem(
             for (index in 0..<count) {
                 val component = components[index]
                 val parameter = parameters[index]
-                if (!TypeComparator.IGNORE_NULLABILITY.compare(component.type, parameter.type())) {
+                if (!TypeComparator.IGNORE_NULLABILITY.compare(component.type, parameter.type)) {
                     return false
                 }
             }

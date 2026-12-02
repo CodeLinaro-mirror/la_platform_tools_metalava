@@ -98,7 +98,7 @@ class CommonMethodItemTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.Outer.Middle.Inner")
                     .assertMethod("method", emptyList())
-                    .type()
+                    .type
 
             methodType.assertReferencesTypeParameter(oTypeParameter)
         }
@@ -137,7 +137,7 @@ class CommonMethodItemTest : BaseModelTest() {
 
             val actual = buildString {
                 testClass.methods.forEach {
-                    append(it.returnType())
+                    append(it.returnType)
                     append(" ")
                     append(it.name)
                     append("(")
@@ -145,7 +145,7 @@ class CommonMethodItemTest : BaseModelTest() {
                         if (i > 0) {
                             append(", ")
                         }
-                        append(p.type())
+                        append(p.type)
                     }
                     append(")\n")
                 }
@@ -608,17 +608,17 @@ class CommonMethodItemTest : BaseModelTest() {
 
             // Overload with both parameters: parameter is not varargs because it is not final.
             val withArrayType = fooClass.methods.single { it.parameters().size == 2 }
-            withArrayType.parameters()[0].type().assertArrayTypeItem {
+            withArrayType.parameters()[0].type.assertArrayTypeItem {
                 assertFalse(isVarargs)
                 assertTrue(componentType.isString())
             }
-            withArrayType.parameters()[1].type().assertPrimitiveTypeItem {
+            withArrayType.parameters()[1].type.assertPrimitiveTypeItem {
                 assertEquals(kind, PrimitiveTypeItem.Primitive.BOOLEAN)
             }
 
             // Overload with single parameter: parameter is varargs because it is final.
             val withVarargsType = fooClass.methods.single { it.parameters().size == 1 }
-            withVarargsType.parameters()[0].type().assertArrayTypeItem {
+            withVarargsType.parameters()[0].type.assertArrayTypeItem {
                 assertTrue(isVarargs)
                 assertTrue(componentType.isString())
             }

@@ -327,7 +327,7 @@ class MultiplatformPackageItem(
                     MultiplatformPropertyItem.Identifier(
                         name,
                         receiver,
-                        contextParameters.map { it.type() }
+                        contextParameters.map { it.type }
                     )
                 },
                 multiplatformChildCreator = { identifier, sourceSetToPropertyItem ->
@@ -443,7 +443,7 @@ class MultiplatformClassItem(
                     MultiplatformPropertyItem.Identifier(
                         name,
                         receiver,
-                        contextParameters.map { it.type() }
+                        contextParameters.map { it.type }
                     )
                 },
                 multiplatformChildCreator = { identifier, sourceSetToPropertyItem ->
@@ -699,7 +699,7 @@ protected constructor(
     class Identifier(val name: String, val parameterTypes: List<TypeItem>) {
         constructor(
             callableItem: CallableItem
-        ) : this(callableItem.name, callableItem.parameters().map { it.type() })
+        ) : this(callableItem.name, callableItem.parameters().map { it.type })
 
         fun parameterDescription(): String {
             return "(" +

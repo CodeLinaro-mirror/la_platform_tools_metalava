@@ -513,8 +513,8 @@ internal class SnapshotRevertPostProcessor(
                 val paramsMatch =
                     candidateParams.indices.all { i ->
                         TypeComparator.IGNORE_NULLABILITY.compare(
-                            candidateParams[i].type().convertType(mapping),
-                            targetParams[i].type(),
+                            candidateParams[i].type.convertType(mapping),
+                            targetParams[i].type,
                         )
                     }
                 if (paramsMatch) return true
@@ -549,8 +549,8 @@ internal class SnapshotRevertPostProcessor(
             return false
         }
         val substitutedContextTypes =
-            candidate.contextParameters.map { it.type().convertType(mapping) }
-        val targetContextTypes = target.contextParameters.map { it.type() }
+            candidate.contextParameters.map { it.type.convertType(mapping) }
+        val targetContextTypes = target.contextParameters.map { it.type }
         return PropertyItem.equalContextParameterTypes(substitutedContextTypes, targetContextTypes)
     }
 
@@ -1085,12 +1085,12 @@ internal class SnapshotRevertPostProcessor(
         val candidateModifiers = candidateField.modifiers
         val inheritedModifiers = inheritedField.modifiers
         val inheritedType =
-            substituteInheritedType(candidateField, inheritedField, inheritedField.type())
+            substituteInheritedType(candidateField, inheritedField, inheritedField.type)
         return inheritedModifiers.visibilityLevel >= candidateModifiers.visibilityLevel &&
             inheritedModifiers.isStatic == candidateModifiers.isStatic &&
             inheritedModifiers.isFinal == candidateModifiers.isFinal &&
             inheritedField.constantValue == candidateField.constantValue &&
-            TypeComparator.IGNORE_NULLABILITY.compare(inheritedType, candidateField.type())
+            TypeComparator.IGNORE_NULLABILITY.compare(inheritedType, candidateField.type)
     }
 
     /**
@@ -1118,13 +1118,13 @@ internal class SnapshotRevertPostProcessor(
             candidateProperty.setterVisibility == null ||
                 inheritedProperty.setterVisibility == candidateProperty.setterVisibility
         val inheritedType =
-            substituteInheritedType(candidateProperty, inheritedProperty, inheritedProperty.type())
+            substituteInheritedType(candidateProperty, inheritedProperty, inheritedProperty.type)
         return inheritedModifiers.visibilityLevel >= candidateModifiers.visibilityLevel &&
             inheritedModifiers.isStatic == candidateModifiers.isStatic &&
             finalCompatible &&
             inheritedModifiers.isAbstract == candidateModifiers.isAbstract &&
             setterVisibilityCompatible &&
-            TypeComparator.NULLABILITY_AWARE.compare(inheritedType, candidateProperty.type())
+            TypeComparator.NULLABILITY_AWARE.compare(inheritedType, candidateProperty.type)
     }
 
     /**
@@ -1300,16 +1300,14 @@ internal class SnapshotRevertPostProcessor(
         method: MethodItem,
         superMethod: MethodItem,
     ): Boolean {
-        if (
-            !TypeComparator.NULLABILITY_AWARE.compare(method.returnType(), superMethod.returnType())
-        ) {
+        if (!TypeComparator.NULLABILITY_AWARE.compare(method.returnType, superMethod.returnType)) {
             return false
         }
         val params1 = method.parameters()
         val params2 = superMethod.parameters()
         if (params1.size != params2.size) return false
         for (i in params1.indices) {
-            if (!TypeComparator.NULLABILITY_AWARE.compare(params1[i].type(), params2[i].type())) {
+            if (!TypeComparator.NULLABILITY_AWARE.compare(params1[i].type, params2[i].type)) {
                 return false
             }
         }

@@ -64,8 +64,6 @@ internal class DefaultParameterItem(
 
     override val containingCallable: CallableItem? = containingItem as? CallableItem
 
-    override fun type(): TypeItem = type
-
     override fun setType(type: TypeItem) {
         this.type = type
     }
@@ -87,7 +85,7 @@ internal class DefaultParameterItem(
             publicName,
             containingItem,
             newParameterIndex,
-            typeConverter(type()),
+            typeConverter(type),
             hasDefaultValue,
             kind,
         )

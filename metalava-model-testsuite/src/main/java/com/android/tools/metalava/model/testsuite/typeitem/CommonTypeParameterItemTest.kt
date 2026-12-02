@@ -489,7 +489,7 @@ class CommonTypeParameterItemTest : BaseModelTest() {
         ) {
             val method = codebase.assertClass("test.pkg.Foo").assertMethod("foo", emptyList())
             val typeParameter = method.typeParameterList.single()
-            val typeVariable = method.returnType()
+            val typeVariable = method.returnType
 
             typeVariable.assertReferencesTypeParameter(typeParameter)
             assertThat(typeParameter.type).isEqualTo(typeVariable)

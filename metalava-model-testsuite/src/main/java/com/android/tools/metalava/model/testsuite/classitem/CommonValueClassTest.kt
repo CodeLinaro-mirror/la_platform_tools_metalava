@@ -372,7 +372,7 @@ class CommonValueClassTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val unboundedWithInt = fooClass.assertProperty("unboundedWithInt")
-            unboundedWithInt.type().assertClassTypeItem {
+            unboundedWithInt.type.assertClassTypeItem {
                 assertEquals(qualifiedName, "test.pkg.UnboundedValueClass")
                 arguments.single().assertClassTypeItem {
                     assertEquals(qualifiedName, "java.lang.Integer")
@@ -382,7 +382,7 @@ class CommonValueClassTest : BaseModelTest() {
             // The accessors use the erased type of the inlined value. For the unbounded type
             // parameter, this is object. When there is a bound to the variable, it is that bound.
             val getUnboundedWithInt = fooClass.assertMethod("getUnboundedWithInt", emptyList())
-            assertTrue(getUnboundedWithInt.returnType().isJavaLangObject())
+            assertTrue(getUnboundedWithInt.returnType.isJavaLangObject())
             assertEquals(unboundedWithInt.getter, getUnboundedWithInt)
             assertEquals(getUnboundedWithInt.property, unboundedWithInt)
 
@@ -392,13 +392,13 @@ class CommonValueClassTest : BaseModelTest() {
             assertEquals(setUnboundedWithInt.property, unboundedWithInt)
 
             val boundedWithString = fooClass.assertProperty("boundedWithString")
-            boundedWithString.type().assertClassTypeItem {
+            boundedWithString.type.assertClassTypeItem {
                 assertEquals(qualifiedName, "test.pkg.BoundedValueClass")
                 assertTrue(arguments.single().isString())
             }
 
             val getBoundedWithString = fooClass.assertMethod("getBoundedWithString", emptyList())
-            getBoundedWithString.returnType().assertClassTypeItem {
+            getBoundedWithString.returnType.assertClassTypeItem {
                 assertEquals(qualifiedName, "java.lang.CharSequence")
             }
             assertEquals(boundedWithString.getter, getBoundedWithString)

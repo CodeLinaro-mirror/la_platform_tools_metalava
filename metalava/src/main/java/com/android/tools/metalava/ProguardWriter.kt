@@ -138,11 +138,11 @@ class ProguardWriter(
                         ?.containingClass
                         ?.takeIf { !it.isInterface && !it.isAnnotationType }
                 if (outerClass != null) {
-                    add(getCleanTypeName(outerClass.type()))
+                    add(getCleanTypeName(outerClass.type))
                 }
             }
             for (parameter in constructor.parameters()) {
-                add(getCleanTypeName(parameter.type()))
+                add(getCleanTypeName(parameter.type))
             }
         }
         val rule = buildString {
@@ -155,7 +155,7 @@ class ProguardWriter(
             MemberRule(
                 kind = MemberKind.CONSTRUCTOR,
                 name = "<init>",
-                parameterSortKeys = constructor.parameters().map { it.type().toTypeString() },
+                parameterSortKeys = constructor.parameters().map { it.type.toTypeString() },
                 rule = rule,
             ),
         )
@@ -214,7 +214,7 @@ class ProguardWriter(
 
     /** Format and buffer a keep rule for [method] under [cls]. */
     private fun addMethodRule(cls: ClassItem, method: MethodItem) {
-        val parameterTypes = method.parameters().map { getCleanTypeName(it.type()) }
+        val parameterTypes = method.parameters().map { getCleanTypeName(it.type) }
         val rule = buildString {
             val modifiers = method.modifiers
             appendVisibility(modifiers.visibilityLevel)
@@ -229,7 +229,7 @@ class ProguardWriter(
                 append("synchronized ")
             }
 
-            append(getCleanTypeName(method.returnType()))
+            append(getCleanTypeName(method.returnType))
             append(" ")
             append(method.name)
             appendParametersKeepList(parameterTypes)
@@ -241,7 +241,7 @@ class ProguardWriter(
             MemberRule(
                 kind = MemberKind.METHOD,
                 name = method.name,
-                parameterSortKeys = method.parameters().map { it.type().toTypeString() },
+                parameterSortKeys = method.parameters().map { it.type.toTypeString() },
                 rule = rule,
             ),
         )
@@ -265,7 +265,7 @@ class ProguardWriter(
                 }
             }
 
-            append(getCleanTypeName(field.type()))
+            append(getCleanTypeName(field.type))
             append(" ")
             append(field.name)
             append(";")
@@ -328,7 +328,7 @@ class ProguardWriter(
                 packageName = cls.containingPackage.qualifiedName,
                 isTypeAlias = cls.classKind == ClassKind.TYPEALIAS,
                 qualifiedName = cls.qualifiedName,
-                binaryName = getCleanTypeName(cls.type()),
+                binaryName = getCleanTypeName(cls.type),
             )
         return classKeepRules.computeIfAbsent(key) { mutableMapOf() }
     }
@@ -349,7 +349,7 @@ class ProguardWriter(
      * bytecode.
      */
     private fun addEnumSyntheticMethods(cls: ClassItem, members: MutableMap<String, MemberRule>) {
-        val binaryName = getCleanTypeName(cls.type())
+        val binaryName = getCleanTypeName(cls.type)
         addMemberRule(
             members,
             MemberRule(
