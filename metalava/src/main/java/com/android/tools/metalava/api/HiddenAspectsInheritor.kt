@@ -143,7 +143,7 @@ class HiddenAspectsInheritor(
 
                 // Initialize the collections of interface types.
                 if (interfaceTypes == null) {
-                    interfaceTypes = cls.interfaceTypes().toMutableSet()
+                    interfaceTypes = cls.interfaceTypes.toMutableSet()
                 }
 
                 // If necessary rewrite a generic interface type to use the correct type parameters.
@@ -464,12 +464,12 @@ class HiddenAspectsInheritor(
         if (cls.selectedApi.revert && cls.selectedApi.revertItem == null) {
             return null
         }
-        val oldClass = cls.selectedApi.revertItem as? ClassItem ?: return cls.superClass()
-        val oldSuperClass = oldClass.superClassType()?.resolveClass(codebase)
+        val oldClass = cls.selectedApi.revertItem as? ClassItem ?: return cls.superClass
+        val oldSuperClass = oldClass.superClassType?.resolveClass(codebase)
         if (!allowHiddenForReverted) {
             return oldSuperClass
         }
-        val sourceSuperClass = cls.superClass() ?: return oldSuperClass
+        val sourceSuperClass = cls.superClass ?: return oldSuperClass
         if (
             filterReference.test(sourceSuperClass) ||
                 sourceSuperClass.isJavaLangObject() ||
@@ -487,7 +487,7 @@ class HiddenAspectsInheritor(
             if (ancestor.selectedApi.revert) {
                 return oldSuperClass
             }
-            ancestor = ancestor.superClass()
+            ancestor = ancestor.superClass
         }
         val sameVisibleSuper =
             ((ancestor == null || ancestor.isJavaLangObject()) &&
@@ -532,7 +532,7 @@ class HiddenAspectsInheritor(
             // superclasses), so do not climb into hidden source superclasses that may have been
             // added under the reverted flag.
             if (current.selectedApi.revertItem == null) {
-                val superClass = current.superClass()
+                val superClass = current.superClass
                 if (
                     superClass != null &&
                         !filterReference.test(superClass) &&
@@ -598,7 +598,7 @@ class HiddenAspectsInheritor(
             // `@hide` or package-private interfaces. Traverse those hidden interfaces from source
             // when `allowHidden` is `true` so previously released constants are still inherited.
             if (allowHidden && current.selectedApi.revertItem != null) {
-                for (interfaceType in current.interfaceTypes()) {
+                for (interfaceType in current.interfaceTypes) {
                     val itf = interfaceType.resolveClass(codebase) ?: continue
                     if (!filterReference.test(itf) && !itf.selectedApi.revert) {
                         collect(itf, allowHidden = false)

@@ -437,8 +437,8 @@ internal class DefaultClassItem(
                     containingPackage
                         .allClasses()
                         .filter { cls ->
-                            cls.superClassType()?.qualifiedName == qualifiedName ||
-                                cls.interfaceTypes().any { it.qualifiedName == qualifiedName }
+                            cls.superClassType?.qualifiedName == qualifiedName ||
+                                cls.interfaceTypes.any { it.qualifiedName == qualifiedName }
                         }
                         .toList()
                 }
@@ -458,7 +458,7 @@ internal class DefaultClassItem(
     override fun freeze() {
         if (frozen) return
         frozen = true
-        superClass()?.freeze()
+        superClass?.freeze()
         for (interfaceType in interfaceTypes) {
             interfaceType.resolveClass(codebase)?.freeze()
         }
@@ -485,14 +485,10 @@ internal class DefaultClassItem(
         super.mutateModifiers(mutator)
     }
 
-    override fun superClassType(): ClassTypeItem? = superClassType
-
     override fun setSuperClassType(superClassType: ClassTypeItem?) {
         ensureNotFrozen()
         this.superClassType = superClassType
     }
-
-    override fun interfaceTypes(): List<ClassTypeItem> = interfaceTypes
 
     override fun setInterfaceTypes(interfaceTypes: List<ClassTypeItem>) {
         ensureNotFrozen()
@@ -518,10 +514,10 @@ internal class DefaultClassItem(
         }
 
         // Add all the interfaces of super class
-        superClass()?.let { superClass -> superClass.allInterfaces().forEach { add(it) } }
+        superClass?.let { superClass -> superClass.allInterfaces().forEach { add(it) } }
 
         // Add all the interfaces of direct interfaces
-        interfaceTypes().forEach { interfaceType ->
+        interfaceTypes.forEach { interfaceType ->
             val itf = interfaceType.resolveClass(codebase)
             itf?.allInterfaces()?.forEach { add(it) }
         }
@@ -783,7 +779,7 @@ internal class DefaultClassItem(
      */
     private fun resolveImplicitObjectMethod(simpleName: String): ReferencableMethodSet? {
         if (
-            superClass() != null ||
+            superClass != null ||
                 isJavaLangObject() ||
                 classKind == ClassKind.TYPEALIAS ||
                 isFileFacade
@@ -839,11 +835,11 @@ private fun ClassItem.resolveInheritedMemberBySimpleName(
     simpleName: String,
     nameClassification: NameClassification,
 ): ReferencableItem? {
-    superClass()?.resolveDirectOrInheritedMember(simpleName, nameClassification)?.let {
+    superClass?.resolveDirectOrInheritedMember(simpleName, nameClassification)?.let {
         return it
     }
 
-    return interfaceTypes().firstNotNullOfOrNull {
+    return interfaceTypes.firstNotNullOfOrNull {
         it.resolveClass(codebase)?.resolveDirectOrInheritedMember(simpleName, nameClassification)
     }
 }

@@ -245,7 +245,7 @@ internal class JavaStubWriter(
             return
         }
 
-        val superClass = cls.superClassType()
+        val superClass = cls.superClassType
         if (superClass != null && !superClass.isJavaLangObject()) {
             writer.print(" extends ")
             writer.print(superClass.toTypeString())
@@ -258,7 +258,7 @@ internal class JavaStubWriter(
             return
         }
 
-        val interfaces = cls.interfaceTypes()
+        val interfaces = cls.interfaceTypes
         if (interfaces.isNotEmpty()) {
             val label = if (cls.isInterface) " extends" else " implements"
             writer.print(label)

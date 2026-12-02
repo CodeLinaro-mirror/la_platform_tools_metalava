@@ -293,7 +293,7 @@ internal class DefaultMethodItem(
         visited: MutableSet<ClassItem>,
     ) {
         // Method from SuperClass or its ancestors
-        cls.superClass()?.let { superClass ->
+        cls.superClass?.let { superClass ->
             if (visited.add(superClass)) {
                 // Search for a matching method in the super class.
                 val superMethod = superClass.findMethod(this)
@@ -328,7 +328,7 @@ internal class DefaultMethodItem(
         cls: ClassItem,
         visited: MutableSet<ClassItem>,
     ) {
-        for (itf in cls.interfaceTypes()) {
+        for (itf in cls.interfaceTypes) {
             val itfClass = itf.resolveClass(codebase) ?: continue
             if (!visited.add(itfClass)) continue
 

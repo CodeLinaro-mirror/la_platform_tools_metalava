@@ -629,7 +629,7 @@ private class CoreFlaggedApiLint(
                 if (previousClass.isAnnotationType) {
                     emptyList()
                 } else {
-                    previousClass.interfaceTypes()
+                    previousClass.interfaceTypes
                 }
             val currentInterfaces =
                 if (currentClass.isAnnotationType) {
@@ -637,7 +637,7 @@ private class CoreFlaggedApiLint(
                 } else if (useFilteredSupertypes) {
                     currentClass.filteredInterfaceTypes(filterReference).toList()
                 } else {
-                    currentClass.interfaceTypes()
+                    currentClass.interfaceTypes
                 }
             val addedInterfaces =
                 currentInterfaces.filter { curr ->
@@ -674,7 +674,7 @@ private class CoreFlaggedApiLint(
      * to match [SignatureWriter].
      */
     private fun ClassItem.normalizedSuperClassType(): ClassTypeItem? =
-        superClassType()?.takeUnless { it.isJavaLangObject() }
+        superClassType?.takeUnless { it.isJavaLangObject() }
 
     /**
      * Compare [previous] and [current] type parameter lists for structural equivalence in signature

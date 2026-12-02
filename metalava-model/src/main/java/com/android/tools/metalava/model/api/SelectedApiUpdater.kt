@@ -1216,8 +1216,8 @@ class SelectedApiUpdater(
                         bound.accept(visitor)
                     }
                 }
-                item.superClassType()?.accept(visitor)
-                for (itf in item.interfaceTypes()) {
+                item.superClassType?.accept(visitor)
+                for (itf in item.interfaceTypes) {
                     itf.accept(visitor)
                 }
                 if (item.classKind == ClassKind.TYPEALIAS) {
@@ -1436,7 +1436,7 @@ class SelectedApiUpdater(
             // Per JLS 8.4.3.3, if any superclass declares an API-visible `final` method matching
             // `template`, `startingClass` cannot override it even if a higher ancestor or interface
             // also declares a non-final matching method.
-            var superClass = startingClass.superClass()
+            var superClass = startingClass.superClass
             val visitedSuperClasses = HashSet<ClassItem>()
             while (superClass != null && visitedSuperClasses.add(superClass)) {
                 if (
@@ -1450,7 +1450,7 @@ class SelectedApiUpdater(
                 ) {
                     return null
                 }
-                superClass = superClass.superClass()
+                superClass = superClass.superClass
             }
 
             val templateDesc = template.internalDesc()
@@ -1489,12 +1489,12 @@ class SelectedApiUpdater(
                         }
                     }
                 }
-                cls.superClass()?.let { superCls ->
+                cls.superClass?.let { superCls ->
                     search(superCls)?.let {
                         return it
                     }
                 }
-                for (itf in cls.interfaceTypes()) {
+                for (itf in cls.interfaceTypes) {
                     val itfClass = itf.resolveClass(cls.codebase) ?: continue
                     search(itfClass)?.let {
                         return it
@@ -1549,4 +1549,4 @@ private fun SelectableItem.isAidlClassThatShouldBeHidden(): Boolean =
     this is ClassItem &&
         simpleName.startsWith("I") &&
         origin == ClassOrigin.CLASS_PATH &&
-        interfaceTypes().any { it.qualifiedName == "android.os.IInterface" }
+        interfaceTypes.any { it.qualifiedName == "android.os.IInterface" }

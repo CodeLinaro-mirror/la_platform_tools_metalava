@@ -90,7 +90,7 @@ class CommonParameterizedLambdaTypeItemTest : BaseModelTest() {
 
             override fun declaration(kotlinType: String) = "interface Test<T> : $kotlinType"
 
-            override fun extractType(classItem: ClassItem) = classItem.interfaceTypes().single()
+            override fun extractType(classItem: ClassItem) = classItem.interfaceTypes.single()
         },
         ;
 

@@ -346,7 +346,7 @@ class CommonModelTest : BaseModelTest() {
             for (classItem in codebase.getPackages().allClasses()) {
                 items += classItem
                 // Resolve the super class which might trigger a change in the packages/classes.
-                classItem.superClass()?.let { items += it }
+                classItem.superClass?.let { items += it }
             }
 
             // Make sure that at least 2 items were found, that is every item listed in the input
@@ -399,7 +399,7 @@ class CommonModelTest : BaseModelTest() {
             val items = mutableListOf<Item>()
             for (classItem in codebase.getPackages().allClasses()) {
                 items += classItem
-                for (interfaceType in classItem.interfaceTypes()) {
+                for (interfaceType in classItem.interfaceTypes) {
                     // Resolve the interface type which might trigger a change in the
                     // packages/classes.
                     interfaceType.resolveClass(codebase)?.let { items += it }

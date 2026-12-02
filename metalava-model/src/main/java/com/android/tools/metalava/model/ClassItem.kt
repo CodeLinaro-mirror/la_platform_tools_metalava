@@ -57,14 +57,24 @@ interface ClassItem :
     override val supportedTargetLanguages: Set<ApiTargetLanguage>
         get() = targetLanguages.toApiTargetLanguages()
 
+    /**
+     * The super class type of this class, if any. The difference between this and [superClass] is
+     * that the type reference can include type arguments; e.g. in "class MyList extends
+     * List<String>" the super class is java.util.List and the super class type is
+     * java.util.List<java.lang.String>.
+     */
     override val superClassType: ClassTypeItem?
-        get() = superClassType()
 
+    /**
+     * The super class of this class, if any.
+     *
+     * Interfaces always return `null` for this.
+     */
     override val superClass: ClassItem?
-        get() = superClass()
+        get() = superClassType?.resolveClass(codebase)
 
+    /** Any interfaces implemented by this class */
     override val interfaceTypes: List<ClassTypeItem>
-        get() = interfaceTypes()
 
     override val constructors: List<ConstructorItem>
         get() = constructors()
@@ -131,30 +141,15 @@ interface ClassItem :
             fullName.replace('.', '$')
     }
 
-    /**
-     * The super class of this class, if any.
-     *
-     * Interfaces always return `null` for this.
-     */
-    fun superClass() = superClassType()?.resolveClass(codebase)
-
     /** All super classes, if any, guarding against supertype cycles. */
     fun allSuperClasses(): Sequence<ClassItem> = sequence {
-        var current = superClass() ?: return@sequence
+        var current = superClass ?: return@sequence
         val visited = hashSetOf(this@ClassItem)
         while (visited.add(current)) {
             yield(current)
-            current = current.superClass() ?: break
+            current = current.superClass ?: break
         }
     }
-
-    /**
-     * The super class type of this class, if any. The difference between this and [superClass] is
-     * that the type reference can include type arguments; e.g. in "class MyList extends
-     * List<String>" the super class is java.util.List and the super class type is
-     * java.util.List<java.lang.String>.
-     */
-    fun superClassType(): ClassTypeItem?
 
     /**
      * A class is effectively sealed if it is either explicitly marked sealed, or is a class with no
@@ -182,7 +177,7 @@ interface ClassItem :
                 return true
             }
 
-            val superClass = current.superClass()
+            val superClass = current.superClass
             if (superClass == null) {
                 return when {
                     current.isEnum -> qualifiedName == JAVA_LANG_ENUM
@@ -215,7 +210,7 @@ interface ClassItem :
         queue.add(this)
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
-            for (itfType in current.interfaceTypes()) {
+            for (itfType in current.interfaceTypes) {
                 val cls = itfType.resolveClass(current.codebase) ?: continue
                 if (cls.qualifiedName == qualifiedName) {
                     return true
@@ -226,7 +221,7 @@ interface ClassItem :
             }
 
             // Might be implementing via superclass
-            current.superClass()?.let { superCls ->
+            current.superClass?.let { superCls ->
                 if (superCls.qualifiedName == qualifiedName) {
                     return true
                 }
@@ -242,9 +237,6 @@ interface ClassItem :
     /** Returns true if this class extends or implements the given class or interface */
     fun extendsOrImplements(qualifiedName: String): Boolean =
         extends(qualifiedName) || implements(qualifiedName)
-
-    /** Any interfaces implemented by this class */
-    fun interfaceTypes(): List<ClassTypeItem>
 
     /** The list of subclasses/subinterfaces permitted to extend this class. */
     val permitTypes: List<ClassTypeItem>
@@ -265,7 +257,7 @@ interface ClassItem :
      */
     fun effectiveSuperClassType(): ClassTypeItem? {
         val oldClass = selectedApi.revertItem as? ClassItem
-        return if (oldClass != null) oldClass.superClassType() else superClassType()
+        return if (oldClass != null) oldClass.superClassType else superClassType
     }
 
     /**
@@ -296,7 +288,7 @@ interface ClassItem :
      */
     fun effectiveInterfaceTypes(): List<ClassTypeItem> {
         val oldClass = selectedApi.revertItem as? ClassItem
-        return if (oldClass != null) oldClass.interfaceTypes() else interfaceTypes()
+        return if (oldClass != null) oldClass.interfaceTypes else interfaceTypes
     }
 
     /**
@@ -545,7 +537,7 @@ interface ClassItem :
         visited: MutableSet<ClassItem>,
     ): MethodItem? {
         if (includeSuperClasses) {
-            superClass()?.let { superCls ->
+            superClass?.let { superCls ->
                 if (visited.add(superCls)) {
                     superCls
                         .methods()
@@ -563,7 +555,7 @@ interface ClassItem :
         }
 
         if (includeInterfaces) {
-            for (itf in interfaceTypes()) {
+            for (itf in interfaceTypes) {
                 val cls = itf.resolveClass(codebase) ?: continue
                 if (!visited.add(cls)) continue
                 cls.methods()
@@ -638,7 +630,7 @@ interface ClassItem :
         visited: MutableSet<ClassItem>,
     ): FieldItem? {
         if (includeSuperClasses) {
-            superClass()?.let { superCls ->
+            superClass?.let { superCls ->
                 if (visited.add(superCls)) {
                     superCls
                         .fields()
@@ -656,7 +648,7 @@ interface ClassItem :
         }
 
         if (includeInterfaces) {
-            for (itf in interfaceTypes()) {
+            for (itf in interfaceTypes) {
                 val cls = itf.resolveClass(codebase) ?: continue
                 if (!visited.add(cls)) continue
                 cls.fields()
@@ -717,7 +709,7 @@ interface ClassItem :
         visited: MutableSet<ClassItem>,
     ): PropertyItem? {
         if (includeSuperClasses) {
-            superClass()?.let { superCls ->
+            superClass?.let { superCls ->
                 if (visited.add(superCls)) {
                     superCls.findDirectProperty(template)?.let {
                         return it
@@ -732,7 +724,7 @@ interface ClassItem :
         }
 
         if (includeInterfaces) {
-            for (itf in interfaceTypes()) {
+            for (itf in interfaceTypes) {
                 val cls = itf.resolveClass(codebase) ?: continue
                 if (!visited.add(cls)) continue
                 cls.findDirectProperty(template)?.let {
@@ -846,7 +838,7 @@ interface ClassItem :
      * crawling up the tree until we find someone who matches.
      */
     fun filteredSuperclass(predicate: FilterPredicate?): ClassItem? {
-        val superClass = superClass() ?: return null
+        val superClass = this.superClass ?: return null
         return if (predicate.testOrTrue(superClass)) {
             superClass
         } else {
@@ -855,12 +847,12 @@ interface ClassItem :
     }
 
     fun filteredSuperClassType(predicate: FilterPredicate?): ClassTypeItem? {
-        var superClassType: ClassTypeItem? = superClassType() ?: return null
+        var superClassType: ClassTypeItem? = this.superClassType ?: return null
         var prev: ClassItem? = null
         while (superClassType != null) {
             val superClass = superClassType.resolveClass(codebase) ?: return null
             if (predicate.testOrTrue(superClass)) {
-                if (prev == null || superClass == superClass()) {
+                if (prev == null || superClass == this.superClass) {
                     // Direct reference; no need to map type variables
                     return superClassType
                 }
@@ -873,7 +865,7 @@ interface ClassItem :
             }
 
             prev = superClass
-            superClassType = superClass.superClassType()
+            superClassType = superClass.superClassType
         }
 
         return null
@@ -903,7 +895,7 @@ interface ClassItem :
                 }
             }
             if (!includeSuperClassMethods) break
-            val next = current.superClass()
+            val next = current.superClass
             current = if (next != null && visited!!.add(next)) next else null
         }
         return methods
@@ -962,7 +954,7 @@ interface ClassItem :
     ): Set<ClassTypeItem> {
         if (!visited.add(this)) return types
         if (predicate != null) {
-            superClass()?.let { superClass ->
+            superClass?.let { superClass ->
                 if (!predicate.test(superClass)) {
                     superClass.filteredInterfaceTypes(
                         predicate,
@@ -975,7 +967,7 @@ interface ClassItem :
                 }
             }
         }
-        for (type in interfaceTypes()) {
+        for (type in interfaceTypes) {
             val cls = type.resolveClass(codebase) ?: continue
             if (predicate.testOrTrue(cls)) {
                 if (hasTypeParameters && type.hasTypeArguments()) {
@@ -1049,9 +1041,9 @@ interface ClassItem :
         // in the class hierarchy through this class's interfaces if [target] is an interface.
         val candidates =
             if (target.isInterface) {
-                interfaceTypes() + superClassType()
+                interfaceTypes + superClassType
             } else {
-                listOf(superClassType())
+                listOf(superClassType)
             }
 
         for (superClassType in candidates.filterNotNull()) {

@@ -83,9 +83,9 @@ private constructor(
             return
         }
 
-        classItem.superClassType()?.let { processPossibleSealedClassType(it, classItem) }
+        classItem.superClassType?.let { processPossibleSealedClassType(it, classItem) }
 
-        for (interfaceType in classItem.interfaceTypes()) {
+        for (interfaceType in classItem.interfaceTypes) {
             processPossibleSealedClassType(interfaceType, classItem)
         }
     }

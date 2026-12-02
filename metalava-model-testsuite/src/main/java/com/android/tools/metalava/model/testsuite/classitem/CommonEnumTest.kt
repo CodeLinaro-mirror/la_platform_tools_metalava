@@ -70,14 +70,11 @@ class CommonEnumTest : BaseModelTest() {
             // Make sure that the enum class is not itself treated as a ClassKind.ENUM
             assertEquals(ClassKind.CLASS, enumClass.classKind)
 
-            assertSame(enumClass, fooClass.superClassType()?.resolveClass(codebase))
-            assertSame(enumClass, fooClass.superClass())
-            assertEquals(
-                "java.lang.Enum<test.pkg.Foo>",
-                fooClass.superClassType()?.testTypeString()
-            )
+            assertSame(enumClass, fooClass.superClassType?.resolveClass(codebase))
+            assertSame(enumClass, fooClass.superClass)
+            assertEquals("java.lang.Enum<test.pkg.Foo>", fooClass.superClassType?.testTypeString())
 
-            val interfaceList = fooClass.interfaceTypes()
+            val interfaceList = fooClass.interfaceTypes
             assertEquals(emptyList(), interfaceList)
         }
     }

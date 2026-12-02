@@ -109,7 +109,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val throwable = codebase.assertClass("java.lang.Throwable")
 
             // Get the super class to force it to be loaded.
-            val throwableSuperClass = throwable.superClass()
+            val throwableSuperClass = throwable.superClass
 
             // Now get the object class.
             val objectClass = codebase.assertClass("java.lang.Object", expectedEmit = false)
@@ -148,7 +148,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val error = codebase.assertClass("java.lang.Error")
 
             // Get the super class to force it to be loaded.
-            val errorSuperClass = error.superClassType()?.resolveClass(codebase)
+            val errorSuperClass = error.superClassType?.resolveClass(codebase)
 
             // Now get the throwable class.
             val throwable = codebase.assertClass("java.lang.Throwable", expectedEmit = false)
@@ -182,7 +182,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
         ) {
             val throwable = codebase.assertResolvedClass("java.lang.Throwable")
             // This should probably be Object.
-            assertNull(throwable.superClass())
+            assertNull(throwable.superClass)
 
             // Make sure the stub Throwable is used in the throws types.
             val exception =
@@ -221,7 +221,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val unknownExceptionClass =
                 codebase.assertClass("other.UnknownException", expectedEmit = false)
             // Make sure the stub UnknownException is initialized correctly.
-            assertSame(throwable, unknownExceptionClass.superClass())
+            assertSame(throwable, unknownExceptionClass.superClass)
 
             // Make sure the stub UnknownException is used in the throws types.
             val exception =
@@ -543,11 +543,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             // Resolve the class. Even though it does not exist, the text model will fabricate an
             // instance.
             val unknownInterfaceClass =
-                codebase
-                    .assertClass("test.pkg.Foo")
-                    .interfaceTypes()
-                    .single()
-                    .resolveClass(codebase)
+                codebase.assertClass("test.pkg.Foo").interfaceTypes.single().resolveClass(codebase)
             assertNotNull(unknownInterfaceClass)
 
             // Make sure that the fabricated instance is of the correct structure.
@@ -589,9 +585,9 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val barClass = codebase.assertClass("test.pkg.Bar")
 
             // Implements lists should drop blah1 and be an unbounded wildcard.
-            assertThat(fooClass.interfaceTypes().map { it.toString() })
+            assertThat(fooClass.interfaceTypes.map { it.toString() })
                 .isEqualTo(listOf("java.lang.Comparable<?>"))
-            assertThat(barClass.interfaceTypes().map { it.toString() })
+            assertThat(barClass.interfaceTypes.map { it.toString() })
                 .isEqualTo(listOf("java.lang.Comparable<?>"))
 
             // The type of Foo.FIELD1 should just be `int`.

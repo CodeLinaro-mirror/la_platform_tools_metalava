@@ -352,11 +352,11 @@ private constructor(
 
         // Snapshot the super class type, if any.
         val snapshotSuperClassType =
-            classToSnapshot.superClassType()?.let { superClassType ->
+            classToSnapshot.superClassType?.let { superClassType ->
                 classTypeItemFactory.getSuperClassType(superClassType)
             }
         val snapshotInterfaceTypes =
-            classToSnapshot.interfaceTypes().map { classTypeItemFactory.getInterfaceType(it) }
+            classToSnapshot.interfaceTypes.map { classTypeItemFactory.getInterfaceType(it) }
 
         val snapshotPermitTypes =
             classToSnapshot.permitTypes

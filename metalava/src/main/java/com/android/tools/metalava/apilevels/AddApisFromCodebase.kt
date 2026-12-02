@@ -63,13 +63,13 @@ fun addApisFromCodebase(
                 currentClass = newClass
 
                 // Add the super class, if available.
-                val superClassType = cls.superClassType() ?: cls.classKind.binarySuperClassType
+                val superClassType = cls.superClassType ?: cls.classKind.binarySuperClassType
                 if (superClassType != null) {
                     newClass.updateSuperClass(superClassType.nameInApi(), updater)
                 }
 
                 // Add the interfaces, if any.
-                for (interfaceType in cls.interfaceTypes()) {
+                for (interfaceType in cls.interfaceTypes) {
                     newClass.updateInterface(interfaceType.nameInApi(), updater)
                 }
             }

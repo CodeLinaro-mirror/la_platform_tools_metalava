@@ -356,7 +356,7 @@ class CommonRecordClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            assertEquals(listOf(classTypeItem("test.pkg.Interface")), testClass.interfaceTypes())
+            assertEquals(listOf(classTypeItem("test.pkg.Interface")), testClass.interfaceTypes)
         }
     }
 

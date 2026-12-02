@@ -111,10 +111,10 @@ private constructor(
             // If super class type is set and is different to the base class then drop out to emit
             // this class. Compare using TypeComparator.STRICT so type variable references from the
             // two different codebases are compared by name rather than object identity.
-            val superClassType = cls.superClassType()
+            val superClassType = cls.superClassType
             if (
                 superClassType != null &&
-                    !superClassType.equalTo(baseClass.superClassType(), TypeComparator.STRICT)
+                    !superClassType.equalTo(baseClass.superClassType, TypeComparator.STRICT)
             ) {
                 return@let
             }
@@ -122,8 +122,8 @@ private constructor(
             // If the interface types are set and different from the base class then drop out to
             // emit this class.
             if (
-                cls.interfaceTypes().isNotEmpty() &&
-                    !equivalentInterfaceTypes(baseClass.interfaceTypes(), cls.interfaceTypes())
+                cls.interfaceTypes.isNotEmpty() &&
+                    !equivalentInterfaceTypes(baseClass.interfaceTypes, cls.interfaceTypes)
             ) {
                 return@let
             }

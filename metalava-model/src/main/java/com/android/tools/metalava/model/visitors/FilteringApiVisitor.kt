@@ -165,64 +165,70 @@ class FilteringApiVisitor(
         val delegate: ClassItem,
     ) : ClassItem by delegate {
 
-        override fun superClass() = superClassType()?.resolveClass(codebase)
+        override val superClass: ClassItem?
+            get() = superClassType?.resolveClass(codebase)
 
-        override fun superClassType() =
-            if (filterReference == null) delegate.superClassType()
-            else delegate.filteredSuperClassType(filterReference)?.transform(typeAnnotationFilter)
+        override val superClassType: ClassTypeItem?
+            get() =
+                if (filterReference == null) delegate.superClassType
+                else
+                    delegate
+                        .filteredSuperClassType(filterReference)
+                        ?.transform(typeAnnotationFilter)
 
-        override fun interfaceTypes(): List<ClassTypeItem> {
-            // Get the filtered list from the delegate.
-            val filtered =
-                if (filterReference == null) delegate.interfaceTypes()
-                else delegate.filteredInterfaceTypes(filterReference).toList()
+        override val interfaceTypes: List<ClassTypeItem>
+            get() {
+                // Get the filtered list from the delegate.
+                val filtered =
+                    if (filterReference == null) delegate.interfaceTypes
+                    else delegate.filteredInterfaceTypes(filterReference).toList()
 
-            // If the list is empty then nothing else is needed.
-            if (filtered.isEmpty()) return emptyList()
+                // If the list is empty then nothing else is needed.
+                if (filtered.isEmpty()) return emptyList()
 
-            // Order the list.
-            val ordered =
-                when {
-                    // 0. If the list only has 1 element then it does not need sorting
-                    filtered.size == 1 -> filtered
+                // Order the list.
+                val ordered =
+                    when {
+                        // 0. If the list only has 1 element then it does not need sorting
+                        filtered.size == 1 -> filtered
 
-                    // 1. Use the custom sorter, if available.
-                    interfaceListSorter != null -> {
-                        // Make sure a interfaceListComparator was not provided as well.
-                        interfaceListComparator?.let {
-                            error(
-                                "Cannot specify both interfaceListSorter and interfaceListComparator"
-                            )
+                        // 1. Use the custom sorter, if available.
+                        interfaceListSorter != null -> {
+                            // Make sure a interfaceListComparator was not provided as well.
+                            interfaceListComparator?.let {
+                                error(
+                                    "Cannot specify both interfaceListSorter and interfaceListComparator"
+                                )
+                            }
+
+                            // Get the unfiltered lists from the delegate.
+                            val unfiltered =
+                                if (filterReference == null) {
+                                    // If pre-filtered then the filtered and unfiltered are the
+                                    // same.
+                                    filtered
+                                } else delegate.interfaceTypes
+
+                            interfaceListSorter.invoke(delegate, filtered, unfiltered)
                         }
 
-                        // Get the unfiltered lists from the delegate.
-                        val unfiltered =
-                            if (filterReference == null) {
-                                // If pre-filtered then the filtered and unfiltered are the
-                                // same.
-                                filtered
-                            } else delegate.interfaceTypes()
+                        // 2. Sort using the comparator, if available.
+                        interfaceListComparator != null -> {
+                            filtered.sortedWith(interfaceListComparator)
+                        }
 
-                        interfaceListSorter.invoke(delegate, filtered, unfiltered)
+                        // 3. Preserve the input order.
+                        else -> filtered
                     }
 
-                    // 2. Sort using the comparator, if available.
-                    interfaceListComparator != null -> {
-                        filtered.sortedWith(interfaceListComparator)
+                // If required then filter annotation types from the ordered list before returning.
+                return if (filterReference == null) ordered
+                else
+                    ordered.map {
+                        // Filter any inaccessible annotations from the interfaces
+                        it.transform(typeAnnotationFilter)
                     }
-
-                    // 3. Preserve the input order.
-                    else -> filtered
-                }
-
-            // If required then filter annotation types from the ordered list before returning.
-            return if (filterReference == null) ordered
-            else
-                ordered.map {
-                    // Filter any inaccessible annotations from the interfaces
-                    it.transform(typeAnnotationFilter)
-                }
-        }
+            }
 
         override val permitTypes: List<ClassTypeItem>
             get() =

@@ -546,10 +546,10 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, format) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val superClassType = fooClass.superClassType()
+            val superClassType = fooClass.superClassType
             assertThat(superClassType!!.modifiers.annotations.map { it.qualifiedName })
                 .containsExactly("test.pkg.A")
-            val interfaceType = fooClass.interfaceTypes().single()
+            val interfaceType = fooClass.interfaceTypes.single()
             assertThat(interfaceType.modifiers.annotations.map { it.qualifiedName })
                 .containsExactly("test.pkg.B")
         }
@@ -736,7 +736,7 @@ class SignatureInputOutputTest : Assertions {
      */
     private fun checkStrippedCodebaseTypes(codebase: Codebase) {
         val fooClass = codebase.assertClass("test.pkg.Foo")
-        val superTypes = listOfNotNull(fooClass.superClassType()) + fooClass.interfaceTypes()
+        val superTypes = listOfNotNull(fooClass.superClassType) + fooClass.interfaceTypes
         assertThat(superTypes.joinToString { it.toTypeString() })
             .isEqualTo(
                 "java.util.AbstractList<java.lang.String>, java.lang.Comparable<java.lang.String>, kotlin.collections.List<java.lang.String>"

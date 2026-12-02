@@ -243,7 +243,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Anno")
             val annotationClass = codebase.assertResolvedClass("java.lang.annotation.Annotation")
-            assertSame(annotationClass, testClass.interfaceTypes().single().resolveClass(codebase))
+            assertSame(annotationClass, testClass.interfaceTypes.single().resolveClass(codebase))
 
             // Make sure that the super type of all annotations is treated as an interface.
             assertEquals(ClassKind.INTERFACE, annotationClass.classKind)

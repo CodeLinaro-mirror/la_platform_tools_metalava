@@ -273,7 +273,7 @@ class CommonTypeAliasTest : BaseModelTest() {
             val actualParentClass = codebase.assertClass("test.pkg.ActualParentClass")
             val actualParentClassType = actualParentClass.type()
             val commonChildClass = codebase.assertClass("test.pkg.CommonChildClass")
-            assertThat(commonChildClass.superClassType()).isEqualTo(actualParentClassType)
+            assertThat(commonChildClass.superClassType).isEqualTo(actualParentClassType)
         }
     }
 
@@ -311,8 +311,8 @@ class CommonTypeAliasTest : BaseModelTest() {
             val actualParentClass = codebase.assertClass("test.pkg.ActualParentClass")
             val actualParentClassType = actualParentClass.type()
             val commonChildClass = codebase.assertClass("test.pkg.CommonChildClass")
-            assertThat(commonChildClass.superClassType()).isEqualTo(actualParentClassType)
-            assertThat(commonChildClass.superClassType()!!.modifiers.isNullable).isFalse()
+            assertThat(commonChildClass.superClassType).isEqualTo(actualParentClassType)
+            assertThat(commonChildClass.superClassType!!.modifiers.isNullable).isFalse()
         }
     }
 
@@ -349,7 +349,7 @@ class CommonTypeAliasTest : BaseModelTest() {
                 ),
         ) {
             val aliasContainerClass = codebase.assertClass("test.pkg.AliasContainer")
-            assertThat(aliasContainerClass.interfaceTypes().joinToString { it.testTypeString() })
+            assertThat(aliasContainerClass.interfaceTypes.joinToString { it.testTypeString() })
                 .isEqualTo(
                     "java.lang.Iterable<java.lang.Integer>, kotlin.jvm.internal.markers.KMappedMarker"
                 )

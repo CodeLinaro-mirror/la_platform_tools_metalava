@@ -1153,7 +1153,7 @@ class CommonTypeItemTest : BaseModelTest() {
             val queryParam = cacheTypeParams[0]
             val resultParam = cacheTypeParams[1]
 
-            val cacheSuperclassType = cache.superClassType()
+            val cacheSuperclassType = cache.superClassType
             assertThat(cacheSuperclassType).isInstanceOf(ClassTypeItem::class.java)
             assertThat((cacheSuperclassType as ClassTypeItem).qualifiedName)
                 .isEqualTo("java.util.HashMap")
@@ -1171,7 +1171,7 @@ class CommonTypeItemTest : BaseModelTest() {
             assertThat(myListTypeParams).hasSize(1)
             val eParam = myListTypeParams.single()
 
-            val myListInterfaces = myList.interfaceTypes()
+            val myListInterfaces = myList.interfaceTypes
             assertThat(myListInterfaces).hasSize(1)
 
             val myListInterfaceType = myListInterfaces.single()
@@ -1905,7 +1905,7 @@ class CommonTypeItemTest : BaseModelTest() {
             val classType = codebase.assertClass("test.pkg.Foo").type()
             assertThat(classType.hasTypeArguments()).isFalse()
 
-            val interfaceType = codebase.assertClass("test.pkg.Foo").interfaceTypes().single()
+            val interfaceType = codebase.assertClass("test.pkg.Foo").interfaceTypes.single()
             assertThat(interfaceType.hasTypeArguments()).isTrue()
         }
     }

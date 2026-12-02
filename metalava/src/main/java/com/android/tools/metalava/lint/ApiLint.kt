@@ -569,7 +569,7 @@ private constructor(
             checkEveryType(typeParameterItem.type, cls, TypeUseSite.TYPE_PARAMETER)
         }
         superClass?.let {
-            cls.superClassType()?.let { checkEveryType(it, cls, TypeUseSite.SUPER_CLASS) }
+            cls.superClassType?.let { checkEveryType(it, cls, TypeUseSite.SUPER_CLASS) }
         }
         for (interfaceType in interfaces) {
             checkEveryType(interfaceType, cls, TypeUseSite.INTERFACE)
@@ -3279,7 +3279,7 @@ private constructor(
     private fun checkExtends(cls: ClassItem) {
         // Call cls.superClass().extends() instead of cls.extends() since extends returns true for
         // self
-        val superCls = cls.superClass()
+        val superCls = cls.superClass
         if (superCls != null) {
             if (superCls.extends("android.os.AsyncTask")) {
                 report(

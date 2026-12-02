@@ -624,7 +624,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
             while (queue.isNotEmpty()) {
                 val s = queue.removeFirst()
                 visitCountMap[s] = visitCountMap.getOrDefault(s, 0) + 1
-                for (interfaceType in s.interfaceTypes()) {
+                for (interfaceType in s.interfaceTypes) {
                     val cls = interfaceType.resolveClass(codebase) ?: continue
                     if (visited.add(cls)) {
                         queue.add(cls)

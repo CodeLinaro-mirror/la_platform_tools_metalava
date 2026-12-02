@@ -302,7 +302,7 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
             ANDROID_VIEW_VIEW == clazz.qualifiedName -> TYPE_WIDGET
             ANDROID_VIEW_VIEW_GROUP_LAYOUT_PARAMS == clazz.qualifiedName -> TYPE_LAYOUT_PARAM
             else -> {
-                val parent = clazz.superClass()
+                val parent = clazz.superClass
                 if (parent != null) {
                     checkInheritance(parent)
                 } else TYPE_NONE

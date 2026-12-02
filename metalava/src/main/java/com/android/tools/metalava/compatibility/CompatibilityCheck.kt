@@ -730,7 +730,7 @@ private constructor(
         val newModifiers = new.modifiers
 
         val oldCodebase = old.codebase
-        for (iface in old.interfaceTypes()) {
+        for (iface in old.interfaceTypes) {
             val qualifiedName = iface.resolveClass(oldCodebase)?.qualifiedName ?: continue
             if (!new.implements(qualifiedName)) {
                 report(
@@ -851,7 +851,7 @@ private constructor(
             )
         }
 
-        val oldSuperClassName = old.superClass()?.qualifiedName
+        val oldSuperClassName = old.superClass?.qualifiedName
         if (oldSuperClassName != null) { // java.lang.Object can't have a superclass.
             if (!new.extends(oldSuperClassName)) {
                 report(
@@ -861,7 +861,7 @@ private constructor(
                         new.describe(
                             capitalize = true
                         )
-                    } superclass changed from $oldSuperClassName to ${new.superClass()?.qualifiedName}",
+                    } superclass changed from $oldSuperClassName to ${new.superClass?.qualifiedName}",
                     oldItem = old,
                 )
             }

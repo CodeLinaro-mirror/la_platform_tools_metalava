@@ -97,7 +97,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
             assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
             assertTrue(outer.modifiers.isDeprecated)
-            assertEquals("java.lang.Object", outer.superClassType()?.toTypeString())
+            assertEquals("java.lang.Object", outer.superClassType?.toTypeString())
             assertEquals("second.txt", outer.fileLocation.path?.fileName?.toString())
             assertEquals(3, outer.fileLocation.line)
             assertEquals(listOf("doSomething"), outer.methods().map { it.name() })
@@ -189,7 +189,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             val interfaceOuter =
                 codebase.assertClass("test.pkg.InterfaceOuter", expectedEmit = true)
             assertEquals(ClassKind.INTERFACE, interfaceOuter.classKind)
-            assertNull(interfaceOuter.superClassType())
+            assertNull(interfaceOuter.superClassType)
             assertTrue(interfaceOuter.assertMethod("foo", emptyList()).modifiers.isAbstract)
 
             val annoOuter = codebase.assertClass("test.pkg.AnnoOuter", expectedEmit = true)
@@ -232,7 +232,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             assertEquals(ClassKind.ENUM, enumOuter.classKind)
             assertEquals(
                 "java.lang.Enum<test.pkg.EnumOuter>",
-                enumOuter.superClassType()?.toTypeString(),
+                enumOuter.superClassType?.toTypeString(),
             )
             assertEquals(emptyList(), enumOuter.methods())
             assertEquals(listOf("A"), enumOuter.fields().map { it.name() })
@@ -360,7 +360,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
         outer.assertItemApiVariants("ApiVariantSet[main(R)]")
         outer.assertConstructor(emptyList()).assertItemApiVariants("ApiVariantSet[main(R)]")
-        assertEquals("java.lang.Object", outer.superClassType()?.toTypeString())
+        assertEquals("java.lang.Object", outer.superClassType?.toTypeString())
         assertEquals("second.txt", outer.fileLocation.path?.fileName?.toString())
         assertEquals(3, outer.fileLocation.line)
         assertTrue(outer.selectedApi.hasRemovedAnnotation())

@@ -116,7 +116,7 @@ class ClassMergerTest : BaseTextCodebaseTest() {
                 val fooClass = codebase.assertClass("test.pkg.Foo")
                 assertSame(
                     codebase.assertClass(expectedSuperClass),
-                    fooClass.superClass(),
+                    fooClass.superClass,
                     message = "incorrect super class from $order"
                 )
             }
@@ -174,7 +174,7 @@ class ClassMergerTest : BaseTextCodebaseTest() {
                 val fooClass = codebase.assertClass("test.pkg.Foo")
                 assertEquals(
                     listOf(expectedInterface),
-                    fooClass.interfaceTypes().map { it.toTypeString() },
+                    fooClass.interfaceTypes.map { it.toTypeString() },
                     message = "interfaces from $order"
                 )
             }

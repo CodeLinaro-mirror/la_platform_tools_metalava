@@ -374,7 +374,7 @@ class MultiplatformClassItem(
      * for that source set.
      */
     val superClassType: SourceSetDependent<ClassTypeItem?> = sourceSetDependentValue {
-        it.superClassType()
+        it.superClassType
     }
 
     /**
@@ -382,7 +382,7 @@ class MultiplatformClassItem(
      * for that source set.
      */
     val interfaceTypes: SourceSetDependent<List<ClassTypeItem>> = sourceSetDependentValue {
-        it.interfaceTypes()
+        it.interfaceTypes
     }
 
     /**

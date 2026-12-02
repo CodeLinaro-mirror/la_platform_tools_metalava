@@ -265,7 +265,7 @@ class CommonClassItemTest : BaseModelTest() {
             ),
         ) {
             val oTypeParameter = codebase.assertClass("test.pkg.Outer").typeParameterList.single()
-            val extendsType = codebase.assertClass("test.pkg.Outer.Middle.Inner").superClassType()!!
+            val extendsType = codebase.assertClass("test.pkg.Outer.Middle.Inner").superClassType!!
             val typeArgument = extendsType.arguments.single()
 
             typeArgument.assertReferencesTypeParameter(oTypeParameter)
@@ -326,7 +326,7 @@ class CommonClassItemTest : BaseModelTest() {
         ) {
             val oTypeParameter = codebase.assertClass("test.pkg.Outer").typeParameterList.single()
             val implementsType =
-                codebase.assertClass("test.pkg.Outer.Middle.Inner").interfaceTypes().single()
+                codebase.assertClass("test.pkg.Outer.Middle.Inner").interfaceTypes.single()
             val typeArgument = implementsType.arguments.single()
 
             typeArgument.assertReferencesTypeParameter(oTypeParameter)
@@ -362,10 +362,10 @@ class CommonClassItemTest : BaseModelTest() {
         ) {
             val fooInterface = codebase.assertClass("test.pkg.Foo")
 
-            assertNull(fooInterface.superClassType())
-            assertNull(fooInterface.superClass())
+            assertNull(fooInterface.superClassType)
+            assertNull(fooInterface.superClass)
 
-            val interfaceList = fooInterface.interfaceTypes().map { it.resolveClass(codebase) }
+            val interfaceList = fooInterface.interfaceTypes.map { it.resolveClass(codebase) }
             assertEquals(emptyList(), interfaceList)
 
             val allInterfaces = fooInterface.allInterfaces().toList()
@@ -417,10 +417,10 @@ class CommonClassItemTest : BaseModelTest() {
             val interfaceC = codebase.assertClass("test.pkg.C")
             val fooInterface = codebase.assertClass("test.pkg.Foo")
 
-            assertNull(fooInterface.superClassType()?.resolveClass(codebase))
-            assertNull(fooInterface.superClass())
+            assertNull(fooInterface.superClassType?.resolveClass(codebase))
+            assertNull(fooInterface.superClass)
 
-            val interfaceList = fooInterface.interfaceTypes().map { it.resolveClass(codebase) }
+            val interfaceList = fooInterface.interfaceTypes.map { it.resolveClass(codebase) }
             assertEquals(listOf(interfaceA, interfaceB, interfaceC), interfaceList)
 
             val allInterfaces = fooInterface.allInterfaces().toList()
@@ -458,14 +458,14 @@ class CommonClassItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             // Get the super class to force it to be loaded.
-            val fooSuperClass = fooClass.superClass()
+            val fooSuperClass = fooClass.superClass
 
             // Now get the object class.
             val objectClass = codebase.assertClass("java.lang.Object", expectedEmit = false)
 
             assertSame(objectClass, fooSuperClass)
 
-            val interfaceList = fooClass.interfaceTypes().map { it.resolveClass(codebase) }
+            val interfaceList = fooClass.interfaceTypes.map { it.resolveClass(codebase) }
             assertEquals(emptyList(), interfaceList)
 
             val allInterfaces = fooClass.allInterfaces().toList()
@@ -507,10 +507,10 @@ class CommonClassItemTest : BaseModelTest() {
             val barClass = codebase.assertClass("test.pkg.Bar")
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            assertSame(barClass, fooClass.superClassType()?.resolveClass(codebase))
-            assertSame(barClass, fooClass.superClass())
+            assertSame(barClass, fooClass.superClassType?.resolveClass(codebase))
+            assertSame(barClass, fooClass.superClass)
 
-            val interfaceList = fooClass.interfaceTypes().map { it.resolveClass(codebase) }
+            val interfaceList = fooClass.interfaceTypes.map { it.resolveClass(codebase) }
             assertEquals(emptyList(), interfaceList)
 
             val allInterfaces = fooClass.allInterfaces().toList()
@@ -563,14 +563,14 @@ class CommonClassItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             // Get the super class to force it to be loaded.
-            val fooSuperClass = fooClass.superClass()
+            val fooSuperClass = fooClass.superClass
 
             // Now get the object class.
             val objectClass = codebase.assertClass("java.lang.Object", expectedEmit = false)
 
             assertSame(objectClass, fooSuperClass)
 
-            val interfaceList = fooClass.interfaceTypes().map { it.resolveClass(codebase) }
+            val interfaceList = fooClass.interfaceTypes.map { it.resolveClass(codebase) }
             assertEquals(listOf(interfaceA, interfaceB, interfaceC), interfaceList)
 
             val allInterfaces = fooClass.allInterfaces().toList()
@@ -627,10 +627,10 @@ class CommonClassItemTest : BaseModelTest() {
             val interfaceC = codebase.assertClass("test.pkg.C")
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            assertSame(barClass, fooClass.superClassType()?.resolveClass(codebase))
-            assertSame(barClass, fooClass.superClass())
+            assertSame(barClass, fooClass.superClassType?.resolveClass(codebase))
+            assertSame(barClass, fooClass.superClass)
 
-            val interfaceList = fooClass.interfaceTypes().map { it.resolveClass(codebase) }
+            val interfaceList = fooClass.interfaceTypes.map { it.resolveClass(codebase) }
             assertEquals(listOf(interfaceA, interfaceB, interfaceC), interfaceList)
 
             val allInterfaces = fooClass.allInterfaces().toList()
@@ -693,7 +693,7 @@ class CommonClassItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val superClassType = fooClass.superClassType()!!
+            val superClassType = fooClass.superClassType!!
             assertEquals(
                 "test.pkg.Generic<java.lang.String?,java.lang.Integer>",
                 superClassType.testTypeString(kotlinStyleNulls = true)
@@ -756,7 +756,7 @@ class CommonClassItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val superClassType = fooClass.interfaceTypes().single()
+            val superClassType = fooClass.interfaceTypes.single()
             assertEquals(
                 "test.pkg.Generic<java.lang.String?,java.lang.Integer>",
                 superClassType.testTypeString(kotlinStyleNulls = true)
@@ -789,7 +789,7 @@ class CommonClassItemTest : BaseModelTest() {
 
             // Must have no super class type, otherwise it could lead to stack overflows when
             // recursing up the hierarchy.
-            assertNull(objectClass.superClassType())
+            assertNull(objectClass.superClassType)
         }
     }
 

@@ -424,7 +424,7 @@ class SignatureWriter(
         }
 
         /** Get the super class type, ignoring java.lang.Object. */
-        val superClassType = cls.superClassType()
+        val superClassType = cls.superClassType
         if (superClassType == null || superClassType.isJavaLangObject()) return
 
         write(" extends")
@@ -458,7 +458,7 @@ class SignatureWriter(
 
         // There is no need to sort the interface types as that is done by the `interfaceTypes()`
         // method, using the `interfaceListAccessor(...)` method.
-        val orderedInterfaces = cls.interfaceTypes()
+        val orderedInterfaces = cls.interfaceTypes
         if (orderedInterfaces.isEmpty()) return
 
         val label = if (cls.isInterface) " extends" else " implements"

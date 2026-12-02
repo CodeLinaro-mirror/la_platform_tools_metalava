@@ -102,8 +102,8 @@ internal data class ClassCharacteristics(
                 fullName = classItem.fullName,
                 classKind = classItem.classKind,
                 modifiers = classItem.modifiers,
-                superClassType = classItem.superClassType(),
-                interfaceTypes = classItem.interfaceTypes().toSet(),
+                superClassType = classItem.superClassType,
+                interfaceTypes = classItem.interfaceTypes.toSet(),
                 optionalAliasedType = classItem.optionalAliasedType,
                 classOrigin = classItem.origin,
             )

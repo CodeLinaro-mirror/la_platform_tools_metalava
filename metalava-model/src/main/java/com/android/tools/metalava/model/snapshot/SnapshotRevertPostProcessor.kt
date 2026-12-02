@@ -223,7 +223,7 @@ internal class SnapshotRevertPostProcessor(
         if (cls.classKind.allowsExplicitSuperClass) {
             val origSuperType =
                 if (originalCodebase.preFiltered) {
-                    val superType = cls.superClassType()
+                    val superType = cls.superClassType
                     val superCls = superType?.resolveClass(originalCodebase)
                     if (
                         superCls != null &&
@@ -237,7 +237,7 @@ internal class SnapshotRevertPostProcessor(
                     // Walk past genuine hidden superclasses to compare the visible superclass
                     // against the previously released signature, returning immediately if a
                     // superclass along the chain was dropped by revert.
-                    var superType = cls.superClassType()
+                    var superType = cls.superClassType
                     var prev: ClassItem? = null
                     while (superType != null) {
                         val superCls = superType.resolveClass(originalCodebase) ?: break
@@ -251,7 +251,7 @@ internal class SnapshotRevertPostProcessor(
                         ) {
                             if (
                                 prev != null &&
-                                    superCls != cls.superClass() &&
+                                    superCls != cls.superClass &&
                                     superType.hasTypeArguments()
                             ) {
                                 superType = superType.convertType(cls, prev) as ClassTypeItem
@@ -259,12 +259,12 @@ internal class SnapshotRevertPostProcessor(
                             break
                         }
                         prev = superCls
-                        superType = superCls.superClassType()
+                        superType = superCls.superClassType
                     }
                     superType
                 }
             val normalizedOrigSuper = origSuperType?.takeUnless { it.isJavaLangObject() }
-            val normalizedRevSuper = revCls.superClassType()?.takeUnless { it.isJavaLangObject() }
+            val normalizedRevSuper = revCls.superClassType?.takeUnless { it.isJavaLangObject() }
             if (
                 !TypeComparator.IGNORE_NULLABILITY.compare(normalizedOrigSuper, normalizedRevSuper)
             ) {
@@ -275,7 +275,7 @@ internal class SnapshotRevertPostProcessor(
         if (!cls.isAnnotationType) {
             val origInterfaces = LinkedHashSet<ClassTypeItem>()
             if (originalCodebase.preFiltered) {
-                for (type in cls.interfaceTypes()) {
+                for (type in cls.interfaceTypes) {
                     val itfCls = type.resolveClass(originalCodebase)
                     if (
                         itfCls != null &&
@@ -296,7 +296,7 @@ internal class SnapshotRevertPostProcessor(
             ) {
                 return true
             }
-            if (!equivalentInterfaceTypes(origInterfaces, revCls.interfaceTypes())) {
+            if (!equivalentInterfaceTypes(origInterfaces, revCls.interfaceTypes)) {
                 return true
             }
         }
@@ -319,7 +319,7 @@ internal class SnapshotRevertPostProcessor(
         if (!visited.add(current)) return false
 
         if (memberReferenceFilter != null) {
-            current.superClass()?.let { superCls ->
+            current.superClass?.let { superCls ->
                 if (isRevertedPredicate(superCls) && revertItemGetter(superCls) == null) {
                     return true
                 }
@@ -331,7 +331,7 @@ internal class SnapshotRevertPostProcessor(
             }
         }
 
-        for (type in current.interfaceTypes()) {
+        for (type in current.interfaceTypes) {
             val itfCls = type.resolveClass(originalCodebase) ?: continue
             if (isRevertedPredicate(itfCls) && revertItemGetter(itfCls) == null) {
                 return true
@@ -373,13 +373,13 @@ internal class SnapshotRevertPostProcessor(
         revCls: ClassItem?,
         predicate: (ClassItem) -> Boolean,
     ): Boolean =
-        cls.superClass()?.let(predicate) == true ||
-            cls.interfaceTypes().any { type ->
+        cls.superClass?.let(predicate) == true ||
+            cls.interfaceTypes.any { type ->
                 type.resolveClass(originalCodebase)?.let(predicate) == true
             } ||
             revCls?.let { reverted ->
-                reverted.superClassType()?.resolveClass(originalCodebase)?.let(predicate) == true ||
-                    reverted.interfaceTypes().any { type ->
+                reverted.superClassType?.resolveClass(originalCodebase)?.let(predicate) == true ||
+                    reverted.interfaceTypes.any { type ->
                         type.resolveClass(originalCodebase)?.let(predicate) == true
                     }
             } == true
@@ -469,13 +469,13 @@ internal class SnapshotRevertPostProcessor(
         queue.add(cls)
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
-            current.superClass()?.let { superCls ->
+            current.superClass?.let { superCls ->
                 if (visited.add(superCls)) {
                     yield(superCls)
                     queue.add(superCls)
                 }
             }
-            for (itfType in current.interfaceTypes()) {
+            for (itfType in current.interfaceTypes) {
                 val itf = itfType.resolveClass(current.codebase) ?: continue
                 if (visited.add(itf)) {
                     yield(itf)
@@ -612,7 +612,7 @@ internal class SnapshotRevertPostProcessor(
         // declaration governs inheritance on `snapshotClass` (do not climb past it or fall
         // through to interfaces regardless of hop count).
         val superClasses = mutableListOf(snapshotClass)
-        var currentSuper = snapshotClass.superClass()
+        var currentSuper = snapshotClass.superClass
         while (
             currentSuper != null && !currentSuper.isJavaLangObject() && visited.add(currentSuper)
         ) {
@@ -621,11 +621,11 @@ internal class SnapshotRevertPostProcessor(
                 return isEquivalentInheritedProperty(candidateProperty, declared)
             }
             superClasses.add(currentSuper)
-            currentSuper = currentSuper.superClass()
+            currentSuper = currentSuper.superClass
         }
 
         fun searchInterfaces(cls: ClassItem): Boolean {
-            for (itfType in cls.interfaceTypes()) {
+            for (itfType in cls.interfaceTypes) {
                 val itf = itfType.resolveClass(snapshotCodebase) ?: continue
                 if (!visited.add(itf)) continue
                 val declared = findMatchingDirectProperty(itf)
@@ -667,12 +667,12 @@ internal class SnapshotRevertPostProcessor(
         val visited = HashSet<ClassItem>()
         fun visitInHierarchyOrder(oldClass: ClassItem) {
             if (!visited.add(oldClass)) return
-            oldClass.superClass()?.let { superCls ->
+            oldClass.superClass?.let { superCls ->
                 if (superCls.codebase === releasedCodebase) {
                     visitInHierarchyOrder(superCls)
                 }
             }
-            for (itfType in oldClass.interfaceTypes()) {
+            for (itfType in oldClass.interfaceTypes) {
                 itfType.resolveClass(releasedCodebase)?.let { itfCls ->
                     if (itfCls.codebase === releasedCodebase) {
                         visitInHierarchyOrder(itfCls)

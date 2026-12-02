@@ -474,10 +474,7 @@ private val NOOP_LOCATION_REPORTER =
  */
 private fun ClassItem.findImplicitObjectMethodsByName(methodName: String): List<MethodItem> {
     if (
-        superClass() != null ||
-            isJavaLangObject() ||
-            classKind == ClassKind.TYPEALIAS ||
-            isFileFacade
+        superClass != null || isJavaLangObject() || classKind == ClassKind.TYPEALIAS || isFileFacade
     ) {
         return emptyList()
     }
@@ -542,11 +539,11 @@ private fun ClassItem.findNearestFieldOrMethod(
             return it
         }
 
-    superClass()?.findNearestFieldOrMethod(memberName, isSuperInterface = false, visited)?.let {
+    superClass?.findNearestFieldOrMethod(memberName, isSuperInterface = false, visited)?.let {
         return it
     }
 
-    for (interfaceType in interfaceTypes()) {
+    for (interfaceType in interfaceTypes) {
         val superInterface = interfaceType.resolveClass(codebase) ?: continue
         superInterface.findNearestFieldOrMethod(memberName, isSuperInterface = true, visited)?.let {
             return it

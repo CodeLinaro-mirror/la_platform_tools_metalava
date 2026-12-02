@@ -206,7 +206,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val superInterfaceItem = codebase.assertClass("test.parent.SuperInterface")
             val childInterfaceItem = codebase.assertClass("test.pkg.ChildInterface")
             val superChildInterfaceItem = codebase.assertClass("test.pkg.SuperChildInterface")
-            assertEquals(superClassItem, classItem.superClass())
+            assertEquals(superClassItem, classItem.superClass)
             assertEquals(
                 setOf(childInterfaceItem, superChildInterfaceItem, superInterfaceItem),
                 classItem.allInterfaces().toSet()
@@ -339,7 +339,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             assertEquals(true, classItem.emit)
 
             // Force the Test super class (java.util.Date) to be resolved.
-            val classItemSuperClass = classItem.superClass()
+            val classItemSuperClass = classItem.superClass
 
             // Check that the class and package have been loaded but will not be emitted.
             val utilPkgItem = codebase.assertPackage("java.util")
@@ -351,7 +351,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             assertEquals(utilClassItem, classItemSuperClass)
 
             // Force the Date super class (java.lang.Object) to be resolved.
-            val utilClassSuperClass = utilClassItem.superClass()
+            val utilClassSuperClass = utilClassItem.superClass
 
             // Check that the class and package have been loaded but will not be emitted.
             val langPkgItem = codebase.assertPackage("java.lang")
@@ -379,11 +379,11 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             ),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            val superClassType = classItem.superClassType()
+            val superClassType = classItem.superClassType
 
-            assertEquals(null, classItem.superClass())
+            assertEquals(null, classItem.superClass)
             assertEquals(1, classItem.allInterfaces().count())
-            assertEquals(2, classItem.interfaceTypes().count())
+            assertEquals(2, classItem.interfaceTypes.count())
 
             assertNotNull(superClassType)
             assertEquals(null, superClassType.resolveClass(codebase))

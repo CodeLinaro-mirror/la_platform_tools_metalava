@@ -666,7 +666,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             ),
         ) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val interfaces = foo.interfaceTypes()
+            val interfaces = foo.interfaceTypes
             assertThat(interfaces).hasSize(2)
 
             val bar = interfaces[0]
@@ -707,7 +707,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             )
         ) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val superClass = foo.superClassType()
+            val superClass = foo.superClassType
             assertThat(superClass).isNotNull()
             superClass.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.Bar")
@@ -750,9 +750,9 @@ class CommonTypeModifiersTest : BaseModelTest() {
             )
         ) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.superClassType()).isNull()
+            assertThat(foo.superClassType).isNull()
 
-            val interfaces = foo.interfaceTypes()
+            val interfaces = foo.interfaceTypes
             assertThat(interfaces).hasSize(3)
 
             val bar = interfaces[0]
@@ -853,13 +853,13 @@ class CommonTypeModifiersTest : BaseModelTest() {
             }
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val superClass = fooClass.superClassType()
+            val superClass = fooClass.superClassType
             superClass.assertNotNullTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.Bar")
                 testModifiers(modifiers)
             }
 
-            val interfaces = fooClass.interfaceTypes()
+            val interfaces = fooClass.interfaceTypes
             val bazInterface = interfaces[0]
             assertThat(bazInterface.qualifiedName).isEqualTo("test.pkg.Baz")
             testModifiers(bazInterface.modifiers)
@@ -2163,7 +2163,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 """
             ),
         ) {
-            val superClassType = codebase.assertClass("test.pkg.Foo").superClassType()!!
+            val superClassType = codebase.assertClass("test.pkg.Foo").superClassType!!
             superClassType.assertHasNonNullNullability(expectAnnotation = false)
         }
     }
@@ -2196,7 +2196,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 """
             ),
         ) {
-            val superInterfaceType = codebase.assertClass("test.pkg.Foo").interfaceTypes().single()
+            val superInterfaceType = codebase.assertClass("test.pkg.Foo").interfaceTypes.single()
 
             // The outer class type must be non-null.
             val outerClassType = superInterfaceType.outerClassType!!
@@ -2238,11 +2238,11 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             // The super class type must be non-null.
-            val superClassType = codebase.assertClass("test.pkg.Foo").superClassType()!!
+            val superClassType = codebase.assertClass("test.pkg.Foo").superClassType!!
             superClassType.assertHasNonNullNullability(expectAnnotation = false)
 
             // The super interface types must be non-null.
-            val superInterfaceType = fooClass.interfaceTypes().single()
+            val superInterfaceType = fooClass.interfaceTypes.single()
             superInterfaceType.assertHasNonNullNullability(expectAnnotation = false)
         }
     }

@@ -49,13 +49,11 @@ class StubKindAnnotationTypeTest : BaseTextCodebaseTest() {
             assertEquals(ClassKind.ANNOTATION_TYPE, resolved.classKind)
             assertEquals(
                 listOf("java.lang.annotation.Annotation"),
-                resolved.interfaceTypes().map { it.qualifiedName },
+                resolved.interfaceTypes.map { it.qualifiedName },
             )
             // Resolving java.lang.annotation.Annotation produces an INTERFACE stub.
             val javaAnnotation =
-                assertNotNull(
-                    codebase.resolveClass(resolved.interfaceTypes().single().qualifiedName)
-                )
+                assertNotNull(codebase.resolveClass(resolved.interfaceTypes.single().qualifiedName))
             assertEquals(ClassKind.INTERFACE, javaAnnotation.classKind)
 
             // Accessing annotationClass, defaults, and annotationUse does not throw.

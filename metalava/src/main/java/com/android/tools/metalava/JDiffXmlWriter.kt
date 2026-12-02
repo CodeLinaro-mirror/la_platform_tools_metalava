@@ -227,7 +227,7 @@ class JDiffXmlWriter(
     }
 
     private fun writeSuperClassAttribute(cls: ClassItem) {
-        val superClass = cls.superClassType()
+        val superClass = cls.superClassType
         val superClassString =
             when {
                 cls.isAnnotationType -> JAVA_LANG_ANNOTATION
@@ -247,7 +247,7 @@ class JDiffXmlWriter(
     }
 
     private fun writeInterfaceList(cls: ClassItem) {
-        val interfaces = cls.interfaceTypes()
+        val interfaces = cls.interfaceTypes
         if (interfaces.isNotEmpty()) {
             interfaces.forEach { item ->
                 writer.print("<implements name=\"")
