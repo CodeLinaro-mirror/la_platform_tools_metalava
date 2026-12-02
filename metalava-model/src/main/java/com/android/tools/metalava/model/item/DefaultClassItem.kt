@@ -455,8 +455,6 @@ internal class DefaultClassItem(
 
     override fun fullName() = fullName
 
-    override fun hasTypeVariables(): Boolean = typeParameterList.isNotEmpty()
-
     /** Must only be used by [type] to cache its result. */
     private var cachedType: ClassTypeItem? = null
 

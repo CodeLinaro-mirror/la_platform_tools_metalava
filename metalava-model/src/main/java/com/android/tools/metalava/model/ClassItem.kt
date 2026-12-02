@@ -440,9 +440,6 @@ interface ClassItem :
         duplicate: Boolean,
     ) = codebase.findClass(qualifiedName())
 
-    /** Returns true if this class has type parameters */
-    fun hasTypeVariables(): Boolean
-
     /**
      * Returns true if this class or any non-static enclosing class whose type parameters are in
      * scope within this class has type parameters.
@@ -450,7 +447,7 @@ interface ClassItem :
     fun hasTypeVariablesInScope(): Boolean {
         var current: ClassItem? = this
         while (current != null) {
-            if (current.hasTypeVariables()) return true
+            if (current.hasTypeParameters) return true
             current =
                 if (current.isClass() && !current.modifiers.isStatic()) {
                     current.containingClass()
@@ -986,7 +983,7 @@ interface ClassItem :
         for (type in interfaceTypes()) {
             val cls = type.resolveClass(codebase) ?: continue
             if (predicate.testOrTrue(cls)) {
-                if (hasTypeVariables() && type.hasTypeArguments()) {
+                if (hasTypeParameters && type.hasTypeArguments()) {
                     val replacementMap = target.mapTypeVariables(this)
                     if (replacementMap.isNotEmpty()) {
                         val mapped = type.convertType(replacementMap)

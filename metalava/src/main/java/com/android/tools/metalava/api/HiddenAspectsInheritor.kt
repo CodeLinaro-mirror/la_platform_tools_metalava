@@ -157,7 +157,7 @@ class HiddenAspectsInheritor(
                 //         extends HiddenContainer<String>
                 //         implements Container>String> { ... }
                 //
-                if (interfaceClass.hasTypeVariables()) {
+                if (interfaceClass.hasTypeParameters) {
                     val mapping = cls.effectiveMapTypeVariables(hiddenSuperClass)
                     if (mapping.isNotEmpty()) {
                         val mappedType = interfaceType.convertType(mapping)

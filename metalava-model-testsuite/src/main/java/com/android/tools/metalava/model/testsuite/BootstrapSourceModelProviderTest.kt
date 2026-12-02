@@ -777,7 +777,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val method1ParameterNames = listOf("Q", "R", "S")
             val method2TypeParameterNames = listOf("A", "B")
 
-            assertEquals(true, classItem.hasTypeVariables())
+            assertEquals(true, classItem.hasTypeParameters)
 
             assertEquals(classParameterNames, classTypeParameterList.map { it.name() })
             assertEquals(emptyList(), annoTypeParameterList.map { it.name() })

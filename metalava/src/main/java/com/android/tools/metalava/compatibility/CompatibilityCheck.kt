@@ -870,7 +870,7 @@ private constructor(
             }
         }
 
-        if (old.hasTypeVariables() || new.hasTypeVariables()) {
+        if (old.hasTypeParameters || new.hasTypeParameters) {
             val oldTypeParamsCount = old.typeParameterList.size
             val newTypeParamsCount = new.typeParameterList.size
             if (oldTypeParamsCount > 0 && oldTypeParamsCount != newTypeParamsCount) {
