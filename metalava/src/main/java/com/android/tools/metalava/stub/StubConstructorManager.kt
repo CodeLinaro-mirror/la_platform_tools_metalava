@@ -118,7 +118,7 @@ class StubConstructorManager(codebase: Codebase) {
     ): StubConstructors {
 
         // Don't add constructors to interfaces, enums, annotations, etc
-        if (!cls.isClass()) {
+        if (!cls.isClass) {
             return StubConstructors.EMPTY
         }
 

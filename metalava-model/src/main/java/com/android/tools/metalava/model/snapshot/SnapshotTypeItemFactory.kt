@@ -73,7 +73,7 @@ internal class SnapshotTypeItemFactory(
                     while (current != null) {
                         add(current.qualifiedName())
                         current =
-                            if (current.isClass() && !current.modifiers.isStatic) {
+                            if (current.isClass && !current.modifiers.isStatic) {
                                 current.containingClass()
                             } else {
                                 null
@@ -147,7 +147,7 @@ internal class SnapshotTypeItemFactory(
             codebase.findClass(child.qualifiedName)
                 ?: sourceCodebase.findClass(child.qualifiedName)
                 ?: return false
-        return childClass.isClass() &&
+        return childClass.isClass &&
             !childClass.modifiers.isStatic &&
             childClass.containingClass()?.qualifiedName() == outer.qualifiedName
     }

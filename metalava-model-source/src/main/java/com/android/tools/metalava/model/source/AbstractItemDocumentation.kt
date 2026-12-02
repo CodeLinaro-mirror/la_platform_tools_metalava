@@ -128,7 +128,7 @@ internal abstract class AbstractItemDocumentation(
      * `androidx.annotation.Nullable`), return that mapped qualified name; otherwise return `null`.
      */
     private fun mappedDocStubsAnnotationName(classItem: ClassItem): String? {
-        if (!classItem.isAnnotationType()) {
+        if (!classItem.isAnnotationType) {
             return null
         }
         val originalName = classItem.qualifiedName()

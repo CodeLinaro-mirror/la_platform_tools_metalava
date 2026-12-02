@@ -203,7 +203,7 @@ internal class StubWriter(
         InaccessibleSealedSubclassManager(stubConstructorManager)
 
     override fun visitClass(cls: ClassItem) {
-        if (cls.isTopLevelClass()) {
+        if (cls.isTopLevelClass) {
             val sourceFile = getClassFile(cls)
             textWriter =
                 try {
@@ -258,7 +258,7 @@ internal class StubWriter(
     override fun afterVisitClass(cls: ClassItem) {
         stubWriter?.afterVisitClass(cls)
 
-        if (cls.isTopLevelClass()) {
+        if (cls.isTopLevelClass) {
             textWriter.flush()
             textWriter.close()
             textWriter = errorTextWriter

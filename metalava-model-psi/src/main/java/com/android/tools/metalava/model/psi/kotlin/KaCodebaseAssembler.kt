@@ -867,7 +867,7 @@ private constructor(
                 functionSymbol.returnType,
                 emptyList(),
                 fingerprint,
-                containingClass.isAnnotationType()
+                containingClass.isAnnotationType
             )
         // For suspend functions, the jvm signature (which is used when adding to a psi codebase)
         // will have a nullable object return type (the source return type is used for the generated
@@ -998,7 +998,7 @@ private constructor(
     ) {
         // Skip creating enum entry properties, which exist for all enums.
         if (
-            containingClass.isEnum() &&
+            containingClass.isEnum &&
                 propertySymbol.name.identifier == "entries" &&
                 propertySymbol.receiverType == null
         )
@@ -1033,7 +1033,7 @@ private constructor(
                 // javaGetterName does not work for annotation property accessors, which should have
                 // the same name as the property
                 val getterName =
-                    if (containingClass.isAnnotationType()) {
+                    if (containingClass.isAnnotationType) {
                         propertySymbol.name.identifier
                     } else {
                         @OptIn(KaExperimentalApi::class) propertySymbol.javaGetterName.identifier

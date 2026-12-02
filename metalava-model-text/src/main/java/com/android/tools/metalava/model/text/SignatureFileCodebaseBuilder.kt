@@ -1016,11 +1016,11 @@ internal class SignatureFileCodebaseBuilder(
                 returnTypeString,
                 modifiers.annotations,
                 MethodFingerprint(name, parameters.size),
-                containingClass.isAnnotationType(),
+                containingClass.isAnnotationType,
             )
         synchronizeNullability(returnType, modifiers)
 
-        if (containingClass.isInterface() && !modifiers.isDefault && !modifiers.isStatic) {
+        if (containingClass.isInterface && !modifiers.isDefault && !modifiers.isStatic) {
             modifiers.setAbstract(true)
         }
 

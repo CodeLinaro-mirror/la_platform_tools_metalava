@@ -999,13 +999,13 @@ class SelectedApiUpdater(
         // enclosing non-static classes.
         if (
             item is ClassItem &&
-                item.isClass() &&
+                item.isClass &&
                 !item.modifiers.isStatic &&
                 !selectedApi.wasPreviouslyReleased()
         ) {
             var cls: ClassItem = item
             var anc: SourceSelectedApi<*> = parent
-            while (cls.isClass() && !cls.modifiers.isStatic && anc is ClassSourceSelectedApi) {
+            while (cls.isClass && !cls.modifiers.isStatic && anc is ClassSourceSelectedApi) {
                 if (anc.newlyAddedTypeParameters.isNotEmpty()) {
                     result += anc
                 }
@@ -1044,13 +1044,13 @@ class SelectedApiUpdater(
         val enclosingNonStaticClassNames =
             when {
                 item is ClassItem -> {
-                    if (item.isClass() && !item.modifiers.isStatic) {
+                    if (item.isClass && !item.modifiers.isStatic) {
                         buildSet {
                             var current = item.containingClass()
                             while (current != null) {
                                 add(current.qualifiedName())
                                 current =
-                                    if (current.isClass() && !current.modifiers.isStatic) {
+                                    if (current.isClass && !current.modifiers.isStatic) {
                                         current.containingClass()
                                     } else {
                                         null
@@ -1067,7 +1067,7 @@ class SelectedApiUpdater(
                         while (current != null) {
                             add(current.qualifiedName())
                             current =
-                                if (current.isClass() && !current.modifiers.isStatic) {
+                                if (current.isClass && !current.modifiers.isStatic) {
                                     current.containingClass()
                                 } else {
                                     null
@@ -1089,7 +1089,7 @@ class SelectedApiUpdater(
                     if (prevCodebase == null) return false
                     val cls = classType.resolveClass(codebase) ?: return false
                     return cls.containingClass() != null &&
-                        cls.isClass() &&
+                        cls.isClass &&
                         !cls.modifiers.isStatic &&
                         prevCodebase.findClass(cls.qualifiedName()) != null
                 }
@@ -1181,7 +1181,7 @@ class SelectedApiUpdater(
                     val isNonStaticInner =
                         cls != null &&
                             cls.containingClass() != null &&
-                            cls.isClass() &&
+                            cls.isClass &&
                             !cls.modifiers.isStatic
                     val isPreviouslyReleased =
                         isNonStaticInner && prevCodebase?.findClass(cls.qualifiedName()) != null
@@ -1190,7 +1190,7 @@ class SelectedApiUpdater(
                         // classes' type parameters even when a model (e.g. PSI) omits the implicit
                         // outer type arguments on unqualified references to that inner class.
                         var cur: ClassItem = cls
-                        while (cur.isClass() && !cur.modifiers.isStatic) {
+                        while (cur.isClass && !cur.modifiers.isStatic) {
                             val enclosing = cur.containingClass() ?: break
                             enclosingWithChangedTypeParams
                                 .firstOrNull {
@@ -1414,7 +1414,7 @@ class SelectedApiUpdater(
             if (
                 duplicated.modifiers.isAbstract &&
                     !correspondingClass.modifiers.isAbstract &&
-                    !correspondingClass.isInterface()
+                    !correspondingClass.isInterface
             ) {
                 duplicated.mutateModifiers { setAbstract(false) }
             }

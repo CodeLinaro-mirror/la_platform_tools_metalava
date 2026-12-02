@@ -252,14 +252,14 @@ internal class KaModifierFactory(
         // as final to avoid printing it redundantly
         if (containingClass.modifiers.isFinal) {
             setFinal(false)
-        } else if (containingClass.isAnnotationType()) {
+        } else if (containingClass.isAnnotationType) {
             // Annotation class properties and functions are non-final and abstract
             setFinal(false)
             setAbstract(true)
         }
 
         // If a property or function in an interface isn't abstract, it has a default implementation
-        if (containingClass.isInterface() && !isAbstract) {
+        if (containingClass.isInterface && !isAbstract) {
             setDefault(true)
         }
     }

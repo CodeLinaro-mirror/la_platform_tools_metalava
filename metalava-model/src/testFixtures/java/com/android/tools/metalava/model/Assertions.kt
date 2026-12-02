@@ -375,7 +375,7 @@ interface Assertions {
      * style nulls but not Kotlin types.
      */
     fun CallableItem.kotlinLikeDescription(): String = buildString {
-        if (isConstructor()) {
+        if (isConstructor) {
             append("constructor ")
         } else {
             append("fun ")

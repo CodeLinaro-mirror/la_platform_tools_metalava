@@ -1645,7 +1645,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             )
         ) {
             val anno = codebase.assertClass("test.pkg.Anno")
-            assertThat(anno.isAnnotationType()).isTrue()
+            assertThat(anno.isAnnotationType).isTrue()
             val ctor = anno.assertConstructor(listOf("int"))
             assertThat(ctor.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
         }

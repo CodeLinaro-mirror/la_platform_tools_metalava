@@ -260,7 +260,7 @@ internal class TextCodebaseAssembler(
                                 val classItem =
                                     findClass(qualifiedName)
                                         ?: classPathResolver?.resolveClass(qualifiedName)
-                                return if (classItem?.isAnnotationType() == true) {
+                                return if (classItem?.isAnnotationType == true) {
                                     classItem.annotationClass.defaults
                                 } else {
                                     AnnotationDefaults.EMPTY

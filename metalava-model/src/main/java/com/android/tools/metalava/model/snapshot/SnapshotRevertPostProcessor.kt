@@ -272,7 +272,7 @@ internal class SnapshotRevertPostProcessor(
             }
         }
 
-        if (!cls.isAnnotationType()) {
+        if (!cls.isAnnotationType) {
             val origInterfaces = LinkedHashSet<ClassTypeItem>()
             if (originalCodebase.preFiltered) {
                 for (type in cls.interfaceTypes()) {

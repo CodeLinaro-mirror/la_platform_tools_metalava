@@ -764,7 +764,7 @@ private constructor(
                 "Cannot add 'sealed' modifier to ${new.describe()}: Incompatible change",
                 oldItem = old,
             )
-        } else if (old.isClass() && !oldModifiers.isAbstract && newModifiers.isAbstract) {
+        } else if (old.isClass && !oldModifiers.isAbstract && newModifiers.isAbstract) {
             report(
                 Issues.CHANGED_ABSTRACT,
                 new,
@@ -785,7 +785,7 @@ private constructor(
         // Check for changes in final & static, but not in enums (since PSI and signature files
         // differ
         // a bit in whether they include these for enums
-        if (!new.isEnum()) {
+        if (!new.isEnum) {
             if (!oldModifiers.isFinal && newModifiers.isFinal) {
                 // It is safe to make a class final if was impossible for an application to create a
                 // subclass.
@@ -812,7 +812,7 @@ private constructor(
 
             if (oldModifiers.isStatic != newModifiers.isStatic) {
                 val hasPublicConstructor = old.constructors().any { it.isPublic }
-                if (!old.isNestedClass() || hasPublicConstructor) {
+                if (!old.isNestedClass || hasPublicConstructor) {
                     report(
                         Issues.CHANGED_STATIC,
                         new,
@@ -1240,13 +1240,13 @@ private constructor(
 
         // Annotation methods
         if (
-            new.containingClass().isAnnotationType() &&
-                old.containingClass().isAnnotationType() &&
+            new.containingClass().isAnnotationType &&
+                old.containingClass().isAnnotationType &&
                 new.defaultValue != old.defaultValue
         ) {
             // Adding a default value to an annotation method is safe
             val annotationMethodAddingDefaultValue =
-                new.containingClass().isAnnotationType() && old.defaultValue == null
+                new.containingClass().isAnnotationType && old.defaultValue == null
 
             if (!annotationMethodAddingDefaultValue) {
                 val oldString = old.defaultValue.description()
@@ -1261,7 +1261,7 @@ private constructor(
         // Check for changes in abstract, but only for regular classes; older signature files
         // sometimes describe interface methods as abstract, and interface method dispatch is
         // dynamic (invokeinterface) rather than invoking super on an abstract class method.
-        if (new.containingClass().isClass()) {
+        if (new.containingClass().isClass) {
             if (!oldModifiers.isAbstract && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_ABSTRACT,
@@ -1285,7 +1285,7 @@ private constructor(
             }
         }
 
-        if (new.containingClass().isInterface() || new.containingClass().isAnnotationType()) {
+        if (new.containingClass().isInterface || new.containingClass().isAnnotationType) {
             if (oldModifiers.isDefault && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_DEFAULT,
@@ -1308,7 +1308,7 @@ private constructor(
         // Check changes to final modifier. But skip enums where it varies between signature files
         // and PSI
         // whether the methods are considered final.
-        if (!new.containingClass().isEnum() && !oldModifiers.isStatic) {
+        if (!new.containingClass().isEnum && !oldModifiers.isStatic) {
             // Compiler-generated methods vary in their 'final' qualifier between versions of
             // the compiler, so this check needs to be quite narrow. A change in 'final'
             // status of a method is only relevant if (a) the method is not declared 'static'
@@ -1502,7 +1502,7 @@ private constructor(
 
         // Report changes to abstract modifier for non-interfaces, changes to abstract status in an
         // interface will be reported as a change to the default modifier below.
-        if (!new.containingClass().isInterface()) {
+        if (!new.containingClass().isInterface) {
             if (!oldModifiers.isAbstract && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_ABSTRACT,
@@ -1595,7 +1595,7 @@ private constructor(
 
     override fun addedClassItem(new: ClassItem) {
         val error =
-            if (new.isInterface()) {
+            if (new.isInterface) {
                 Issues.ADDED_INTERFACE
             } else {
                 Issues.ADDED_CLASS
@@ -1620,7 +1620,7 @@ private constructor(
             // two interfaces that each now define methods with the same signature.
             // Annotation types cannot implement other interfaces, however, so it is permitted to
             // add new default methods to annotation types.
-            if (new.containingClass().isAnnotationType() && new.defaultValue != null) {
+            if (new.containingClass().isAnnotationType && new.defaultValue != null) {
                 return
             }
         }
@@ -1648,7 +1648,7 @@ private constructor(
             val error =
                 when {
                     new.modifiers.isAbstract -> Issues.ADDED_ABSTRACT_METHOD
-                    new.containingClass().isInterface() ->
+                    new.containingClass().isInterface ->
                         when {
                             new.modifiers.isStatic -> Issues.ADDED_METHOD
                             new.modifiers.isDefault -> {
@@ -1715,7 +1715,7 @@ private constructor(
         }
 
         // if the class is concrete then it cannot contain externally overridable abstract methods
-        if (!modifiers.isAbstract && !isInterface()) {
+        if (!modifiers.isAbstract && !isInterface) {
             return true
         }
 
@@ -1727,7 +1727,7 @@ private constructor(
 
         // Special case for annotation classes. Java annotation classes can have methods
         // and also be implemented, so we need to check for that case
-        if (isAnnotationType() && isPublic) {
+        if (isAnnotationType && isPublic) {
             return false
         }
 
@@ -1764,7 +1764,7 @@ private constructor(
         val error =
             when {
                 old.classKind == ClassKind.TYPEALIAS -> Issues.REMOVED_TYPE_ALIAS
-                old.isInterface() -> Issues.REMOVED_INTERFACE
+                old.isInterface -> Issues.REMOVED_INTERFACE
                 old.effectivelyDeprecated -> Issues.REMOVED_DEPRECATED_CLASS
                 else -> Issues.REMOVED_CLASS
             }
@@ -1792,7 +1792,7 @@ private constructor(
             from.findField(
                 old.name(),
                 includeSuperClasses = true,
-                includeInterfaces = from.isInterface()
+                includeInterfaces = from.isInterface
             )
         if (inherited == null) {
             val error =
@@ -1870,7 +1870,7 @@ private constructor(
                 // Therefore, we should return an error
                 if (
                     parentClass?.isCompatibilitySuppressed() == false &&
-                        (parentClass.modifiers.isAbstract || parentClass.isInterface()) &&
+                        (parentClass.modifiers.isAbstract || parentClass.isInterface) &&
                         parentClass.isExtensible() &&
                         methodItem?.modifiers?.isAbstract == true
                 ) {
@@ -1900,7 +1900,7 @@ private constructor(
                 if (
                     parentClass?.isCompatibilitySuppressed() == false &&
                         parentClass.isExtensible() &&
-                        (parentClass.modifiers.isAbstract || parentClass.isInterface()) &&
+                        (parentClass.modifiers.isAbstract || parentClass.isInterface) &&
                         newItem is CallableItem &&
                         newItem.modifiers.isAbstract &&
                         !newItem.modifiers.isDefault
@@ -1916,7 +1916,7 @@ private constructor(
                 if (
                     parentClass?.isCompatibilitySuppressed() == false &&
                         parentClass.isExtensible() &&
-                        parentClass.isInterface() &&
+                        parentClass.isInterface &&
                         newItem is CallableItem
                 ) {
                     return true

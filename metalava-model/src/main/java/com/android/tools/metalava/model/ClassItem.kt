@@ -94,10 +94,12 @@ interface ClassItem :
     fun fullName(): String
 
     /** Is this a nested class? */
-    fun isNestedClass() = containingClass() != null
+    val isNestedClass: Boolean
+        get() = containingClass() != null
 
     /** Is this a top level class? */
-    fun isTopLevelClass(): Boolean = containingClass() == null
+    val isTopLevelClass: Boolean
+        get() = containingClass() == null
 
     /** This [ClassItem] and all of its nested classes, recursively */
     fun allClasses(): Sequence<ClassItem> {
@@ -165,7 +167,7 @@ interface ClassItem :
      */
     fun isEffectivelySealed(): Boolean {
         return modifiers.isSealed ||
-            (isClass() && constructors().none { it.selectedApi.itemApiVariants.isNotEmpty() })
+            (isClass && constructors().none { it.selectedApi.itemApiVariants.isNotEmpty() })
     }
 
     /**
@@ -188,8 +190,8 @@ interface ClassItem :
             val superClass = current.superClass()
             if (superClass == null) {
                 return when {
-                    current.isEnum() -> qualifiedName == JAVA_LANG_ENUM
-                    current.isAnnotationType() -> qualifiedName == JAVA_LANG_ANNOTATION
+                    current.isEnum -> qualifiedName == JAVA_LANG_ENUM
+                    current.isAnnotationType -> qualifiedName == JAVA_LANG_ANNOTATION
                     else -> qualifiedName == JAVA_LANG_OBJECT
                 }
             }
@@ -313,7 +315,7 @@ interface ClassItem :
 
         suspend fun SequenceScope<ClassItem>.visit(cls: ClassItem) {
             if (!visited.add(cls)) return
-            if (cls.isInterface()) {
+            if (cls.isInterface) {
                 yield(cls)
             }
             cls.effectiveSuperClass()?.let { superClass -> visit(superClass) }
@@ -356,16 +358,20 @@ interface ClassItem :
     val classKind: ClassKind
 
     /** Whether this class is an interface */
-    fun isInterface() = classKind == ClassKind.INTERFACE
+    val isInterface: Boolean
+        get() = classKind == ClassKind.INTERFACE
 
     /** Whether this class is an annotation type */
-    fun isAnnotationType() = classKind == ClassKind.ANNOTATION_TYPE
+    val isAnnotationType: Boolean
+        get() = classKind == ClassKind.ANNOTATION_TYPE
 
     /** Whether this class is an enum */
-    fun isEnum() = classKind == ClassKind.ENUM
+    val isEnum: Boolean
+        get() = classKind == ClassKind.ENUM
 
     /** Whether this class is a regular class (not an interface, not an enum, etc) */
-    fun isClass() = classKind == ClassKind.CLASS
+    val isClass: Boolean
+        get() = classKind == ClassKind.CLASS
 
     /**
      * Whether this class is a File Facade class, i.e. a `*Kt` class that contains declarations
@@ -449,7 +455,7 @@ interface ClassItem :
         while (current != null) {
             if (current.hasTypeParameters) return true
             current =
-                if (current.isClass() && !current.modifiers.isStatic) {
+                if (current.isClass && !current.modifiers.isStatic) {
                     current.containingClass()
                 } else {
                     null
@@ -1053,7 +1059,7 @@ interface ClassItem :
         // Gather the supertypes to check for [target]. It is only possible for [target] to be found
         // in the class hierarchy through this class's interfaces if [target] is an interface.
         val candidates =
-            if (target.isInterface()) {
+            if (target.isInterface) {
                 interfaceTypes() + superClassType()
             } else {
                 listOf(superClassType())
@@ -1123,13 +1129,13 @@ interface ClassItem :
                 }
             }
             oldCls =
-                if (oldCls.isClass() && !oldCls.modifiers.isStatic) {
+                if (oldCls.isClass && !oldCls.modifiers.isStatic) {
                     oldCls.containingClass()
                 } else {
                     null
                 }
             curCls =
-                if (curCls.isClass() && !curCls.modifiers.isStatic) {
+                if (curCls.isClass && !curCls.modifiers.isStatic) {
                     curCls.containingClass()
                 } else {
                     null
@@ -1209,7 +1215,7 @@ interface ClassItem :
         }
 
         val candidates =
-            if (target.isInterface()) {
+            if (target.isInterface) {
                 effectiveInterfaceTypes() + effectiveSuperClassType()
             } else {
                 listOf(effectiveSuperClassType())
@@ -1275,7 +1281,7 @@ interface ClassItem :
                 // inside `class Outer<T>`) leaves `outerClassType.arguments` empty even though
                 // `Outer` is implicitly parameterized by `this`'s captured enclosing class.
                 var enclosing =
-                    if (this@ClassItem.isClass() && !this@ClassItem.modifiers.isStatic) {
+                    if (this@ClassItem.isClass && !this@ClassItem.modifiers.isStatic) {
                         this@ClassItem.containingClass()
                     } else {
                         null
@@ -1304,7 +1310,7 @@ interface ClassItem :
                                 bindings[typeParam] = mappedParam.type
                             }
                             currentTarget =
-                                if (currentTarget.isClass() && !currentTarget.modifiers.isStatic) {
+                                if (currentTarget.isClass && !currentTarget.modifiers.isStatic) {
                                     currentTarget.containingClass()
                                 } else {
                                     null
@@ -1312,7 +1318,7 @@ interface ClassItem :
                             currentEnclosing =
                                 if (
                                     currentEnclosing != null &&
-                                        currentEnclosing.isClass() &&
+                                        currentEnclosing.isClass &&
                                         !currentEnclosing.modifiers.isStatic
                                 ) {
                                     currentEnclosing.containingClass()
@@ -1339,7 +1345,7 @@ interface ClassItem :
                         return
                     }
                     enclosing =
-                        if (enclosing.isClass() && !enclosing.modifiers.isStatic) {
+                        if (enclosing.isClass && !enclosing.modifiers.isStatic) {
                             enclosing.containingClass()
                         } else {
                             null
@@ -1371,7 +1377,7 @@ interface ClassItem :
             }
 
             // A non-static inner class captures its enclosing class's type parameters.
-            if (cls.isClass() && !cls.modifiers.isStatic) {
+            if (cls.isClass && !cls.modifiers.isStatic) {
                 val containingClass = cls.containingClass() ?: return
                 addBindingsForLevel(containingClass, type?.outerClassType)
             }
@@ -1414,6 +1420,6 @@ interface ClassItem :
             !modifiers.isSealed &&
             // There are no constructors for an interface but that doesn't mean that it's not
             // extensible. If the interface is public or protected it is extensible.
-            (isInterface() && (isPublic || isProtected) ||
+            (isInterface && (isPublic || isProtected) ||
                 constructors().any { it.isPublic || it.isProtected })
 }

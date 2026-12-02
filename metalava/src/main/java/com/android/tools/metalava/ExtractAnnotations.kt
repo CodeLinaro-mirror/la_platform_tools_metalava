@@ -214,7 +214,7 @@ class ExtractAnnotations(
 
             val typeDefClass = annotation.resolve() ?: continue
             val className = typeDefClass.qualifiedName()
-            if (typeDefClass.isAnnotationType()) {
+            if (typeDefClass.isAnnotationType) {
                 val cached = classToAnnotationHolder[className]
                 if (cached != null) {
                     addItem(item, cached)
@@ -267,7 +267,7 @@ class ExtractAnnotations(
                 sb.append(escapeXml(containingClass().qualifiedName()))
                 sb.append(' ')
 
-                if (isConstructor()) {
+                if (isConstructor) {
                     sb.append(escapeXml(containingClass().simpleName()))
                 } else {
                     sb.append(escapeXml(returnType().toTypeString()))

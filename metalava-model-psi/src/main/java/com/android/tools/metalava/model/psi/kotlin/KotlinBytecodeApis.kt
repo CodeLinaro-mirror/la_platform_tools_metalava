@@ -701,7 +701,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
 
         // For constructors and functions generated from constructor definitions, check if there
         // is a constructor with the right signature.
-        return if (isConstructor() || name().startsWith("constructor-impl")) {
+        return if (isConstructor || name().startsWith("constructor-impl")) {
             findMatchingConstructor(container)
         } else {
             val (expectedName, expectedDescriptor) = computeNameAndDescriptor()

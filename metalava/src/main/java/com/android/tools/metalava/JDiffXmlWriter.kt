@@ -85,7 +85,7 @@ class JDiffXmlWriter(
     override fun visitClass(cls: ClassItem) {
         writer.print('<')
         // XML format does not seem to special case annotations or enums
-        if (cls.isInterface()) {
+        if (cls.isInterface) {
             writer.print("interface")
         } else {
             writer.print("class")
@@ -124,7 +124,7 @@ class JDiffXmlWriter(
 
     override fun afterVisitClass(cls: ClassItem) {
         writer.print("</")
-        if (cls.isInterface()) {
+        if (cls.isInterface) {
             writer.print("interface")
         } else {
             writer.print("class")
@@ -230,15 +230,15 @@ class JDiffXmlWriter(
         val superClass = cls.superClassType()
         val superClassString =
             when {
-                cls.isAnnotationType() -> JAVA_LANG_ANNOTATION
+                cls.isAnnotationType -> JAVA_LANG_ANNOTATION
                 superClass != null -> {
                     // doclava seems to include java.lang.Object for classes but not interfaces
-                    if (!cls.isClass() && superClass.isJavaLangObject()) {
+                    if (!cls.isClass && superClass.isJavaLangObject()) {
                         return
                     }
                     toXmlAttributeValue(formatType(superClass.toTypeString()))
                 }
-                cls.isEnum() -> JAVA_LANG_ENUM
+                cls.isEnum -> JAVA_LANG_ENUM
                 else -> return
             }
         writer.print("\n extends=\"")

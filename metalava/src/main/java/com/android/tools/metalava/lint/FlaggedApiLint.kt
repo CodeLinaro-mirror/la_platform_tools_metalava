@@ -624,15 +624,15 @@ private class CoreFlaggedApiLint(
             }
         }
 
-        if (!previousClass.isAnnotationType() || !currentClass.isAnnotationType()) {
+        if (!previousClass.isAnnotationType || !currentClass.isAnnotationType) {
             val previousInterfaces =
-                if (previousClass.isAnnotationType()) {
+                if (previousClass.isAnnotationType) {
                     emptyList()
                 } else {
                     previousClass.interfaceTypes()
                 }
             val currentInterfaces =
-                if (currentClass.isAnnotationType()) {
+                if (currentClass.isAnnotationType) {
                     emptyList()
                 } else if (useFilteredSupertypes) {
                     currentClass.filteredInterfaceTypes(filterReference).toList()

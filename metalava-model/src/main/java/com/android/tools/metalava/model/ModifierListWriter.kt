@@ -102,8 +102,8 @@ class ModifierListWriter(
             val modifiers = methodItem.modifiers
             val containingClass = methodItem.containingClass()
 
-            val isEnum = containingClass.isEnum()
-            val isAnnotation = containingClass.isAnnotationType()
+            val isEnum = containingClass.isEnum
+            val isAnnotation = containingClass.isAnnotationType
 
             return (!modifiers.isAbstract || isEnum) && !isAnnotation && !modifiers.isNative
         }

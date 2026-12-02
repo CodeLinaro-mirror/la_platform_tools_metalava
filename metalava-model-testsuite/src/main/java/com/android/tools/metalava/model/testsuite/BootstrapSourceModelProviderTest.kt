@@ -234,9 +234,9 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val interfaceItem = codebase.assertClass("test.pkg.TestInterface")
             val enumItem = codebase.assertClass("test.pkg.TestEnum")
             val annotationItem = codebase.assertClass("test.pkg.TestAnnotation")
-            assertEquals(true, interfaceItem.isInterface())
-            assertEquals(true, enumItem.isEnum())
-            assertEquals(true, annotationItem.isAnnotationType())
+            assertEquals(true, interfaceItem.isInterface)
+            assertEquals(true, enumItem.isEnum)
+            assertEquals(true, annotationItem.isAnnotationType)
         }
     }
 
@@ -1000,11 +1000,11 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val classItem1 = codebase.assertClass("test.pkg.Test1")
             val nonEnumClassField = codebase.assertClass("test.pkg.Test2").assertField("field")
 
-            assertEquals(true, classItem.isEnum())
+            assertEquals(true, classItem.isEnum)
             assertEquals(2, classItem.methods().count())
             assertEquals(true, fieldItem1.isEnumConstant)
             assertEquals(false, fieldItem2.isEnumConstant)
-            assertEquals(true, classItem1.isEnum())
+            assertEquals(true, classItem1.isEnum)
             assertEquals(0, classItem1.methods().count())
             assertEquals(false, nonEnumClassField.isEnumConstant)
         }

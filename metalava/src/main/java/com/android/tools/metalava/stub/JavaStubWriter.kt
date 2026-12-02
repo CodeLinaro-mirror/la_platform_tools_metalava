@@ -70,7 +70,7 @@ internal class JavaStubWriter(
     private val javaSealedClasses = config.javaSealedClasses
 
     override fun visitClass(cls: ClassItem) {
-        if (cls.isTopLevelClass()) {
+        if (cls.isTopLevelClass) {
             val qualifiedName = cls.containingPackage().qualifiedName()
             if (qualifiedName.isNotBlank()) {
                 writer.println("package $qualifiedName;")
@@ -80,7 +80,7 @@ internal class JavaStubWriter(
         appendDocumentation(cls, writer, config)
 
         // Only write out the SuppressWarnings annotations for a top level class.
-        if (!cls.isNestedClass()) {
+        if (!cls.isNestedClass) {
             // "ALL" doesn't do it; compiler still warns unless you actually explicitly list
             // "unchecked"
             writeSuppressWarnings(this@JavaStubWriter.writer)
@@ -115,7 +115,7 @@ internal class JavaStubWriter(
         writer.println(" {")
 
         // Enum constants must be written out first.
-        if (cls.isEnum()) {
+        if (cls.isEnum) {
             var first = true
             // While enum order is significant at runtime as it affects `Enum.ordinal` and its
             // comparable order it is not significant in the stubs so sort alphabetically. That
@@ -253,14 +253,14 @@ internal class JavaStubWriter(
     }
 
     private fun generateInterfaceList(cls: ClassItem) {
-        if (cls.isAnnotationType()) {
+        if (cls.isAnnotationType) {
             // No extends statement for annotations; it's implied by the "@interface" keyword
             return
         }
 
         val interfaces = cls.interfaceTypes()
         if (interfaces.isNotEmpty()) {
-            val label = if (cls.isInterface()) " extends" else " implements"
+            val label = if (cls.isInterface) " extends" else " implements"
             writer.print(label)
             interfaces.sortedWith(TypeItem.totalComparator).forEachIndexed { index, type ->
                 if (index > 0) {
@@ -397,7 +397,7 @@ internal class JavaStubWriter(
         generateParameterList(method)
         generateThrowsList(method)
 
-        if (containingClass.isAnnotationType()) {
+        if (containingClass.isAnnotationType) {
             method.defaultValue?.let { defaultValue ->
                 writer.print(" default ")
                 writer.print(defaultValue.toValueString())

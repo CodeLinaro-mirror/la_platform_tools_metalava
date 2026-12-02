@@ -44,10 +44,11 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
 
     @Deprecated(
         message =
-            "There is no point in calling this method on MethodItem as it always returns false",
+            "There is no point in accessing this property on MethodItem as it always returns false",
         ReplaceWith("")
     )
-    override fun isConstructor() = false
+    override val isConstructor: Boolean
+        get() = false
 
     /** True if this method is a Kotlin extension method */
     val isExtensionMethod: Boolean
@@ -176,7 +177,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
         val startingClass =
             if (
                 inherited != null &&
-                    if (inherited.isInterface()) {
+                    if (inherited.isInterface) {
                         inherited in containingClass.effectiveAllInterfaces()
                     } else {
                         inherited in containingClass.effectiveAllSuperClasses()
@@ -486,7 +487,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
      * Kotlin.
      */
     fun isEnumSyntheticMethod(): Boolean {
-        if (!containingClass().isEnum()) return false
+        if (!containingClass().isEnum) return false
         val parameters = parameters()
         return when (parameters.size) {
             0 -> name().let { name -> name == JAVA_ENUM_VALUES || name == "getEntries" }
@@ -648,7 +649,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
      * @return Boolean value indicating whether the method needs to be added to the signature file
      */
     fun isRequiredOverridingMethodForTextStub(): Boolean {
-        return (containingClass().isClass() &&
+        return (containingClass().isClass &&
             !modifiers.isAbstract &&
             superMethods().isNotEmpty() &&
             superMethods().let {
@@ -668,7 +669,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
                     // there is only one non-Object super class method at max.
                     val superClassMethods =
                         it.firstOrNull { superMethod ->
-                            superMethod.containingClass().isClass() &&
+                            superMethod.containingClass().isClass &&
                                 !superMethod.containingClass().isJavaLangObject()
                         }
 
@@ -683,7 +684,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
                     // unique hierarchy.
                     val uniqueSuperInterfaceMethods =
                         getUniqueSuperInterfaceMethods(
-                            it.filter { superMethod -> superMethod.containingClass().isInterface() }
+                            it.filter { superMethod -> superMethod.containingClass().isInterface }
                         )
 
                     // If super method is non-null, whether this method is required
@@ -696,7 +697,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
             }) ||
             // To inherit methods with override-equivalent signatures
             // See https://docs.oracle.com/javase/specs/jls/se8/html/jls-9.html#jls-9.4.1.3
-            (containingClass().isInterface() &&
+            (containingClass().isInterface &&
                 superMethods().count { it.modifiers.isAbstract || it.modifiers.isDefault } > 1)
     }
 

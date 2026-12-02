@@ -226,7 +226,7 @@ internal class DefaultMethodItem(
 
         duplicate.inheritedFromItem = this
 
-        if (duplicate.modifiers.isDefault && !duplicate.containingClass().isInterface()) {
+        if (duplicate.modifiers.isDefault && !duplicate.containingClass().isInterface) {
             duplicate.mutateModifiers { setDefault(false) }
         }
 

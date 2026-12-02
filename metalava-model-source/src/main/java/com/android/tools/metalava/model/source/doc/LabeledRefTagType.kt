@@ -481,7 +481,7 @@ private fun ClassItem.findImplicitObjectMethodsByName(methodName: String): List<
     ) {
         return emptyList()
     }
-    val publicInstanceOnly = isInterface() || isAnnotationType()
+    val publicInstanceOnly = isInterface || isAnnotationType
     val objectClass = codebase.resolveClass(JAVA_LANG_OBJECT) ?: return emptyList()
     return objectClass.methods().filter { method ->
         method.name() == methodName &&

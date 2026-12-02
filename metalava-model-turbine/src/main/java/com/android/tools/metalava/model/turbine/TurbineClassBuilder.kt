@@ -570,8 +570,7 @@ internal class TurbineClassBuilder(
             // Interface methods cannot be protected or package-private; promote to public to match
             // PSI.
             if (
-                (classItem.isInterface() || classItem.isAnnotationType()) &&
-                    !methodmodifiers.isPrivate
+                (classItem.isInterface || classItem.isAnnotationType) && !methodmodifiers.isPrivate
             ) {
                 methodmodifiers.setVisibilityLevel(VisibilityLevel.PUBLIC)
             }
@@ -591,7 +590,7 @@ internal class TurbineClassBuilder(
 
             val parameters = method.parameters()
             val fingerprint = MethodFingerprint(name, parameters.size)
-            val isAnnotationElement = classItem.isAnnotationType() && !methodmodifiers.isStatic
+            val isAnnotationElement = classItem.isAnnotationType && !methodmodifiers.isStatic
             val returnType =
                 methodTypeItemFactory.getMethodReturnType(
                     underlyingReturnType = method.returnType(),

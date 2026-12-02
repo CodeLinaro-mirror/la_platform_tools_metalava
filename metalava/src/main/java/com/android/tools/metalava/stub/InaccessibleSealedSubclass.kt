@@ -66,7 +66,7 @@ internal class InaccessibleSealedSubclass(
         // `final` or adding a non-empty permits for `sealed`.
         writer.write("abstract non-sealed class ")
         writer.write(simpleName)
-        if (sealedClassItem.isInterface()) {
+        if (sealedClassItem.isInterface) {
             writer.write(" implements ")
         } else {
             writer.write(" extends ")
@@ -140,7 +140,7 @@ internal class InaccessibleSealedSubclassManager(
         val simpleName = buildString {
             append(NON_EXHAUSTIVE_SUBCLASS_NAME)
 
-            while (containingClass?.isInterface() == true) {
+            while (containingClass?.isInterface == true) {
                 // Prepend an "_" to separate the interface name from the current name.
                 insert(0, "_")
                 // Prepend the interface name before the "_".

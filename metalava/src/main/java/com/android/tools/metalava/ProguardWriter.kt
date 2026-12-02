@@ -121,7 +121,7 @@ class ProguardWriter(
         if (config.filterToBytecodeTargetLanguage && cls.classKind == ClassKind.TYPEALIAS) return
 
         val members = getOrCreateMembers(cls)
-        if (config.emitSyntheticEnumMethods && cls.isEnum()) {
+        if (config.emitSyntheticEnumMethods && cls.isEnum) {
             addEnumSyntheticMethods(cls, members)
         }
     }
@@ -136,7 +136,7 @@ class ProguardWriter(
                     containingClass
                         .takeIf { it.classKind == ClassKind.CLASS && !it.modifiers.isStatic }
                         ?.containingClass()
-                        ?.takeIf { !it.isInterface() && !it.isAnnotationType() }
+                        ?.takeIf { !it.isInterface && !it.isAnnotationType }
                 if (outerClass != null) {
                     add(getCleanTypeName(outerClass.type()))
                 }

@@ -181,7 +181,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             // might mean @JvmField would no longer be allowed even if it was originally. Because of
             // this, don't suggest using @JvmField for interface companion properties.
             // https://github.com/Kotlin/KEEP/blob/master/proposals/jvm-field-annotation-in-interface-companion.md
-            containingClass().containingClass()?.isInterface() != true &&
+            containingClass().containingClass()?.isInterface != true &&
             // @JvmField can only be used when the property has a backing field. The backing
             // field is present on the containing class of the companion.
             companionContainer?.findField(name()) != null &&
@@ -203,7 +203,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             // in Java you still don't have the option of adding @JvmOverloads
             return
         }
-        if (method.containingClass().isInterface()) {
+        if (method.containingClass().isInterface) {
             // '@JvmOverloads' annotation cannot be used on interface methods
             // (https://github.com/JetBrains/kotlin/blob/dc7b1fbff946d1476cc9652710df85f65664baee/compiler/frontend.java/src/org/jetbrains/kotlin/resolve/jvm/diagnostics/DefaultErrorMessagesJvm.java#L50)
             return

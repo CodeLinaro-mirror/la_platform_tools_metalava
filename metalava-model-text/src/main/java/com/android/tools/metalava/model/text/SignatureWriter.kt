@@ -237,7 +237,7 @@ class SignatureWriter(
 
         writeThrowsList(method)
 
-        if (method.containingClass().isAnnotationType()) {
+        if (method.containingClass().isAnnotationType) {
             val default = method.legacyDefaultValue()
             if (default.isNotEmpty()) {
                 write(" default ")
@@ -452,7 +452,7 @@ class SignatureWriter(
     }
 
     private fun writeInterfaceList(cls: ClassItem) {
-        if (cls.isAnnotationType()) {
+        if (cls.isAnnotationType) {
             return
         }
 
@@ -461,7 +461,7 @@ class SignatureWriter(
         val orderedInterfaces = cls.interfaceTypes()
         if (orderedInterfaces.isEmpty()) return
 
-        val label = if (cls.isInterface()) " extends" else " implements"
+        val label = if (cls.isInterface) " extends" else " implements"
         write(label)
 
         orderedInterfaces.forEach { typeItem -> writeExtendsOrImplementsType(typeItem) }
@@ -644,7 +644,7 @@ private fun getInterfacesInOrder(
     val sortedInterfaces = filteredInterfaceTypes.sortedWith(TypeItem.partialComparator)
 
     // Combine the super class and interfaces into a full list of them.
-    if (classItem.isInterface()) {
+    if (classItem.isInterface) {
         // Previously, when the first interface in the extends list was stored in
         // superClass, if that interface was visible in the signature then it would always
         // be first even though the other interfaces are sorted in alphabetical order. This

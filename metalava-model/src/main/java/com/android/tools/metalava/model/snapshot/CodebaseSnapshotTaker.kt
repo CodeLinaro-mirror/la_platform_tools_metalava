@@ -341,7 +341,7 @@ private constructor(
                 .from(
                     containingClass,
                     isStaticContext =
-                        !classToSnapshot.isClass() || classToSnapshot.modifiers.isStatic,
+                        !classToSnapshot.isClass || classToSnapshot.modifiers.isStatic,
                     sourceCodebase = classToSnapshot.codebase,
                 )
                 .inScope {

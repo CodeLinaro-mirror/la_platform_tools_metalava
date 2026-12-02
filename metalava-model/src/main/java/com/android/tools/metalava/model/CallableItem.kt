@@ -24,7 +24,7 @@ interface CallableItem :
     MemberItem, TypeParameterListOwner, PossiblyRecordComponentRelated, ApiCallable {
 
     /** Whether this callable is a constructor or a method. */
-    fun isConstructor(): Boolean
+    val isConstructor: Boolean
 
     /**
      * The return type of this callable.
@@ -51,13 +51,13 @@ interface CallableItem :
         includeReturnValue: Boolean = false,
         capitalize: Boolean = false
     ) = buildString {
-        if (isConstructor()) {
+        if (isConstructor) {
             append(if (capitalize) "Constructor" else "constructor")
         } else {
             append(if (capitalize) "Method" else "method")
         }
         append(' ')
-        if (includeReturnValue && !isConstructor()) {
+        if (includeReturnValue && !isConstructor) {
             append(returnType().toSimpleTypeString())
             append(' ')
         }
@@ -69,7 +69,7 @@ interface CallableItem :
         includeParameterTypes: Boolean
     ) {
         append(containingClass().qualifiedName())
-        if (!isConstructor()) {
+        if (!isConstructor) {
             append('.')
             append(name())
         }
@@ -353,7 +353,7 @@ interface CallableItem :
 
         // Inner, i.e. non-static nested, classes get an implicit constructor parameter for the
         // outer type
-        if (isConstructor() && !containingClass().modifiers.isStatic) {
+        if (isConstructor && !containingClass().modifiers.isStatic) {
             containingClass().containingClass()?.let { outerClass ->
                 appendInternalName(outerClass.type())
             }
@@ -364,7 +364,7 @@ interface CallableItem :
         }
 
         append(")")
-        if (voidConstructorTypes && isConstructor()) {
+        if (voidConstructorTypes && isConstructor) {
             append("V")
         } else {
             appendInternalName(returnType())
@@ -431,9 +431,7 @@ interface CallableItem :
  */
 fun CallableItem.getCallableParameterDescriptorUsingDots(): String? {
     return if (
-        isConstructor() &&
-            containingClass().isNestedClass() &&
-            !containingClass().modifiers.isStatic
+        isConstructor && containingClass().isNestedClass && !containingClass().modifiers.isStatic
     )
         null
     else

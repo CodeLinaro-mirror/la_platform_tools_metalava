@@ -76,8 +76,8 @@ class MetalavaApiHistoryProvider(xmlFile: File) : ApiHistoryProvider {
         // include the synthetic enclosing class instance as their first descriptor parameter,
         // whereas in source/signature-derived XML files they may omit it.
         val isNonStaticInnerConstructor =
-            callable.isConstructor() &&
-                containingClass.isNestedClass() &&
+            callable.isConstructor &&
+                containingClass.isNestedClass &&
                 !containingClass.modifiers.isStatic
 
         // Try looking up with the synthetic enclosing class parameter first, falling back to the
@@ -100,7 +100,7 @@ class MetalavaApiHistoryProvider(xmlFile: File) : ApiHistoryProvider {
         // from superclasses; if a non-static inner class constructor is not explicitly listed, fall
         // back to the containing class's introduction version.
         val since =
-            if (callable.isConstructor()) {
+            if (callable.isConstructor) {
                 directMethod?.platformSince()
                     ?: if (isNonStaticInnerConstructor) apiClass.platformSince() else null
             } else {
@@ -356,11 +356,11 @@ private fun ApiElement.methodKey(): String {
 private fun CallableItem.methodKey(includeEnclosingClassParam: Boolean): String = buildString {
     // Constructors are named "<init>" in api-versions.xml, whereas CallableItem.name() returns the
     // simple class name.
-    append(if (isConstructor()) "<init>" else name())
+    append(if (isConstructor) "<init>" else name())
     append("(")
     // Prepend the synthetic outer class parameter for non-static inner class constructors when
     // requested so that the key matches bytecode-derived <method> entries.
-    if (includeEnclosingClassParam && isConstructor() && !containingClass().modifiers.isStatic) {
+    if (includeEnclosingClassParam && isConstructor && !containingClass().modifiers.isStatic) {
         containingClass().containingClass()?.let { outerClass ->
             append(outerClass.type().internalName().replace('/', '.').replace('$', '.'))
         }

@@ -596,7 +596,7 @@ private constructor(
     }
 
     private fun checkEnums(cls: ClassItem) {
-        if (cls.isEnum()) {
+        if (cls.isEnum) {
             report(ENUM, cls, "Enums are discouraged in Android APIs")
         }
     }
@@ -752,7 +752,7 @@ private constructor(
                 report(CALLBACK_NAME, cls, "Class should be named ${prefix}Callback")
             }
             name.endsWith("Callback") -> {
-                if (cls.isInterface()) {
+                if (cls.isInterface) {
                     report(
                         CALLBACK_INTERFACE,
                         cls,
@@ -801,7 +801,7 @@ private constructor(
     private fun checkListeners(cls: ClassItem, methods: Sequence<MethodItem>) {
         val name = cls.simpleName()
         if (name.endsWith("Listener")) {
-            if (cls.isClass()) {
+            if (cls.isClass) {
                 report(
                     LISTENER_INTERFACE,
                     cls,
@@ -1289,7 +1289,7 @@ private constructor(
         }
 
         // Builders must be nested class of the class they are building.
-        if (builderClass.isTopLevelClass()) {
+        if (builderClass.isTopLevelClass) {
             report(
                 TOP_LEVEL_BUILDER,
                 builderClass,
@@ -1307,7 +1307,7 @@ private constructor(
         }
 
         // They must be static classes.
-        if (!builderClass.modifiers.isStatic && !builderClass.isTopLevelClass()) {
+        if (!builderClass.modifiers.isStatic && !builderClass.isTopLevelClass) {
             report(
                 STATIC_FINAL_BUILDER,
                 builderClass,
@@ -2329,7 +2329,7 @@ private constructor(
         constructors: Sequence<ConstructorItem>,
         fields: Sequence<FieldItem>
     ) {
-        if (!cls.isClass()) {
+        if (!cls.isClass) {
             return
         }
 
@@ -2735,8 +2735,8 @@ private constructor(
 
     private fun checkAbstractInner(cls: ClassItem) {
         if (
-            !cls.isTopLevelClass() &&
-                cls.isClass() &&
+            !cls.isTopLevelClass &&
+                cls.isClass &&
                 cls.modifiers.isAbstract &&
                 !cls.modifiers.isStatic
         ) {
@@ -2992,7 +2992,7 @@ private constructor(
         }
 
         // Annotation classes cannot use collections and have to use arrays.
-        if (item is MethodItem && item.containingClass().isAnnotationType()) {
+        if (item is MethodItem && item.containingClass().isAnnotationType) {
             return
         }
 
@@ -3305,7 +3305,7 @@ private constructor(
                 // the verb it is necessary to use `extend` if this class is an interface or a class
                 // extending another class, and `implement` otherwise.
                 val extendOrImplement =
-                    if (cls.isInterface() || cls.extends(it)) "extend" else "implement"
+                    if (cls.isInterface || cls.extends(it)) "extend" else "implement"
                 report(
                     BAD_FUTURE,
                     cls,
@@ -3316,7 +3316,7 @@ private constructor(
     }
 
     private fun checkTypedef(cls: ClassItem) {
-        if (cls.isAnnotationType()) {
+        if (cls.isAnnotationType) {
             cls.modifiers.findAnnotation(AnnotationItem::isTypeDefAnnotation)?.let {
                 report(
                     PUBLIC_TYPEDEF,

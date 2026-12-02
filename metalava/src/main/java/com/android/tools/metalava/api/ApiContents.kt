@@ -284,7 +284,7 @@ internal class ApiContents(
         }
         // Constructor return types are the containing class which has already been checked so there
         // is no point in checking that.
-        if (!effectiveCallable.isConstructor()) {
+        if (!effectiveCallable.isConstructor) {
             checkTypeReferences(effectiveCallable.returnType(), callable, "in return type")
         }
     }

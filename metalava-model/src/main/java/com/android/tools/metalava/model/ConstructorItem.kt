@@ -35,10 +35,11 @@ interface ConstructorItem : CallableItem, ApiConstructor {
 
     @Deprecated(
         message =
-            "There is no point in calling this method on ConstructorItem as it always returns true",
+            "There is no point in accessing this property on ConstructorItem as it always returns true",
         ReplaceWith("")
     )
-    override fun isConstructor(): Boolean = true
+    override val isConstructor: Boolean
+        get() = true
 
     /** Returns the internal name of the class, as seen in bytecode */
     override fun internalName(): String = "<init>"

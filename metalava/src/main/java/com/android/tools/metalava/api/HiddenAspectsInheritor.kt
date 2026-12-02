@@ -68,7 +68,7 @@ class HiddenAspectsInheritor(
         val visited = UniqueClassItemSet()
         for (classItem in allClasses) {
             // If it is not a class, i.e. an interface, etc., then ignore it.
-            if (!classItem.isClass()) continue
+            if (!classItem.isClass) continue
 
             inheritHiddenInterfacesAndConcreteMethods(classItem, visited)
         }
@@ -351,7 +351,7 @@ class HiddenAspectsInheritor(
         // methods or interfaces.
         for (classItem in allClasses) {
             // If it is not a class, i.e. an interface, etc., then ignore it.
-            if (!classItem.isClass()) continue
+            if (!classItem.isClass) continue
 
             inheritHiddenConstants(classItem)
         }
@@ -546,7 +546,7 @@ class HiddenAspectsInheritor(
             for (interfaceType in current.effectiveInterfaceTypes()) {
                 val itf = interfaceType.resolveClass(codebase) ?: continue
                 if (filterReference.test(itf)) {
-                    if (itf.isInterface()) {
+                    if (itf.isInterface) {
                         interfaces.add(itf)
                     }
                     collect(itf)
@@ -575,7 +575,7 @@ class HiddenAspectsInheritor(
             if (current in visited) return
             visited.add(current)
 
-            if (current.isInterface()) {
+            if (current.isInterface) {
                 interfaces.add(current)
             }
 

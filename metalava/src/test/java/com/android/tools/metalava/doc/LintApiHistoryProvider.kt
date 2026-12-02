@@ -165,7 +165,7 @@ private fun ApiLookup.getCallableVersion(method: CallableItem): ApiVersion? {
     val owner = containingClass.qualifiedName()
     val desc = method.getCallableParameterDescriptorUsingDots()
     // Metalava uses the class name as the name of the constructor but the ApiLookup uses <init>.
-    val name = if (method.isConstructor()) "<init>" else method.name()
+    val name = if (method.isConstructor) "<init>" else method.name()
     return getMethodVersions(owner, name, desc).minApiVersion()
 }
 
@@ -192,7 +192,7 @@ private fun ApiLookup.getCallableDeprecatedIn(callable: CallableItem): ApiVersio
     val containingClass = callable.containingClass()
     val owner = containingClass.qualifiedName()
     val desc = callable.getCallableParameterDescriptorUsingDots()
-    val name = if (callable.isConstructor()) "<init>" else callable.name()
+    val name = if (callable.isConstructor) "<init>" else callable.name()
     return desc?.let { getMethodDeprecatedInVersions(owner, name, it).minApiVersion() }
         ?: getClassDeprecatedIn(containingClass)
 }

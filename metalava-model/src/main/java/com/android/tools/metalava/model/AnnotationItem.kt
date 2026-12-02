@@ -485,7 +485,7 @@ interface AnnotationContext : ClassResolver, ValueContext {
      */
     fun defaultsForAnnotationClass(qualifiedName: String): AnnotationDefaults {
         val classItem = resolveClass(qualifiedName)
-        return if (classItem?.isAnnotationType() == true) {
+        return if (classItem?.isAnnotationType == true) {
             classItem.annotationClass.defaults
         } else {
             AnnotationDefaults.EMPTY

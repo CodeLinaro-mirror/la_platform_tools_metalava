@@ -447,7 +447,7 @@ class DefaultAnnotationManager(private val config: Config = Config()) : BaseAnno
             return NO_ANNOTATION_TARGETS
         }
 
-        if (cls.isAnnotationType()) {
+        if (cls.isAnnotationType) {
             val retention = cls.annotationClass.retention
             if (
                 retention == AnnotationRetention.RUNTIME ||

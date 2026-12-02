@@ -523,7 +523,7 @@ internal class DefaultClassItem(
     /** Compute the value for [ClassItem.allInterfaces]. */
     private fun computeAllInterfaces() = buildList {
         // Add self as interface if applicable
-        if (isInterface()) {
+        if (isInterface) {
             add(this@DefaultClassItem)
         }
 
@@ -800,7 +800,7 @@ internal class DefaultClassItem(
         ) {
             return null
         }
-        val publicInstanceOnly = isInterface() || isAnnotationType()
+        val publicInstanceOnly = isInterface || isAnnotationType
         val objectClass = codebase.resolveClass(JAVA_LANG_OBJECT) ?: return null
         val matches =
             objectClass.methods().any { method ->
@@ -874,7 +874,7 @@ private fun ClassItem.resolveDirectOrInheritedMember(
             findCallableSet(
                 simpleName,
                 includeConstructors = false,
-                includeStatic = !isInterface() && !isAnnotationType(),
+                includeStatic = !isInterface && !isAnnotationType,
             )
         }
         ?: nameClassification.findClass { nestedClasses.find { it.simpleName() == simpleName } }

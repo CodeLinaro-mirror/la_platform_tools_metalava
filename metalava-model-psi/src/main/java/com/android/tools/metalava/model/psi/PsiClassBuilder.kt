@@ -421,7 +421,7 @@ internal class PsiClassBuilder(
         if (hasImplicitDefaultConstructor) {
             assert(constructors.isEmpty())
             val visibility =
-                if (classItem.isEnum()) {
+                if (classItem.isEnum) {
                     VisibilityLevel.PRIVATE
                 } else {
                     classItem.modifiers.visibilityLevel
@@ -653,7 +653,7 @@ internal class PsiClassBuilder(
     private fun hasImplicitDefaultConstructor(classItem: ClassItem): Boolean {
         return classItem.isJava() &&
             classItem.constructors().isEmpty() &&
-            (classItem.isClass() || classItem.isEnum())
+            (classItem.isClass || classItem.isEnum)
     }
 
     internal fun createField(
@@ -837,7 +837,7 @@ internal class PsiClassBuilder(
                 psiMethod,
             )
         val fingerprint = MethodFingerprint(psiMethod.name, psiMethod.parameters.size)
-        val isAnnotationElement = containingClass.isAnnotationType() && !modifiers.isStatic
+        val isAnnotationElement = containingClass.isAnnotationType && !modifiers.isStatic
         val returnType =
             methodTypeItemFactory.getMethodReturnType(
                 underlyingReturnType = PsiTypeInfo(psiMethod.returnType!!, psiMethod),

@@ -1217,7 +1217,7 @@ interface ClassTypeItem :
         // external dependency should be minimal. When using signature files, it also won't be clear
         // whether a non-fun interface was defined in Java or Kotlin.
         val cls = resolveClass(classResolver) ?: return false
-        if (!cls.isInterface()) return false
+        if (!cls.isInterface) return false
         // The functional modifier will only be present on Kotlin source interfaces
         if (cls.modifiers.isFunctional) return true
         // For Java or unknown source language, check if there is a single abstract method

@@ -58,7 +58,7 @@ fun addApisFromCodebase(
                         cls.nameInApi(),
                         updater,
                         cls.effectivelyDeprecated,
-                        cls.isEnum(),
+                        cls.isEnum,
                     )
                 currentClass = newClass
 
