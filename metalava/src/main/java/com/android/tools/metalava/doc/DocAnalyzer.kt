@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.doc
 
+import android.processor.devicepolicy.docplugin.DevicePolicyDocPlugin
 import com.android.tools.metalava.ARG_DEVICE_POLICY_HISTORY
 import com.android.tools.metalava.ARG_DOC_PLUGIN_OPTION
 import com.android.tools.metalava.PROGRAM_NAME
@@ -23,7 +24,6 @@ import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.containsNullWord
-import com.android.tools.metalava.doc.annotationhandlers.DevicePolicyDocPlugin
 import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PREFIX
 import com.android.tools.metalava.model.ANDROIDX_FLOAT_RANGE
 import com.android.tools.metalava.model.ANDROIDX_INT_RANGE
