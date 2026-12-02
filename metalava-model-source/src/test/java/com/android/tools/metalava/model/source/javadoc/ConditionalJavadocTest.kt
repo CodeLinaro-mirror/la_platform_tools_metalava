@@ -16,6 +16,9 @@
 
 package com.android.tools.metalava.model.source.javadoc
 
+import com.android.tools.metalava.model.api.flags.ApiFlagAction
+import com.android.tools.metalava.model.api.flags.FlagState
+import kotlin.test.assertEquals
 import org.junit.Test
 
 class ConditionalJavadocTest : BaseJavadocTest() {
@@ -607,6 +610,82 @@ class ConditionalJavadocTest : BaseJavadocTest() {
                 """
                     text: 'Before true after.'
                 """,
+        )
+    }
+
+    @Test
+    fun `Test if flag - conditionFlagState passed to checkReference`() {
+        val (_, context) =
+            createTestDocCommentAndContext(
+                input =
+                    """
+                        /**
+                         * {@if (flag(Flags.KEPT_FLAG)) {{@link KeptTarget}}}
+                         * {@if (flag(Flags.REVERTED_FLAG)) {{@link SkippedTarget}} else {{@link ElseTarget}}}
+                         * {@if (flag(Flags.FINALIZED_FLAG)) {{@link FinalizedTarget}}}
+                         * {@if (flag(Flags.KEPT_FLAG)) {{@if (flag(Flags.OTHER_KEPT_FLAG)) {{@link NestedTarget}}}}}
+                         * {@if (surface("public")) {{@link SurfaceTarget}}}
+                         * {@link OutsideTarget}
+                         */
+                    """,
+                includedSurfaces = setOf("public"),
+                flagActions =
+                    mapOf(
+                        "Flags.KEPT_FLAG" to ApiFlagAction.KEEP,
+                        "Flags.OTHER_KEPT_FLAG" to ApiFlagAction.KEEP,
+                        "Flags.REVERTED_FLAG" to ApiFlagAction.REVERT,
+                        "Flags.FINALIZED_FLAG" to ApiFlagAction.FINALIZE,
+                    ),
+            )
+
+        val keptState = FlagState.additionFlag("Flags.KEPT_FLAG", ApiFlagAction.KEEP)
+        val otherKeptState = FlagState.additionFlag("Flags.OTHER_KEPT_FLAG", ApiFlagAction.KEEP)
+        assertEquals(
+            listOf(
+                "resolved.KeptTarget" to keptState,
+                "resolved.ElseTarget" to FlagState.NONE,
+                "resolved.FinalizedTarget" to FlagState.NONE,
+                "resolved.NestedTarget" to (keptState combineWith otherKeptState),
+                "resolved.SurfaceTarget" to FlagState.NONE,
+                "resolved.OutsideTarget" to FlagState.NONE,
+            ),
+            context.checkedReferences,
+        )
+    }
+
+    @Test
+    fun `Test if flag - inside reference tag target conditionFlagState`() {
+        val (_, context) =
+            createTestDocCommentAndContext(
+                input =
+                    """
+                        /**
+                         * {@link {@if (flag(Flags.KEPT_FLAG)) {InlineIfLinkTarget} else {SkippedLinkTarget}} label}
+                         * {@link {@if (flag(Flags.REVERTED_FLAG)) {SkippedElseLinkTarget} else {ElseLinkTarget}} label}
+                         * {@link Partial.{@if (flag(Flags.KEPT_FLAG)) {Target} else {Other}} label}
+                         * {@link LabelOnlyTarget {@if (flag(Flags.KEPT_FLAG)) {flagged label}}}
+                         * {@if (flag(Flags.OTHER_KEPT_FLAG)) {{@link {@if (flag(Flags.KEPT_FLAG)) {CombinedLinkTarget} else {FallbackTarget}}}}}
+                         */
+                    """,
+                flagActions =
+                    mapOf(
+                        "Flags.KEPT_FLAG" to ApiFlagAction.KEEP,
+                        "Flags.OTHER_KEPT_FLAG" to ApiFlagAction.KEEP,
+                        "Flags.REVERTED_FLAG" to ApiFlagAction.REVERT,
+                    ),
+            )
+
+        val keptState = FlagState.additionFlag("Flags.KEPT_FLAG", ApiFlagAction.KEEP)
+        val otherKeptState = FlagState.additionFlag("Flags.OTHER_KEPT_FLAG", ApiFlagAction.KEEP)
+        assertEquals(
+            listOf(
+                "resolved.InlineIfLinkTarget" to keptState,
+                "resolved.ElseLinkTarget" to FlagState.NONE,
+                "Partial.Target" to FlagState.NONE,
+                "resolved.LabelOnlyTarget" to FlagState.NONE,
+                "resolved.CombinedLinkTarget" to (otherKeptState combineWith keptState),
+            ),
+            context.checkedReferences,
         )
     }
 }

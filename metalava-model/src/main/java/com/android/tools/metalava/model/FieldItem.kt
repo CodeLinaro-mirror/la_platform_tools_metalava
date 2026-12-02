@@ -16,13 +16,15 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.model.parser.unescapeJavaString
 import com.android.tools.metalava.model.value.ConstantValue
 import com.android.tools.metalava.model.value.asAny
 import java.io.PrintWriter
 
 @MetalavaApi
-interface FieldItem : MemberItem, InheritableItem, ReferencableItem, PossiblyPropertyRelated {
+interface FieldItem :
+    MemberItem, InheritableItem, ReferencableItem, PossiblyPropertyRelated, ApiField {
     /**
      * The property this field backs; inverse of [PropertyItem.backingField].
      *
@@ -31,7 +33,7 @@ interface FieldItem : MemberItem, InheritableItem, ReferencableItem, PossiblyPro
     override var property: PropertyItem?
 
     override fun describe(capitalize: Boolean) =
-        if (isEnumConstant()) {
+        if (isEnumConstant) {
             "${if (capitalize) "Enum" else "enum"} constant ${containingClass().qualifiedName()}.${name()}"
         } else {
             "${if (capitalize) "Field" else "field"} ${containingClass().qualifiedName()}.${name()}"
@@ -39,6 +41,9 @@ interface FieldItem : MemberItem, InheritableItem, ReferencableItem, PossiblyPro
 
     /** The type of this field */
     @MetalavaApi override fun type(): TypeItem
+
+    override val type: TypeItem
+        get() = type()
 
     override fun findCorrespondingItemIn(
         codebase: Codebase,
@@ -56,13 +61,13 @@ interface FieldItem : MemberItem, InheritableItem, ReferencableItem, PossiblyPro
      * value of a primitive or [String] type (see [ConstantValue]) on a field which is `static` and
      * `final`.
      */
-    val constantValue: ConstantValue?
+    @MetalavaApi override val constantValue: ConstantValue?
 
     /**
-     * An enum can contain both enum constants and fields; this method provides a way to distinguish
-     * between them.
+     * An enum can contain both enum constants and fields; this property provides a way to
+     * distinguish between them.
      */
-    fun isEnumConstant(): Boolean
+    @MetalavaApi override val isEnumConstant: Boolean
 
     /**
      * Duplicates this field item.

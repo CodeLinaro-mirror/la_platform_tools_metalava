@@ -41,7 +41,7 @@ internal class DefaultPropertyItem(
     sourceLanguage: SourceLanguage,
     documentationFactory: ItemDocumentationFactory,
     modifiers: BaseModifierList,
-    val name: String,
+    name: String,
     containingClass: ClassItem,
     private var type: TypeItem,
     override val getter: MethodItem?,
@@ -116,6 +116,9 @@ internal class DefaultPropertyItem(
                     }
                 },
             )
-            .also { duplicated -> duplicated.inheritedFrom = containingClass() }
+            .also { duplicated ->
+                duplicated.inheritedFrom = containingClass()
+                duplicated.copySelectedApiForDuplicateFrom(this)
+            }
     }
 }

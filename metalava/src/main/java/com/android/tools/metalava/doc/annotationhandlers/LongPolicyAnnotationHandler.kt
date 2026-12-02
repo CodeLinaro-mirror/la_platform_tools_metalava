@@ -51,6 +51,8 @@ data class LongPolicyDefinitionProxy(
         val policyValueValidations = validation.getPolicyValueValidations()
         add(TableRow("Policy value", renderPolicyValue("Long", policyValueValidations)))
     }
+
+    override fun unwind(changes: List<PolicyChange>) = copy(base = base.unwind(changes))
 }
 
 /**

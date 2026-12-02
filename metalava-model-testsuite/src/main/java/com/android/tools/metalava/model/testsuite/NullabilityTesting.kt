@@ -21,7 +21,8 @@ import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeNullability
 import com.android.tools.metalava.testing.KnownSourceFiles
-import com.google.common.truth.Truth.*
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 
 class NullabilityCodebaseContext(
     codebaseContext: BaseModelTest.CodebaseContext,

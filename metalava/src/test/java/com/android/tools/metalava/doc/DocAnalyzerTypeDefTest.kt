@@ -78,7 +78,7 @@ class DocAnalyzerTypeDefTest : DriverTest() {
                              *   <li>{@link #STYLE_NO_INPUT}</li>
                              *   <li>2</li>
                              *   <li>4</li>
-                             * <ul>
+                             * </ul>
                              */
                             public void setFlags(java.lang.Object first, int flags) { throw new RuntimeException("Stub!"); }
                             public static final int STYLE_NORMAL = 0;
@@ -143,7 +143,7 @@ class DocAnalyzerTypeDefTest : DriverTest() {
                              *   <li>{@link #STYLE_NO_TITLE}</li>
                              *   <li>{@link #STYLE_NO_FRAME}</li>
                              *   <li>{@link #STYLE_NO_INPUT}</li>
-                             * <ul>
+                             * </ul>
                              */
                             public void setStyle(int style, int theme) { throw new RuntimeException("Stub!"); }
                             public static final int STYLE_NORMAL = 0;
@@ -211,7 +211,7 @@ class DocAnalyzerTypeDefTest : DriverTest() {
                              *   <li>{@link #STYLE_NORMAL}</li>
                              *   <li>{@link #STYLE_NO_TITLE}</li>
                              *   <li>{@link #STYLE_NO_FRAME}</li>
-                             * <ul>
+                             * </ul>
                              */
                             public void setStyle(int style, int theme) { throw new RuntimeException("Stub!"); }
                             public static final int STYLE_NORMAL = 0;
@@ -283,7 +283,7 @@ class DocAnalyzerTypeDefTest : DriverTest() {
                              * @param style Value is one of the following:
                              * <ul>
                              *   <li>{@link #STYLE_NORMAL}</li>
-                             * <ul>
+                             * </ul>
                              */
                             public void setStyle(int style, int theme) { throw new RuntimeException("Stub!"); }
                             @android.annotation.FlaggedApi("test.pkg.my_flag") public static final int STYLE_FLAGGED = 1;
@@ -345,7 +345,7 @@ class DocAnalyzerTypeDefTest : DriverTest() {
                              *   <li>{@link #STYLE_NORMAL}</li>
                              *   <li>{@link #STYLE_NO_TITLE}</li>
                              *   <li>{@link #STYLE_NO_FRAME}</li>
-                             * <ul>.
+                             * </ul>.
                              * <br>
                              * Value is 20 or greater
                              */

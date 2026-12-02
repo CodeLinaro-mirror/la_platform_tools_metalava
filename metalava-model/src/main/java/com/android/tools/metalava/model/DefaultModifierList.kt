@@ -56,8 +56,10 @@ import java.lang.annotation.RetentionPolicy
 /** Default [BaseModifierList]. */
 internal sealed class DefaultBaseModifierList(
     protected var flags: Int,
-    protected var annotations: List<AnnotationItem> = emptyList(),
+    annotations: List<AnnotationItem> = emptyList(),
 ) : BaseModifierList {
+    override var annotations: List<AnnotationItem> = annotations
+        protected set
 
     override val keywordList = ModifierKeyword.entries.filter { it.isSetIn(flags) }
 
@@ -584,14 +586,14 @@ fun MutableModifierList.addDefaultRetentionPolicyAnnotation(
     val policyValue =
         Value.createFieldReferenceValue(
             codebase,
-            RetentionPolicy::class.qualifiedName!!,
+            RetentionPolicy::class.java.name,
             defaultRetentionPolicy.name
         )
     // Create a retention annotation.
     val retentionAnnotation =
         AnnotationItem.createSingleElementAnnotation(
             codebase,
-            Retention::class.qualifiedName!!,
+            Retention::class.java.name,
             policyValue,
         )
     // Add the retention annotation.

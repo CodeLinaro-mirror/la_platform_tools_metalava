@@ -53,6 +53,8 @@ data class IntegerPolicyDefinitionProxy(
         val policyValueValidations = validation.getPolicyValueValidations()
         add(TableRow("Policy value", renderPolicyValue("Integer", policyValueValidations)))
     }
+
+    override fun unwind(changes: List<PolicyChange>) = copy(base = base.unwind(changes))
 }
 
 /**

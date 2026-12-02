@@ -1,0 +1,65 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.api.model
+
+/** Read-only view of a type reference in an API signature. */
+interface ApiType {
+    /**
+     * Generates the canonical string representation of this type including type arguments (e.g.
+     * `"java.util.List<java.lang.String>"`).
+     */
+    fun toTypeString(): String
+
+    /**
+     * Generates the string representation of this type with generic type arguments erased (e.g.
+     * `"java.util.List"`).
+     */
+    fun toErasedTypeString(): String
+
+    /**
+     * Generates a simplified string representation of this type with leading `java.lang.` prefix
+     * stripped (e.g. `"String"` for `java.lang.String`).
+     */
+    fun toSimpleTypeString(): String
+}
+
+/** Read-only view of a class or interface type reference (possibly parameterized). */
+interface ApiClassType : ApiType {
+    /** Fully qualified erased class name (e.g. `"java.util.Map.Entry"`). */
+    val qualifiedName: String
+
+    /** Generic type arguments supplied to this class type, or empty if unparameterized. */
+    val arguments: List<ApiType>
+}
+
+/** Read-only view of an array or varargs type reference. */
+interface ApiArrayType : ApiType {
+    /** Element type of this array. */
+    val componentType: ApiType
+
+    /** `true` if this array represents a varargs (`...`) parameter type. */
+    val isVarargs: Boolean
+}
+
+/** Read-only view of a wildcard type argument (`?`, `? extends T`, or `? super T`). */
+interface ApiWildcardType : ApiType {
+    /** Upper (`extends`) bound of this wildcard, or `null` if none is specified. */
+    val extendsBound: ApiType?
+
+    /** Lower (`super`) bound of this wildcard, or `null` if none is specified. */
+    val superBound: ApiType?
+}

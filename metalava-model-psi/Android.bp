@@ -25,6 +25,7 @@ java_library_host {
     ],
     java_resource_dirs: ["src/main/resources/"],
     libs: [
+        "metalava-api-model",
         "metalava-model",
         "metalava-reporter",
         "metalava-model-source",

@@ -149,7 +149,7 @@ class SignatureWriter(
     }
 
     override fun visitField(field: FieldItem) {
-        val name = if (field.isEnumConstant()) "enum_constant" else "field"
+        val name = if (field.isEnumConstant) "enum_constant" else "field"
         write("    ")
         write(name)
         write(" ")

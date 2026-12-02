@@ -847,4 +847,112 @@ class CommonSealedClassTest : BaseModelTest() {
             }
         }
     }
+
+    /**
+     * Verify that implicit and explicit `permitTypes` on sealed classes inside a generic outer
+     * class erase outer class type arguments per JLS 8.1.6 (`test.pkg.Box.Sub`, not
+     * `test.pkg.Box<T>.Sub`).
+     */
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
+    @Test
+    fun `sealed inner class permits erase outer class type arguments`() {
+        runCodebaseTest(
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Box<T> {
+                            ctor public Box();
+                          }
+                          public sealed class Box.ExplicitBase permits test.pkg.Box.ExplicitSub {
+                          }
+                          public final class Box.ExplicitSub extends test.pkg.Box.ExplicitBase {
+                          }
+                          public sealed class Box.ImplicitBase {
+                          }
+                          public final class Box.ImplicitSub extends test.pkg.Box.ImplicitBase {
+                          }
+                        }
+                    """
+                ),
+            ),
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Box<T> {
+                            public Box() {}
+
+                            public sealed class ExplicitBase permits ExplicitSub {
+                                private ExplicitBase() {}
+                            }
+
+                            public final class ExplicitSub extends ExplicitBase {
+                                private ExplicitSub() {}
+                            }
+
+                            public sealed class ImplicitBase {
+                                private ImplicitBase() {}
+                            }
+
+                            public final class ImplicitSub extends ImplicitBase {
+                                private ImplicitSub() {}
+                            }
+                        }
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    javaLanguageLevel = "17", // required for sealed classes
+                ),
+        ) {
+            val explicitBase = codebase.assertClass("test.pkg.Box.ExplicitBase")
+            assertEquals(
+                listOf("test.pkg.Box.ExplicitSub"),
+                explicitBase.permitTypes.map { it.toTypeString() },
+                message = "explicit permitTypes",
+            )
+
+            val implicitBase = codebase.assertClass("test.pkg.Box.ImplicitBase")
+            assertEquals(
+                listOf("test.pkg.Box.ImplicitSub"),
+                implicitBase.permitTypes.map { it.toTypeString() },
+                message = "implicit permitTypes",
+            )
+        }
+    }
+
+    /**
+     * Verify that implicit `permitTypes` on a Kotlin sealed class with a non-static `inner`
+     * subclass inside a generic outer class erase outer class type arguments (`test.pkg.Box.Sub`,
+     * not `test.pkg.Box<T>.Sub`).
+     */
+    @SupportedInputFormats(InputFormat.KOTLIN)
+    @Test
+    fun `kotlin sealed class with inner subclass erases outer class type arguments`() {
+        runCodebaseTest(
+            inputSet(
+                kotlin(
+                    """
+                        package test.pkg
+
+                        class Box<T> {
+                            sealed class Base
+                            inner class Sub : Base()
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val base = codebase.assertClass("test.pkg.Box.Base")
+            assertEquals(
+                listOf("test.pkg.Box.Sub"),
+                base.permitTypes.map { it.toTypeString() },
+                message = "implicit permitTypes",
+            )
+        }
+    }
 }

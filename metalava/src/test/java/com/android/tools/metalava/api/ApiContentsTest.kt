@@ -1053,4 +1053,224 @@ class ApiContentsTest : DriverTest() {
             expectedIssues = "",
         )
     }
+
+    /**
+     * Verify that previously released `@FlaggedApi` classes and members referencing newly added
+     * `@FlaggedApi` types or exceptions are accepted when the flag is kept and validated against
+     * their effective reverted signatures when the flag is reverted.
+     */
+    @Test
+    fun `Test previously released FlaggedApi members referencing flagged types`() {
+        val sources =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.FlaggedApi;
+                        @FlaggedApi("test.pkg.my_flag")
+                        public class FlaggedType {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.FlaggedApi;
+                        @FlaggedApi("test.pkg.my_flag")
+                        public class FlaggedException extends RuntimeException {
+                            public FlaggedException() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.FlaggedApi;
+                        import java.util.List;
+                        @FlaggedApi("test.pkg.my_flag")
+                        public class ReleasedHost {
+                            public ReleasedHost() {}
+                            public List<FlaggedType> field;
+                            public List<FlaggedType> getItems() { return null; }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.FlaggedApi;
+                        public class DirectMemberHost {
+                            public DirectMemberHost() {}
+                            @FlaggedApi("test.pkg.my_flag")
+                            public void run() throws FlaggedException {}
+                        }
+                    """
+                ),
+                flaggedApiSource,
+            )
+        val releasedApi =
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  public class DirectMemberHost {
+                    ctor public DirectMemberHost();
+                    method public void run();
+                  }
+                  public class ReleasedHost {
+                    ctor public ReleasedHost();
+                    method public java.util.List getItems();
+                    field public java.util.List field;
+                  }
+                }
+            """
+
+        // Kept flag: previously released members inheriting or declaring @FlaggedApi should be
+        // allowed to reference FlaggedType and FlaggedException.
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    Config(
+                            apiFlags =
+                                ApiFlagsConfig(
+                                    flags =
+                                        listOf(
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "my_flag",
+                                                mutability = MUTABLE,
+                                                status = ENABLED,
+                                                isExported = true,
+                                            )
+                                        )
+                                )
+                        )
+                        .toTestFile()
+                ),
+            extraArguments = arrayOf("--hide", "ChangedType", "--hide", "ChangedThrows"),
+            sourceFiles = sources,
+            checkCompatibilityApiReleased = releasedApi,
+            expectedIssues = "",
+        )
+
+        // Reverted flag: ApiContents should inspect the effective reverted member signatures.
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    Config(
+                            apiFlags =
+                                ApiFlagsConfig(
+                                    flags =
+                                        listOf(
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "my_flag",
+                                                mutability = IMMUTABLE,
+                                                status = DISABLED,
+                                                isExported = true,
+                                            )
+                                        )
+                                )
+                        )
+                        .toTestFile()
+                ),
+            extraArguments = arrayOf("--hide", "ChangedType", "--hide", "ChangedThrows"),
+            sourceFiles = sources,
+            checkCompatibilityApiReleased = releasedApi,
+            expectedIssues = "",
+        )
+    }
+
+    /**
+     * Verify that when a previously released class `C` adds BOTH an unflagged finalized interface
+     * `A` (`void foo()`) and a `KEEP`-flagged interface `B` (`void foo() throws FlaggedException`)
+     * with the same erased JVM descriptor, and `C.foo()` was NOT present in the previously released
+     * API (so it has no revert target), `ApiContents` still reports `ReferencesHidden` for
+     * `C.foo()` throwing `FlaggedException` rather than treating `C` being previously released as
+     * sufficient to skip finalized `A.foo()`.
+     */
+    @Test
+    fun `Test previously released class adding finalized and flagged interfaces still reports ReferencesHidden`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    Config(
+                            apiFlags =
+                                ApiFlagsConfig(
+                                    flags =
+                                        listOf(
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "flag_b",
+                                                mutability = MUTABLE,
+                                                status = ENABLED,
+                                                isExported = true,
+                                            )
+                                        )
+                                )
+                        )
+                        .toTestFile()
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flag_b")
+                            public class FlaggedException extends RuntimeException {
+                                public FlaggedException() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public interface A {
+                                void foo();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flag_b")
+                            public interface B {
+                                void foo() throws FlaggedException;
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class C implements A, B {
+                                public C() {}
+                                @Override
+                                public void foo() throws FlaggedException {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface A {
+                        method public void foo();
+                      }
+                      public class C {
+                        ctor public C();
+                      }
+                    }
+                """,
+            expectedIssues =
+                """
+                    src/test/pkg/C.java:2: warning: Public class test.pkg.C stripped of unavailable superclass test.pkg.B [HiddenSuperclass]
+                    src/test/pkg/C.java:5: error: Class test.pkg.FlaggedException is guarded by @FlaggedApi(test.pkg.flag_b) but was referenced (as exception) from public method test.pkg.C.foo() [ReferencesHidden]
+                """,
+        )
+    }
 }

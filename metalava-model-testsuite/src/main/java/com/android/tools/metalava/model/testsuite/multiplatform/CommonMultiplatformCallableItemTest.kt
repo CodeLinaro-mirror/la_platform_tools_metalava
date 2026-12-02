@@ -17,6 +17,12 @@
 package com.android.tools.metalava.model.testsuite.multiplatform
 
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
+import com.android.tools.metalava.model.api.ApiSurfaceRules
+import com.android.tools.metalava.model.api.ApiSurfaceSelector
+import com.android.tools.metalava.model.api.SurfaceSelectionRule
+import com.android.tools.metalava.model.api.surface.ApiSurfaces
+import com.android.tools.metalava.model.multiplatform.MultiplatformItem
 import com.android.tools.metalava.model.multiplatform.transformValues
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.SupportedInputFormats
@@ -851,6 +857,117 @@ class CommonMultiplatformCallableItemTest : BaseModelTest() {
             val topLevelExtensionFun = facadeClass.assertMethod("foo", listOf("kotlin.String"))
             assertThat(topLevelExtensionFun.baselineElementId())
                 .isEqualTo("test.pkg#foo(kotlin.String)")
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.KOTLIN)
+    @Test
+    fun `Definition of top level callables with propagated annotations`() {
+        val source =
+            arrayOf(
+                kotlin(
+                    "commonMain/src/test/pkg/Annotations.kt",
+                    """
+                    package test.pkg
+                    annotation class Hide
+                    @RequiresOptIn("Experimental foo API")
+                    annotation class ExperimentalFooApi
+                    annotation class FileAnnotation
+                    """
+                ),
+                kotlin(
+                    "commonMain/src/test/pkg/WithHideAnnotation.kt",
+                    """
+                    @file:Hide
+                    package test.pkg
+                    fun withHideAnnotation() = Unit
+                    val withHideAnnotation = 0
+                    """
+                ),
+                kotlin(
+                    "commonMain/src/test/pkg/WithExperimentalAnnotation.kt",
+                    """
+                    @file:ExperimentalFooApi
+                    package test.pkg
+                    fun withExperimentalAnnotation() = Unit
+                    val withExperimentalAnnotation = 0
+                    """
+                ),
+                kotlin(
+                    "commonMain/src/test/pkg/WithFileAnnotation.kt",
+                    """
+                    @file:FileAnnotation
+                    package test.pkg
+                    fun withFileAnnotation() = Unit
+                    val withFileAnnotation = 0
+                    """
+                ),
+            )
+
+        val apiSurfaceRules =
+            ApiSurfaceRules(
+                apiSurfaces = ApiSurfaces.DEFAULT,
+                byName =
+                    mapOf(
+                        "main" to
+                            listOf(
+                                SurfaceSelectionRule.unannotated,
+                                SurfaceSelectionRule.createAnnotationRule(
+                                    "test.pkg.Hide",
+                                    effect = SurfaceSelectionRule.Effect.HIDE,
+                                ),
+                            ),
+                    ),
+            )
+
+        runMultiplatformCodebaseTest(
+            inputSet(*source),
+            projectDescription =
+                createProjectDescription(
+                    createCommonModuleDescription(source),
+                ),
+            testFixture =
+                TestFixture(
+                    apiSurfaceRules = apiSurfaceRules,
+                    annotationManagerFactory = {
+                        DefaultAnnotationManager(
+                            DefaultAnnotationManager.Config(
+                                reporter = recordingReporter,
+                                apiSurfaceSelector = ApiSurfaceSelector(apiSurfaceRules),
+                                suppressCompatibilityMetaAnnotations =
+                                    setOf("kotlin.RequiresOptIn"),
+                                apiFlags = apiFlags,
+                            )
+                        )
+                    },
+                ),
+        ) {
+            fun MultiplatformItem<*>.assertAnnotations(vararg expected: String) {
+                modifiers
+                    .transformValues { modifiers ->
+                        modifiers.annotations().map { it.qualifiedName }
+                    }
+                    .assertSourceSetValues(
+                        "commonMain" to expected.toList(),
+                    )
+            }
+
+            val testPkg = multiplatformCodebase.assertPackage("test.pkg")
+            // Hide annotations are propagated
+            testPkg
+                .assertMethod("withHideAnnotation", emptyList())
+                .assertAnnotations("test.pkg.Hide")
+            testPkg.assertProperty("withHideAnnotation").assertAnnotations("test.pkg.Hide")
+            // Experimental annotations are propagated
+            testPkg
+                .assertMethod("withExperimentalAnnotation", emptyList())
+                .assertAnnotations("test.pkg.ExperimentalFooApi")
+            testPkg
+                .assertProperty("withExperimentalAnnotation")
+                .assertAnnotations("test.pkg.ExperimentalFooApi")
+            // Other annotations are not propagated
+            testPkg.assertMethod("withFileAnnotation", emptyList()).assertAnnotations()
+            testPkg.assertProperty("withFileAnnotation").assertAnnotations()
         }
     }
 }

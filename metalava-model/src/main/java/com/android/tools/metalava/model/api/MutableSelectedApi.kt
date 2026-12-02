@@ -61,6 +61,23 @@ internal open class MutableSelectedApi<S : SelectableItem>(
     override val flagState: FlagState
         get() = _flagState ?: computeFlagState(item).also { _flagState = it }
 
+    override fun flagStateForTraversal(traversal: OverrideFlagStateTraversal): FlagState =
+        _flagState
+            ?: traversal.runSubtree(
+                compute = { computeFlagState(item, traversal) },
+                onAcyclicResult = { _flagState = it },
+            )
+
+    override fun codeReferenceFlagStateForTraversal(
+        traversal: OverrideFlagStateTraversal,
+    ): FlagState = flagStateForTraversal(traversal)
+
+    override val deprecatedFlagState: FlagState
+        get() = FlagState.NONE
+
+    override val codeReferenceFlagState: FlagState
+        get() = flagState
+
     override fun initialize() {}
 
     override fun addItemApiVariant(value: ApiVariant) {
@@ -81,5 +98,12 @@ internal open class MutableSelectedApi<S : SelectableItem>(
 
     override fun snapshot(original: SelectedApi) {
         error("Cannot populate $this in a snapshot")
+    }
+
+    override fun copyForDuplicate(item: SelectableItem, original: SelectableItem) {
+        val originalSelectedApi = original.selectedApi
+        itemApiVariants = originalSelectedApi.itemApiVariants
+        hasRemovedAnnotation = originalSelectedApi.hasRemovedAnnotation()
+        _flagState = null
     }
 }

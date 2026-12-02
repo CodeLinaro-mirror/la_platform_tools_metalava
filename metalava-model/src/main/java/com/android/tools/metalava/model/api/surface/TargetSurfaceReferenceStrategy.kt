@@ -175,16 +175,19 @@ class TargetSurfaceReferenceStrategy(
             if (fromSelectable != null || conditionFlagState != FlagState.NONE) {
                 val toFlagState = to.selectedApi.flagState
                 if (toFlagState != FlagState.NONE) {
-                    val baseFromState = fromSelectable?.selectedApi?.flagState ?: FlagState.NONE
-
                     // Conditional blocks (e.g. `{@if (flag(...))}`) can guard documentation
                     // references, whereas code signatures cannot be conditionally compiled, so
-                    // `conditionFlagState` is ignored for `ReferenceKind.CODE` references.
+                    // `conditionFlagState` is ignored for `ReferenceKind.CODE` references;
+                    // conversely, a non-reverted previously released item's `@FlaggedApi`
+                    // annotation guards newly added `ReferenceKind.CODE` references (which revert
+                    // to `revertItem`) without relaxing `ReferenceKind.DOCUMENTATION` checks.
                     val fromFlagState =
                         if (kind == ReferenceKind.DOCUMENTATION) {
+                            val baseFromState =
+                                fromSelectable?.selectedApi?.flagState ?: FlagState.NONE
                             baseFromState combineWith conditionFlagState
                         } else {
-                            baseFromState
+                            fromSelectable?.selectedApi?.codeReferenceFlagState ?: FlagState.NONE
                         }
 
                     // If `from` is more permanent than `to`'s addition state (`Finalized >

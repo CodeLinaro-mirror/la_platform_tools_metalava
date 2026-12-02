@@ -16,13 +16,15 @@
 
 package com.android.tools.metalava.model.snapshot
 
+import com.android.tools.metalava.model.BoundsTypeItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
-import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.DelegatedVisitor
+import com.android.tools.metalava.model.ExceptionTypeItem
 import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.ItemDocumentation
 import com.android.tools.metalava.model.ItemDocumentationFactory
@@ -39,9 +41,13 @@ import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.SourceFile
 import com.android.tools.metalava.model.SourceLanguage
+import com.android.tools.metalava.model.TypeArgumentTypeItem
 import com.android.tools.metalava.model.TypeItem
+import com.android.tools.metalava.model.TypeParameterItem
 import com.android.tools.metalava.model.TypeParameterList
 import com.android.tools.metalava.model.api.SelectedApi
+import com.android.tools.metalava.model.api.SnapshotSelectedApi
+import com.android.tools.metalava.model.api.SourceSelectedApi
 import com.android.tools.metalava.model.item.AbstractSourceFile
 import com.android.tools.metalava.model.item.DefaultCodebase
 import com.android.tools.metalava.model.item.DefaultCodebaseAssembler
@@ -59,6 +65,12 @@ private constructor(
     referenceVisitorFactory: (DelegatedVisitor) -> ItemVisitor,
     private val includeDocumentation: Boolean,
     private val revertItemGetter: (SelectableItem) -> SelectableItem?,
+    private val isRevertedPredicate: (SelectableItem) -> Boolean,
+    private val previouslyReleasedCodebase: Codebase?,
+    private val memberReferenceFilter: FilterPredicate?,
+    private val postSnapshotEmitFilter: FilterPredicate?,
+    private val preFiltered: Boolean,
+    private val addAdditionalOverrides: Boolean,
 ) : DefaultCodebaseAssembler(), DelegatedVisitor {
 
     /**
@@ -95,7 +107,9 @@ private constructor(
     private lateinit var originalCodebase: Codebase
 
     private val globalTypeItemFactory by
-        lazy(LazyThreadSafetyMode.NONE) { SnapshotTypeItemFactory(snapshotCodebase) }
+        lazy(LazyThreadSafetyMode.NONE) {
+            SnapshotTypeItemFactory(snapshotCodebase, originalCodebase)
+        }
 
     /** Take a snapshot of this [ModifierList] for [snapshotCodebase]. */
     private fun ModifierList.snapshot() = snapshot(snapshotCodebase)
@@ -125,13 +139,28 @@ private constructor(
 
     private lateinit var sourceFileCache: SnapshotSourceFileCache
 
+    /**
+     * Post-processor for post-revert member restoration, override elision recomputation, and emit
+     * filtering.
+     */
+    private lateinit var revertPostProcessor: SnapshotRevertPostProcessor
+
+    /**
+     * Whether the initial `codebase.accept(definitionVisitor)` pass has completed.
+     *
+     * While `false`, on-demand referenced classes created by [createClassFromUnderlyingModel] are
+     * deferred in [revertPostProcessor] so member restoration cannot prematurely resolve and
+     * register later emitted classes as `emit = false` (`DUPLICATE_SOURCE_CLASS`).
+     */
+    private var definitionPassComplete = false
+
     override fun visitCodebase(codebase: Codebase) {
         this.originalCodebase = codebase
         val newCodebase =
             DefaultCodebase(
                 location = codebase.location,
                 description = "snapshot of ${codebase.description}",
-                preFiltered = true,
+                preFiltered = preFiltered,
                 config = codebase.config,
                 trustedApi = true,
                 // Supports documentation if the copied codebase does.
@@ -144,6 +173,18 @@ private constructor(
 
         this.snapshotCodebase = newCodebase
         this.sourceFileCache = SnapshotSourceFileCache(newCodebase)
+        this.revertPostProcessor =
+            SnapshotRevertPostProcessor(
+                snapshotTaker = this,
+                originalCodebase = codebase,
+                snapshotCodebase = newCodebase,
+                revertItemGetter = revertItemGetter,
+                isRevertedPredicate = isRevertedPredicate,
+                previouslyReleasedCodebase = previouslyReleasedCodebase,
+                memberReferenceFilter = memberReferenceFilter,
+                postSnapshotEmitFilter = postSnapshotEmitFilter,
+                addAdditionalOverrides = addAdditionalOverrides,
+            )
     }
 
     override fun getPackageInfoFromUnderlyingModel(packageName: String): PackageInfo {
@@ -220,9 +261,22 @@ private constructor(
     private fun ClassItem.getSnapshotClass(): SkeletonClassItem =
         snapshotCodebase.resolveClass(qualifiedName()) as SkeletonClassItem
 
-    /** Copy [SelectedApi] from [original] to this. */
-    private fun <T : SelectableItem> T.copySelectedApiVariants(original: T) {
-        selectedApi.snapshot(original.selectedApi)
+    /**
+     * Copy [SelectedApi] from [itemToSnapshot] to this, preserving `wasPreviouslyReleased()` and
+     * `wasPreviouslyDeprecated()` from [originalItem] when snapshotting a reverted source item via
+     * its signature-loaded `revertItem`.
+     */
+    internal fun <T : SelectableItem> T.copySelectedApiVariants(
+        itemToSnapshot: T,
+        originalItem: T = itemToSnapshot,
+    ) {
+        selectedApi.snapshot(itemToSnapshot.selectedApi)
+        if (itemToSnapshot !== originalItem && originalItem.selectedApi is SourceSelectedApi<*>) {
+            (selectedApi as? SnapshotSelectedApi)?.preserveRevertedSourceItemState(
+                originalItem.selectedApi,
+                itemToSnapshot,
+            )
+        }
     }
 
     /**
@@ -283,11 +337,18 @@ private constructor(
 
         // Create a TypeParameterList and SnapshotTypeItemFactory for the class.
         val (typeParameterList, classTypeItemFactory) =
-            globalTypeItemFactory.from(containingClass).inScope {
-                classToSnapshot.typeParameterList.snapshot(
-                    "class ${classToSnapshot.qualifiedName()}"
+            globalTypeItemFactory
+                .from(
+                    containingClass,
+                    isStaticContext =
+                        !classToSnapshot.isClass() || classToSnapshot.modifiers.isStatic(),
+                    sourceCodebase = classToSnapshot.codebase,
                 )
-            }
+                .inScope {
+                    classToSnapshot.typeParameterList.snapshot(
+                        "class ${classToSnapshot.qualifiedName()}"
+                    )
+                }
 
         // Snapshot the super class type, if any.
         val snapshotSuperClassType =
@@ -298,7 +359,15 @@ private constructor(
             classToSnapshot.interfaceTypes().map { classTypeItemFactory.getInterfaceType(it) }
 
         val snapshotPermitTypes =
-            classToSnapshot.permitTypes.map { classTypeItemFactory.getHierarchicalClassType(it) }
+            classToSnapshot.permitTypes
+                .filter { type ->
+                    if (postSnapshotEmitFilter == null) true
+                    else {
+                        val resolved = type.resolveClass(originalCodebase)
+                        resolved != null && postSnapshotEmitFilter.test(resolved)
+                    }
+                }
+                .map { classTypeItemFactory.getHierarchicalClassType(it) }
 
         val classKind = classToSnapshot.classKind
         val optionalAliasedType =
@@ -341,6 +410,26 @@ private constructor(
                     },
             )
         newClass.copySelectedApiVariants(classToSnapshot)
+        if (classToSnapshot !== cls) {
+            val snapshotSelectedApi = newClass.selectedApi as? SnapshotSelectedApi
+            if (snapshotSelectedApi != null) {
+                // `MutableClassSelectedApi` on signature-loaded `revertItem`s does not populate
+                // `superClassApiVariants`, whereas `cls.selectedApi.superClassApiVariants` was
+                // computed from `cls.effectiveSuperClass()` and `cls.effectiveInterfaceTypes()`
+                // (accounting for reversion).
+                snapshotSelectedApi.superClassApiVariants = cls.selectedApi.superClassApiVariants
+
+                // On source codebases, `cls.selectedApi` already reflects post-reversion member
+                // `contentApiVariants`, `wasPreviouslyReleased()`, and `wasPreviouslyDeprecated()`,
+                // whereas signature-loaded `revertItem`s do not.
+                if (cls.selectedApi is SourceSelectedApi<*>) {
+                    snapshotSelectedApi.preserveRevertedSourceClassState(
+                        cls.selectedApi,
+                        classToSnapshot,
+                    )
+                }
+            }
+        }
     }
 
     /** Execute [body] within [SnapshotTypeItemFactoryContext]. */
@@ -355,12 +444,16 @@ private constructor(
 
         // Create a TypeParameterList and SnapshotTypeItemFactory for the constructor.
         val (typeParameterList, constructorTypeItemFactory) =
-            globalTypeItemFactory.from(containingClass).inScope {
-                constructorToSnapshot.typeParameterList.snapshot(constructorToSnapshot.describe())
-            }
+            globalTypeItemFactory
+                .from(containingClass, sourceCodebase = constructorToSnapshot.codebase)
+                .inScope {
+                    constructorToSnapshot.typeParameterList.snapshot(
+                        constructorToSnapshot.describe()
+                    )
+                }
 
         val newConstructor =
-            // Resolve any type parameters used in the constructor's return type and parameter items
+            // Resolve any type parameters used in the constructor's parameter and throws types
             // within the scope of the constructor's SnapshotTypeItemFactory.
             constructorTypeItemFactory.inScope {
                 itemFactory.createConstructorItem(
@@ -374,7 +467,13 @@ private constructor(
                     name = constructorToSnapshot.name(),
                     containingClass = containingClass,
                     typeParameterList = typeParameterList,
-                    returnType = constructorToSnapshot.returnType().snapshot(),
+
+                    // Always derive the return type from the snapshotted containing class rather
+                    // than snapshotting `constructorToSnapshot.returnType()`: when the containing
+                    // class or an outer class reverts newly added type parameters (or when a
+                    // constructor reverts inside a kept generic class), the source or reverted
+                    // return type can carry stale or out-of-scope type arguments.
+                    returnType = containingClass.type(),
                     parameterItemsFactory = { containingCallable ->
                         constructorToSnapshot
                             .parameters()
@@ -388,7 +487,7 @@ private constructor(
                     isPrimary = constructorToSnapshot.isPrimary,
                 )
             }
-        newConstructor.copySelectedApiVariants(constructorToSnapshot)
+        newConstructor.copySelectedApiVariants(constructorToSnapshot, constructor)
 
         containingClass.addConstructor(newConstructor)
     }
@@ -400,9 +499,15 @@ private constructor(
 
         // Create a TypeParameterList and SnapshotTypeItemFactory for the method.
         val (typeParameterList, methodTypeItemFactory) =
-            globalTypeItemFactory.from(containingClass).inScope {
-                methodToSnapshot.typeParameterList.snapshot(methodToSnapshot.describe())
-            }
+            globalTypeItemFactory
+                .from(
+                    containingClass,
+                    isStaticContext = methodToSnapshot.modifiers.isStatic(),
+                    sourceCodebase = methodToSnapshot.codebase,
+                )
+                .inScope {
+                    methodToSnapshot.typeParameterList.snapshot(methodToSnapshot.describe())
+                }
 
         val defaultValueSnapshot = methodToSnapshot.defaultValue?.snapshot(snapshotCodebase)
 
@@ -432,7 +537,14 @@ private constructor(
                     isExtensionMethod = methodToSnapshot.isExtensionMethod(),
                 )
             }
-        newMethod.copySelectedApiVariants(methodToSnapshot)
+        newMethod.copySelectedApiVariants(methodToSnapshot, method)
+        if (methodToSnapshot !== method) {
+            revertPostProcessor.recordRevertedMethod(
+                newMethod = newMethod,
+                methodToSnapshot = methodToSnapshot,
+                originalMethod = method,
+            )
+        }
 
         containingClass.addMethod(newMethod)
     }
@@ -445,22 +557,28 @@ private constructor(
         val newField =
             // Resolve any type parameters used in the field's type within the scope of the
             // containing class's SnapshotTypeItemFactory.
-            globalTypeItemFactory.from(containingClass).inScope {
-                itemFactory.createFieldItem(
-                    fileLocationSource = fieldToSnapshot.fileLocationSource,
-                    sourcePosition = fieldToSnapshot.sourcePosition,
-                    sourceLanguage = fieldToSnapshot.sourceLanguage,
-                    targetLanguages = fieldToSnapshot.targetLanguages,
-                    modifiers = snapshotModifiers(fieldToSnapshot, field),
-                    documentationFactory = snapshotDocumentation(fieldToSnapshot, field),
-                    name = fieldToSnapshot.name(),
-                    containingClass = containingClass,
-                    type = fieldToSnapshot.type().snapshot(),
-                    isEnumConstant = fieldToSnapshot.isEnumConstant(),
-                    constantValueProvider = constantValueSnapshot.provider(),
+            globalTypeItemFactory
+                .from(
+                    containingClass,
+                    isStaticContext = fieldToSnapshot.modifiers.isStatic(),
+                    sourceCodebase = fieldToSnapshot.codebase,
                 )
-            }
-        newField.copySelectedApiVariants(fieldToSnapshot)
+                .inScope {
+                    itemFactory.createFieldItem(
+                        fileLocationSource = fieldToSnapshot.fileLocationSource,
+                        sourcePosition = fieldToSnapshot.sourcePosition,
+                        sourceLanguage = fieldToSnapshot.sourceLanguage,
+                        targetLanguages = fieldToSnapshot.targetLanguages,
+                        modifiers = snapshotModifiers(fieldToSnapshot, field),
+                        documentationFactory = snapshotDocumentation(fieldToSnapshot, field),
+                        name = fieldToSnapshot.name(),
+                        containingClass = containingClass,
+                        type = fieldToSnapshot.type().snapshot(),
+                        isEnumConstant = fieldToSnapshot.isEnumConstant,
+                        constantValueProvider = constantValueSnapshot.provider(),
+                    )
+                }
+        newField.copySelectedApiVariants(fieldToSnapshot, field)
 
         containingClass.addField(newField)
     }
@@ -471,9 +589,15 @@ private constructor(
 
         // Create a TypeParameterList and SnapshotTypeItemFactory for the property.
         val (typeParameterList, propertyTypeItemFactory) =
-            globalTypeItemFactory.from(containingClass).inScope {
-                propertyToSnapshot.typeParameterList.snapshot(propertyToSnapshot.describe())
-            }
+            globalTypeItemFactory
+                .from(
+                    containingClass,
+                    isStaticContext = propertyToSnapshot.modifiers.isStatic(),
+                    sourceCodebase = propertyToSnapshot.codebase,
+                )
+                .inScope {
+                    propertyToSnapshot.typeParameterList.snapshot(propertyToSnapshot.describe())
+                }
 
         val newProperty =
             // Resolve any type parameters used in the property's type within the scope of the
@@ -503,7 +627,7 @@ private constructor(
                     },
                 )
             }
-        newProperty.copySelectedApiVariants(propertyToSnapshot)
+        newProperty.copySelectedApiVariants(propertyToSnapshot, property)
 
         containingClass.addProperty(newProperty)
     }
@@ -529,19 +653,223 @@ private constructor(
         // codebase and so will not be emitted.
         classItem.emit = false
 
+        if (previouslyReleasedCodebase != null && classItem is SkeletonClassItem) {
+            if (definitionPassComplete) {
+                revertPostProcessor.restoreMissingMembersForReferencedClass(
+                    originalClass = originalClass,
+                    snapshotClass = classItem,
+                )
+            } else {
+                revertPostProcessor.deferReferencedClassRestoration(
+                    originalClass = originalClass,
+                    snapshotClass = classItem,
+                )
+            }
+        }
+
         return classItem
+    }
+
+    /** Snapshot a restored [ConstructorItem] from [oldCtor] onto [containingClass]. */
+    internal fun snapshotRestoredConstructor(
+        oldCtor: ConstructorItem,
+        donorCtor: ConstructorItem?,
+        containingClass: SkeletonClassItem,
+        typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem>,
+    ): ConstructorItem {
+        val (typeParameterList, ctorTypeItemFactory) =
+            globalTypeItemFactory.from(containingClass, sourceCodebase = oldCtor.codebase).inScope {
+                oldCtor.typeParameterList.snapshot(
+                    oldCtor.describe(),
+                    typeVariableMap = typeVariableMap,
+                )
+            }
+        val documentedItem = donorCtor ?: oldCtor
+        val donorParams = donorCtor?.parameters()
+        return ctorTypeItemFactory.inScope {
+            itemFactory.createConstructorItem(
+                fileLocationSource = oldCtor.fileLocationSource,
+                sourcePosition = oldCtor.sourcePosition,
+                sourceLanguage = oldCtor.sourceLanguage,
+                targetLanguages = oldCtor.targetLanguages,
+                modifiers = oldCtor.modifiers.snapshot(snapshotCodebase),
+                documentationFactory = snapshotDocumentation(oldCtor, documentedItem),
+                name = oldCtor.name(),
+                containingClass = containingClass,
+                typeParameterList = typeParameterList,
+                returnType = containingClass.type(),
+                parameterItemsFactory = { containingCallable ->
+                    oldCtor
+                        .parameters()
+                        .snapshotRestoredParameters(
+                            containingCallable,
+                            donorParams,
+                            typeVariableMap = typeVariableMap,
+                        )
+                },
+                throwsTypes = oldCtor.throwsTypes().snapshot(typeVariableMap),
+                implicitConstructor = oldCtor.isImplicitConstructor(),
+                isPrimary = oldCtor.isPrimary,
+            )
+        }
+    }
+
+    /** Snapshot a restored [MethodItem] from [oldMethod] onto [containingClass]. */
+    internal fun snapshotRestoredMethod(
+        oldMethod: MethodItem,
+        donorMethod: MethodItem?,
+        containingClass: SkeletonClassItem,
+        typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem>,
+    ): MethodItem {
+        val (typeParameterList, methodTypeItemFactory) =
+            globalTypeItemFactory
+                .from(
+                    containingClass,
+                    isStaticContext = oldMethod.modifiers.isStatic(),
+                    sourceCodebase = oldMethod.codebase,
+                )
+                .inScope {
+                    oldMethod.typeParameterList.snapshot(
+                        oldMethod.describe(),
+                        typeVariableMap = typeVariableMap,
+                    )
+                }
+        val defaultValueSnapshot = oldMethod.defaultValue?.snapshot(snapshotCodebase)
+        val documentedItem = donorMethod ?: oldMethod
+        val donorParams = donorMethod?.parameters()
+        return methodTypeItemFactory.inScope {
+            itemFactory.createMethodItem(
+                fileLocationSource = oldMethod.fileLocationSource,
+                sourcePosition = oldMethod.sourcePosition,
+                sourceLanguage = oldMethod.sourceLanguage,
+                targetLanguages = oldMethod.targetLanguages,
+                modifiers = oldMethod.modifiers.snapshot(snapshotCodebase),
+                documentationFactory = snapshotDocumentation(oldMethod, documentedItem),
+                name = oldMethod.name(),
+                containingClass = containingClass,
+                typeParameterList = typeParameterList,
+                returnType = oldMethod.returnType().snapshot(typeVariableMap),
+                parameterItemsFactory = { containingCallable ->
+                    oldMethod
+                        .parameters()
+                        .snapshotRestoredParameters(
+                            containingCallable,
+                            donorParams,
+                            typeVariableMap = typeVariableMap,
+                        )
+                },
+                throwsTypes = oldMethod.throwsTypes().snapshot(typeVariableMap),
+                defaultValueProvider = defaultValueSnapshot.provider(),
+                isExtensionMethod = oldMethod.isExtensionMethod(),
+            )
+        }
+    }
+
+    /** Snapshot a restored [FieldItem] from [oldField] onto [containingClass]. */
+    internal fun snapshotRestoredField(
+        oldField: FieldItem,
+        donorField: FieldItem?,
+        containingClass: SkeletonClassItem,
+        typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem>,
+    ): FieldItem {
+        val constantValueSnapshot = oldField.constantValue?.snapshot(snapshotCodebase)
+        val documentedItem = donorField ?: oldField
+        return globalTypeItemFactory
+            .from(
+                containingClass,
+                isStaticContext = oldField.modifiers.isStatic(),
+                sourceCodebase = oldField.codebase,
+            )
+            .inScope {
+                itemFactory.createFieldItem(
+                    fileLocationSource = oldField.fileLocationSource,
+                    sourcePosition = oldField.sourcePosition,
+                    sourceLanguage = oldField.sourceLanguage,
+                    targetLanguages = oldField.targetLanguages,
+                    modifiers = oldField.modifiers.snapshot(snapshotCodebase),
+                    documentationFactory = snapshotDocumentation(oldField, documentedItem),
+                    name = oldField.name(),
+                    containingClass = containingClass,
+                    type = oldField.type().snapshot(typeVariableMap),
+                    isEnumConstant = oldField.isEnumConstant,
+                    constantValueProvider = constantValueSnapshot.provider(),
+                )
+            }
+    }
+
+    /** Snapshot a restored [PropertyItem] from [oldProperty] onto [containingClass]. */
+    internal fun snapshotRestoredProperty(
+        oldProperty: PropertyItem,
+        donorProperty: PropertyItem?,
+        containingClass: SkeletonClassItem,
+        typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem>,
+    ): PropertyItem {
+        val (typeParameterList, propertyTypeItemFactory) =
+            globalTypeItemFactory
+                .from(
+                    containingClass,
+                    isStaticContext = oldProperty.modifiers.isStatic(),
+                    sourceCodebase = oldProperty.codebase,
+                )
+                .inScope {
+                    oldProperty.typeParameterList.snapshot(
+                        oldProperty.describe(),
+                        typeVariableMap = typeVariableMap,
+                    )
+                }
+        val documentedItem = donorProperty ?: oldProperty
+        val donorContextParams = donorProperty?.contextParameters
+        return propertyTypeItemFactory.inScope {
+            itemFactory.createPropertyItem(
+                fileLocationSource = oldProperty.fileLocationSource,
+                sourcePosition = oldProperty.sourcePosition,
+                sourceLanguage = oldProperty.sourceLanguage,
+                modifiers = oldProperty.modifiers.snapshot(snapshotCodebase),
+                documentationFactory = snapshotDocumentation(oldProperty, documentedItem),
+                name = oldProperty.name(),
+                containingClass = containingClass,
+                type = oldProperty.type().snapshot(typeVariableMap),
+                receiver = oldProperty.receiver?.snapshot(typeVariableMap),
+                typeParameterList = typeParameterList,
+                setterVisibility = oldProperty.setterVisibility,
+                contextParameterFactory = { containingProperty ->
+                    oldProperty.contextParameters.snapshotRestoredParameters(
+                        containingProperty,
+                        donorContextParams,
+                        typeVariableMap = typeVariableMap,
+                    )
+                },
+            )
+        }
     }
 
     companion object {
         /**
          * Take a snapshot of [codebase].
          *
+         * @param codebase the [Codebase] to snapshot.
          * @param definitionVisitorFactory a factory for creating an [ItemVisitor] that delegates to
          *   a [DelegatedVisitor]. The [ItemVisitor] is used to determine which parts of [codebase]
          *   will be defined within and emitted from the snapshot.
          * @param referenceVisitorFactory a factory for creating an [ItemVisitor] that delegates to
          *   a [DelegatedVisitor]. The [ItemVisitor] is used to determine which parts of [codebase]
          *   will be referenced from within but not emitted from the snapshot.
+         * @param includeDocumentation whether item documentation should be copied into the
+         *   snapshot.
+         * @param revertItemGetter returns the previously released [SelectableItem] to revert to, or
+         *   `null` if the item does not revert to a previously released declaration.
+         * @param isRevertedPredicate returns `true` if a [SelectableItem] is reverted.
+         * @param previouslyReleasedCodebase optional previously released [Codebase] used to restore
+         *   previously released `CORE` members lost due to reversion of supertypes or pulled-up
+         *   ancestor members.
+         * @param memberReferenceFilter optional filter describing which classes and members are
+         *   visible in the snapshot's reference surface, used when flattening supertypes during
+         *   post-revert analysis.
+         * @param postSnapshotEmitFilter optional filter applied after post-revert elision
+         *   recomputation to update [SelectableItem.emit] to the desired API delta.
+         * @param preFiltered value for [Codebase.preFiltered] on the constructed snapshot codebase.
+         * @param addAdditionalOverrides whether text-stub additional overrides must be retained
+         *   during post-revert override elision recomputation.
          */
         fun takeSnapshot(
             codebase: Codebase,
@@ -549,21 +877,36 @@ private constructor(
             referenceVisitorFactory: (DelegatedVisitor) -> ItemVisitor,
             includeDocumentation: Boolean,
             revertItemGetter: (SelectableItem) -> SelectableItem? = { it.selectedApi.revertItem },
+            isRevertedPredicate: (SelectableItem) -> Boolean = { it.selectedApi.revert },
+            previouslyReleasedCodebase: Codebase? = null,
+            memberReferenceFilter: FilterPredicate? = null,
+            postSnapshotEmitFilter: FilterPredicate? = null,
+            preFiltered: Boolean = true,
+            addAdditionalOverrides: Boolean = false,
         ): Codebase {
             // Create a snapshot taker that will construct the snapshot. Pass in the
             // referenceVisitorFactory so it can create the reference visitor for use in creating
             // Items that are referenced from the snapshot.
             val taker =
                 CodebaseSnapshotTaker(
-                    referenceVisitorFactory,
-                    includeDocumentation,
-                    revertItemGetter,
+                    referenceVisitorFactory = referenceVisitorFactory,
+                    includeDocumentation = includeDocumentation,
+                    revertItemGetter = revertItemGetter,
+                    isRevertedPredicate = isRevertedPredicate,
+                    previouslyReleasedCodebase = previouslyReleasedCodebase,
+                    memberReferenceFilter = memberReferenceFilter,
+                    postSnapshotEmitFilter = postSnapshotEmitFilter,
+                    preFiltered = preFiltered,
+                    addAdditionalOverrides = addAdditionalOverrides,
                 )
 
             // Wrap it in a visitor that will determine which Items are defined in the snapshot and
             // then apply that visitor to the input codebase.
             val definitionVisitor = definitionVisitorFactory(taker)
             codebase.accept(definitionVisitor)
+            taker.definitionPassComplete = true
+
+            taker.revertPostProcessor.postProcessSnapshot()
 
             // Return the constructed snapshot.
             return taker.snapshotCodebase
@@ -580,8 +923,12 @@ private constructor(
          *
          * @param description the description to use when failing to resolve a type parameter by
          *   name.
+         * @param typeVariableMap optional remapping for renamed enclosing class type parameters.
          */
-        internal fun TypeParameterList.snapshot(description: String) =
+        internal fun TypeParameterList.snapshot(
+            description: String,
+            typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem> = emptyMap(),
+        ) =
             if (this == TypeParameterList.NONE) TypeParameterListAndFactory(this, typeItemFactory)
             else
                 typeItemFactory.createTypeParameterItemsAndFactory(
@@ -591,21 +938,47 @@ private constructor(
                         itemFactory.createTypeParameterItem(
                             modifiers = typeParameterItem.modifiers.snapshot(),
                             name = typeParameterItem.name(),
-                            isReified = typeParameterItem.isReified()
+                            isReified = typeParameterItem.isReified(),
                         )
                     },
                     // Create, set and return the [BoundsTypeItem] list.
                     { typeItemFactory, typeParameterItem ->
-                        typeParameterItem.typeBounds().map { typeItemFactory.getBoundsType(it) }
+                        typeParameterItem.typeBounds().map { bound ->
+                            val mappedBound =
+                                if (typeVariableMap.isEmpty()) bound
+                                else
+                                    (bound.convertType(typeVariableMap) as? BoundsTypeItem)
+                                        ?: bound.asErasedType()
+                            typeItemFactory.getBoundsType(mappedBound)
+                        }
                     },
                 )
 
         /** General [TypeItem] specific snapshot. */
         internal fun TypeItem.snapshot() = typeItemFactory.getGeneralType(this)
 
-        /** [ClassTypeItem] specific snapshot. */
-        internal fun ClassTypeItem.snapshot() =
-            typeItemFactory.getGeneralType(this) as ClassTypeItem
+        /**
+         * General [TypeItem] specific snapshot, first remapping renamed class type parameters
+         * through [typeVariableMap] when non-empty.
+         */
+        internal fun TypeItem.snapshot(
+            typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem>
+        ) = if (typeVariableMap.isEmpty()) snapshot() else convertType(typeVariableMap).snapshot()
+
+        /**
+         * Create a snapshot of this list of [ExceptionTypeItem]s, first remapping renamed class
+         * type parameters through [typeVariableMap] when non-empty.
+         */
+        internal fun List<ExceptionTypeItem>.snapshot(
+            typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem>,
+        ): List<ExceptionTypeItem> = map { exceptionType ->
+            val mapped =
+                if (typeVariableMap.isEmpty()) exceptionType
+                else
+                    (exceptionType.convertType(typeVariableMap) as? ExceptionTypeItem)
+                        ?: exceptionType.asErasedType()
+            typeItemFactory.getExceptionType(mapped)
+        }
 
         /** Create a snapshot of this list of [ParameterItem]s. */
         internal fun List<ParameterItem>.snapshot(
@@ -644,6 +1017,45 @@ private constructor(
                     containingItem = containingItem,
                     parameterIndex = parameterItem.parameterIndex,
                     type = parameterItem.type().snapshot(),
+                    hasDefaultValue = parameterItem.hasDefaultValue(),
+                    kind = parameterItem.kind,
+                )
+            }
+        }
+
+        /**
+         * Create a snapshot of [ParameterItem]s for a restored member, salvaging developer-supplied
+         * parameter names from [donorParameters] when [ParameterItem.publicName] is not recorded in
+         * the signature file without inheriting modifiers/annotations from [donorParameters].
+         */
+        internal fun List<ParameterItem>.snapshotRestoredParameters(
+            containingItem: MemberItem,
+            donorParameters: List<ParameterItem>?,
+            typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem> = emptyMap(),
+        ): List<ParameterItem> {
+            return map { parameterItem ->
+                val publicName = parameterItem.publicName()
+                val donorParameter =
+                    donorParameters
+                        ?.takeIf { it.size == size }
+                        ?.getOrNull(parameterItem.parameterIndex)
+                val name =
+                    if (publicName != null || donorParameter == null) {
+                        parameterItem.name()
+                    } else {
+                        donorParameter.name()
+                    }
+
+                itemFactory.createParameterItem(
+                    fileLocationSource = parameterItem.fileLocationSource,
+                    sourcePosition = parameterItem.sourcePosition,
+                    sourceLanguage = parameterItem.sourceLanguage,
+                    modifiers = parameterItem.modifiers.snapshot(snapshotCodebase),
+                    name = name,
+                    publicName = publicName,
+                    containingItem = containingItem,
+                    parameterIndex = parameterItem.parameterIndex,
+                    type = parameterItem.type().snapshot(typeVariableMap),
                     hasDefaultValue = parameterItem.hasDefaultValue(),
                     kind = parameterItem.kind,
                 )

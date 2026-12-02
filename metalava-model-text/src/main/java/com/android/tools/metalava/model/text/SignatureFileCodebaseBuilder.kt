@@ -32,6 +32,7 @@ import com.android.tools.metalava.model.ItemDocumentation
 import com.android.tools.metalava.model.JAVA_LANG_DEPRECATED
 import com.android.tools.metalava.model.JAVA_LANG_OBJECT
 import com.android.tools.metalava.model.MemberItem
+import com.android.tools.metalava.model.ModifierList
 import com.android.tools.metalava.model.MutableModifierList
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.ParameterItem
@@ -165,9 +166,10 @@ internal class SignatureFileCodebaseBuilder(
     /**
      * The [ApiVariant] of [currentClass] to use as the default for its members.
      *
-     * Usually [currentApiVariant], except when [currentClass] was moved to the
-     * [ApiVariantType.REMOVED] variant due to an unflagged or finalized `@ForRemoval` annotation,
-     * in which case its members also default to [ApiVariantType.REMOVED].
+     * Usually [currentApiVariant], except when [currentClass] (or an enclosing class) was moved to
+     * [ApiVariantType.REMOVED] — either via an unflagged or finalized `@ForRemoval` annotation or
+     * in an earlier signature file — in which case its members also default to
+     * [ApiVariantType.REMOVED].
      */
     private lateinit var currentClassApiVariant: ApiVariant
 
@@ -251,29 +253,71 @@ internal class SignatureFileCodebaseBuilder(
         val defaultVariant = if (item is MemberItem) currentClassApiVariant else currentApiVariant
 
         // Place the item in the REMOVED variant of the surface if its removal is unconditional or
-        // finalized; otherwise keep it in defaultVariant (which may itself be REMOVED if its
-        // enclosing class was moved to REMOVED).
+        // finalized, or if it is a nested class enclosed in a removed class; otherwise keep it in
+        // defaultVariant (which may itself be REMOVED if its enclosing class was moved to REMOVED).
         val variant =
-            if (currentItemHasRemovedAnnotation && shouldMoveToRemovedVariant(item)) {
-                defaultVariant.surface.variantFor(ApiVariantType.REMOVED)
-            } else {
-                defaultVariant
-            }
+            resolveVariantForItem(
+                defaultVariant = defaultVariant,
+                modifiers = item.modifiers,
+                isEnclosedInRemovedClass = item is ClassItem && item.hasRemovedEnclosingClass(),
+            )
         item.selectedApi.addItemApiVariant(variant)
         return variant
     }
 
     /**
-     * Returns whether an [item] marked with `@ForRemoval` should be placed in the
+     * Resolves the [ApiVariant] for an item with [modifiers], starting from [defaultVariant].
+     *
+     * Returns the [ApiVariantType.REMOVED] variant of [defaultVariant]'s surface if the item
+     * currently being parsed has an unconditional or finalized `@ForRemoval` annotation, or if
+     * [isEnclosedInRemovedClass] is `true`; otherwise returns [defaultVariant].
+     */
+    private fun resolveVariantForItem(
+        defaultVariant: ApiVariant,
+        modifiers: ModifierList,
+        isEnclosedInRemovedClass: Boolean,
+    ): ApiVariant =
+        if (
+            defaultVariant.type != ApiVariantType.REMOVED &&
+                (isEnclosedInRemovedClass ||
+                    (currentItemHasRemovedAnnotation && shouldMoveToRemovedVariant(modifiers)))
+        ) {
+            defaultVariant.surface.variantFor(ApiVariantType.REMOVED)
+        } else {
+            defaultVariant
+        }
+
+    /**
+     * Returns whether this class was placed solely in an [ApiVariantType.REMOVED] variant (i.e. it
+     * belongs to at least one API variant and all of its variants are [ApiVariantType.REMOVED]).
+     */
+    private fun ClassItem.isRemovedClass(): Boolean =
+        selectedApi.itemApiVariants.let { it.isNotEmpty() && it.isHiddenOrRemoved() }
+
+    /**
+     * Returns whether any enclosing class of this class was placed solely in an
+     * [ApiVariantType.REMOVED] variant.
+     */
+    private fun ClassItem.hasRemovedEnclosingClass(): Boolean {
+        var enclosing = containingClass()
+        while (enclosing != null) {
+            if (enclosing.isRemovedClass()) return true
+            enclosing = enclosing.containingClass()
+        }
+        return false
+    }
+
+    /**
+     * Returns whether an item with [modifiers] marked with `@ForRemoval` should be placed in the
      * [ApiVariantType.REMOVED] variant rather than its default variant.
      *
      * An item marked with `@ForRemoval` is moved to [ApiVariantType.REMOVED] if it has no
      * `@FlaggedApi` annotation or if its `@FlaggedApi` annotation has [ApiFlagAction.FINALIZE].
      */
-    private fun shouldMoveToRemovedVariant(item: SelectableItem): Boolean {
+    private fun shouldMoveToRemovedVariant(modifiers: ModifierList): Boolean {
         // Check if the item has a @FlaggedApi annotation (the only annotation with a non-null
         // apiFlag).
-        val flaggedApiAnnotation = item.modifiers.annotations().firstOrNull { it.apiFlag != null }
+        val flaggedApiAnnotation = modifiers.annotations().firstOrNull { it.apiFlag != null }
         val action = flaggedApiAnnotation?.apiFlag?.action
 
         // Move the item to REMOVED if the removal is unflagged (action == null) or if the flag
@@ -459,6 +503,7 @@ internal class SignatureFileCodebaseBuilder(
             _,
             typeParameterList,
             typeItemFactory,
+            existingStub,
         ) = resolveDeclaredClassType(
             currentPackage,
             name,
@@ -468,36 +513,49 @@ internal class SignatureFileCodebaseBuilder(
         )
         val type = typeItemFactory.getGeneralType(aliasedTypeString)
 
-        // Check for the existing class from a previously parsed file. If it was found then use that
-        // and return. If it could not be found then drop through to create it.
-        val classCharacteristics =
-            ClassCharacteristics(
-                fileLocationSource = currentFileLocationSource,
-                sourcePosition = sourcePosition,
-                qualifiedName = qualifiedClassName,
-                fullName = name,
-                classKind = ClassKind.TYPEALIAS,
-                modifiers = modifiers.toImmutable(),
-                superClassType = null,
-                interfaceTypes = emptySet(),
-                optionalAliasedType = type,
-                classOrigin = currentClassOrigin,
-            )
-        if (checkForExistingClass(classCharacteristics)) {
-            return
+        if (existingStub != null) {
+            // A typealias cannot replace an outer class stub that already owns nested classes.
+            if (existingStub.nestedClasses().isNotEmpty()) {
+                throw ApiParseException(
+                    "Incompatible $existingStub definitions",
+                    fileLocation(sourcePosition),
+                )
+            }
+        } else {
+            // Check for the existing class from a previously parsed file. If it was found then use
+            // that and return. If it could not be found then drop through to create it.
+            val classCharacteristics =
+                ClassCharacteristics(
+                    fileLocationSource = currentFileLocationSource,
+                    sourcePosition = sourcePosition,
+                    qualifiedName = qualifiedClassName,
+                    fullName = name,
+                    classKind = ClassKind.TYPEALIAS,
+                    modifiers = modifiers.toImmutable(),
+                    superClassType = null,
+                    interfaceTypes = emptySet(),
+                    optionalAliasedType = type,
+                    classOrigin = currentClassOrigin,
+                )
+            if (checkForExistingClass(classCharacteristics)) {
+                return
+            }
         }
 
         val typeAlias =
-            itemFactory.createTypeAliasItem(
-                fileLocationSource = currentFileLocationSource,
-                sourcePosition = sourcePosition,
-                modifiers = modifiers,
-                qualifiedName = qualifiedClassName,
-                containingPackage = currentPackage,
-                aliasedType = type,
-                typeParameterList = typeParameterList,
-                origin = currentClassOrigin,
-            )
+            createOrReplaceStub(existingStub) {
+                itemFactory.createTypeAliasItem(
+                    fileLocationSource = currentFileLocationSource,
+                    sourcePosition = sourcePosition,
+                    modifiers = modifiers,
+                    qualifiedName = qualifiedClassName,
+                    containingPackage = currentPackage,
+                    aliasedType = type,
+                    typeParameterList = typeParameterList,
+                    origin = currentClassOrigin,
+                ) as SkeletonClassItem
+            }
+
         // Mark type alias as belonging to the main API surface of this signature file.
         updateSelectedApi(typeAlias)
     }
@@ -520,6 +578,7 @@ internal class SignatureFileCodebaseBuilder(
             outerClass,
             typeParameterList,
             typeItemFactory,
+            existingStub,
         ) = resolveDeclaredClassType(currentPackage, fullName, typeParameters, sourcePosition)
 
         var superClassType =
@@ -533,23 +592,29 @@ internal class SignatureFileCodebaseBuilder(
         val interfaceTypes = createInterfaceTypes(classKind, interfaceTypeStrings, typeItemFactory)
         val permitTypes = createPermitTypes(permitTypeStrings, typeItemFactory)
 
-        // Check for the existing class from a previously parsed file. If it was found then use that
-        // and return. If it could not be found then drop through to create it.
-        val classCharacteristics =
-            ClassCharacteristics(
-                fileLocationSource = currentFileLocationSource,
-                sourcePosition = sourcePosition,
-                qualifiedName = qualifiedClassName,
-                fullName = fullName,
-                classKind = classKind,
-                modifiers = modifiers.toImmutable(),
-                superClassType = superClassType,
-                interfaceTypes = interfaceTypes,
-                optionalAliasedType = null,
-                classOrigin = currentClassOrigin,
-            )
-        if (checkForExistingClass(classCharacteristics)) {
-            return
+        // If only a fabricated stub exists for this class, skip checkForExistingClass and replace
+        // the stub immediately with the real class so all class properties (kind, modifiers, type
+        // parameters, supertype defaults, SelectedApi, file location, etc.) are initialized
+        // accurately before parsing the class body.
+        if (existingStub == null) {
+            // Check for the existing class from a previously parsed file. If it was found then use
+            // that and return. If it could not be found then drop through to create it.
+            val classCharacteristics =
+                ClassCharacteristics(
+                    fileLocationSource = currentFileLocationSource,
+                    sourcePosition = sourcePosition,
+                    qualifiedName = qualifiedClassName,
+                    fullName = fullName,
+                    classKind = classKind,
+                    modifiers = modifiers.toImmutable(),
+                    superClassType = superClassType,
+                    interfaceTypes = interfaceTypes,
+                    optionalAliasedType = null,
+                    classOrigin = currentClassOrigin,
+                )
+            if (checkForExistingClass(classCharacteristics)) {
+                return
+            }
         }
 
         // Default the superClassType() to java.lang.Object for any class that is not an interface,
@@ -562,35 +627,38 @@ internal class SignatureFileCodebaseBuilder(
             superClassType = WellKnownTypes.JAVA_LANG_OBJECT_NON_NULL_TYPE
         }
 
-        // Create the DefaultClassItem and set its package.
+        // Create the DefaultClassItem and set its package, replacing any fabricated stub.
         val cl =
-            itemFactory.createClassItem(
-                fileLocationSource = currentFileLocationSource,
-                sourcePosition = sourcePosition,
-                modifiers = modifiers,
-                classKind = classKind,
-                containingClass = outerClass,
-                containingPackage = currentPackage,
-                qualifiedName = qualifiedClassName,
-                typeParameterList = typeParameterList,
-                origin = currentClassOrigin,
-                superClassType = superClassType,
-                interfaceTypes = interfaceTypes.toList(),
-                permitTypes = permitTypes,
-                targetLanguages = targetLanguages,
-                // Classes with the placeholder name for top level declarations in a
-                // MultiplatformCodebase are definitely facade classes. There isn't enough
-                // information to tell for other classes, so this defaults to false otherwise.
-                isFileFacade = fullName == ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME,
-                recordComponentItemsFactory =
-                    if (recordComponents == null) null
-                    else
-                        { classItem ->
-                            recordComponents.map {
-                                it.createRecordComponent(classItem, typeItemFactory)
+            createOrReplaceStub(existingStub) {
+                itemFactory.createClassItem(
+                    fileLocationSource = currentFileLocationSource,
+                    sourcePosition = sourcePosition,
+                    modifiers = modifiers,
+                    classKind = classKind,
+                    containingClass = outerClass,
+                    containingPackage = currentPackage,
+                    qualifiedName = qualifiedClassName,
+                    typeParameterList = typeParameterList,
+                    origin = currentClassOrigin,
+                    superClassType = superClassType,
+                    interfaceTypes = interfaceTypes.toList(),
+                    permitTypes = permitTypes,
+                    targetLanguages = targetLanguages,
+                    // Classes with the placeholder name for top level declarations in a
+                    // MultiplatformCodebase are definitely facade classes. There isn't enough
+                    // information to tell for other classes, so this defaults to false otherwise.
+                    isFileFacade = fullName == ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME,
+                    recordComponentItemsFactory =
+                        if (recordComponents == null) null
+                        else
+                            { classItem ->
+                                recordComponents.map {
+                                    it.createRecordComponent(classItem, typeItemFactory)
+                                }
                             }
-                        }
-            )
+                )
+            }
+
         // Update the class's SelectedApi and record its resolved variant as the default variant for
         // any members parsed in the class body.
         currentClassApiVariant = updateSelectedApi(cl)
@@ -602,6 +670,17 @@ internal class SignatureFileCodebaseBuilder(
         hasExistingMethods = false
         hasExistingProperties = false
     }
+
+    /** Creates a [SkeletonClassItem] using [create], replacing [existingStub] if non-null. */
+    private fun createOrReplaceStub(
+        existingStub: SkeletonClassItem?,
+        create: () -> SkeletonClassItem,
+    ): SkeletonClassItem =
+        if (existingStub != null) {
+            assembler.replaceFabricatedStub(existingStub, create)
+        } else {
+            create()
+        }
 
     /**
      * Checks to see if there is an existing class with the same qualified name as
@@ -616,14 +695,27 @@ internal class SignatureFileCodebaseBuilder(
         val existingClass =
             codebase.findClassInCodebase(classCharacteristics.qualifiedName) ?: return false
 
+        // Record @ForRemoval on the existing class if present on this re-declaration.
+        if (currentItemHasRemovedAnnotation) {
+            existingClass.selectedApi.markHasRemovedAnnotation()
+        }
+
         // Set up the current class state so that any members in the class body are added to the
         // existing class (typealiases do not have a class body).
         if (classCharacteristics.classKind != ClassKind.TYPEALIAS) {
             currentClass = existingClass
 
-            // Use the current signature file's variant as the default for any members added to the
-            // existing class in this file.
-            currentClassApiVariant = currentApiVariant
+            // Resolve the default variant for members added to the existing class in this file,
+            // moving them to REMOVED if this re-declaration carries an unconditional or finalized
+            // @ForRemoval annotation or if the existing class (or an enclosing class) was already
+            // placed solely in a REMOVED variant.
+            currentClassApiVariant =
+                resolveVariantForItem(
+                    defaultVariant = currentApiVariant,
+                    modifiers = classCharacteristics.modifiers,
+                    isEnclosedInRemovedClass =
+                        existingClass.isRemovedClass() || existingClass.hasRemovedEnclosingClass(),
+                )
             currentClassTypeItemFactory = typeItemFactoryForClass(existingClass)
             hasExistingConstructors = existingClass.constructors().isNotEmpty()
             hasExistingFields = existingClass.fields().isNotEmpty()
@@ -711,6 +803,11 @@ internal class SignatureFileCodebaseBuilder(
          * [TextTypeItemFactory.typeParameterScope].
          */
         val typeItemFactory: TextTypeItemFactory,
+        /**
+         * Existing placeholder stub fabricated by [StubClassBuilder] for [qualifiedName] that must
+         * be replaced by the real declaration, or `null` if none exists.
+         */
+        val existingStub: SkeletonClassItem?,
     )
 
     /**
@@ -718,7 +815,7 @@ internal class SignatureFileCodebaseBuilder(
      * [DeclaredClassTypeComponents], using [kind] as the scope description when creating a new
      * [TextTypeItemFactory].
      *
-     * If the qualified name matches an existing class then return its information.
+     * If the qualified name matches an existing non-stub class then return its information.
      */
     private fun resolveDeclaredClassType(
         pkg: PackageItem,
@@ -738,8 +835,9 @@ internal class SignatureFileCodebaseBuilder(
             } else {
                 val qualifiedOuterClassName = qualifiedName(pkgName, outerClassFullName)
 
-                // Search for the outer class in the codebase. This is safe as the outer class
-                // always precedes its nested classes.
+                // Search for the outer class in the codebase, fabricating a placeholder stub if it
+                // has not been parsed yet (replaced immediately if the real outer class is parsed
+                // later).
                 assembler.getOrCreateClass(
                     qualifiedOuterClassName,
                     isOuterClassOfClassInThisCodebase = true
@@ -759,14 +857,17 @@ internal class SignatureFileCodebaseBuilder(
 
         // Decide which type parameter list and factory to actually use.
         //
-        // If the class already exists then reuse its type parameter list and factory, otherwise use
-        // the newly created one.
+        // If a real class already exists then reuse its type parameter list and factory, otherwise
+        // use the newly created one.
         //
         // The reason for this is that otherwise any types parsed with the newly created factory
         // would reference type parameters in the newly created list which are different to the ones
-        // belonging to the existing class.
+        // belonging to the existing class. Fabricated placeholder stubs are ignored so that a real
+        // generic declaration is not compared against the stub's empty TypeParameterList.NONE.
+        val existingClass = codebase.findClassInCodebase(qualifiedName)
+        val existingStub = existingClass?.takeIf { assembler.isFabricatedStub(it) }
         val (actualTypeParameterList, actualTypeItemFactory) =
-            codebase.findClassInCodebase(qualifiedName)?.let { existingClass ->
+            if (existingClass != null && existingStub == null) {
                 // Check to make sure that the type parameter lists are the same.
                 val existingTypeParameterList = existingClass.typeParameterList
                 val existingTypeParameterListString = existingTypeParameterList.toString()
@@ -780,13 +881,16 @@ internal class SignatureFileCodebaseBuilder(
                 }
 
                 Pair(existingTypeParameterList, typeItemFactoryForClass(existingClass))
-            } ?: Pair(typeParameterList, typeItemFactory)
+            } else {
+                Pair(typeParameterList, typeItemFactory)
+            }
 
         return DeclaredClassTypeComponents(
             qualifiedName = qualifiedName,
             outerClass = outerClass,
             typeParameterList = actualTypeParameterList,
             typeItemFactory = actualTypeItemFactory,
+            existingStub = existingStub,
         )
     }
 

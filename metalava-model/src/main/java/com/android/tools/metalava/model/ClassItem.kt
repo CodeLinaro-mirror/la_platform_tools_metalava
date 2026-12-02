@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiClassKind
 import com.android.tools.metalava.model.annotation.AnnotationClass
 import com.android.tools.metalava.model.scope.QualifiedNameScope
 
@@ -35,7 +37,47 @@ interface ClassItem :
     // imports of `new` expressions. Instead, the class is referenced giving access to its
     // constructors. Having ClassItem extend ReferencableCallableItem models that behavior.
     ReferencableCallableItem,
-    QualifiedNameScope {
+    QualifiedNameScope,
+    ApiClass {
+    override val qualifiedName: String
+        get() = qualifiedName()
+
+    override val simpleName: String
+        get() = simpleName()
+
+    override val fullName: String
+        get() = fullName()
+
+    override val kind: ApiClassKind
+        get() = classKind.apiClassKind
+
+    override val superClassType: ClassTypeItem?
+        get() = superClassType()
+
+    override val superClass: ClassItem?
+        get() = superClass()
+
+    override val interfaceTypes: List<ClassTypeItem>
+        get() = interfaceTypes()
+
+    override val constructors: List<ConstructorItem>
+        get() = constructors()
+
+    override val methods: List<MethodItem>
+        get() = methods()
+
+    override val fields: List<FieldItem>
+        get() = fields()
+
+    override val hasTypeParameters: Boolean
+        get() = typeParameterList.isNotEmpty()
+
+    override val containingPackage: PackageItem
+        get() = containingPackage()
+
+    override fun findField(fieldName: String): FieldItem? =
+        findField(fieldName, includeSuperClasses = false, includeInterfaces = false)
+
     /**
      * The qualified name of a class. In class foo.bar.Outer.Inner, the qualified name is the whole
      * thing.
@@ -43,10 +85,10 @@ interface ClassItem :
     @MetalavaApi fun qualifiedName(): String
 
     /** The simple name of a class. In class foo.bar.Outer.Inner, the simple name is "Inner" */
-    fun simpleName(): String
+    @MetalavaApi fun simpleName(): String
 
     /** The full name of a class. In class foo.bar.Outer.Inner, the full name is "Outer.Inner" */
-    fun fullName(): String
+    @MetalavaApi fun fullName(): String
 
     /** Is this a nested class? */
     @MetalavaApi fun isNestedClass() = containingClass() != null
@@ -96,9 +138,14 @@ interface ClassItem :
      */
     @MetalavaApi fun superClass() = superClassType()?.resolveClass(codebase)
 
-    /** All super classes, if any */
-    fun allSuperClasses(): Sequence<ClassItem> {
-        return generateSequence(superClass()) { it.superClass() }
+    /** All super classes, if any, guarding against supertype cycles. */
+    fun allSuperClasses(): Sequence<ClassItem> = sequence {
+        var current = superClass() ?: return@sequence
+        val visited = hashSetOf(this@ClassItem)
+        while (visited.add(current)) {
+            yield(current)
+            current = current.superClass() ?: break
+        }
     }
 
     /**
@@ -107,7 +154,7 @@ interface ClassItem :
      * List<String>" the super class is java.util.List and the super class type is
      * java.util.List<java.lang.String>.
      */
-    fun superClassType(): ClassTypeItem?
+    @MetalavaApi fun superClassType(): ClassTypeItem?
 
     /**
      * A class is effectively sealed if it is either explicitly marked sealed, or is a class with no
@@ -127,17 +174,33 @@ interface ClassItem :
 
     /** Returns true if this class extends the given class (includes self) */
     fun extends(qualifiedName: String): Boolean {
-        if (qualifiedName() == qualifiedName) {
-            return true
-        }
-
-        val superClass = superClass()
-        return superClass?.extends(qualifiedName)
-            ?: when {
-                isEnum() -> qualifiedName == JAVA_LANG_ENUM
-                isAnnotationType() -> qualifiedName == JAVA_LANG_ANNOTATION
-                else -> qualifiedName == JAVA_LANG_OBJECT
+        var current: ClassItem = this
+        var visited: MutableSet<ClassItem>? = null
+        var steps = 0
+        while (true) {
+            if (current.qualifiedName() == qualifiedName) {
+                return true
             }
+
+            val superClass = current.superClass()
+            if (superClass == null) {
+                return when {
+                    current.isEnum() -> qualifiedName == JAVA_LANG_ENUM
+                    current.isAnnotationType() -> qualifiedName == JAVA_LANG_ANNOTATION
+                    else -> qualifiedName == JAVA_LANG_OBJECT
+                }
+            }
+
+            // Guard against supertype cycles (e.g. mixed-flag hierarchy inversions in reverted
+            // snapshots) without allocating for typical acyclic hierarchies.
+            if (++steps > 8) {
+                val seen = visited ?: HashSet<ClassItem>().also { visited = it }
+                if (!seen.add(superClass)) {
+                    return false
+                }
+            }
+            current = superClass
+        }
     }
 
     /** Returns true if this class implements the given interface (includes self) */
@@ -146,16 +209,31 @@ interface ClassItem :
             return true
         }
 
-        interfaceTypes().forEach {
-            val cls = it.resolveClass(codebase)
-            if (cls != null && cls.implements(qualifiedName)) {
-                return true
+        val visited = HashSet<ClassItem>()
+        val queue = ArrayDeque<ClassItem>()
+        visited.add(this)
+        queue.add(this)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            for (itfType in current.interfaceTypes()) {
+                val cls = itfType.resolveClass(current.codebase) ?: continue
+                if (cls.qualifiedName() == qualifiedName) {
+                    return true
+                }
+                if (visited.add(cls)) {
+                    queue.add(cls)
+                }
             }
-        }
 
-        // Might be implementing via superclass
-        if (superClass()?.implements(qualifiedName) == true) {
-            return true
+            // Might be implementing via superclass
+            current.superClass()?.let { superCls ->
+                if (superCls.qualifiedName() == qualifiedName) {
+                    return true
+                }
+                if (visited.add(superCls)) {
+                    queue.add(superCls)
+                }
+            }
         }
 
         return false
@@ -176,6 +254,74 @@ interface ClassItem :
      * interfaces themselves)
      */
     fun allInterfaces(): Sequence<ClassItem>
+
+    /**
+     * The effective super class type of this class after accounting for any `@FlaggedApi`
+     * reversion.
+     *
+     * If this class is being reverted to a previously released [ClassItem]
+     * (`selectedApi.revertItem`), returns that previously released class's [superClassType];
+     * otherwise returns this class's [superClassType].
+     */
+    fun effectiveSuperClassType(): ClassTypeItem? {
+        val oldClass = selectedApi.revertItem as? ClassItem
+        return if (oldClass != null) oldClass.superClassType() else superClassType()
+    }
+
+    /**
+     * The effective super class of this class in [codebase] after accounting for any `@FlaggedApi`
+     * reversion.
+     */
+    fun effectiveSuperClass(): ClassItem? = effectiveSuperClassType()?.resolveClass(codebase)
+
+    /**
+     * All effective super classes of this class in [codebase] after accounting for any
+     * `@FlaggedApi` reversion on this class or its ancestors.
+     *
+     * Guards against cycles that can arise when a hierarchy inversion spans mixed flag states.
+     */
+    fun effectiveAllSuperClasses(): Sequence<ClassItem> = sequence {
+        val visited = HashSet<ClassItem>()
+        visited.add(this@ClassItem)
+        var superClass = effectiveSuperClass()
+        while (superClass != null && visited.add(superClass)) {
+            yield(superClass)
+            superClass = superClass.effectiveSuperClass()
+        }
+    }
+
+    /**
+     * The effective direct interface types implemented by this class after accounting for any
+     * `@FlaggedApi` reversion.
+     */
+    fun effectiveInterfaceTypes(): List<ClassTypeItem> {
+        val oldClass = selectedApi.revertItem as? ClassItem
+        return if (oldClass != null) oldClass.interfaceTypes() else interfaceTypes()
+    }
+
+    /**
+     * All classes and interfaces implemented by this class and its effective supertypes in
+     * [codebase] after accounting for any `@FlaggedApi` reversion.
+     *
+     * Deduplicates visited classes and guards against cycles in mixed-flag hierarchies.
+     */
+    fun effectiveAllInterfaces(): Sequence<ClassItem> = sequence {
+        val visited = HashSet<ClassItem>()
+
+        suspend fun SequenceScope<ClassItem>.visit(cls: ClassItem) {
+            if (!visited.add(cls)) return
+            if (cls.isInterface()) {
+                yield(cls)
+            }
+            cls.effectiveSuperClass()?.let { superClass -> visit(superClass) }
+            for (interfaceType in cls.effectiveInterfaceTypes()) {
+                val itf = interfaceType.resolveClass(codebase) ?: continue
+                visit(itf)
+            }
+        }
+
+        visit(this@ClassItem)
+    }
 
     /**
      * Any classes nested in this class, that includes inner classes which are just non-static
@@ -213,7 +359,7 @@ interface ClassItem :
     fun isAnnotationType() = classKind == ClassKind.ANNOTATION_TYPE
 
     /** Whether this class is an enum */
-    fun isEnum() = classKind == ClassKind.ENUM
+    @MetalavaApi fun isEnum() = classKind == ClassKind.ENUM
 
     /** Whether this class is a regular class (not an interface, not an enum, etc) */
     fun isClass() = classKind == ClassKind.CLASS
@@ -294,6 +440,24 @@ interface ClassItem :
     /** Returns true if this class has type parameters */
     fun hasTypeVariables(): Boolean
 
+    /**
+     * Returns true if this class or any non-static enclosing class whose type parameters are in
+     * scope within this class has type parameters.
+     */
+    fun hasTypeVariablesInScope(): Boolean {
+        var current: ClassItem? = this
+        while (current != null) {
+            if (current.hasTypeVariables()) return true
+            current =
+                if (current.isClass() && !current.modifiers.isStatic()) {
+                    current.containingClass()
+                } else {
+                    null
+                }
+        }
+        return false
+    }
+
     fun isJavaLangObject(): Boolean {
         return qualifiedName() == JAVA_LANG_OBJECT
     }
@@ -350,10 +514,14 @@ interface ClassItem :
         const val TOP_LEVEL_DECLARATION_FACADE_NAME = "\$TopLevelDeclarations"
     }
 
+    /**
+     * Searches for a method matching [template] in this class, optionally searching superclasses
+     * and interfaces (guarding against supertype cycles).
+     */
     fun findMethod(
         template: MethodItem,
         includeSuperClasses: Boolean = false,
-        includeInterfaces: Boolean = false
+        includeInterfaces: Boolean = false,
     ): MethodItem? {
         methods()
             .asSequence()
@@ -362,16 +530,53 @@ interface ClassItem :
                 return it
             }
 
+        if (!includeSuperClasses && !includeInterfaces) {
+            return null
+        }
+
+        return findMethodInSupertypes(
+            template = template,
+            includeSuperClasses = includeSuperClasses,
+            includeInterfaces = includeInterfaces,
+            visited = hashSetOf(this),
+        )
+    }
+
+    /** Cycle-safe recursive helper for [findMethod]. */
+    private fun findMethodInSupertypes(
+        template: MethodItem,
+        includeSuperClasses: Boolean,
+        includeInterfaces: Boolean,
+        visited: MutableSet<ClassItem>,
+    ): MethodItem? {
         if (includeSuperClasses) {
-            superClass()?.findMethod(template, true, includeInterfaces)?.let {
-                return it
+            superClass()?.let { superCls ->
+                if (visited.add(superCls)) {
+                    superCls
+                        .methods()
+                        .firstOrNull { it.matches(template) }
+                        ?.let {
+                            return it
+                        }
+                    superCls
+                        .findMethodInSupertypes(template, true, includeInterfaces, visited)
+                        ?.let {
+                            return it
+                        }
+                }
             }
         }
 
         if (includeInterfaces) {
             for (itf in interfaceTypes()) {
                 val cls = itf.resolveClass(codebase) ?: continue
-                cls.findMethod(template, includeSuperClasses, true)?.let {
+                if (!visited.add(cls)) continue
+                cls.methods()
+                    .firstOrNull { it.matches(template) }
+                    ?.let {
+                        return it
+                    }
+                cls.findMethodInSupertypes(template, includeSuperClasses, true, visited)?.let {
                     return it
                 }
             }
@@ -404,26 +609,67 @@ interface ClassItem :
         return null
     }
 
+    /**
+     * Searches for a field named [fieldName] in this class, optionally searching superclasses and
+     * interfaces (guarding against supertype cycles).
+     */
     fun findField(
         fieldName: String,
         includeSuperClasses: Boolean = false,
-        includeInterfaces: Boolean = false
+        includeInterfaces: Boolean = false,
     ): FieldItem? {
         val field = fields().firstOrNull { it.name() == fieldName }
         if (field != null) {
             return field
         }
 
+        if (!includeSuperClasses && !includeInterfaces) {
+            return null
+        }
+
+        return findFieldInSupertypes(
+            fieldName = fieldName,
+            includeSuperClasses = includeSuperClasses,
+            includeInterfaces = includeInterfaces,
+            visited = hashSetOf(this),
+        )
+    }
+
+    /** Cycle-safe recursive helper for [findField]. */
+    private fun findFieldInSupertypes(
+        fieldName: String,
+        includeSuperClasses: Boolean,
+        includeInterfaces: Boolean,
+        visited: MutableSet<ClassItem>,
+    ): FieldItem? {
         if (includeSuperClasses) {
-            superClass()?.findField(fieldName, true, includeInterfaces)?.let {
-                return it
+            superClass()?.let { superCls ->
+                if (visited.add(superCls)) {
+                    superCls
+                        .fields()
+                        .firstOrNull { it.name() == fieldName }
+                        ?.let {
+                            return it
+                        }
+                    superCls
+                        .findFieldInSupertypes(fieldName, true, includeInterfaces, visited)
+                        ?.let {
+                            return it
+                        }
+                }
             }
         }
 
         if (includeInterfaces) {
             for (itf in interfaceTypes()) {
                 val cls = itf.resolveClass(codebase) ?: continue
-                cls.findField(fieldName, includeSuperClasses, true)?.let {
+                if (!visited.add(cls)) continue
+                cls.fields()
+                    .firstOrNull { it.name() == fieldName }
+                    ?.let {
+                        return it
+                    }
+                cls.findFieldInSupertypes(fieldName, includeSuperClasses, true, visited)?.let {
                     return it
                 }
             }
@@ -433,36 +679,71 @@ interface ClassItem :
 
     /**
      * Searches for a property with the [template]'s name, receiver, and context parameters in the
-     * class, including searching super classes and interfaces if specified.
+     * class, including searching super classes and interfaces if specified (guarding against
+     * supertype cycles).
      */
     fun findProperty(
         template: PropertyItem,
         includeSuperClasses: Boolean = false,
         includeInterfaces: Boolean = false,
     ): PropertyItem? {
-        properties()
-            .firstOrNull {
-                it.name() == template.name() &&
-                    PropertyItem.equalReceivers(template.receiver, it.receiver) &&
-                    PropertyItem.equalContextParameters(
-                        template.contextParameters,
-                        it.contextParameters
-                    )
-            }
-            ?.let {
-                return it
-            }
+        findDirectProperty(template)?.let {
+            return it
+        }
 
+        if (!includeSuperClasses && !includeInterfaces) {
+            return null
+        }
+
+        return findPropertyInSupertypes(
+            template = template,
+            includeSuperClasses = includeSuperClasses,
+            includeInterfaces = includeInterfaces,
+            visited = hashSetOf(this),
+        )
+    }
+
+    /** Find a property declared directly on this class matching [template]. */
+    private fun findDirectProperty(template: PropertyItem): PropertyItem? =
+        properties().firstOrNull {
+            it.name() == template.name() &&
+                PropertyItem.equalReceivers(template.receiver, it.receiver) &&
+                PropertyItem.equalContextParameters(
+                    template.contextParameters,
+                    it.contextParameters
+                )
+        }
+
+    /** Cycle-safe recursive helper for [findProperty]. */
+    private fun findPropertyInSupertypes(
+        template: PropertyItem,
+        includeSuperClasses: Boolean,
+        includeInterfaces: Boolean,
+        visited: MutableSet<ClassItem>,
+    ): PropertyItem? {
         if (includeSuperClasses) {
-            superClass()?.findProperty(template, true, includeInterfaces)?.let {
-                return it
+            superClass()?.let { superCls ->
+                if (visited.add(superCls)) {
+                    superCls.findDirectProperty(template)?.let {
+                        return it
+                    }
+                    superCls
+                        .findPropertyInSupertypes(template, true, includeInterfaces, visited)
+                        ?.let {
+                            return it
+                        }
+                }
             }
         }
 
         if (includeInterfaces) {
             for (itf in interfaceTypes()) {
                 val cls = itf.resolveClass(codebase) ?: continue
-                cls.findProperty(template, includeSuperClasses, true)?.let {
+                if (!visited.add(cls)) continue
+                cls.findDirectProperty(template)?.let {
+                    return it
+                }
+                cls.findPropertyInSupertypes(template, includeSuperClasses, true, visited)?.let {
                     return it
                 }
             }
@@ -614,18 +895,21 @@ interface ClassItem :
         if (predicate == null && !includeSuperClassMethods) return methods()
 
         val methods = LinkedHashSet<MethodItem>()
-        for (method in methods()) {
-            if (
-                predicate.testOrTrue(method) || method.findPredicateSuperMethod(predicate) != null
-            ) {
-                methods.remove(method)
-                methods.add(method)
+        val visited = if (includeSuperClassMethods) hashSetOf(this) else null
+        var current: ClassItem? = this
+        while (current != null) {
+            for (method in current.methods()) {
+                if (
+                    predicate.testOrTrue(method) ||
+                        method.findPredicateSuperMethod(predicate) != null
+                ) {
+                    methods.remove(method)
+                    methods.add(method)
+                }
             }
-        }
-        if (includeSuperClassMethods) {
-            superClass()?.filteredMethods(predicate, includeSuperClassMethods)?.let {
-                methods += it
-            }
+            if (!includeSuperClassMethods) break
+            val next = current.superClass()
+            current = if (next != null && visited!!.add(next)) next else null
         }
         return methods
     }
@@ -668,13 +952,20 @@ interface ClassItem :
             target = this
         )
 
+    /**
+     * Collect interface types reachable from this class that match [predicate] into [types],
+     * walking past filtered superclasses and superinterfaces while guarding against supertype
+     * cycles via [visited].
+     */
     private fun filteredInterfaceTypes(
         predicate: FilterPredicate?,
         types: LinkedHashSet<ClassTypeItem>,
         includeSelf: Boolean,
         includeParents: Boolean,
-        target: ClassItem
+        target: ClassItem,
+        visited: MutableSet<ClassItem> = HashSet(),
     ): Set<ClassTypeItem> {
+        if (!visited.add(this)) return types
         if (predicate != null) {
             superClass()?.let { superClass ->
                 if (!predicate.test(superClass)) {
@@ -684,6 +975,7 @@ interface ClassItem :
                         true,
                         includeParents,
                         target,
+                        visited,
                     )
                 }
             }
@@ -701,10 +993,17 @@ interface ClassItem :
                 }
                 types.add(type)
                 if (includeParents) {
-                    cls.filteredInterfaceTypes(predicate, types, true, includeParents, target)
+                    cls.filteredInterfaceTypes(
+                        predicate,
+                        types,
+                        true,
+                        includeParents,
+                        target,
+                        visited,
+                    )
                 }
             } else {
-                cls.filteredInterfaceTypes(predicate, types, true, includeParents, target)
+                cls.filteredInterfaceTypes(predicate, types, true, includeParents, target, visited)
             }
         }
         return types
@@ -728,10 +1027,28 @@ interface ClassItem :
      * `interface I1<T1> implements Root<T1>`, `interface I2<T2> implements Root<T2>`, and
      * `interface Root<T>`, this method will return `{T->X}` as the mapping from `C` to `Root`, not
      * `{T->Y}`.
+     *
+     * For raw supertypes (direct or intermediate), each affected type parameter is mapped to its
+     * erased bound ([TypeParameterItem.asErasedType]) per JLS 4.8. For non-static inner supertypes,
+     * captured enclosing outer class type parameters are included in the mapping, preserving
+     * implicitly captured enclosing type parameters for unqualified inner supertype references.
      */
     fun mapTypeVariables(target: ClassItem): TypeParameterBindings {
         // Optimize trying to map variables from a class to its self.
         if (this === target) return emptyMap()
+        return mapTypeVariablesWithRaw(target, mutableSetOf()).first
+    }
+
+    /**
+     * Cycle-safe helper for [mapTypeVariables] returning `(bindings, isRaw)`, where `isRaw` is
+     * `true` when any supertype step along the resolved path from `this` to [target] is a raw type
+     * per JLS 4.8.
+     */
+    private fun mapTypeVariablesWithRaw(
+        target: ClassItem,
+        visited: MutableSet<ClassItem>,
+    ): Pair<TypeParameterBindings, Boolean> {
+        if (this === target || !visited.add(this)) return Pair(emptyMap(), false)
 
         // Gather the supertypes to check for [target]. It is only possible for [target] to be found
         // in the class hierarchy through this class's interfaces if [target] is an interface.
@@ -748,43 +1065,328 @@ interface ClassItem :
 
             if (declaringClass.qualifiedName() == target.qualifiedName()) {
                 // The target has been found, return the map directly.
-                return mapTypeVariables(target, superClassType)
+                return mapTypeVariablesWithRaw(target, superClassType)
             } else {
                 // This superClassType isn't target, but maybe it has target as a superclass.
-                val nextLevelMap = declaringClass.mapTypeVariables(target)
+                val (nextLevelMap, nextLevelRaw) =
+                    declaringClass.mapTypeVariablesWithRaw(target, visited)
                 if (nextLevelMap.isNotEmpty()) {
-                    val thisLevelMap = mapTypeVariables(declaringClass, superClassType)
-                    // Link the two maps by removing intermediate type variables.
-                    return nextLevelMap.mapValues { (_, value) ->
-                        (value as? VariableTypeItem?)?.let { thisLevelMap[it.asTypeParameter] }
-                            ?: value
-                    }
+                    val (thisLevelMap, isRaw) =
+                        mapTypeVariablesWithRaw(declaringClass, superClassType)
+                    val linkedMap =
+                        if (isRaw) {
+                            // JLS 4.8: the supertypes of a raw type are the erasures of the
+                            // supertypes of any parameterization of that generic type.
+                            nextLevelMap.keys.associateWith { it.asErasedType() }
+                        } else {
+                            // Link the two maps by substituting intermediate type variables.
+                            nextLevelMap.mapValues { (_, value) -> value.convertType(thisLevelMap) }
+                        }
+                    return Pair(linkedMap, isRaw || nextLevelRaw)
                 }
             }
         }
-        return emptyMap()
+        return Pair(emptyMap(), false)
     }
 
     /**
-     * Creates a map between the type parameters of [declaringClass] and the arguments of
-     * [classTypeItem].
+     * Like [mapTypeVariables], but traverses the effective (post-revert) supertype hierarchy via
+     * [effectiveSuperClassType] and [effectiveInterfaceTypes], guarding against cycles in
+     * mixed-flag graphs.
      */
-    private fun mapTypeVariables(
-        declaringClass: ClassItem,
-        classTypeItem: ClassTypeItem
-    ): TypeParameterBindings {
-        // Don't include arguments of class types, for consistency with the old psi implementation.
-        // i.e. if the mapping is from `T -> List<String>` then just use `T -> List`.
-        // TODO (b/319300404): remove this section
-        val classTypeArguments =
-            classTypeItem.arguments.map {
-                if (it is ClassTypeItem && it.arguments.isNotEmpty()) {
-                    it.substitute(arguments = emptyList())
-                } else {
-                    it
+    fun effectiveMapTypeVariables(target: ClassItem): TypeParameterBindings {
+        if (this === target) return emptyMap()
+        return effectiveMapTypeVariablesWithRaw(target, HashSet()).first
+    }
+
+    /**
+     * Maps type parameters of [oldClass] (and any captured non-static enclosing outer classes,
+     * walked in tandem with [currentClass]) to the corresponding [TypeParameterItem]s on
+     * [currentClass], matching by name first and falling back to positional index.
+     */
+    private fun mapOldToCurrentTypeParameters(
+        oldClass: ClassItem,
+        currentClass: ClassItem,
+    ): Map<TypeParameterItem, TypeParameterItem> = buildMap {
+        var oldCls: ClassItem? = oldClass
+        var curCls: ClassItem? = currentClass
+        while (oldCls != null && curCls != null) {
+            val oldParams = oldCls.typeParameterList
+            val curParams = curCls.typeParameterList
+            if (oldParams.isNotEmpty() && curParams.isNotEmpty()) {
+                val currentByName = curParams.associateBy { it.name() }
+                for ((index, oldParam) in oldParams.withIndex()) {
+                    val currentParam = currentByName[oldParam.name()] ?: curParams.getOrNull(index)
+                    if (currentParam != null) {
+                        put(oldParam, currentParam)
+                    }
                 }
             }
-        return declaringClass.typeParameterList.zip(classTypeArguments).toMap()
+            oldCls =
+                if (oldCls.isClass() && !oldCls.modifiers.isStatic()) {
+                    oldCls.containingClass()
+                } else {
+                    null
+                }
+            curCls =
+                if (curCls.isClass() && !curCls.modifiers.isStatic()) {
+                    curCls.containingClass()
+                } else {
+                    null
+                }
+        }
+    }
+
+    /**
+     * Recursive helper for [effectiveMapTypeVariables] tracking [visited] classes to guard against
+     * cycles and returning `(bindings, isRaw)` so JLS 4.8 raw supertype erasure applies across
+     * reverted hierarchies.
+     */
+    private fun effectiveMapTypeVariablesWithRaw(
+        target: ClassItem,
+        visited: MutableSet<ClassItem>,
+    ): Pair<TypeParameterBindings, Boolean> {
+        if (this === target || !visited.add(this)) return Pair(emptyMap(), false)
+
+        // When this class reverts to a previously released declaration, any type arguments on its
+        // reverted supertype references use the previously released class's (and its captured
+        // enclosing outer classes') type parameters; rebind them to this class's type parameters so
+        // multi-level mapping links across codebases.
+        val oldClass = selectedApi.revertItem as? ClassItem
+        val oldToCurrentTypeParams: TypeParameterBindings =
+            if (oldClass != null) {
+                mapOldToCurrentTypeParameters(oldClass, this).mapValues { it.value.type() }
+            } else {
+                emptyMap()
+            }
+
+        fun mapStep(
+            declaringClass: ClassItem,
+            superClassType: ClassTypeItem,
+            includeOldKeys: Boolean,
+        ): Pair<TypeParameterBindings, Boolean> {
+            val oldDeclaring =
+                if (oldClass != null) {
+                    (declaringClass.selectedApi.revertItem as? ClassItem)
+                        ?: superClassType.resolveClass(oldClass.codebase)
+                } else {
+                    null
+                }
+            if (oldDeclaring == null) {
+                return mapTypeVariablesWithRaw(
+                    declaringClass,
+                    superClassType,
+                    useEffectiveHierarchy = true,
+                )
+            }
+            val (rawBindings, isRaw) =
+                mapTypeVariablesWithRaw(
+                    oldDeclaring,
+                    superClassType,
+                    useEffectiveHierarchy = true,
+                )
+            val declaringParamMap = mapOldToCurrentTypeParameters(oldDeclaring, declaringClass)
+            val mappedBindings = buildMap {
+                for ((oldParam, value) in rawBindings) {
+                    val convertedValue =
+                        if (oldToCurrentTypeParams.isNotEmpty()) {
+                            value.convertType(oldToCurrentTypeParams)
+                        } else {
+                            value
+                        }
+                    val currentParam = declaringParamMap[oldParam]
+                    if (includeOldKeys) {
+                        put(oldParam, convertedValue)
+                        if (currentParam != null) {
+                            put(currentParam, convertedValue)
+                        }
+                    } else {
+                        put(currentParam ?: oldParam, convertedValue)
+                    }
+                }
+            }
+            return Pair(mappedBindings, isRaw)
+        }
+
+        val candidates =
+            if (target.isInterface()) {
+                effectiveInterfaceTypes() + effectiveSuperClassType()
+            } else {
+                listOf(effectiveSuperClassType())
+            }
+
+        for (rawSuperType in candidates.filterNotNull()) {
+            val superClassType =
+                if (oldToCurrentTypeParams.isNotEmpty()) {
+                    rawSuperType.convertType(oldToCurrentTypeParams)
+                } else {
+                    rawSuperType
+                }
+            val declaringClass = superClassType.resolveClass(codebase) ?: continue
+
+            if (declaringClass.qualifiedName() == target.qualifiedName()) {
+                return mapStep(target, superClassType, includeOldKeys = false)
+            } else {
+                val (nextLevelMap, nextLevelRaw) =
+                    declaringClass.effectiveMapTypeVariablesWithRaw(target, visited)
+                if (nextLevelMap.isNotEmpty()) {
+                    val (thisLevelMap, isRaw) =
+                        mapStep(declaringClass, superClassType, includeOldKeys = true)
+                    val linkedMap =
+                        if (isRaw) {
+                            // JLS 4.8: the supertypes of a raw type are the erasures of the
+                            // supertypes of any parameterization of that generic type.
+                            nextLevelMap.keys.associateWith { it.asErasedType() }
+                        } else {
+                            nextLevelMap.mapValues { (_, value) -> value.convertType(thisLevelMap) }
+                        }
+                    return Pair(linkedMap, isRaw || nextLevelRaw)
+                }
+            }
+        }
+        return Pair(emptyMap(), false)
+    }
+
+    /**
+     * Creates a map between the type parameters of [declaringClass] (and any enclosing outer
+     * classes captured by a non-static inner [declaringClass]) and the arguments of
+     * [classTypeItem], together with whether [classTypeItem] is a raw type per JLS 4.8.
+     *
+     * When an enclosing outer class type has empty arguments on a non-raw inner supertype, checks
+     * whether that enclosing class is captured by `this`'s non-static enclosing class chain
+     * (unqualified inner supertype reference) before treating it as raw, traversing either the
+     * effective post-revert hierarchy (when [useEffectiveHierarchy] is `true`) or the source
+     * hierarchy.
+     */
+    private fun mapTypeVariablesWithRaw(
+        declaringClass: ClassItem,
+        classTypeItem: ClassTypeItem,
+        useEffectiveHierarchy: Boolean = false,
+    ): Pair<TypeParameterBindings, Boolean> {
+        val bindings = mutableMapOf<TypeParameterItem, TypeArgumentTypeItem>()
+        var isRaw = false
+
+        fun addBindingsForLevel(cls: ClassItem, type: ClassTypeItem?) {
+            val typeParameters = cls.typeParameterList
+            val typeArguments = type?.arguments.orEmpty()
+
+            if (cls !== declaringClass && !isRaw && typeArguments.isEmpty()) {
+                // An unqualified inner supertype reference (e.g. `class Derived extends Base<S>`
+                // inside `class Outer<T>`) leaves `outerClassType.arguments` empty even though
+                // `Outer` is implicitly parameterized by `this`'s captured enclosing class.
+                var enclosing =
+                    if (this@ClassItem.isClass() && !this@ClassItem.modifiers.isStatic()) {
+                        this@ClassItem.containingClass()
+                    } else {
+                        null
+                    }
+                while (enclosing != null) {
+                    if (enclosing.qualifiedName() == cls.qualifiedName()) {
+                        var currentTarget: ClassItem? = cls
+                        var currentEnclosing: ClassItem? = enclosing
+                        while (currentTarget != null) {
+                            val enclosingParams =
+                                if (
+                                    currentEnclosing?.qualifiedName() ==
+                                        currentTarget.qualifiedName()
+                                ) {
+                                    currentEnclosing.typeParameterList
+                                } else {
+                                    emptyList()
+                                }
+                            val enclosingParamsByName = enclosingParams.associateBy { it.name() }
+                            for ((index, typeParam) in
+                                currentTarget.typeParameterList.withIndex()) {
+                                val mappedParam =
+                                    enclosingParamsByName[typeParam.name()]
+                                        ?: enclosingParams.getOrNull(index)
+                                        ?: typeParam
+                                bindings[typeParam] = mappedParam.type()
+                            }
+                            currentTarget =
+                                if (
+                                    currentTarget.isClass() && !currentTarget.modifiers.isStatic()
+                                ) {
+                                    currentTarget.containingClass()
+                                } else {
+                                    null
+                                }
+                            currentEnclosing =
+                                if (
+                                    currentEnclosing != null &&
+                                        currentEnclosing.isClass() &&
+                                        !currentEnclosing.modifiers.isStatic()
+                                ) {
+                                    currentEnclosing.containingClass()
+                                } else {
+                                    null
+                                }
+                        }
+                        return
+                    }
+                    val (inheritedBindings, inheritedRaw) =
+                        if (useEffectiveHierarchy) {
+                            enclosing.effectiveMapTypeVariablesWithRaw(
+                                cls,
+                                mutableSetOf(this@ClassItem),
+                            )
+                        } else {
+                            enclosing.mapTypeVariablesWithRaw(cls, mutableSetOf(this@ClassItem))
+                        }
+                    if (inheritedBindings.isNotEmpty() || inheritedRaw) {
+                        bindings.putAll(inheritedBindings)
+                        if (inheritedRaw) {
+                            isRaw = true
+                        }
+                        return
+                    }
+                    enclosing =
+                        if (enclosing.isClass() && !enclosing.modifiers.isStatic()) {
+                            enclosing.containingClass()
+                        } else {
+                            null
+                        }
+                }
+            }
+
+            if (typeParameters.isNotEmpty()) {
+                if (isRaw || typeArguments.isEmpty()) {
+                    // Raw type (JLS 4.8): erase each type parameter to its erased bound.
+                    isRaw = true
+                    for (typeParam in typeParameters) {
+                        bindings[typeParam] = typeParam.asErasedType()
+                    }
+                } else {
+                    // Don't include arguments of class types, for consistency with the old psi
+                    // implementation. i.e. if the mapping is from `T -> List<String>` then just
+                    // use `T -> List`.
+                    // TODO (b/319300404): remove this section
+                    for ((typeParam, arg) in typeParameters.zip(typeArguments)) {
+                        bindings[typeParam] =
+                            if (arg is ClassTypeItem && arg.arguments.isNotEmpty()) {
+                                arg.substitute(arguments = emptyList())
+                            } else {
+                                arg
+                            }
+                    }
+                }
+            }
+
+            // A non-static inner class captures its enclosing class's type parameters.
+            if (cls.isClass() && !cls.modifiers.isStatic()) {
+                val containingClass = cls.containingClass() ?: return
+                addBindingsForLevel(containingClass, type?.outerClassType)
+            }
+        }
+
+        addBindingsForLevel(declaringClass, classTypeItem)
+        return if (isRaw) {
+            // An outer level may have turned raw after inner bindings were already recorded; erase
+            // all recorded bindings per JLS 4.8.
+            Pair(bindings.keys.associateWith { it.asErasedType() }, true)
+        } else {
+            Pair(bindings, false)
+        }
     }
 
     /**

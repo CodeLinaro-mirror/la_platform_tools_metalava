@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.text
 
 import com.android.tools.metalava.model.CallableItem
+import com.android.tools.metalava.model.MetalavaApi
 import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
@@ -46,6 +47,7 @@ import java.nio.file.Path
  * Some of these will be initialized from the version specific defaults and some will be overridden
  * on the command line.
  */
+@MetalavaApi
 data class FileFormat(
     val version: Version,
     /**

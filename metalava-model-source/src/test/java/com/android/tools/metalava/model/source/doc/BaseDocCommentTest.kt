@@ -21,6 +21,8 @@ import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.ReferencableItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TypeParameterScope
+import com.android.tools.metalava.model.api.flags.ApiFlagAction
+import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
 import com.android.tools.metalava.model.parser.LineMap
 import com.android.tools.metalava.model.scope.NameClassification
@@ -56,18 +58,20 @@ abstract class BaseDocCommentTest {
     }
 
     /**
-     * Create a [TestDocCommentContext] using [reporter], the optional [flagToEnabledStatus] map
-     * from flag name to enabled status, and the optional [includedSurfaces] set of surface names.
+     * Create a [TestDocCommentContext] using [reporter], the optional [flagToEnabledStatus] or
+     * [flagActions] maps, and the optional [includedSurfaces] set of surface names.
      */
     internal fun createDocContext(
         text: String,
         flagToEnabledStatus: Map<String, Boolean> = emptyMap(),
         includedSurfaces: Set<String> = emptySet(),
+        flagActions: Map<String, ApiFlagAction> = emptyMap(),
     ): TestDocCommentContext =
         TestDocCommentContext(
             TestDocumentationIssueReporter(reporter, LineMap.create(text)),
             flagToEnabledStatus,
             includedSurfaces,
+            flagActions,
         )
 
     /**
@@ -78,9 +82,10 @@ abstract class BaseDocCommentTest {
         expectedIssues: String = "",
         flagToEnabledStatus: Map<String, Boolean> = emptyMap(),
         includedSurfaces: Set<String> = emptySet(),
+        flagActions: Map<String, ApiFlagAction> = emptyMap(),
     ): Pair<DocComment, TestDocCommentContext> {
         val text = input.trimIndent()
-        val context = createDocContext(text, flagToEnabledStatus, includedSurfaces)
+        val context = createDocContext(text, flagToEnabledStatus, includedSurfaces, flagActions)
         val docComment =
             DocCommentParser.parseText(
                 context,
@@ -140,7 +145,22 @@ internal class TestDocCommentContext(
 
     /** The set of surface names included in the current API surface. */
     val includedSurfaces: Set<String> = emptySet(),
+
+    /** Optional map from flag name to [ApiFlagAction]. */
+    val flagActions: Map<String, ApiFlagAction> = emptyMap(),
 ) : DocCommentContext {
+
+    /**
+     * Pairs of `(qualifiedReferenceName, conditionFlagState)` observed by [checkReference] in call
+     * order.
+     */
+    val checkedReferences = mutableListOf<Pair<String, FlagState>>()
+
+    /** Mutable `@deprecated` section [FlagState] for testing lazy evaluation. */
+    var deprecatedFlagState: FlagState = FlagState.NONE
+
+    override val deprecatedSectionFlagState: FlagState
+        get() = deprecatedFlagState
 
     /** Qualify [sourceReference], if needed. */
     private fun qualifySourceReference(sourceReference: String): String =
@@ -168,17 +188,33 @@ internal class TestDocCommentContext(
                 )
         }
 
-    /** Implements [DocCommentContext.checkReference] as a no-op for parser unit tests. */
+    /**
+     * Implements [DocCommentContext.checkReference], recording each call in [checkedReferences].
+     */
     override fun checkReference(
         referencedItem: SelectableItem,
         reporter: LocationSpecificReporter,
-    ) = ReferenceCheckResult.Valid
+        conditionFlagState: FlagState,
+    ): ReferenceCheckResult {
+        val name = (referencedItem as? ClassItem)?.qualifiedName() ?: referencedItem.toString()
+        checkedReferences += name to conditionFlagState
+        return ReferenceCheckResult.Valid
+    }
 
     /** Implements [ExprContext.isFlagEnabled]. */
-    override fun isFlagEnabled(flagName: String) = flagToEnabledStatus[flagName] ?: false
+    override fun isFlagEnabled(flagName: String) =
+        flagActions[flagName]?.let { !it.revert } ?: flagToEnabledStatus[flagName] ?: false
 
     /** Implements [ExprContext.includesSurface]. */
     override fun includesSurface(surfaceName: String) = surfaceName in includedSurfaces
+
+    /** Implements [ExprContext.additionFlagState]. */
+    override fun additionFlagState(flagName: String): FlagState {
+        val action =
+            flagActions[flagName]
+                ?: if (isFlagEnabled(flagName)) ApiFlagAction.KEEP else ApiFlagAction.REVERT
+        return FlagState.additionFlag(flagName, action)
+    }
 
     override fun ordinalInParamsList(name: String) = 0
 

@@ -14,6 +14,10 @@
  * limitations under the License.
  */
 
+import com.android.tools.metalava.apitracking.METALAVA_DISTRIBUTION_CATEGORY
+import com.android.tools.metalava.apitracking.METALAVA_DISTRIBUTION_CONFIGURATION
+import org.gradle.api.attributes.Category
+
 plugins {
     id("application")
     id("org.jetbrains.kotlin.jvm")
@@ -50,10 +54,14 @@ dependencies {
 
     // Include :metalava-model-turbine in tests when available (it is only included in
     // settings.gradle.kts when ../../external/turbine is present in the checkout).
-    findProject(":metalava-model-turbine")?.let { testRuntimeOnly(it) }
+    if (findProject(":metalava-model-turbine") != null) {
+        testRuntimeOnly(project(":metalava-model-turbine"))
+    }
 }
 
 val testDataDir = layout.projectDirectory.dir("src/testdata")
+val stubAnnotationsSrcDir =
+    isolated.rootProject.projectDirectory.dir("stub-annotations/src/main/java")
 
 tasks.named<Test>("test").configure {
     // Add some additional environment variables to pass in some directories needed by the test.
@@ -62,6 +70,16 @@ tasks.named<Test>("test").configure {
             "METALAVA_TESTDATA_DIR" to testDataDir.asFile.absolutePath,
         )
     )
+
+    // Track stub-annotations sources with relative path sensitivity and pass the absolute path at
+    // execution time so it is not baked into the build cache key.
+    inputs
+        .dir(stubAnnotationsSrcDir)
+        .withPropertyName("stubAnnotationsSrcDir")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+
+    val stubAnnotationsSrcDirPath = stubAnnotationsSrcDir.asFile.absolutePath
+    doFirst { environment["METALAVA_STUB_ANNOTATIONS_SRC_DIR"] = stubAnnotationsSrcDirPath }
 }
 
 // Copy the version.properties from the root project into its own directory.
@@ -73,3 +91,12 @@ val copyVersion =
 
 // Add the version directory to the directories from which the jar is built.
 sourceSets.getByName("main").output.dir(copyVersion)
+
+// Expose the installed CLI distribution with zero outgoing transitive dependencies so tracked
+// projects (including leaf libraries depended on by :metalava) can invoke Metalava without cycles.
+configurations.consumable(METALAVA_DISTRIBUTION_CONFIGURATION) {
+    attributes {
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(METALAVA_DISTRIBUTION_CATEGORY))
+    }
+    outgoing.artifact(tasks.named("installDist"))
+}

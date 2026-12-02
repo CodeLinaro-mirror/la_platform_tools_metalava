@@ -19,6 +19,7 @@ package {
 java_library_host {
     name: "metalava-signature-reader",
     static_libs: [
+        "metalava-api-model",
         "metalava-model",
         "metalava-model-text",
     ],

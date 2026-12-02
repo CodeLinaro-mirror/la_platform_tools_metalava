@@ -149,4 +149,33 @@ class SignatureToDexCommandTest :
                 """,
         )
     }
+
+    @Test
+    fun `Test generate dex signatures - nested class precedes deprecated outer class`() {
+        checkDexSignatures(
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  @Deprecated public static interface Outer.Nested {
+                    method @Deprecated public void onEvent();
+                  }
+                }
+            """,
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  @Deprecated public class Outer {
+                    method @Deprecated public void doSomething();
+                  }
+                }
+            """,
+            expectedDex =
+                """
+                    Ltest/pkg/Outer;
+                    Ltest/pkg/Outer;->doSomething()V
+                    Ltest/pkg/Outer${'$'}Nested;
+                    Ltest/pkg/Outer${'$'}Nested;->onEvent()V
+                """,
+        )
+    }
 }

@@ -65,6 +65,15 @@ internal interface TagData : Comparable<TagData> {
      */
     fun printTagContents(contentPrinter: JavadocContentPrinter, content: JavadocContent?)
 
+    /**
+     * Validate this [TagData] once the unconsumed [remainder] content of the tag (such as a link
+     * label) has been extracted, reporting any issues to [reporter].
+     */
+    fun checkExtractedContent(
+        reporter: LocationSpecificReporter,
+        remainder: JavadocContent?,
+    ) {}
+
     fun textMatches(predicate: (String) -> Boolean): Boolean = false
 }
 
@@ -330,3 +339,19 @@ internal object TagTypes {
 internal fun InvalidReferencableItem.reportIssue(reporter: LocationSpecificReporter) {
     reporter.report(Issues.UNRESOLVED_LINK, message)
 }
+
+/**
+ * Scope [this] with any [com.android.tools.metalava.model.api.flags.FlagState] covering
+ * `[startInclusive, endExclusive)` inside [text] (such as when an inline `{@if (flag(...))}`
+ * emitted the target of a `{@link}`, `@see`, or `@throws` tag).
+ */
+internal fun DocCommentContext.forTextRange(
+    text: CharSequence,
+    startInclusive: Int,
+    endExclusive: Int,
+): DocCommentContext =
+    if (text is com.android.tools.metalava.model.source.javadoc.JavadocText) {
+        withConditionFlagState(text.flagStateForRange(startInclusive, endExclusive))
+    } else {
+        this
+    }

@@ -21,9 +21,8 @@ import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.annotation.binding.bindTo
 
 /** Handles @android.processor.devicepolicy.PackagePolicyDefinition annotation. */
-class PackagePolicyAnnotationHandler(
-    context: DevicePolicyContext,
-) : BaseDevicePolicyAnnotationHandler(context) {
+class PackagePolicyAnnotationHandler(context: DevicePolicyContext) :
+    BaseDevicePolicyAnnotationHandler(context) {
     /**
      * Processes the [PackagePolicyDefinitionProxy] and returns the documentation for the policy.
      */
@@ -39,11 +38,11 @@ class PackagePolicyAnnotationHandler(
  *
  * @see bindTo
  */
-data class PackagePolicyDefinitionProxy(
-    val base: PolicyDefinitionProxy,
-) : DevicePolicy {
+data class PackagePolicyDefinitionProxy(val base: PolicyDefinitionProxy) : DevicePolicy {
     override fun generateDocRows(context: DevicePolicyContext): List<TableRow> = buildList {
         addAll(base.generateDocRows())
         add(TableRow("Policy value", renderPolicyValue("Package", emptyList())))
     }
+
+    override fun unwind(changes: List<PolicyChange>) = copy(base = base.unwind(changes))
 }

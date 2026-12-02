@@ -26,6 +26,8 @@ import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.item.ClassMemberMask
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.snapshot.CodebaseSnapshotTaker
+import com.android.tools.metalava.model.snapshot.NonFilteringDelegatingVisitor
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testing.testTypeString
@@ -2009,6 +2011,721 @@ class CommonClassItemTest : BaseModelTest() {
             assertEquals("test.pkg.Foo\$Bar", fooBarType.qualifiedName)
             assertNull(fooBarType.outerClassType)
             assertEquals("Ltest/pkg/Foo\$Bar;", fooBarType.internalName())
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
+    @Test
+    fun `Test mapTypeVariables on raw supertypes`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class GenericSuper<T, N extends Number> {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Mid<X extends Number> extends GenericSuper<X, X> {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class RawDirectSub extends GenericSuper {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class RawMidSub extends Mid {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class MidConcrete<X> extends GenericSuper<String, Integer> {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class RawMidConcreteSub extends MidConcrete {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class NonGenericMid extends GenericSuper<String, Integer> {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class GenericChild<X> extends NonGenericMid {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class RawGrandChild extends GenericChild {}
+                    """
+                ),
+            ),
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class GenericSuper<T, N extends java.lang.Number> {
+                          }
+                          public class Mid<X extends java.lang.Number> extends test.pkg.GenericSuper<X, X> {
+                          }
+                          public class RawDirectSub extends test.pkg.GenericSuper {
+                          }
+                          public class RawMidSub extends test.pkg.Mid {
+                          }
+                          public class MidConcrete<X> extends test.pkg.GenericSuper<java.lang.String, java.lang.Integer> {
+                          }
+                          public class RawMidConcreteSub extends test.pkg.MidConcrete {
+                          }
+                          public class NonGenericMid extends test.pkg.GenericSuper<java.lang.String, java.lang.Integer> {
+                          }
+                          public class GenericChild<X> extends test.pkg.NonGenericMid {
+                          }
+                          public class RawGrandChild extends test.pkg.GenericChild {
+                          }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val genericSuper = codebase.assertClass("test.pkg.GenericSuper")
+            val rawDirectSub = codebase.assertClass("test.pkg.RawDirectSub")
+            val rawMidSub = codebase.assertClass("test.pkg.RawMidSub")
+            val rawMidConcreteSub = codebase.assertClass("test.pkg.RawMidConcreteSub")
+            val rawGrandChild = codebase.assertClass("test.pkg.RawGrandChild")
+
+            val tParam = genericSuper.typeParameterList[0]
+            val nParam = genericSuper.typeParameterList[1]
+            val expectedErased = mapOf(tParam to "java.lang.Object", nParam to "java.lang.Number")
+
+            assertEquals(
+                expectedErased,
+                rawDirectSub.mapTypeVariables(genericSuper).mapValues { it.value.toTypeString() },
+            )
+            assertEquals(
+                expectedErased,
+                rawMidSub.mapTypeVariables(genericSuper).mapValues { it.value.toTypeString() },
+            )
+            assertEquals(
+                expectedErased,
+                rawMidConcreteSub.mapTypeVariables(genericSuper).mapValues {
+                    it.value.toTypeString()
+                },
+            )
+            assertEquals(
+                expectedErased,
+                rawGrandChild.mapTypeVariables(genericSuper).mapValues { it.value.toTypeString() },
+            )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
+    @Test
+    fun `Test mapTypeVariables on non-static inner and static nested supertypes`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class GenericBase<B> {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Outer<T> {
+                            public class Inner<U extends Number> {}
+                            public class InnerNoParams {}
+                            public class InnerMid extends GenericBase<T> {}
+                            public class InnerMidConcrete extends GenericBase<String> {}
+                            public static class StaticInner<S> {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubInner extends Outer<String>.Inner<Integer> {
+                            public SubInner(Outer<String> outer) { outer.super(); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubInnerNoParams extends Outer<String>.InnerNoParams {
+                            public SubInnerNoParams(Outer<String> outer) { outer.super(); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubInnerMid extends Outer<String>.InnerMid {
+                            public SubInnerMid(Outer<String> outer) { outer.super(); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class RawInnerSub extends Outer.Inner {
+                            public RawInnerSub(Outer outer) { outer.super(); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class RawInnerMidSub extends Outer.InnerMidConcrete {
+                            public RawInnerMidSub(Outer outer) { outer.super(); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubStaticInner extends Outer.StaticInner<Integer> {}
+                    """
+                ),
+            ),
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class GenericBase<B> {
+                          }
+                          public class Outer<T> {
+                          }
+                          public class Outer.Inner<U extends java.lang.Number> {
+                          }
+                          public class Outer.InnerMid extends test.pkg.GenericBase<T> {
+                          }
+                          public class Outer.InnerMidConcrete extends test.pkg.GenericBase<java.lang.String> {
+                          }
+                          public class Outer.InnerNoParams {
+                          }
+                          public static class Outer.StaticInner<S> {
+                          }
+                          public class RawInnerMidSub extends test.pkg.Outer.InnerMidConcrete {
+                          }
+                          public class RawInnerSub extends test.pkg.Outer.Inner {
+                          }
+                          public class SubInner extends test.pkg.Outer<java.lang.String>.Inner<java.lang.Integer> {
+                          }
+                          public class SubInnerMid extends test.pkg.Outer<java.lang.String>.InnerMid {
+                          }
+                          public class SubInnerNoParams extends test.pkg.Outer<java.lang.String>.InnerNoParams {
+                          }
+                          public class SubStaticInner extends test.pkg.Outer.StaticInner<java.lang.Integer> {
+                          }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val genericBase = codebase.assertClass("test.pkg.GenericBase")
+            val outer = codebase.assertClass("test.pkg.Outer")
+            val inner = codebase.assertClass("test.pkg.Outer.Inner")
+            val innerNoParams = codebase.assertClass("test.pkg.Outer.InnerNoParams")
+            val staticInner = codebase.assertClass("test.pkg.Outer.StaticInner")
+
+            val bParam = genericBase.typeParameterList[0]
+            val tParam = outer.typeParameterList[0]
+            val uParam = inner.typeParameterList[0]
+            val sParam = staticInner.typeParameterList[0]
+
+            val subInner = codebase.assertClass("test.pkg.SubInner")
+            val subInnerNoParams = codebase.assertClass("test.pkg.SubInnerNoParams")
+            val subInnerMid = codebase.assertClass("test.pkg.SubInnerMid")
+            val rawInnerSub = codebase.assertClass("test.pkg.RawInnerSub")
+            val rawInnerMidSub = codebase.assertClass("test.pkg.RawInnerMidSub")
+            val subStaticInner = codebase.assertClass("test.pkg.SubStaticInner")
+
+            assertEquals(
+                mapOf(uParam to "java.lang.Integer", tParam to "java.lang.String"),
+                subInner.mapTypeVariables(inner).mapValues { it.value.toTypeString() },
+            )
+
+            assertEquals(
+                mapOf(tParam to "java.lang.String"),
+                subInnerNoParams.mapTypeVariables(innerNoParams).mapValues {
+                    it.value.toTypeString()
+                },
+            )
+
+            assertEquals(
+                mapOf(bParam to "java.lang.String"),
+                subInnerMid.mapTypeVariables(genericBase).mapValues { it.value.toTypeString() },
+            )
+
+            assertEquals(
+                mapOf(uParam to "java.lang.Number", tParam to "java.lang.Object"),
+                rawInnerSub.mapTypeVariables(inner).mapValues { it.value.toTypeString() },
+            )
+
+            assertEquals(
+                mapOf(bParam to "java.lang.Object"),
+                rawInnerMidSub.mapTypeVariables(genericBase).mapValues { it.value.toTypeString() },
+            )
+
+            // Static nested classes do not capture enclosing class type parameters.
+            assertEquals(
+                mapOf(sParam to "java.lang.Integer"),
+                subStaticInner.mapTypeVariables(staticInner).mapValues { it.value.toTypeString() },
+            )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
+    @Test
+    fun `Test mapTypeVariables on unqualified inner supertypes`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Outer<T extends Number> {
+                            public class Base<U> {}
+                            public class Derived extends Base<String> {}
+                            public class DerivedRaw extends Base {}
+                            public static class StaticSub extends Outer.Base {
+                                public StaticSub(Outer outer) { outer.super(); }
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Leaf extends Outer<Integer>.Derived {
+                            public Leaf(Outer<Integer> outer) { outer.super(); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubOuter<S extends Number> extends Outer<S> {
+                            public class SubDerived extends Base<String> {}
+                        }
+                    """
+                ),
+            ),
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Leaf extends test.pkg.Outer<java.lang.Integer>.Derived {
+                          }
+                          public class Outer<T extends java.lang.Number> {
+                          }
+                          public class Outer.Base<U> {
+                          }
+                          public class Outer.Derived extends test.pkg.Outer.Base<java.lang.String> {
+                          }
+                          public class Outer.DerivedRaw extends test.pkg.Outer.Base {
+                          }
+                          public static class Outer.StaticSub extends test.pkg.Outer.Base {
+                          }
+                          public class SubOuter<S extends java.lang.Number> extends test.pkg.Outer<S> {
+                          }
+                          public class SubOuter.SubDerived extends test.pkg.Outer.Base<java.lang.String> {
+                          }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val outer = codebase.assertClass("test.pkg.Outer")
+            val base = codebase.assertClass("test.pkg.Outer.Base")
+            val derived = codebase.assertClass("test.pkg.Outer.Derived")
+            val derivedRaw = codebase.assertClass("test.pkg.Outer.DerivedRaw")
+            val staticSub = codebase.assertClass("test.pkg.Outer.StaticSub")
+            val leaf = codebase.assertClass("test.pkg.Leaf")
+            val subOuter = codebase.assertClass("test.pkg.SubOuter")
+            val subDerived = codebase.assertClass("test.pkg.SubOuter.SubDerived")
+
+            val tParam = outer.typeParameterList[0]
+            val uParam = base.typeParameterList[0]
+            val sParam = subOuter.typeParameterList[0]
+
+            val derivedMap = derived.mapTypeVariables(base)
+            assertEquals(
+                mapOf(uParam to "java.lang.String", tParam to "T"),
+                derivedMap.mapValues { it.value.toTypeString() },
+            )
+            assertSame(tParam, (derivedMap[tParam] as VariableTypeItem).asTypeParameter)
+
+            assertEquals(
+                mapOf(uParam to "java.lang.String", tParam to "java.lang.Integer"),
+                leaf.mapTypeVariables(base).mapValues { it.value.toTypeString() },
+            )
+            assertEquals(
+                mapOf(uParam to "java.lang.Object", tParam to "java.lang.Number"),
+                derivedRaw.mapTypeVariables(base).mapValues { it.value.toTypeString() },
+            )
+            assertEquals(
+                mapOf(uParam to "java.lang.Object", tParam to "java.lang.Number"),
+                staticSub.mapTypeVariables(base).mapValues { it.value.toTypeString() },
+            )
+
+            val subDerivedMap = subDerived.mapTypeVariables(base)
+            assertEquals(
+                mapOf(uParam to "java.lang.String", tParam to "S"),
+                subDerivedMap.mapValues { it.value.toTypeString() },
+            )
+            assertSame(sParam, (subDerivedMap[tParam] as VariableTypeItem).asTypeParameter)
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
+    @Test
+    fun `Test mapTypeVariables on 3-level nested and static intermediate supertypes`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class GrandOuter<A> {
+                            public class Outer<B> {
+                                public class Inner<C> {}
+                            }
+                            public static class StaticOuter<B> {
+                                public class Inner<C> {}
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubDeep extends GrandOuter<String>.Outer<Integer>.Inner<Long> {
+                            public SubDeep(GrandOuter<String>.Outer<Integer> outer) { outer.super(); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubStaticIntermediate extends GrandOuter.StaticOuter<Integer>.Inner<Long> {
+                            public SubStaticIntermediate(GrandOuter.StaticOuter<Integer> outer) { outer.super(); }
+                        }
+                    """
+                ),
+            ),
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class GrandOuter<A> {
+                          }
+                          public class GrandOuter.Outer<B> {
+                          }
+                          public class GrandOuter.Outer.Inner<C> {
+                          }
+                          public static class GrandOuter.StaticOuter<B> {
+                          }
+                          public class GrandOuter.StaticOuter.Inner<C> {
+                          }
+                          public class SubDeep extends test.pkg.GrandOuter<java.lang.String>.Outer<java.lang.Integer>.Inner<java.lang.Long> {
+                          }
+                          public class SubStaticIntermediate extends test.pkg.GrandOuter.StaticOuter<java.lang.Integer>.Inner<java.lang.Long> {
+                          }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val grandOuter = codebase.assertClass("test.pkg.GrandOuter")
+            val outer = codebase.assertClass("test.pkg.GrandOuter.Outer")
+            val inner = codebase.assertClass("test.pkg.GrandOuter.Outer.Inner")
+            val staticOuter = codebase.assertClass("test.pkg.GrandOuter.StaticOuter")
+            val staticInner = codebase.assertClass("test.pkg.GrandOuter.StaticOuter.Inner")
+            val subDeep = codebase.assertClass("test.pkg.SubDeep")
+            val subStaticIntermediate = codebase.assertClass("test.pkg.SubStaticIntermediate")
+
+            val aParam = grandOuter.typeParameterList[0]
+            val bParam = outer.typeParameterList[0]
+            val cParam = inner.typeParameterList[0]
+            val staticBParam = staticOuter.typeParameterList[0]
+            val staticCParam = staticInner.typeParameterList[0]
+
+            assertEquals(
+                mapOf(
+                    aParam to "java.lang.String",
+                    bParam to "java.lang.Integer",
+                    cParam to "java.lang.Long",
+                ),
+                subDeep.mapTypeVariables(inner).mapValues { it.value.toTypeString() },
+            )
+            assertEquals(
+                mapOf(
+                    staticBParam to "java.lang.Integer",
+                    staticCParam to "java.lang.Long",
+                ),
+                subStaticIntermediate.mapTypeVariables(staticInner).mapValues {
+                    it.value.toTypeString()
+                },
+            )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
+    @Test
+    fun `Test mapTypeVariables on multi-level array and nested outer type arguments`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class GenericBase<T> {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Box<A> {
+                            public class Entry {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class MidArray<X> extends GenericBase<X[]> {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubArray extends MidArray<String> {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class MidNested<X> extends GenericBase<Box<X>.Entry> {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubNested extends MidNested<String> {}
+                    """
+                ),
+            ),
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Box<A> {
+                          }
+                          public class Box.Entry {
+                          }
+                          public class GenericBase<T> {
+                          }
+                          public class MidArray<X> extends test.pkg.GenericBase<X[]> {
+                          }
+                          public class MidNested<X> extends test.pkg.GenericBase<test.pkg.Box<X>.Entry> {
+                          }
+                          public class SubArray extends test.pkg.MidArray<java.lang.String> {
+                          }
+                          public class SubNested extends test.pkg.MidNested<java.lang.String> {
+                          }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val genericBase = codebase.assertClass("test.pkg.GenericBase")
+            val subArray = codebase.assertClass("test.pkg.SubArray")
+            val subNested = codebase.assertClass("test.pkg.SubNested")
+            val tParam = genericBase.typeParameterList[0]
+
+            assertEquals(
+                mapOf(tParam to "java.lang.String[]"),
+                subArray.mapTypeVariables(genericBase).mapValues { it.value.toTypeString() },
+            )
+            assertEquals(
+                mapOf(tParam to "test.pkg.Box<java.lang.String>.Entry"),
+                subNested.mapTypeVariables(genericBase).mapValues { it.value.toTypeString() },
+            )
+        }
+    }
+
+    /**
+     * Verify that `mapTypeVariables` propagates rawness across multi-hop enclosing raw supertypes
+     * and erases already-recorded inner bindings when an outer enclosing level is raw per JLS 4.8.
+     */
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
+    @Test
+    fun `Test mapTypeVariables on multi-hop raw enclosing supertype`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class GenericSuper<X extends Number> {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Outer<T extends Number> {
+                            public class BaseNoParam extends GenericSuper<Integer> {}
+                            public class Base<U extends CharSequence> extends GenericSuper<Integer> {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class MidOuter extends Outer {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubOuter extends MidOuter {
+                            public class SubDerivedNoParam extends BaseNoParam {}
+                            public class SubDerived extends Base<String> {}
+                        }
+                    """
+                ),
+            ),
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class GenericSuper<X extends java.lang.Number> {
+                          }
+                          public class MidOuter extends test.pkg.Outer {
+                          }
+                          public class Outer<T extends java.lang.Number> {
+                          }
+                          public class Outer.Base<U extends java.lang.CharSequence> extends test.pkg.GenericSuper<java.lang.Integer> {
+                          }
+                          public class Outer.BaseNoParam extends test.pkg.GenericSuper<java.lang.Integer> {
+                          }
+                          public class SubOuter extends test.pkg.MidOuter {
+                          }
+                          public class SubOuter.SubDerived extends test.pkg.Outer.Base<java.lang.String> {
+                          }
+                          public class SubOuter.SubDerivedNoParam extends test.pkg.Outer.BaseNoParam {
+                          }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val genericSuper = codebase.assertClass("test.pkg.GenericSuper")
+            val outer = codebase.assertClass("test.pkg.Outer")
+            val base = codebase.assertClass("test.pkg.Outer.Base")
+            val subDerivedNoParam = codebase.assertClass("test.pkg.SubOuter.SubDerivedNoParam")
+            val subDerived = codebase.assertClass("test.pkg.SubOuter.SubDerived")
+
+            val xParam = genericSuper.typeParameterList[0]
+            val tParam = outer.typeParameterList[0]
+            val uParam = base.typeParameterList[0]
+
+            assertEquals(
+                mapOf(xParam to "java.lang.Number"),
+                subDerivedNoParam.mapTypeVariables(genericSuper).mapValues {
+                    it.value.toTypeString()
+                },
+            )
+            assertEquals(
+                mapOf(uParam to "java.lang.CharSequence", tParam to "java.lang.Number"),
+                subDerived.mapTypeVariables(base).mapValues { it.value.toTypeString() },
+            )
+            assertEquals(
+                mapOf(xParam to "java.lang.Number"),
+                subDerived.mapTypeVariables(genericSuper).mapValues { it.value.toTypeString() },
+            )
+        }
+    }
+
+    /**
+     * Verify that cross-codebase `mapTypeVariables` on an unqualified inner supertype maps the
+     * target outer class's type parameters to the receiver's enclosing class type parameters rather
+     * than leaking the target codebase's `TypeParameterItem`.
+     */
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
+    @Test
+    fun `Test mapTypeVariables on cross-codebase unqualified inner supertype`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Outer<T extends Number> {
+                            public class Base<U> {}
+                            public class Derived extends Base<String> {}
+                        }
+                    """
+                ),
+            ),
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Outer<T extends java.lang.Number> {
+                          }
+                          public class Outer.Base<U> {
+                          }
+                          public class Outer.Derived extends test.pkg.Outer.Base<java.lang.String> {
+                          }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val snapshotCodebase =
+                CodebaseSnapshotTaker.takeSnapshot(
+                    codebase,
+                    definitionVisitorFactory = ::NonFilteringDelegatingVisitor,
+                    referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
+                    includeDocumentation = false,
+                )
+
+            val originalOuter = codebase.assertClass("test.pkg.Outer")
+            val originalBase = codebase.assertClass("test.pkg.Outer.Base")
+            val snapshotOuter = snapshotCodebase.assertClass("test.pkg.Outer")
+            val snapshotDerived = snapshotCodebase.assertClass("test.pkg.Outer.Derived")
+
+            val originalT = originalOuter.typeParameterList[0]
+            val originalU = originalBase.typeParameterList[0]
+            val bindings = snapshotDerived.mapTypeVariables(originalBase)
+
+            assertEquals(
+                mapOf(originalU to "java.lang.String", originalT to "T"),
+                bindings.mapValues { it.value.toTypeString() },
+            )
+            assertSame(
+                snapshotOuter.typeParameterList[0],
+                (bindings[originalT] as VariableTypeItem).asTypeParameter,
+            )
         }
     }
 }

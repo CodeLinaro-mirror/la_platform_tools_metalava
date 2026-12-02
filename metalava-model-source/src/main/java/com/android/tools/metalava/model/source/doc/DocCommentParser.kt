@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.source.doc
 
+import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.parser.TokenStream
 import com.android.tools.metalava.model.source.javadoc.ExprBuilder
 import com.android.tools.metalava.model.source.javadoc.TokenIssueReporter
@@ -48,6 +49,12 @@ private constructor(
     /** Reporter for documentation issues found while parsing block tags and descriptions. */
     private val reporter: DocumentationIssueReporter,
 ) {
+    /**
+     * Active [DocCommentContext] at the current parse position, updated inside active `@if`
+     * branches via [withScopedContext].
+     */
+    private var currentContext: DocCommentContext = context
+
     /** Backing field for [tokenIssueReporter], allocated only if an `@if` tag or error occurs. */
     private var _tokenIssueReporter: TokenIssueReporter? = null
 
@@ -65,9 +72,24 @@ private constructor(
             _exprBuilder
                 ?: ExprBuilder(text, context, tokenIssueReporter).also { _exprBuilder = it }
 
+    /**
+     * Execute [body] with [currentContext] temporarily updated via
+     * [DocCommentContext.withConditionFlagState] for [branchFlagState].
+     */
+    private inline fun <T> withScopedContext(branchFlagState: FlagState, body: () -> T): T {
+        if (branchFlagState === FlagState.NONE) return body()
+        val previous = currentContext
+        currentContext = previous.withConditionFlagState(branchFlagState)
+        return try {
+            body()
+        } finally {
+            currentContext = previous
+        }
+    }
+
     /** Parse [tokenStream] into a [DocComment]. */
     private fun parse(): DocComment {
-        val description = consumeDescriptionSupplier()
+        val description = consumeDescriptionSupplier(context)
 
         val blockTagSections = mutableListOf<BlockTagSection>()
         while (tokenStream.peekType() != DocCommentTokenType.EOF) {
@@ -127,9 +149,16 @@ private constructor(
         // active; skipping inactive branches prevents their references from being checked and
         // prevents inactive `:@deprecated` tags from marking the item as deprecated.
         if (active) {
-            val blockTagDescription = consumeDescriptionSupplier()
+            val sectionContext =
+                if (blockTagType == TagTypes.DEPRECATED) {
+                    currentContext.forDeprecatedSection()
+                } else {
+                    currentContext
+                }
+            val blockTagDescription = consumeDescriptionSupplier(sectionContext)
             addBlockTagSection(
                 blockTagSections,
+                sectionContext,
                 blockTagType,
                 blockTagDescription,
             )
@@ -186,7 +215,7 @@ private constructor(
             )
         }
 
-        val result = if (active) (expr?.evaluate(context) ?: false) else false
+        val result = if (active) (expr?.evaluate(currentContext) ?: false) else false
 
         if (tokenStream.peekType() != DocCommentTokenType.BRACE_OPEN) {
             val token = tokenStream.peek()
@@ -202,7 +231,13 @@ private constructor(
         }
 
         tokenStream.consume()
-        parseIfBranch(blockTagSections, active = active && result)
+        val trueBranchActive = active && result
+        val trueBranchFlagState =
+            if (trueBranchActive) expr?.branchFlagState(currentContext, true) ?: FlagState.NONE
+            else FlagState.NONE
+        withScopedContext(trueBranchFlagState) {
+            parseIfBranch(blockTagSections, active = trueBranchActive)
+        }
 
         if (tokenStream.match(DocCommentTokenType.IF_TAG_ELSE)) {
             if (tokenStream.peekType() != DocCommentTokenType.BRACE_OPEN) {
@@ -219,7 +254,13 @@ private constructor(
             }
 
             tokenStream.consume()
-            parseIfBranch(blockTagSections, active = active && !result)
+            val elseBranchActive = active && !result
+            val elseBranchFlagState =
+                if (elseBranchActive) expr?.branchFlagState(currentContext, false) ?: FlagState.NONE
+                else FlagState.NONE
+            withScopedContext(elseBranchFlagState) {
+                parseIfBranch(blockTagSections, active = elseBranchActive)
+            }
         }
     }
 
@@ -277,12 +318,13 @@ private constructor(
     /** Create a [DefaultBlockTagSection] and append it to [blockTagSections]. */
     private fun addBlockTagSection(
         blockTagSections: MutableList<BlockTagSection>,
+        sectionContext: DocCommentContext,
         blockTagType: TagType<*>,
         description: ContentSupplier,
     ) {
         blockTagSections.add(
             DefaultBlockTagSection(
-                context,
+                sectionContext,
                 blockTagType,
                 description,
             ),
@@ -293,12 +335,13 @@ private constructor(
      * If the next token is [DocCommentTokenType.DESCRIPTION], consumes it and wraps its slice in a
      * [LazyContentSupplier]; otherwise returns [ContentSupplier.NULL].
      */
-    private fun consumeDescriptionSupplier(): ContentSupplier {
+    private fun consumeDescriptionSupplier(sectionContext: DocCommentContext): ContentSupplier {
         if (tokenStream.peekType() != DocCommentTokenType.DESCRIPTION) {
             return ContentSupplier.NULL
         }
         val token = tokenStream.consume()
         return createDescriptionSupplier(
+            sectionContext,
             token.startOffset,
             token.endOffset,
         )
@@ -306,11 +349,12 @@ private constructor(
 
     /** Wrap `[startInclusive, endExclusive)` of [text] in a [LazyContentSupplier]. */
     private fun createDescriptionSupplier(
+        sectionContext: DocCommentContext,
         startInclusive: Int,
         endExclusive: Int,
     ): ContentSupplier =
         LazyContentSupplier(
-            context,
+            sectionContext,
             reporter,
             text,
             startInclusive,

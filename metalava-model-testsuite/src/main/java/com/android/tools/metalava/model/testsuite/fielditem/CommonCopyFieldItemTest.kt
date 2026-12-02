@@ -337,4 +337,28 @@ class CommonCopyFieldItemTest : CommonCopyInheritableItemTest<FieldItem>() {
             copiedMemberItem.assertExplicitlyDeprecated()
         }
     }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE)
+    @Test
+    fun `test duplicate preserves selected api variants`() {
+        runCopyTest(
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Source {
+                            field public int field;
+                          }
+                          public class Target extends test.pkg.Source {
+                          }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            sourceMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
+            copiedMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
+        }
+    }
 }

@@ -16,7 +16,12 @@
 
 package com.android.tools.metalava.model
 
-interface BaseModifierList {
+import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiModifiers
+import com.android.tools.metalava.api.model.ApiVisibility
+
+@MetalavaApi
+interface BaseModifierList : ApiModifiers {
     /**
      * List of [ModifierList]s contained within this.
      *
@@ -24,13 +29,34 @@ interface BaseModifierList {
      */
     val keywordList: List<ModifierKeyword>
 
-    fun annotations(): List<AnnotationItem>
+    @MetalavaApi fun annotations(): List<AnnotationItem>
 
-    fun getVisibilityLevel(): VisibilityLevel
+    override val annotations: List<AnnotationItem>
+        get() = annotations()
 
-    fun isPublic(): Boolean
+    @MetalavaApi fun getVisibilityLevel(): VisibilityLevel
 
-    fun isProtected(): Boolean
+    override val visibility: ApiVisibility
+        get() = getVisibilityLevel().toApiVisibility()
+
+    override val modifiers: Set<ApiModifier>
+        get() = buildSet {
+            if (isStatic()) add(ApiModifier.STATIC)
+            if (isAbstract()) add(ApiModifier.ABSTRACT)
+            if (isFinal()) add(ApiModifier.FINAL)
+        }
+
+    override fun hasModifier(modifier: ApiModifier): Boolean =
+        when (modifier) {
+            ApiModifier.STATIC -> isStatic()
+            ApiModifier.ABSTRACT -> isAbstract()
+            ApiModifier.FINAL -> isFinal()
+            else -> false
+        }
+
+    @MetalavaApi fun isPublic(): Boolean
+
+    @MetalavaApi fun isProtected(): Boolean
 
     fun isInternal(): Boolean
 
@@ -53,9 +79,9 @@ interface BaseModifierList {
 
     @MetalavaApi fun isStatic(): Boolean
 
-    fun isAbstract(): Boolean
+    @MetalavaApi fun isAbstract(): Boolean
 
-    fun isFinal(): Boolean
+    @MetalavaApi fun isFinal(): Boolean
 
     fun isNative(): Boolean
 
@@ -147,7 +173,8 @@ interface BaseModifierList {
      * Returns the annotation of the given qualified name (or equivalent) if found in this modifier
      * list
      */
-    fun findAnnotation(qualifiedName: String): AnnotationItem? {
+    @MetalavaApi
+    override fun findAnnotation(qualifiedName: String): AnnotationItem? {
         return findAnnotation { qualifiedName == it.qualifiedName }
     }
 
@@ -224,6 +251,7 @@ inline fun BaseModifierList.hasAnnotation(predicate: (AnnotationItem) -> Boolean
     return annotations().any(predicate)
 }
 
+@MetalavaApi
 interface ModifierList : BaseModifierList {
     /**
      * Take a snapshot of this for use in [targetCodebase].

@@ -72,8 +72,11 @@ internal class DefaultConstructorItem(
     // If this is the canonical constructor then set it as the primary constructor.
     override val isPrimary: Boolean = isPrimary || isCanonicalRecordConstructor()
 
+    override val returnType: ClassTypeItem
+        get() = returnType()
+
     /** Override to specialize the return type. */
-    override fun returnType() = super.returnType() as ClassTypeItem
+    override fun returnType() = super<DefaultCallableItem>.returnType() as ClassTypeItem
 
     /** Override to make sure that [type] is a [ClassTypeItem]. */
     override fun setType(type: TypeItem) {

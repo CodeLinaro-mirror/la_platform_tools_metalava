@@ -49,12 +49,16 @@ data class EnumPolicyDefinitionProxy(
     val resolutionMechanism: EnumResolutionMechanismProxy,
     val intDef: ClassItem?,
     val defaultValue: Int = -1,
+    /** Enum values to exclude from documentation since they are flag-disabled. */
+    val excludedEnumValues: Set<Int> = emptySet(),
 ) : DevicePolicy {
     val reporter = item.codebase.reporter
 
     override fun generateDocRows(context: DevicePolicyContext): List<TableRow> {
         val enumValueToCodeReference =
-            buildEnumValueToCodeReferenceMap(intDef, item, context.filterReference)
+            buildEnumValueToCodeReferenceMap(intDef, item, context.filterReference).filterKeys {
+                it !in excludedEnumValues
+            }
         val defaultValue = defaultValue
 
         return buildList {
@@ -86,6 +90,15 @@ data class EnumPolicyDefinitionProxy(
                 add(TableRow("Policy value", "<code>Integer</code>"))
             }
         }
+    }
+
+    /**
+     * Unwinds the specified changes, returning a new proxy reflecting the state before the changes.
+     */
+    override fun unwind(changes: List<PolicyChange>): EnumPolicyDefinitionProxy {
+        val unwoundBase = base.unwind(changes)
+        val newlyExcluded = changes.filterIsInstance<PolicyChange.EnumValue>().map { it.value }
+        return copy(base = unwoundBase, excludedEnumValues = excludedEnumValues + newlyExcluded)
     }
 }
 

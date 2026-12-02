@@ -182,7 +182,7 @@ class JDiffXmlWriter(
         writer.print("\"\n visibility=\"")
         writer.print(modifiers.getVisibilityModifiers())
         writer.print("\"")
-        if (field.isEnumConstant()) {
+        if (field.isEnumConstant) {
             // Metalava extension. JDiff doesn't support it.
             writer.print("\n metalava:enumConstant=\"true\"")
         }

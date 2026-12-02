@@ -21,9 +21,8 @@ import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.annotation.binding.bindTo
 
 /** Handles @android.processor.devicepolicy.ListOfStringPolicyDefinition annotation. */
-class ListOfStringPolicyAnnotationHandler(
-    context: DevicePolicyContext,
-) : BaseDevicePolicyAnnotationHandler(context) {
+class ListOfStringPolicyAnnotationHandler(context: DevicePolicyContext) :
+    BaseDevicePolicyAnnotationHandler(context) {
 
     /**
      * Processes the [ListOfStringPolicyDefinitionProxy] and returns the documentation for the
@@ -67,4 +66,6 @@ data class ListOfStringPolicyDefinitionProxy(
         }
         add(TableRow("Policy value", renderPolicyValue("List<String>", policyValueValidations)))
     }
+
+    override fun unwind(changes: List<PolicyChange>) = copy(base = base.unwind(changes))
 }

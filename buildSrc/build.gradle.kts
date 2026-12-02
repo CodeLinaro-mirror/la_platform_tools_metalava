@@ -14,6 +14,9 @@
  * limitations under the License.
  */
 
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
+import org.gradle.plugin.devel.tasks.ValidatePlugins
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -27,6 +30,10 @@ dependencies {
     implementation(libs.kotlinGradlePlugin)
     implementation(libs.androidGradlePlugin)
     implementation(libs.gson)
+
+    testImplementation(gradleTestKit())
+    testImplementation(libs.junit4)
+    testImplementation(libs.truth)
 }
 
 gradlePlugin {
@@ -38,6 +45,10 @@ gradlePlugin {
         create("metalava-model-provider-plugin") {
             id = "metalava-model-provider-plugin"
             implementationClass = "com.android.tools.metalava.MetalavaModelProviderPlugin"
+        }
+        create("metalava-api-tracking") {
+            id = "metalava-api-tracking"
+            implementationClass = "com.android.tools.metalava.apitracking.MetalavaApiTrackingPlugin"
         }
     }
 }
@@ -51,5 +62,53 @@ kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_17
         allWarningsAsErrors = true
+    }
+}
+
+tasks.withType<ValidatePlugins>().configureEach {
+    enableStricterValidation.set(true)
+    failOnWarning.set(true)
+}
+
+tasks.withType<Test>().configureEach {
+    // Normalize relative METALAVA_PREBUILTS_REPOS entries against tools/metalava (rather than
+    // buildSrc/) because TestKit writes them into generated settings.gradle.kts files inside
+    // temporary directories.
+    val rootProjectDir = layout.projectDirectory.dir("..").asFile
+    val defaultPrebuiltsDir =
+        layout.projectDirectory.dir("../../../prebuilts/metalava").asFile.canonicalPath
+    val prebuiltsReposProvider =
+        providers
+            .environmentVariable("METALAVA_PREBUILTS_REPOS")
+            .map { raw ->
+                raw.split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .joinToString(",") { path ->
+                        val file = File(path)
+                        (if (file.isAbsolute) file else File(rootProjectDir, path)).canonicalPath
+                    }
+            }
+            .orElse(defaultPrebuiltsDir)
+    val downloadDependenciesProvider =
+        providers.environmentVariable("DOWNLOAD_DEPENDENCIES").orElse("false")
+    val kotlinVersion = libs.versions.kotlin.get()
+
+    // Cap parallel forks to at most 3 because each TestKit worker starts/reuses a Gradle daemon;
+    // this runs buildSrc test classes concurrently without excessive daemon memory pressure.
+    maxHeapSize = "1024m"
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 3)
+
+    // Track behavioral properties as task inputs, but populate machine-specific repository paths
+    // inside doFirst so the buildSrc:test cache key remains relocatable across checkouts.
+    inputs.property("kotlinVersion", kotlinVersion)
+    inputs.property("downloadDependencies", downloadDependenciesProvider)
+    doFirst {
+        systemProperty("metalava.prebuilts.repos", prebuiltsReposProvider.get())
+        systemProperty("metalava.download.dependencies", downloadDependenciesProvider.get())
+    }
+    testLogging {
+        events = hashSetOf(TestLogEvent.FAILED, TestLogEvent.STANDARD_ERROR)
+        exceptionFormat = TestExceptionFormat.FULL
     }
 }

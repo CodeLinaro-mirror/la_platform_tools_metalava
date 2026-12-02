@@ -16,11 +16,13 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiCallable
 import java.util.Objects
 
 /** Common to [MethodItem] and [ConstructorItem]. */
 @MetalavaApi
-interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordComponentRelated {
+interface CallableItem :
+    MemberItem, TypeParameterListOwner, PossiblyRecordComponentRelated, ApiCallable {
 
     /** Whether this callable is a constructor or a method. */
     @MetalavaApi fun isConstructor(): Boolean
@@ -32,8 +34,14 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
      */
     @MetalavaApi fun returnType(): TypeItem
 
+    override val returnType: TypeItem
+        get() = returnType()
+
     /** The list of parameters */
     @MetalavaApi fun parameters(): List<ParameterItem>
+
+    override val parameters: List<ParameterItem>
+        get() = parameters()
 
     override fun describe(capitalize: Boolean) =
         describeCallableItem(includeParameterTypes = true, capitalize = capitalize)
@@ -95,7 +103,10 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
     override fun type() = returnType()
 
     /** Types of exceptions that this callable can throw */
-    fun throwsTypes(): List<ExceptionTypeItem>
+    @MetalavaApi fun throwsTypes(): List<ExceptionTypeItem>
+
+    override val throwsTypes: List<ExceptionTypeItem>
+        get() = throwsTypes()
 
     /** Returns true if this callable throws the given exception */
     fun throws(qualifiedName: String): Boolean {

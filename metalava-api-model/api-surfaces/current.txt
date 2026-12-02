@@ -1,0 +1,323 @@
+// Signature format: 6.0
+package com.android.tools.metalava.api.model {
+
+  public interface ApiAnnotation {
+    method public com.android.tools.metalava.api.model.ApiValue? attributeValue(String name);
+    method public default com.android.tools.metalava.api.model.ApiValue? explicitAttributeValue(String name);
+    method @InaccessibleFromKotlin public java.util.Map<String, com.android.tools.metalava.api.model.ApiValue> getExplicitAttributes();
+    method @InaccessibleFromKotlin public String getQualifiedName();
+    property public abstract java.util.Map<String, com.android.tools.metalava.api.model.ApiValue> explicitAttributes;
+    property public abstract String qualifiedName;
+  }
+
+  public interface ApiAnnotationValue extends com.android.tools.metalava.api.model.ApiValue {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiAnnotation getAnnotation();
+    property public abstract com.android.tools.metalava.api.model.ApiAnnotation annotation;
+  }
+
+  public interface ApiArrayType extends com.android.tools.metalava.api.model.ApiType {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType getComponentType();
+    method @InaccessibleFromKotlin public boolean isVarargs();
+    property public abstract com.android.tools.metalava.api.model.ApiType componentType;
+    property public abstract boolean isVarargs;
+  }
+
+  public interface ApiArrayValue extends com.android.tools.metalava.api.model.ApiValue {
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiValue> getElements();
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiValue> elements;
+  }
+
+  public interface ApiCallable extends com.android.tools.metalava.api.model.ApiMember {
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiParameter> getParameters();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType getReturnType();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiType> getThrowsTypes();
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiParameter> parameters;
+    property public abstract com.android.tools.metalava.api.model.ApiType returnType;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiType> throwsTypes;
+  }
+
+  public interface ApiClass extends com.android.tools.metalava.api.model.ApiItem {
+    method public default com.android.tools.metalava.api.model.ApiField? findField(String fieldName);
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiConstructor> getConstructors();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiField> getFields();
+    method @InaccessibleFromKotlin public String getFullName();
+    method @InaccessibleFromKotlin public boolean getHasTypeParameters();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClassType> getInterfaceTypes();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClassKind getKind();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiMethod> getMethods();
+    method @InaccessibleFromKotlin public String getQualifiedName();
+    method @InaccessibleFromKotlin public String getSimpleName();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClass? getSuperClass();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClassType? getSuperClassType();
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiConstructor> constructors;
+    property public abstract com.android.tools.metalava.api.model.ApiPackage containingPackage;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiField> fields;
+    property public abstract String fullName;
+    property public abstract boolean hasTypeParameters;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> interfaceTypes;
+    property public abstract com.android.tools.metalava.api.model.ApiClassKind kind;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiMethod> methods;
+    property public abstract String qualifiedName;
+    property public abstract String simpleName;
+    property public abstract com.android.tools.metalava.api.model.ApiClass? superClass;
+    property public abstract com.android.tools.metalava.api.model.ApiClassType? superClassType;
+  }
+
+  public final class ApiClassKind {
+    method @InaccessibleFromKotlin public String getName();
+    property public String name;
+    field public static final com.android.tools.metalava.api.model.ApiClassKind ANNOTATION_TYPE;
+    field public static final com.android.tools.metalava.api.model.ApiClassKind CLASS;
+    field public static final com.android.tools.metalava.api.model.ApiClassKind.Companion Companion;
+    field public static final com.android.tools.metalava.api.model.ApiClassKind ENUM;
+    field public static final com.android.tools.metalava.api.model.ApiClassKind INTERFACE;
+    field public static final com.android.tools.metalava.api.model.ApiClassKind RECORD;
+    field public static final com.android.tools.metalava.api.model.ApiClassKind TYPEALIAS;
+  }
+
+  public static final class ApiClassKind.Companion {
+    property public com.android.tools.metalava.api.model.ApiClassKind ANNOTATION_TYPE;
+    property public com.android.tools.metalava.api.model.ApiClassKind CLASS;
+    property public com.android.tools.metalava.api.model.ApiClassKind ENUM;
+    property public com.android.tools.metalava.api.model.ApiClassKind INTERFACE;
+    property public com.android.tools.metalava.api.model.ApiClassKind RECORD;
+    property public com.android.tools.metalava.api.model.ApiClassKind TYPEALIAS;
+  }
+
+  public interface ApiClassObjectValue extends com.android.tools.metalava.api.model.ApiValue {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType getType();
+    property public abstract com.android.tools.metalava.api.model.ApiType type;
+  }
+
+  public interface ApiClassType extends com.android.tools.metalava.api.model.ApiType {
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiType> getArguments();
+    method @InaccessibleFromKotlin public String getQualifiedName();
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiType> arguments;
+    property public abstract String qualifiedName;
+  }
+
+  public interface ApiCodebase {
+    method public com.android.tools.metalava.api.model.ApiClass? findApiClass(String className);
+    method public com.android.tools.metalava.api.model.ApiClass? findClass(String className);
+    method @InaccessibleFromKotlin public default java.util.List<com.android.tools.metalava.api.model.ApiClass> getAllClasses();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiPackage> getAllPackages();
+    property public default java.util.List<com.android.tools.metalava.api.model.ApiClass> allClasses;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiPackage> allPackages;
+  }
+
+  public interface ApiConstructor extends com.android.tools.metalava.api.model.ApiCallable {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClassType getReturnType();
+    property public abstract com.android.tools.metalava.api.model.ApiClassType returnType;
+  }
+
+  public interface ApiField extends com.android.tools.metalava.api.model.ApiMember {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiValue? getConstantValue();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType getType();
+    method @InaccessibleFromKotlin public boolean isEnumConstant();
+    property public abstract com.android.tools.metalava.api.model.ApiValue? constantValue;
+    property public abstract boolean isEnumConstant;
+    property public abstract com.android.tools.metalava.api.model.ApiType type;
+  }
+
+  public interface ApiFieldReferenceValue extends com.android.tools.metalava.api.model.ApiValue {
+    method @InaccessibleFromKotlin public String getFieldName();
+    method @InaccessibleFromKotlin public String getQualifiedClassName();
+    method public com.android.tools.metalava.api.model.ApiField? resolve();
+    property public abstract String fieldName;
+    property public abstract String qualifiedClassName;
+  }
+
+  public interface ApiItem {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClass? getContainingClass();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiPackage? getContainingPackage();
+    method @InaccessibleFromKotlin public String getItemDescription();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiModifiers getModifiers();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiItem? getParent();
+    property public abstract com.android.tools.metalava.api.model.ApiClass? containingClass;
+    property public abstract com.android.tools.metalava.api.model.ApiPackage? containingPackage;
+    property public abstract String itemDescription;
+    property public abstract com.android.tools.metalava.api.model.ApiModifiers modifiers;
+    property public abstract com.android.tools.metalava.api.model.ApiItem? parent;
+  }
+
+  public interface ApiLiteralValue extends com.android.tools.metalava.api.model.ApiValue {
+    method @InaccessibleFromKotlin public Object getUnderlyingValue();
+    property public abstract Object underlyingValue;
+  }
+
+  public interface ApiMember extends com.android.tools.metalava.api.model.ApiItem {
+    method @InaccessibleFromKotlin public String getName();
+    property public abstract com.android.tools.metalava.api.model.ApiClass containingClass;
+    property public abstract String name;
+  }
+
+  public interface ApiMethod extends com.android.tools.metalava.api.model.ApiCallable {
+    method @InaccessibleFromKotlin public boolean getHasTypeParameters();
+    property public abstract boolean hasTypeParameters;
+  }
+
+  public final class ApiModelExtensionsKt {
+    method @InaccessibleFromKotlin public static boolean isAbstract(com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isAnnotationType(com.android.tools.metalava.api.model.ApiClass);
+    method @InaccessibleFromKotlin public static boolean isClass(com.android.tools.metalava.api.model.ApiClass);
+    method @InaccessibleFromKotlin public static boolean isConstructor(com.android.tools.metalava.api.model.ApiCallable);
+    method @InaccessibleFromKotlin public static boolean isEnum(com.android.tools.metalava.api.model.ApiClass);
+    method @InaccessibleFromKotlin public static boolean isFinal(com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isInterface(com.android.tools.metalava.api.model.ApiClass);
+    method @InaccessibleFromKotlin public static boolean isInternal(com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isPackagePrivate(com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isPrivate(com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isProtected(com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isPublic(com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isRecord(com.android.tools.metalava.api.model.ApiClass);
+    method @InaccessibleFromKotlin public static boolean isStatic(com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isString(com.android.tools.metalava.api.model.ApiType);
+    method @InaccessibleFromKotlin public static boolean isTypeAlias(com.android.tools.metalava.api.model.ApiClass);
+    property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isAbstract;
+    property public static boolean com.android.tools.metalava.api.model.ApiClass.isAnnotationType;
+    property public static boolean com.android.tools.metalava.api.model.ApiClass.isClass;
+    property public static boolean com.android.tools.metalava.api.model.ApiCallable.isConstructor;
+    property public static boolean com.android.tools.metalava.api.model.ApiClass.isEnum;
+    property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isFinal;
+    property public static boolean com.android.tools.metalava.api.model.ApiClass.isInterface;
+    property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isInternal;
+    property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isPackagePrivate;
+    property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isPrivate;
+    property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isProtected;
+    property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isPublic;
+    property public static boolean com.android.tools.metalava.api.model.ApiClass.isRecord;
+    property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isStatic;
+    property public static boolean com.android.tools.metalava.api.model.ApiType.isString;
+    property public static boolean com.android.tools.metalava.api.model.ApiClass.isTypeAlias;
+  }
+
+  public final class ApiModifier {
+    method @InaccessibleFromKotlin public String getName();
+    property public String name;
+    field public static final com.android.tools.metalava.api.model.ApiModifier ABSTRACT;
+    field public static final com.android.tools.metalava.api.model.ApiModifier.Companion Companion;
+    field public static final com.android.tools.metalava.api.model.ApiModifier FINAL;
+    field public static final com.android.tools.metalava.api.model.ApiModifier STATIC;
+  }
+
+  public static final class ApiModifier.Companion {
+    property public com.android.tools.metalava.api.model.ApiModifier ABSTRACT;
+    property public com.android.tools.metalava.api.model.ApiModifier FINAL;
+    property public com.android.tools.metalava.api.model.ApiModifier STATIC;
+  }
+
+  public interface ApiModifiers {
+    method public com.android.tools.metalava.api.model.ApiAnnotation? findAnnotation(String qualifiedName);
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiAnnotation> getAnnotations();
+    method @InaccessibleFromKotlin public java.util.Set<com.android.tools.metalava.api.model.ApiModifier> getModifiers();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiVisibility getVisibility();
+    method public default boolean hasModifier(com.android.tools.metalava.api.model.ApiModifier modifier);
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiAnnotation> annotations;
+    property public abstract java.util.Set<com.android.tools.metalava.api.model.ApiModifier> modifiers;
+    property public abstract com.android.tools.metalava.api.model.ApiVisibility visibility;
+  }
+
+  public interface ApiPackage extends com.android.tools.metalava.api.model.ApiItem {
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClass> getAllClasses();
+    method @InaccessibleFromKotlin public String getQualifiedName();
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClass> allClasses;
+    property public abstract String qualifiedName;
+  }
+
+  public interface ApiParameter extends com.android.tools.metalava.api.model.ApiItem {
+    method @InaccessibleFromKotlin public String getName();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType getType();
+    property public abstract String name;
+    property public abstract com.android.tools.metalava.api.model.ApiType type;
+  }
+
+  public interface ApiType {
+    method public String toErasedTypeString();
+    method public String toSimpleTypeString();
+    method public String toTypeString();
+  }
+
+  public interface ApiValue {
+    method public default Boolean? asBoolean();
+    method public default java.util.List<com.android.tools.metalava.api.model.ApiValue> asFlatList();
+    method public default Integer? asInt();
+    method public default com.android.tools.metalava.api.model.ApiLiteralValue? asLiteralValue();
+    method public default Long? asLong();
+    method public default String? asString();
+    method public String toValueString();
+  }
+
+  public final class ApiVisibility {
+    method @InaccessibleFromKotlin public String getName();
+    property public String name;
+    field public static final com.android.tools.metalava.api.model.ApiVisibility.Companion Companion;
+    field public static final com.android.tools.metalava.api.model.ApiVisibility INTERNAL;
+    field public static final com.android.tools.metalava.api.model.ApiVisibility PACKAGE_PRIVATE;
+    field public static final com.android.tools.metalava.api.model.ApiVisibility PRIVATE;
+    field public static final com.android.tools.metalava.api.model.ApiVisibility PROTECTED;
+    field public static final com.android.tools.metalava.api.model.ApiVisibility PUBLIC;
+  }
+
+  public static final class ApiVisibility.Companion {
+    property public com.android.tools.metalava.api.model.ApiVisibility INTERNAL;
+    property public com.android.tools.metalava.api.model.ApiVisibility PACKAGE_PRIVATE;
+    property public com.android.tools.metalava.api.model.ApiVisibility PRIVATE;
+    property public com.android.tools.metalava.api.model.ApiVisibility PROTECTED;
+    property public com.android.tools.metalava.api.model.ApiVisibility PUBLIC;
+  }
+
+  public interface ApiWildcardType extends com.android.tools.metalava.api.model.ApiType {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType? getExtendsBound();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType? getSuperBound();
+    property public abstract com.android.tools.metalava.api.model.ApiType? extendsBound;
+    property public abstract com.android.tools.metalava.api.model.ApiType? superBound;
+  }
+
+  @kotlin.RequiresOptIn(message="Implementing Metalava model API interfaces outside Metalava is unsupported.", level=kotlin.RequiresOptIn.Level.ERROR) @kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.BINARY) public @interface InternalMetalavaModelApi {
+  }
+
+}
+
+package com.android.tools.metalava.api.signature {
+
+  public final class SignatureInput {
+    method public static com.android.tools.metalava.api.signature.SignatureInput fromFile(java.io.File file);
+    method public static com.android.tools.metalava.api.signature.SignatureInput fromStream(String filename, java.io.InputStream inputStream);
+    method public static com.android.tools.metalava.api.signature.SignatureInput fromText(String filename, String contents);
+    method @com.android.tools.metalava.api.model.InternalMetalavaModelApi public java.io.File? getFile();
+    method @InaccessibleFromKotlin public String getFilename();
+    method @com.android.tools.metalava.api.model.InternalMetalavaModelApi @kotlin.jvm.Throws(exceptionClasses=IOException::class) public String readContents() throws java.io.IOException;
+    property public String filename;
+    field public static final com.android.tools.metalava.api.signature.SignatureInput.Companion Companion;
+  }
+
+  public static final class SignatureInput.Companion {
+    method public com.android.tools.metalava.api.signature.SignatureInput fromFile(java.io.File file);
+    method public com.android.tools.metalava.api.signature.SignatureInput fromStream(String filename, java.io.InputStream inputStream);
+    method public com.android.tools.metalava.api.signature.SignatureInput fromText(String filename, String contents);
+  }
+
+  public final class SignatureParseException extends Exception {
+    ctor public SignatureParseException(String message);
+    ctor public SignatureParseException(String message, Throwable? cause);
+  }
+
+  public final class SignatureReader {
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public static com.android.tools.metalava.api.model.ApiCodebase parse(com.android.tools.metalava.api.signature.SignatureInput input) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public static com.android.tools.metalava.api.model.ApiCodebase parse(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public static com.android.tools.metalava.api.model.ApiCodebase parseFiles(java.util.List<? extends java.io.File> files) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    field public static final com.android.tools.metalava.api.signature.SignatureReader.Companion Companion;
+  }
+
+  public static final class SignatureReader.Companion {
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parse(com.android.tools.metalava.api.signature.SignatureInput input) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parse(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parseFiles(java.util.List<? extends java.io.File> files) throws com.android.tools.metalava.api.signature.SignatureParseException;
+  }
+
+  @com.android.tools.metalava.api.model.InternalMetalavaModelApi public interface SignatureReaderProvider {
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parse(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs) throws com.android.tools.metalava.api.signature.SignatureParseException;
+  }
+
+}
+

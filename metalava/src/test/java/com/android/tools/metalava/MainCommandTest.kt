@@ -17,6 +17,7 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFiles
+import com.android.tools.metalava.cli.common.ARG_SOURCE_MODEL_PROVIDER
 import com.android.tools.metalava.cli.common.BaseCommandTest
 import com.android.tools.metalava.cli.common.COMMON_BASELINE_OPTIONS_HELP
 import com.android.tools.metalava.cli.common.CommonOptions
@@ -26,6 +27,7 @@ import com.android.tools.metalava.cli.common.SOURCE_OPTIONS_HELP
 import com.android.tools.metalava.cli.compatibility.COMPATIBILITY_CHECK_OPTIONS_HELP
 import com.android.tools.metalava.cli.lint.API_LINT_OPTIONS_HELP
 import com.android.tools.metalava.cli.signature.SIGNATURE_FORMAT_OPTIONS_HELP
+import com.android.tools.metalava.cli.util.defaultSourceModelProviderName
 import java.io.File
 import org.junit.Assert
 import org.junit.Test
@@ -125,7 +127,13 @@ $EXPECTED_HELP
         val file = fileList.createFile(dir)
 
         commandTest {
-            args += listOf("main", "@$file")
+            args +=
+                listOf(
+                    "main",
+                    ARG_SOURCE_MODEL_PROVIDER,
+                    defaultSourceModelProviderName(),
+                    "@$file",
+                )
 
             verify {
                 fun normalize(f: File): String = f.relativeTo(dir).path

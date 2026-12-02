@@ -492,4 +492,106 @@ class ClassMergerTest : BaseTextCodebaseTest() {
             fooClass.methods().map { it.name() },
         )
     }
+
+    @Test
+    fun `Test re-declared typealias with ForRemoval preserves removed annotation`() {
+        runSignatureTest(
+            signature(
+                "first.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        public typealias Foo = String;
+                    }
+                """,
+            ),
+            signature(
+                "second.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        @ForRemoval public typealias Foo = String;
+                    }
+                """,
+            ),
+        ) {
+            val foo = codebase.assertTypeAlias("test.pkg.Foo")
+            assertTrue(foo.selectedApi.hasRemovedAnnotation())
+        }
+    }
+
+    @Test
+    fun `Test re-declared class with ForRemoval moves second file members to removed`() {
+        runSignatureTest(
+            signature(
+                "first.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        public class Foo {
+                            method public void firstMethod();
+                        }
+                    }
+                """,
+            ),
+            signature(
+                "second.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        @ForRemoval public class Foo {
+                            method public void secondMethod();
+                        }
+                    }
+                """,
+            ),
+        ) {
+            val foo = codebase.assertClass("test.pkg.Foo")
+            assertTrue(foo.selectedApi.hasRemovedAnnotation())
+            foo.assertMethod("firstMethod", emptyList())
+                .assertItemApiVariants("ApiVariantSet[main(C)]")
+            foo.assertMethod("secondMethod", emptyList())
+                .assertItemApiVariants("ApiVariantSet[main(R)]")
+        }
+    }
+
+    @Test
+    fun `Test incompatible real CLASS_PATH class followed by COMMAND_LINE throws exception`() {
+        val exception =
+            assertFailsWith<ApiParseException> {
+                ApiFile.parseApi(
+                    listOf(
+                        SignatureFile.fromText(
+                            "classpath.txt",
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                    public final class Foo {
+                                    }
+                                }
+                            """
+                                .trimIndent(),
+                            classOrigin = ClassOrigin.CLASS_PATH,
+                        ),
+                        SignatureFile.fromText(
+                            "source.txt",
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                    public abstract class Foo {
+                                    }
+                                }
+                            """
+                                .trimIndent(),
+                            classOrigin = ClassOrigin.COMMAND_LINE,
+                        ),
+                    )
+                )
+            }
+
+        assertEquals(
+            "source.txt:3: Incompatible class test.pkg.Foo definitions",
+            exception.message,
+        )
+    }
 }

@@ -80,6 +80,7 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
      */
     @get:Rule val entryPointCallerRule = EntryPointCallerRule { params.entryPointCallerTracker }
 
+    /** Parameters for a single documentation reference test case. */
     data class TestParams
     @EntryPoint
     constructor(
@@ -91,15 +92,19 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
          */
         val reference: String = name,
 
+        /** Optional explicit label supplied after [reference] in the input comment. */
+        val linkLabel: String? = null,
+
         /** The expected resolved reference of resolving [reference]. */
         val expectedResolvedReference: String,
 
         /**
          * The expected label that will be added, `null` if it does not add a label.
          *
-         * Defaults to [reference] with `#` replaced with `.`.
+         * Defaults to [linkLabel], or [reference] with `#` replaced with `.` when [linkLabel] is
+         * `null`.
          */
-        val expectedLinkLabel: String? = reference.replace('#', '.'),
+        val expectedLinkLabel: String? = linkLabel ?: reference.replace('#', '.'),
 
         /** The expected issues that will be reported. */
         val expectedIssues: String = "",
@@ -161,7 +166,6 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
                 ),
                 TestParams(
                     name = "#Test",
-                    // TODO(b/447588621): Resolve it to a constructor, e.g. `#Test()`
                     expectedResolvedReference = "#Test",
                     expectedLinkLabel = null,
                 ),
@@ -231,8 +235,15 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
                 TestParams(
                     name = "##uri-fragment",
                     expectedResolvedReference = "##uri-fragment",
-                    // TODO(b/447588621): Report an issue if no label is provided.
                     expectedLinkLabel = null,
+                    expectedIssues =
+                        "warning: Malformed reference `##uri-fragment`, URI fragment reference requires a label (ErrorWhenNew) [MalformedDocReference]",
+                ),
+                TestParams(
+                    name = "##uri-fragment label",
+                    reference = "##uri-fragment",
+                    linkLabel = "label",
+                    expectedResolvedReference = "##uri-fragment",
                 ),
 
                 // The # is optional when referencing members of the current class. The following
@@ -257,6 +268,16 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
                     expectedLinkLabel = null,
                 ),
                 TestParams(
+                    name = "noParamsMethod",
+                    expectedResolvedReference = "#noParamsMethod",
+                    expectedLinkLabel = null,
+                ),
+                TestParams(
+                    name = "intMethod",
+                    expectedResolvedReference = "#intMethod",
+                    expectedLinkLabel = null,
+                ),
+                TestParams(
                     name = "intMethod(int)",
                     expectedResolvedReference = "#intMethod(int)",
                     expectedLinkLabel = null,
@@ -271,6 +292,11 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
                     expectedResolvedReference = "another.pkg.Imported#staticallyImportedField",
                 ),
                 TestParams(
+                    name = "staticallyImportedCollectionMethod",
+                    expectedResolvedReference =
+                        "another.pkg.Imported#staticallyImportedCollectionMethod",
+                ),
+                TestParams(
                     name = "staticallyImportedCollectionMethod(Collection)",
                     expectedResolvedReference =
                         "another.pkg.Imported#staticallyImportedCollectionMethod(java.util.Collection)",
@@ -282,6 +308,10 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
                     expectedResolvedReference = "test.pkg.Other#field",
                     expectedIssues =
                         "warning: Malformed reference `Other.field`, missing '#', should be 'Other#field (ErrorWhenNew) [MalformedDocReference]",
+                ),
+                TestParams(
+                    name = "Other.noParamsMethod",
+                    expectedResolvedReference = "test.pkg.Other#noParamsMethod",
                 ),
                 TestParams(
                     name = "Other.intMethod(int)",
@@ -315,6 +345,60 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
                     expectedIssues =
                         "warning: Could not resolve a class called 'Imported.field.other' as could not find a package or class called 'field' in 'class another.pkg.Imported' (ErrorWhenNew) [UnresolvedLink]",
                 ),
+                TestParams(
+                    name = "Unknown",
+                    expectedResolvedReference = "Unknown",
+                    expectedLinkLabel = null,
+                    expectedIssues =
+                        "warning: Could not resolve 'Unknown' in 'class test.pkg.Test' (ErrorWhenNew) [UnresolvedLink]",
+                ),
+                TestParams(
+                    name = "unknown.pkg.Unknown",
+                    expectedResolvedReference = "unknown.pkg.Unknown",
+                    expectedLinkLabel = null,
+                    expectedIssues =
+                        "warning: Could not resolve 'unknown.pkg.Unknown' as could not find a package or class called 'unknown' in 'class test.pkg.Test' (ErrorWhenNew) [UnresolvedLink]",
+                ),
+                TestParams(
+                    name = "Other.unknownMember",
+                    expectedResolvedReference = "Other.unknownMember",
+                    expectedLinkLabel = null,
+                    expectedIssues =
+                        "warning: Could not resolve 'Other.unknownMember' as could not find 'unknownMember' in 'class test.pkg.Other' (ErrorWhenNew) [UnresolvedLink]",
+                ),
+                TestParams(
+                    name = "#unknownMember",
+                    expectedResolvedReference = "#unknownMember",
+                    expectedLinkLabel = null,
+                    expectedIssues =
+                        "warning: Could not resolve 'unknownMember' in 'class test.pkg.Test' (ErrorWhenNew) [UnresolvedLink]",
+                ),
+                TestParams(
+                    name = "Other#unknownMember",
+                    expectedResolvedReference = "test.pkg.Other#unknownMember",
+                    expectedIssues =
+                        "warning: Could not resolve 'unknownMember' in 'class test.pkg.Other' (ErrorWhenNew) [UnresolvedLink]",
+                ),
+                TestParams(
+                    name = "#Nested",
+                    expectedResolvedReference = "#Nested",
+                    expectedLinkLabel = null,
+                    expectedIssues =
+                        "warning: Could not resolve 'Nested' in 'class test.pkg.Test'; did you mean nested class 'Test.Nested'? (ErrorWhenNew) [UnresolvedLink]",
+                ),
+                TestParams(
+                    name = "Other#Nested",
+                    expectedResolvedReference = "test.pkg.Other#Nested",
+                    expectedIssues =
+                        "warning: Could not resolve 'Nested' in 'class test.pkg.Other'; did you mean nested class 'Other.Nested'? (ErrorWhenNew) [UnresolvedLink]",
+                ),
+                TestParams(
+                    name = "other.pkg.Another#Nested",
+                    expectedResolvedReference = "other.pkg.Another#Nested",
+                    expectedLinkLabel = null,
+                    expectedIssues =
+                        "warning: Could not resolve 'Nested' in 'class other.pkg.Another'; did you mean nested class 'other.pkg.Another.Nested'? (ErrorWhenNew) [UnresolvedLink]",
+                ),
 
                 // Reference a member of another class in the same package.
                 TestParams(
@@ -323,7 +407,6 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
                 ),
                 TestParams(
                     name = "Other#Other",
-                    // TODO(b/447588621): Resolve it to a constructor, e.g. `test.pkg.Other#Other()`
                     expectedResolvedReference = "test.pkg.Other#Other",
                 ),
                 TestParams(
@@ -369,6 +452,14 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
                     name = "Other##uri-fragment",
                     expectedResolvedReference = "test.pkg.Other##uri-fragment",
                     expectedLinkLabel = null,
+                    expectedIssues =
+                        "warning: Malformed reference `Other##uri-fragment`, URI fragment reference requires a label (ErrorWhenNew) [MalformedDocReference]",
+                ),
+                TestParams(
+                    name = "Other##uri-fragment label",
+                    reference = "Other##uri-fragment",
+                    linkLabel = "label",
+                    expectedResolvedReference = "test.pkg.Other##uri-fragment",
                 ),
 
                 // Reference a member of an imported class.
@@ -378,8 +469,6 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
                 ),
                 TestParams(
                     name = "Imported#Imported",
-                    // TODO(b/447588621): Resolve it to a constructor, e.g.
-                    //  `another.pkg.Imported#Imported()`
                     expectedResolvedReference = "another.pkg.Imported#Imported",
                 ),
                 TestParams(
@@ -425,6 +514,14 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
                     name = "Imported##uri-fragment",
                     expectedResolvedReference = "another.pkg.Imported##uri-fragment",
                     expectedLinkLabel = null,
+                    expectedIssues =
+                        "warning: Malformed reference `Imported##uri-fragment`, URI fragment reference requires a label (ErrorWhenNew) [MalformedDocReference]",
+                ),
+                TestParams(
+                    name = "Imported##uri-fragment label",
+                    reference = "Imported##uri-fragment",
+                    linkLabel = "label",
+                    expectedResolvedReference = "another.pkg.Imported##uri-fragment",
                 ),
 
                 // Reference a member of a fully qualified class.
@@ -435,8 +532,6 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
                 ),
                 TestParams(
                     name = "other.pkg.Another#Another",
-                    // TODO(b/447588621): Resolve it to a constructor, e.g.
-                    //  `other.pkg.Another#Another()`
                     expectedResolvedReference = "other.pkg.Another#Another",
                     expectedLinkLabel = null,
                 ),
@@ -490,6 +585,14 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
                     name = "other.pkg.Another##uri-fragment",
                     expectedResolvedReference = "other.pkg.Another##uri-fragment",
                     expectedLinkLabel = null,
+                    expectedIssues =
+                        "warning: Malformed reference `other.pkg.Another##uri-fragment`, URI fragment reference requires a label (ErrorWhenNew) [MalformedDocReference]",
+                ),
+                TestParams(
+                    name = "other.pkg.Another##uri-fragment label",
+                    reference = "other.pkg.Another##uri-fragment",
+                    linkLabel = "label",
+                    expectedResolvedReference = "other.pkg.Another##uri-fragment",
                 ),
             )
 
@@ -502,9 +605,13 @@ class CommonParameterizedDocReferenceTest : BaseModelTest() {
             }
     }
 
+    /**
+     * Verify that [params] resolves, formats its printed tag, and reports issues as expected for
+     * [testTagType].
+     */
     @Test
     fun `Documentation text`() {
-        val comment = testTagType.commentForReference(params.reference, null)
+        val comment = testTagType.commentForReference(params.reference, params.linkLabel)
         runSourceCodebaseTest(
             inputSet(
                 java(

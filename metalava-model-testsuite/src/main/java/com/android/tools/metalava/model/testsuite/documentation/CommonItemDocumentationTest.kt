@@ -1609,9 +1609,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
                 """
                     package test.pkg;
 
-                    import android.annotation.SuppressLint;
-
-                    @SuppressLint("UnflaggedApi")
+                    @SuppressWarnings("UnflaggedApi")
                     /** Some comment. */
                     public class Test {}
                 """
@@ -1634,9 +1632,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
                 """
                     package test.pkg;
 
-                    import android.annotation.SuppressLint;
-
-                    @SuppressLint("UnflaggedApi")
+                    @SuppressWarnings("UnflaggedApi")
                     // Inline comment
                     /** Some comment. */
                     /* Block comment. */
@@ -1802,6 +1798,58 @@ class CommonItemDocumentationTest : BaseModelTest() {
                     .trimIndent(),
                 writer.toString().trim()
             )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test documenting multiple variable declaration with multiple comments`() {
+        runSourceCodebaseTest(
+            java(
+                """
+                    package test.pkg;
+
+                    public class Test {
+                        /** Ignored earlier doc. */
+                        /** Closest doc. */
+                        public static final int A1 = 1, A2 = 2;
+
+                        // Preceding line comment.
+                        /** Doc after line comment. */
+                        public static final int B1 = 1, B2 = 2;
+
+                        /** Traditional doc. */
+                        /// Shadowing triple-slash comment.
+                        public static final int C1 = 1, C2 = 2;
+
+                        /// Preceding triple-slash comment.
+                        /** Traditional doc wins. */
+                        public static final int D1 = 1, D2 = 2;
+                    }
+                """
+            ),
+        ) {
+            val testClass = codebase.assertClass("test.pkg.Test")
+            testClass
+                .assertField("A1")
+                .assertPrintedDocumentation(expectedOutput = "/** Closest doc. */")
+            testClass
+                .assertField("A2")
+                .assertPrintedDocumentation(expectedOutput = "/** Closest doc. */")
+            testClass
+                .assertField("B1")
+                .assertPrintedDocumentation(expectedOutput = "/** Doc after line comment. */")
+            testClass
+                .assertField("B2")
+                .assertPrintedDocumentation(expectedOutput = "/** Doc after line comment. */")
+            testClass.assertField("C1").assertPrintedDocumentation(expectedOutput = "")
+            testClass.assertField("C2").assertPrintedDocumentation(expectedOutput = "")
+            testClass
+                .assertField("D1")
+                .assertPrintedDocumentation(expectedOutput = "/** Traditional doc wins. */")
+            testClass
+                .assertField("D2")
+                .assertPrintedDocumentation(expectedOutput = "/** Traditional doc wins. */")
         }
     }
 

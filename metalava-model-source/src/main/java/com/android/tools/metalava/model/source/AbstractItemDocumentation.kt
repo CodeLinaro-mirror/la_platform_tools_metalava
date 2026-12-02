@@ -29,6 +29,7 @@ import com.android.tools.metalava.model.ReferencableItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TypeParameterListOwner
 import com.android.tools.metalava.model.api.SurfaceSelectionRule
+import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
 import com.android.tools.metalava.model.api.surface.ReferenceKind
 import com.android.tools.metalava.model.doc.DocContent
@@ -61,6 +62,12 @@ internal interface DocCommentSupplier {
     /** Obtain the initial [DocComment]. */
     fun obtainInitialDocComment(): DocComment
 }
+
+/**
+ * Legacy API-surface block tags (`@hide`, `@doconly`, `@removed`) that are stripped before printing
+ * documentation comments so downstream tools (such as `doclava`) do not act on them.
+ */
+private val LEGACY_SURFACE_BLOCK_TAGS = setOf("hide", "doconly", "removed")
 
 /**
  * Abstract [ItemDocumentation] into which functionality that is common to all models will be added.
@@ -153,20 +160,36 @@ internal abstract class AbstractItemDocumentation(
                     mappedDocStubsAnnotationName(referencedItem) ?: return referencedItem
                 item.codebase.resolveClass(mappedName)
             }
-            is FieldItem -> {
-                val mappedName =
-                    mappedDocStubsAnnotationName(referencedItem.containingClass())
-                        ?: return referencedItem
-                val mappedClass = item.codebase.resolveClass(mappedName)
-                if (mappedClass != null) {
-                    mappedClass.findField(referencedItem.name()) ?: referencedItem
-                } else if (referencedItem.isDirectlyHiddenOrRemoved()) {
-                    referencedItem
-                } else {
-                    null
+            is FieldItem ->
+                effectiveMappedAnnotationMember(referencedItem) { mappedClass ->
+                    mappedClass.findField(referencedItem.name())
                 }
-            }
+            is MethodItem ->
+                effectiveMappedAnnotationMember(referencedItem) { mappedClass ->
+                    mappedClass.methods().firstOrNull { it.name() == referencedItem.name() }
+                }
             else -> referencedItem
+        }
+    }
+
+    /**
+     * Resolve [memberItem] to its counterpart on the replacement doc-stubs annotation class (if its
+     * containing class is a mapped annotation), or `null` when the replacement annotation is
+     * external and [memberItem] is not itself directly hidden or removed.
+     */
+    private inline fun effectiveMappedAnnotationMember(
+        memberItem: MemberItem,
+        findInMappedClass: (ClassItem) -> SelectableItem?,
+    ): SelectableItem? {
+        val mappedName =
+            mappedDocStubsAnnotationName(memberItem.containingClass()) ?: return memberItem
+        val mappedClass = item.codebase.resolveClass(mappedName)
+        return if (mappedClass != null) {
+            findInMappedClass(mappedClass) ?: memberItem
+        } else if (memberItem.isDirectlyHiddenOrRemoved()) {
+            memberItem
+        } else {
+            null
         }
     }
 
@@ -188,6 +211,7 @@ internal abstract class AbstractItemDocumentation(
     override fun checkReference(
         referencedItem: SelectableItem,
         reporter: LocationSpecificReporter,
+        conditionFlagState: FlagState,
     ): ReferenceCheckResult {
         val referenceStrategy = item.codebase.apiSurfaces.referenceStrategy
 
@@ -202,7 +226,13 @@ internal abstract class AbstractItemDocumentation(
             effectiveReferencedItem(referencedItem) ?: return ReferenceCheckResult.Valid
 
         // Check whether `targetItem` is accessible in documentation (`CORE` or `DOC_ONLY`).
-        val result = referenceStrategy.checkReference(item, targetItem, ReferenceKind.DOCUMENTATION)
+        val result =
+            referenceStrategy.checkReference(
+                item,
+                targetItem,
+                ReferenceKind.DOCUMENTATION,
+                conditionFlagState,
+            )
 
         // Report `HiddenDocReference` with the strategy's human-readable reason (e.g. "hidden").
         if (result is ReferenceCheckResult.Invalid) {
@@ -215,6 +245,10 @@ internal abstract class AbstractItemDocumentation(
         return result
     }
 
+    /** Implements [DocCommentContext.deprecatedSectionFlagState]. */
+    override val deprecatedSectionFlagState: FlagState
+        get() = item.selectedApi.deprecatedFlagState
+
     /** Implements [ExprContext.isFlagEnabled]. */
     override fun isFlagEnabled(flagName: String): Boolean {
         val apiFlags = item.codebase.config.apiFlags ?: return true
@@ -225,6 +259,10 @@ internal abstract class AbstractItemDocumentation(
     override fun includesSurface(surfaceName: String): Boolean {
         return surfaceName in item.codebase.apiSurfaces.main.includedSurfaceNames
     }
+
+    /** Implements [ExprContext.additionFlagState]. */
+    override fun additionFlagState(flagName: String): FlagState =
+        FlagState.additionFlag(flagName, item.codebase.config.apiFlags?.get(flagName)?.action)
 
     override val isHidden: Boolean
         get() {
@@ -290,6 +328,9 @@ internal abstract class AbstractItemDocumentation(
                 else -> null
             }
 
+    override val isKotlin: Boolean
+        get() = item.isKotlin()
+
     /** Implements [DocCommentContext.docTypeParser]. */
     override val docTypeParser: DocTypeParser
         get() = DocTypeParser.create(reporter = this, item)
@@ -305,6 +346,9 @@ internal abstract class AbstractItemDocumentation(
             return hasBlockTagOfType("removed")
         }
 
+    override val isDeprecated: Boolean
+        get() = hasBlockTagOfType("deprecated")
+
     override fun hasBlockTagOfType(blockTagType: String) =
         docComment.hasBlockTagOfType(blockTagType)
 
@@ -314,14 +358,11 @@ internal abstract class AbstractItemDocumentation(
         // printing would initialize [item.selectedApi] after `@hide` was removed.
         item.selectedApi
 
-        // Remove all `@hide`, and `@doconly` tags before printing to prevent them from being
-        // visible to the documentation generation tool that consumes the stubs. That is because the
-        // tool may act upon them, e.g. hiding any APIs that are tagged with `@hide`.
+        // Remove all `@hide`, `@doconly`, and `@removed` tags before printing to prevent them from
+        // being visible to the documentation generation tool that consumes the stubs. That is
+        // because the tool may act upon them, e.g. hiding any APIs that are tagged with `@hide`.
         docComment =
-            docComment.removeBlockTagSections {
-                val type = it.tagType.name
-                type == "hide" || type == "doconly"
-            }
+            docComment.removeBlockTagSections { it.tagType.name in LEGACY_SURFACE_BLOCK_TAGS }
 
         checkDocumentationBeforePrinting()
 

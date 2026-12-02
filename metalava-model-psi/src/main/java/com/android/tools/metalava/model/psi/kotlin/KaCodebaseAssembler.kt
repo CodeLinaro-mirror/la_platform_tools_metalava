@@ -297,7 +297,13 @@ private constructor(
             addingToPsiCodebase,
         )
     private val kaValueFactory = KaValueFactory(this, kaTypeItemFactory)
-    private val kaModifierFactory = KaModifierFactory(this)
+    private val kaModifierFactory =
+        KaModifierFactory(
+            this,
+            // Propagate file-level annotations to top-level callables for a multiplatform codebase,
+            // where the callables are not contained in a class.
+            propagateFileAnnotations = !addingToPsiCodebase
+        )
 
     override val itemFactory =
         DefaultItemFactory(

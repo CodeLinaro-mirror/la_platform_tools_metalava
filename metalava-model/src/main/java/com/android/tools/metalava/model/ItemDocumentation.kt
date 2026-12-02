@@ -55,6 +55,12 @@ interface ItemDocumentation {
     val isRemoved: Boolean
 
     /**
+     * True if the documentation itself marks the [Item] as deprecated (i.e. contains an
+     * `@deprecated` block tag).
+     */
+    val isDeprecated: Boolean
+
+    /**
      * Return a duplicate of this instance.
      *
      * [ItemDocumentation] instances can be mutable, and if they are then they must not be shared.

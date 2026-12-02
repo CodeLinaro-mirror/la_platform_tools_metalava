@@ -22,6 +22,7 @@ import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.containsNullWord
 import com.android.tools.metalava.doc.annotationhandlers.BaseDevicePolicyAnnotationHandler
 import com.android.tools.metalava.doc.annotationhandlers.DevicePolicyContext
+import com.android.tools.metalava.doc.annotationhandlers.DevicePolicyHistory
 import com.android.tools.metalava.doc.annotationhandlers.EnumPolicyAnnotationHandler
 import com.android.tools.metalava.doc.annotationhandlers.IntegerPolicyAnnotationHandler
 import com.android.tools.metalava.doc.annotationhandlers.ListOfEnumPolicyAnnotationHandler
@@ -53,13 +54,10 @@ import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.api.surface.ReferenceKind
 import com.android.tools.metalava.model.doc.DocContentOwner
-import com.android.tools.metalava.model.value.ArrayElementValue
 import com.android.tools.metalava.model.value.FieldReferenceValue
 import com.android.tools.metalava.model.value.FloatingPointValue
 import com.android.tools.metalava.model.value.IntegralValue
 import com.android.tools.metalava.model.value.Value
-import com.android.tools.metalava.model.value.asBoolean
-import com.android.tools.metalava.model.value.asInt
 import com.android.tools.metalava.model.value.asString
 import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
@@ -98,6 +96,8 @@ class DocAnalyzer(
 
     /** The [ApiSurface] whose items will be analyzed and/or enhanced. */
     apiSurface: ApiSurface,
+    /** The [DevicePolicyHistory] containing information about older, released device policies. */
+    private val devicePolicyHistory: DevicePolicyHistory? = null,
 ) {
     /** Filters that selects items that will be analyzed and/or enhanced. */
     private val apiFilters = ApiFilters(reference = ApiSurfacePredicate.wholeCoreApi(apiSurface))
@@ -161,7 +161,12 @@ class DocAnalyzer(
         codebase.accept(
             object : ApiFiltersVisitor(apiFilters = apiFilters) {
                 /** Contextual information for [BaseDevicePolicyAnnotationHandler]s. */
-                private val devicePolicyContext = DevicePolicyContext(filterReference)
+                private val devicePolicyContext =
+                    DevicePolicyContext(
+                        filterReference,
+                        policyHistory = devicePolicyHistory,
+                        apiVersionLabelProvider = apiVersionLabelProvider,
+                    )
 
                 override fun visitItem(item: Item) {
                     val annotations = item.modifiers.annotations()
@@ -517,7 +522,7 @@ class DocAnalyzer(
                         sb.append(valueAsJavadoc)
                         sb.append("</li>")
                     }
-                    sb.append("\n <ul>")
+                    sb.append("\n </ul>")
 
                     appendDocumentation(sb.toString(), item, true)
                 }
@@ -530,10 +535,7 @@ class DocAnalyzer(
                  * part of the API then wrap it in a `{@link ...}. Otherwise, just use its string
                  * representation.
                  */
-                private fun convertTypeDefValueToJavadoc(
-                    item: Item,
-                    value: ArrayElementValue
-                ): String? {
+                private fun convertTypeDefValueToJavadoc(item: Item, value: Value): String? {
                     val field = (value as? FieldReferenceValue)?.resolve()
                     return if (field is FieldItem) {
                         linkToField(item, field) {

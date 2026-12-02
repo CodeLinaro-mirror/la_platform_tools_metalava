@@ -16,13 +16,22 @@
 
 package com.android.tools.metalava.model.api
 
+import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.BaseTypeVisitor
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassOrigin
+import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ConstructorItem
+import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.MemberItem
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.TypeParameterItem
+import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.api.SurfaceSelectionRule.Effect
 import com.android.tools.metalava.model.api.flags.ApiFlag
 import com.android.tools.metalava.model.api.flags.ApiFlagAction
@@ -31,8 +40,11 @@ import com.android.tools.metalava.model.api.surface.ApiVariant
 import com.android.tools.metalava.model.api.surface.ApiVariantSet
 import com.android.tools.metalava.model.api.surface.ApiVariantType
 import com.android.tools.metalava.model.findAnnotation
+import com.android.tools.metalava.reporter.FileLocation
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /** Provides support for updating [SourceSelectedApi] instances. */
 class SelectedApiUpdater(
@@ -81,6 +93,14 @@ class SelectedApiUpdater(
 
     private val previouslyReleasedCodebase by
         lazy(LazyThreadSafetyMode.NONE) { previouslyReleasedCodebaseProvider() }
+
+    /**
+     * Outer `@FlaggedApi` [AnnotationItem]s that have already had [Issues.INVALID_FLAG_NESTING]
+     * reported on them, avoiding duplicate diagnostics when the same enclosing annotation is
+     * inherited by multiple nested classes.
+     */
+    private val reportedOuterFlagAnnotations: MutableSet<AnnotationItem> =
+        Collections.newSetFromMap(IdentityHashMap())
 
     /**
      * Find the item to which [item] will be reverted.
@@ -243,6 +263,26 @@ class SelectedApiUpdater(
                 checkParentIsVisible(item, parent)
             }
 
+            // Propagate any enclosing unreleased class's type-parameter dependencies and also
+            // check whether this item itself references an enclosing class's newly added or
+            // arity-changed type parameters (for example, a `@FlaggedApi` member inside a newly
+            // added unannotated `static` nested class hidden by a reverting outer class).
+            val childDependentApis =
+                if (!explicitlyHidden) {
+                    findDependentTypeParameterEnclosingApis(selectedApi, parent)
+                } else {
+                    emptySet()
+                }
+            val dependentTypeParamApis =
+                when {
+                    childDependentApis.isEmpty() -> parent.dependentTypeParamApis
+                    parent.dependentTypeParamApis.isEmpty() -> childDependentApis
+                    else -> parent.dependentTypeParamApis + childDependentApis
+                }
+            if (item is ClassItem && dependentTypeParamApis.isNotEmpty()) {
+                selectedApi.dependentTypeParamApis = dependentTypeParamApis
+            }
+
             // If this item is not explicitly hidden (i.e. its parent was hidden because it was
             // reverted and not in the previously released API), still check its @FlaggedApi
             // annotation for invalid flag nesting against the reverted parent. Because the
@@ -254,6 +294,7 @@ class SelectedApiUpdater(
                     parent,
                     flaggedApiAnnotation,
                     mayBeInPreviouslyReleasedApi = false,
+                    dependentTypeParamApis = dependentTypeParamApis,
                 )
             }
 
@@ -334,34 +375,108 @@ class SelectedApiUpdater(
             flaggedApiAnnotation = null
         }
 
+        val directDependentTypeParamApis =
+            findDependentTypeParameterEnclosingApis(selectedApi, parent)
+        val dependentTypeParamApis =
+            if (parent.dependentTypeParamApis.isEmpty()) {
+                directDependentTypeParamApis
+            } else if (directDependentTypeParamApis.isEmpty()) {
+                parent.dependentTypeParamApis
+            } else {
+                parent.dependentTypeParamApis + directDependentTypeParamApis
+            }
+        val uncheckedDependentTypeParamApis =
+            if (parent.dependentTypeParamApis.isEmpty()) {
+                dependentTypeParamApis
+            } else {
+                dependentTypeParamApis - parent.dependentTypeParamApis
+            }
+        if (
+            item is ClassItem &&
+                dependentTypeParamApis.isNotEmpty() &&
+                !selectedApi.wasPreviouslyReleased()
+        ) {
+            selectedApi.dependentTypeParamApis = dependentTypeParamApis
+            val minOuterAction = dependentTypeParamApis.minOf { it.typeParameterFlagAction }
+            if (minOuterAction < selectedApi.maxValidFlagAction) {
+                selectedApi.maxValidFlagAction = minOuterAction
+            }
+        }
+
+        // Whether this item is effectively removed (via a finalized `@RemovedFromApi` annotation,
+        // an enclosing removed parent, or a Javadoc `@removed` tag).
+        val effectivelyRemoved = removed || parent.removed || item.hasRemovedDocTag
+
+        // Whether this item is a previously released API scheduled for removal via an unfinalized
+        // `KEEP` `@RemovedFromApi @FlaggedApi` (directly or via its parent). Such items must not
+        // inherit enclosing-class or super-method reversion, which would revert them to their
+        // previously released item and silently drop `@ForRemoval @FlaggedApi`. Unreleased
+        // `forRemoval` items still inherit reversion so they remain hidden when their enclosing
+        // class reverts.
+        val previouslyReleasedForRemoval =
+            (forRemoval || parent.forRemoval) && isPreviouslyReleasedForRemoval(item, selectedApi)
+
         // Check whether the item is marked for revert only after verifying that it is not
-        // explicitly hidden from the target API surface.
-        if (!revert) {
+        // explicitly hidden from the target API surface, not effectively removed, and not a
+        // previously released item scheduled for removal (while unfinalized `@RemovedFromApi` items
+        // that were never previously released continue to inherit enclosing-class reversion).
+        // Items that genuinely depend on a reverting enclosing class type parameter always revert
+        // (even if removed or scheduled for removal), because that type parameter will not exist in
+        // the reverted snapshot's TypeParameterScope.
+        if (!revert && dependentTypeParamApis.any { it.revert }) {
+            revert = true
+        } else if (!revert && !effectivelyRemoved && !previouslyReleasedForRemoval) {
             if (
                 flaggedApiAnnotation == null && item.containingClass()?.isMarkedForRevert() == true
             ) {
                 revert = true
             } else if (item is MethodItem) {
-                // If any of a method's super methods are part of a unstable API that needs to be
-                // reverted then treat the method as if it is too.
-                revert = item.superMethods().any { methodItem -> methodItem.isMarkedForRevert() }
+                // If any of a method's effective super methods are part of an unstable API that
+                // needs to be reverted then treat the method as if it is too.
+                revert =
+                    item.effectiveSuperMethods().any { methodItem ->
+                        methodItem.isMarkedForRevert()
+                    }
             }
         }
 
+        val canInheritNonRemovalFlag = !effectivelyRemoved && !selectedApi.hasRemovedAnnotation
         var revertedItem: SelectableItem? = null
         if (revert) {
+            if (previouslyReleasedCodebase != null) {
+                // Even when `revertedItem == null` (e.g. a pulled-up method or field hidden by
+                // revert on a supertype), mark `containsRevertedItem` so snapshots restore any
+                // previously released members that subclasses had inherited from it.
+                item.codebase.markContainsRevertedItem()
+            }
             revertedItem = findRevertItem(item)
             if (revertedItem == null) {
                 // The item is being completely hidden by revert rather than reverting to a
-                // previously released item, so check its @FlaggedApi annotation and record its
-                // reverted state for enclosed items. findRevertItem(item) has already checked
-                // previouslyReleasedCodebase and returned null.
-                if (flaggedApiAnnotation != null) {
+                // previously released item, so check its @FlaggedApi annotation (or inherited
+                // enclosing @FlaggedApi when it depends on an outer newly added type parameter)
+                // and record its reverted state for enclosed items. findRevertItem(item) has
+                // already checked previouslyReleasedCodebase and returned null.
+                val typeParamCheckApis =
+                    if (flaggedApiAnnotation != null) {
+                        dependentTypeParamApis
+                    } else {
+                        uncheckedDependentTypeParamApis
+                    }
+                val effectiveAnnotation =
+                    flaggedApiAnnotation
+                        ?: if (canInheritNonRemovalFlag && typeParamCheckApis.isNotEmpty()) {
+                            inheritedNonRemovalFlaggedApi(item)
+                        } else {
+                            null
+                        }
+                if (effectiveAnnotation != null) {
                     checkFlaggedApi(
                         selectedApi,
                         parent,
-                        flaggedApiAnnotation,
+                        effectiveAnnotation,
                         mayBeInPreviouslyReleasedApi = false,
+                        dependentTypeParamApis = typeParamCheckApis,
+                        isInheritedAnnotation = flaggedApiAnnotation == null,
                     )
                 }
 
@@ -370,10 +485,51 @@ class SelectedApiUpdater(
                 selectedApi.markAsHidden(revert = true)
                 return
             } else {
-                // The codebase contains items which are to be reverted to previously released
-                // items. Because the item reverts to its previously released state, its
-                // @FlaggedApi annotation does not apply or restrict enclosed items.
-                item.codebase.markContainsRevertedItem()
+                val typeParamCheckApis =
+                    if (flaggedApiAnnotation != null) {
+                        dependentTypeParamApis
+                    } else {
+                        uncheckedDependentTypeParamApis
+                    }
+                val effectiveAnnotation =
+                    flaggedApiAnnotation
+                        ?: if (
+                            canInheritNonRemovalFlag &&
+                                (item is ClassItem || typeParamCheckApis.isNotEmpty())
+                        ) {
+                            inheritedNonRemovalFlaggedApi(item)
+                        } else {
+                            null
+                        }
+                if (item is ClassItem && revertedItem is ClassItem) {
+                    // Because `item` is reverting to `revertedItem`, any newly added type
+                    // parameters on `item` will be dropped on revert, so record them with
+                    // `ApiFlagAction.REVERT` unconditionally — even when `effectiveAnnotation` is
+                    // `null` (e.g., a `@RemovedFromApi @FlaggedApi(KEEP)` nested class forced to
+                    // revert by an enclosing reverting type parameter).
+                    val annotationForTypeParams =
+                        effectiveAnnotation?.takeIf {
+                            it.apiFlag != null && it.apiFlag !== ApiFlag.KEEP_ALL
+                        }
+                    recordNewlyAddedTypeParameters(
+                        selectedApi,
+                        item,
+                        revertedItem,
+                        annotationForTypeParams,
+                        ApiFlagAction.REVERT,
+                    )
+                }
+                if (typeParamCheckApis.isNotEmpty() && effectiveAnnotation != null) {
+                    checkFlaggedApi(
+                        selectedApi,
+                        parent,
+                        effectiveAnnotation,
+                        mayBeInPreviouslyReleasedApi = true,
+                        previouslyReleasedClassOverride = revertedItem as? ClassItem,
+                        dependentTypeParamApis = typeParamCheckApis,
+                        isInheritedAnnotation = flaggedApiAnnotation == null,
+                    )
+                }
             }
         } else if (flaggedApiAnnotation != null) {
             // The item is neither explicitly hidden nor being reverted, so check its @FlaggedApi
@@ -384,7 +540,50 @@ class SelectedApiUpdater(
                 parent,
                 flaggedApiAnnotation,
                 mayBeInPreviouslyReleasedApi = true,
+                dependentTypeParamApis = dependentTypeParamApis,
             )
+        } else if (canInheritNonRemovalFlag) {
+            // Check inherited non-removal enclosing @FlaggedApi annotations for:
+            // 1. Previously released nested classes that add type parameters without repeating
+            //    their enclosing class's @FlaggedApi annotation.
+            // 2. Unannotated items that introduce a dependency on a newly added enclosing type
+            //    parameter not already checked on their enclosing class, while inheriting a more
+            //    permanent @FlaggedApi from an inner class.
+            if (item is ClassItem && item.typeParameterList.isNotEmpty()) {
+                val inheritedAnnotation = inheritedNonRemovalFlaggedApi(item)
+                val apiFlag = inheritedAnnotation?.apiFlag
+                if (
+                    inheritedAnnotation != null &&
+                        apiFlag != null &&
+                        apiFlag !== ApiFlag.KEEP_ALL &&
+                        apiFlag.action != ApiFlagAction.FINALIZE
+                ) {
+                    val previouslyReleasedClass =
+                        previouslyReleasedCodebase?.let { item.findCorrespondingItemIn(it) }
+                    if (previouslyReleasedClass != null) {
+                        recordNewlyAddedTypeParameters(
+                            selectedApi,
+                            item,
+                            previouslyReleasedClass,
+                            inheritedAnnotation,
+                            apiFlag.action,
+                        )
+                    }
+                }
+            }
+            if (uncheckedDependentTypeParamApis.isNotEmpty()) {
+                val inheritedAnnotation = inheritedNonRemovalFlaggedApi(item)
+                if (inheritedAnnotation != null) {
+                    checkFlaggedApi(
+                        selectedApi,
+                        parent,
+                        inheritedAnnotation,
+                        mayBeInPreviouslyReleasedApi = true,
+                        dependentTypeParamApis = uncheckedDependentTypeParamApis,
+                        isInheritedAnnotation = true,
+                    )
+                }
+            }
         }
 
         // A file facade class does not belong to any API surfaces directly. Instead, it is only
@@ -408,7 +607,7 @@ class SelectedApiUpdater(
             // it removed; otherwise if it has a kept @FlaggedApi removal or is enclosed within a
             // forRemoval parent (and is not reverting to a previously released item) then mark it
             // as forRemoval.
-            if (revertedItem == null && (removed || parent.removed || item.hasRemovedDocTag)) {
+            if (revertedItem == null && effectivelyRemoved) {
                 selectedApi.removed = true
             } else if (revertedItem == null && (forRemoval || parent.forRemoval)) {
                 selectedApi.forRemoval = true
@@ -567,28 +766,80 @@ class SelectedApiUpdater(
     }
 
     /**
+     * Checks whether [item] corresponds to a previously released API item for scheduled-removal
+     * (`forRemoval`) revert suppression.
+     *
+     * Uses [SelectedApi.hasRevertItem] so elided previously released overrides (whose revert item
+     * is synthesized from an ancestor method) are recognized alongside directly emitted items, and
+     * falls back to the exposed `backingField` or `getter` for Kotlin [PropertyItem]s against
+     * Format 2.0 previously released signature files that do not emit `property` declarations.
+     */
+    internal fun isPreviouslyReleasedForRemoval(
+        item: SelectableItem,
+        selectedApi: SourceSelectedApi<*>,
+    ): Boolean {
+        if (selectedApi.hasRevertItem()) return true
+        if (item is PropertyItem) {
+            val backingField = item.backingField
+            if (
+                backingField != null &&
+                    backingField.modifiers.hasApiVisibility() &&
+                    backingField.selectedApi.wasPreviouslyReleased()
+            ) {
+                return true
+            }
+            val getter = item.getter
+            if (getter != null && getter.selectedApi.hasRevertItem()) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
      * Check `@FlaggedApi` [annotation] on [selectedApi]'s item for invalid flag nesting.
      *
-     * If [selectedApi]'s item is a [ClassItem], [annotation]'s flag has an [ApiFlagAction] other
-     * than [ApiFlagAction.FINALIZE], and the class was not in the previously released API, lowers
-     * [SourceSelectedApi.maxValidFlagAction] on [selectedApi] if necessary and saves [annotation]
-     * in [SourceSelectedApi.flaggedApiAnnotation] so it can be reported if an enclosed item has a
-     * conflicting (more permanent) `@FlaggedApi`.
+     * If [selectedApi]'s item is a [ClassItem] and [annotation]'s flag has an [ApiFlagAction] other
+     * than [ApiFlagAction.FINALIZE]:
+     * - If the class was not in the previously released API, lowers
+     *   [SourceSelectedApi.maxValidFlagAction] on [selectedApi] if necessary and saves [annotation]
+     *   in [SourceSelectedApi.flaggedApiAnnotation] so it can be reported if an enclosed item has a
+     *   conflicting (more permanent) `@FlaggedApi`.
+     * - If the class was previously released (and the caller has not already recorded newly added
+     *   type parameters via [previouslyReleasedClassOverride]), delegates to
+     *   [recordNewlyAddedTypeParameters] so enclosed items referencing or capturing newly added
+     *   class type parameters are bounded by [annotation].
      *
-     * If [annotation]'s [ApiFlagAction] is more permanent than `parent.maxValidFlagAction`, reports
+     * If [annotation]'s [ApiFlagAction] is more permanent than the effective bound from
+     * `parent.maxValidFlagAction` and [dependentTypeParamApis], reports
      * [Issues.INVALID_FLAG_NESTING] on any unreported enclosing conflicting `@FlaggedApi`
      * annotations as well as on [annotation].
      *
+     * @param selectedApi the [SourceSelectedApi] for the item being checked.
+     * @param parent the [SourceSelectedApi] for the item's enclosing parent.
+     * @param annotation the `@FlaggedApi` [AnnotationItem] directly on the item or inherited from
+     *   an enclosing class.
      * @param mayBeInPreviouslyReleasedApi `true` if the item has not yet been checked against
      *   [previouslyReleasedCodebase] and might exist in the previously released API, or `false` if
      *   the caller has already determined that the item is not in the previously released API (e.g.
      *   because [findRevertItem] returned `null` or its enclosing class is completely hidden).
+     * @param previouslyReleasedClassOverride the already-resolved previously released [ClassItem]
+     *   when the caller has already recorded newly added type parameters on a reverting class, or
+     *   `null` otherwise.
+     * @param dependentTypeParamApis enclosing [SourceSelectedApi] ancestors whose newly added type
+     *   parameters this item references or captures.
+     * @param isInheritedAnnotation `true` if [annotation] was inherited from an enclosing class
+     *   rather than declared directly on the item, in which case diagnostics report at the item's
+     *   location when available.
      */
     private fun checkFlaggedApi(
         selectedApi: SourceSelectedApi<*>,
         parent: SourceSelectedApi<*>,
         annotation: AnnotationItem,
         mayBeInPreviouslyReleasedApi: Boolean,
+        previouslyReleasedClassOverride: ClassItem? = null,
+        dependentTypeParamApis: Set<SourceSelectedApi<*>> = emptySet(),
+        isInheritedAnnotation: Boolean = false,
     ) {
         // Ignore PropertyItems as their annotations are duplicated from their accessors/backing
         // fields.
@@ -598,59 +849,466 @@ class SelectedApiUpdater(
         val apiFlag = annotation.apiFlag!!
         if (apiFlag === ApiFlag.KEEP_ALL) return
         val action = apiFlag.action
-        // Only record a non-finalized @FlaggedApi on a class as restricting enclosed items if the
-        // class does not already exist in the previously released API. Only ClassItems can enclose
-        // other items with @FlaggedApi annotations, and if the class was already released, it will
-        // remain in the API even if the flag is later reverted, so enclosed items can safely be
-        // finalized. Avoid querying previouslyReleasedCodebase if the caller already knows the item
-        // is not in the previously released API.
-        if (
-            item is ClassItem &&
-                action != ApiFlagAction.FINALIZE &&
-                (!mayBeInPreviouslyReleasedApi || !selectedApi.wasPreviouslyReleased())
-        ) {
-            if (action < selectedApi.maxValidFlagAction) {
-                selectedApi.maxValidFlagAction = action
+
+        // Only record a non-finalized @FlaggedApi on a class as restricting all enclosed items if
+        // the class does not already exist in the previously released API. If the class was already
+        // released, it will remain in the API even if the flag is later reverted, so only enclosed
+        // items that reference or capture newly added class type parameters are restricted by it.
+        if (item is ClassItem && action != ApiFlagAction.FINALIZE) {
+            val previouslyReleasedClass =
+                previouslyReleasedClassOverride
+                    ?: if (!mayBeInPreviouslyReleasedApi) {
+                        null
+                    } else {
+                        previouslyReleasedCodebase?.let { item.findCorrespondingItemIn(it) }
+                    }
+            if (previouslyReleasedClass == null) {
+                if (action < selectedApi.maxValidFlagAction) {
+                    selectedApi.maxValidFlagAction = action
+                }
+                selectedApi.flaggedApiAnnotation = annotation
+            } else if (previouslyReleasedClassOverride == null) {
+                recordNewlyAddedTypeParameters(
+                    selectedApi,
+                    item,
+                    previouslyReleasedClass,
+                    annotation,
+                    action,
+                )
             }
-            selectedApi.flaggedApiAnnotation = annotation
         }
+
+        val effectiveMaxAction =
+            minOf(
+                parent.maxValidFlagAction,
+                dependentTypeParamApis.minOfOrNull { it.typeParameterFlagAction }
+                    ?: ApiFlagAction.FINALIZE,
+            )
 
         // If this flag's action does not exceed the maximum valid action allowed by enclosing items
         // then the nesting is valid.
-        if (action <= parent.maxValidFlagAction) return
+        if (action <= effectiveMaxAction) return
 
         // Ensure all enclosing @FlaggedApi annotations in a conflicting state have been reported.
-        parent.reportConflictingOuterFlags(action)
+        parent.reportConflictingOuterFlags(action, dependentTypeParamApis)
 
+        val reportLocation =
+            if (isInheritedAnnotation && item.fileLocation != FileLocation.UNKNOWN) {
+                item.fileLocation
+            } else {
+                annotation.fileLocation
+            }
         reporter.report(
             Issues.INVALID_FLAG_NESTING,
             item,
             "@FlaggedApi flag ${apiFlag.qualifiedName} is ${action.stateDescription} but is contained by a flag in a conflicting state",
-            annotation.fileLocation,
+            reportLocation,
         )
     }
 
     /**
-     * Report [Issues.INVALID_FLAG_NESTING] on this [SourceSelectedApi] and any enclosing ancestors
-     * whose `@FlaggedApi` annotation has a less permanent action than [nestedAction], if not
-     * already reported.
+     * Find the closest enclosing class's non-removal `@FlaggedApi` [AnnotationItem] that [item]
+     * inherits, ignoring enclosing classes that are removed or whose `@FlaggedApi` gates removal
+     * rather than addition.
      */
-    private fun SourceSelectedApi<*>.reportConflictingOuterFlags(nestedAction: ApiFlagAction) {
+    private fun inheritedNonRemovalFlaggedApi(item: SelectableItem): AnnotationItem? {
+        var enclosing = item.containingClass()
+        while (enclosing != null) {
+            val enclosingApi = enclosing.selectedApi as? SourceSelectedApi<*>
+            if (
+                enclosingApi != null && !enclosingApi.removed && !enclosingApi.hasRemovedAnnotation
+            ) {
+                val annotation =
+                    enclosing.modifiers.annotations().firstOrNull {
+                        it.qualifiedName == ANDROID_FLAGGED_API && it.apiFlag != null
+                    }
+                if (annotation != null) return annotation
+            }
+            enclosing = enclosing.containingClass()
+        }
+        return null
+    }
+
+    /**
+     * Record any [TypeParameterItem]s on [cls] that did not exist (by name) on [oldClass], as well
+     * as any type-parameter arity change (including arity decreases such as `Box<T, U>` ->
+     * `Box<T>`), so enclosed items referencing newly added type parameters or explicitly
+     * parameterizing [cls] with the new arity are bounded by [action] and (when non-null)
+     * [annotation].
+     */
+    private fun recordNewlyAddedTypeParameters(
+        selectedApi: SourceSelectedApi<*>,
+        cls: ClassItem,
+        oldClass: ClassItem,
+        annotation: AnnotationItem?,
+        action: ApiFlagAction,
+    ) {
+        val arityChanged = cls.typeParameterList.size != oldClass.typeParameterList.size
+        val added =
+            if (cls.typeParameterList.isEmpty()) {
+                emptySet()
+            } else {
+                val oldNames = oldClass.typeParameterList.mapTo(HashSet()) { it.name() }
+                cls.typeParameterList.filterTo(HashSet()) { it.name() !in oldNames }
+            }
+        if (added.isNotEmpty() || arityChanged) {
+            if (added.isNotEmpty()) {
+                selectedApi.newlyAddedTypeParameters = added
+            }
+            selectedApi.previousTypeParameterCount = oldClass.typeParameterList.size
+            if (action < selectedApi.typeParameterFlagAction) {
+                selectedApi.typeParameterFlagAction = action
+            }
+            if (annotation != null && selectedApi.flaggedApiAnnotation == null) {
+                selectedApi.flaggedApiAnnotation = annotation
+            }
+        }
+    }
+
+    /**
+     * Find any enclosing [ClassSourceSelectedApi] ancestors whose
+     * [SourceSelectedApi.newlyAddedTypeParameters] are referenced in [selectedApi]'s signature or
+     * captured by [selectedApi] as a newly added non-static inner class, or whose changed
+     * type-parameter arity is explicitly parameterized in [selectedApi]'s signature.
+     */
+    private fun findDependentTypeParameterEnclosingApis(
+        selectedApi: SourceSelectedApi<*>,
+        parent: SourceSelectedApi<*>,
+    ): Set<SourceSelectedApi<*>> {
+        var current: SourceSelectedApi<*> = parent
+        var enclosingWithChangedTypeParams: MutableList<ClassSourceSelectedApi>? = null
+        while (current is ClassSourceSelectedApi) {
+            if (
+                current.newlyAddedTypeParameters.isNotEmpty() ||
+                    current.previousTypeParameterCount >= 0
+            ) {
+                if (enclosingWithChangedTypeParams == null) {
+                    enclosingWithChangedTypeParams = ArrayList(2)
+                }
+                enclosingWithChangedTypeParams.add(current)
+            }
+            current = current.parent
+        }
+        if (enclosingWithChangedTypeParams == null) return emptySet()
+
+        val item = selectedApi.item
+        val result = HashSet<SourceSelectedApi<*>>()
+        val referencedTypeParameters =
+            collectReferencedTypeParameters(item, enclosingWithChangedTypeParams, result)
+
+        // A newly added non-static inner class implicitly captures all type parameters of its
+        // enclosing non-static classes.
+        if (
+            item is ClassItem &&
+                item.isClass() &&
+                !item.modifiers.isStatic() &&
+                !selectedApi.wasPreviouslyReleased()
+        ) {
+            var cls: ClassItem = item
+            var anc: SourceSelectedApi<*> = parent
+            while (cls.isClass() && !cls.modifiers.isStatic() && anc is ClassSourceSelectedApi) {
+                if (anc.newlyAddedTypeParameters.isNotEmpty()) {
+                    result += anc
+                }
+                cls = anc.item
+                anc = anc.parent
+            }
+        }
+
+        if (referencedTypeParameters.isNotEmpty()) {
+            for (anc in enclosingWithChangedTypeParams) {
+                if (anc.newlyAddedTypeParameters.any { it in referencedTypeParameters }) {
+                    result += anc
+                }
+            }
+        }
+
+        return result
+    }
+
+    /**
+     * Collect all [TypeParameterItem]s referenced in [item]'s declaration signature (and add any
+     * enclosing [ClassSourceSelectedApi] in [enclosingWithChangedTypeParams] that is explicitly
+     * parameterized with a changed arity into [arityChangedApis]), ignoring implicit
+     * `outerClassType` arguments matching an enclosing class's own type parameters on references to
+     * previously released non-static inner classes (e.g. `Box<T>.Inner` attached by Java/Kotlin
+     * type factories).
+     */
+    private fun collectReferencedTypeParameters(
+        item: SelectableItem,
+        enclosingWithChangedTypeParams: List<ClassSourceSelectedApi>,
+        arityChangedApis: MutableSet<SourceSelectedApi<*>>,
+    ): Set<TypeParameterItem> {
+        val referenced = HashSet<TypeParameterItem>()
+        val codebase = item.codebase
+        val prevCodebase = previouslyReleasedCodebase
+        val enclosingNonStaticClassNames =
+            when {
+                item is ClassItem -> {
+                    if (item.isClass() && !item.modifiers.isStatic()) {
+                        buildSet {
+                            var current = item.containingClass()
+                            while (current != null) {
+                                add(current.qualifiedName())
+                                current =
+                                    if (current.isClass() && !current.modifiers.isStatic()) {
+                                        current.containingClass()
+                                    } else {
+                                        null
+                                    }
+                            }
+                        }
+                    } else {
+                        emptySet()
+                    }
+                }
+                item is MemberItem && !item.modifiers.isStatic() -> {
+                    buildSet {
+                        var current: ClassItem? = item.containingClass()
+                        while (current != null) {
+                            add(current.qualifiedName())
+                            current =
+                                if (current.isClass() && !current.modifiers.isStatic()) {
+                                    current.containingClass()
+                                } else {
+                                    null
+                                }
+                        }
+                    }
+                }
+                else -> emptySet()
+            }
+        val visitor =
+            object : BaseTypeVisitor() {
+                /**
+                 * Return `true` if [classType] resolves to a non-static inner class that already
+                 * existed in [previouslyReleasedCodebase].
+                 */
+                private fun isPreviouslyReleasedNonStaticInnerClass(
+                    classType: ClassTypeItem
+                ): Boolean {
+                    if (prevCodebase == null) return false
+                    val cls = classType.resolveClass(codebase) ?: return false
+                    return cls.containingClass() != null &&
+                        cls.isClass() &&
+                        !cls.modifiers.isStatic() &&
+                        prevCodebase.findClass(cls.qualifiedName()) != null
+                }
+
+                /**
+                 * Record a dependency on an enclosing class in [enclosingWithChangedTypeParams]
+                 * into [arityChangedApis] when [classType] explicitly parameterizes it with a
+                 * type-argument count that differs from its previously released type-parameter
+                 * count (leaving raw references and pure renames unaffected).
+                 */
+                private fun recordArityChangedEnclosingReference(classType: ClassTypeItem) {
+                    if (classType.arguments.isEmpty()) return
+                    val anc =
+                        enclosingWithChangedTypeParams.firstOrNull {
+                            it.item.qualifiedName() == classType.qualifiedName
+                        } ?: return
+                    if (
+                        anc.previousTypeParameterCount >= 0 &&
+                            classType.arguments.size != anc.previousTypeParameterCount
+                    ) {
+                        arityChangedApis += anc
+                    }
+                }
+
+                /**
+                 * Visit [classType] and its enclosing outer types as explicitly parameterized class
+                 * type references (without skipping implicit outer type arguments).
+                 */
+                private fun visitExplicitClassType(classType: ClassTypeItem) {
+                    recordArityChangedEnclosingReference(classType)
+                    classType.outerClassType?.let { visitExplicitClassType(it) }
+                    classType.arguments.forEach { it.accept(this) }
+                }
+
+                /**
+                 * Visit the `outerClassType` of a previously released non-static inner class,
+                 * skipping implicit outer type arguments that match an enclosing non-static class's
+                 * own type parameters while still visiting explicit outer type arguments and
+                 * walking further enclosing outer types.
+                 */
+                private fun visitImplicitOuterClassType(outer: ClassTypeItem) {
+                    val anc =
+                        enclosingWithChangedTypeParams.firstOrNull {
+                            it.item.qualifiedName() == outer.qualifiedName
+                        }
+                    if (
+                        anc != null &&
+                            outer.qualifiedName in enclosingNonStaticClassNames &&
+                            outer.arguments.isNotEmpty()
+                    ) {
+                        val typeParams = anc.item.typeParameterList
+                        val isImplicitOwnTypeParams =
+                            outer.arguments.size == typeParams.size &&
+                                outer.arguments.withIndex().all { (index, arg) ->
+                                    // Match by name because both PSI (`PsiTypeItemFactory`) and
+                                    // Turbine resolve `VariableTypeItem` against the innermost
+                                    // `TypeParameterScope`, which can bind a shadowed `<T>` on a
+                                    // non-static member inside `Box<T>.Inner` to the member's `T`.
+                                    // Known limitation: an explicit shadowed qualification such as
+                                    // `<T> void f(Box<T>.Inner x)` is also treated as implicit
+                                    // until type-parameter owner identity is preserved in the
+                                    // underlying models.
+                                    arg is VariableTypeItem && arg.name == typeParams[index].name()
+                                }
+                        if (!isImplicitOwnTypeParams) {
+                            recordArityChangedEnclosingReference(outer)
+                            outer.arguments.forEach { it.accept(this) }
+                        }
+                    } else {
+                        recordArityChangedEnclosingReference(outer)
+                        outer.arguments.forEach { it.accept(this) }
+                    }
+                    outer.outerClassType?.let { grandOuter ->
+                        if (isPreviouslyReleasedNonStaticInnerClass(outer)) {
+                            visitImplicitOuterClassType(grandOuter)
+                        } else {
+                            visitExplicitClassType(grandOuter)
+                        }
+                    }
+                }
+
+                override fun visit(classType: ClassTypeItem) {
+                    visitType(classType)
+                    visitClassType(classType)
+
+                    recordArityChangedEnclosingReference(classType)
+                    classType.arguments.forEach { it.accept(this) }
+                    val cls = classType.resolveClass(codebase)
+                    val isNonStaticInner =
+                        cls != null &&
+                            cls.containingClass() != null &&
+                            cls.isClass() &&
+                            !cls.modifiers.isStatic()
+                    val isPreviouslyReleased =
+                        isNonStaticInner && prevCodebase?.findClass(cls.qualifiedName()) != null
+                    if (isNonStaticInner && !isPreviouslyReleased) {
+                        // A newly added non-static inner class captures its enclosing non-static
+                        // classes' type parameters even when a model (e.g. PSI) omits the implicit
+                        // outer type arguments on unqualified references to that inner class.
+                        var cur: ClassItem = cls
+                        while (cur.isClass() && !cur.modifiers.isStatic()) {
+                            val enclosing = cur.containingClass() ?: break
+                            enclosingWithChangedTypeParams
+                                .firstOrNull {
+                                    it.item.qualifiedName() == enclosing.qualifiedName()
+                                }
+                                ?.let { referenced += it.newlyAddedTypeParameters }
+                            cur = enclosing
+                        }
+                    }
+                    classType.outerClassType?.let { outer ->
+                        if (isPreviouslyReleased) {
+                            visitImplicitOuterClassType(outer)
+                        } else {
+                            visitExplicitClassType(outer)
+                        }
+                    }
+                }
+
+                override fun visitVariableType(variableType: VariableTypeItem) {
+                    referenced += variableType.asTypeParameter
+                }
+            }
+        when (item) {
+            is ClassItem -> {
+                for (tp in item.typeParameterList) {
+                    for (bound in tp.typeBounds()) {
+                        bound.accept(visitor)
+                    }
+                }
+                item.superClassType()?.accept(visitor)
+                for (itf in item.interfaceTypes()) {
+                    itf.accept(visitor)
+                }
+                if (item.classKind == ClassKind.TYPEALIAS) {
+                    item.aliasedType.accept(visitor)
+                }
+                if (item.classKind == ClassKind.RECORD) {
+                    for (component in item.recordComponents) {
+                        component.type.accept(visitor)
+                    }
+                }
+            }
+            is ConstructorItem -> {
+                for (tp in item.typeParameterList) {
+                    for (bound in tp.typeBounds()) {
+                        bound.accept(visitor)
+                    }
+                }
+                for (param in item.parameters()) {
+                    param.type().accept(visitor)
+                }
+                for (throwsType in item.throwsTypes()) {
+                    throwsType.accept(visitor)
+                }
+            }
+            is MethodItem -> {
+                for (tp in item.typeParameterList) {
+                    for (bound in tp.typeBounds()) {
+                        bound.accept(visitor)
+                    }
+                }
+                item.returnType().accept(visitor)
+                for (param in item.parameters()) {
+                    param.type().accept(visitor)
+                }
+                for (throwsType in item.throwsTypes()) {
+                    throwsType.accept(visitor)
+                }
+            }
+            is FieldItem -> {
+                item.type().accept(visitor)
+            }
+            is PropertyItem -> {
+                for (tp in item.typeParameterList) {
+                    for (bound in tp.typeBounds()) {
+                        bound.accept(visitor)
+                    }
+                }
+                item.type().accept(visitor)
+                item.receiver?.accept(visitor)
+                for (param in item.contextParameters) {
+                    param.type().accept(visitor)
+                }
+            }
+        }
+        return referenced
+    }
+
+    /**
+     * Report [Issues.INVALID_FLAG_NESTING] on this [SourceSelectedApi] and any enclosing ancestors
+     * whose applicable `@FlaggedApi` annotation has a less permanent action than [nestedAction], if
+     * not already reported.
+     */
+    private fun SourceSelectedApi<*>.reportConflictingOuterFlags(
+        nestedAction: ApiFlagAction,
+        dependentTypeParamApis: Set<SourceSelectedApi<*>> = emptySet(),
+    ) {
         // Report outer conflicting ancestors first so errors are reported in outer-to-inner order.
-        if (parent.maxValidFlagAction < nestedAction) {
-            parent.reportConflictingOuterFlags(nestedAction)
+        if (this is ClassSourceSelectedApi) {
+            parent.reportConflictingOuterFlags(nestedAction, dependentTypeParamApis)
         }
 
         val annotation = flaggedApiAnnotation ?: return
         val apiFlag = annotation.apiFlag!!
-        if (apiFlag.action < nestedAction) {
+        val appliesToNested =
+            maxValidFlagAction < nestedAction ||
+                (this in dependentTypeParamApis && typeParameterFlagAction < nestedAction)
+        if (appliesToNested && apiFlag.action < nestedAction) {
             flaggedApiAnnotation = null
-            reporter.report(
-                Issues.INVALID_FLAG_NESTING,
-                item,
-                "@FlaggedApi flag ${apiFlag.qualifiedName} is ${apiFlag.action.stateDescription} but contains flags in a conflicting state",
-                annotation.fileLocation,
-            )
+            if (reportedOuterFlagAnnotations.add(annotation)) {
+                reporter.report(
+                    Issues.INVALID_FLAG_NESTING,
+                    item,
+                    "@FlaggedApi flag ${apiFlag.qualifiedName} is ${apiFlag.action.stateDescription} but contains flags in a conflicting state",
+                    annotation.fileLocation,
+                )
+            }
         }
     }
 
@@ -660,10 +1318,18 @@ class SelectedApiUpdater(
         return sourceSelectedApi.revert
     }
 
-    /** Checks to see whether [item] has a corresponding item in the previously released API. */
-    internal fun wasPreviouslyReleased(item: SelectableItem): Boolean {
-        return previouslyReleasedCodebase?.let { item.findCorrespondingItemIn(it) } != null
+    /** Find the corresponding [SelectableItem] in [previouslyReleasedCodebase], if any. */
+    internal fun findPreviouslyReleasedItem(item: SelectableItem): SelectableItem? {
+        return previouslyReleasedCodebase?.let { item.findCorrespondingItemIn(it) }
     }
+
+    /**
+     * Check whether [item] has a revert target in [previouslyReleasedCodebase] (either declared
+     * directly or inherited from a previously released ancestor), without reporting
+     * [Issues.NO_PREVIOUSLY_RELEASED_API] when no previously released API was provided.
+     */
+    internal fun hasRevertItem(item: SelectableItem): Boolean =
+        previouslyReleasedCodebase?.let { findRevertItemInCodebase(it, item) != null } == true
 
     companion object {
         /**
@@ -684,18 +1350,190 @@ class SelectedApiUpdater(
                         "Cannot revert $item (or any other API item) as no previously released API has been provided"
                     )
                     null
-                } else
-                    item.findCorrespondingItemIn(
-                        codebase,
-                        // A method that overrides a method in the API should not be considered to
-                        // be hidden as the method can still be called through the overridden
-                        // method. This is set to true so that when a method is flagged and the
-                        // associated flag is disabled then this will find a method that it
-                        // overrides. That will prevent the method from trying to hide the
-                        // overridden method.
-                        superMethods = true,
+                } else {
+                    findRevertItemInCodebase(codebase, item)
+                }
+            }
+
+        /**
+         * Find or synthesize the item in [codebase] (`previouslyReleasedCodebase`) to which [item]
+         * should revert.
+         */
+        private fun findRevertItemInCodebase(
+            codebase: Codebase,
+            item: SelectableItem,
+        ): SelectableItem? {
+            if (item !is MethodItem) {
+                return item.findCorrespondingItemIn(codebase)
+            }
+
+            val correspondingClass =
+                item.containingClass().findCorrespondingItemIn(codebase) ?: return null
+
+            // Prefer a method declared directly on the corresponding class in the previously
+            // released API.
+            correspondingClass.findMethod(item)?.let {
+                return it
+            }
+
+            // Static and private methods do not override ancestor methods, so if no direct match
+            // exists on the corresponding class there is no ancestor method to revert to.
+            if (item.modifiers.isStatic() || item.modifiers.isPrivate()) {
+                return null
+            }
+
+            // A method that overrides an existing method in the API should not be hidden when
+            // reverted if an overridden ancestor method has the same erased JVM signature;
+            // otherwise hiding a specialized generic override (which requires a bridge method in
+            // bytecode) leaves the inherited generic method intact without introducing a new
+            // specialized signature.
+            val duplicated =
+                findDuplicatedOverriddenAncestorMethod(correspondingClass, item) ?: return null
+
+            // Ensure a duplicated method from a narrower API surface (e.g. a public interface)
+            // does not leak that narrower surface onto a wider-surface subclass (e.g. @SystemApi),
+            // which would otherwise hide non-elidable overrides from the wider surface delta.
+            val apiSurfaces = codebase.apiSurfaces
+            val duplicatedSelectedApi = duplicated.selectedApi
+            val candidateSurface =
+                duplicatedSelectedApi.itemApiVariants.narrowestSurfaceFor(apiSurfaces)
+            val classSurface =
+                correspondingClass.selectedApi.itemApiVariants.widestSurfaceFor(apiSurfaces)
+            if (
+                duplicatedSelectedApi is MutableSelectedApi<*> &&
+                    candidateSurface != null &&
+                    classSurface != null &&
+                    candidateSurface < classSurface
+            ) {
+                duplicatedSelectedApi.itemApiVariants =
+                    duplicatedSelectedApi.itemApiVariants.moveVariantsBetweenSurfaces(
+                        candidateSurface,
+                        classSurface,
                     )
             }
+
+            if (
+                duplicated.modifiers.isAbstract() &&
+                    !correspondingClass.modifiers.isAbstract() &&
+                    !correspondingClass.isInterface()
+            ) {
+                duplicated.mutateModifiers { setAbstract(false) }
+            }
+
+            return duplicated
+        }
+
+        /**
+         * Find an overrideable, API-visible (non-`static`, non-`private`, non-`final`, with API
+         * visibility and non-empty `itemApiVariants`) ancestor method matching [template] on a
+         * superclass or superinterface of [startingClass] whose erased JVM descriptor is unchanged
+         * after duplicating onto [startingClass], continuing past inaccessible or generic ancestors
+         * whose erasure differs after type substitution.
+         *
+         * Prefers an ancestor whose duplicated erased JVM descriptor exactly matches [template]
+         * (for example, preferring a covariant interface override over a broader superclass
+         * method), falling back to the most specific matching-erasure ancestor otherwise.
+         */
+        private fun findDuplicatedOverriddenAncestorMethod(
+            startingClass: ClassItem,
+            template: MethodItem,
+        ): MethodItem? {
+            // Per JLS 8.4.3.3, if any superclass declares an API-visible `final` method matching
+            // `template`, `startingClass` cannot override it even if a higher ancestor or interface
+            // also declares a non-final matching method.
+            var superClass = startingClass.superClass()
+            val visitedSuperClasses = HashSet<ClassItem>()
+            while (superClass != null && visitedSuperClasses.add(superClass)) {
+                if (
+                    superClass.methods().any {
+                        !it.modifiers.isStatic() &&
+                            !it.modifiers.isPrivate() &&
+                            it.modifiers.isFinal() &&
+                            it.selectedApi.itemApiVariants.isNotEmpty() &&
+                            it.matches(template)
+                    }
+                ) {
+                    return null
+                }
+                superClass = superClass.superClass()
+            }
+
+            val templateDesc = template.internalDesc()
+            val visited = HashSet<ClassItem>()
+            var fallback: MethodItem? = null
+
+            fun search(cls: ClassItem): MethodItem? {
+                if (!visited.add(cls)) return null
+                if (cls !== startingClass) {
+                    for (candidate in cls.methods()) {
+                        if (
+                            !candidate.modifiers.isStatic() &&
+                                !candidate.modifiers.isPrivate() &&
+                                !candidate.modifiers.isFinal() &&
+                                candidate.modifiers.hasApiVisibility() &&
+                                candidate.selectedApi.itemApiVariants.isNotEmpty() &&
+                                candidate.matches(template)
+                        ) {
+                            val duplicated = candidate.duplicate(startingClass)
+                            val duplicatedDesc = duplicated.internalDesc()
+                            if (duplicatedDesc == candidate.internalDesc()) {
+                                if (duplicatedDesc == templateDesc) {
+                                    return duplicated
+                                }
+                                if (
+                                    fallback == null ||
+                                        isMoreSpecificReturnType(
+                                            startingClass.codebase,
+                                            duplicated,
+                                            fallback!!,
+                                        )
+                                ) {
+                                    fallback = duplicated
+                                }
+                            }
+                        }
+                    }
+                }
+                cls.superClass()?.let { superCls ->
+                    search(superCls)?.let {
+                        return it
+                    }
+                }
+                for (itf in cls.interfaceTypes()) {
+                    val itfClass = itf.resolveClass(cls.codebase) ?: continue
+                    search(itfClass)?.let {
+                        return it
+                    }
+                }
+                return null
+            }
+
+            return search(startingClass) ?: fallback
+        }
+
+        /**
+         * Return `true` if [candidate]'s return type is strictly more specific than [current]'s
+         * return type, so fallback selection prefers the narrowest covariant ancestor signature.
+         */
+        private fun isMoreSpecificReturnType(
+            codebase: Codebase,
+            candidate: MethodItem,
+            current: MethodItem,
+        ): Boolean {
+            val candidateReturn = candidate.returnType()
+            val currentReturn = current.returnType()
+            if (currentReturn.isJavaLangObject() && !candidateReturn.isJavaLangObject()) {
+                return true
+            }
+            val candidateClass =
+                (candidateReturn.asErasedType() as? ClassTypeItem)?.resolveClass(codebase)
+                    ?: return false
+            val currentClass =
+                (currentReturn.asErasedType() as? ClassTypeItem)?.resolveClass(codebase)
+                    ?: return false
+            return candidateClass.qualifiedName() != currentClass.qualifiedName() &&
+                candidateClass.extendsOrImplements(currentClass.qualifiedName())
+        }
     }
 }
 

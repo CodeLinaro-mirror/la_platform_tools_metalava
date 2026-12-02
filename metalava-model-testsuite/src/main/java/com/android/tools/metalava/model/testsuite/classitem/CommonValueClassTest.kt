@@ -94,6 +94,7 @@ class CommonValueClassTest : BaseModelTest() {
         }
     }
 
+    @Test
     fun `Constructor with optional value`() {
         runCodebaseTest(
             kotlin(

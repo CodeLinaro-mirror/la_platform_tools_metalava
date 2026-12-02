@@ -1,0 +1,142 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+@file:OptIn(InternalMetalavaModelApi::class)
+
+package com.android.tools.metalava.api.signature
+
+import com.android.tools.metalava.api.model.ApiCodebase
+import com.android.tools.metalava.api.model.FakeApiCodebase
+import com.android.tools.metalava.api.model.FakeApiPackage
+import com.android.tools.metalava.api.model.InternalMetalavaModelApi
+import com.google.common.truth.Truth.assertThat
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.net.URL
+import java.util.Collections
+import java.util.Enumeration
+import org.junit.Assert.assertThrows
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** Unit tests for [SignatureInput], [SignatureParseException], and [SignatureReader] discovery. */
+class SignatureReaderTest {
+    @get:Rule val tempFolder = TemporaryFolder()
+
+    @Test
+    fun `SignatureInput factories read file, text, and stream inputs`() {
+        val file = tempFolder.newFile("api.txt")
+        file.writeText("// Signature format: 5.0\n", Charsets.UTF_8)
+
+        val fileInput = SignatureInput.fromFile(file)
+        assertThat(fileInput.filename).isEqualTo(file.path)
+        assertThat(fileInput.getFile()).isEqualTo(file)
+        assertThat(fileInput.readContents()).isEqualTo("// Signature format: 5.0\n")
+
+        val textInput = SignatureInput.fromText("in-memory.txt", "package foo {}")
+        assertThat(textInput.filename).isEqualTo("in-memory.txt")
+        assertThat(textInput.getFile()).isNull()
+        assertThat(textInput.readContents()).isEqualTo("package foo {}")
+
+        val streamInput =
+            SignatureInput.fromStream(
+                "stream.txt",
+                ByteArrayInputStream("package bar {}".toByteArray(Charsets.UTF_8)),
+            )
+        assertThat(streamInput.filename).isEqualTo("stream.txt")
+        assertThat(streamInput.getFile()).isNull()
+        assertThat(streamInput.readContents()).isEqualTo("package bar {}")
+
+        // File and text inputs may be read repeatedly; stream inputs are single-use.
+        assertThat(fileInput.readContents()).isEqualTo("// Signature format: 5.0\n")
+        assertThat(textInput.readContents()).isEqualTo("package foo {}")
+        val reuseEx = assertThrows(IllegalStateException::class.java) { streamInput.readContents() }
+        assertThat(reuseEx.message).contains("stream.txt")
+    }
+
+    @Test
+    fun `SignatureParseException preserves message and cause`() {
+        val simple = SignatureParseException("bad token")
+        assertThat(simple.message).isEqualTo("bad token")
+        assertThat(simple.cause).isNull()
+
+        val root = IllegalStateException("root")
+        val wrapped = SignatureParseException("wrapped", root)
+        assertThat(wrapped.message).isEqualTo("wrapped")
+        assertThat(wrapped.cause).isSameInstanceAs(root)
+    }
+
+    @Test
+    fun `SignatureReader rejects empty inputs and reports missing provider`() {
+        assertThrows(IllegalArgumentException::class.java) { SignatureReader.parse(emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) {
+            SignatureReader.parseFiles(emptyList())
+        }
+
+        val ex =
+            assertThrows(IllegalStateException::class.java) {
+                SignatureReader.parse(SignatureInput.fromText("api.txt", ""))
+            }
+        assertThat(ex.message).contains("SignatureReaderProvider")
+    }
+
+    @Test
+    fun `SignatureReader discovers ServiceLoader provider and propagates SignatureParseException`() {
+        val servicesDir =
+            File(tempFolder.newFolder("services-root"), "META-INF/services").apply { mkdirs() }
+        File(servicesDir, SignatureReaderProvider::class.java.name)
+            .writeText("${TestSignatureReaderProvider::class.java.name}\n", Charsets.UTF_8)
+        val serviceUrl = File(servicesDir, SignatureReaderProvider::class.java.name).toURI().toURL()
+
+        val originalTccl = Thread.currentThread().contextClassLoader
+        val testLoader =
+            object : ClassLoader(originalTccl) {
+                override fun getResources(name: String): Enumeration<URL> =
+                    if (name == "META-INF/services/${SignatureReaderProvider::class.java.name}") {
+                        Collections.enumeration(listOf(serviceUrl))
+                    } else {
+                        super.getResources(name)
+                    }
+            }
+
+        Thread.currentThread().contextClassLoader = testLoader
+        try {
+            val file = tempFolder.newFile("good.txt").apply { writeText("ok", Charsets.UTF_8) }
+            val codebase = SignatureReader.parseFiles(listOf(file))
+            assertThat(codebase.allPackages.map { it.qualifiedName }).containsExactly(file.path)
+
+            val parseEx =
+                assertThrows(SignatureParseException::class.java) {
+                    SignatureReader.parse(SignatureInput.fromText("bad.txt", "FAIL"))
+                }
+            assertThat(parseEx.message).contains("bad.txt")
+        } finally {
+            Thread.currentThread().contextClassLoader = originalTccl
+        }
+    }
+
+    class TestSignatureReaderProvider : SignatureReaderProvider {
+        override fun parse(inputs: List<SignatureInput>): ApiCodebase {
+            for (input in inputs) {
+                if (input.readContents() == "FAIL") {
+                    throw SignatureParseException("Simulated failure in ${input.filename}")
+                }
+            }
+            return FakeApiCodebase(inputs.map { FakeApiPackage(it.filename) })
+        }
+    }
+}

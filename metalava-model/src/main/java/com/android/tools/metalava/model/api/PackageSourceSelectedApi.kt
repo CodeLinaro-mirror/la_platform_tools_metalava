@@ -37,6 +37,9 @@ internal class PackageSourceSelectedApi(
     override val flagState: FlagState
         get() = FlagState.NONE
 
+    override val codeReferenceFlagState: FlagState
+        get() = FlagState.NONE
+
     override val itemApiVariants: ApiVariantSet
         get() {
             if (item.emit && !classesInitialized) {
