@@ -103,6 +103,16 @@ internal class SingleClassCollector(
     /** Enclosing + own class [ErasedTypeScope] active while collecting a class body. */
     private var activeClassTypeScope: ErasedTypeScope = ErasedTypeScope.Empty
 
+    /** Optional qualified self type string including outer type parameters for inner classes. */
+    private var activeSelfTypeString: String? = null
+
+    /**
+     * Queue of `package` headers observed via [startPackage] that have not yet been drained for
+     * cross-file annotation consistency checks (ensuring empty and `typealias`-only packages are
+     * validated).
+     */
+    private val pendingPackages = mutableListOf<SeenPackage>()
+
     /** Constructors accumulated for the currently open class body. */
     private var constructors = mutableListOf<ParsedConstructor>()
 
@@ -126,11 +136,13 @@ internal class SingleClassCollector(
     fun prepareForBody(
         packageStub: ParsedPackageStub,
         enclosingTypeScope: ErasedTypeScope,
+        selfTypeString: String? = null,
     ): ErasedTypeScope {
         val header = checkNotNull(currentHeader) { "No pending class header" }
         val classScope = enclosingTypeScope.extend(header.typeParameters, STREAMING_TYPE_RESOLVER)
         activePackageStub = packageStub
         activeClassTypeScope = classScope
+        activeSelfTypeString = selfTypeString
         constructors = mutableListOf()
         methods = mutableListOf()
         fields = mutableListOf()
@@ -153,6 +165,25 @@ internal class SingleClassCollector(
     }
 
     /**
+     * Drains recorded `package` headers up to (and including, if [includeLast] is `true`) the most
+     * recently opened package.
+     */
+    fun drainPendingPackages(includeLast: Boolean): List<SeenPackage> {
+        val count = if (includeLast) pendingPackages.size else pendingPackages.size - 1
+        if (count <= 0) {
+            return emptyList()
+        }
+        if (count == pendingPackages.size) {
+            val drained = pendingPackages.toList()
+            pendingPackages.clear()
+            return drained
+        }
+        val drained = pendingPackages.subList(0, count).toList()
+        pendingPackages.subList(0, count).clear()
+        return drained
+    }
+
+    /**
      * Resolves [offset] eagerly into a detached [FileLocation] so retained [ParsedClass] instances
      * do not pin the full signature file text or [LineMap].
      */
@@ -164,9 +195,11 @@ internal class SingleClassCollector(
         modifiers: MutableModifierList,
         name: String,
     ) {
+        val location = eagerFileLocation(sourcePosition.offset)
         currentPackageName = name
         currentPackageModifiers = modifiers
-        currentPackageLocation = eagerFileLocation(sourcePosition.offset)
+        currentPackageLocation = location
+        pendingPackages.add(SeenPackage(name, modifiers, location))
         currentHeader = null
         completedClass = null
     }
@@ -229,11 +262,12 @@ internal class SingleClassCollector(
     override fun endClass() {
         val header = checkNotNull(currentHeader) { "endClass called without active header" }
         val stub = activePackageStub ?: header.packageStub
+        val selfType = activeSelfTypeString ?: header.selfTypeString
         val boundHeader =
-            if (header.packageStub === stub) {
+            if (header.packageStub === stub && header.selfTypeString == selfType) {
                 header
             } else {
-                header.copy(packageStub = stub)
+                header.copy(packageStub = stub, selfTypeString = selfType)
             }
         completedClass =
             ParsedClass(
@@ -585,6 +619,18 @@ internal class SingleClassCollector(
     /** Returns `true` if the [length]-character slice at [start] equals [other] verbatim. */
     private fun String.regionMatchesExactly(start: Int, length: Int, other: String): Boolean =
         length == other.length && regionMatches(start, other, 0, length)
+
+    /** Snapshot of a `package` header recorded for annotation consistency validation. */
+    internal class SeenPackage(
+        /** Qualified name of the declared package. */
+        val name: String,
+
+        /** Parsed modifier list (including annotations) for this `package` block. */
+        val modifiers: MutableModifierList,
+
+        /** Detached source location of the `package` keyword. */
+        val location: FileLocation,
+    )
 
     companion object {
         /** Unqualified signature-file spelling of `java.lang.Deprecated`. */
