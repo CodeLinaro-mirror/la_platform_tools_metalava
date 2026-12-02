@@ -39,7 +39,7 @@ class CommonSuspendMethodTest : BaseModelTest() {
                 """
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.TestKt").methods().single()
+            val method = codebase.assertClass("test.pkg.TestKt").methods.single()
             assertThat(method.kotlinLikeDescription())
                 .isEqualTo(
                     "fun foo(\$completion: kotlin.coroutines.Continuation<? super java.lang.String?>): java.lang.Object?"
@@ -58,7 +58,7 @@ class CommonSuspendMethodTest : BaseModelTest() {
                 """
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.TestKt").methods().single()
+            val method = codebase.assertClass("test.pkg.TestKt").methods.single()
             assertThat(method.kotlinLikeDescription())
                 .isEqualTo(
                     "fun foo(\$completion: kotlin.coroutines.Continuation<? super java.lang.String>): java.lang.Object?"
@@ -79,7 +79,7 @@ class CommonSuspendMethodTest : BaseModelTest() {
                 """
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
             assertThat(method.kotlinLikeDescription())
                 .isEqualTo(
                     "fun foo(\$completion: kotlin.coroutines.Continuation<? super java.lang.String?>): java.lang.Object?"
@@ -100,7 +100,7 @@ class CommonSuspendMethodTest : BaseModelTest() {
                 """
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
             assertThat(method.kotlinLikeDescription())
                 .isEqualTo(
                     "fun foo(\$completion: kotlin.coroutines.Continuation<? super java.lang.String>): java.lang.Object?"
@@ -121,7 +121,7 @@ class CommonSuspendMethodTest : BaseModelTest() {
                 """
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
             assertThat(method.kotlinLikeDescription())
                 .isEqualTo(
                     "fun foo(\$completion: kotlin.coroutines.Continuation<? super java.lang.Integer?>): java.lang.Object?"
@@ -142,7 +142,7 @@ class CommonSuspendMethodTest : BaseModelTest() {
                 """
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
             assertThat(method.kotlinLikeDescription())
                 .isEqualTo(
                     "fun foo(\$completion: kotlin.coroutines.Continuation<? super java.lang.Integer>): java.lang.Object?"
@@ -161,7 +161,7 @@ class CommonSuspendMethodTest : BaseModelTest() {
                 """
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.TestKt").methods().single()
+            val method = codebase.assertClass("test.pkg.TestKt").methods.single()
             assertThat(method.kotlinLikeDescription())
                 .isEqualTo(
                     "fun foo(\$completion: kotlin.coroutines.Continuation<? super T>): java.lang.Object?"

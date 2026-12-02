@@ -150,8 +150,8 @@ class SignatureInputOutputTest : Assertions {
 
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.constructors()).hasSize(1)
-            val ctor = foo.constructors().single()
+            assertThat(foo.constructors).hasSize(1)
+            val ctor = foo.constructors.single()
             assertThat(ctor.parameters()).isEmpty()
         }
     }
@@ -189,9 +189,9 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.fields()).hasSize(1)
+            assertThat(foo.fields).hasSize(1)
 
-            val field = foo.fields().single()
+            val field = foo.fields.single()
             assertThat(field.name()).isEqualTo("foo")
             assertThat(field.type().isString()).isTrue()
             assertThat(field.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PROTECTED)
@@ -211,9 +211,9 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.fields()).hasSize(1)
+            assertThat(foo.fields).hasSize(1)
 
-            val field = foo.fields().single()
+            val field = foo.fields.single()
             assertThat(field.name()).isEqualTo("foo")
             assertThat(field.type().isString()).isTrue()
             assertThat(field.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
@@ -234,9 +234,9 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.methods()).hasSize(1)
+            assertThat(foo.methods).hasSize(1)
 
-            val method = foo.methods().single()
+            val method = foo.methods.single()
             assertThat(method.name()).isEqualTo("foo")
             assertThat(method.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(method.returnType().isString()).isTrue()
@@ -256,9 +256,9 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.methods()).hasSize(1)
+            assertThat(foo.methods).hasSize(1)
 
-            val method = foo.methods().single()
+            val method = foo.methods.single()
             assertThat(method.name()).isEqualTo("foo")
             assertThat(method.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat((method.returnType() as PrimitiveTypeItem).kind)
@@ -283,9 +283,9 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.methods()).hasSize(1)
+            assertThat(foo.methods).hasSize(1)
 
-            val method = foo.methods().single()
+            val method = foo.methods.single()
             assertThat(method.name()).isEqualTo("foo")
             assertThat(method.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat((method.returnType() as PrimitiveTypeItem).kind)
@@ -309,7 +309,7 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
             assertThat(method.parameters()).hasSize(1)
             val param = method.parameters().single()
@@ -332,7 +332,7 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
             assertThat(method.parameters()).hasSize(1)
             val param = method.parameters().single()
@@ -357,7 +357,7 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
             assertThat(method.parameters()).hasSize(1)
             val param = method.parameters().single()
@@ -383,7 +383,7 @@ class SignatureInputOutputTest : Assertions {
 
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
             assertThat(method.parameters()).hasSize(1)
             val param = method.parameters().single()
@@ -406,7 +406,7 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
             assertThat(method.parameters()).hasSize(1)
             val param = method.parameters().single()
@@ -429,7 +429,7 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
             assertThat(method.parameters()).hasSize(3)
 
@@ -470,7 +470,7 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
             assertThat(method.parameters()).hasSize(3)
 
@@ -511,7 +511,7 @@ class SignatureInputOutputTest : Assertions {
                 }
             """
         runInputOutputTest(api, format) {
-            val method = codebase.assertClass("test.pkg.MyTest").methods().single()
+            val method = codebase.assertClass("test.pkg.MyTest").methods.single()
             // Return type has platform nullability
             assertThat(method.returnType().modifiers.isPlatformNullability).isTrue()
 
@@ -742,7 +742,7 @@ class SignatureInputOutputTest : Assertions {
                 "java.util.AbstractList<java.lang.String>, java.lang.Comparable<java.lang.String>, kotlin.collections.List<java.lang.String>"
             )
 
-        val fooMethod = fooClass.methods().single()
+        val fooMethod = fooClass.methods.single()
         assertThat(fooMethod.returnType().toTypeString()).isEqualTo("java.lang.String")
         assertThat(fooMethod.parameters().single().type().toTypeString())
             .isEqualTo("java.lang.String...")

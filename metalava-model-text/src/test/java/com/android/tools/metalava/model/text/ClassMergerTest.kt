@@ -446,7 +446,7 @@ class ClassMergerTest : BaseTextCodebaseTest() {
         assertTrue(fooClass.containingPackage.emit)
         assertEquals(
             listOf("baseMethod", "extraMethod"),
-            fooClass.methods().map { it.name() },
+            fooClass.methods.map { it.name() },
         )
     }
 
@@ -489,7 +489,7 @@ class ClassMergerTest : BaseTextCodebaseTest() {
         assertFalse(fooClass.containingPackage.emit)
         assertEquals(
             listOf("firstMethod", "secondMethod"),
-            fooClass.methods().map { it.name() },
+            fooClass.methods.map { it.name() },
         )
     }
 

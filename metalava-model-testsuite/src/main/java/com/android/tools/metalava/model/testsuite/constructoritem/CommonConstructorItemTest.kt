@@ -108,7 +108,7 @@ class CommonConstructorItemTest : BaseModelTest() {
             val constructorType =
                 codebase
                     .assertClass("test.pkg.Outer.Middle.Inner")
-                    .constructors()
+                    .constructors
                     .first()
                     .parameters()
                     .last()
@@ -156,8 +156,7 @@ class CommonConstructorItemTest : BaseModelTest() {
                 """
             ),
         ) {
-            val testConstructor =
-                codebase.assertClass("test.pkg.Outer.Inner").constructors().single()
+            val testConstructor = codebase.assertClass("test.pkg.Outer.Inner").constructors.single()
 
             assertEquals("constructor test.pkg.Outer.Inner()", testConstructor.describe())
         }
@@ -181,7 +180,7 @@ class CommonConstructorItemTest : BaseModelTest() {
                 ),
         ) {
             val testConstructor =
-                codebase.assertResolvedClass("test.pkg.Outer.Inner").constructors().single()
+                codebase.assertResolvedClass("test.pkg.Outer.Inner").constructors.single()
 
             assertEquals("constructor test.pkg.Outer.Inner()", testConstructor.describe())
         }

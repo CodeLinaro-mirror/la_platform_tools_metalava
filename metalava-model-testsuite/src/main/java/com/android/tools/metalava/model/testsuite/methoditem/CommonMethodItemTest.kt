@@ -136,7 +136,7 @@ class CommonMethodItemTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
 
             val actual = buildString {
-                testClass.methods().forEach {
+                testClass.methods.forEach {
                     append(it.returnType())
                     append(" ")
                     append(it.name())
@@ -209,8 +209,8 @@ class CommonMethodItemTest : BaseModelTest() {
             val baseClass = codebase.assertClass("test.pkg.Base")
             val testClass = codebase.assertClass("test.pkg.Test")
 
-            val baseFoo = baseClass.methods().single()
-            val testFoo = testClass.methods().single()
+            val baseFoo = baseClass.methods.single()
+            val testFoo = testClass.methods.single()
 
             assertEquals(listOf(baseFoo), testFoo.superMethods())
         }
@@ -241,7 +241,7 @@ class CommonMethodItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals(methods.size, 2)
 
             val numBounds = methods[0]
@@ -286,7 +286,7 @@ class CommonMethodItemTest : BaseModelTest() {
                 """
             ),
         ) {
-            val methodItem = codebase.assertClass("test.pkg.Test").methods().single()
+            val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
             val throwsType = methodItem.throwsTypes().single()
             throwsType.assertHasNonNullNullability()
         }
@@ -320,7 +320,7 @@ class CommonMethodItemTest : BaseModelTest() {
                 """
             ),
         ) {
-            val methodItem = codebase.assertClass("test.pkg.Test").methods().single()
+            val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
             val typeParameterItem = methodItem.typeParameterList.single()
             val throwsType = methodItem.throwsTypes().single()
             throwsType.assertReferencesTypeParameter(typeParameterItem)
@@ -357,7 +357,7 @@ class CommonMethodItemTest : BaseModelTest() {
                 """
             ),
         ) {
-            val methodItem = codebase.assertClass("test.pkg.Test").methods().single()
+            val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
             val typeParameterItem = methodItem.typeParameterList.single()
             val throwsType = methodItem.throwsTypes().single()
             throwsType.assertReferencesTypeParameter(typeParameterItem)
@@ -386,7 +386,7 @@ class CommonMethodItemTest : BaseModelTest() {
             ),
             // No signature test as that will just fabricate an UnknownException.
         ) {
-            val methodItem = codebase.assertClass("test.pkg.Test").methods().single()
+            val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
             val throwsType = methodItem.throwsTypes().single()
             // Neither the class nor throwable class is available.
             assertNull(throwsType.asErasedClass(codebase))
@@ -502,7 +502,7 @@ class CommonMethodItemTest : BaseModelTest() {
                     classObjectValue(classTypeItem("java.lang.Integer")),
                     fieldReferenceValue("test.pkg.TestAnnotation.InnerEnum", "ENUM1"),
                 )
-            assertEquals(values, classItem.methods().map { it.defaultValue })
+            assertEquals(values, classItem.methods.map { it.defaultValue })
         }
     }
 
@@ -565,7 +565,7 @@ class CommonMethodItemTest : BaseModelTest() {
             )
 
             // check that there aren't any other methods present
-            assertEquals(fooClass.methods().size, 7)
+            assertEquals(fooClass.methods.size, 7)
         }
     }
 
@@ -607,7 +607,7 @@ class CommonMethodItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             // Overload with both parameters: parameter is not varargs because it is not final.
-            val withArrayType = fooClass.methods().single { it.parameters().size == 2 }
+            val withArrayType = fooClass.methods.single { it.parameters().size == 2 }
             withArrayType.parameters()[0].type().assertArrayTypeItem {
                 assertFalse(isVarargs)
                 assertTrue(componentType.isString())
@@ -617,14 +617,14 @@ class CommonMethodItemTest : BaseModelTest() {
             }
 
             // Overload with single parameter: parameter is varargs because it is final.
-            val withVarargsType = fooClass.methods().single { it.parameters().size == 1 }
+            val withVarargsType = fooClass.methods.single { it.parameters().size == 1 }
             withVarargsType.parameters()[0].type().assertArrayTypeItem {
                 assertTrue(isVarargs)
                 assertTrue(componentType.isString())
             }
 
             // Check there are no other methods.
-            assertEquals(fooClass.methods().size, 2)
+            assertEquals(fooClass.methods.size, 2)
         }
     }
 }

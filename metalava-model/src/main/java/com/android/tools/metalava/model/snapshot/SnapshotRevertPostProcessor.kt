@@ -456,7 +456,7 @@ internal class SnapshotRevertPostProcessor(
      * revert (which could have suppressed an implicit no-arg constructor).
      */
     private fun hasRevertedConstructor(originalClass: ClassItem): Boolean =
-        originalClass.constructors().any { isRevertedPredicate(it) && revertItemGetter(it) == null }
+        originalClass.constructors.any { isRevertedPredicate(it) && revertItemGetter(it) == null }
 
     /**
      * Return a cycle-safe sequence of all distinct proper superclasses and superinterfaces of
@@ -503,7 +503,7 @@ internal class SnapshotRevertPostProcessor(
             if (!ancestor.hasTypeVariablesInScope()) continue
             val mapping = cls.mapTypeVariables(ancestor)
             if (mapping.isEmpty()) continue
-            for (candidate in ancestor.methods()) {
+            for (candidate in ancestor.methods) {
                 if (candidate.name() != targetName) continue
                 val candidateParams = candidate.parameters()
                 if (candidateParams.size != targetParams.size) continue
@@ -745,7 +745,7 @@ internal class SnapshotRevertPostProcessor(
         val classTypeVariableMap = renamedClassTypeParameterMapping(oldClass, snapshotClass)
 
         if (revertedAbstract || hasRevertedCtor) {
-            for (oldCtor in oldClass.constructors()) {
+            for (oldCtor in oldClass.constructors) {
                 if (!revertedAbstract && oldCtor.parameters().isNotEmpty()) continue
                 if (oldCtor.selectedApi.itemApiVariants.isHiddenOrRemoved()) continue
                 if (memberReferenceFilter != null && !memberReferenceFilter.test(oldCtor)) continue
@@ -786,7 +786,7 @@ internal class SnapshotRevertPostProcessor(
             }
         }
 
-        for (oldMethod in oldClass.methods()) {
+        for (oldMethod in oldClass.methods) {
             if (oldMethod.selectedApi.itemApiVariants.isHiddenOrRemoved()) continue
             if (memberReferenceFilter != null && !memberReferenceFilter.test(oldMethod)) continue
             val remappedMethod =
@@ -840,7 +840,7 @@ internal class SnapshotRevertPostProcessor(
             snapshotClass.addMethod(newMethod)
         }
 
-        for (oldField in oldClass.fields()) {
+        for (oldField in oldClass.fields) {
             if (oldField.isEnumConstant) continue
             if (oldField.selectedApi.itemApiVariants.isHiddenOrRemoved()) continue
             if (memberReferenceFilter != null && !memberReferenceFilter.test(oldField)) continue
@@ -1139,7 +1139,7 @@ internal class SnapshotRevertPostProcessor(
                 originalClass == null ||
                     hasRevertedSupertypeChangeOnSelfOrAncestor(originalClass) ||
                     hasRevertedClassModifierChangeOnSelfOrAncestor(originalClass)
-            for (method in cls.methods()) {
+            for (method in cls.methods) {
                 val snapshotSelectedApi = method.selectedApi as? SnapshotSelectedApi ?: continue
                 val itemVariants = snapshotSelectedApi.itemApiVariants
                 if (itemVariants.isEmpty()) continue

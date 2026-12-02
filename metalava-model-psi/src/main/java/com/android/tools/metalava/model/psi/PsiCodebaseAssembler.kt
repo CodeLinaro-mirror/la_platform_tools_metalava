@@ -425,7 +425,7 @@ internal class PsiCodebaseAssembler(
         // applied annotations.
         if (classItem.sourceLanguage != SourceLanguage.KOTLIN) {
             // Iterate over all the methods in the class.
-            for (methodItem in classItem.methods()) {
+            for (methodItem in classItem.methods) {
                 if (!methodItem.modifiers.hasApiVisibility()) continue
 
                 // Ignore methods that have no type parameters.

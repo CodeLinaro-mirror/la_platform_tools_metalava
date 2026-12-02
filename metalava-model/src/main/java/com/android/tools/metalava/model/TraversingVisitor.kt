@@ -58,12 +58,12 @@ abstract class TraversingVisitor : ItemVisitor {
                 // Do nothing
             }
             TraversalAction.CONTINUE -> {
-                for (constructor in cls.constructors()) {
+                for (constructor in cls.constructors) {
                     constructor.accept(this)
                     if (traversalFinished) return
                 }
 
-                for (method in cls.methods()) {
+                for (method in cls.methods) {
                     method.accept(this)
                     if (traversalFinished) return
                 }
@@ -73,7 +73,7 @@ abstract class TraversingVisitor : ItemVisitor {
                     if (traversalFinished) return
                 }
 
-                for (field in cls.fields()) {
+                for (field in cls.fields) {
                     field.accept(this)
                     if (traversalFinished) return
                 }

@@ -2334,7 +2334,7 @@ private constructor(
         }
 
         val hasDefaultConstructor =
-            cls.constructors().any { it.isImplicitConstructor } ||
+            cls.constructors.any { it.isImplicitConstructor } ||
                 run {
                     if (constructors.count() == 1) {
                         val constructor = constructors.first()

@@ -91,7 +91,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
 
             val returnType = method.returnType()
             assertThat(returnType).isInstanceOf(PrimitiveTypeItem::class.java)
@@ -147,7 +147,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
 
             val paramTypes = method.parameters().map { it.type() }
             assertThat(paramTypes).hasSize(2)
@@ -202,7 +202,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
 
             val paramTypes = method.parameters().map { it.type() }
             assertThat(paramTypes).hasSize(1)
@@ -245,7 +245,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
 
             val paramTypes = method.parameters().map { it.type() }
             assertThat(paramTypes).hasSize(2)
@@ -317,7 +317,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
 
             val paramTypes = method.parameters().map { it.type() }
             assertThat(paramTypes).hasSize(3)
@@ -386,7 +386,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
 
             val wildcardTypes =
                 method.parameters().map {
@@ -468,7 +468,7 @@ class CommonTypeItemTest : BaseModelTest() {
         ) {
             val clz = codebase.assertClass("test.pkg.Foo")
             val classTypeParam = clz.typeParameterList.single()
-            val method = clz.methods().single()
+            val method = clz.methods.single()
             val methodTypeParam = method.typeParameterList.single()
             val paramTypes = method.parameters().map { it.type() }
             assertThat(paramTypes).hasSize(2)
@@ -525,20 +525,20 @@ class CommonTypeItemTest : BaseModelTest() {
             val foo = codebase.assertClass("test.pkg.Foo")
             val fooTypeParam = foo.typeParameterList.single()
 
-            val bar1 = foo.methods().single { it.name() == "bar1" }
+            val bar1 = foo.methods.single { it.name() == "bar1" }
             val bar1Return = bar1.returnType()
             bar1Return.assertReferencesTypeParameter(fooTypeParam)
 
-            val bar2 = foo.methods().single { it.name() == "bar2" }
+            val bar2 = foo.methods.single { it.name() == "bar2" }
             val bar2TypeParam = bar2.typeParameterList.single()
             val bar2Return = bar2.returnType()
             bar2Return.assertReferencesTypeParameter(bar2TypeParam)
 
-            val bar3 = foo.methods().single { it.name() == "bar3" }
+            val bar3 = foo.methods.single { it.name() == "bar3" }
             val bar3Return = bar3.returnType()
             bar3Return.assertReferencesTypeParameter(fooTypeParam)
 
-            val bar4 = foo.methods().single { it.name() == "bar4" }
+            val bar4 = foo.methods.single { it.name() == "bar4" }
             val bar4TypeParam = bar4.typeParameterList.single()
             val bar4Return = bar4.returnType()
             bar4Return.assertReferencesTypeParameter(bar4TypeParam)
@@ -587,20 +587,20 @@ class CommonTypeItemTest : BaseModelTest() {
             val foo = codebase.assertClass("test.pkg.Foo")
             val fooParam = foo.typeParameterList.single()
 
-            val bar1 = foo.methods().single { it.name() == "bar1" }
+            val bar1 = foo.methods.single { it.name() == "bar1" }
             val bar1Param = bar1.parameters().single().type()
             bar1Param.assertReferencesTypeParameter(fooParam)
 
-            val bar2 = foo.methods().single { it.name() == "bar2" }
+            val bar2 = foo.methods.single { it.name() == "bar2" }
             val bar2TypeParam = bar2.typeParameterList.single()
             val bar2Param = bar2.parameters().single().type()
             bar2Param.assertReferencesTypeParameter(bar2TypeParam)
 
-            val bar3 = foo.methods().single { it.name() == "bar3" }
+            val bar3 = foo.methods.single { it.name() == "bar3" }
             val bar3Param = bar3.parameters().single().type()
             bar3Param.assertReferencesTypeParameter(fooParam)
 
-            val bar4 = foo.methods().single { it.name() == "bar4" }
+            val bar4 = foo.methods.single { it.name() == "bar4" }
             val bar4TypeParam = bar4.typeParameterList.single()
             val bar4Param = bar4.parameters().single().type()
             bar4Param.assertReferencesTypeParameter(bar4TypeParam)
@@ -640,7 +640,7 @@ class CommonTypeItemTest : BaseModelTest() {
             val foo = codebase.assertClass("test.pkg.Foo")
             val fooParam = foo.typeParameterList.single()
 
-            val fieldType = foo.fields().single { it.name() == "foo" }.type()
+            val fieldType = foo.fields.single { it.name() == "foo" }.type()
             fieldType.assertReferencesTypeParameter(fooParam)
         }
     }
@@ -718,7 +718,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
             val paramTypes = method.parameters().map { it.type() }
 
             val stringType = paramTypes[0]
@@ -807,7 +807,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Outer").methods().single()
+            val method = codebase.assertClass("test.pkg.Outer").methods.single()
 
             // Outer.Middle.Inner
             val innerType = method.returnType()
@@ -873,7 +873,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Test").methods().single()
+            val method = codebase.assertClass("test.pkg.Test").methods.single()
 
             // Map.Entry<String,String>
             val innerType = method.returnType()
@@ -933,7 +933,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Outer").methods().single()
+            val method = codebase.assertClass("test.pkg.Outer").methods.single()
             val methodTypeParameters = method.typeParameterList
             assertThat(methodTypeParameters).hasSize(2)
             val p1 = methodTypeParameters[0]
@@ -1023,7 +1023,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 )
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Test").methods().single()
+            val method = codebase.assertClass("test.pkg.Test").methods.single()
 
             val innerType = method.returnType()
             assertThat(innerType).isInstanceOf(ClassTypeItem::class.java)
@@ -1219,7 +1219,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
 
             // java.util.Collection<java.util.List<java.lang.String>[]>
             val collectionOfArrayOfStringList = method.returnType()
@@ -1271,7 +1271,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 name: String,
                 body: TypeArgumentTypeItem.() -> Unit
             ) {
-                val method = methods().single { it.name() == name }
+                val method = methods.single { it.name() == name }
                 val paramType = method.parameters().single().type()
                 paramType.assertClassTypeItem {
                     assertThat(qualifiedName).isEqualTo("java.util.Collection")
@@ -1512,7 +1512,7 @@ class CommonTypeItemTest : BaseModelTest() {
 
             val afterMatchingConversionSuffix = "AfterMatchingConversion"
             val fieldsToCheck =
-                fooClass.fields().filter {
+                fooClass.fields.filter {
                     it.name() != "numberType" && !it.name().endsWith(afterMatchingConversionSuffix)
                 }
 
@@ -1620,7 +1620,7 @@ class CommonTypeItemTest : BaseModelTest() {
 
             // Iterate over the methods
             val types = buildString {
-                for (method in inputClass.methods()) {
+                for (method in inputClass.methods) {
                     val name = method.name()
                     val typeToTest = method.returnType()
 
@@ -1793,7 +1793,7 @@ class CommonTypeItemTest : BaseModelTest() {
 
             // Iterate over the methods
             val types = buildString {
-                for (method in inputClass.methods()) {
+                for (method in inputClass.methods) {
                     val name = method.name()
                     val typeToTest = method.returnType()
 
@@ -1941,7 +1941,7 @@ class CommonTypeItemTest : BaseModelTest() {
             ),
         ) {
             val varargsType =
-                codebase.assertClass("test.pkg.Foo").methods().single().parameters().single().type()
+                codebase.assertClass("test.pkg.Foo").methods.single().parameters().single().type()
             assertThat(varargsType.toSimpleTypeString()).isEqualTo("java.lang.String...")
         }
     }
@@ -1978,7 +1978,7 @@ class CommonTypeItemTest : BaseModelTest() {
             ),
         ) {
             val varargsType =
-                codebase.assertClass("test.pkg.Foo").methods().single().parameters().single().type()
+                codebase.assertClass("test.pkg.Foo").methods.single().parameters().single().type()
             assertThat(varargsType.toSimpleTypeString())
                 .isEqualTo("Comparable<? super java.lang.String>...")
         }
@@ -2015,7 +2015,7 @@ class CommonTypeItemTest : BaseModelTest() {
             ),
         ) {
             val varargsType =
-                codebase.assertClass("test.pkg.Foo").methods().single().parameters().single().type()
+                codebase.assertClass("test.pkg.Foo").methods.single().parameters().single().type()
             assertThat(varargsType.toSimpleTypeString())
                 .isEqualTo("java.lang.Thread.UncaughtExceptionHandler")
         }
@@ -2073,10 +2073,10 @@ class CommonTypeItemTest : BaseModelTest() {
                 )
         ) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val notDeprecated = foo.methods().single { it.name() == "notDeprecated" }
-            val deprecatedWarning = foo.methods().single { it.name() == "deprecatedWarning" }
-            val deprecatedError = foo.methods().single { it.name() == "deprecatedError" }
-            val deprecatedHidden = foo.methods().single { it.name() == "deprecatedHidden" }
+            val notDeprecated = foo.methods.single { it.name() == "notDeprecated" }
+            val deprecatedWarning = foo.methods.single { it.name() == "deprecatedWarning" }
+            val deprecatedError = foo.methods.single { it.name() == "deprecatedError" }
+            val deprecatedHidden = foo.methods.single { it.name() == "deprecatedHidden" }
 
             fun MethodItem.firstParameterIsVarargs() =
                 (parameters().first().type() as ArrayTypeItem).isVarargs

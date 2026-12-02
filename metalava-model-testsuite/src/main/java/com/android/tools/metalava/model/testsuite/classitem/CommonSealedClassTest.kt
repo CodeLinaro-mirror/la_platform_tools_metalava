@@ -812,7 +812,7 @@ class CommonSealedClassTest : BaseModelTest() {
             testFixture = TestFixture(apiSurfaceRules = apiSurfaceRules),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val constructor = fooClass.constructors().single()
+            val constructor = fooClass.constructors.single()
 
             // The constructor is exposed in the main API surface because it is annotated with
             // @PublishedApi which is configured as a show annotation.

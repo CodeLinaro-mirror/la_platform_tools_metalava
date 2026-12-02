@@ -552,10 +552,11 @@ internal class DefaultClassItem(
     /** The mutable list of [ConstructorItem] that backs [constructors]. */
     private val mutableConstructors = mutableListOf<ConstructorItem>()
 
-    override fun constructors(): List<ConstructorItem> {
-        ensureInitialized(ClassMemberMask.CONSTRUCTORS)
-        return mutableConstructors
-    }
+    override val constructors: List<ConstructorItem>
+        get() {
+            ensureInitialized(ClassMemberMask.CONSTRUCTORS)
+            return mutableConstructors
+        }
 
     override fun addConstructor(constructor: ConstructorItem) {
         ensureNotFrozen()
@@ -597,10 +598,11 @@ internal class DefaultClassItem(
     /** The mutable list of [MethodItem] that backs [methods]. */
     private val mutableMethods = mutableListOf<MethodItem>()
 
-    override fun methods(): List<MethodItem> {
-        ensureInitialized(ClassMemberMask.METHODS)
-        return mutableMethods
-    }
+    override val methods: List<MethodItem>
+        get() {
+            ensureInitialized(ClassMemberMask.METHODS)
+            return mutableMethods
+        }
 
     override fun addMethod(method: MethodItem) {
         ensureNotFrozen()
@@ -629,10 +631,11 @@ internal class DefaultClassItem(
         replaceOrAddItem(field, mutableFields)
     }
 
-    override fun fields(): List<FieldItem> {
-        ensureInitialized(ClassMemberMask.FIELDS)
-        return mutableFields
-    }
+    override val fields: List<FieldItem>
+        get() {
+            ensureInitialized(ClassMemberMask.FIELDS)
+            return mutableFields
+        }
 
     /** The mutable list of [PropertyItem] that backs [properties]. */
     private val mutableProperties = mutableListOf<PropertyItem>()
@@ -789,7 +792,7 @@ internal class DefaultClassItem(
         val publicInstanceOnly = isInterface || isAnnotationType
         val objectClass = codebase.resolveClass(JAVA_LANG_OBJECT) ?: return null
         val matches =
-            objectClass.methods().any { method ->
+            objectClass.methods.any { method ->
                 method.name() == simpleName &&
                     (!publicInstanceOnly ||
                         (method.modifiers.isPublic && !method.modifiers.isStatic))
@@ -889,12 +892,12 @@ internal fun ClassItem.findCallableSet(
     includeStatic: Boolean = true,
 ): ReferencableCallableItem? =
     if (includeConstructors && name == simpleName) {
-        if (constructors().isEmpty()) {
+        if (constructors.isEmpty()) {
             null
         } else {
             this
         }
-    } else if (methods().any { it.name() == name && (includeStatic || !it.modifiers.isStatic) }) {
+    } else if (methods.any { it.name() == name && (includeStatic || !it.modifiers.isStatic) }) {
         ReferencableMethodSet(this, name)
     } else {
         null

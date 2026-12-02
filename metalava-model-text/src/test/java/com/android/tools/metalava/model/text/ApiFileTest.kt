@@ -212,7 +212,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val throwable = codebase.assertResolvedClass("java.lang.Throwable")
 
             val exceptionType =
-                codebase.assertClass("test.pkg.Foo").methods().single().throwsTypes().single()
+                codebase.assertClass("test.pkg.Foo").methods.single().throwsTypes().single()
 
             // Force the unknown exception class to be resolved, creating a stub in the process. It
             // is checked below.
@@ -503,7 +503,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             ),
         ) {
             // Make sure that duplicate methods loaded from multiple files are de-duped.
-            assertThat(codebase.assertClass("test.pkg.Foo").methods().size).isEqualTo(1)
+            assertThat(codebase.assertClass("test.pkg.Foo").methods.size).isEqualTo(1)
         }
     }
 
@@ -523,7 +523,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             ),
         ) {
             // Make sure that duplicate methods loaded from multiple files are not de-duped.
-            assertThat(codebase.assertClass("test.pkg.Foo").methods().size).isEqualTo(2)
+            assertThat(codebase.assertClass("test.pkg.Foo").methods.size).isEqualTo(2)
         }
     }
 

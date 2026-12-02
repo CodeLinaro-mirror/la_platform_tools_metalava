@@ -49,7 +49,7 @@ class CommonTypeAliasTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val method = fooClass.methods().single()
+            val method = fooClass.methods.single()
             assertThat(method.kotlinLikeDescription())
                 .isEqualTo(
                     "fun method(): test.pkg.GenericBar<java.lang.String?,java.lang.Integer>?"
@@ -354,7 +354,7 @@ class CommonTypeAliasTest : BaseModelTest() {
                     "java.lang.Iterable<java.lang.Integer>, kotlin.jvm.internal.markers.KMappedMarker"
                 )
 
-            val testMethod = aliasContainerClass.methods().single()
+            val testMethod = aliasContainerClass.methods.single()
             assertThat(testMethod.parameters().joinToString { it.type().testTypeString() })
                 .isEqualTo("kotlin.jvm.functions.Function1<? super java.lang.Integer,kotlin.Unit>")
         }

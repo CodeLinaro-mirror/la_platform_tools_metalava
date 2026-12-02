@@ -81,7 +81,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass.assertPrintedDocumentation(expectedOutput = "/** Doc */", message = "class")
 
-            val testMethod = testClass.methods().last()
+            val testMethod = testClass.methods.last()
             testMethod.assertPrintedDocumentation(
                 expectedOutput = "/** Method Doc */",
                 message = "method"
@@ -144,7 +144,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass.assertPrintedDocumentation(expectedOutput = "/** Doc */", message = "class")
 
-            val testMethod = testClass.methods().last()
+            val testMethod = testClass.methods.last()
             testMethod.assertPrintedDocumentation(
                 expectedOutput = "/** Method Doc */",
                 message = "method"
@@ -184,7 +184,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass.assertPrintedDocumentation(expectedOutput = "", message = "class")
 
-            val testMethod = testClass.methods().last()
+            val testMethod = testClass.methods.last()
             testMethod.assertPrintedDocumentation(expectedOutput = "", message = "method")
         }
     }
@@ -221,7 +221,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass.assertPrintedDocumentation(expectedOutput = "/** Doc */", message = "class")
 
-            val testMethod = testClass.methods().last()
+            val testMethod = testClass.methods.last()
             testMethod.assertPrintedDocumentation(
                 expectedOutput = "/** Method Doc */",
                 message = "method"
@@ -268,7 +268,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass.assertPrintedDocumentation(expectedOutput = "", message = "class")
 
-            val testMethod = testClass.methods().last()
+            val testMethod = testClass.methods.last()
             testMethod.assertPrintedDocumentation(expectedOutput = "", message = "method")
         }
     }
@@ -656,7 +656,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
                     """,
             )
 
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
                 expectedOutput =
                     """
@@ -816,7 +816,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
                     """,
             )
 
-            val testField = testClass.fields().single()
+            val testField = testClass.fields.single()
             testField.assertPrintedDocumentation(
                 expectedOutput =
                     """
@@ -829,7 +829,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
                     """,
             )
 
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
                 expectedOutput =
                     """
@@ -927,7 +927,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
                     """,
             )
 
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
                 expectedOutput =
                     """
@@ -1034,7 +1034,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             val documentation = testMethod.requiredDocumentation
 
             assertDocContentToString(
@@ -1135,7 +1135,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
 
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             val methodDocumentation = testMethod.requiredDocumentation
 
             testMethod.assertPrintedDocumentation(expectedOutput = "", message = "before mutation")
@@ -1292,7 +1292,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
 
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             val documentation = testMethod.requiredDocumentation
 
             testMethod.assertPrintedDocumentation(
@@ -1333,7 +1333,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             val documentation = testMethod.requiredDocumentation
 
             testMethod.assertPrintedDocumentation(
@@ -1693,7 +1693,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
                 expectedOutput = "",
             )
@@ -1762,7 +1762,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val fields = testClass.fields()
+            val fields = testClass.fields
             val writer = StringWriter()
             PrintWriter(writer).use { out ->
                 for (field in fields) {

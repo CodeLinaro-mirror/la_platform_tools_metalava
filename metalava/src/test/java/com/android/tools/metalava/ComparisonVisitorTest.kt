@@ -127,7 +127,7 @@ class ComparisonVisitorTest : BaseTemporaryFolderOwner(), Assertions {
         val oldCodebase =
             signatureFile.readCodebase().apply {
                 // Mark the method as emit=false
-                assertClass("test.pkg.Foo").methods().forEach { it.emit = false }
+                assertClass("test.pkg.Foo").methods.forEach { it.emit = false }
             }
 
         // Create an identical codebase except that the method has emit = true, the default.

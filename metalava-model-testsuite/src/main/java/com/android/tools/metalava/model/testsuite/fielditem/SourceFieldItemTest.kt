@@ -59,7 +59,7 @@ class SourceFieldItemTest : BaseModelTest() {
                     Double.POSITIVE_INFINITY,
                     61184.toChar(),
                 )
-            assertEquals(fieldValues, classItem.fields().map { it.constantValue?.asAny() })
+            assertEquals(fieldValues, classItem.fields.map { it.constantValue?.asAny() })
         }
     }
 

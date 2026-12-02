@@ -123,7 +123,7 @@ internal class JavaStubWriter(
             // possible for an annotation processor to care about the order but any that did would
             // be poorly written and would break on stubs created from signature files.
             val enumConstants =
-                cls.fields().filter { it.isEnumConstant }.sortedWith(FieldItem.comparator)
+                cls.fields.filter { it.isEnumConstant }.sortedWith(FieldItem.comparator)
             for (enumConstant in enumConstants) {
                 if (first) {
                     first = false
@@ -356,7 +356,7 @@ internal class JavaStubWriter(
 
         if (isRecordConstructor) {
             val canonicalConstructor =
-                constructor.containingClass.constructors().find { it.isPrimary }!!
+                constructor.containingClass.constructors.find { it.isPrimary }!!
             writeConstructorDelegate(writer, constructor, canonicalConstructor)
         } else {
             writeConstructorDelegationToSuperIfNeeded(constructor)

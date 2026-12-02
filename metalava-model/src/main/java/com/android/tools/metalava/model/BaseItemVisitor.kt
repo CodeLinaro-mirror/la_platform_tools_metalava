@@ -95,11 +95,11 @@ open class BaseItemVisitor(
                 }
             }
 
-            for (constructor in cls.constructors()) {
+            for (constructor in cls.constructors) {
                 constructor.accept(this)
             }
 
-            for (method in cls.methods()) {
+            for (method in cls.methods) {
                 method.accept(this)
             }
 
@@ -107,7 +107,7 @@ open class BaseItemVisitor(
                 property.accept(this)
             }
 
-            for (field in cls.fields()) {
+            for (field in cls.fields) {
                 field.accept(this)
             }
 

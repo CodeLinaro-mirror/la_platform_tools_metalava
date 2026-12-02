@@ -297,7 +297,7 @@ class CommonInternalNameTest : BaseModelTest() {
                 ),
             ),
         ) {
-            val methodItem = codebase.assertClass("test.pkg.Foo").methods().single()
+            val methodItem = codebase.assertClass("test.pkg.Foo").methods.single()
             val typeItem = params.getTypeItem(methodItem)
             assertEquals(params.internalName, typeItem.internalName())
         }

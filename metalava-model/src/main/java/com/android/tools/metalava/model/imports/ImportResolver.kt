@@ -206,8 +206,8 @@ class ImportResolver(
             // field.
             val imported =
                 classItem.nestedClasses.classHasSimpleName(simpleName) ||
-                    classItem.methods().memberHasSimpleName(simpleName) ||
-                    classItem.fields().memberHasSimpleName(simpleName)
+                    classItem.methods.memberHasSimpleName(simpleName) ||
+                    classItem.fields.memberHasSimpleName(simpleName)
             return if (imported) ResolvedImport(qualifiedName, simpleName) else null
         }
 

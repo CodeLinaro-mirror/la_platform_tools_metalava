@@ -446,7 +446,7 @@ private constructor(
                     )
                     ?.firstOrNull()
             is ConstructorItem ->
-                newContainingClass?.constructors()?.firstOrNull {
+                newContainingClass?.constructors?.firstOrNull {
                     isCompatibleKotlinOverload(original = original, candidate = it)
                 }
             else -> error("Unknown callable $original")
@@ -809,7 +809,7 @@ private constructor(
             }
 
             if (oldModifiers.isStatic != newModifiers.isStatic) {
-                val hasPublicConstructor = old.constructors().any { it.isPublic }
+                val hasPublicConstructor = old.constructors.any { it.isPublic }
                 if (!old.isNestedClass || hasPublicConstructor) {
                     report(
                         Issues.CHANGED_STATIC,
@@ -1682,7 +1682,7 @@ private constructor(
             return true
         }
         if (
-            methods().any { clsMethod: CallableItem ->
+            methods.any { clsMethod: CallableItem ->
                 clsMethod != targetMethod &&
                     !clsMethod.modifiers.isAbstract &&
                     clsMethod.matches(targetMethod)

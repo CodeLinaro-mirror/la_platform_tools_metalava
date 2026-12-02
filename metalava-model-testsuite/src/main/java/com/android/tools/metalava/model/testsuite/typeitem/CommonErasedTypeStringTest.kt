@@ -193,7 +193,7 @@ class CommonErasedTypeStringTest : BaseModelTest() {
     @Test
     fun `Erased type string`() {
         runCodebaseTest(javaTestFile(), signatureTestFile()) {
-            val fooMethod = codebase.assertClass("test.pkg.Foo").methods().single()
+            val fooMethod = codebase.assertClass("test.pkg.Foo").methods.single()
             val erasedParameters =
                 fooMethod.parameters().joinToString { parameter ->
                     parameter.type().toErasedTypeString()
@@ -210,7 +210,7 @@ class CommonErasedTypeStringTest : BaseModelTest() {
         runCodebaseTest(javaTestFile(), signatureTestFile()) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val fooMethod = fooClass.methods().single()
+            val fooMethod = fooClass.methods.single()
             val foundMethod = fooClass.findBytecodeMethod("foo", parameters.searchParameters)
 
             if (foundMethod == null) {

@@ -167,7 +167,7 @@ internal abstract class AbstractItemDocumentation(
                 }
             is MethodItem ->
                 effectiveMappedAnnotationMember(referencedItem) { mappedClass ->
-                    mappedClass.methods().firstOrNull { it.name() == referencedItem.name() }
+                    mappedClass.methods.firstOrNull { it.name() == referencedItem.name() }
                 }
             else -> referencedItem
         }

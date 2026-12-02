@@ -46,7 +46,7 @@ class CommonValueClassTest : BaseModelTest() {
             )
         ) {
             val publicConstructorClass = codebase.assertClass("test.pkg.PublicConstructor")
-            val publicConstructor = publicConstructorClass.constructors().single()
+            val publicConstructor = publicConstructorClass.constructors.single()
             assertTrue(publicConstructor.isPrimary)
             assertTrue(publicConstructor.modifiers.isPublic)
 
@@ -56,7 +56,7 @@ class CommonValueClassTest : BaseModelTest() {
             assertNotNull(publicConstructorProperty.backingField)
 
             val privateConstructorClass = codebase.assertClass("test.pkg.PrivateConstructor")
-            val privateConstructor = privateConstructorClass.constructors().single()
+            val privateConstructor = privateConstructorClass.constructors.single()
             assertTrue(privateConstructor.isPrimary)
             assertTrue(privateConstructor.modifiers.isPrivate)
 
@@ -82,7 +82,7 @@ class CommonValueClassTest : BaseModelTest() {
             )
         ) {
             val valueClass = codebase.assertClass("test.pkg.ValueClass")
-            assertEquals(valueClass.constructors().size, 2)
+            assertEquals(valueClass.constructors.size, 2)
 
             val primaryConstructor = valueClass.assertConstructor(listOf("int"))
             assertTrue(primaryConstructor.isPrimary)
@@ -106,8 +106,8 @@ class CommonValueClassTest : BaseModelTest() {
             )
         ) {
             val valueClass = codebase.assertClass("test.pkg.ValueClass")
-            assertEquals(valueClass.constructors().size, 1, "Expected exactly one constructor")
-            val primaryConstructor = valueClass.constructors().single()
+            assertEquals(valueClass.constructors.size, 1, "Expected exactly one constructor")
+            val primaryConstructor = valueClass.constructors.single()
             assertTrue(primaryConstructor.isPrimary, "Expected a primary constructor")
             val param = primaryConstructor.parameters().single()
             assertTrue(param.hasDefaultValue, "Expected a default value")

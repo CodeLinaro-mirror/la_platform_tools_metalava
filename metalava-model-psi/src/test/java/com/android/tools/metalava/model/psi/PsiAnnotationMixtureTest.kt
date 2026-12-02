@@ -84,7 +84,7 @@ class PsiAnnotationMixtureTest : BaseModelTest() {
                     annotationManager = noOpAnnotationManager,
                 ),
         ) {
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertThat(methods).hasSize(3)
 
             // @test.pkg.A int

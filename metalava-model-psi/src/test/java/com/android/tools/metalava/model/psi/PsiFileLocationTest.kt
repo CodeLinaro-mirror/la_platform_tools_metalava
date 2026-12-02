@@ -84,7 +84,7 @@ class PsiFileLocationTest : BaseModelTest() {
                 """
             )
         ) {
-            val foo = codebase.assertClass("test.pkg.Foo").methods().single()
+            val foo = codebase.assertClass("test.pkg.Foo").methods.single()
             assertEquals(
                 "test.pkg.Foo#foo(String, java.util.List<? extends T>)",
                 foo.baselineKey.elementId(),

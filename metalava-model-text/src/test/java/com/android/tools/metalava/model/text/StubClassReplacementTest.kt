@@ -100,7 +100,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             assertEquals("java.lang.Object", outer.superClassType?.toTypeString())
             assertEquals("second.txt", outer.fileLocation.path?.fileName?.toString())
             assertEquals(3, outer.fileLocation.line)
-            assertEquals(listOf("doSomething"), outer.methods().map { it.name() })
+            assertEquals(listOf("doSomething"), outer.methods.map { it.name() })
 
             val before = codebase.assertClass("test.pkg.Before", expectedEmit = true)
             val nested = codebase.assertClass("test.pkg.Outer.Nested", expectedEmit = true)
@@ -234,8 +234,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
                 "java.lang.Enum<test.pkg.EnumOuter>",
                 enumOuter.superClassType?.toTypeString(),
             )
-            assertEquals(emptyList(), enumOuter.methods())
-            assertEquals(listOf("A"), enumOuter.fields().map { it.name() })
+            assertEquals(emptyList(), enumOuter.methods)
+            assertEquals(listOf("A"), enumOuter.fields.map { it.name() })
         }
     }
 
@@ -429,8 +429,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
 
             assertTrue(outer.modifiers.isDeprecated)
             assertTrue(middle.modifiers.isDeprecated)
-            assertEquals(listOf("outerMethod"), outer.methods().map { it.name() })
-            assertEquals(listOf("middleMethod"), middle.methods().map { it.name() })
+            assertEquals(listOf("outerMethod"), outer.methods.map { it.name() })
+            assertEquals(listOf("middleMethod"), middle.methods.map { it.name() })
 
             assertEquals(listOf(outer), pkg.topLevelClasses)
             assertEquals(listOf(beforeNested, middle, otherNested), outer.nestedClasses)

@@ -179,8 +179,8 @@ class ApiAnalyzer(
                 cls.isFileFacade &&
                     cls.modifiers.annotations.none { it.isSuppressCompatibilityAnnotation() } &&
                     cls.emit &&
-                    allEmittableItemsHaveExperimentalAnnotations(cls.methods(), filterEmit) &&
-                    allEmittableItemsHaveExperimentalAnnotations(cls.fields(), filterEmit) &&
+                    allEmittableItemsHaveExperimentalAnnotations(cls.methods, filterEmit) &&
+                    allEmittableItemsHaveExperimentalAnnotations(cls.fields, filterEmit) &&
                     allEmittableItemsHaveExperimentalAnnotations(cls.properties, filterEmit)
             ) {
                 // add a suppress compatibility annotation to the class
@@ -486,10 +486,10 @@ class ApiAnalyzer(
             val effectiveCl = cl.effectiveClassForStripping()
             if (referenceStrategy.isValidReference(null, cl, ReferenceKind.CODE)) {
                 val publiclyConstructable =
-                    !effectiveCl.modifiers.isSealed && cl.constructors().any { it.isApiCandidate() }
+                    !effectiveCl.modifiers.isSealed && cl.constructors.any { it.isApiCandidate() }
                 for (m in
                 // Don't run checks on elements that only exist in bytecode.
-                cl.methods().filter { it.targetLanguages != TargetLanguageSet.BYTECODE_ONLY }) {
+                cl.methods.filter { it.targetLanguages != TargetLanguageSet.BYTECODE_ONLY }) {
                     val effectiveM = (m.selectedApi.revertItem as? MethodItem) ?: m
                     if (!m.isApiCandidate()) {
                         if (publiclyConstructable && effectiveM.modifiers.isAbstract) {

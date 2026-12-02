@@ -480,7 +480,7 @@ private fun ClassItem.findImplicitObjectMethodsByName(methodName: String): List<
     }
     val publicInstanceOnly = isInterface || isAnnotationType
     val objectClass = codebase.resolveClass(JAVA_LANG_OBJECT) ?: return emptyList()
-    return objectClass.methods().filter { method ->
+    return objectClass.methods.filter { method ->
         method.name() == methodName &&
             (!publicInstanceOnly || (method.modifiers.isPublic && !method.modifiers.isStatic))
     }
@@ -496,7 +496,7 @@ private fun ClassItem.findAllMethodsByName(methodName: String): List<MethodItem>
     val visited = HashSet<ClassItem>()
     fun collectFrom(cls: ClassItem, includeStatic: Boolean = true) {
         if (!visited.add(cls)) return
-        for (method in cls.methods()) {
+        for (method in cls.methods) {
             if (method.name() == methodName && (includeStatic || !method.modifiers.isStatic)) {
                 add(method)
             }
@@ -533,7 +533,7 @@ private fun ClassItem.findNearestFieldOrMethod(
         return it
     }
 
-    methods()
+    methods
         .firstOrNull { it.name() == memberName && (!isSuperInterface || !it.modifiers.isStatic) }
         ?.let {
             return it
@@ -820,7 +820,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                     val checkResult = context.checkReference(field, reporter)
                     return FieldReference(className, field.name(), checkResult = checkResult)
                 }
-                val constructors = classItem.constructors()
+                val constructors = classItem.constructors
                 if (constructors.isNotEmpty()) {
                     val checkResult =
                         checkCallableCandidates(context, reporter, classItem, constructors)

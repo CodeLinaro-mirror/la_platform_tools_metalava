@@ -717,9 +717,9 @@ internal class SignatureFileCodebaseBuilder(
                         existingClass.isRemovedClass() || existingClass.hasRemovedEnclosingClass(),
                 )
             currentClassTypeItemFactory = typeItemFactoryForClass(existingClass)
-            hasExistingConstructors = existingClass.constructors().isNotEmpty()
-            hasExistingFields = existingClass.fields().isNotEmpty()
-            hasExistingMethods = existingClass.methods().isNotEmpty()
+            hasExistingConstructors = existingClass.constructors.isNotEmpty()
+            hasExistingFields = existingClass.fields.isNotEmpty()
+            hasExistingMethods = existingClass.methods.isNotEmpty()
             hasExistingProperties = existingClass.properties.isNotEmpty()
         }
 

@@ -60,7 +60,7 @@ class CommonValueTest : BaseModelTest() {
                 ),
             )
         ) {
-            val value = codebase.assertClass("test.pkg.Test").methods().single().defaultValue
+            val value = codebase.assertClass("test.pkg.Test").methods.single().defaultValue
             assertNotNull(value)
             assertEquals(
                 "test.other.Other.Friend.FIELD",
@@ -159,7 +159,7 @@ class CommonValueTest : BaseModelTest() {
             ),
         ) {
             val testItem = codebase.assertClass("test.pkg.Test")
-            val fieldItem = testItem.fields().single()
+            val fieldItem = testItem.fields.single()
             val annotationItem = fieldItem.type().modifiers.annotations.single()
             val annotationAttribute = annotationItem.attributes.single()
             val value = annotationAttribute.value
@@ -232,7 +232,7 @@ class CommonValueTest : BaseModelTest() {
             ),
         ) {
             val anno = codebase.assertClass("test.pkg.Anno")
-            val method = anno.methods().single()
+            val method = anno.methods.single()
             val value = method.defaultValue as ClassObjectValue
             val arrayType = value.typeItem as ArrayTypeItem
 

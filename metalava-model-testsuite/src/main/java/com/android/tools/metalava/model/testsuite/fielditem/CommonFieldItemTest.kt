@@ -122,7 +122,7 @@ class CommonFieldItemTest : BaseModelTest() {
                 """
             ),
         ) {
-            val enumConstant = codebase.assertClass("test.pkg.Foo").fields().single()
+            val enumConstant = codebase.assertClass("test.pkg.Foo").fields.single()
 
             // Annotations should not be added as it is implicitly non-null.
             enumConstant.type().assertHasNonNullNullability(false)
@@ -195,7 +195,7 @@ class CommonFieldItemTest : BaseModelTest() {
                 """
             ),
         ) {
-            val companionObject = codebase.assertClass("test.pkg.Foo").fields().single()
+            val companionObject = codebase.assertClass("test.pkg.Foo").fields.single()
 
             companionObject.type().assertHasNonNullNullability(false)
         }
@@ -301,7 +301,7 @@ class CommonFieldItemTest : BaseModelTest() {
                     "field4" to "T",
                     "field5" to "java.util.Map.Entry<T,java.lang.String!>",
                 )
-            val fields = codebase.assertClass("test.pkg.Foo").fields()
+            val fields = codebase.assertClass("test.pkg.Foo").fields
             assertEquals(expectedTypes.size, fields.size, message = "field count")
             for (field in fields) {
                 val name = field.name()
@@ -363,7 +363,7 @@ class CommonFieldItemTest : BaseModelTest() {
                     "field4" to "T?",
                     "field5" to "java.util.Map.Entry<T,java.lang.String!>?",
                 )
-            val fields = codebase.assertClass("test.pkg.Foo").fields()
+            val fields = codebase.assertClass("test.pkg.Foo").fields
             assertEquals(expectedTypes.size, fields.size, message = "field count")
             for (field in fields) {
                 val name = field.name()
@@ -504,7 +504,7 @@ class CommonFieldItemTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
 
             val minNormalBits = java.lang.Float.MIN_NORMAL.toBits()
-            val fields = testClass.fields()
+            val fields = testClass.fields
             assertEquals(3, fields.size, message = "field count")
             for (field in fields) {
                 val value = field.constantValue?.asFloat()!!

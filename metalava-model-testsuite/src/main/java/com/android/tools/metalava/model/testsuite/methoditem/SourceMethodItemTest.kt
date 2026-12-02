@@ -61,8 +61,8 @@ class SourceMethodItemTest : BaseModelTest() {
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
             val targetClassItem = codebase.assertClass("test.pkg.Target")
-            val methodItem = classItem.methods().first()
-            val methodItem1 = classItem.methods().last()
+            val methodItem = classItem.methods.first()
+            val methodItem1 = classItem.methods.last()
 
             val duplicateMethod = methodItem.duplicate(targetClassItem)
             val duplicateMethod1 = methodItem1.duplicate(targetClassItem)

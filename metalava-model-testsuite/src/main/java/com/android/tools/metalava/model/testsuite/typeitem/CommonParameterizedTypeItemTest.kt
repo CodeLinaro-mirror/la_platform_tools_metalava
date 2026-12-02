@@ -237,7 +237,7 @@ class CommonParameterizedTypeItemTest : BaseModelTest() {
                 )
             ),
         ) {
-            val methodItem = codebase.assertClass("test.pkg.Foo").methods().single()
+            val methodItem = codebase.assertClass("test.pkg.Foo").methods.single()
             val parameterItem = methodItem.parameters()[0]
             val typeItem = parameterItem.type()
             TestContext(

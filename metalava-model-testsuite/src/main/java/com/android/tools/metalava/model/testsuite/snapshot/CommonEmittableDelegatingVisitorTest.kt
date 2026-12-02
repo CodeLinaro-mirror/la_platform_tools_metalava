@@ -63,15 +63,15 @@ class CommonEmittableDelegatingVisitorTest : BaseModelTest() {
                 ),
                 TestParams(
                     name = "constructor",
-                    getter = { codebase.assertClass("test.pkg.Foo").constructors().single() },
+                    getter = { codebase.assertClass("test.pkg.Foo").constructors.single() },
                 ),
                 TestParams(
                     name = "method",
-                    getter = { codebase.assertClass("test.pkg.Foo").methods().single() },
+                    getter = { codebase.assertClass("test.pkg.Foo").methods.single() },
                 ),
                 TestParams(
                     name = "field",
-                    getter = { codebase.assertClass("test.pkg.Foo").fields().single() },
+                    getter = { codebase.assertClass("test.pkg.Foo").fields.single() },
                 ),
                 TestParams(
                     name = "property",

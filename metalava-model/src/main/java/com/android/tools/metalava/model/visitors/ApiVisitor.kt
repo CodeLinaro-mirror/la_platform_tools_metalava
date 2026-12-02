@@ -190,10 +190,10 @@ open class ApiVisitor(
                 if (!::_members.isInitialized) {
                     // Construct a single list of all members.
                     _members = buildList {
-                        cls.constructors().filterTo(this) { filterEmit.testOrTrue(it) }
-                        cls.methods().filterTo(this) { filterEmit.testOrTrue(it) }
+                        cls.constructors.filterTo(this) { filterEmit.testOrTrue(it) }
+                        cls.methods.filterTo(this) { filterEmit.testOrTrue(it) }
                         cls.properties.filterTo(this) { filterEmit.testOrTrue(it) }
-                        cls.fields().filterTo(this) { filterEmit.testOrTrue(it) }
+                        cls.fields.filterTo(this) { filterEmit.testOrTrue(it) }
                     }
                 }
 

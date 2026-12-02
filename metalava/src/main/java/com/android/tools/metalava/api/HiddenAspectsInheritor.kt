@@ -196,7 +196,7 @@ class HiddenAspectsInheritor(
         // potential overrides.
         val inheritableMethods = MethodItemSet()
         for (interfaceClass in effectiveVisibleInterfaces(cls)) {
-            for (method in interfaceClass.methods()) {
+            for (method in interfaceClass.methods) {
                 inheritableMethods.add(method)
             }
         }
@@ -207,7 +207,7 @@ class HiddenAspectsInheritor(
         for (superClass in publicSuperClasses) {
             val effectiveSuperClass =
                 (superClass.selectedApi.revertItem as? ClassItem) ?: superClass
-            for (method in effectiveSuperClass.methods()) {
+            for (method in effectiveSuperClass.methods) {
                 if (!method.modifiers.isAbstract || !method.modifiers.isPublicOrProtected) {
                     continue
                 }
@@ -231,7 +231,7 @@ class HiddenAspectsInheritor(
                 continue
             }
 
-            for (method in superClass.methods()) {
+            for (method in superClass.methods) {
                 if (method.modifiers.isAbstract || !method.modifiers.isPublic) {
                     continue
                 }
@@ -251,7 +251,7 @@ class HiddenAspectsInheritor(
         val inheritedMethods = MethodItemSet()
 
         for (superClass in hiddenSuperClasses) {
-            for (method in superClass.methods()) {
+            for (method in superClass.methods) {
                 val modifiers = method.modifiers
                 if (!modifiers.isPrivate && !modifiers.isAbstract) {
                     if (inheritableMethods.containsMatchingMethod(method)) {
@@ -262,7 +262,7 @@ class HiddenAspectsInheritor(
         }
 
         // Remove any methods that are overriding any of our existing methods
-        for (method in cls.methods()) {
+        for (method in cls.methods) {
             inheritedMethods.removeMatchingMethods(method)
         }
 
@@ -280,7 +280,7 @@ class HiddenAspectsInheritor(
 
         // Add all the existing methods in the class to the set of existing methods.
         val existingMethods = MethodItemSet()
-        for (method in cls.methods()) {
+        for (method in cls.methods) {
             existingMethods.add(method)
         }
 
@@ -370,7 +370,7 @@ class HiddenAspectsInheritor(
         // reversion (whose unreleased constants must not be inlined as if the type were @hide).
         if (filterReference.test(superTypeClass) || superTypeClass.selectedApi.revert) return
 
-        for (fieldItem in superTypeClass.fields()) {
+        for (fieldItem in superTypeClass.fields) {
             // If the field is a public constant then try and inherit it into this class.
             if (fieldItem.isPublicConstant()) {
                 // Create a duplicate of the field in this class.
@@ -432,7 +432,7 @@ class HiddenAspectsInheritor(
                     }
 
                     // Remove any fields that conflict with the current class fields.
-                    for (fieldItem in cls.fields()) {
+                    for (fieldItem in cls.fields) {
                         remove(fieldItem)
                     }
                 }

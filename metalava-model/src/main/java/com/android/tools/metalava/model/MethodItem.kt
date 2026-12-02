@@ -263,7 +263,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
      * variable bindings along the effective (post-revert) hierarchy.
      */
     private fun findEffectiveMatchingMethod(cls: ClassItem): MethodItem? =
-        cls.methods().firstOrNull { candidate -> matchesEffectiveCandidate(candidate) }
+        cls.methods.firstOrNull { candidate -> matchesEffectiveCandidate(candidate) }
 
     /**
      * Check whether [candidate] declared on an effective supertype matches this method, using

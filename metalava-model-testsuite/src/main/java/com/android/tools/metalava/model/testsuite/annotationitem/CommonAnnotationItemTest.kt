@@ -1096,8 +1096,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
 
-            testClass
-                .methods()
+            testClass.methods
                 .single { it.name() == "method1" }
                 .let { methodItem ->
                     val annotation = methodItem.modifiers.annotations.single()
@@ -1110,8 +1109,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
                     )
                 }
 
-            testClass
-                .methods()
+            testClass.methods
                 .single { it.name() == "method2" }
                 .let { methodItem ->
                     val annotation = methodItem.modifiers.annotations.single()
@@ -1950,7 +1948,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             // TODO(b/479907812): It is not strictly correct that the TypeOnlyAnnos are added to the
             //  method's annotations. Look into removing them from the model and adding them back in
             //  where necessary when writing out signature files or stub files.
-            val methods = testClass.methods()
+            val methods = testClass.methods
             methods.assertItemAnnotationStatus(
                 """
                     method test.pkg.Test.method1()
@@ -2024,7 +2022,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             // TODO(b/479907812): It is not strictly correct that the type.use.only.* annotations
             //  are added to the method's annotations. Look into removing them from the model and
             //  adding them back in where necessary when writing out signature files or stub files.
-            val methods = testClass.methods()
+            val methods = testClass.methods
             methods.assertItemAnnotationStatus(
                 """
                     method test.pkg.Test.method1()
@@ -2119,7 +2117,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             // TODO(b/479907812): It is not strictly correct that the TypeOnlyAnnos are added to the
             //  method's annotations. Look into removing them from the model and adding them back in
             //  where necessary when writing out signature files or stub files.
-            val methods = testClass.methods()
+            val methods = testClass.methods
             methods.assertItemAnnotationStatus(
                 """
                     method test.pkg.Test.method1()
@@ -2197,7 +2195,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             // TODO(b/479907812): It is not strictly correct that the type.use.only.* annotations
             //  are added to the method's annotations. Look into removing them from the model and
             //  adding them back in where necessary when writing out signature files or stub files.
-            val methods = testClass.methods()
+            val methods = testClass.methods
             methods.assertItemAnnotationStatus(
                 """
                     method test.pkg.Test.method1()
@@ -2347,7 +2345,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             // type annotation.
             val nullableClass = codebase.assertResolvedClass("b.pkg.Nullable")
             assertFalse(nullableClass.emit)
-            val helperMethod = nullableClass.methods().single()
+            val helperMethod = nullableClass.methods.single()
 
             // b.pkg.Nullable is not emitted, so copyTypeUseOnlyNullnessAnnotationsToItems() should
             // not traverse its methods or copy @c.pkg.Nullable onto helperMethod().
@@ -2386,7 +2384,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
                     annotationManager = noOpAnnotationManager,
                 ),
         ) {
-            val barMethod = codebase.assertClass("a.pkg.PackagePrivateFoo").methods().single()
+            val barMethod = codebase.assertClass("a.pkg.PackagePrivateFoo").methods.single()
 
             // a.pkg.PackagePrivateFoo does not have API visibility, so
             // copyTypeUseOnlyNullnessAnnotationsToItems() should not traverse its methods or copy

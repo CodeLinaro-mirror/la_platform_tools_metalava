@@ -63,7 +63,7 @@ class PsiModifierItemTest : BaseModelTest() {
                     annotationManager = noOpAnnotationManager,
                 ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
             // For now, the nullability annotation needs to be attached to the method.
             assertThat(method.annotationNames())
                 .containsExactly("org.jetbrains.annotations.Nullable")
@@ -89,7 +89,7 @@ class PsiModifierItemTest : BaseModelTest() {
             )
         ) {
             val inherited = codebase.assertClass("Inherited")
-            val method = inherited.methods().first { it.name().startsWith("method") }
+            val method = inherited.methods.first { it.name().startsWith("method") }
             val property = inherited.properties.single()
 
             assertEquals(VisibilityLevel.INTERNAL, method.modifiers.visibilityLevel)
@@ -244,9 +244,8 @@ class PsiModifierItemTest : BaseModelTest() {
             )
         ) {
             val facade = codebase.assertClass("FooKt")
-            val varArg = facade.methods().single { it.name() == "varArg" }.parameters().single()
-            val nonVarArg =
-                facade.methods().single { it.name() == "nonVarArg" }.parameters().single()
+            val varArg = facade.methods.single { it.name() == "varArg" }.parameters().single()
+            val nonVarArg = facade.methods.single { it.name() == "nonVarArg" }.parameters().single()
 
             assertTrue(varArg.modifiers.isVarArg)
             assertFalse(nonVarArg.modifiers.isVarArg)

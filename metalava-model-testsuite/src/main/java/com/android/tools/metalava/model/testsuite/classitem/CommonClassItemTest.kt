@@ -79,9 +79,9 @@ class CommonClassItemTest : BaseModelTest() {
             assertEquals("Test", testClass.fullName)
             assertEquals("test/pkg/Test", testClass.internalName())
             assertEquals("test.pkg.Test", testClass.qualifiedName)
-            assertEquals(1, testClass.constructors().size)
-            assertEquals(emptyList(), testClass.methods())
-            assertEquals(emptyList(), testClass.fields())
+            assertEquals(1, testClass.constructors.size)
+            assertEquals(emptyList(), testClass.methods)
+            assertEquals(emptyList(), testClass.fields)
             assertEquals(emptyList(), testClass.properties)
         }
     }
@@ -111,7 +111,7 @@ class CommonClassItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val fooMethod = fooClass.methods().single()
+            val fooMethod = fooClass.methods.single()
 
             // This should not find the method as `findMethod` splits parameters by `,` so it looks
             // for one parameter of type `java.util.Map<String` and one of type `Integer>`.
@@ -972,7 +972,7 @@ class CommonClassItemTest : BaseModelTest() {
             ),
         ) {
             val hiddenClass = codebase.assertClass("test.pkg.HiddenClass")
-            val hiddenClassMethod = hiddenClass.methods().single()
+            val hiddenClassMethod = hiddenClass.methods.single()
             val publicClass = codebase.assertClass("test.pkg.PublicClass")
 
             val inheritedMethod = hiddenClassMethod.duplicate(publicClass)
@@ -1085,7 +1085,7 @@ class CommonClassItemTest : BaseModelTest() {
             fun StringBuilder.appendResultOfDuplicatingInto(destinationClassName: String) {
                 val destinationClass = codebase.assertClass(destinationClassName)
                 append("Duplicating into $destinationClass\n")
-                for (method in hiddenClass.methods().sortedBy { it.name() }.reversed()) {
+                for (method in hiddenClass.methods.sortedBy { it.name() }.reversed()) {
                     val name = method.name()
                     val inheritedMethod = method.duplicate(destinationClass)
                     assertSame(hiddenClass, inheritedMethod.inheritedFrom)
@@ -1193,7 +1193,7 @@ class CommonClassItemTest : BaseModelTest() {
                     "nullableT" to Pair("java.lang.String?", TypeNullability.NULLABLE),
                 )
 
-            for (method in hiddenClass.methods().sortedBy { it.name() }) {
+            for (method in hiddenClass.methods.sortedBy { it.name() }) {
                 val name = method.name()
                 val inheritedMethod = method.duplicate(publicClass)
                 assertSame(hiddenClass, inheritedMethod.inheritedFrom)
@@ -1240,7 +1240,7 @@ class CommonClassItemTest : BaseModelTest() {
             val hiddenClass = codebase.assertClass("test.pkg.HiddenClass")
             val publicClass = codebase.assertClass("test.pkg.PublicClass")
 
-            val hiddenMethod = hiddenClass.methods().single()
+            val hiddenMethod = hiddenClass.methods.single()
             val inheritedMethod = hiddenMethod.duplicate(publicClass)
 
             inheritedMethod.assertPrintedDocumentation(
@@ -1465,7 +1465,7 @@ class CommonClassItemTest : BaseModelTest() {
             val genericClass = codebase.assertClass("test.pkg.Generic")
             val typeParameter = genericClass.typeParameterList.single()
 
-            val methodReturnType = genericClass.methods().single().returnType()
+            val methodReturnType = genericClass.methods.single().returnType()
             methodReturnType.assertReferencesTypeParameter(typeParameter)
         }
     }
@@ -1902,19 +1902,19 @@ class CommonClassItemTest : BaseModelTest() {
                 listOf(privateNested, inaccessibleOuter, publicInInaccessible)) {
                 assertEquals(javaMembers, inaccessibleClass.uninitializedMembers and javaMembers)
 
-                assertEquals(listOf("field"), inaccessibleClass.fields().map { it.name() })
+                assertEquals(listOf("field"), inaccessibleClass.fields.map { it.name() })
                 assertEquals(
                     ClassMemberMask.CONSTRUCTORS or ClassMemberMask.METHODS,
                     inaccessibleClass.uninitializedMembers and javaMembers,
                 )
 
-                assertTrue(inaccessibleClass.methods().any { it.name() == "method" })
+                assertTrue(inaccessibleClass.methods.any { it.name() == "method" })
                 assertEquals(
                     ClassMemberMask.CONSTRUCTORS,
                     inaccessibleClass.uninitializedMembers and javaMembers,
                 )
 
-                assertEquals(1, inaccessibleClass.constructors().size)
+                assertEquals(1, inaccessibleClass.constructors.size)
                 assertEquals(
                     ClassMemberMask.NONE,
                     inaccessibleClass.uninitializedMembers and javaMembers,

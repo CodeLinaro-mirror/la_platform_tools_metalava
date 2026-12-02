@@ -99,7 +99,7 @@ class CommonPropertyItemTest : BaseModelTest() {
         ) {
             val barClass = codebase.assertClass("test.pkg.Bar")
             val property = barClass.assertProperty("foo")
-            val methods = barClass.methods()
+            val methods = barClass.methods
             val getter = methods.single { it.name() == "getFoo" }
             val setter = methods.single { it.name() == "setFoo" }
             assertEquals("property originallyDeprecated", true, property.originallyDeprecated)
@@ -128,7 +128,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             // literals.
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val fieldType = fooClass.fields().single().type()
+            val fieldType = fooClass.fields.single().type()
             fieldType.assertClassTypeItem {
                 // The type of the field is NOT `String` (that is the type of the property). The
                 // type of the field is the property delegate.
@@ -157,7 +157,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val fieldItem = fooClass.fields().single()
+            val fieldItem = fooClass.fields.single()
             assertThat(fieldItem.name()).isEqualTo("delegatingList\$delegate")
             val fieldType = fieldItem.type()
             fieldType.assertClassTypeItem {
@@ -192,7 +192,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val fieldItem = fooClass.fields().single()
+            val fieldItem = fooClass.fields.single()
             assertThat(fieldItem.name()).isEqualTo("delegatingList\$delegate")
             val fieldType = fieldItem.type()
             fieldType.assertClassTypeItem {
@@ -234,7 +234,7 @@ class CommonPropertyItemTest : BaseModelTest() {
                 assertThat(testTypeString(kotlinStyleNulls = true)).isEqualTo("java.lang.String")
             }
 
-            val getter = fooClass.methods().single()
+            val getter = fooClass.methods.single()
             assertThat(getter.kotlinLikeDescription())
                 .isEqualTo("fun getProperty(): java.lang.String")
         }
@@ -260,7 +260,7 @@ class CommonPropertyItemTest : BaseModelTest() {
                 assertThat(testTypeString(kotlinStyleNulls = true)).isEqualTo("java.lang.String?")
             }
 
-            val getter = fooClass.methods().single()
+            val getter = fooClass.methods.single()
             assertThat(getter.kotlinLikeDescription())
                 .isEqualTo("fun getProperty(): java.lang.String?")
         }
@@ -287,7 +287,7 @@ class CommonPropertyItemTest : BaseModelTest() {
                     .isEqualTo("java.util.List<java.lang.String>")
             }
 
-            val getter = fooClass.methods().single()
+            val getter = fooClass.methods.single()
             assertThat(getter.kotlinLikeDescription())
                 .isEqualTo("fun getProperty(): java.util.List<java.lang.String>")
         }
@@ -314,7 +314,7 @@ class CommonPropertyItemTest : BaseModelTest() {
                     .isEqualTo("java.util.List<java.lang.String?>")
             }
 
-            val getter = fooClass.methods().single()
+            val getter = fooClass.methods.single()
             assertThat(getter.kotlinLikeDescription())
                 .isEqualTo("fun getProperty(): java.util.List<java.lang.String?>")
         }
@@ -342,7 +342,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             }
 
             val methods =
-                fooClass.methods().map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
+                fooClass.methods.map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
             assertThat(methods)
                 .isEqualTo(
                     """
@@ -376,7 +376,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             }
 
             val methods =
-                fooClass.methods().map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
+                fooClass.methods.map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
             assertThat(methods)
                 .isEqualTo(
                     """
@@ -411,7 +411,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             }
 
             val methods =
-                fooClass.methods().map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
+                fooClass.methods.map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
             assertThat(methods)
                 .isEqualTo(
                     """
@@ -446,7 +446,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             }
 
             val methods =
-                fooClass.methods().map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
+                fooClass.methods.map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
             assertThat(methods)
                 .isEqualTo(
                     """
@@ -481,7 +481,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val methods =
-                fooClass.methods().map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
+                fooClass.methods.map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
             assertThat(methods)
                 .isEqualTo(
                     """
@@ -516,7 +516,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val methods =
-                fooClass.methods().map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
+                fooClass.methods.map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
             assertThat(methods)
                 .isEqualTo(
                     """
@@ -551,7 +551,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val methods =
-                fooClass.methods().map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
+                fooClass.methods.map { it.kotlinLikeDescription() }.sorted().joinToString("\n")
             assertThat(methods)
                 .isEqualTo(
                     """
@@ -581,14 +581,14 @@ class CommonPropertyItemTest : BaseModelTest() {
             )
         ) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.methods()).isEmpty()
+            assertThat(foo.methods).isEmpty()
             assertThat(foo.properties).isEmpty()
             foo.assertField("constant")
             foo.assertField("jvmField")
 
             val fooCompanion = codebase.assertClass("test.pkg.Foo.Companion")
-            assertThat(fooCompanion.fields()).isEmpty()
-            assertThat(fooCompanion.methods()).hasSize(1)
+            assertThat(fooCompanion.fields).isEmpty()
+            assertThat(fooCompanion.methods).hasSize(1)
             val valueGetterOnCompanion = fooCompanion.assertMethod("getValue", emptyList())
 
             assertThat(fooCompanion.properties).hasSize(3)

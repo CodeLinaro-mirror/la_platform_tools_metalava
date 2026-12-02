@@ -75,7 +75,7 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
         // Go through all the fields of all the classes, looking SDK stuff.
         for (clazz in classes) {
             // first check constant fields for the SdkConstant annotation.
-            val fields = clazz.fields()
+            val fields = clazz.fields
             for (field in fields) {
                 // Only interested in ones annotated with SdkConstant.
                 val sdkConstantAnnotation =

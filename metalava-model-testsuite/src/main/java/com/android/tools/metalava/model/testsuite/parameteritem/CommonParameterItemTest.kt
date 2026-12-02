@@ -116,7 +116,7 @@ class CommonParameterItemTest : BaseModelTest() {
             ),
         ) {
             val parameterItem =
-                codebase.assertClass("test.pkg.Bar").methods().single().parameters().single()
+                codebase.assertClass("test.pkg.Bar").methods.single().parameters().single()
             val annotation = parameterItem.modifiers.annotations.single()
             if (inputFormat == InputFormat.KOTLIN) {
                 assertEquals("kotlin.Deprecated", annotation.qualifiedName)
@@ -161,7 +161,7 @@ class CommonParameterItemTest : BaseModelTest() {
             ),
         ) {
             val parameterItem =
-                codebase.assertClass("test.pkg.Bar").methods().single().parameters().single()
+                codebase.assertClass("test.pkg.Bar").methods.single().parameters().single()
             assertEquals("originallyDeprecated", false, parameterItem.originallyDeprecated)
             assertEquals("effectivelyDeprecated", false, parameterItem.effectivelyDeprecated)
         }
@@ -196,7 +196,7 @@ class CommonParameterItemTest : BaseModelTest() {
             ),
         ) {
             val parameterItem =
-                codebase.assertClass("test.pkg.Bar").methods().single().parameters().single()
+                codebase.assertClass("test.pkg.Bar").methods.single().parameters().single()
             assertEquals("name()", "baz", parameterItem.name())
             assertEquals("publicName()", "baz", parameterItem.publicName)
         }
@@ -228,7 +228,7 @@ class CommonParameterItemTest : BaseModelTest() {
             // Kotlin treats all parameter names as public.
         ) {
             val parameterItem =
-                codebase.assertClass("test.pkg.Bar").methods().single().parameters().single()
+                codebase.assertClass("test.pkg.Bar").methods.single().parameters().single()
             assertNull("publicName()", parameterItem.publicName)
         }
     }
@@ -356,7 +356,7 @@ class CommonParameterItemTest : BaseModelTest() {
                     "method4" to "T",
                     "method5" to "java.util.Map.Entry<T,java.lang.String!>",
                 )
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
                 val name = method.name()
@@ -419,7 +419,7 @@ class CommonParameterItemTest : BaseModelTest() {
                     "method4" to "T?",
                     "method5" to "java.util.Map.Entry<T,java.lang.String!>?",
                 )
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
                 val name = method.name()
@@ -477,7 +477,7 @@ class CommonParameterItemTest : BaseModelTest() {
                     "nonNull" to "java.lang.String!...",
                     "platform" to "java.lang.String!...!",
                 )
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
                 val name = method.name()
@@ -524,7 +524,7 @@ class CommonParameterItemTest : BaseModelTest() {
                     "nullable" to "java.lang.String?...",
                     "nonNull" to "java.lang.String...",
                 )
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
                 val name = method.name()
@@ -562,7 +562,7 @@ class CommonParameterItemTest : BaseModelTest() {
                     "nullable" to "java.lang.Object?[]",
                     "nonNull" to "java.lang.Object[]",
                 )
-            val methods = codebase.assertClass("test.pkg.TestKt").methods()
+            val methods = codebase.assertClass("test.pkg.TestKt").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
                 val name = method.name()
@@ -600,7 +600,7 @@ class CommonParameterItemTest : BaseModelTest() {
                     "nullable" to "T?...",
                     "nonNull" to "T...",
                 )
-            val methods = codebase.assertClass("test.pkg.TestKt").methods()
+            val methods = codebase.assertClass("test.pkg.TestKt").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
                 val name = method.name()
@@ -660,7 +660,7 @@ class CommonParameterItemTest : BaseModelTest() {
                     "varArgsMethod" to true,
                     "nonVarArgsMethod" to false,
                 )
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
                 val name = method.name()
@@ -712,7 +712,7 @@ class CommonParameterItemTest : BaseModelTest() {
             ),
         ) {
             val parameter =
-                codebase.assertClass("test.pkg.Foo").methods().single().parameters().single()
+                codebase.assertClass("test.pkg.Foo").methods.single().parameters().single()
             assertEquals("hasDefaultValue", false, parameter.hasDefaultValue)
         }
     }
@@ -741,7 +741,7 @@ class CommonParameterItemTest : BaseModelTest() {
             ),
         ) {
             val parameter =
-                codebase.assertClass("test.pkg.Foo").methods().single().parameters().single()
+                codebase.assertClass("test.pkg.Foo").methods.single().parameters().single()
             assertEquals("hasDefaultValue", true, parameter.hasDefaultValue)
         }
     }
@@ -854,7 +854,7 @@ class CommonParameterItemTest : BaseModelTest() {
             )
         ) {
             val parameterItem =
-                codebase.assertClass("test.pkg.Foo").methods().single().parameters().single()
+                codebase.assertClass("test.pkg.Foo").methods.single().parameters().single()
             assertTrue(parameterItem.modifiers.isVarArg)
         }
     }

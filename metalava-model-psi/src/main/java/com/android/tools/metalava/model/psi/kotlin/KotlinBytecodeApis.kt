@@ -508,9 +508,9 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
     ): List<Pair<CallableItem, String>> {
         val callables =
             if (psiMethod.isConstructor) {
-                classItem.constructors()
+                classItem.constructors
             } else {
-                classItem.methods()
+                classItem.methods
             }
         val parameterCount =
             if (hasDefaultConstructorMarker) {

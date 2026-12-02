@@ -75,7 +75,7 @@ class CommonRecordClassTest : BaseModelTest() {
 
         // Find the canonical constructor.
         val canonicalConstructor =
-            constructors().find {
+            constructors.find {
                 it.parameters().zip(expectedComponents).all { (parameter, component) ->
                     TypeComparator.IGNORE_NULLABILITY.compare(parameter.type(), component.type)
                 }
@@ -210,7 +210,7 @@ class CommonRecordClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodNames = testClass.methods().map { it.name() }.sorted()
+            val methodNames = testClass.methods.map { it.name() }.sorted()
 
             assertEquals(listOf("a"), methodNames)
         }
@@ -243,7 +243,7 @@ class CommonRecordClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodNames = testClass.methods().map { it.name() }.sorted()
+            val methodNames = testClass.methods.map { it.name() }.sorted()
 
             assertEquals(listOf("a", "equals", "hashCode", "toString"), methodNames)
         }

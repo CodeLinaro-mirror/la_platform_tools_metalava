@@ -302,7 +302,7 @@ class MultiplatformPackageItem(
         lazy(LazyThreadSafetyMode.NONE) {
             aggregateChildren(
                 childAccessor = {
-                    topLevelClasses.filter { it.isFileFacade }.flatMap { it.methods() }
+                    topLevelClasses.filter { it.isFileFacade }.flatMap { it.methods }
                 },
                 childIdentifier = { MultiplatformCallableItem.Identifier(this) },
                 multiplatformChildCreator = { identifier, sourceSetToMethodItem ->
@@ -456,7 +456,7 @@ class MultiplatformClassItem(
     val methods: List<MultiplatformMethodItem> by
         lazy(LazyThreadSafetyMode.NONE) {
             aggregateChildren(
-                childAccessor = { methods() },
+                childAccessor = { methods },
                 childIdentifier = { MultiplatformCallableItem.Identifier(this) },
                 multiplatformChildCreator = { identifier, sourceSetToMethodItem ->
                     MultiplatformMethodItem(this, identifier, sourceSetToMethodItem)
@@ -468,7 +468,7 @@ class MultiplatformClassItem(
     val constructors: List<MultiplatformConstructorItem> by
         lazy(LazyThreadSafetyMode.NONE) {
             aggregateChildren(
-                childAccessor = { constructors() },
+                childAccessor = { constructors },
                 childIdentifier = { MultiplatformCallableItem.Identifier(this) },
                 multiplatformChildCreator = { identifier, sourceSetToConstructorItem ->
                     MultiplatformConstructorItem(this, identifier, sourceSetToConstructorItem)

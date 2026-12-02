@@ -37,8 +37,7 @@ class DefaultAnnotationClass(private val classItem: ClassItem) : AnnotationClass
     override val defaults by
         lazy(LazyThreadSafetyMode.NONE) {
             val nameToValue =
-                classItem
-                    .methods()
+                classItem.methods
                     .mapNotNull {
                         val value = it.defaultValue ?: return@mapNotNull null
                         val name = it.name()

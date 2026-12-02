@@ -946,7 +946,7 @@ private constructor(
 
     /** Finds a method in the [ClassItem] with the same erased signature as [methodItem]. */
     private fun ClassItem.findMatchingMethod(methodItem: MethodItem): MethodItem? {
-        return methods().firstOrNull {
+        return methods.firstOrNull {
             it.name() == methodItem.name() &&
                 TypeComparator.ERASED.compare(it.returnType(), methodItem.returnType()) &&
                 it.parameters().size == methodItem.parameters().size &&
@@ -1098,8 +1098,7 @@ private constructor(
 
         val constructorParameter =
             if (propertySymbol.isFromPrimaryConstructor) {
-                containingClass
-                    .constructors()
+                containingClass.constructors
                     .filter { it.isPrimary }
                     // For a source constructor with @JvmOverloads, there may be multiple
                     // constructor items labeled as primary. Find the overload with all parameters,
@@ -1392,7 +1391,7 @@ private constructor(
             }
         }
 
-        return containingClass.methods().firstOrNull { methodItem ->
+        return containingClass.methods.firstOrNull { methodItem ->
             // Find a method with the right name, but if the property is internal, the accessor name
             // will be mangled with a `$`
             (methodItem.name() == name ||

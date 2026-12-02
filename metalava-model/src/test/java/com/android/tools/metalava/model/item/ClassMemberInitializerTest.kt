@@ -96,11 +96,11 @@ class ClassMemberInitializerTest {
                         )
                         // Re-entrant read of constructors() during CONSTRUCTORS initialization
                         // must not re-enter initializeMembers.
-                        assertEquals(1, classItem.constructors().size)
+                        assertEquals(1, classItem.constructors.size)
                     }
                     if (ClassMemberMask.METHODS in mask) {
                         // Calling methods() re-entrantly must not recurse.
-                        assertEquals(0, classItem.methods().size)
+                        assertEquals(0, classItem.methods.size)
                     }
                 }
             }
@@ -126,7 +126,7 @@ class ClassMemberInitializerTest {
         assertEquals(initialMask, classItem.uninitializedMembers)
 
         // Accessing fields() initializes only FIELDS.
-        assertEquals(0, classItem.fields().size)
+        assertEquals(0, classItem.fields.size)
         assertEquals(listOf(ClassMemberMask.FIELDS), initializedMasks)
         assertEquals(
             ClassMemberMask.CONSTRUCTORS or ClassMemberMask.METHODS,
@@ -134,13 +134,13 @@ class ClassMemberInitializerTest {
         )
 
         // Accessing fields() again does not call initializeMembers again.
-        assertEquals(0, classItem.fields().size)
+        assertEquals(0, classItem.fields.size)
         assertEquals(listOf(ClassMemberMask.FIELDS), initializedMasks)
 
         // Freezing the class before remaining members are initialized still allows lazy
         // initialization of constructors() and methods(), while rejecting external mutations.
         classItem.freeze()
-        assertEquals(1, classItem.constructors().size)
+        assertEquals(1, classItem.constructors.size)
         assertEquals(
             listOf(ClassMemberMask.FIELDS, ClassMemberMask.CONSTRUCTORS),
             initializedMasks,
@@ -153,7 +153,7 @@ class ClassMemberInitializerTest {
             )
         }
 
-        assertEquals(0, classItem.methods().size)
+        assertEquals(0, classItem.methods.size)
         assertEquals(
             listOf(
                 ClassMemberMask.FIELDS,
@@ -181,7 +181,7 @@ class ClassMemberInitializerTest {
                     if (ClassMemberMask.PROPERTIES in mask) {
                         // Accessing methods() while initializing PROPERTIES should trigger
                         // METHODS initialization on demand.
-                        classItem.methods()
+                        classItem.methods
                     }
                 }
             }
@@ -208,7 +208,7 @@ class ClassMemberInitializerTest {
         )
 
         // Subsequent calls to methods() do not trigger anything.
-        classItem.methods()
+        classItem.methods
         assertEquals(
             listOf(ClassMemberMask.PROPERTIES, ClassMemberMask.METHODS),
             initializedMasks,

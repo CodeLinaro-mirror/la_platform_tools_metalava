@@ -100,7 +100,7 @@ class StubKindAnnotationTypeTest : BaseTextCodebaseTest() {
             )
         ) {
             val method =
-                codebase.assertClass("test.pkg.Foo").methods().single { it.name() == "value" }
+                codebase.assertClass("test.pkg.Foo").methods.single { it.name() == "value" }
             val typeAnno =
                 assertNotNull(
                     method.returnType().modifiers.annotations.firstOrNull {
@@ -181,7 +181,7 @@ class StubKindAnnotationTypeTest : BaseTextCodebaseTest() {
             val anno = assertNotNull(foo.modifiers.findAnnotation("test.pkg.DeclaredAnno"))
             val resolved = assertNotNull(anno.resolve())
             assertEquals(ClassKind.ANNOTATION_TYPE, resolved.classKind)
-            assertEquals(1, resolved.methods().size)
+            assertEquals(1, resolved.methods.size)
         }
     }
 }

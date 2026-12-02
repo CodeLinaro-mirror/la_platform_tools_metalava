@@ -222,7 +222,7 @@ class DocAnalyzer(
                 private fun findPermissionField(codebase: Codebase, value: Any): FieldItem? {
                     val perm = value.toString()
                     val permClass = codebase.findClass("android.Manifest.permission")
-                    return permClass?.fields()?.firstOrNull { it.constantValue?.asString() == perm }
+                    return permClass?.fields?.firstOrNull { it.constantValue?.asString() == perm }
                 }
 
                 private fun handleAnnotation(

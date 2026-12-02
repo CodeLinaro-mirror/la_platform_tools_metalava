@@ -630,8 +630,8 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             ),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            val methodItem1 = classItem.methods()[0]
-            val methodItem2 = classItem.methods()[1]
+            val methodItem1 = classItem.methods[0]
+            val methodItem2 = classItem.methods[1]
 
             val fieldTypeItem = classItem.assertField("field").type()
             val returnTypeItem1 = methodItem1.returnType()
@@ -727,14 +727,14 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            assertEquals(2, testClass.constructors().count())
-            val constructorItem = testClass.constructors().first()
+            assertEquals(2, testClass.constructors.count())
+            val constructorItem = testClass.constructors.first()
             assertEquals("Test", constructorItem.name())
             assertEquals(testClass.type(), constructorItem.returnType())
             assertEquals(false, constructorItem.isImplicitConstructor)
 
             val testClass1 = codebase.assertClass("test.pkg.Test.Test1")
-            val constructorItem1 = testClass1.constructors().single()
+            val constructorItem1 = testClass1.constructors.single()
             assertEquals("Test1", constructorItem1.name())
             assertEquals("test.pkg.Test.Test1", constructorItem1.returnType().toString())
             assertEquals(testClass1.type(), constructorItem1.returnType())
@@ -766,8 +766,8 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
             val annoItem = codebase.assertClass("test.pkg.Nullable")
-            val method1Item = classItem.methods()[0]
-            val method2Item = classItem.methods()[1]
+            val method1Item = classItem.methods[0]
+            val method2Item = classItem.methods[1]
             val classTypeParameterList = classItem.typeParameterList
             val method1TypeParameterList = method1Item.typeParameterList
             val method2TypeParameterList = method2Item.typeParameterList
@@ -922,7 +922,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val classItem = codebase.assertClass("test.pkg.Test")
             val classItem1 = codebase.assertClass("test.pkg.Test1")
             val innerClassItem = codebase.assertClass("test.pkg.Test.Inner")
-            val methodItem = classItem.methods().single()
+            val methodItem = classItem.methods.single()
             val fieldItem = classItem.assertField("field")
             val fieldItem1 = classItem.assertField("field1")
             val sourceFile = classItem.sourceFile!!
@@ -1001,11 +1001,11 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val nonEnumClassField = codebase.assertClass("test.pkg.Test2").assertField("field")
 
             assertEquals(true, classItem.isEnum)
-            assertEquals(2, classItem.methods().count())
+            assertEquals(2, classItem.methods.count())
             assertEquals(true, fieldItem1.isEnumConstant)
             assertEquals(false, fieldItem2.isEnumConstant)
             assertEquals(true, classItem1.isEnum)
-            assertEquals(0, classItem1.methods().count())
+            assertEquals(0, classItem1.methods.count())
             assertEquals(false, nonEnumClassField.isEnumConstant)
         }
     }

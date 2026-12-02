@@ -822,7 +822,7 @@ class AnnotationsMerger(
         // Convert the pairs of name/value strings into a list of AnnotationAttributes.
         val annotationAttributes =
             attributes.map { (name, sourceValue) ->
-                val attributeType = annotationClass?.methods()?.first { it.name() == name }?.type()
+                val attributeType = annotationClass?.methods?.first { it.name() == name }?.type()
                 val value: Value =
                     valueParser.parse(attributeType, sourceValue)
                         // Throw an exception if no value could be found.

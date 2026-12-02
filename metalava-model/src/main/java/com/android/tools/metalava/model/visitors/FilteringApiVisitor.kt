@@ -245,17 +245,20 @@ class FilteringApiVisitor(
                         filterEmit.test(classItem)
                     }
 
-        override fun constructors() =
-            if (filterReference == null) delegate.constructors()
-            else
-                delegate
-                    .filteredConstructors(filterReference)
-                    .map { FilteringConstructorItem(it) }
-                    .toList()
+        override val constructors: List<ConstructorItem>
+            get() =
+                if (filterReference == null) delegate.constructors
+                else
+                    delegate
+                        .filteredConstructors(filterReference)
+                        .map { FilteringConstructorItem(it) }
+                        .toList()
 
-        override fun fields(): List<FieldItem> =
-            if (filterReference == null) delegate.fields()
-            else delegate.filteredFields(filterReference).map { FilteringFieldItem(it) }.toList()
+        override val fields: List<FieldItem>
+            get() =
+                if (filterReference == null) delegate.fields
+                else
+                    delegate.filteredFields(filterReference).map { FilteringFieldItem(it) }.toList()
 
         override val aliasedType: TypeItem
             get() = delegate.aliasedType.transform(typeAnnotationFilter)

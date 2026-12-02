@@ -249,7 +249,7 @@ class StubConstructorManager(codebase: Codebase) {
      */
     fun optionalSyntheticConstructor(classItem: ClassItem): ConstructorItem? {
         val stubConstructor = optionalStubConstructor(classItem) ?: return null
-        if (stubConstructor in classItem.constructors()) return null
+        if (stubConstructor in classItem.constructors) return null
         return stubConstructor
     }
 

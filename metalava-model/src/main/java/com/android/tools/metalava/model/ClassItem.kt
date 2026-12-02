@@ -76,14 +76,14 @@ interface ClassItem :
     /** Any interfaces implemented by this class */
     override val interfaceTypes: List<ClassTypeItem>
 
+    /** The constructors in this class */
     override val constructors: List<ConstructorItem>
-        get() = constructors()
 
+    /** The non-constructor methods in this class */
     override val methods: List<MethodItem>
-        get() = methods()
 
+    /** The fields in this class */
     override val fields: List<FieldItem>
-        get() = fields()
 
     override val hasTypeParameters: Boolean
         get() = typeParameterList.isNotEmpty()
@@ -157,7 +157,7 @@ interface ClassItem :
      */
     fun isEffectivelySealed(): Boolean {
         return modifiers.isSealed ||
-            (isClass && constructors().none { it.selectedApi.itemApiVariants.isNotEmpty() })
+            (isClass && constructors.none { it.selectedApi.itemApiVariants.isNotEmpty() })
     }
 
     /**
@@ -321,25 +321,16 @@ interface ClassItem :
      */
     val nestedClasses: List<ClassItem>
 
-    /** The constructors in this class */
-    fun constructors(): List<ConstructorItem>
-
-    /** The non-constructor methods in this class */
-    fun methods(): List<MethodItem>
-
     /** The properties in this class */
     val properties: List<PropertyItem>
 
-    /** The fields in this class */
-    fun fields(): List<FieldItem>
-
     /** The members in this class: constructors, methods, properties, fields/enum constants */
     fun members(): Sequence<MemberItem> {
-        return constructors()
+        return constructors
             .asSequence()
-            .plus(methods().asSequence())
+            .plus(methods.asSequence())
             .plus(properties.asSequence())
-            .plus(fields().asSequence())
+            .plus(fields.asSequence())
     }
 
     val classKind: ClassKind
@@ -510,7 +501,7 @@ interface ClassItem :
         includeSuperClasses: Boolean = false,
         includeInterfaces: Boolean = false,
     ): MethodItem? {
-        methods()
+        methods
             .asSequence()
             .filter { it.matches(template) }
             .forEach {
@@ -539,8 +530,7 @@ interface ClassItem :
         if (includeSuperClasses) {
             superClass?.let { superCls ->
                 if (visited.add(superCls)) {
-                    superCls
-                        .methods()
+                    superCls.methods
                         .firstOrNull { it.matches(template) }
                         ?.let {
                             return it
@@ -558,7 +548,7 @@ interface ClassItem :
             for (itf in interfaceTypes) {
                 val cls = itf.resolveClass(codebase) ?: continue
                 if (!visited.add(cls)) continue
-                cls.methods()
+                cls.methods
                     .firstOrNull { it.matches(template) }
                     ?.let {
                         return it
@@ -587,7 +577,7 @@ interface ClassItem :
     }
 
     fun findConstructor(template: ConstructorItem): ConstructorItem? {
-        constructors()
+        constructors
             .asSequence()
             .filter { it.matches(template) }
             .forEach {
@@ -605,7 +595,7 @@ interface ClassItem :
         includeSuperClasses: Boolean = false,
         includeInterfaces: Boolean = false,
     ): FieldItem? {
-        val field = fields().firstOrNull { it.name() == fieldName }
+        val field = fields.firstOrNull { it.name() == fieldName }
         if (field != null) {
             return field
         }
@@ -632,8 +622,7 @@ interface ClassItem :
         if (includeSuperClasses) {
             superClass?.let { superCls ->
                 if (visited.add(superCls)) {
-                    superCls
-                        .fields()
+                    superCls.fields
                         .firstOrNull { it.name() == fieldName }
                         ?.let {
                             return it
@@ -651,7 +640,7 @@ interface ClassItem :
             for (itf in interfaceTypes) {
                 val cls = itf.resolveClass(codebase) ?: continue
                 if (!visited.add(cls)) continue
-                cls.fields()
+                cls.fields
                     .firstOrNull { it.name() == fieldName }
                     ?.let {
                         return it
@@ -759,7 +748,7 @@ interface ClassItem :
      * @param parameters the comma separated erased types of the parameters.
      */
     fun findBytecodeMethod(methodName: String, parameters: String) =
-        methods().firstOrNull {
+        methods.firstOrNull {
             it.name() == methodName &&
                 TargetLanguage.BYTECODE in it.targetLanguages &&
                 parametersMatch(it, parameters)
@@ -783,7 +772,7 @@ interface ClassItem :
      * @param parameters the comma separated erased types of the parameters.
      */
     fun findBytecodeConstructor(parameters: String) =
-        constructors().firstOrNull {
+        constructors.firstOrNull {
             TargetLanguage.BYTECODE in it.targetLanguages && parametersMatch(it, parameters)
         }
 
@@ -879,13 +868,13 @@ interface ClassItem :
         predicate: FilterPredicate?,
         includeSuperClassMethods: Boolean = false
     ): Collection<MethodItem> {
-        if (predicate == null && !includeSuperClassMethods) return methods()
+        if (predicate == null && !includeSuperClassMethods) return methods
 
         val methods = LinkedHashSet<MethodItem>()
         val visited = if (includeSuperClassMethods) hashSetOf(this) else null
         var current: ClassItem? = this
         while (current != null) {
-            for (method in current.methods()) {
+            for (method in current.methods) {
                 if (
                     predicate.testOrTrue(method) ||
                         method.findPredicateSuperMethod(predicate) != null
@@ -912,14 +901,14 @@ interface ClassItem :
 
     /** Returns the constructors that match the given predicate */
     fun filteredConstructors(predicate: FilterPredicate?) =
-        constructors().asSequence().selectableItemFilter(predicate)
+        constructors.asSequence().selectableItemFilter(predicate)
 
     /**
      * Return fields matching the given predicate. Also clones fields from ancestors that would
      * match had they been defined in this class.
      */
     fun filteredFields(predicate: FilterPredicate?) =
-        fields().asSequence().selectableItemFilter(predicate)
+        fields.asSequence().selectableItemFilter(predicate)
 
     fun filteredInterfaceTypes(predicate: FilterPredicate?) =
         filteredInterfaceTypes(
@@ -1401,5 +1390,5 @@ interface ClassItem :
             // There are no constructors for an interface but that doesn't mean that it's not
             // extensible. If the interface is public or protected it is extensible.
             (isInterface && (isPublic || isProtected) ||
-                constructors().any { it.isPublic || it.isProtected })
+                constructors.any { it.isPublic || it.isProtected })
 }

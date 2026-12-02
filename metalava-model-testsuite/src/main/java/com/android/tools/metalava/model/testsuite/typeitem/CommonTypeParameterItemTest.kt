@@ -231,7 +231,7 @@ class CommonTypeParameterItemTest : BaseModelTest() {
             val classTypeParamBoundTypeArgument = classTypeParamBound.arguments.single()
             classTypeParamBoundTypeArgument.assertReferencesTypeParameter(classTypeParam)
 
-            val method = clazz.methods().single()
+            val method = clazz.methods.single()
             val methodTypeParam = method.typeParameterList.single()
             val methodTypeParamBound = methodTypeParam.typeBounds.single()
             assertThat(methodTypeParamBound).isInstanceOf(ClassTypeItem::class.java)
@@ -321,7 +321,7 @@ class CommonTypeParameterItemTest : BaseModelTest() {
             val clazzTypeParam = clazz.typeParameterList.single()
             assertThat(clazzTypeParam.toSource()).isEqualTo("T")
 
-            val method = clazz.methods().single()
+            val method = clazz.methods.single()
             val methodTypeParam = method.typeParameterList.single()
             assertThat(methodTypeParam.toSource()).isEqualTo("E extends T")
             val methodTypeParamBound = methodTypeParam.typeBounds.single()
@@ -390,7 +390,7 @@ class CommonTypeParameterItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
             val typeParam = method.typeParameterList.single()
             assertThat(typeParam.isReified).isTrue()
             assertThat(typeParam.toSource())

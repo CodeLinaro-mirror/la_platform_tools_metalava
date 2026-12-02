@@ -416,7 +416,7 @@ internal class PsiClassBuilder(
             }
         }
 
-        val constructors = classItem.constructors()
+        val constructors = classItem.constructors
         val hasImplicitDefaultConstructor = hasImplicitDefaultConstructor(classItem)
         if (hasImplicitDefaultConstructor) {
             assert(constructors.isEmpty())
@@ -652,7 +652,7 @@ internal class PsiClassBuilder(
      */
     private fun hasImplicitDefaultConstructor(classItem: ClassItem): Boolean {
         return classItem.isJava() &&
-            classItem.constructors().isEmpty() &&
+            classItem.constructors.isEmpty() &&
             (classItem.isClass || classItem.isEnum)
     }
 

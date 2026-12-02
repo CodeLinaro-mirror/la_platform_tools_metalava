@@ -230,7 +230,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(unboxImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(unboxImpl.modifiers.isStatic).isFalse()
 
-            assertThat(intValue.methods().map { it.name() })
+            assertThat(intValue.methods.map { it.name() })
                 .containsExactly(
                     "constructor-impl",
                     "box-impl",
@@ -326,7 +326,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("usesIntValue", listOf("test.pkg.IntValue"))
             assertThat(nonMangledMethod.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
 
-            assertThat(fooClass.methods()).hasSize(2)
+            assertThat(fooClass.methods).hasSize(2)
         }
     }
 
@@ -397,7 +397,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val nonMangledMethod = intValue.assertMethod("foo", emptyList())
             assertThat(nonMangledMethod.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
 
-            assertThat(intValue.methods().map { it.name() })
+            assertThat(intValue.methods.map { it.name() })
                 .containsExactly(
                     "foo-impl",
                     "foo",
@@ -534,7 +534,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
-            assertThat(foo.methods()).hasSize(4)
+            assertThat(foo.methods).hasSize(4)
         }
     }
 
@@ -580,7 +580,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             fooClass.assertMethod("foo", listOf("T"))
-            assertThat(fooClass.methods()).hasSize(1)
+            assertThat(fooClass.methods).hasSize(1)
         }
     }
 
@@ -680,7 +680,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 assertThat(modifiers.isNonNull).isTrue()
             }
 
-            assertThat(barClass.methods()).hasSize(2)
+            assertThat(barClass.methods).hasSize(2)
         }
     }
 
@@ -894,7 +894,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             // The private method and source version of the internal method are not generated since
             // they can't be part of the API surface.
-            assertThat(fooClass.methods()).hasSize(5)
+            assertThat(fooClass.methods).hasSize(5)
         }
     }
 
@@ -1101,7 +1101,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             // Only the bytecode versions of the accessors are present, since in kotlin source the
             // property reference is expected to be used.
-            assertThat(fooClass.methods()).hasSize(6)
+            assertThat(fooClass.methods).hasSize(6)
         }
     }
 
@@ -1461,7 +1461,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
-            assertThat(fooClass.methods()).hasSize(4)
+            assertThat(fooClass.methods).hasSize(4)
         }
     }
 
@@ -1544,7 +1544,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(mangledMethod.modifiers.isDeprecated).isTrue()
 
             // No non-mangled method since the function is hidden
-            assertThat(fooClass.methods()).hasSize(1)
+            assertThat(fooClass.methods).hasSize(1)
         }
     }
 
@@ -1956,7 +1956,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             // Usually, when a kotlin constructor has a single default parameter, an overload is
             // generated with no parameters, but this is not the case with the value class type.
-            assertThat(fooClass.constructors()).hasSize(3)
+            assertThat(fooClass.constructors).hasSize(3)
         }
     }
 
@@ -2034,7 +2034,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 )
             assertThat(bytecodeCtor.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(fooClass.constructors()).hasSize(2)
+            assertThat(fooClass.constructors).hasSize(2)
         }
     }
 
@@ -2123,7 +2123,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(bytecodeCtor.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
 
             // Check that the source version of the constructor is not created since it is hidden.
-            assertThat(fooClass.constructors()).hasSize(1)
+            assertThat(fooClass.constructors).hasSize(1)
         }
     }
 
@@ -2368,7 +2368,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(typeParameter.name).isEqualTo("T")
             assertThat(typeParameter.isReified).isTrue()
 
-            assertThat(fooClass.methods()).hasSize(1)
+            assertThat(fooClass.methods).hasSize(1)
         }
     }
 
@@ -2471,7 +2471,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(suspendExtensionFunTypeParameter.isReified).isTrue()
 
             // Check that no other methods were created
-            assertThat(fooClass.methods()).hasSize(3)
+            assertThat(fooClass.methods).hasSize(3)
         }
     }
 
@@ -2525,7 +2525,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
 
             // The accessors are not listed because all usages of them are expected to be inlined
-            assertThat(fooClass.methods()).hasSize(0)
+            assertThat(fooClass.methods).hasSize(0)
         }
     }
 
@@ -2605,7 +2605,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(typeParameter.isReified).isTrue()
 
             // No bytecode entry for this method, as all usages will have been inlined
-            assertThat(fooClass.methods()).hasSize(1)
+            assertThat(fooClass.methods).hasSize(1)
         }
     }
 
@@ -2653,7 +2653,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             }
             assertThat(fooMethod.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.NOT_JAVA)
-            assertThat(fooClass.methods()).hasSize(1)
+            assertThat(fooClass.methods).hasSize(1)
         }
     }
 
@@ -2707,7 +2707,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val setter = fooClass.assertMethod("setFoo", listOf("int"))
             assertThat(setter.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(fooClass.methods()).hasSize(2)
+            assertThat(fooClass.methods).hasSize(2)
         }
     }
 
@@ -2785,7 +2785,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val bytecodeMethod = fooClass.assertMethod("foo-Vxmw0xk", listOf("int"))
             assertThat(bytecodeMethod.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(fooClass.methods()).hasSize(2)
+            assertThat(fooClass.methods).hasSize(2)
         }
     }
 
@@ -2958,8 +2958,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(differentJavaName.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.NOT_KOTLIN)
 
-            val differentKotlinName =
-                fooClass.methods().single { it.name() == "differentKotlinName" }
+            val differentKotlinName = fooClass.methods.single { it.name() == "differentKotlinName" }
             assertThat(differentKotlinName.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
 
@@ -2967,7 +2966,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(sameJavaAndKotlinName.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.ALL)
 
-            assertThat(fooClass.methods()).hasSize(3)
+            assertThat(fooClass.methods).hasSize(3)
         }
     }
 
@@ -3063,7 +3062,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(sameJavaAndKotlinNameKotlinVersion.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
 
-            assertThat(fooClass.methods()).hasSize(4)
+            assertThat(fooClass.methods).hasSize(4)
         }
     }
 
@@ -3128,7 +3127,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             // There is no Kotlin foo, because the function is deprecated hidden and not usable from
             // Kotlin source.
-            assertThat(fooClass.methods()).hasSize(3)
+            assertThat(fooClass.methods).hasSize(3)
         }
     }
 
@@ -3784,7 +3783,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(internalReified.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
-            assertThat(fooClass.methods()).hasSize(2)
+            assertThat(fooClass.methods).hasSize(2)
         }
     }
 
@@ -3843,7 +3842,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(internalReified.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
-            assertThat(testKtClass.methods()).hasSize(2)
+            assertThat(testKtClass.methods).hasSize(2)
         }
     }
 
@@ -3907,7 +3906,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 )
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val visibleConstructors = fooClass.constructors().filter { !it.isPrivate }
+            val visibleConstructors = fooClass.constructors.filter { !it.isPrivate }
             assertThat(visibleConstructors).isEmpty()
         }
     }
@@ -3980,7 +3979,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(bytecodeTwoArgGenerated.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.BYTECODE_ONLY)
 
-            assertThat(fooClass.constructors()).hasSize(5)
+            assertThat(fooClass.constructors).hasSize(5)
         }
     }
 }

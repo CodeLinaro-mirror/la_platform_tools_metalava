@@ -184,7 +184,7 @@ class CommonTypeStringTest : BaseModelTest() {
                     annotationManager = noOpAnnotationManager,
                 ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
             val param = method.parameters().single()
             val type =
                 param.type().let { unfilteredType ->

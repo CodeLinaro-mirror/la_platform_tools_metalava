@@ -229,7 +229,7 @@ interface Assertions {
         parameters: List<String>,
         requiredTargetLanguage: TargetLanguage? = null,
     ): MethodItem {
-        return methods().assertCallable(methodName, parameters, requiredTargetLanguage)
+        return methods.assertCallable(methodName, parameters, requiredTargetLanguage)
     }
 
     /**
@@ -245,7 +245,7 @@ interface Assertions {
         parameters: List<String>,
         requiredTargetLanguage: TargetLanguage? = null,
     ): ConstructorItem {
-        return constructors().assertCallable(simpleName, parameters, requiredTargetLanguage)
+        return constructors.assertCallable(simpleName, parameters, requiredTargetLanguage)
     }
 
     /**

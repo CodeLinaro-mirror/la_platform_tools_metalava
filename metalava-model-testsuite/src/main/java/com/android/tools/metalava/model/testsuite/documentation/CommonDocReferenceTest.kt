@@ -67,7 +67,7 @@ class CommonDocReferenceTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
                 expectedOutput =
                     """
@@ -396,7 +396,7 @@ class CommonDocReferenceTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
                 expectedOutput =
                     """
@@ -614,7 +614,7 @@ class CommonDocReferenceTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
 
             // Hidden inline references (`{@link}`, `{@linkplain}`) are replaced with
             // `ERROR[<reason>: <link> <label>]` and hidden `@see` references with
@@ -856,8 +856,7 @@ class CommonDocReferenceTest : BaseModelTest() {
                          */
                     """,
             )
-            hiddenReferencer
-                .methods()
+            hiddenReferencer.methods
                 .single()
                 .assertPrintedDocumentation(
                     expectedOutput = """/** {@link test.pkg.HiddenTarget HiddenTarget} */""",

@@ -180,9 +180,9 @@ open class DefaultCodebase(
         }
         require(!stub.frozen) { "Cannot replace frozen stub class $qualifiedName" }
         require(
-            stub.constructors().isEmpty() &&
-                stub.methods().isEmpty() &&
-                stub.fields().isEmpty() &&
+            stub.constructors.isEmpty() &&
+                stub.methods.isEmpty() &&
+                stub.fields.isEmpty() &&
                 stub.properties.isEmpty()
         ) {
             "Cannot replace stub class $qualifiedName that already has members"

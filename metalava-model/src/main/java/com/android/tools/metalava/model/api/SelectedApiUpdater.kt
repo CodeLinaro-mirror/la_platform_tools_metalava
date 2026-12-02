@@ -1440,7 +1440,7 @@ class SelectedApiUpdater(
             val visitedSuperClasses = HashSet<ClassItem>()
             while (superClass != null && visitedSuperClasses.add(superClass)) {
                 if (
-                    superClass.methods().any {
+                    superClass.methods.any {
                         !it.modifiers.isStatic &&
                             !it.modifiers.isPrivate &&
                             it.modifiers.isFinal &&
@@ -1460,7 +1460,7 @@ class SelectedApiUpdater(
             fun search(cls: ClassItem): MethodItem? {
                 if (!visited.add(cls)) return null
                 if (cls !== startingClass) {
-                    for (candidate in cls.methods()) {
+                    for (candidate in cls.methods) {
                         if (
                             !candidate.modifiers.isStatic &&
                                 !candidate.modifiers.isPrivate &&
