@@ -314,8 +314,12 @@ internal open class FakeApiType(
     private val typeString: String,
     private val erasedTypeString: String = typeString,
     private val simpleTypeString: String = typeString.removePrefix("java.lang."),
+    override val jvmDescriptor: String = "L${erasedTypeString.replace('.', '/')};",
 ) : ApiType {
     override fun toTypeString(): String = typeString
+
+    override fun toTypeString(spaceBetweenTypeArguments: Boolean): String =
+        if (spaceBetweenTypeArguments) typeString.replace(",", ", ") else typeString
 
     override fun toErasedTypeString(): String = erasedTypeString
 

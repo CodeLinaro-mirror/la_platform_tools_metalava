@@ -20,9 +20,16 @@ package com.android.tools.metalava.api.model
 interface ApiType {
     /**
      * Generates the canonical string representation of this type including type arguments (e.g.
-     * `"java.util.List<java.lang.String>"`).
+     * `"java.util.List<java.lang.String>"`), without spaces after commas between type arguments.
      */
     fun toTypeString(): String
+
+    /**
+     * Generates the string representation of this type including type arguments, inserting `", "`
+     * between generic type arguments when [spaceBetweenTypeArguments] is `true` or `","` when
+     * `false` (matching [toTypeString]).
+     */
+    fun toTypeString(spaceBetweenTypeArguments: Boolean): String
 
     /**
      * Generates the string representation of this type with generic type arguments erased (e.g.
@@ -35,6 +42,14 @@ interface ApiType {
      * stripped (e.g. `"String"` for `java.lang.String`).
      */
     fun toSimpleTypeString(): String
+
+    /**
+     * Erased JVM/DEX type descriptor for this type (e.g. `"Ljava/util/Map;"`, `"I"`, or
+     * `"[Ljava/lang/String;"`).
+     *
+     * @throws IllegalStateException if this type is an [ApiWildcardType].
+     */
+    val jvmDescriptor: String
 }
 
 /** Read-only view of a class or interface type reference (possibly parameterized). */

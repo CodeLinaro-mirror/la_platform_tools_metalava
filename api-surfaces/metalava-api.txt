@@ -184,8 +184,10 @@ package com.android.tools.metalava.model {
 
   public interface TypeItem extends com.android.tools.metalava.api.model.ApiType {
     method public void accept(com.android.tools.metalava.model.TypeVisitor visitor);
+    method @InaccessibleFromKotlin public default String getJvmDescriptor();
     method public default String toSimpleTypeString();
     method public default String toTypeString();
+    method public default String toTypeString(boolean spaceBetweenTypeArguments);
     method public String toTypeString(optional com.android.tools.metalava.model.TypeStringConfiguration configuration);
   }
 

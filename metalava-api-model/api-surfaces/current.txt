@@ -279,9 +279,12 @@ package com.android.tools.metalava.api.model {
   }
 
   public interface ApiType {
+    method @InaccessibleFromKotlin public String getJvmDescriptor();
     method public String toErasedTypeString();
     method public String toSimpleTypeString();
     method public String toTypeString();
+    method public String toTypeString(boolean spaceBetweenTypeArguments);
+    property public abstract String jvmDescriptor;
   }
 
   public interface ApiValue {

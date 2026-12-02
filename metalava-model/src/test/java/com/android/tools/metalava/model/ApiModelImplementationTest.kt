@@ -309,5 +309,21 @@ class ApiModelImplementationTest {
         val apiRegularArray = assertIs<ApiArrayType>(regularArrayType)
         assertFalse(apiRegularArray.isVarargs)
         assertEquals("int", apiRegularArray.componentType.toTypeString())
+        assertEquals("[I", apiRegularArray.jvmDescriptor)
+        assertEquals("I", apiRegularArray.componentType.jvmDescriptor)
+        assertEquals("[Ljava/lang/String;", apiVarargs.jvmDescriptor)
+
+        val mapType: ApiType =
+            parser.obtainTypeFromString("java.util.Map<java.lang.String, java.lang.Integer>")
+        assertEquals("Ljava/util/Map;", mapType.jvmDescriptor)
+        assertEquals(
+            "java.util.Map<java.lang.String,java.lang.Integer>",
+            mapType.toTypeString(spaceBetweenTypeArguments = false),
+        )
+        assertEquals(
+            "java.util.Map<java.lang.String, java.lang.Integer>",
+            mapType.toTypeString(spaceBetweenTypeArguments = true),
+        )
+        assertFailsWith<IllegalStateException> { wildcard.jvmDescriptor }
     }
 }

@@ -78,6 +78,10 @@ interface TypeItem : ApiType {
 
     override fun toTypeString(): String = toTypeString(TypeStringConfiguration.DEFAULT)
 
+    override fun toTypeString(spaceBetweenTypeArguments: Boolean): String =
+        if (spaceBetweenTypeArguments) toTypeString(SPACE_BETWEEN_TYPE_ARGS_CONFIGURATION)
+        else toTypeString()
+
     /**
      * Get a string representation of the erased type.
      *
@@ -92,6 +96,9 @@ interface TypeItem : ApiType {
 
     /** Returns the internal name of the type, as seen in bytecode. */
     fun internalName(): String
+
+    override val jvmDescriptor: String
+        get() = internalName()
 
     override fun toSimpleTypeString(): String = toTypeString(SIMPLE_TYPE_CONFIGURATION)
 
@@ -192,6 +199,10 @@ interface TypeItem : ApiType {
         /** [TypeStringConfiguration] for [toSimpleTypeString] to pass to [toTypeString]. */
         private val SIMPLE_TYPE_CONFIGURATION =
             TypeStringConfiguration(stripJavaLangPrefix = StripJavaLangPrefix.LEGACY)
+
+        /** [TypeStringConfiguration] inserting a space between generic type arguments. */
+        private val SPACE_BETWEEN_TYPE_ARGS_CONFIGURATION =
+            TypeStringConfiguration(spaceBetweenTypeArguments = true)
 
         /** [TypeStringConfiguration] for [toCanonicalTypeString] to pass to [toTypeString]. */
         private val CANONICAL_TYPE_CONFIGURATION =
