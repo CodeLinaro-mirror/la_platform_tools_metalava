@@ -25,6 +25,18 @@ java_library_host {
     ],
 }
 
+java_library {
+    name: "metalava-signature-reader-runtime",
+    host_supported: true,
+    sdk_version: "current",
+    visibility: ["//cts/tests/signature:__subpackages__"],
+    static_libs: [
+        "metalava-api-model",
+        "metalava-model",
+        "metalava-model-text",
+    ],
+}
+
 // Make the version.properties file available for `metalava-core` in `metalava`
 // directory.
 filegroup {
