@@ -21,7 +21,6 @@ import com.android.tools.metalava.cli.common.BaseCommandTest
 import com.android.tools.metalava.testing.signature
 import com.android.tools.metalava.testing.xml
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import org.junit.Test
 
 class FlagReportCommandTest : BaseCommandTest<FlagReportCommand>({ FlagReportCommand() }) {
@@ -112,9 +111,9 @@ class FlagReportCommandTest : BaseCommandTest<FlagReportCommand>({ FlagReportCom
                     """,
                 )
             verify {
-                assertTrue(
-                    "test.pkg.kept_flag,known,kept,unexported" in
-                        firstOutput.readText().trimEnd().lines()
+                assertEquals(
+                    "test.pkg.kept_flag,known,kept,unexported",
+                    firstOutput.readText().trimEnd(),
                 )
             }
         }
@@ -135,12 +134,10 @@ class FlagReportCommandTest : BaseCommandTest<FlagReportCommand>({ FlagReportCom
                     """,
                 )
             verify {
-                val lines = secondOutput.readText().trimEnd().lines()
-                assertTrue("test.pkg.finalized_flag,known,finalized,unexported" in lines)
-
-                // TODO(b/151160048): Clear flag names between invocations instead of retaining them
-                // on the ApiFlagReportProducer singleton.
-                assertTrue("test.pkg.kept_flag,known,kept,unexported" in lines)
+                assertEquals(
+                    "test.pkg.finalized_flag,known,finalized,unexported",
+                    secondOutput.readText().trimEnd(),
+                )
             }
         }
     }

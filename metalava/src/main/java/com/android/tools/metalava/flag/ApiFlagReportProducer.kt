@@ -27,27 +27,25 @@ import com.android.tools.metalava.model.api.flags.optionalFlagName
  * Produces an [ApiFlagReport] by visiting the [Codebase] and collating the names of all the flags
  * used and then querying their status.
  */
-object ApiFlagReportProducer : BaseItemVisitor(visitParameterItems = false) {
-    /** The set of all the flag names. */
-    private val allFlagNames = mutableSetOf<String>()
-
-    /**
-     * Visitor for a [SelectableItem] that may be annotated with an [ANDROID_FLAGGED_API]
-     * annotation. Extracts the flag name if available and adds it to the [allFlagNames] set.
-     */
-    override fun visitSelectableItem(item: SelectableItem) {
-        val flaggedApiAnnotation = item.modifiers.findAnnotation(ANDROID_FLAGGED_API) ?: return
-        val flagName = flaggedApiAnnotation.optionalFlagName ?: return
-        allFlagNames += flagName
-    }
-
+object ApiFlagReportProducer {
     /**
      * Produce an [ApiFlagReport] by extracting all the flag names used in [codebase] and then
      * finding their status from [apiFlags].
      */
     fun produceFlagReport(codebase: Codebase, apiFlags: ApiFlags): ApiFlagReport {
+        val allFlagNames = mutableSetOf<String>()
+
         // Gather the names of all the flags used in this codebase.
-        codebase.accept(this)
+        codebase.accept(
+            object : BaseItemVisitor(visitParameterItems = false) {
+                override fun visitSelectableItem(item: SelectableItem) {
+                    val flaggedApiAnnotation =
+                        item.modifiers.findAnnotation(ANDROID_FLAGGED_API) ?: return
+                    val flagName = flaggedApiAnnotation.optionalFlagName ?: return
+                    allFlagNames += flagName
+                }
+            }
+        )
 
         val referencedFlags = allFlagNames.sorted().map { flagName -> apiFlags[flagName] }
         return ApiFlagReport(referencedFlags)
