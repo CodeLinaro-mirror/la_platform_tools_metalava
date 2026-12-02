@@ -20,6 +20,7 @@ package com.android.tools.metalava.api.signature
 
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiTargetLanguage
+import com.android.tools.metalava.api.model.FakeApiClass
 import com.android.tools.metalava.api.model.FakeApiCodebase
 import com.android.tools.metalava.api.model.FakeApiPackage
 import com.android.tools.metalava.api.model.InternalMetalavaModelApi
@@ -84,6 +85,18 @@ class SignatureReaderTest {
                 "java" to "java",
                 "bytecode" to "bytecode",
             )
+    }
+
+    @Test
+    fun `ApiClassHeader computes default packageName and jvmInternalName`() {
+        val nested =
+            FakeApiClass("android.view.WindowManager.LayoutParams", FakeApiPackage("android.view"))
+        assertThat(nested.packageName).isEqualTo("android.view")
+        assertThat(nested.jvmInternalName).isEqualTo("android/view/WindowManager\$LayoutParams")
+
+        val rootNested = FakeApiClass("Outer.Inner", FakeApiPackage(""))
+        assertThat(rootNested.packageName).isEmpty()
+        assertThat(rootNested.jvmInternalName).isEqualTo("Outer\$Inner")
     }
 
     @Test

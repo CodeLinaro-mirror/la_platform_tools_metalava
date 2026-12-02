@@ -236,6 +236,8 @@ internal class FakeApiClass(
     override val interfaceTypes: List<ApiClassType> = emptyList(),
     override val hasTypeParameters: Boolean = false,
 ) : ApiClass {
+    override val supportedTargetLanguages: Set<ApiTargetLanguage> =
+        setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE)
     val constructorList = mutableListOf<ApiConstructor>()
     val methodList = mutableListOf<ApiMethod>()
     val fieldList = mutableListOf<ApiField>()

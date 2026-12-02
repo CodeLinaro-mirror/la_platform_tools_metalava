@@ -18,6 +18,7 @@ package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassKind
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.model.annotation.AnnotationClass
 import com.android.tools.metalava.model.scope.QualifiedNameScope
 
@@ -50,6 +51,9 @@ interface ClassItem :
 
     override val kind: ApiClassKind
         get() = classKind.apiClassKind
+
+    override val supportedTargetLanguages: Set<ApiTargetLanguage>
+        get() = targetLanguages.toApiTargetLanguages()
 
     override val superClassType: ClassTypeItem?
         get() = superClassType()

@@ -17,18 +17,21 @@
 package com.android.tools.metalava.api.model
 
 /** Read-only view of an API class, interface, enum, annotation, record, or typealias. */
-interface ApiClass : ApiItem {
+interface ApiClass : ApiItem, ApiClassHeader {
+    override val packageName: String
+        get() = containingPackage.qualifiedName
+
     /** Fully qualified name including package and enclosing classes (e.g. `"foo.Outer.Inner"`). */
-    val qualifiedName: String
+    override val qualifiedName: String
 
     /** Unqualified simple name of this class (e.g. `"Inner"`). */
     val simpleName: String
 
     /** Package-relative name including any enclosing classes (e.g. `"Outer.Inner"`). */
-    val fullName: String
+    override val fullName: String
 
     /** Declaration kind of this type. */
-    val kind: ApiClassKind
+    override val kind: ApiClassKind
 
     /** Declared or implicit superclass type, or `null` for `java.lang.Object` and interfaces. */
     val superClassType: ApiClassType?

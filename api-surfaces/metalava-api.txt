@@ -82,6 +82,7 @@ package com.android.tools.metalava.model {
     method @InaccessibleFromKotlin public default String getSimpleName();
     method @InaccessibleFromKotlin public default com.android.tools.metalava.model.ClassItem? getSuperClass();
     method @InaccessibleFromKotlin public default com.android.tools.metalava.model.ClassTypeItem? getSuperClassType();
+    method @InaccessibleFromKotlin public default java.util.Set<com.android.tools.metalava.api.model.ApiTargetLanguage> getSupportedTargetLanguages();
     method public java.util.List<com.android.tools.metalava.model.ClassTypeItem> interfaceTypes();
     method public default boolean isEnum();
     method public default boolean isNestedClass();

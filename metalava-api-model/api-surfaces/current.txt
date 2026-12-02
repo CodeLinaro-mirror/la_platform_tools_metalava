@@ -36,16 +36,14 @@ package com.android.tools.metalava.api.model {
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiType> throwsTypes;
   }
 
-  public interface ApiClass extends com.android.tools.metalava.api.model.ApiItem {
+  public interface ApiClass extends com.android.tools.metalava.api.model.ApiClassHeader com.android.tools.metalava.api.model.ApiItem {
     method public default com.android.tools.metalava.api.model.ApiField? findField(String fieldName);
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiConstructor> getConstructors();
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiField> getFields();
-    method @InaccessibleFromKotlin public String getFullName();
     method @InaccessibleFromKotlin public boolean getHasTypeParameters();
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClassType> getInterfaceTypes();
-    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClassKind getKind();
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiMethod> getMethods();
-    method @InaccessibleFromKotlin public String getQualifiedName();
+    method @InaccessibleFromKotlin public default String getPackageName();
     method @InaccessibleFromKotlin public String getSimpleName();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClass? getSuperClass();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClassType? getSuperClassType();
@@ -57,10 +55,28 @@ package com.android.tools.metalava.api.model {
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> interfaceTypes;
     property public abstract com.android.tools.metalava.api.model.ApiClassKind kind;
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiMethod> methods;
+    property public default String packageName;
     property public abstract String qualifiedName;
     property public abstract String simpleName;
     property public abstract com.android.tools.metalava.api.model.ApiClass? superClass;
     property public abstract com.android.tools.metalava.api.model.ApiClassType? superClassType;
+  }
+
+  public interface ApiClassHeader {
+    method @InaccessibleFromKotlin public String getFullName();
+    method @InaccessibleFromKotlin public default String getJvmInternalName();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClassKind getKind();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiModifiers getModifiers();
+    method @InaccessibleFromKotlin public String getPackageName();
+    method @InaccessibleFromKotlin public String getQualifiedName();
+    method @InaccessibleFromKotlin public java.util.Set<com.android.tools.metalava.api.model.ApiTargetLanguage> getSupportedTargetLanguages();
+    property public abstract String fullName;
+    property public default String jvmInternalName;
+    property public abstract com.android.tools.metalava.api.model.ApiClassKind kind;
+    property public abstract com.android.tools.metalava.api.model.ApiModifiers modifiers;
+    property public abstract String packageName;
+    property public abstract String qualifiedName;
+    property public abstract java.util.Set<com.android.tools.metalava.api.model.ApiTargetLanguage> supportedTargetLanguages;
   }
 
   public final class ApiClassKind {
