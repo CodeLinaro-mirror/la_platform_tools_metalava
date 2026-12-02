@@ -38,49 +38,50 @@ interface BaseModifierList : ApiModifiers {
 
     override val modifiers: Set<ApiModifier>
         get() = buildSet {
-            if (isStatic()) add(ApiModifier.STATIC)
-            if (isAbstract()) add(ApiModifier.ABSTRACT)
-            if (isFinal()) add(ApiModifier.FINAL)
-            if (isSynchronized()) add(ApiModifier.SYNCHRONIZED)
-            if (isNative()) add(ApiModifier.NATIVE)
-            if (isTransient()) add(ApiModifier.TRANSIENT)
-            if (isVolatile()) add(ApiModifier.VOLATILE)
-            if (isStrictFp()) add(ApiModifier.STRICTFP)
-            if (isDefault()) add(ApiModifier.DEFAULT)
-            if (isVarArg()) add(ApiModifier.VARARG)
-            if (isDeprecated()) add(ApiModifier.DEPRECATED)
+            if (isStatic) add(ApiModifier.STATIC)
+            if (isAbstract) add(ApiModifier.ABSTRACT)
+            if (isFinal) add(ApiModifier.FINAL)
+            if (isSynchronized) add(ApiModifier.SYNCHRONIZED)
+            if (isNative) add(ApiModifier.NATIVE)
+            if (isTransient) add(ApiModifier.TRANSIENT)
+            if (isVolatile) add(ApiModifier.VOLATILE)
+            if (isStrictFp) add(ApiModifier.STRICTFP)
+            if (isDefault) add(ApiModifier.DEFAULT)
+            if (isVarArg) add(ApiModifier.VARARG)
+            if (isDeprecated) add(ApiModifier.DEPRECATED)
         }
 
     override fun hasModifier(modifier: ApiModifier): Boolean =
         when (modifier) {
-            ApiModifier.STATIC -> isStatic()
-            ApiModifier.ABSTRACT -> isAbstract()
-            ApiModifier.FINAL -> isFinal()
-            ApiModifier.SYNCHRONIZED -> isSynchronized()
-            ApiModifier.NATIVE -> isNative()
-            ApiModifier.TRANSIENT -> isTransient()
-            ApiModifier.VOLATILE -> isVolatile()
-            ApiModifier.STRICTFP -> isStrictFp()
-            ApiModifier.DEFAULT -> isDefault()
-            ApiModifier.VARARG -> isVarArg()
-            ApiModifier.DEPRECATED -> isDeprecated()
+            ApiModifier.STATIC -> isStatic
+            ApiModifier.ABSTRACT -> isAbstract
+            ApiModifier.FINAL -> isFinal
+            ApiModifier.SYNCHRONIZED -> isSynchronized
+            ApiModifier.NATIVE -> isNative
+            ApiModifier.TRANSIENT -> isTransient
+            ApiModifier.VOLATILE -> isVolatile
+            ApiModifier.STRICTFP -> isStrictFp
+            ApiModifier.DEFAULT -> isDefault
+            ApiModifier.VARARG -> isVarArg
+            ApiModifier.DEPRECATED -> isDeprecated
             else -> false
         }
 
-    fun isPublic(): Boolean
+    val isPublic: Boolean
 
-    fun isProtected(): Boolean
+    val isProtected: Boolean
 
-    fun isInternal(): Boolean
+    val isInternal: Boolean
 
     /** Whether the modifiers have internal visibility and the [PublishedApi] annotation. */
     fun isPublishedApi(): Boolean
 
-    fun isPrivate(): Boolean
+    val isPrivate: Boolean
 
-    fun isPackagePrivate(): Boolean
+    val isPackagePrivate: Boolean
 
-    fun isPublicOrProtected() = isPublic() || isProtected()
+    val isPublicOrProtected: Boolean
+        get() = isPublic || isProtected
 
     /**
      * Check if the [BaseModifierList] is accessible as part of an API.
@@ -90,34 +91,34 @@ interface BaseModifierList : ApiModifiers {
      */
     fun hasApiVisibility(): Boolean
 
-    fun isStatic(): Boolean
+    val isStatic: Boolean
 
-    fun isAbstract(): Boolean
+    val isAbstract: Boolean
 
-    fun isFinal(): Boolean
+    val isFinal: Boolean
 
-    fun isNative(): Boolean
+    val isNative: Boolean
 
-    fun isSynchronized(): Boolean
+    val isSynchronized: Boolean
 
-    fun isStrictFp(): Boolean
+    val isStrictFp: Boolean
 
-    fun isTransient(): Boolean
+    val isTransient: Boolean
 
-    fun isVolatile(): Boolean
+    val isVolatile: Boolean
 
-    fun isDefault(): Boolean
+    val isDefault: Boolean
 
-    fun isDeprecated(): Boolean
+    val isDeprecated: Boolean
 
     // Modifier in Kotlin, separate syntax (...) in Java but modeled as modifier here
-    fun isVarArg(): Boolean
+    val isVarArg: Boolean
 
     // Kotlin and Java
-    fun isSealed(): Boolean
+    val isSealed: Boolean
 
     // Java only
-    fun isNonSealed(): Boolean
+    val isNonSealed: Boolean
 
     /**
      * A sealed class is exhaustive if all classes that inherit from it are publicly accessible, and
@@ -126,29 +127,29 @@ interface BaseModifierList : ApiModifiers {
      * can create breaking changes for clients, so we want to raise a compatibility issue if that is
      * detected. For more information see b/447143803
      */
-    fun isExhaustive(): Boolean
+    val isExhaustive: Boolean
 
-    fun isFunctional(): Boolean
+    val isFunctional: Boolean
 
-    fun isCompanion(): Boolean
+    val isCompanion: Boolean
 
-    fun isInfix(): Boolean
+    val isInfix: Boolean
 
-    fun isConst(): Boolean
+    val isConst: Boolean
 
-    fun isSuspend(): Boolean
+    val isSuspend: Boolean
 
-    fun isOperator(): Boolean
+    val isOperator: Boolean
 
-    fun isInline(): Boolean
+    val isInline: Boolean
 
-    fun isValue(): Boolean
+    val isValue: Boolean
 
-    fun isData(): Boolean
+    val isData: Boolean
 
-    fun isExpect(): Boolean
+    val isExpect: Boolean
 
-    fun isActual(): Boolean
+    val isActual: Boolean
 
     /**
      * Check whether this [ModifierList]'s modifiers are equivalent to the [other] [ModifierList]'s

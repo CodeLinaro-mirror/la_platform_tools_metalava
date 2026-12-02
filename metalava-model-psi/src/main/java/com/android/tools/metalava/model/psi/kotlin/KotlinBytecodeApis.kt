@@ -526,7 +526,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                     // Only look for private matches of a default constructor-marked constructor
                     // because synthetic constructors generated for public constructors with
                     // optional parameters do need to be tracked.
-                    (!hasDefaultConstructorMarker || callable.modifiers.isPrivate())
+                    (!hasDefaultConstructorMarker || callable.modifiers.isPrivate)
             }
             .map { callable ->
                 callable to callable.parameters().joinToString { it.type().toErasedTypeString() }
@@ -770,7 +770,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
 
         // Propagate deprecation from properties to accessors.
         if (
-            !modifiers.isDeprecated() &&
+            !modifiers.isDeprecated &&
                 annotationMethod.annotations.any { it.hasQualifiedName(KOTLIN_DEPRECATED) }
         ) {
             mutateModifiers { setDeprecated(true) }

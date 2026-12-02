@@ -243,7 +243,7 @@ class TargetSurfaceReferenceStrategy(
             // package-private or private.
             else ->
                 ReferenceCheckResult.Hidden(
-                    isPublicOrProtected = to.modifiers.isPublic() || to.modifiers.isProtected()
+                    isPublicOrProtected = to.modifiers.isPublic || to.modifiers.isProtected
                 )
         }
     }

@@ -89,7 +89,7 @@ class SourceConstructorItemTest : BaseModelTest() {
             val constructorItem = fooClass.assertConstructor(emptyList())
 
             assertTrue(constructorItem.isImplicitConstructor(), message = "isImplicitConstructor")
-            assertTrue(constructorItem.modifiers.isPrivate(), message = "isPrivate")
+            assertTrue(constructorItem.modifiers.isPrivate, message = "isPrivate")
         }
     }
 }

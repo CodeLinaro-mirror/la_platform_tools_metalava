@@ -807,7 +807,7 @@ class CommonMultiplatformCallableItemTest : BaseModelTest() {
             val fooFunction = testPkg.assertMethod("foo", listOf("kotlin.Int"))
             fooFunction.assertSourceSets("commonMain")
             fooFunction.modifiers
-                .transformValues { it.isSuspend() }
+                .transformValues { it.isSuspend }
                 .assertSourceSetValues("commonMain" to true)
         }
     }

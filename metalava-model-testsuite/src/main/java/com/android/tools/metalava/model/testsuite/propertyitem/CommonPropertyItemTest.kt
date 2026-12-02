@@ -803,16 +803,16 @@ class CommonPropertyItemTest : BaseModelTest() {
             ),
         ) {
             val finalClass = codebase.assertClass("test.pkg.FinalClass")
-            assertThat(finalClass.modifiers.isFinal()).isTrue()
+            assertThat(finalClass.modifiers.isFinal).isTrue()
             // Properties in final classes are final, so using the modifier would be redundant.
-            assertThat(finalClass.assertProperty("propertyInFinalClass").modifiers.isFinal())
+            assertThat(finalClass.assertProperty("propertyInFinalClass").modifiers.isFinal)
                 .isFalse()
 
             val openClass = codebase.assertClass("test.pkg.OpenClass")
-            assertThat(openClass.modifiers.isFinal()).isFalse()
-            assertThat(openClass.assertProperty("finalPropertyInOpenClass").modifiers.isFinal())
+            assertThat(openClass.modifiers.isFinal).isFalse()
+            assertThat(openClass.assertProperty("finalPropertyInOpenClass").modifiers.isFinal)
                 .isTrue()
-            assertThat(openClass.assertProperty("openPropertyInOpenClass").modifiers.isFinal())
+            assertThat(openClass.assertProperty("openPropertyInOpenClass").modifiers.isFinal)
                 .isFalse()
         }
     }
@@ -835,9 +835,9 @@ class CommonPropertyItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val jvmStaticProperty = fooClass.assertProperty("jvmStaticProperty")
-            assertThat(jvmStaticProperty.modifiers.isStatic()).isTrue()
+            assertThat(jvmStaticProperty.modifiers.isStatic).isTrue()
             val notStaticProperty = fooClass.assertProperty("notStaticProperty")
-            assertThat(notStaticProperty.modifiers.isStatic()).isFalse()
+            assertThat(notStaticProperty.modifiers.isStatic).isFalse()
         }
     }
 
@@ -885,22 +885,22 @@ class CommonPropertyItemTest : BaseModelTest() {
         ) {
             val interfaceClass = codebase.assertClass("test.pkg.Interface")
             val abstractInterfaceProperty = interfaceClass.assertProperty("abstractVal")
-            assertThat(abstractInterfaceProperty.modifiers.isAbstract()).isTrue()
-            assertThat(abstractInterfaceProperty.modifiers.isDefault()).isFalse()
+            assertThat(abstractInterfaceProperty.modifiers.isAbstract).isTrue()
+            assertThat(abstractInterfaceProperty.modifiers.isDefault).isFalse()
             val defaultInterfaceProperty = interfaceClass.assertProperty("defaultVal")
-            assertThat(defaultInterfaceProperty.modifiers.isAbstract()).isFalse()
-            assertThat(defaultInterfaceProperty.modifiers.isDefault()).isTrue()
+            assertThat(defaultInterfaceProperty.modifiers.isAbstract).isFalse()
+            assertThat(defaultInterfaceProperty.modifiers.isDefault).isTrue()
 
             val interfaceCompanion = interfaceClass.nestedClasses().single()
             val interfaceCompanionProperty =
                 interfaceCompanion.assertProperty("interfaceCompanionValWithGetter")
-            assertThat(interfaceCompanionProperty.modifiers.isAbstract()).isFalse()
-            assertThat(interfaceCompanionProperty.modifiers.isDefault()).isFalse()
+            assertThat(interfaceCompanionProperty.modifiers.isAbstract).isFalse()
+            assertThat(interfaceCompanionProperty.modifiers.isDefault).isFalse()
 
             val abstractClass = codebase.assertClass("test.pkg.AbstractClass")
             val abstractClassProperty = abstractClass.assertProperty("abstractVal")
-            assertThat(abstractClassProperty.modifiers.isAbstract()).isTrue()
-            assertThat(abstractClassProperty.modifiers.isDefault()).isFalse()
+            assertThat(abstractClassProperty.modifiers.isAbstract).isTrue()
+            assertThat(abstractClassProperty.modifiers.isDefault).isFalse()
 
             val nonAbstractPropertiesFromAbstractClass =
                 listOf(
@@ -911,8 +911,8 @@ class CommonPropertyItemTest : BaseModelTest() {
                 )
 
             for (property in nonAbstractPropertiesFromAbstractClass) {
-                assertThat(property.modifiers.isAbstract()).isFalse()
-                assertThat(property.modifiers.isDefault()).isFalse()
+                assertThat(property.modifiers.isAbstract).isFalse()
+                assertThat(property.modifiers.isDefault).isFalse()
             }
         }
     }

@@ -235,7 +235,7 @@ private constructor(
     override fun compareItems(old: Item, new: Item) {
         val oldModifiers = old.modifiers
         val newModifiers = new.modifiers
-        if (oldModifiers.isOperator() && !newModifiers.isOperator()) {
+        if (oldModifiers.isOperator && !newModifiers.isOperator) {
             report(
                 Issues.OPERATOR_REMOVAL,
                 new,
@@ -244,7 +244,7 @@ private constructor(
             )
         }
 
-        if (oldModifiers.isInfix() && !newModifiers.isInfix()) {
+        if (oldModifiers.isInfix && !newModifiers.isInfix) {
             report(
                 Issues.INFIX_REMOVAL,
                 new,
@@ -501,11 +501,11 @@ private constructor(
             return false
 
         // Ensure that the functions are either both suspend or both not suspend.
-        if (candidate.modifiers.isSuspend() != original.modifiers.isSuspend()) return false
+        if (candidate.modifiers.isSuspend != original.modifiers.isSuspend) return false
         // If the functions are suspend, they have an extra continuation parameter which is not
         // used from Kotlin source, so it can be skipped for parameter checks.
         val (candidateParameters, originalParameters) =
-            if (candidate.modifiers.isSuspend()) {
+            if (candidate.modifiers.isSuspend) {
                 candidate.parameters().dropLast(1) to original.parameters().dropLast(1)
             } else {
                 candidate.parameters() to original.parameters()
@@ -682,7 +682,7 @@ private constructor(
                 // relies on them being checked and enforced by the compiler. Any other incompatible
                 // changes that might need to be made to allow a class to be switched to a record,
                 // e.g. removing fields, will be checked for elsewhere.
-                old.modifiers.isFinal()
+                old.modifiers.isFinal
             }
             else -> false
         }
@@ -757,14 +757,14 @@ private constructor(
             }
         }
 
-        if (!oldModifiers.isSealed() && newModifiers.isSealed()) {
+        if (!oldModifiers.isSealed && newModifiers.isSealed) {
             report(
                 Issues.ADDED_SEALED,
                 new,
                 "Cannot add 'sealed' modifier to ${new.describe()}: Incompatible change",
                 oldItem = old,
             )
-        } else if (old.isClass() && !oldModifiers.isAbstract() && newModifiers.isAbstract()) {
+        } else if (old.isClass() && !oldModifiers.isAbstract && newModifiers.isAbstract) {
             report(
                 Issues.CHANGED_ABSTRACT,
                 new,
@@ -773,7 +773,7 @@ private constructor(
             )
         }
 
-        if (oldModifiers.isFunctional() && !newModifiers.isFunctional()) {
+        if (oldModifiers.isFunctional && !newModifiers.isFunctional) {
             report(
                 Issues.FUN_REMOVAL,
                 new,
@@ -786,7 +786,7 @@ private constructor(
         // differ
         // a bit in whether they include these for enums
         if (!new.isEnum()) {
-            if (!oldModifiers.isFinal() && newModifiers.isFinal()) {
+            if (!oldModifiers.isFinal && newModifiers.isFinal) {
                 // It is safe to make a class final if was impossible for an application to create a
                 // subclass.
                 if (!old.isExtensible()) {
@@ -810,7 +810,7 @@ private constructor(
                 }
             }
 
-            if (oldModifiers.isStatic() != newModifiers.isStatic()) {
+            if (oldModifiers.isStatic != newModifiers.isStatic) {
                 val hasPublicConstructor = old.constructors().any { it.isPublic }
                 if (!old.isNestedClass() || hasPublicConstructor) {
                     report(
@@ -900,10 +900,10 @@ private constructor(
         }
 
         if (
-            oldModifiers.isSealed() &&
-                oldModifiers.isExhaustive() &&
-                newModifiers.isSealed() &&
-                !newModifiers.isExhaustive()
+            oldModifiers.isSealed &&
+                oldModifiers.isExhaustive &&
+                newModifiers.isSealed &&
+                !newModifiers.isExhaustive
         ) {
             reporter.report(
                 Issues.SEALED_CLASS_EXHAUSTIVITY_CHANGED,
@@ -914,8 +914,8 @@ private constructor(
         }
 
         if (
-            oldModifiers.isExhaustive() &&
-                newModifiers.isExhaustive() &&
+            oldModifiers.isExhaustive &&
+                newModifiers.isExhaustive &&
                 // If the number of subclasses of a sealed class stays the same but the classes
                 // change
                 // in some way (e.g. renamed a class), there would be an issue with sealed class
@@ -1262,14 +1262,14 @@ private constructor(
         // sometimes describe interface methods as abstract, and interface method dispatch is
         // dynamic (invokeinterface) rather than invoking super on an abstract class method.
         if (new.containingClass().isClass()) {
-            if (!oldModifiers.isAbstract() && newModifiers.isAbstract()) {
+            if (!oldModifiers.isAbstract && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_ABSTRACT,
                     new,
                     "${new.describeCallableItem(capitalize = true)} has changed 'abstract' qualifier",
                     oldItem = old,
                 )
-            } else if (oldModifiers.isAbstract() && !newModifiers.isAbstract()) {
+            } else if (oldModifiers.isAbstract && !newModifiers.isAbstract) {
                 // Changing from abstract to concrete is only an issue if the method was directly
                 // declared on this class in the old API. If old was inherited from an ancestor
                 // (e.g. in older signature files where overridden methods were omitted), new is
@@ -1286,7 +1286,7 @@ private constructor(
         }
 
         if (new.containingClass().isInterface() || new.containingClass().isAnnotationType()) {
-            if (oldModifiers.isDefault() && newModifiers.isAbstract()) {
+            if (oldModifiers.isDefault && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_DEFAULT,
                     new,
@@ -1296,7 +1296,7 @@ private constructor(
             }
         }
 
-        if (oldModifiers.isNative() != newModifiers.isNative()) {
+        if (oldModifiers.isNative != newModifiers.isNative) {
             report(
                 Issues.CHANGED_NATIVE,
                 new,
@@ -1308,7 +1308,7 @@ private constructor(
         // Check changes to final modifier. But skip enums where it varies between signature files
         // and PSI
         // whether the methods are considered final.
-        if (!new.containingClass().isEnum() && !oldModifiers.isStatic()) {
+        if (!new.containingClass().isEnum() && !oldModifiers.isStatic) {
             // Compiler-generated methods vary in their 'final' qualifier between versions of
             // the compiler, so this check needs to be quite narrow. A change in 'final'
             // status of a method is only relevant if (a) the method is not declared 'static'
@@ -1343,7 +1343,7 @@ private constructor(
             }
         }
 
-        if (oldModifiers.isStatic() != newModifiers.isStatic()) {
+        if (oldModifiers.isStatic != newModifiers.isStatic) {
             report(
                 Issues.CHANGED_STATIC,
                 new,
@@ -1352,7 +1352,7 @@ private constructor(
             )
         }
 
-        if (new.modifiers.isInline()) {
+        if (new.modifiers.isInline) {
             val oldTypes = old.typeParameterList
             val newTypes = new.typeParameterList
             for (i in oldTypes.indices) {
@@ -1434,7 +1434,7 @@ private constructor(
             }
         }
 
-        if (oldModifiers.isStatic() != newModifiers.isStatic()) {
+        if (oldModifiers.isStatic != newModifiers.isStatic) {
             report(
                 Issues.CHANGED_STATIC,
                 new,
@@ -1443,7 +1443,7 @@ private constructor(
             )
         }
 
-        if (!oldModifiers.isFinal() && newModifiers.isFinal()) {
+        if (!oldModifiers.isFinal && newModifiers.isFinal) {
             report(
                 Issues.ADDED_FINAL,
                 new,
@@ -1452,9 +1452,9 @@ private constructor(
             )
         } else if (
             // Final can't be removed if field is static with compile-time constant
-            oldModifiers.isFinal() &&
-                !newModifiers.isFinal() &&
-                oldModifiers.isStatic() &&
+            oldModifiers.isFinal &&
+                !newModifiers.isFinal &&
+                oldModifiers.isStatic &&
                 old.constantValue != null
         ) {
             report(
@@ -1465,7 +1465,7 @@ private constructor(
             )
         }
 
-        if (oldModifiers.isVolatile() != newModifiers.isVolatile()) {
+        if (oldModifiers.isVolatile != newModifiers.isVolatile) {
             report(
                 Issues.CHANGED_VOLATILE,
                 new,
@@ -1503,14 +1503,14 @@ private constructor(
         // Report changes to abstract modifier for non-interfaces, changes to abstract status in an
         // interface will be reported as a change to the default modifier below.
         if (!new.containingClass().isInterface()) {
-            if (!oldModifiers.isAbstract() && newModifiers.isAbstract()) {
+            if (!oldModifiers.isAbstract && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_ABSTRACT,
                     new,
                     "${new.describe(capitalize = true)} has changed 'abstract' qualifier",
                     oldItem = old,
                 )
-            } else if (oldModifiers.isAbstract() && !newModifiers.isAbstract()) {
+            } else if (oldModifiers.isAbstract && !newModifiers.isAbstract) {
                 // Changing from abstract to concrete is only an issue if the property was directly
                 // declared on this class in the old API. If old was inherited from an ancestor
                 // (e.g. in older signature files where overridden properties were omitted), new is
@@ -1525,7 +1525,7 @@ private constructor(
                 }
             }
         } else {
-            if (oldModifiers.isDefault() && newModifiers.isAbstract()) {
+            if (oldModifiers.isDefault && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_DEFAULT,
                     new,
@@ -1538,7 +1538,7 @@ private constructor(
         // Only report an issue if the new property is actually final, not if it is effectively
         // final, because a change in effectively final will be reported as an error on the
         // containing class changing modifiers.
-        if (!old.isEffectivelyFinal() && newModifiers.isFinal()) {
+        if (!old.isEffectivelyFinal() && newModifiers.isFinal) {
             report(
                 Issues.ADDED_FINAL,
                 new,
@@ -1637,21 +1637,21 @@ private constructor(
 
         // It is ok to add a new abstract method to a class that cannot be extended externally
         if (
-            new.modifiers.isAbstract() &&
+            new.modifiers.isAbstract &&
                 (new.containingClass().cannotContainExternallyOverridableAbstractMethods() ||
                     new.containingClass().allExtensibleSubclassesConcretelyImplement(new))
         ) {
             return
         }
 
-        if (inherited == null || inherited == new || !inherited.modifiers.isAbstract()) {
+        if (inherited == null || inherited == new || !inherited.modifiers.isAbstract) {
             val error =
                 when {
-                    new.modifiers.isAbstract() -> Issues.ADDED_ABSTRACT_METHOD
+                    new.modifiers.isAbstract -> Issues.ADDED_ABSTRACT_METHOD
                     new.containingClass().isInterface() ->
                         when {
-                            new.modifiers.isStatic() -> Issues.ADDED_METHOD
-                            new.modifiers.isDefault() -> {
+                            new.modifiers.isStatic -> Issues.ADDED_METHOD
+                            new.modifiers.isDefault -> {
                                 // Hack to always mark added Kotlin interface methods as abstract
                                 // until we properly support JVM default methods for Kotlin.
                                 // TODO(b/200077254): Remove Kotlin special case
@@ -1683,7 +1683,7 @@ private constructor(
         if (
             methods().any { clsMethod: CallableItem ->
                 clsMethod != targetMethod &&
-                    !clsMethod.modifiers.isAbstract() &&
+                    !clsMethod.modifiers.isAbstract &&
                     clsMethod.matches(targetMethod)
             }
         ) {
@@ -1715,7 +1715,7 @@ private constructor(
         }
 
         // if the class is concrete then it cannot contain externally overridable abstract methods
-        if (!modifiers.isAbstract() && !isInterface()) {
+        if (!modifiers.isAbstract && !isInterface()) {
             return true
         }
 
@@ -1746,7 +1746,7 @@ private constructor(
             // override the property. If it doesn't need to be externally overridden, use the normal
             // added property issue.
             if (
-                new.modifiers.isAbstract() &&
+                new.modifiers.isAbstract &&
                     !new.containingClass().cannotContainExternallyOverridableAbstractMethods()
             ) {
                 Issues.ADDED_ABSTRACT_PROPERTY
@@ -1870,9 +1870,9 @@ private constructor(
                 // Therefore, we should return an error
                 if (
                     parentClass?.isCompatibilitySuppressed() == false &&
-                        (parentClass.modifiers.isAbstract() || parentClass.isInterface()) &&
+                        (parentClass.modifiers.isAbstract || parentClass.isInterface()) &&
                         parentClass.isExtensible() &&
-                        methodItem?.modifiers?.isAbstract() == true
+                        methodItem?.modifiers?.isAbstract == true
                 ) {
                     return true
                 }
@@ -1884,10 +1884,10 @@ private constructor(
                 // it is experimental), and will now break, so we should raise an error.
                 if (
                     newItem is CallableItem &&
-                        (oldItem as? CallableItem)?.modifiers?.isAbstract() == true &&
+                        (oldItem as? CallableItem)?.modifiers?.isAbstract == true &&
                         parentClass?.isCompatibilitySuppressed() == false &&
                         parentClass.isExtensible() &&
-                        parentClass.modifiers.isAbstract()
+                        parentClass.modifiers.isAbstract
                 ) {
                     return true
                 }
@@ -1900,10 +1900,10 @@ private constructor(
                 if (
                     parentClass?.isCompatibilitySuppressed() == false &&
                         parentClass.isExtensible() &&
-                        (parentClass.modifiers.isAbstract() || parentClass.isInterface()) &&
+                        (parentClass.modifiers.isAbstract || parentClass.isInterface()) &&
                         newItem is CallableItem &&
-                        newItem.modifiers.isAbstract() &&
-                        !newItem.modifiers.isDefault()
+                        newItem.modifiers.isAbstract &&
+                        !newItem.modifiers.isDefault
                 ) {
                     return true
                 }
@@ -1931,8 +1931,8 @@ private constructor(
 
                 if (
                     parentClass?.isCompatibilitySuppressed() == false &&
-                        (oldItem as? MethodItem)?.modifiers?.isAbstract() == false &&
-                        (newItem as? MethodItem)?.modifiers?.isAbstract() == true
+                        (oldItem as? MethodItem)?.modifiers?.isAbstract == false &&
+                        (newItem as? MethodItem)?.modifiers?.isAbstract == true
                 ) {
                     return true
                 }

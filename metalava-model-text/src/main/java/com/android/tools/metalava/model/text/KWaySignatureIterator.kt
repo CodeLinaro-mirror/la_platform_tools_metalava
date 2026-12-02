@@ -538,7 +538,7 @@ internal class KWaySignatureIterator(
         ) {
             return selfTypeString
         }
-        val isStatic = header.modifiers.isStatic()
+        val isStatic = header.modifiers.isStatic
         if (
             existing != null &&
                 existing.isStatic == isStatic &&
@@ -579,7 +579,7 @@ internal class KWaySignatureIterator(
         }
         enclosingClasses[header.fullName] =
             EnclosingClassInfo(
-                isStatic = header.modifiers.isStatic(),
+                isStatic = header.modifiers.isStatic,
                 typeParameters = header.typeParameters,
                 typeScope = classScope,
                 selfTypeString = selfTypeString,
@@ -590,7 +590,7 @@ internal class KWaySignatureIterator(
     private fun computeSelfTypeString(header: ParsedClassHeader): String {
         val dotIndex = header.fullName.lastIndexOf('.')
         val baseName =
-            if (dotIndex > 0 && !header.modifiers.isStatic()) {
+            if (dotIndex > 0 && !header.modifiers.isStatic) {
                 val outerFullName = header.fullName.substring(0, dotIndex)
                 val simpleName = header.fullName.substring(dotIndex + 1)
                 val outer = enclosingClasses[outerFullName]

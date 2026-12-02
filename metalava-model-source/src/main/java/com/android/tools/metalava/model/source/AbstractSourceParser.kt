@@ -88,11 +88,11 @@ abstract class AbstractSourceParser(
         // Iterate over all sealed classes.
         for (classItem in getPackages().allClasses()) {
             val modifiers = classItem.modifiers
-            if (!modifiers.isSealed()) continue
+            if (!modifiers.isSealed) continue
 
             // At the point the sealed class must have exhaustive = true, set by the source model
             // when creating the modifiers for a `sealed` class.
-            require(modifiers.isExhaustive())
+            require(modifiers.isExhaustive)
 
             // If any of its permitted subclasses are inaccessible then mark it as non-exhaustive.
             val permitTypes = classItem.permitTypes

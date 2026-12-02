@@ -349,7 +349,7 @@ internal class ApiSignatureFileConsumer(
         // existing ClassContext instead of replacing it.
         classesByQualifiedName[qualifiedName]?.let { existingClass ->
             updater.updateSdkExtensionApi(existingClass.apiClass, sdkExtensionApiFor(modifiers))
-            if (modifiers.isDeprecated() && !existingClass.effectivelyDeprecated) {
+            if (modifiers.isDeprecated && !existingClass.effectivelyDeprecated) {
                 existingClass.effectivelyDeprecated = true
                 api.updateClass(
                     existingClass.apiClass.name,
@@ -415,7 +415,7 @@ internal class ApiSignatureFileConsumer(
         val classTypeScope = parentScope.extend(typeParameters, typeDescriptorResolver)
 
         val effectivelyDeprecated =
-            modifiers.isDeprecated() || (outerClass?.effectivelyDeprecated == true)
+            modifiers.isDeprecated || (outerClass?.effectivelyDeprecated == true)
         val classNameInApi = if (api.useInternalNames) internalName else qualifiedName
         val apiClass =
             api.updateClass(
@@ -467,7 +467,7 @@ internal class ApiSignatureFileConsumer(
             ClassContext(
                 apiClass = apiClass,
                 classKind = classKind,
-                isStatic = modifiers.isStatic(),
+                isStatic = modifiers.isStatic,
                 outerInternalName = outerInternalName,
                 effectivelyDeprecated = effectivelyDeprecated,
                 typeScope = classTypeScope,
@@ -541,7 +541,7 @@ internal class ApiSignatureFileConsumer(
         throwsTypeStrings: List<TypeString>,
     ) {
         // Private and package-private constructors are not included in the API history.
-        if (modifiers.isPrivate() || modifiers.isPackagePrivate()) {
+        if (modifiers.isPrivate || modifiers.isPackagePrivate) {
             return
         }
 
@@ -563,7 +563,7 @@ internal class ApiSignatureFileConsumer(
                             this,
                             parameter.typeString.type,
                             scope = constructorScope,
-                            isVarargs = parameter.modifiers.isVarArg(),
+                            isVarargs = parameter.modifiers.isVarArg,
                         )
                     }
                     append(")V")
@@ -572,7 +572,7 @@ internal class ApiSignatureFileConsumer(
                 formatSourceCallableSignature(name, typeParameters, parameters, constructorScope)
             }
 
-        val effectivelyDeprecated = modifiers.isDeprecated() || currentClass.effectivelyDeprecated
+        val effectivelyDeprecated = modifiers.isDeprecated || currentClass.effectivelyDeprecated
         val method = currentClass.apiClass.updateMethod(signature, updater, effectivelyDeprecated)
         updater.updateSdkExtensionApi(method, sdkExtensionApiFor(modifiers))
     }
@@ -589,7 +589,7 @@ internal class ApiSignatureFileConsumer(
         defaultAnnotationMethodValue: String?,
     ) {
         // Private and package-private methods are not included in the API history.
-        if (modifiers.isPrivate() || modifiers.isPackagePrivate()) {
+        if (modifiers.isPrivate || modifiers.isPackagePrivate) {
             return
         }
 
@@ -605,7 +605,7 @@ internal class ApiSignatureFileConsumer(
             if (
                 parameters.size == 1 &&
                     name == "valueOf" &&
-                    !parameters[0].modifiers.isVarArg() &&
+                    !parameters[0].modifiers.isVarArg &&
                     typeDescriptorResolver.resolveDescriptor(
                         parameters[0].typeString.type,
                         scope = methodScope,
@@ -625,7 +625,7 @@ internal class ApiSignatureFileConsumer(
                             this,
                             parameter.typeString.type,
                             scope = methodScope,
-                            isVarargs = parameter.modifiers.isVarArg(),
+                            isVarargs = parameter.modifiers.isVarArg,
                         )
                     }
                     append(')')
@@ -639,7 +639,7 @@ internal class ApiSignatureFileConsumer(
                 formatSourceCallableSignature(name, typeParameters, parameters, methodScope)
             }
 
-        val effectivelyDeprecated = modifiers.isDeprecated() || currentClass.effectivelyDeprecated
+        val effectivelyDeprecated = modifiers.isDeprecated || currentClass.effectivelyDeprecated
         val method = currentClass.apiClass.updateMethod(signature, updater, effectivelyDeprecated)
         updater.updateSdkExtensionApi(method, sdkExtensionApiFor(modifiers))
     }
@@ -665,7 +665,7 @@ internal class ApiSignatureFileConsumer(
                 this,
                 parameter.typeString.type,
                 scope = scope,
-                isVarargs = parameter.modifiers.isVarArg(),
+                isVarargs = parameter.modifiers.isVarArg,
                 spaceBetweenTypeArguments = false,
             )
         }
@@ -733,13 +733,13 @@ internal class ApiSignatureFileConsumer(
         isEnumConstant: Boolean,
     ) {
         // Private and package-private fields are not included in the API history.
-        if (modifiers.isPrivate() || modifiers.isPackagePrivate()) {
+        if (modifiers.isPrivate || modifiers.isPackagePrivate) {
             return
         }
 
         // Field names in Api do not include their type descriptor or constant value, so updateField
         // can be called directly without parsing typeString or valueString.
-        val effectivelyDeprecated = modifiers.isDeprecated() || currentClass.effectivelyDeprecated
+        val effectivelyDeprecated = modifiers.isDeprecated || currentClass.effectivelyDeprecated
         val field = currentClass.apiClass.updateField(name, updater, effectivelyDeprecated)
         updater.updateSdkExtensionApi(field, sdkExtensionApiFor(modifiers))
     }

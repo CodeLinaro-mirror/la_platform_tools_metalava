@@ -485,7 +485,7 @@ private fun ClassItem.findImplicitObjectMethodsByName(methodName: String): List<
     val objectClass = codebase.resolveClass(JAVA_LANG_OBJECT) ?: return emptyList()
     return objectClass.methods().filter { method ->
         method.name() == methodName &&
-            (!publicInstanceOnly || (method.modifiers.isPublic() && !method.modifiers.isStatic()))
+            (!publicInstanceOnly || (method.modifiers.isPublic && !method.modifiers.isStatic))
     }
 }
 
@@ -500,7 +500,7 @@ private fun ClassItem.findAllMethodsByName(methodName: String): List<MethodItem>
     fun collectFrom(cls: ClassItem, includeStatic: Boolean = true) {
         if (!visited.add(cls)) return
         for (method in cls.methods()) {
-            if (method.name() == methodName && (includeStatic || !method.modifiers.isStatic())) {
+            if (method.name() == methodName && (includeStatic || !method.modifiers.isStatic)) {
                 add(method)
             }
         }
@@ -537,7 +537,7 @@ private fun ClassItem.findNearestFieldOrMethod(
     }
 
     methods()
-        .firstOrNull { it.name() == memberName && (!isSuperInterface || !it.modifiers.isStatic()) }
+        .firstOrNull { it.name() == memberName && (!isSuperInterface || !it.modifiers.isStatic) }
         ?.let {
             return it
         }
@@ -936,9 +936,9 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                     if (
                         superClass.nestedClasses().any { nested ->
                             nested.simpleName() == name &&
-                                (nested.modifiers.isPublic() ||
-                                    nested.modifiers.isProtected() ||
-                                    (samePackageChain && nested.modifiers.isPackagePrivate())) &&
+                                (nested.modifiers.isPublic ||
+                                    nested.modifiers.isProtected ||
+                                    (samePackageChain && nested.modifiers.isPackagePrivate)) &&
                                 context.checkReference(nested, NOOP_LOCATION_REPORTER).isValid
                         }
                     ) {
@@ -949,7 +949,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                 scope.allInterfaces().any { superInterface ->
                     superInterface.nestedClasses().any { nested ->
                         nested.simpleName() == name &&
-                            nested.modifiers.isPublic() &&
+                            nested.modifiers.isPublic &&
                             context.checkReference(nested, NOOP_LOCATION_REPORTER).isValid
                     }
                 }

@@ -431,7 +431,7 @@ internal class DefaultClassItem(
         }
         if (!::sealedClassSubclasses.isInitialized) {
             sealedClassSubclasses =
-                if (modifiers.isSealed()) {
+                if (modifiers.isSealed) {
                     // Use the permitTypes list for actual sealed classes.
                     permitTypes.mapNotNull { codebase.findClass(it.qualifiedName) }
                 } else {
@@ -803,7 +803,7 @@ internal class DefaultClassItem(
             objectClass.methods().any { method ->
                 method.name() == simpleName &&
                     (!publicInstanceOnly ||
-                        (method.modifiers.isPublic() && !method.modifiers.isStatic()))
+                        (method.modifiers.isPublic && !method.modifiers.isStatic))
             }
         return if (matches) ReferencableMethodSet(objectClass, simpleName) else null
     }
@@ -905,7 +905,7 @@ internal fun ClassItem.findCallableSet(
         } else {
             this
         }
-    } else if (methods().any { it.name() == name && (includeStatic || !it.modifiers.isStatic()) }) {
+    } else if (methods().any { it.name() == name && (includeStatic || !it.modifiers.isStatic) }) {
         ReferencableMethodSet(this, name)
     } else {
         null

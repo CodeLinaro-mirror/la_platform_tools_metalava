@@ -335,9 +335,7 @@ internal class SingleClassCollector(
         }
 
         if (
-            header.classKind == ClassKind.INTERFACE &&
-                !modifiers.isDefault() &&
-                !modifiers.isStatic()
+            header.classKind == ClassKind.INTERFACE && !modifiers.isDefault && !modifiers.isStatic
         ) {
             modifiers.setAbstract(true)
         }
@@ -581,9 +579,9 @@ internal class SingleClassCollector(
             ParsedSignatureType.create(
                 rawType = typeString.type,
                 scope = scope,
-                isVarargsModifier = modifiers.isVarArg(),
+                isVarargsModifier = modifiers.isVarArg,
             )
-        if (parsedType is ParsedArrayType && parsedType.isVarargs && !modifiers.isVarArg()) {
+        if (parsedType is ParsedArrayType && parsedType.isVarargs && !modifiers.isVarArg) {
             modifiers.setVarArg(true)
         }
         return ParsedStreamingParameter(
@@ -607,7 +605,7 @@ internal class SingleClassCollector(
         }
         return parameters.size == 1 &&
             name == "valueOf" &&
-            !parameters[0].modifiers.isVarArg() &&
+            !parameters[0].modifiers.isVarArg &&
             ParsedSignatureType.create(
                     rawType = parameters[0].typeString.type,
                     scope = scope,

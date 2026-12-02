@@ -116,7 +116,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
      */
     private fun ensureCompanionJvmStatic(method: MethodItem) {
         if (
-            method.containingClass().modifiers.isCompanion() &&
+            method.containingClass().modifiers.isCompanion &&
                 method.containingClass().simpleName() == "Companion" &&
                 // Many properties will be checked through [ensureCompanionJvmField]. If this method
                 // is not a property or its property can't use @JvmField, it should use @JvmStatic.
@@ -147,7 +147,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
      */
     private fun ensureCompanionJvmField(property: PropertyItem) {
         if (
-            property.containingClass().modifiers.isCompanion() &&
+            property.containingClass().modifiers.isCompanion &&
                 property.containingClass().simpleName() == "Companion" &&
                 property.canHaveJvmField()
         ) {
@@ -174,7 +174,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
      */
     private fun PropertyItem.canHaveJvmField(): Boolean {
         val companionContainer = containingClass().containingClass()
-        return !modifiers.isConst() &&
+        return !modifiers.isConst &&
             setter == null &&
             // @JvmField can only be used on interface companion properties in limited situations --
             // all the companion properties must be public and constant, so adding more properties
@@ -214,7 +214,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             return
         }
 
-        if (method.containingClass().modifiers.isData() && method.name() == "copy") {
+        if (method.containingClass().modifiers.isData && method.name() == "copy") {
             // The generated copy method for a data class cannot be annotated. It is possible this
             // also skips warning for a copy method defined in source for a data class.
             return
@@ -233,9 +233,9 @@ class KotlinInteropChecks(val reporter: Reporter) {
                 method.modifiers.findAnnotation("kotlin.jvm.JvmOverloads") == null &&
                 // Extension methods and inline functions aren't really useful from Java anyway
                 !method.isExtensionMethod() &&
-                !method.modifiers.isInline() &&
+                !method.modifiers.isInline &&
                 // Suspend methods are also difficult to use from Java
-                !method.modifiers.isSuspend() &&
+                !method.modifiers.isSuspend &&
                 // Methods marked @JvmSynthetic are hidden from java, overloads not useful
                 !method.modifiers.hasJvmSyntheticAnnotation()
         ) {
@@ -296,7 +296,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
     }
 
     private fun disallowValueClasses(cls: ClassItem) {
-        if (cls.modifiers.isValue()) {
+        if (cls.modifiers.isValue) {
             reporter.report(
                 Issues.VALUE_CLASS_DEFINITION,
                 cls,
@@ -324,7 +324,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
                     // Check that there are no members that can be used from Java. While it is
                     // technically possible to call suspend functions from Java, they generally
                     // aren't intended for Java use so skip them for the check.
-                    TargetLanguage.JAVA in it.targetLanguages && !it.modifiers.isSuspend()
+                    TargetLanguage.JAVA in it.targetLanguages && !it.modifiers.isSuspend
                 }
         ) {
             reporter.report(

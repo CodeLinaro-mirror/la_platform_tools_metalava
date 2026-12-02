@@ -554,7 +554,7 @@ internal class ParsedField(
     override val constantValue: ApiValue? by
         lazy(LazyThreadSafetyMode.NONE) {
             val valueText = rawValueString
-            if (valueText == null || !modifiers.isStatic() || !modifiers.isFinal()) {
+            if (valueText == null || !modifiers.isStatic || !modifiers.isFinal) {
                 null
             } else if (valueText == "null") {
                 null

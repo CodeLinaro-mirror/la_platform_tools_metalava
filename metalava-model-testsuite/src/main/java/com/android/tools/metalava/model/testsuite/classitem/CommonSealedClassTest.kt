@@ -83,7 +83,7 @@ class CommonSealedClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.SealedClass")
-            assertTrue(testClass.modifiers.isSealed())
+            assertTrue(testClass.modifiers.isSealed)
         }
     }
 
@@ -125,10 +125,10 @@ class CommonSealedClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.SealedClass")
-            assertTrue(testClass.modifiers.isSealed())
+            assertTrue(testClass.modifiers.isSealed)
 
             val subclassB = codebase.assertClass("test.pkg.SealedClass.SubclassB")
-            assertTrue(subclassB.modifiers.isNonSealed())
+            assertTrue(subclassB.modifiers.isNonSealed)
         }
     }
 
@@ -453,10 +453,10 @@ class CommonSealedClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.SealedClass")
-            assertFalse(testClass.modifiers.isExhaustive())
+            assertFalse(testClass.modifiers.isExhaustive)
 
             val testInterface = codebase.assertClass("test.pkg.SealedInterface")
-            assertFalse(testInterface.modifiers.isExhaustive())
+            assertFalse(testInterface.modifiers.isExhaustive)
         }
     }
 
@@ -509,10 +509,10 @@ class CommonSealedClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.SealedClass")
-            assertTrue(testClass.modifiers.isExhaustive())
+            assertTrue(testClass.modifiers.isExhaustive)
 
             val testInterface = codebase.assertClass("test.pkg.SealedInterface")
-            assertTrue(testInterface.modifiers.isExhaustive())
+            assertTrue(testInterface.modifiers.isExhaustive)
         }
     }
 
@@ -570,7 +570,7 @@ class CommonSealedClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.SealedClass")
-            assertFalse(testClass.modifiers.isExhaustive())
+            assertFalse(testClass.modifiers.isExhaustive)
         }
     }
 

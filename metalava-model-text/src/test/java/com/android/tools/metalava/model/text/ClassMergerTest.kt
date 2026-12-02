@@ -258,8 +258,8 @@ class ClassMergerTest : BaseTextCodebaseTest() {
 
         val fooClass = codebase.assertClass("test.pkg.Foo")
         assertEquals(listOf("test.pkg.Anno2"), fooClass.annotationNames())
-        assertFalse(fooClass.modifiers.isFinal())
-        assertTrue(fooClass.modifiers.isAbstract())
+        assertFalse(fooClass.modifiers.isFinal)
+        assertTrue(fooClass.modifiers.isAbstract)
     }
 
     @Test

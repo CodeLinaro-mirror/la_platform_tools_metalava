@@ -203,7 +203,7 @@ internal class ApiContents(
             // surface (excluding hidden, removed, or `@DocOnly` superclasses/interfaces).
             if (
                 !referenceStrategy.isValidReference(cl, superItem, ReferenceKind.CODE) &&
-                    (superItem.modifiers.isPublic() || superItem.modifiers.isProtected())
+                    (superItem.modifiers.isPublic || superItem.modifiers.isProtected)
             ) {
                 // cl is a public class declared as extending a hidden superclass or implementing
                 // a hidden interface. This is not a desired practice, but it's happened, so we deal
@@ -334,4 +334,4 @@ internal class ApiContents(
  */
 internal fun SelectableItem.isApiCandidate() =
     codebase.apiSurfaces.referenceStrategy.isValidReference(null, this, ReferenceKind.CODE) &&
-        (modifiers.isPublic() || modifiers.isProtected())
+        (modifiers.isPublic || modifiers.isProtected)

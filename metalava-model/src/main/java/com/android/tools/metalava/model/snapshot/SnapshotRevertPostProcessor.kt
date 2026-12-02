@@ -417,8 +417,8 @@ internal class SnapshotRevertPostProcessor(
         val revCls = revertItemGetter(cls) as? ClassItem
         val directChange =
             (revCls != null &&
-                (cls.modifiers.isAbstract() != revCls.modifiers.isAbstract() ||
-                    cls.modifiers.isFinal() != revCls.modifiers.isFinal() ||
+                (cls.modifiers.isAbstract != revCls.modifiers.isAbstract ||
+                    cls.modifiers.isFinal != revCls.modifiers.isFinal ||
                     cls.effectivelyDeprecated != revCls.effectivelyDeprecated)) ||
                 generateSequence(cls.containingClass()) { it.containingClass() }
                     .any { enc ->
@@ -448,8 +448,8 @@ internal class SnapshotRevertPostProcessor(
         oldClass: ClassItem,
     ): Boolean =
         isRevertedPredicate(originalClass) &&
-            originalClass.modifiers.isAbstract() &&
-            !oldClass.modifiers.isAbstract()
+            originalClass.modifiers.isAbstract &&
+            !oldClass.modifiers.isAbstract
 
     /**
      * Return `true` if [originalClass] declares a newly added constructor that was dropped by
@@ -1087,8 +1087,8 @@ internal class SnapshotRevertPostProcessor(
         val inheritedType =
             substituteInheritedType(candidateField, inheritedField, inheritedField.type())
         return inheritedModifiers.visibilityLevel >= candidateModifiers.visibilityLevel &&
-            inheritedModifiers.isStatic() == candidateModifiers.isStatic() &&
-            inheritedModifiers.isFinal() == candidateModifiers.isFinal() &&
+            inheritedModifiers.isStatic == candidateModifiers.isStatic &&
+            inheritedModifiers.isFinal == candidateModifiers.isFinal &&
             inheritedField.constantValue == candidateField.constantValue &&
             TypeComparator.IGNORE_NULLABILITY.compare(inheritedType, candidateField.type())
     }
@@ -1107,10 +1107,10 @@ internal class SnapshotRevertPostProcessor(
         val candidateModifiers = candidateProperty.modifiers
         val inheritedModifiers = inheritedProperty.modifiers
         val finalCompatible =
-            inheritedModifiers.isFinal() == candidateModifiers.isFinal() ||
-                (candidateModifiers.isFinal() &&
-                    !inheritedModifiers.isFinal() &&
-                    candidateProperty.containingClass().modifiers.isFinal())
+            inheritedModifiers.isFinal == candidateModifiers.isFinal ||
+                (candidateModifiers.isFinal &&
+                    !inheritedModifiers.isFinal &&
+                    candidateProperty.containingClass().modifiers.isFinal)
 
         // Signature-loaded `PropertyItem`s leave `setterVisibility == null`, so treat `null` on the
         // candidate as unspecified rather than mismatched with a source `var` property's setter.
@@ -1120,9 +1120,9 @@ internal class SnapshotRevertPostProcessor(
         val inheritedType =
             substituteInheritedType(candidateProperty, inheritedProperty, inheritedProperty.type())
         return inheritedModifiers.visibilityLevel >= candidateModifiers.visibilityLevel &&
-            inheritedModifiers.isStatic() == candidateModifiers.isStatic() &&
+            inheritedModifiers.isStatic == candidateModifiers.isStatic &&
             finalCompatible &&
-            inheritedModifiers.isAbstract() == candidateModifiers.isAbstract() &&
+            inheritedModifiers.isAbstract == candidateModifiers.isAbstract &&
             setterVisibilityCompatible &&
             TypeComparator.NULLABILITY_AWARE.compare(inheritedType, candidateProperty.type())
     }
@@ -1273,7 +1273,7 @@ internal class SnapshotRevertPostProcessor(
                         }
                     }
                 }
-                if (item.modifiers.isAbstract() && !superMethod.modifiers.isAbstract()) {
+                if (item.modifiers.isAbstract && !superMethod.modifiers.isAbstract) {
                     continue
                 }
             }

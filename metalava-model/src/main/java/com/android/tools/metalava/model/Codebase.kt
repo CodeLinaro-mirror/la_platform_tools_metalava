@@ -200,9 +200,7 @@ interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
             // If this is an expect in the old codebase and an actual in the new one, do not treat
             // it as previously released because the actual definition may have a different
             // signature from the expect with a different set of issues to report.
-            return if (
-                oldItem?.modifiers?.isExpect() == true && item?.modifiers?.isActual() == true
-            ) {
+            return if (oldItem?.modifiers?.isExpect == true && item?.modifiers?.isActual == true) {
                 null
             } else {
                 oldItem

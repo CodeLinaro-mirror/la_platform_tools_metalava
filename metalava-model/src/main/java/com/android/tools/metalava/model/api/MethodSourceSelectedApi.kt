@@ -241,7 +241,7 @@ internal class MethodSourceSelectedApi(
                 val effectiveSuper =
                     (superMethod.selectedApi.revertItem as? MethodItem) ?: superMethod
                 if (
-                    effectiveSuper.modifiers.isFinal() &&
+                    effectiveSuper.modifiers.isFinal &&
                         superMethod.selectedApi.itemApiVariants.isNotEmpty()
                 ) {
                     return true
@@ -319,8 +319,8 @@ internal class MethodSourceSelectedApi(
         //   call a method of a final class through a protected method of the superclass.
         if (
             !revert &&
-                !(item.containingClass().modifiers.isFinal() &&
-                    overriddenMethod.modifiers.isProtected())
+                !(item.containingClass().modifiers.isFinal &&
+                    overriddenMethod.modifiers.isProtected)
         ) {
             val issue =
                 when (overriddenMethod.origin) {
@@ -431,7 +431,7 @@ internal class MethodSourceSelectedApi(
                 // explicitly re-abstracting a concrete method. Do not search further up this
                 // inheritance path because finding an abstract ancestor (e.g. in a grandparent
                 // interface) would incorrectly cause item to be elided.
-                if (item.modifiers.isAbstract() && !superMethod.modifiers.isAbstract()) {
+                if (item.modifiers.isAbstract && !superMethod.modifiers.isAbstract) {
                     continue
                 }
             }

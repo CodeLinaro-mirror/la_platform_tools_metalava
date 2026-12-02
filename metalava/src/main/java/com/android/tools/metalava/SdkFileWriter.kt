@@ -105,7 +105,7 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
             // target API surface, e.g. hidden, removed, or @DocOnly).
             if (
                 clazz.isPublic &&
-                    !clazz.modifiers.isAbstract() &&
+                    !clazz.modifiers.isAbstract &&
                     referenceStrategy.isValidReference(
                         from = null,
                         to = clazz,

@@ -212,7 +212,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             }
             assertThat(ctorImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
             assertThat(ctorImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
-            assertThat(ctorImpl.modifiers.isStatic()).isTrue()
+            assertThat(ctorImpl.modifiers.isStatic).isTrue()
 
             val boxImpl = intValue.assertMethod("box-impl", listOf("int"))
             boxImpl.returnType().assertClassTypeItem {
@@ -220,7 +220,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             }
             assertThat(boxImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
             assertThat(boxImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
-            assertThat(boxImpl.modifiers.isStatic()).isTrue()
+            assertThat(boxImpl.modifiers.isStatic).isTrue()
 
             val unboxImpl = intValue.assertMethod("unbox-impl", emptyList())
             unboxImpl.returnType().assertPrimitiveTypeItem {
@@ -228,7 +228,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             }
             assertThat(unboxImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
             assertThat(unboxImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
-            assertThat(unboxImpl.modifiers.isStatic()).isFalse()
+            assertThat(unboxImpl.modifiers.isStatic).isFalse()
 
             assertThat(intValue.methods().map { it.name() })
                 .containsExactly(
@@ -1541,7 +1541,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             mangledMethod.returnType().assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
-            assertThat(mangledMethod.modifiers.isDeprecated()).isTrue()
+            assertThat(mangledMethod.modifiers.isDeprecated).isTrue()
 
             // No non-mangled method since the function is hidden
             assertThat(fooClass.methods()).hasSize(1)
@@ -3115,16 +3115,16 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val bytecodeBar = fooClass.assertMethod("bar", emptyList(), TargetLanguage.BYTECODE)
             assertThat(bytecodeBar.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(bytecodeBar.modifiers.isDeprecated()).isTrue()
+            assertThat(bytecodeBar.modifiers.isDeprecated).isTrue()
 
             val kotlinBar = fooClass.assertMethod("bar", emptyList(), TargetLanguage.KOTLIN)
             assertThat(kotlinBar.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            assertThat(kotlinBar.modifiers.isDeprecated()).isFalse()
+            assertThat(kotlinBar.modifiers.isDeprecated).isFalse()
 
             val jvmFoo = fooClass.assertMethod("foo", emptyList(), TargetLanguage.BYTECODE)
             assertThat(jvmFoo.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE, TargetLanguage.JAVA)
-            assertThat(jvmFoo.modifiers.isDeprecated()).isFalse()
+            assertThat(jvmFoo.modifiers.isDeprecated).isFalse()
 
             // There is no Kotlin foo, because the function is deprecated hidden and not usable from
             // Kotlin source.
@@ -3462,7 +3462,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val sourceFunction = fooClass.assertMethod("foo", listOf("int", "java.lang.String"))
             assertThat(sourceFunction.targetLanguages).isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(sourceFunction.modifiers.isDeprecated()).isTrue()
+            assertThat(sourceFunction.modifiers.isDeprecated).isTrue()
 
             val generatedFunction =
                 fooClass.assertMethod(
@@ -3470,7 +3470,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                     listOf("test.pkg.Foo", "int", "java.lang.String", "int", "java.lang.Object")
                 )
             assertThat(generatedFunction.targetLanguages).isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(generatedFunction.modifiers.isDeprecated()).isTrue()
+            assertThat(generatedFunction.modifiers.isDeprecated).isTrue()
         }
     }
 
@@ -3709,7 +3709,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val sourceCtor = fooClass.assertConstructor(listOf("int", "java.lang.String"))
             assertThat(sourceCtor.targetLanguages).isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(sourceCtor.modifiers.isDeprecated()).isTrue()
+            assertThat(sourceCtor.modifiers.isDeprecated).isTrue()
 
             val generatedCtor =
                 fooClass.assertConstructor(
@@ -3721,7 +3721,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                     )
                 )
             assertThat(generatedCtor.targetLanguages).isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(generatedCtor.modifiers.isDeprecated()).isTrue()
+            assertThat(generatedCtor.modifiers.isDeprecated).isTrue()
         }
     }
 

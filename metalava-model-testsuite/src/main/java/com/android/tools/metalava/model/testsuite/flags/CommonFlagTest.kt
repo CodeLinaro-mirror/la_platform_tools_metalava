@@ -1658,8 +1658,8 @@ class CommonFlagTest : BaseModelTest() {
                 val subMake = codebase.assertClass("test.pkg.Sub").assertMethod("make", emptyList())
                 val revertItem = subMake.selectedApi.revertItem as MethodItem
 
-                assertFalse(revertItem.modifiers.isStatic())
-                assertFalse(revertItem.modifiers.isDefault())
+                assertFalse(revertItem.modifiers.isStatic)
+                assertFalse(revertItem.modifiers.isDefault)
                 assertEquals("test.pkg.Sub", revertItem.containingClass().qualifiedName())
                 assertEquals("test.pkg.DefaultMaker", revertItem.inheritedFrom?.qualifiedName())
             }

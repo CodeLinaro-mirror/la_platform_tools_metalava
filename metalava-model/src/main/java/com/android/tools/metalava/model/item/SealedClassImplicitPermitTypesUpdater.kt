@@ -109,7 +109,7 @@ private constructor(
 
         // If the class item is not a sealed class then there is nothing to do so return
         // immediately.
-        if (!classItem.modifiers.isSealed()) return
+        if (!classItem.modifiers.isSealed) return
 
         // If the sealed class has an empty list of permit types then keep track of its actual
         // subclasses.

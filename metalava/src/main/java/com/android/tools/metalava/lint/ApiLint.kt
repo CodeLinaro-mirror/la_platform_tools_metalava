@@ -545,7 +545,7 @@ private constructor(
         // after the call returns. The calling CoroutineContext generally contains a
         // ContinuationInterceptor/CoroutineDispatcher which provides a default analog to an
         // Executor; the ExecutorRegistration lint check is not necessary for suspend funs.
-        checkCallbackHandlers(cls, callables.filterNot { it.modifiers.isSuspend() }, superClass)
+        checkCallbackHandlers(cls, callables.filterNot { it.modifiers.isSuspend }, superClass)
         checkGenericCallbacks(cls, methods, constructors, fields)
         checkResourceNames(cls, fields)
         checkFiles(callables)
@@ -583,7 +583,7 @@ private constructor(
 
     private fun checkField(field: FieldItem) {
         val modifiers = field.modifiers
-        if (modifiers.isStatic() && modifiers.isFinal()) {
+        if (modifiers.isStatic && modifiers.isFinal) {
             checkConstantNames(field)
             checkActions(field)
             checkIntentExtras(field)
@@ -764,14 +764,14 @@ private constructor(
     }
 
     private fun checkCallbackOrListenerMethod(method: MethodItem) {
-        if (method.modifiers.isStatic() || method.modifiers.isFinal()) {
+        if (method.modifiers.isStatic || method.modifiers.isFinal) {
             return
         }
         val cls = method.containingClass()
 
         // These are not listeners or callbacks despite their name.
         when {
-            cls.modifiers.isFinal() -> return
+            cls.modifiers.isFinal -> return
             cls.qualifiedName() == "android.telephony.ims.ImsCallSessionListener" -> return
         }
 
@@ -976,13 +976,13 @@ private constructor(
                 (method.targetLanguages == TargetLanguageSet.KOTLIN_ONLY &&
                     (method.parameters()[0].type() as? ClassTypeItem)?.qualifiedName ==
                         "kotlin.Any")) &&
-            !method.modifiers.isStatic()
+            !method.modifiers.isStatic
     }
 
     private fun isHashCodeMethod(method: MethodItem): Boolean {
         return method.name() == "hashCode" &&
             method.parameters().isEmpty() &&
-            !method.modifiers.isStatic()
+            !method.modifiers.isStatic
     }
 
     private fun checkParcelable(
@@ -1017,7 +1017,7 @@ private constructor(
             )
         }
 
-        if (!cls.modifiers.isFinal()) {
+        if (!cls.modifiers.isFinal) {
             report(
                 PARCEL_NOT_FINAL,
                 cls,
@@ -1042,7 +1042,7 @@ private constructor(
 
     private fun checkProtected(member: MemberItem) {
         val modifiers = member.modifiers
-        if (modifiers.isProtected()) {
+        if (modifiers.isProtected) {
             if (
                 member.name() == "finalize" && member is MethodItem && member.parameters().isEmpty()
             ) {
@@ -1060,7 +1060,7 @@ private constructor(
     private fun checkFieldName(field: FieldItem) {
         val className = field.containingClass().qualifiedName()
         val modifiers = field.modifiers
-        if (!modifiers.isFinal()) {
+        if (!modifiers.isFinal) {
             if (
                 className !in classesWithBareFields &&
                     !className.endsWith("LayoutParams") &&
@@ -1073,7 +1073,7 @@ private constructor(
                 )
             }
         }
-        if (!modifiers.isStatic()) {
+        if (!modifiers.isStatic) {
             if (!fieldNamePattern.matches(field.name())) {
                 report(
                     START_WITH_LOWER,
@@ -1086,7 +1086,7 @@ private constructor(
             report(INTERNAL_FIELD, field, "Internal field ${field.name()} must not be exposed")
         }
         if (constantNamePattern.matches(field.name()) && field.isJava()) {
-            if (!modifiers.isStatic() || !modifiers.isFinal()) {
+            if (!modifiers.isStatic || !modifiers.isFinal) {
                 report(ALL_UPPER, field, "Constant ${field.name()} must be marked static final")
             }
         }
@@ -1098,8 +1098,8 @@ private constructor(
         val type = field.type()
 
         if (
-            modifiers.isFinal() &&
-                modifiers.isStatic() &&
+            modifiers.isFinal &&
+                modifiers.isStatic &&
                 type.isString() &&
                 className in settingsKeyClasses
         ) {
@@ -1156,7 +1156,7 @@ private constructor(
     }
 
     private fun checkSynchronized(method: MethodItem) {
-        if (method.modifiers.isSynchronized()) {
+        if (method.modifiers.isSynchronized) {
             // The synchronizing is being done implicitly bny the method so there is no more
             // specific location to provide.
             val message = StringBuilder("Internal locks must not be exposed")
@@ -1247,13 +1247,13 @@ private constructor(
         if (testMethods) {
             for (method in methods) {
                 val modifiers = method.modifiers
-                if (modifiers.isFinal() || modifiers.isStatic()) {
+                if (modifiers.isFinal || modifiers.isStatic) {
                     continue
                 }
                 val name = method.name()
                 if (!onCallbackNamePattern.matches(name)) {
                     val message =
-                        if (modifiers.isAbstract()) {
+                        if (modifiers.isAbstract) {
                             "Methods implemented by developers should follow the on<Something> style, was `$name`"
                         } else {
                             "If implemented by developer, should follow the on<Something> style; otherwise consider marking final"
@@ -1298,7 +1298,7 @@ private constructor(
         }
 
         // They must be final classes.
-        if (!builderClass.modifiers.isFinal()) {
+        if (!builderClass.modifiers.isFinal) {
             report(
                 STATIC_FINAL_BUILDER,
                 builderClass,
@@ -1307,7 +1307,7 @@ private constructor(
         }
 
         // They must be static classes.
-        if (!builderClass.modifiers.isStatic() && !builderClass.isTopLevelClass()) {
+        if (!builderClass.modifiers.isStatic && !builderClass.isTopLevelClass()) {
             report(
                 STATIC_FINAL_BUILDER,
                 builderClass,
@@ -2129,8 +2129,8 @@ private constructor(
             return
         }
         for (method in constructors) {
-            method.modifiers.isPublic()
-            method.modifiers.isPrivate()
+            method.modifiers.isPublic
+            method.modifiers.isPrivate
             report(
                 MANAGER_CONSTRUCTOR,
                 method,
@@ -2339,7 +2339,7 @@ private constructor(
                 run {
                     if (constructors.count() == 1) {
                         val constructor = constructors.first()
-                        constructor.parameters().isEmpty() && constructor.modifiers.isPublic()
+                        constructor.parameters().isEmpty() && constructor.modifiers.isPublic
                     } else {
                         false
                     }
@@ -2359,10 +2359,7 @@ private constructor(
                 return
             }
 
-            if (
-                methods.none { !it.modifiers.isStatic() } &&
-                    fields.none { !it.modifiers.isStatic() }
-            ) {
+            if (methods.none { !it.modifiers.isStatic } && fields.none { !it.modifiers.isStatic }) {
                 report(STATIC_UTILS, cls, "Fully-static utility classes must not have constructor")
             }
         }
@@ -2539,7 +2536,7 @@ private constructor(
         // Suspend functions add a synthetic `Continuation` parameter at the end - this is invisible
         // to Kotlin callers so just ignore it.
         val parameters =
-            if (callable.modifiers.isSuspend()) {
+            if (callable.modifiers.isSuspend) {
                 callable.parameters().dropLast(1)
             } else {
                 callable.parameters()
@@ -2741,8 +2738,8 @@ private constructor(
         if (
             !cls.isTopLevelClass() &&
                 cls.isClass() &&
-                cls.modifiers.isAbstract() &&
-                !cls.modifiers.isStatic()
+                cls.modifiers.isAbstract &&
+                !cls.modifiers.isStatic
         ) {
             report(
                 ABSTRACT_INNER,
@@ -2863,8 +2860,8 @@ private constructor(
 
         for (method in methods) {
             if (
-                method.modifiers.isStatic() ||
-                    method.modifiers.isOperator() ||
+                method.modifiers.isStatic ||
+                    method.modifiers.isOperator ||
                     method.superMethods().isNotEmpty()
             ) {
                 continue
@@ -3108,8 +3105,8 @@ private constructor(
         val type = field.type()
         if (
             !type.isString() ||
-                !field.modifiers.isFinal() ||
-                !field.modifiers.isStatic() ||
+                !field.modifiers.isFinal ||
+                !field.modifiers.isStatic ||
                 field.containingClass().qualifiedName() != "android.content.Context"
         ) {
             return
@@ -3269,7 +3266,7 @@ private constructor(
             methods.any {
                 it.name().startsWith("get") &&
                     it.name().endsWith("Instance") &&
-                    it.modifiers.isStatic()
+                    it.modifiers.isStatic
             }
         ) {
             for (constructor in constructors) {
@@ -3442,7 +3439,7 @@ private constructor(
         // Suspend functions add a synthetic `Continuation` parameter at the end - this is invisible
         // to Kotlin callers so just ignore it.
         val parameters =
-            if (callable.modifiers.isSuspend()) {
+            if (callable.modifiers.isSuspend) {
                 callable.parameters().dropLast(1)
             } else {
                 callable.parameters()
@@ -3532,7 +3529,7 @@ private constructor(
     }
 
     private fun checkDataClass(cls: ClassItem) {
-        if (cls.modifiers.isData()) {
+        if (cls.modifiers.isData) {
             report(
                 DATA_CLASS_DEFINITION,
                 cls,
@@ -3544,13 +3541,13 @@ private constructor(
 
     private fun checkSealedClass(cls: ClassItem) {
         val modifiers = cls.modifiers
-        if (!modifiers.isSealed()) return
+        if (!modifiers.isSealed) return
 
         // Only report for Java to avoid breaking any existing Kotlin APIs.
         if (cls.sourceLanguage != SourceLanguage.JAVA) return
 
         // Exhaustive sealed classes cannot be extended.
-        if (modifiers.isExhaustive()) {
+        if (modifiers.isExhaustive) {
             report(
                 EXHAUSTIVE_SEALED_CLASS,
                 cls,
@@ -3559,7 +3556,7 @@ private constructor(
         }
 
         // Sealed classes should be abstract.
-        if (!modifiers.isAbstract()) {
+        if (!modifiers.isAbstract) {
             report(
                 CONCRETE_SEALED_CLASS,
                 cls,

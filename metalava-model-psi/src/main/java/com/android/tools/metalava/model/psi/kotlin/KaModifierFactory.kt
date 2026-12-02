@@ -77,7 +77,7 @@ internal class KaModifierFactory(
         // happen in the getter has deprecation level hidden, because in that case there will be no
         // method item for the getter.
         if (
-            !modifiers.isDeprecated() &&
+            !modifiers.isDeprecated &&
                 propertySymbol.getter?.annotations?.any {
                     it.classId?.asFqNameString() == KOTLIN_DEPRECATED
                 } == true
@@ -150,7 +150,7 @@ internal class KaModifierFactory(
 
         // Whether the backing field is used instead of accessors in the API surface.
         val backingFieldIsApi =
-            modifiers.isConst() ||
+            modifiers.isConst ||
                 backingField?.modifiers?.hasAnnotation { it.qualifiedName == JVM_FIELD } == true
 
         // Special case for RequiresOptIn-annotated annotations: when these are applied
@@ -250,7 +250,7 @@ internal class KaModifierFactory(
 
         // Since properties and methods in final classes must be final, the modifiers aren't marked
         // as final to avoid printing it redundantly
-        if (containingClass.modifiers.isFinal()) {
+        if (containingClass.modifiers.isFinal) {
             setFinal(false)
         } else if (containingClass.isAnnotationType()) {
             // Annotation class properties and functions are non-final and abstract
@@ -259,7 +259,7 @@ internal class KaModifierFactory(
         }
 
         // If a property or function in an interface isn't abstract, it has a default implementation
-        if (containingClass.isInterface() && !isAbstract()) {
+        if (containingClass.isInterface() && !isAbstract) {
             setDefault(true)
         }
     }

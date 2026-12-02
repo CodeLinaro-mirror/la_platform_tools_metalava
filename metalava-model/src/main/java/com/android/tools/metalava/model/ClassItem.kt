@@ -164,7 +164,7 @@ interface ClassItem :
      * publicly accessible constructors. For more information, see b/220960090
      */
     fun isEffectivelySealed(): Boolean {
-        return modifiers.isSealed() ||
+        return modifiers.isSealed ||
             (isClass() && constructors().none { it.selectedApi.itemApiVariants.isNotEmpty() })
     }
 
@@ -449,7 +449,7 @@ interface ClassItem :
         while (current != null) {
             if (current.hasTypeParameters) return true
             current =
-                if (current.isClass() && !current.modifiers.isStatic()) {
+                if (current.isClass() && !current.modifiers.isStatic) {
                     current.containingClass()
                 } else {
                     null
@@ -1123,13 +1123,13 @@ interface ClassItem :
                 }
             }
             oldCls =
-                if (oldCls.isClass() && !oldCls.modifiers.isStatic()) {
+                if (oldCls.isClass() && !oldCls.modifiers.isStatic) {
                     oldCls.containingClass()
                 } else {
                     null
                 }
             curCls =
-                if (curCls.isClass() && !curCls.modifiers.isStatic()) {
+                if (curCls.isClass() && !curCls.modifiers.isStatic) {
                     curCls.containingClass()
                 } else {
                     null
@@ -1275,7 +1275,7 @@ interface ClassItem :
                 // inside `class Outer<T>`) leaves `outerClassType.arguments` empty even though
                 // `Outer` is implicitly parameterized by `this`'s captured enclosing class.
                 var enclosing =
-                    if (this@ClassItem.isClass() && !this@ClassItem.modifiers.isStatic()) {
+                    if (this@ClassItem.isClass() && !this@ClassItem.modifiers.isStatic) {
                         this@ClassItem.containingClass()
                     } else {
                         null
@@ -1304,9 +1304,7 @@ interface ClassItem :
                                 bindings[typeParam] = mappedParam.type
                             }
                             currentTarget =
-                                if (
-                                    currentTarget.isClass() && !currentTarget.modifiers.isStatic()
-                                ) {
+                                if (currentTarget.isClass() && !currentTarget.modifiers.isStatic) {
                                     currentTarget.containingClass()
                                 } else {
                                     null
@@ -1315,7 +1313,7 @@ interface ClassItem :
                                 if (
                                     currentEnclosing != null &&
                                         currentEnclosing.isClass() &&
-                                        !currentEnclosing.modifiers.isStatic()
+                                        !currentEnclosing.modifiers.isStatic
                                 ) {
                                     currentEnclosing.containingClass()
                                 } else {
@@ -1341,7 +1339,7 @@ interface ClassItem :
                         return
                     }
                     enclosing =
-                        if (enclosing.isClass() && !enclosing.modifiers.isStatic()) {
+                        if (enclosing.isClass() && !enclosing.modifiers.isStatic) {
                             enclosing.containingClass()
                         } else {
                             null
@@ -1373,7 +1371,7 @@ interface ClassItem :
             }
 
             // A non-static inner class captures its enclosing class's type parameters.
-            if (cls.isClass() && !cls.modifiers.isStatic()) {
+            if (cls.isClass() && !cls.modifiers.isStatic) {
                 val containingClass = cls.containingClass() ?: return
                 addBindingsForLevel(containingClass, type?.outerClassType)
             }
@@ -1412,8 +1410,8 @@ interface ClassItem :
      * least one accessible constructor.
      */
     fun isExtensible() =
-        !modifiers.isFinal() &&
-            !modifiers.isSealed() &&
+        !modifiers.isFinal &&
+            !modifiers.isSealed &&
             // There are no constructors for an interface but that doesn't mean that it's not
             // extensible. If the interface is public or protected it is extensible.
             (isInterface() && (isPublic || isProtected) ||

@@ -298,7 +298,7 @@ internal class TurbineClassBuilder(
         modifiers.setDeprecated(isDeprecated(annotations))
 
         // Set exhaustivity as true until proven otherwise by an inaccessible subclass.
-        if (modifiers.isSealed()) {
+        if (modifiers.isSealed) {
             modifiers.setExhaustive(true)
         }
 
@@ -481,11 +481,7 @@ internal class TurbineClassBuilder(
                 )
 
             // Ignore private member fields in records.
-            if (
-                ignorePrivateMemberFields &&
-                    fieldmodifiers.isPrivate() &&
-                    !fieldmodifiers.isStatic()
-            )
+            if (ignorePrivateMemberFields && fieldmodifiers.isPrivate && !fieldmodifiers.isStatic)
                 continue
 
             val isEnumConstant = (flags and TurbineFlag.ACC_ENUM) != 0
@@ -494,7 +490,7 @@ internal class TurbineClassBuilder(
                     underlyingType = field.type(),
                     itemAnnotations = fieldmodifiers.annotations,
                     isEnumConstant = isEnumConstant,
-                    isFinal = fieldmodifiers.isFinal(),
+                    isFinal = fieldmodifiers.isFinal,
                     isInitialValueNonNull = {
                         // The initial value is non-null if the value is a literal which is not
                         // null.
@@ -506,7 +502,7 @@ internal class TurbineClassBuilder(
                 field.value()?.let { const ->
                     // In Java fields have to be static and final in order for them to have a
                     // constant value
-                    if (!fieldmodifiers.isStatic() || !fieldmodifiers.isFinal()) {
+                    if (!fieldmodifiers.isStatic || !fieldmodifiers.isFinal) {
                         return@let null
                     }
                     val expr = field.decl()?.init()?.getOrNull()
@@ -567,7 +563,7 @@ internal class TurbineClassBuilder(
                 )
 
             // Final modifier is superfluous on a method in a final class.
-            if (methodmodifiers.isFinal() && classItem.modifiers.isFinal()) {
+            if (methodmodifiers.isFinal && classItem.modifiers.isFinal) {
                 methodmodifiers.setFinal(false)
             }
 
@@ -575,7 +571,7 @@ internal class TurbineClassBuilder(
             // PSI.
             if (
                 (classItem.isInterface() || classItem.isAnnotationType()) &&
-                    !methodmodifiers.isPrivate()
+                    !methodmodifiers.isPrivate
             ) {
                 methodmodifiers.setVisibilityLevel(VisibilityLevel.PUBLIC)
             }
@@ -595,7 +591,7 @@ internal class TurbineClassBuilder(
 
             val parameters = method.parameters()
             val fingerprint = MethodFingerprint(name, parameters.size)
-            val isAnnotationElement = classItem.isAnnotationType() && !methodmodifiers.isStatic()
+            val isAnnotationElement = classItem.isAnnotationType() && !methodmodifiers.isStatic
             val returnType =
                 methodTypeItemFactory.getMethodReturnType(
                     underlyingReturnType = method.returnType(),
@@ -673,7 +669,7 @@ internal class TurbineClassBuilder(
                         itemAnnotations = parametermodifiers.annotations,
                         fingerprint = fingerprint,
                         parameterIndex = parameterIndex,
-                        isVarArg = parametermodifiers.isVarArg(),
+                        isVarArg = parametermodifiers.isVarArg,
                     )
                 // Get the [Tree.VarDecl] corresponding to the [ParamInfo], if available.
                 // [parameterDecls] will be null for a binary class. It will be empty for a
@@ -714,7 +710,7 @@ internal class TurbineClassBuilder(
         // An abstract sealed class cannot be instantiated directly so treat its constructors as if
         // they were private.
         val treatConstructorsAsPrivate =
-            classItem.modifiers.let { modifiers -> modifiers.isSealed() && modifiers.isAbstract() }
+            classItem.modifiers.let { modifiers -> modifiers.isSealed && modifiers.isAbstract }
 
         for (constructor in methods) {
             // Skip real methods.

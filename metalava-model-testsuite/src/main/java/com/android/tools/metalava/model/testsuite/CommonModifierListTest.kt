@@ -147,7 +147,7 @@ class CommonModifierListTest : BaseModelTest() {
             assertTrue(baseModifiers.equivalentTo(owner = null, otherModifiers))
             // Final is significant to equivalence, so after makeEquivalentTo the value should be
             // switched to the value from other.
-            assertEquals(baseModifiers.isFinal(), other)
+            assertEquals(baseModifiers.isFinal, other)
         }
 
         runTest(base = true, other = true)
@@ -168,7 +168,7 @@ class CommonModifierListTest : BaseModelTest() {
             // be unchanged from the original base.
             baseModifiers.makeEquivalentTo(otherModifiers.toImmutable())
             assertTrue(baseModifiers.equivalentTo(owner = null, otherModifiers))
-            assertEquals(baseModifiers.isActual(), base)
+            assertEquals(baseModifiers.isActual, base)
         }
 
         runTest(base = true, other = true)

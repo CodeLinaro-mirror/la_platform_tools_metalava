@@ -228,7 +228,7 @@ internal class DefaultMethodItem(
 
         duplicate.inheritedFromItem = this
 
-        if (duplicate.modifiers.isDefault() && !duplicate.containingClass().isInterface()) {
+        if (duplicate.modifiers.isDefault && !duplicate.containingClass().isInterface()) {
             duplicate.mutateModifiers { setDefault(false) }
         }
 
@@ -352,4 +352,4 @@ internal class DefaultMethodItem(
  *
  * Private and static methods cannot be overridden.
  */
-private fun MethodItem.isOverrideable(): Boolean = !modifiers.isPrivate() && !modifiers.isStatic()
+private fun MethodItem.isOverrideable(): Boolean = !modifiers.isPrivate && !modifiers.isStatic

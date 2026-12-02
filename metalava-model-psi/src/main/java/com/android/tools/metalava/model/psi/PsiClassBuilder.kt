@@ -447,8 +447,7 @@ internal class PsiClassBuilder(
                         psiMethod.isKotlinProperty() &&
                             // Data class component methods are one kind of property accessor that
                             // can be resolved from Kotlin source.
-                            !(classItem.modifiers.isData() &&
-                                psiMethod.name.startsWith("component"))
+                            !(classItem.modifiers.isData && psiMethod.name.startsWith("component"))
                     ) {
                         TargetLanguageSet.NOT_KOTLIN
                     } else if ((psiMethod as? UMethod)?.isMappedCollectionMethod() == true) {
@@ -483,7 +482,7 @@ internal class PsiClassBuilder(
                         // If a suspend function returns a value class type, the return is turned
                         // into a final continuation parameter where the argument of the type is
                         // a super bound of the value class type.
-                        (method.modifiers.isSuspend() &&
+                        (method.modifiers.isSuspend &&
                             ((method.parameters().lastOrNull()?.type() as? ClassTypeItem)
                                     ?.arguments
                                     ?.singleOrNull() as? WildcardTypeItem)
@@ -672,8 +671,8 @@ internal class PsiClassBuilder(
         // Ignore private member fields in records.
         if (
             containingClass.classKind == ClassKind.RECORD &&
-                modifiers.isPrivate() &&
-                !modifiers.isStatic()
+                modifiers.isPrivate &&
+                !modifiers.isStatic
         )
             return null
 
@@ -693,7 +692,7 @@ internal class PsiClassBuilder(
                     underlyingType = PsiTypeInfo(psiField.type, psiField),
                     itemAnnotations = modifiers.annotations,
                     isEnumConstant = isEnumConstant,
-                    isFinal = modifiers.isFinal(),
+                    isFinal = modifiers.isFinal,
                     isInitialValueNonNull = isInitialValueNonNull,
                 )
             } catch (e: IllegalStateException) {
@@ -711,7 +710,7 @@ internal class PsiClassBuilder(
                     underlyingType = PsiTypeInfo(typeFromJavaPsi, psiField),
                     itemAnnotations = modifiers.annotations,
                     isEnumConstant = isEnumConstant,
-                    isFinal = modifiers.isFinal(),
+                    isFinal = modifiers.isFinal,
                     isInitialValueNonNull = isInitialValueNonNull,
                 )
             }
@@ -722,10 +721,10 @@ internal class PsiClassBuilder(
                 // In Kotlin the `const` modifier is what determines whether the field could
                 // have a constant value. However, it also needs to be static as a const
                 // instance field cannot be treated as a constant by code outside the class.
-                SourceLanguage.KOTLIN -> modifiers.isConst() && modifiers.isStatic()
+                SourceLanguage.KOTLIN -> modifiers.isConst && modifiers.isStatic
                 // In Java fields have to be static and final in order for them to have a
                 // constant value but that is not sufficient.
-                else -> modifiers.isStatic() && modifiers.isFinal()
+                else -> modifiers.isStatic && modifiers.isFinal
             }
 
         // Get a ValueProvider for the initializer, if possible.
@@ -816,12 +815,12 @@ internal class PsiClassBuilder(
         if (containingClass.classKind == ClassKind.INTERFACE) {
             // All interface methods are implicitly public (except in Java 1.9, where they can
             // be private).
-            if (!modifiers.isPrivate()) {
+            if (!modifiers.isPrivate) {
                 modifiers.setVisibilityLevel(VisibilityLevel.PUBLIC)
             }
         }
 
-        if (modifiers.isFinal() && containingClass.modifiers.isFinal()) {
+        if (modifiers.isFinal && containingClass.modifiers.isFinal) {
             // The containing class is final, so it is implied that every method is final as well.
             // No need to apply 'final' to each method. (We do it here rather than just in the
             // signature emit code since we want to make sure that the signature comparison
@@ -838,7 +837,7 @@ internal class PsiClassBuilder(
                 psiMethod,
             )
         val fingerprint = MethodFingerprint(psiMethod.name, psiMethod.parameters.size)
-        val isAnnotationElement = containingClass.isAnnotationType() && !modifiers.isStatic()
+        val isAnnotationElement = containingClass.isAnnotationType() && !modifiers.isStatic
         val returnType =
             methodTypeItemFactory.getMethodReturnType(
                 underlyingReturnType = PsiTypeInfo(psiMethod.returnType!!, psiMethod),
@@ -888,7 +887,7 @@ internal class PsiClassBuilder(
      */
     private fun treatConstructorAsPrivate(containingClass: ClassItem): Boolean {
         val modifiers = containingClass.modifiers
-        return modifiers.isSealed() && modifiers.isAbstract()
+        return modifiers.isSealed && modifiers.isAbstract
     }
 
     /** Create a [ConstructorItem]. */
@@ -1096,7 +1095,7 @@ internal class PsiClassBuilder(
             }
             // Continuation parameter of suspend function (the final parameter of a suspend function
             // is the continuation).
-            if (containingCallableModifiers.isSuspend() && parameterCount - 1 == parameterIndex) {
+            if (containingCallableModifiers.isSuspend && parameterCount - 1 == parameterIndex) {
                 return null
             }
             return psiParameter.name
@@ -1116,7 +1115,7 @@ internal class PsiClassBuilder(
             // Any Java parameter or parameter loaded from a jar is a value parameter
             !psiParameter.isKotlin() -> ParameterKind.VALUE
             // The final parameter of a suspend function is the continuation parameter
-            (containingCallable.modifiers.isSuspend() &&
+            (containingCallable.modifiers.isSuspend &&
                 parameterIndex == fingerprint.parameterCount - 1) -> ParameterKind.CONTINUATION
             // Receiver parameters have a specific UAST type
             psiParameter is UReceiverParameter -> ParameterKind.RECEIVER

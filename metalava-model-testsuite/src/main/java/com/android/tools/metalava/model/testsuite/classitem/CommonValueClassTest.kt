@@ -48,7 +48,7 @@ class CommonValueClassTest : BaseModelTest() {
             val publicConstructorClass = codebase.assertClass("test.pkg.PublicConstructor")
             val publicConstructor = publicConstructorClass.constructors().single()
             assertTrue(publicConstructor.isPrimary)
-            assertTrue(publicConstructor.modifiers.isPublic())
+            assertTrue(publicConstructor.modifiers.isPublic)
 
             val publicConstructorProperty = publicConstructorClass.properties().single()
             assertTrue(publicConstructorProperty.isPublic)
@@ -58,7 +58,7 @@ class CommonValueClassTest : BaseModelTest() {
             val privateConstructorClass = codebase.assertClass("test.pkg.PrivateConstructor")
             val privateConstructor = privateConstructorClass.constructors().single()
             assertTrue(privateConstructor.isPrimary)
-            assertTrue(privateConstructor.modifiers.isPrivate())
+            assertTrue(privateConstructor.modifiers.isPrivate)
 
             val privateConstructorProperty = privateConstructorClass.properties().single()
             // The constructor is private, but the property is public
@@ -86,11 +86,11 @@ class CommonValueClassTest : BaseModelTest() {
 
             val primaryConstructor = valueClass.assertConstructor(listOf("int"))
             assertTrue(primaryConstructor.isPrimary)
-            assertTrue(primaryConstructor.modifiers.isPublic())
+            assertTrue(primaryConstructor.modifiers.isPublic)
 
             val secondaryConstructor = valueClass.assertConstructor(listOf("int", "int"))
             assertFalse(secondaryConstructor.isPrimary)
-            assertTrue(secondaryConstructor.modifiers.isPublic())
+            assertTrue(secondaryConstructor.modifiers.isPublic)
         }
     }
 
@@ -228,31 +228,28 @@ class CommonValueClassTest : BaseModelTest() {
         ) {
             val interfaceClass = codebase.assertClass("test.pkg.Interface")
             // Abstract APIs on interface
-            assertTrue(interfaceClass.assertProperty("abstractVal").modifiers.isAbstract())
+            assertTrue(interfaceClass.assertProperty("abstractVal").modifiers.isAbstract)
             assertTrue(
                 interfaceClass
                     .assertMethod("getAbstractVal-RVb1_dM", emptyList())
                     .modifiers
-                    .isAbstract()
+                    .isAbstract
             )
             assertTrue(
-                interfaceClass
-                    .assertMethod("abstractFun-RVb1_dM", emptyList())
-                    .modifiers
-                    .isAbstract()
+                interfaceClass.assertMethod("abstractFun-RVb1_dM", emptyList()).modifiers.isAbstract
             )
             // Default APIs on interface
-            assertTrue(interfaceClass.assertProperty("defaultVal").modifiers.isDefault())
+            assertTrue(interfaceClass.assertProperty("defaultVal").modifiers.isDefault)
             // TODO(b/428221305): these are abstract in bytecode even though there are default
             // implementations, find out why.
             assertFalse(
                 interfaceClass
                     .assertMethod("getDefaultVal-RVb1_dM", emptyList())
                     .modifiers
-                    .isDefault()
+                    .isDefault
             )
             assertFalse(
-                interfaceClass.assertMethod("defaultFun-RVb1_dM", emptyList()).modifiers.isDefault()
+                interfaceClass.assertMethod("defaultFun-RVb1_dM", emptyList()).modifiers.isDefault
             )
         }
     }
@@ -331,26 +328,23 @@ class CommonValueClassTest : BaseModelTest() {
         ) {
             val abstractClass = codebase.assertClass("test.pkg.AbstractClass")
             // Abstract APIs on abstract class
-            assertTrue(abstractClass.assertProperty("abstractVal").modifiers.isAbstract())
+            assertTrue(abstractClass.assertProperty("abstractVal").modifiers.isAbstract)
             assertTrue(
                 abstractClass
                     .assertMethod("getAbstractVal-RVb1_dM", emptyList())
                     .modifiers
-                    .isAbstract()
+                    .isAbstract
             )
             assertTrue(
-                abstractClass
-                    .assertMethod("abstractFun-RVb1_dM", emptyList())
-                    .modifiers
-                    .isAbstract()
+                abstractClass.assertMethod("abstractFun-RVb1_dM", emptyList()).modifiers.isAbstract
             )
             // Final APIs on abstract class
-            assertTrue(abstractClass.assertProperty("finalVal").modifiers.isFinal())
+            assertTrue(abstractClass.assertProperty("finalVal").modifiers.isFinal)
             assertTrue(
-                abstractClass.assertMethod("getFinalVal-RVb1_dM", emptyList()).modifiers.isFinal()
+                abstractClass.assertMethod("getFinalVal-RVb1_dM", emptyList()).modifiers.isFinal
             )
             assertTrue(
-                abstractClass.assertMethod("finalFun-RVb1_dM", emptyList()).modifiers.isFinal()
+                abstractClass.assertMethod("finalFun-RVb1_dM", emptyList()).modifiers.isFinal
             )
         }
     }

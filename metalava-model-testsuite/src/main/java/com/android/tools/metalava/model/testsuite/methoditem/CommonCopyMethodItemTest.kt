@@ -195,8 +195,8 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
         ) {
             // Make sure that the default modifier is not copied from an interface method to a
             // class.
-            assertTrue(sourceMemberItem.modifiers.isDefault())
-            assertFalse(copiedMemberItem.modifiers.isDefault())
+            assertTrue(sourceMemberItem.modifiers.isDefault)
+            assertFalse(copiedMemberItem.modifiers.isDefault)
         }
     }
 
@@ -239,8 +239,8 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
             ),
         ) {
             // Make sure that the static modifier is copied from an interface method to a class.
-            assertTrue(sourceMemberItem.modifiers.isStatic())
-            assertTrue(copiedMemberItem.modifiers.isStatic())
+            assertTrue(sourceMemberItem.modifiers.isStatic)
+            assertTrue(copiedMemberItem.modifiers.isStatic)
         }
     }
 
@@ -284,10 +284,10 @@ class CommonCopyMethodItemTest : CommonCopyInheritableItemTest<MethodItem>() {
         ) {
             // Make sure that the final modifier is not added to a non-final method copied from a
             // non-final class to a final class.
-            assertFalse(sourceClassItem.modifiers.isFinal())
-            assertFalse(sourceMemberItem.modifiers.isFinal())
-            assertTrue(targetClassItem.modifiers.isFinal())
-            assertFalse(copiedMemberItem.modifiers.isFinal())
+            assertFalse(sourceClassItem.modifiers.isFinal)
+            assertFalse(sourceMemberItem.modifiers.isFinal)
+            assertTrue(targetClassItem.modifiers.isFinal)
+            assertFalse(copiedMemberItem.modifiers.isFinal)
         }
     }
 

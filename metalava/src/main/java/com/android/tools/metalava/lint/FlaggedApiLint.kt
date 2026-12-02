@@ -519,7 +519,7 @@ private class CoreFlaggedApiLint(
             previousClassKind != currentClassKind &&
                 !(previousClassKind == ClassKind.CLASS &&
                     currentClassKind == ClassKind.RECORD &&
-                    previousClass.modifiers.isFinal() &&
+                    previousClass.modifiers.isFinal &&
                     previousClass.normalizedSuperClassType() == null)
         ) {
             report(

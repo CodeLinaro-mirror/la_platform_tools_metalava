@@ -134,7 +134,7 @@ class ProguardWriter(
                 // enclosing class instance (`this$0`) as an implicit leading parameter.
                 val outerClass =
                     containingClass
-                        .takeIf { it.classKind == ClassKind.CLASS && !it.modifiers.isStatic() }
+                        .takeIf { it.classKind == ClassKind.CLASS && !it.modifiers.isStatic }
                         ?.containingClass()
                         ?.takeIf { !it.isInterface() && !it.isAnnotationType() }
                 if (outerClass != null) {
@@ -219,13 +219,13 @@ class ProguardWriter(
             val modifiers = method.modifiers
             appendVisibility(modifiers.visibilityLevel)
 
-            if (modifiers.isStatic()) {
+            if (modifiers.isStatic) {
                 append("static ")
             }
-            if (modifiers.isAbstract()) {
+            if (modifiers.isAbstract) {
                 append("abstract ")
             }
-            if (!config.omitNonDescriptorModifiers && modifiers.isSynchronized()) {
+            if (!config.omitNonDescriptorModifiers && modifiers.isSynchronized) {
                 append("synchronized ")
             }
 
@@ -253,14 +253,14 @@ class ProguardWriter(
             val modifiers = field.modifiers
             appendVisibility(modifiers.visibilityLevel)
 
-            if (modifiers.isStatic()) {
+            if (modifiers.isStatic) {
                 append("static ")
             }
             if (!config.omitNonDescriptorModifiers) {
-                if (modifiers.isTransient()) {
+                if (modifiers.isTransient) {
                     append("transient ")
                 }
-                if (modifiers.isVolatile()) {
+                if (modifiers.isVolatile) {
                     append("volatile ")
                 }
             }

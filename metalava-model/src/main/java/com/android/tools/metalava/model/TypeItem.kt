@@ -1219,10 +1219,10 @@ interface ClassTypeItem :
         val cls = resolveClass(classResolver) ?: return false
         if (!cls.isInterface()) return false
         // The functional modifier will only be present on Kotlin source interfaces
-        if (cls.modifiers.isFunctional()) return true
+        if (cls.modifiers.isFunctional) return true
         // For Java or unknown source language, check if there is a single abstract method
         return cls.sourceLanguage != SourceLanguage.KOTLIN &&
-            cls.methods().singleOrNull { it.modifiers.isAbstract() } != null
+            cls.methods().singleOrNull { it.modifiers.isAbstract } != null
     }
 
     companion object {

@@ -96,7 +96,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         ) {
             val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
             assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
-            assertTrue(outer.modifiers.isDeprecated())
+            assertTrue(outer.modifiers.isDeprecated)
             assertEquals("java.lang.Object", outer.superClassType()?.toTypeString())
             assertEquals("second.txt", outer.fileLocation.path?.fileName?.toString())
             assertEquals(3, outer.fileLocation.line)
@@ -142,13 +142,13 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             ),
         ) {
             val finalOuter = codebase.assertClass("test.pkg.FinalOuter", expectedEmit = true)
-            assertTrue(finalOuter.modifiers.isFinal())
+            assertTrue(finalOuter.modifiers.isFinal)
             val finalNested = codebase.assertClass("test.pkg.FinalOuter.Nested")
             assertSame(finalOuter, finalNested.containingClass())
             assertEquals(listOf(finalNested), finalOuter.nestedClasses())
 
             val sealedOuter = codebase.assertClass("test.pkg.SealedOuter", expectedEmit = true)
-            assertTrue(sealedOuter.modifiers.isSealed())
+            assertTrue(sealedOuter.modifiers.isSealed)
             assertEquals(listOf("test.pkg.Sub"), sealedOuter.permitTypes.map { it.toTypeString() })
             val sealedNested = codebase.assertClass("test.pkg.SealedOuter.Nested")
             assertSame(sealedOuter, sealedNested.containingClass())
@@ -190,7 +190,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
                 codebase.assertClass("test.pkg.InterfaceOuter", expectedEmit = true)
             assertEquals(ClassKind.INTERFACE, interfaceOuter.classKind)
             assertNull(interfaceOuter.superClassType())
-            assertTrue(interfaceOuter.assertMethod("foo", emptyList()).modifiers.isAbstract())
+            assertTrue(interfaceOuter.assertMethod("foo", emptyList()).modifiers.isAbstract)
 
             val annoOuter = codebase.assertClass("test.pkg.AnnoOuter", expectedEmit = true)
             assertEquals(ClassKind.ANNOTATION_TYPE, annoOuter.classKind)
@@ -427,8 +427,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             val otherNested =
                 codebase.assertClass("test.pkg.Outer.OtherNested", expectedEmit = true)
 
-            assertTrue(outer.modifiers.isDeprecated())
-            assertTrue(middle.modifiers.isDeprecated())
+            assertTrue(outer.modifiers.isDeprecated)
+            assertTrue(middle.modifiers.isDeprecated)
             assertEquals(listOf("outerMethod"), outer.methods().map { it.name() })
             assertEquals(listOf("middleMethod"), middle.methods().map { it.name() })
 
@@ -561,7 +561,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
 
         val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
         assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
-        assertTrue(outer.modifiers.isDeprecated())
+        assertTrue(outer.modifiers.isDeprecated)
         assertEquals(emptyList(), outer.nestedClasses())
         assertEquals(listOf(outer), outer.containingPackage().allClasses().toList())
 
@@ -622,8 +622,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
             assertEquals(ClassOrigin.COMMAND_LINE, middle.origin)
             assertEquals(ClassOrigin.CLASS_PATH, inner.origin)
-            assertTrue(outer.modifiers.isDeprecated())
-            assertTrue(middle.modifiers.isDeprecated())
+            assertTrue(outer.modifiers.isDeprecated)
+            assertTrue(middle.modifiers.isDeprecated)
             assertEquals(listOf(middle), outer.nestedClasses())
             assertEquals(emptyList(), middle.nestedClasses())
             assertEquals(listOf(outer, middle), outer.containingPackage().allClasses().toList())
@@ -675,7 +675,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             codebase.assertClass("test.pkg.Outer.ClassPathNested", expectedEmit = false)
 
         assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
-        assertTrue(outer.modifiers.isDeprecated())
+        assertTrue(outer.modifiers.isDeprecated)
         assertEquals(ClassOrigin.CLASS_PATH, classPathNested.origin)
         assertEquals(listOf(cmdNested), outer.nestedClasses())
         assertEquals(listOf(outer, cmdNested), outer.containingPackage().allClasses().toList())
@@ -766,7 +766,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
 
         val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = false)
         assertEquals(ClassOrigin.CLASS_PATH, outer.origin)
-        assertTrue(outer.modifiers.isDeprecated())
+        assertTrue(outer.modifiers.isDeprecated)
 
         val before = codebase.assertClass("test.pkg.Before", expectedEmit = true)
         val nested = codebase.assertClass("test.pkg.Outer.Nested", expectedEmit = true)
@@ -836,7 +836,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         val apiPathOnlyNested =
             codebase.assertClass("test.pkg.Outer.ApiPathOnlyNested", expectedEmit = false)
 
-        assertTrue(outer.modifiers.isDeprecated())
+        assertTrue(outer.modifiers.isDeprecated)
         assertEquals(ClassOrigin.COMMAND_LINE, apiPathNested.origin)
         assertEquals(ClassOrigin.CLASS_PATH, apiPathOnlyNested.origin)
         assertEquals(listOf(outer), pkg.topLevelClasses())
@@ -908,7 +908,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         val middle = codebase.assertClass("test.pkg.Outer.Middle", expectedEmit = true)
         val inner = codebase.assertClass("test.pkg.Outer.Middle.Inner", expectedEmit = false)
 
-        assertTrue(middle.modifiers.isDeprecated())
+        assertTrue(middle.modifiers.isDeprecated)
         assertEquals(ClassOrigin.COMMAND_LINE, middle.origin)
         assertEquals(ClassOrigin.CLASS_PATH, inner.origin)
         assertEquals(listOf(middle), outer.nestedClasses())
@@ -960,7 +960,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         val inner =
             codebase.assertClass("test.pkg.Outer.Middle.ClassPathInner", expectedEmit = false)
 
-        assertTrue(outer.modifiers.isDeprecated())
+        assertTrue(outer.modifiers.isDeprecated)
         assertEquals(ClassOrigin.COMMAND_LINE, middle.origin)
         assertEquals(ClassOrigin.CLASS_PATH, inner.origin)
         assertEquals(listOf(middle), outer.nestedClasses())

@@ -208,7 +208,7 @@ class HiddenAspectsInheritor(
             val effectiveSuperClass =
                 (superClass.selectedApi.revertItem as? ClassItem) ?: superClass
             for (method in effectiveSuperClass.methods()) {
-                if (!method.modifiers.isAbstract() || !method.modifiers.isPublicOrProtected()) {
+                if (!method.modifiers.isAbstract || !method.modifiers.isPublicOrProtected) {
                     continue
                 }
                 inheritableMethods.add(method)
@@ -232,7 +232,7 @@ class HiddenAspectsInheritor(
             }
 
             for (method in superClass.methods()) {
-                if (method.modifiers.isAbstract() || !method.modifiers.isPublic()) {
+                if (method.modifiers.isAbstract || !method.modifiers.isPublic) {
                     continue
                 }
 
@@ -253,7 +253,7 @@ class HiddenAspectsInheritor(
         for (superClass in hiddenSuperClasses) {
             for (method in superClass.methods()) {
                 val modifiers = method.modifiers
-                if (!modifiers.isPrivate() && !modifiers.isAbstract()) {
+                if (!modifiers.isPrivate && !modifiers.isAbstract) {
                     if (inheritableMethods.containsMatchingMethod(method)) {
                         inheritedMethods.add(method)
                     }
@@ -359,7 +359,7 @@ class HiddenAspectsInheritor(
 
     /** Return true if this is a public constant. */
     private fun FieldItem.isPublicConstant() =
-        modifiers.isStatic() && modifiers.isFinal() && modifiers.isPublic()
+        modifiers.isStatic && modifiers.isFinal && modifiers.isPublic
 
     /** Add inherited hidden constants, if any, from [superTypeClass] to [targetClassItem]. */
     private fun FieldItemSet.addInheritedHiddenConstantsFromSuperType(

@@ -164,7 +164,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
      * supertypes introduced only by the reverted change.
      */
     fun effectiveSuperMethods(): List<MethodItem> {
-        if (modifiers.isPrivate() || modifiers.isStatic()) {
+        if (modifiers.isPrivate || modifiers.isStatic) {
             return emptyList()
         }
 
@@ -227,7 +227,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
                     visitedClasses,
                     visitedInterfaces,
                 )
-            } else if (!superMethod.modifiers.isPrivate() && !superMethod.modifiers.isStatic()) {
+            } else if (!superMethod.modifiers.isPrivate && !superMethod.modifiers.isStatic) {
                 methods.add(superMethod)
             }
         }
@@ -248,7 +248,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
             if (!visitedInterfaces.add(itfClass)) continue
             val superMethod = findEffectiveMatchingMethod(itfClass)
             if (superMethod != null) {
-                if (!superMethod.modifiers.isPrivate() && !superMethod.modifiers.isStatic()) {
+                if (!superMethod.modifiers.isPrivate && !superMethod.modifiers.isStatic) {
                     methods.add(superMethod)
                 }
             } else {
@@ -585,7 +585,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
 
         // When the method is a concrete, non-default method, its overriding method is not required
         // to be shown in the signature file.
-        return if (!modifiers.isAbstract() && !modifiers.isDefault()) {
+        return if (!modifiers.isAbstract && !modifiers.isDefault) {
             false
         } else if (superMethods().isEmpty()) {
             // If the method is abstract and is not overriding any parent methods,
@@ -649,7 +649,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
      */
     fun isRequiredOverridingMethodForTextStub(): Boolean {
         return (containingClass().isClass() &&
-            !modifiers.isAbstract() &&
+            !modifiers.isAbstract &&
             superMethods().isNotEmpty() &&
             superMethods().let {
                 if (it.size == 1 && it.first().containingClass().isJavaLangObject()) {
@@ -697,7 +697,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
             // To inherit methods with override-equivalent signatures
             // See https://docs.oracle.com/javase/specs/jls/se8/html/jls-9.html#jls-9.4.1.3
             (containingClass().isInterface() &&
-                superMethods().count { it.modifiers.isAbstract() || it.modifiers.isDefault() } > 1)
+                superMethods().count { it.modifiers.isAbstract || it.modifiers.isDefault } > 1)
     }
 
     /** If this method is annotated with [JvmName], returns the jvm name from the annotation. */

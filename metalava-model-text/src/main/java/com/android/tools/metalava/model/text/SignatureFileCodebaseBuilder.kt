@@ -1020,7 +1020,7 @@ internal class SignatureFileCodebaseBuilder(
             )
         synchronizeNullability(returnType, modifiers)
 
-        if (containingClass.isInterface() && !modifiers.isDefault() && !modifiers.isStatic()) {
+        if (containingClass.isInterface() && !modifiers.isDefault && !modifiers.isStatic) {
             modifiers.setAbstract(true)
         }
 
@@ -1077,7 +1077,7 @@ internal class SignatureFileCodebaseBuilder(
             currentClassTypeItemFactory.getFieldType(
                 underlyingType = typeString,
                 isEnumConstant = isEnumConstant,
-                isFinal = modifiers.isFinal(),
+                isFinal = modifiers.isFinal,
                 isInitialValueNonNull = { valueString != null && valueString != "null" },
                 itemAnnotations = modifiers.annotations,
             )
@@ -1087,7 +1087,7 @@ internal class SignatureFileCodebaseBuilder(
         // constant value in addition to a value.
         val constantValueProvider =
             if (valueString != null) {
-                if (modifiers.isStatic() && modifiers.isFinal())
+                if (modifiers.isStatic && modifiers.isFinal)
                     valueParser.providerFor(type, valueString, ValueUseSite.FIELD)
                 else {
                     // Report that the value is being ignored.
@@ -1201,7 +1201,7 @@ internal class SignatureFileCodebaseBuilder(
                 modifiers.annotations,
                 methodFingerprint,
                 index,
-                modifiers.isVarArg(),
+                modifiers.isVarArg,
             )
         synchronizeNullability(type, modifiers)
 
@@ -1209,7 +1209,7 @@ internal class SignatureFileCodebaseBuilder(
         // a parameter kind listed in the file, use that, otherwise this is a value parameter.
         val kind =
             if (
-                containingCallable.modifiers.isSuspend() &&
+                containingCallable.modifiers.isSuspend &&
                     index == methodFingerprint.parameterCount - 1
             ) {
                 ParameterKind.CONTINUATION

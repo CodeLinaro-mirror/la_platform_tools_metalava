@@ -353,7 +353,7 @@ interface CallableItem :
 
         // Inner, i.e. non-static nested, classes get an implicit constructor parameter for the
         // outer type
-        if (isConstructor() && !containingClass().modifiers.isStatic()) {
+        if (isConstructor() && !containingClass().modifiers.isStatic) {
             containingClass().containingClass()?.let { outerClass ->
                 appendInternalName(outerClass.type())
             }
@@ -433,7 +433,7 @@ fun CallableItem.getCallableParameterDescriptorUsingDots(): String? {
     return if (
         isConstructor() &&
             containingClass().isNestedClass() &&
-            !containingClass().modifiers.isStatic()
+            !containingClass().modifiers.isStatic
     )
         null
     else

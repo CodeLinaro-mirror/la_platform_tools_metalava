@@ -486,14 +486,13 @@ class ApiAnalyzer(
             val effectiveCl = cl.effectiveClassForStripping()
             if (referenceStrategy.isValidReference(null, cl, ReferenceKind.CODE)) {
                 val publiclyConstructable =
-                    !effectiveCl.modifiers.isSealed() &&
-                        cl.constructors().any { it.isApiCandidate() }
+                    !effectiveCl.modifiers.isSealed && cl.constructors().any { it.isApiCandidate() }
                 for (m in
                 // Don't run checks on elements that only exist in bytecode.
                 cl.methods().filter { it.targetLanguages != TargetLanguageSet.BYTECODE_ONLY }) {
                     val effectiveM = (m.selectedApi.revertItem as? MethodItem) ?: m
                     if (!m.isApiCandidate()) {
-                        if (publiclyConstructable && effectiveM.modifiers.isAbstract()) {
+                        if (publiclyConstructable && effectiveM.modifiers.isAbstract) {
                             reporter.report(
                                 Issues.HIDDEN_ABSTRACT_METHOD,
                                 m,
@@ -503,8 +502,8 @@ class ApiAnalyzer(
                             )
                         } else if (
                             effectiveCl.classKind == ClassKind.INTERFACE &&
-                                !effectiveCl.modifiers.isSealed() &&
-                                effectiveM.modifiers.isAbstract()
+                                !effectiveCl.modifiers.isSealed &&
+                                effectiveM.modifiers.isAbstract
                         ) {
                             reporter.report(
                                 Issues.HIDDEN_ABSTRACT_METHOD_IN_INTERFACE,

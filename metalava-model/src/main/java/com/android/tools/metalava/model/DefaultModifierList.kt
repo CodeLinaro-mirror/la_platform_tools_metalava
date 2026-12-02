@@ -89,14 +89,17 @@ internal sealed class DefaultBaseModifierList(
             return levels[visibilityFlags]
         }
 
-    override fun isPublic() = visibilityLevel == VisibilityLevel.PUBLIC
+    override val isPublic: Boolean
+        get() = visibilityLevel == VisibilityLevel.PUBLIC
 
-    override fun isProtected() = visibilityLevel == VisibilityLevel.PROTECTED
+    override val isProtected: Boolean
+        get() = visibilityLevel == VisibilityLevel.PROTECTED
 
-    override fun isInternal() = visibilityLevel == VisibilityLevel.INTERNAL
+    override val isInternal: Boolean
+        get() = visibilityLevel == VisibilityLevel.INTERNAL
 
     override fun isPublishedApi(): Boolean {
-        return isInternal() && hasPublishedApiAnnotation()
+        return isInternal && hasPublishedApiAnnotation()
     }
 
     /**
@@ -118,61 +121,86 @@ internal sealed class DefaultBaseModifierList(
         return annotations.any { it.qualifiedName == KOTLIN_PUBLISHED_API }
     }
 
-    override fun isPrivate() = visibilityLevel == VisibilityLevel.PRIVATE
+    override val isPrivate: Boolean
+        get() = visibilityLevel == VisibilityLevel.PRIVATE
 
-    override fun isPackagePrivate() = visibilityLevel == VisibilityLevel.PACKAGE_PRIVATE
+    override val isPackagePrivate: Boolean
+        get() = visibilityLevel == VisibilityLevel.PACKAGE_PRIVATE
 
-    override fun isStatic() = isSet(STATIC)
+    override val isStatic: Boolean
+        get() = isSet(STATIC)
 
-    override fun isAbstract() = isSet(ABSTRACT)
+    override val isAbstract: Boolean
+        get() = isSet(ABSTRACT)
 
-    override fun isFinal() = isSet(FINAL)
+    override val isFinal: Boolean
+        get() = isSet(FINAL)
 
-    override fun isNative() = isSet(NATIVE)
+    override val isNative: Boolean
+        get() = isSet(NATIVE)
 
-    override fun isSynchronized() = isSet(SYNCHRONIZED)
+    override val isSynchronized: Boolean
+        get() = isSet(SYNCHRONIZED)
 
-    override fun isStrictFp() = isSet(STRICT_FP)
+    override val isStrictFp: Boolean
+        get() = isSet(STRICT_FP)
 
-    override fun isTransient() = isSet(TRANSIENT)
+    override val isTransient: Boolean
+        get() = isSet(TRANSIENT)
 
-    override fun isVolatile() = isSet(VOLATILE)
+    override val isVolatile: Boolean
+        get() = isSet(VOLATILE)
 
-    override fun isDefault() = isSet(DEFAULT)
+    override val isDefault: Boolean
+        get() = isSet(DEFAULT)
 
-    override fun isDeprecated() = isSet(DEPRECATED)
+    override val isDeprecated: Boolean
+        get() = isSet(DEPRECATED)
 
-    override fun isVarArg() = isSet(VARARG)
+    override val isVarArg: Boolean
+        get() = isSet(VARARG)
 
-    override fun isSealed() = isSet(SEALED)
+    override val isSealed: Boolean
+        get() = isSet(SEALED)
 
-    override fun isNonSealed() = isSet(NON_SEALED)
+    override val isNonSealed: Boolean
+        get() = isSet(NON_SEALED)
 
-    override fun isExhaustive() = isSet(EXHAUSTIVE)
+    override val isExhaustive: Boolean
+        get() = isSet(EXHAUSTIVE)
 
-    override fun isFunctional() = isSet(FUN)
+    override val isFunctional: Boolean
+        get() = isSet(FUN)
 
-    override fun isInfix() = isSet(INFIX)
+    override val isInfix: Boolean
+        get() = isSet(INFIX)
 
-    override fun isConst() = isSet(CONST)
+    override val isConst: Boolean
+        get() = isSet(CONST)
 
-    override fun isSuspend() = isSet(SUSPEND)
+    override val isSuspend: Boolean
+        get() = isSet(SUSPEND)
 
-    override fun isCompanion() = isSet(COMPANION)
+    override val isCompanion: Boolean
+        get() = isSet(COMPANION)
 
-    override fun isOperator() = isSet(OPERATOR)
+    override val isOperator: Boolean
+        get() = isSet(OPERATOR)
 
-    override fun isInline() = isSet(INLINE)
+    override val isInline: Boolean
+        get() = isSet(INLINE)
 
-    override fun isValue() = isSet(VALUE)
+    override val isValue: Boolean
+        get() = isSet(VALUE)
 
-    override fun isData() = isSet(DATA)
+    override val isData: Boolean
+        get() = isSet(DATA)
 
-    override fun isExpect() = isSet(EXPECT)
+    override val isExpect: Boolean
+        get() = isSet(EXPECT)
 
-    override fun isActual(): Boolean {
-        return isSet(ACTUAL)
-    }
+    override val isActual: Boolean
+        get() = isSet(ACTUAL)
 
     override fun equivalentTo(owner: Item?, other: BaseModifierList): Boolean {
         other as DefaultBaseModifierList
@@ -189,14 +217,14 @@ internal sealed class DefaultBaseModifierList(
             if (
                 same == FINAL &&
                     // Only differ in final: not significant if implied by containing class
-                    isFinal() &&
-                    (owner as? MethodItem)?.containingClass()?.modifiers?.isFinal() == true
+                    isFinal &&
+                    (owner as? MethodItem)?.containingClass()?.modifiers?.isFinal == true
             ) {
                 return true
             } else if (
                 same == DEPRECATED &&
                     // Only differ in deprecated: not significant if implied by containing class
-                    isDeprecated() &&
+                    isDeprecated &&
                     (owner as? MethodItem)?.containingClass()?.effectivelyDeprecated == true
             ) {
                 return true

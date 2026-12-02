@@ -49,9 +49,9 @@ interface MemberItem : ClassContentItem, SelectableItem, ApiMember {
      * itself, or implied to be final because its containing class is final or sealed.
      */
     fun isEffectivelyFinal(): Boolean {
-        return modifiers.isFinal() ||
-            containingClass().modifiers.isFinal() ||
-            containingClass().modifiers.isSealed()
+        return modifiers.isFinal ||
+            containingClass().modifiers.isFinal ||
+            containingClass().modifiers.isSealed
     }
 
     /**
@@ -59,6 +59,6 @@ interface MemberItem : ClassContentItem, SelectableItem, ApiMember {
      * not final and its containing class can be extended.
      */
     fun canBeExternallyOverridden(): Boolean {
-        return !modifiers.isFinal() && containingClass().isExtensible()
+        return !modifiers.isFinal && containingClass().isExtensible()
     }
 }

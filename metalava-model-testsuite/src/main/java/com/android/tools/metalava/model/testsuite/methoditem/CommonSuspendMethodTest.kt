@@ -189,7 +189,7 @@ class CommonSuspendMethodTest : BaseModelTest() {
                     "regularFun",
                     listOf("kotlin.coroutines.Continuation<? super java.lang.String>")
                 )
-            assertThat(regularFun.modifiers.isSuspend()).isTrue()
+            assertThat(regularFun.modifiers.isSuspend).isTrue()
             assertThat(regularFun.isExtensionMethod()).isFalse()
 
             val extensionFun =
@@ -200,7 +200,7 @@ class CommonSuspendMethodTest : BaseModelTest() {
                         "kotlin.coroutines.Continuation<? super java.lang.String>"
                     )
                 )
-            assertThat(extensionFun.modifiers.isSuspend()).isTrue()
+            assertThat(extensionFun.modifiers.isSuspend).isTrue()
             assertThat(extensionFun.isExtensionMethod()).isTrue()
         }
     }

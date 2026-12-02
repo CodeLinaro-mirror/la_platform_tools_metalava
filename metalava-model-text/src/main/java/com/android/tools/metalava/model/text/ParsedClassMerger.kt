@@ -80,7 +80,7 @@ internal class ParsedClassMerger(
         val mergedSelfTypeString =
             if (allowClassModifierChanges) {
                 wider.selfTypeString
-                    ?: if (mergedModifiers.isStatic()) null else narrower.selfTypeString
+                    ?: if (mergedModifiers.isStatic) null else narrower.selfTypeString
             } else {
                 narrower.selfTypeString
             }
@@ -110,7 +110,7 @@ internal class ParsedClassMerger(
             )
 
         val mergedTypeScope =
-            if (mergedHeader.modifiers.isStatic() != narrower.header.modifiers.isStatic()) {
+            if (mergedHeader.modifiers.isStatic != narrower.header.modifiers.isStatic) {
                 wider.typeScope
             } else {
                 narrower.typeScope

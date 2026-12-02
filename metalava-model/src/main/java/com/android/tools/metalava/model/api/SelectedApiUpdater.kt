@@ -1000,12 +1000,12 @@ class SelectedApiUpdater(
         if (
             item is ClassItem &&
                 item.isClass() &&
-                !item.modifiers.isStatic() &&
+                !item.modifiers.isStatic &&
                 !selectedApi.wasPreviouslyReleased()
         ) {
             var cls: ClassItem = item
             var anc: SourceSelectedApi<*> = parent
-            while (cls.isClass() && !cls.modifiers.isStatic() && anc is ClassSourceSelectedApi) {
+            while (cls.isClass() && !cls.modifiers.isStatic && anc is ClassSourceSelectedApi) {
                 if (anc.newlyAddedTypeParameters.isNotEmpty()) {
                     result += anc
                 }
@@ -1044,13 +1044,13 @@ class SelectedApiUpdater(
         val enclosingNonStaticClassNames =
             when {
                 item is ClassItem -> {
-                    if (item.isClass() && !item.modifiers.isStatic()) {
+                    if (item.isClass() && !item.modifiers.isStatic) {
                         buildSet {
                             var current = item.containingClass()
                             while (current != null) {
                                 add(current.qualifiedName())
                                 current =
-                                    if (current.isClass() && !current.modifiers.isStatic()) {
+                                    if (current.isClass() && !current.modifiers.isStatic) {
                                         current.containingClass()
                                     } else {
                                         null
@@ -1061,13 +1061,13 @@ class SelectedApiUpdater(
                         emptySet()
                     }
                 }
-                item is MemberItem && !item.modifiers.isStatic() -> {
+                item is MemberItem && !item.modifiers.isStatic -> {
                     buildSet {
                         var current: ClassItem? = item.containingClass()
                         while (current != null) {
                             add(current.qualifiedName())
                             current =
-                                if (current.isClass() && !current.modifiers.isStatic()) {
+                                if (current.isClass() && !current.modifiers.isStatic) {
                                     current.containingClass()
                                 } else {
                                     null
@@ -1090,7 +1090,7 @@ class SelectedApiUpdater(
                     val cls = classType.resolveClass(codebase) ?: return false
                     return cls.containingClass() != null &&
                         cls.isClass() &&
-                        !cls.modifiers.isStatic() &&
+                        !cls.modifiers.isStatic &&
                         prevCodebase.findClass(cls.qualifiedName()) != null
                 }
 
@@ -1182,7 +1182,7 @@ class SelectedApiUpdater(
                         cls != null &&
                             cls.containingClass() != null &&
                             cls.isClass() &&
-                            !cls.modifiers.isStatic()
+                            !cls.modifiers.isStatic
                     val isPreviouslyReleased =
                         isNonStaticInner && prevCodebase?.findClass(cls.qualifiedName()) != null
                     if (isNonStaticInner && !isPreviouslyReleased) {
@@ -1190,7 +1190,7 @@ class SelectedApiUpdater(
                         // classes' type parameters even when a model (e.g. PSI) omits the implicit
                         // outer type arguments on unqualified references to that inner class.
                         var cur: ClassItem = cls
-                        while (cur.isClass() && !cur.modifiers.isStatic()) {
+                        while (cur.isClass() && !cur.modifiers.isStatic) {
                             val enclosing = cur.containingClass() ?: break
                             enclosingWithChangedTypeParams
                                 .firstOrNull {
@@ -1377,7 +1377,7 @@ class SelectedApiUpdater(
 
             // Static and private methods do not override ancestor methods, so if no direct match
             // exists on the corresponding class there is no ancestor method to revert to.
-            if (item.modifiers.isStatic() || item.modifiers.isPrivate()) {
+            if (item.modifiers.isStatic || item.modifiers.isPrivate) {
                 return null
             }
 
@@ -1412,8 +1412,8 @@ class SelectedApiUpdater(
             }
 
             if (
-                duplicated.modifiers.isAbstract() &&
-                    !correspondingClass.modifiers.isAbstract() &&
+                duplicated.modifiers.isAbstract &&
+                    !correspondingClass.modifiers.isAbstract &&
                     !correspondingClass.isInterface()
             ) {
                 duplicated.mutateModifiers { setAbstract(false) }
@@ -1445,9 +1445,9 @@ class SelectedApiUpdater(
             while (superClass != null && visitedSuperClasses.add(superClass)) {
                 if (
                     superClass.methods().any {
-                        !it.modifiers.isStatic() &&
-                            !it.modifiers.isPrivate() &&
-                            it.modifiers.isFinal() &&
+                        !it.modifiers.isStatic &&
+                            !it.modifiers.isPrivate &&
+                            it.modifiers.isFinal &&
                             it.selectedApi.itemApiVariants.isNotEmpty() &&
                             it.matches(template)
                     }
@@ -1466,9 +1466,9 @@ class SelectedApiUpdater(
                 if (cls !== startingClass) {
                     for (candidate in cls.methods()) {
                         if (
-                            !candidate.modifiers.isStatic() &&
-                                !candidate.modifiers.isPrivate() &&
-                                !candidate.modifiers.isFinal() &&
+                            !candidate.modifiers.isStatic &&
+                                !candidate.modifiers.isPrivate &&
+                                !candidate.modifiers.isFinal &&
                                 candidate.modifiers.hasApiVisibility() &&
                                 candidate.selectedApi.itemApiVariants.isNotEmpty() &&
                                 candidate.matches(template)

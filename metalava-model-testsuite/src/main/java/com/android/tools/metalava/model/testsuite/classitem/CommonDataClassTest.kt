@@ -739,13 +739,13 @@ class CommonDataClassTest : BaseModelTest() {
             )
         ) {
             val dataClass = codebase.assertClass("test.pkg.DataClass")
-            assertThat(dataClass.modifiers.isData()).isTrue()
+            assertThat(dataClass.modifiers.isData).isTrue()
 
             val dataObject = codebase.assertClass("test.pkg.DataObject")
             // Data object does not have the "data" modifier included because all "data" does for an
             // object is provide toString/equals/hashCode implementations, so it isn't important for
             // the API surface.
-            assertThat(dataObject.modifiers.isData()).isFalse()
+            assertThat(dataObject.modifiers.isData).isFalse()
         }
     }
 }

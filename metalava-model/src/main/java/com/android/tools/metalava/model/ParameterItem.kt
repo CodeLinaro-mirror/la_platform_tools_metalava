@@ -102,7 +102,7 @@ interface ParameterItem :
     fun hasDefaultValue(): Boolean
 
     /** Whether this is a varargs parameter */
-    fun isVarArgs(): Boolean = modifiers.isVarArg()
+    fun isVarArgs(): Boolean = modifiers.isVarArg
 
     /** The kind of parameter this is. See the values of [ParameterKind] for more details. */
     val kind: ParameterKind

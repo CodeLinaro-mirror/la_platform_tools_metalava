@@ -300,14 +300,14 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val fieldMod1 = fieldItem1.modifiers
             val fieldMod2 = fieldItem2.modifiers
             val fieldMod3 = fieldItem3.modifiers
-            assertEquals(true, packageMod.isPublic())
-            assertEquals(true, classMod1.isPublic())
-            assertEquals(false, classMod1.isSynchronized())
-            assertEquals(true, fieldMod1.isPrivate())
-            assertEquals(false, fieldMod1.isPackagePrivate())
-            assertEquals(false, fieldMod2.isPrivate())
+            assertEquals(true, packageMod.isPublic)
+            assertEquals(true, classMod1.isPublic)
+            assertEquals(false, classMod1.isSynchronized)
+            assertEquals(true, fieldMod1.isPrivate)
+            assertEquals(false, fieldMod1.isPackagePrivate)
+            assertEquals(false, fieldMod2.isPrivate)
             assertEquals(true, fieldMod2.asAccessibleAs(fieldMod1))
-            assertEquals(true, fieldMod3.isPackagePrivate())
+            assertEquals(true, fieldMod3.isPackagePrivate)
         }
     }
 

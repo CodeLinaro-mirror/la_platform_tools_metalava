@@ -78,7 +78,7 @@ class MetalavaApiHistoryProvider(xmlFile: File) : ApiHistoryProvider {
         val isNonStaticInnerConstructor =
             callable.isConstructor() &&
                 containingClass.isNestedClass() &&
-                !containingClass.modifiers.isStatic()
+                !containingClass.modifiers.isStatic
 
         // Try looking up with the synthetic enclosing class parameter first, falling back to the
         // key without it for non-static inner class constructors.
@@ -360,7 +360,7 @@ private fun CallableItem.methodKey(includeEnclosingClassParam: Boolean): String 
     append("(")
     // Prepend the synthetic outer class parameter for non-static inner class constructors when
     // requested so that the key matches bytecode-derived <method> entries.
-    if (includeEnclosingClassParam && isConstructor() && !containingClass().modifiers.isStatic()) {
+    if (includeEnclosingClassParam && isConstructor() && !containingClass().modifiers.isStatic) {
         containingClass().containingClass()?.let { outerClass ->
             append(outerClass.type().internalName().replace('/', '.').replace('$', '.'))
         }

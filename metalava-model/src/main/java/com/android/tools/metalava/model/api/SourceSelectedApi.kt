@@ -402,7 +402,7 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         if (sourceLanguage != SourceLanguage.JAVA) return
 
         // If the item is already deprecated then no point in checking javadoc, at least not here.
-        if (modifiers.isDeprecated()) return
+        if (modifiers.isDeprecated) return
 
         // Check if the documentation marks the item as deprecated.
         if (documentation?.isDeprecated != true) return

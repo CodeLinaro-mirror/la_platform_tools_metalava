@@ -217,7 +217,7 @@ class SignatureInputOutputTest : Assertions {
             assertThat(field.name()).isEqualTo("foo")
             assertThat(field.type().isString()).isTrue()
             assertThat(field.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
-            assertThat(field.modifiers.isStatic()).isTrue()
+            assertThat(field.modifiers.isStatic).isTrue()
             assertThat(field.constantValue?.asString()).isEqualTo("hi")
         }
     }
@@ -366,7 +366,7 @@ class SignatureInputOutputTest : Assertions {
 
             assertThat((param.type() as ArrayTypeItem).isVarargs).isTrue()
             assertThat(param.isVarArgs()).isTrue()
-            assertThat(param.modifiers.isVarArg()).isTrue()
+            assertThat(param.modifiers.isVarArg).isTrue()
         }
     }
 
@@ -413,7 +413,7 @@ class SignatureInputOutputTest : Assertions {
             assertThat(param.name()).isEqualTo("arg1")
             assertThat(param.publicName()).isNull()
             assertThat((param.type() as ClassTypeItem).qualifiedName).isEqualTo("test.pkg.Foo")
-            assertThat(param.modifiers.isVolatile()).isTrue()
+            assertThat(param.modifiers.isVolatile).isTrue()
         }
     }
 

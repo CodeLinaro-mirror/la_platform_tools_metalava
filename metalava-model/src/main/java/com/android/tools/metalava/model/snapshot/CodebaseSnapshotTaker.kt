@@ -341,7 +341,7 @@ private constructor(
                 .from(
                     containingClass,
                     isStaticContext =
-                        !classToSnapshot.isClass() || classToSnapshot.modifiers.isStatic(),
+                        !classToSnapshot.isClass() || classToSnapshot.modifiers.isStatic,
                     sourceCodebase = classToSnapshot.codebase,
                 )
                 .inScope {
@@ -502,7 +502,7 @@ private constructor(
             globalTypeItemFactory
                 .from(
                     containingClass,
-                    isStaticContext = methodToSnapshot.modifiers.isStatic(),
+                    isStaticContext = methodToSnapshot.modifiers.isStatic,
                     sourceCodebase = methodToSnapshot.codebase,
                 )
                 .inScope {
@@ -560,7 +560,7 @@ private constructor(
             globalTypeItemFactory
                 .from(
                     containingClass,
-                    isStaticContext = fieldToSnapshot.modifiers.isStatic(),
+                    isStaticContext = fieldToSnapshot.modifiers.isStatic,
                     sourceCodebase = fieldToSnapshot.codebase,
                 )
                 .inScope {
@@ -592,7 +592,7 @@ private constructor(
             globalTypeItemFactory
                 .from(
                     containingClass,
-                    isStaticContext = propertyToSnapshot.modifiers.isStatic(),
+                    isStaticContext = propertyToSnapshot.modifiers.isStatic,
                     sourceCodebase = propertyToSnapshot.codebase,
                 )
                 .inScope {
@@ -725,7 +725,7 @@ private constructor(
             globalTypeItemFactory
                 .from(
                     containingClass,
-                    isStaticContext = oldMethod.modifiers.isStatic(),
+                    isStaticContext = oldMethod.modifiers.isStatic,
                     sourceCodebase = oldMethod.codebase,
                 )
                 .inScope {
@@ -777,7 +777,7 @@ private constructor(
         return globalTypeItemFactory
             .from(
                 containingClass,
-                isStaticContext = oldField.modifiers.isStatic(),
+                isStaticContext = oldField.modifiers.isStatic,
                 sourceCodebase = oldField.codebase,
             )
             .inScope {
@@ -808,7 +808,7 @@ private constructor(
             globalTypeItemFactory
                 .from(
                     containingClass,
-                    isStaticContext = oldProperty.modifiers.isStatic(),
+                    isStaticContext = oldProperty.modifiers.isStatic,
                     sourceCodebase = oldProperty.codebase,
                 )
                 .inScope {

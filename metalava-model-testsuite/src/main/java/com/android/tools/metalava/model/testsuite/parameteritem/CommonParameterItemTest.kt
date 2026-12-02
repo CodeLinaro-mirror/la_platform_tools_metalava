@@ -855,7 +855,7 @@ class CommonParameterItemTest : BaseModelTest() {
         ) {
             val parameterItem =
                 codebase.assertClass("test.pkg.Foo").methods().single().parameters().single()
-            assertTrue(parameterItem.modifiers.isVarArg())
+            assertTrue(parameterItem.modifiers.isVarArg)
         }
     }
 }

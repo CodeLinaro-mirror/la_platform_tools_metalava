@@ -733,7 +733,7 @@ private constructor(
         val modifiers = kaModifierFactory.createForDeclaration(constructorSymbol)
         // Sealed abstract classes cannot be externally instantiated so treat the constructors as
         // private. This mirrors [PsiClassBuilder.treatConstructorAsPrivate].
-        if (containingClass.modifiers.isSealed()) {
+        if (containingClass.modifiers.isSealed) {
             modifiers.setVisibilityLevel(VisibilityLevel.PRIVATE)
         }
 
@@ -1072,7 +1072,7 @@ private constructor(
         val backingField =
             if (propertySymbol.hasBackingField) {
                 val classWithField =
-                    if (containingClass.modifiers.isCompanion()) {
+                    if (containingClass.modifiers.isCompanion) {
                         containingClass.containingClass()!!
                     } else {
                         containingClass

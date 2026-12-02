@@ -209,7 +209,7 @@ internal class JavaStubWriter(
 
         // Inherit @FlaggedApi from enclosing classes if not present (for public APIs),
         // and remove @FlaggedApi if the item was part of a previously released API.
-        if (modifierList.isPublic() || modifierList.isProtected()) {
+        if (modifierList.isPublic || modifierList.isProtected) {
             if (annotations.findFlaggedApiAnnotation() == null) {
                 var containingClassItem: ClassItem? = item.containingClass()
                 while (containingClassItem != null) {
@@ -279,7 +279,7 @@ internal class JavaStubWriter(
      */
     private fun generatePermitsList(cls: ClassItem) {
         val modifiers = cls.modifiers
-        if (!modifiers.isSealed()) {
+        if (!modifiers.isSealed) {
             // Permits is only valid on a sealed class.
             return
         }
@@ -288,7 +288,7 @@ internal class JavaStubWriter(
             cls.permitTypes.let { list ->
                 // If the class is non-exhaustive then add an inaccessible subclass that will ensure
                 // that the stub version of the class is also non-exhaustive.
-                if (!modifiers.isExhaustive()) {
+                if (!modifiers.isExhaustive) {
                     val subclassType =
                         inaccessibleSealedSubclassManager.addSubclass(sealedClassItem = cls)
 
@@ -434,10 +434,10 @@ internal class JavaStubWriter(
         // containing class supports initializer blocks.
         val useInitializerBlock =
             !valueWasWritten &&
-                field.modifiers.isFinal() &&
+                field.modifiers.isFinal &&
                 field.containingClass().classKind.supportsInitializerBlock
         if (useInitializerBlock) {
-            if (field.modifiers.isStatic()) {
+            if (field.modifiers.isStatic) {
                 writer.print("static ")
             }
             writer.print("{ ${field.name()} = ${field.type().defaultValueString()}; }\n")
@@ -467,7 +467,7 @@ internal class JavaStubWriter(
         // A non-constant expression initializer is only needed if the field is static and final. If
         // it was just final and not static then it must be part of a normal class or an enum in
         // which case they will use a separate initializer block to initialize the field.
-        if (modifiers.isFinal() && modifiers.isStatic()) {
+        if (modifiers.isFinal && modifiers.isStatic) {
             // Get the non-constant expression, if possible. If one is provided then write it out.
             nonConstantExpressionProvider(this)?.let { nonConstantExpression ->
                 writer.print(" = ")

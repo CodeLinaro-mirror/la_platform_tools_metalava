@@ -105,7 +105,7 @@ class ModifierListWriter(
             val isEnum = containingClass.isEnum()
             val isAnnotation = containingClass.isAnnotationType()
 
-            return (!modifiers.isAbstract() || isEnum) && !isAnnotation && !modifiers.isNative()
+            return (!modifiers.isAbstract || isEnum) && !isAnnotation && !modifiers.isNative
         }
     }
 
@@ -149,28 +149,28 @@ class ModifierListWriter(
         }
 
         // Abstract: should appear in interfaces if in compat mode
-        val isAbstract = list.isAbstract()
+        val isAbstract = list.isAbstract
         if (isAbstract && allowAbstract(classKind, methodItem)) {
             writer.write("abstract ")
         }
 
-        if (list.isDefault() && item !is ParameterItem) {
+        if (list.isDefault && item !is ParameterItem) {
             writer.write("default ")
         }
 
-        if (list.isStatic() && classKind?.implicitlyStatic != true) {
+        if (list.isStatic && classKind?.implicitlyStatic != true) {
             writer.write("static ")
         }
 
         if (
-            list.isFinal() &&
+            list.isFinal &&
                 // Don't show final on parameters: that's an implementation detail
                 item !is ParameterItem &&
                 // Don't add final on enum or enum members as they are implicitly final.
                 classKind?.implicitlyFinal != true &&
                 // If normalizing and the current item is a method and its containing class is final
                 // then do not write out the final keyword.
-                (!normalizeFinal || methodItem?.containingClass()?.modifiers?.isFinal() != true)
+                (!normalizeFinal || methodItem?.containingClass()?.modifiers?.isFinal != true)
         ) {
             writer.write("final ")
         }
@@ -182,12 +182,12 @@ class ModifierListWriter(
         // done by many of the signature related commands) does not drop the sealed keywords.
         val allowSealedKeywords = item.sourceLanguage != SourceLanguage.JAVA || javaSealedClasses
         if (allowSealedKeywords) {
-            if (list.isSealed()) {
+            if (list.isSealed) {
                 writer.write("sealed ")
 
                 // Only write exhaustive to signature files.
                 if (target == AnnotationTarget.SIGNATURE_FILE) {
-                    if (list.isExhaustive()) {
+                    if (list.isExhaustive) {
                         writer.write("exhaustive ")
                     } else if (javaSealedClasses) {
                         writer.write("non-exhaustive ")
@@ -197,10 +197,10 @@ class ModifierListWriter(
                 }
             }
 
-            if (list.isNonSealed()) {
+            if (list.isNonSealed) {
                 writer.write("non-sealed ")
             }
-        } else if (list.isSealed()) {
+        } else if (list.isSealed) {
             item.codebase.reporter.report(
                 Issues.ADDED_SEALED,
                 item,
@@ -208,43 +208,43 @@ class ModifierListWriter(
             )
         }
 
-        if (list.isSuspend()) {
+        if (list.isSuspend) {
             writer.write("suspend ")
         }
 
-        if (list.isInline()) {
+        if (list.isInline) {
             writer.write("inline ")
         }
 
-        if (list.isValue()) {
+        if (list.isValue) {
             writer.write("value ")
         }
 
-        if (list.isInfix()) {
+        if (list.isInfix) {
             writer.write("infix ")
         }
 
-        if (list.isOperator()) {
+        if (list.isOperator) {
             writer.write("operator ")
         }
 
-        if (list.isTransient()) {
+        if (list.isTransient) {
             writer.write("transient ")
         }
 
-        if (list.isVolatile()) {
+        if (list.isVolatile) {
             writer.write("volatile ")
         }
 
-        if (list.isSynchronized() && target.isStubsFile()) {
+        if (list.isSynchronized && target.isStubsFile()) {
             writer.write("synchronized ")
         }
 
-        if (list.isNative() && (target.isStubsFile() || isSignaturePolymorphic(item))) {
+        if (list.isNative && (target.isStubsFile() || isSignaturePolymorphic(item))) {
             writer.write("native ")
         }
 
-        if (list.isFunctional()) {
+        if (list.isFunctional) {
             writer.write("fun ")
         }
     }
