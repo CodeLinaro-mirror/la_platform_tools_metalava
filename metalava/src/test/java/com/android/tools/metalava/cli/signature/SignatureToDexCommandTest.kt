@@ -178,4 +178,41 @@ class SignatureToDexCommandTest :
                 """,
         )
     }
+
+    @Test
+    fun `Test generate dex signatures - nested class type refs, merged overlapping class, and omitted typealias and property`() {
+        // TODO(b/151160048): Streaming signature-to-dex omits Kotlin typealias declarations because
+        //  they do not exist in DEX bytecode, and preserves merged declaration order.
+        checkDexSignatures(
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Outer {
+                    method public test.pkg.Outer.Nested getNested(test.pkg.Outer.Nested);
+                    field public test.pkg.Outer.Nested current;
+                    property public final String ignoredProp;
+                  }
+                  public static class Outer.Nested {}
+                  public typealias IgnoredAlias = String;
+                }
+            """,
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Outer {
+                    method public void addedInSecondFile();
+                  }
+                }
+            """,
+            expectedDex =
+                """
+                    Ltest/pkg/Outer;
+                    Ltest/pkg/Outer;->addedInSecondFile()V
+                    Ltest/pkg/Outer;->getNested(Ltest/pkg/Outer${'$'}Nested;)Ltest/pkg/Outer${'$'}Nested;
+                    Ltest/pkg/Outer;->current:Ltest/pkg/Outer${'$'}Nested;
+                    Ltest/pkg/Outer${'$'}Nested;
+                    Ltest/pkg/IgnoredAlias;
+                """,
+        )
+    }
 }
