@@ -641,7 +641,7 @@ internal class TurbineClassBuilder(
         parameters: List<ParamInfo>,
         typeItemFactory: TurbineTypeItemFactory,
     ): List<ParameterItem> {
-        val fingerprint = MethodFingerprint(containingCallable.name(), parameters.size)
+        val fingerprint = MethodFingerprint(containingCallable.name, parameters.size)
         return buildList {
             var parameterIndex = 0
             for ((idx, parameter) in parameters.withIndex()) {

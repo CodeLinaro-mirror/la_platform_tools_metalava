@@ -107,7 +107,7 @@ sealed class TypeParameterScope private constructor() {
             return from(callableItem.containingClass)
                 // Nest this inside it.
                 .nestedScope(
-                    description = "method/constructor ${callableItem.name()}",
+                    description = "method/constructor ${callableItem.name}",
                     callableItem.typeParameterList,
                 )
         }

@@ -22,11 +22,8 @@ import com.android.tools.metalava.model.doc.DocContentOwner
 
 interface ParameterItem :
     ClassContentItem, Item, PossiblyPropertyRelated, PossiblyRecordComponentRelated, ApiParameter {
-    /** The name of this field */
-    fun name(): String
-
+    /** The name of this parameter */
     override val name: String
-        get() = name()
 
     override val type: TypeItem
         get() = type()
@@ -34,7 +31,7 @@ interface ParameterItem :
     override fun describe(capitalize: Boolean) = buildString {
         append(if (capitalize) "Parameter" else "parameter")
         append(' ')
-        append(name())
+        append(name)
         append(" in ")
         when (val parent = this@ParameterItem.parent) {
             is CallableItem ->
@@ -150,10 +147,10 @@ interface ParameterItem :
     ): ParameterItem
 
     override val description: DocContent?
-        get() = parent.documentation?.paramTagDescription(name())
+        get() = parent.documentation?.paramTagDescription(name)
 
     override val descriptionOwner: DocContentOwner
-        get() = parent.requiredDocumentation.paramTagDescriptionOwner(name())
+        get() = parent.requiredDocumentation.paramTagDescriptionOwner(name)
 
     override fun equalsToItem(other: Any?): Boolean {
         if (this === other) return true
@@ -163,10 +160,10 @@ interface ParameterItem :
     }
 
     override fun hashCodeForItem(): Int {
-        return name().hashCode()
+        return name.hashCode()
     }
 
-    override fun toStringForItem() = "parameter ${name()}"
+    override fun toStringForItem() = "parameter ${name}"
 
     override val containingClass: ClassItem
         get() = parent.containingClass

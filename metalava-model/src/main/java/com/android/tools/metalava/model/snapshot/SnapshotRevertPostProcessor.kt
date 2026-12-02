@@ -491,7 +491,7 @@ internal class SnapshotRevertPostProcessor(
      * was reverted.
      */
     private fun hasRevertedAncestorMethod(cls: ClassItem, target: MethodItem): Boolean {
-        val targetName = target.name()
+        val targetName = target.name
         val targetParams = target.parameters()
         for (ancestor in ancestorsOf(cls)) {
             val direct = ancestor.findMethod(target)
@@ -504,7 +504,7 @@ internal class SnapshotRevertPostProcessor(
             val mapping = cls.mapTypeVariables(ancestor)
             if (mapping.isEmpty()) continue
             for (candidate in ancestor.methods) {
-                if (candidate.name() != targetName) continue
+                if (candidate.name != targetName) continue
                 val candidateParams = candidate.parameters()
                 if (candidateParams.size != targetParams.size) continue
                 if (!isRevertedPredicate(candidate) && revertItemGetter(candidate) == null) {
@@ -543,7 +543,7 @@ internal class SnapshotRevertPostProcessor(
         target: PropertyItem,
         mapping: Map<TypeParameterItem, TypeArgumentTypeItem>,
     ): Boolean {
-        if (candidate.name() != target.name()) return false
+        if (candidate.name != target.name) return false
         val substitutedReceiver = candidate.receiver?.convertType(mapping)
         if (!PropertyItem.equalReceivers(substitutedReceiver, target.receiver)) {
             return false
@@ -844,11 +844,11 @@ internal class SnapshotRevertPostProcessor(
             if (oldField.isEnumConstant) continue
             if (oldField.selectedApi.itemApiVariants.isHiddenOrRemoved()) continue
             if (memberReferenceFilter != null && !memberReferenceFilter.test(oldField)) continue
-            if (!supertypeReverted && !hasRevertedAncestorField(originalClass, oldField.name())) {
+            if (!supertypeReverted && !hasRevertedAncestorField(originalClass, oldField.name)) {
                 continue
             }
-            if (snapshotClass.findField(oldField.name()) != null) continue
-            val origField = originalClass.findField(oldField.name())
+            if (snapshotClass.findField(oldField.name) != null) continue
+            val origField = originalClass.findField(oldField.name)
             if (
                 origField != null &&
                     origField.selectedApi.itemApiVariants.containsAny(ApiVariantSet.ALL_REMOVED)
@@ -858,7 +858,7 @@ internal class SnapshotRevertPostProcessor(
             val donorField =
                 origField
                     ?: originalClass.findField(
-                        fieldName = oldField.name(),
+                        fieldName = oldField.name,
                         includeSuperClasses = true,
                         includeInterfaces = true,
                     )
@@ -872,7 +872,7 @@ internal class SnapshotRevertPostProcessor(
             with(snapshotTaker) { newField.copySelectedApiVariants(oldField) }
             val inheritedField =
                 snapshotClass.findField(
-                    fieldName = oldField.name(),
+                    fieldName = oldField.name,
                     includeSuperClasses = true,
                     includeInterfaces = true,
                 )

@@ -1085,8 +1085,8 @@ class CommonClassItemTest : BaseModelTest() {
             fun StringBuilder.appendResultOfDuplicatingInto(destinationClassName: String) {
                 val destinationClass = codebase.assertClass(destinationClassName)
                 append("Duplicating into $destinationClass\n")
-                for (method in hiddenClass.methods.sortedBy { it.name() }.reversed()) {
-                    val name = method.name()
+                for (method in hiddenClass.methods.sortedBy { it.name }.reversed()) {
+                    val name = method.name
                     val inheritedMethod = method.duplicate(destinationClass)
                     assertSame(hiddenClass, inheritedMethod.inheritedFrom)
                     assertTrue(inheritedMethod.inheritedFromAncestor)
@@ -1193,8 +1193,8 @@ class CommonClassItemTest : BaseModelTest() {
                     "nullableT" to Pair("java.lang.String?", TypeNullability.NULLABLE),
                 )
 
-            for (method in hiddenClass.methods.sortedBy { it.name() }) {
-                val name = method.name()
+            for (method in hiddenClass.methods.sortedBy { it.name }) {
+                val name = method.name
                 val inheritedMethod = method.duplicate(publicClass)
                 assertSame(hiddenClass, inheritedMethod.inheritedFrom)
                 assertTrue(inheritedMethod.inheritedFromAncestor)
@@ -1902,13 +1902,13 @@ class CommonClassItemTest : BaseModelTest() {
                 listOf(privateNested, inaccessibleOuter, publicInInaccessible)) {
                 assertEquals(javaMembers, inaccessibleClass.uninitializedMembers and javaMembers)
 
-                assertEquals(listOf("field"), inaccessibleClass.fields.map { it.name() })
+                assertEquals(listOf("field"), inaccessibleClass.fields.map { it.name })
                 assertEquals(
                     ClassMemberMask.CONSTRUCTORS or ClassMemberMask.METHODS,
                     inaccessibleClass.uninitializedMembers and javaMembers,
                 )
 
-                assertTrue(inaccessibleClass.methods.any { it.name() == "method" })
+                assertTrue(inaccessibleClass.methods.any { it.name == "method" })
                 assertEquals(
                     ClassMemberMask.CONSTRUCTORS,
                     inaccessibleClass.uninitializedMembers and javaMembers,

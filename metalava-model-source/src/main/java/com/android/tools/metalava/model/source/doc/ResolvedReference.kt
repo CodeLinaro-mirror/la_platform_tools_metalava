@@ -162,7 +162,7 @@ internal fun FieldItem.toResolvedReference(
 
     return FieldReference(
         context.resolveClassReferenceName(containingClass),
-        name(),
+        name,
         checkResult = checkResult,
     )
 }

@@ -157,14 +157,14 @@ class SignatureWriter(
 
         if (kotlinNameTypeOrder) {
             // Kotlin style: write the name of the field, then the type.
-            write(field.name())
+            write(field.name)
             write(": ")
             writeType(field.type())
         } else {
             // Java style: write the type, then the name of the field.
             writeType(field.type())
             write(" ")
-            write(field.name())
+            write(field.name)
         }
 
         field.writeValueWithSemicolon(writer)
@@ -181,7 +181,7 @@ class SignatureWriter(
                 writeType(it)
                 write(".")
             }
-            write(property.name())
+            write(property.name)
             write(": ")
             writeType(property.type())
         } else {
@@ -192,7 +192,7 @@ class SignatureWriter(
                 writeType(it)
                 write(".")
             }
-            write(property.name())
+            write(property.name)
         }
         // Don't write an empty parameter list "()" if there are no context parameters.
         if (property.contextParameters.isNotEmpty()) {
@@ -223,7 +223,7 @@ class SignatureWriter(
 
         if (kotlinNameTypeOrder) {
             // Kotlin style: write the name of the method and the parameters, then the type.
-            write(method.name())
+            write(method.name)
             writeParameterList(method.parameters())
             write(": ")
             writeType(method.returnType())
@@ -231,7 +231,7 @@ class SignatureWriter(
             // Java style: write the type, then the name of the method and the parameters.
             writeType(method.returnType())
             write(" ")
-            write(method.name())
+            write(method.name)
             writeParameterList(method.parameters())
         }
 

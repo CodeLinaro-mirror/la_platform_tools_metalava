@@ -108,7 +108,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
             val fieldItem = testClass.assertField("field")
-            assertEquals("field", fieldItem.name())
+            assertEquals("field", fieldItem.name)
             assertEquals(testClass, fieldItem.containingClass)
         }
     }
@@ -128,7 +128,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
             val methodItem = testClass.assertMethod("method", emptyList())
-            assertEquals("method", methodItem.name())
+            assertEquals("method", methodItem.name)
         }
     }
 
@@ -147,7 +147,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
             val constructorItem = testClass.assertConstructor(emptyList())
-            assertEquals("Test", constructorItem.name())
+            assertEquals("Test", constructorItem.name)
         }
     }
 
@@ -729,13 +729,13 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             assertEquals(2, testClass.constructors.count())
             val constructorItem = testClass.constructors.first()
-            assertEquals("Test", constructorItem.name())
+            assertEquals("Test", constructorItem.name)
             assertEquals(testClass.type(), constructorItem.returnType())
             assertEquals(false, constructorItem.isImplicitConstructor)
 
             val testClass1 = codebase.assertClass("test.pkg.Test.Test1")
             val constructorItem1 = testClass1.constructors.single()
-            assertEquals("Test1", constructorItem1.name())
+            assertEquals("Test1", constructorItem1.name)
             assertEquals("test.pkg.Test.Test1", constructorItem1.returnType().toString())
             assertEquals(testClass1.type(), constructorItem1.returnType())
             assertEquals(true, constructorItem1.isImplicitConstructor)
@@ -877,7 +877,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val classItem = codebase.assertClass("test.pkg.Test")
             val ctorItem = classItem.createImplicitDefaultConstructor()
 
-            assertEquals("Test", ctorItem.name())
+            assertEquals("Test", ctorItem.name)
             assertEquals(classItem, ctorItem.containingClass)
             assertEquals(classItem.type(), ctorItem.returnType())
             assertEquals(ctorItem.modifiers.visibilityLevel, classItem.modifiers.visibilityLevel)

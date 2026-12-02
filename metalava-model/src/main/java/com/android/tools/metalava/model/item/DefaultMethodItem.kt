@@ -210,7 +210,7 @@ internal class DefaultMethodItem(
                 targetLanguages = targetLanguages,
                 modifiers = modifiers,
                 documentationFactory = documentation.duplicatingFactory(),
-                name = name(),
+                name = name,
                 containingClass = targetContainingClass,
                 typeParameterList = duplicatedTypeParameterList,
                 returnType = typeConverter(returnType),
@@ -259,7 +259,7 @@ internal class DefaultMethodItem(
         if (
             containingClass.qualifiedName ==
                 "androidx.compose.ui.graphics.drawscope.CanvasDrawScope" &&
-                name() == "drawImage" &&
+                name == "drawImage" &&
                 toString() ==
                     "method androidx.compose.ui.graphics.drawscope.CanvasDrawScope.drawImage(androidx.compose.ui.graphics.ImageBitmap, long, long, long, long, float, androidx.compose.ui.graphics.drawscope.DrawStyle, androidx.compose.ui.graphics.ColorFilter, int)"
         ) {

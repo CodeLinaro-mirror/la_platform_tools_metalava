@@ -270,7 +270,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
      * [ClassItem.effectiveMapTypeVariables] for generic parameter substitution.
      */
     private fun matchesEffectiveCandidate(candidate: MethodItem): Boolean {
-        if (candidate.name() != name()) return false
+        if (candidate.name != name) return false
         if (candidate.targetLanguages.intersect(targetLanguages).isEmpty()) return false
 
         val parameters1 = candidate.parameters()
@@ -490,8 +490,8 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
         if (!containingClass.isEnum) return false
         val parameters = parameters()
         return when (parameters.size) {
-            0 -> name().let { name -> name == JAVA_ENUM_VALUES || name == "getEntries" }
-            1 -> name() == JAVA_ENUM_VALUE_OF && parameters[0].type().isString()
+            0 -> name.let { name -> name == JAVA_ENUM_VALUES || name == "getEntries" }
+            1 -> name == JAVA_ENUM_VALUE_OF && parameters[0].type().isString()
             else -> false
         }
     }

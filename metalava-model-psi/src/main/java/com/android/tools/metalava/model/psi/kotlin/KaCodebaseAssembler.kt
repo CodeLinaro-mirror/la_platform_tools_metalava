@@ -914,7 +914,7 @@ private constructor(
         // check that there isn't already a method with a matching signature. If there is, make sure
         // it is marked as usable from Kotlin, and don't add the duplicate method.
         val jvmName = methodItem.findJvmNameFromAnnotation()
-        if (jvmName != null && jvmName == methodItem.name()) {
+        if (jvmName != null && jvmName == methodItem.name) {
             val existingMethod = methodItem.containingClass.findMatchingMethod(methodItem)
             if (existingMethod != null) {
                 existingMethod.targetLanguages += TargetLanguage.KOTLIN
@@ -947,7 +947,7 @@ private constructor(
     /** Finds a method in the [ClassItem] with the same erased signature as [methodItem]. */
     private fun ClassItem.findMatchingMethod(methodItem: MethodItem): MethodItem? {
         return methods.firstOrNull {
-            it.name() == methodItem.name() &&
+            it.name == methodItem.name &&
                 TypeComparator.ERASED.compare(it.returnType(), methodItem.returnType()) &&
                 it.parameters().size == methodItem.parameters().size &&
                 it.parameters().zip(methodItem.parameters()).all { (p1, p2) ->
@@ -1105,7 +1105,7 @@ private constructor(
                     // so that it is guaranteed to include the property parameter.
                     .maxByOrNull { it.parameters().size }
                     ?.parameters()
-                    ?.firstOrNull { it.name() == propertySymbol.name.identifier }
+                    ?.firstOrNull { it.name == propertySymbol.name.identifier }
             } else {
                 null
             }
@@ -1394,9 +1394,9 @@ private constructor(
         return containingClass.methods.firstOrNull { methodItem ->
             // Find a method with the right name, but if the property is internal, the accessor name
             // will be mangled with a `$`
-            (methodItem.name() == name ||
+            (methodItem.name == name ||
                 (visibility == KaSymbolVisibility.INTERNAL &&
-                    methodItem.name().startsWith("$name\$"))) &&
+                    methodItem.name.startsWith("$name\$"))) &&
                 methodItem.isKotlinProperty &&
                 methodItem.parameters().size == parameters.size &&
                 // Compare types using TypeComparator.ERASED to work around differences like

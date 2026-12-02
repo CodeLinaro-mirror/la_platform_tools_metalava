@@ -159,7 +159,7 @@ class JDiffXmlWriter(
     override fun visitField(field: FieldItem) {
         val modifiers = field.modifiers
         writer.print("<field name=\"")
-        writer.print(field.name())
+        writer.print(field.name)
         writer.print("\"\n type=\"")
         writer.print(toXmlAttributeValue(formatType(field.type())))
         writer.print("\"\n transient=\"")
@@ -200,7 +200,7 @@ class JDiffXmlWriter(
         // (method.typeParameterList()) in JDiff files!
 
         writer.print("<method name=\"")
-        writer.print(method.name())
+        writer.print(method.name)
         method.returnType().let {
             writer.print("\"\n return=\"")
             writer.print(toXmlAttributeValue(formatType(it)))

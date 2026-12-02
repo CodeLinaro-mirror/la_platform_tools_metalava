@@ -304,7 +304,7 @@ class CommonFieldItemTest : BaseModelTest() {
             val fields = codebase.assertClass("test.pkg.Foo").fields
             assertEquals(expectedTypes.size, fields.size, message = "field count")
             for (field in fields) {
-                val name = field.name()
+                val name = field.name
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the field to ensure that only the outermost
                 // type is affected by the not-type-use nullability annotation.
@@ -366,7 +366,7 @@ class CommonFieldItemTest : BaseModelTest() {
             val fields = codebase.assertClass("test.pkg.Foo").fields
             assertEquals(expectedTypes.size, fields.size, message = "field count")
             for (field in fields) {
-                val name = field.name()
+                val name = field.name
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the field to ensure that only the outermost
                 // type is affected by the not-type-use nullability annotation.
@@ -513,7 +513,7 @@ class CommonFieldItemTest : BaseModelTest() {
                     minNormalBits,
                     valueBits,
                     message =
-                        "field ${field.name()} - constantValue - expected ${Integer.toHexString(minNormalBits)}, found ${Integer.toHexString(valueBits)}"
+                        "field ${field.name} - constantValue - expected ${Integer.toHexString(minNormalBits)}, found ${Integer.toHexString(valueBits)}"
                 )
 
                 val written =
@@ -523,7 +523,7 @@ class CommonFieldItemTest : BaseModelTest() {
                         }
                         .toString()
 
-                assertEquals(" = 1.17549435E-38f;", written, message = "field ${field.name()}")
+                assertEquals(" = 1.17549435E-38f;", written, message = "field ${field.name}")
             }
         }
     }

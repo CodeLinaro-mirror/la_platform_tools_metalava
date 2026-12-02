@@ -100,7 +100,7 @@ internal class DefaultPropertyItem(
                 sourceLanguage = sourceLanguage,
                 documentationFactory = documentation.duplicatingFactory(),
                 modifiers = modifiers,
-                name = name(),
+                name = name,
                 containingClass = targetContainingClass,
                 type = type,
                 getter = null,

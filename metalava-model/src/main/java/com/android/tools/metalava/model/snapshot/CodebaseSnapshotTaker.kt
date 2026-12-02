@@ -464,7 +464,7 @@ private constructor(
                     modifiers = snapshotModifiers(constructorToSnapshot, constructor),
                     documentationFactory =
                         snapshotDocumentation(constructorToSnapshot, constructor),
-                    name = constructorToSnapshot.name(),
+                    name = constructorToSnapshot.name,
                     containingClass = containingClass,
                     typeParameterList = typeParameterList,
 
@@ -522,7 +522,7 @@ private constructor(
                     targetLanguages = methodToSnapshot.targetLanguages,
                     modifiers = snapshotModifiers(methodToSnapshot, method),
                     documentationFactory = snapshotDocumentation(methodToSnapshot, method),
-                    name = methodToSnapshot.name(),
+                    name = methodToSnapshot.name,
                     containingClass = containingClass,
                     typeParameterList = typeParameterList,
                     returnType = methodToSnapshot.returnType().snapshot(),
@@ -571,7 +571,7 @@ private constructor(
                         targetLanguages = fieldToSnapshot.targetLanguages,
                         modifiers = snapshotModifiers(fieldToSnapshot, field),
                         documentationFactory = snapshotDocumentation(fieldToSnapshot, field),
-                        name = fieldToSnapshot.name(),
+                        name = fieldToSnapshot.name,
                         containingClass = containingClass,
                         type = fieldToSnapshot.type().snapshot(),
                         isEnumConstant = fieldToSnapshot.isEnumConstant,
@@ -609,7 +609,7 @@ private constructor(
                     sourceLanguage = propertyToSnapshot.sourceLanguage,
                     modifiers = snapshotModifiers(propertyToSnapshot, property),
                     documentationFactory = snapshotDocumentation(propertyToSnapshot, property),
-                    name = propertyToSnapshot.name(),
+                    name = propertyToSnapshot.name,
                     containingClass = containingClass,
                     type = propertyToSnapshot.type().snapshot(),
                     getter = property.getter,
@@ -694,7 +694,7 @@ private constructor(
                 targetLanguages = oldCtor.targetLanguages,
                 modifiers = oldCtor.modifiers.snapshot(snapshotCodebase),
                 documentationFactory = snapshotDocumentation(oldCtor, documentedItem),
-                name = oldCtor.name(),
+                name = oldCtor.name,
                 containingClass = containingClass,
                 typeParameterList = typeParameterList,
                 returnType = containingClass.type(),
@@ -745,7 +745,7 @@ private constructor(
                 targetLanguages = oldMethod.targetLanguages,
                 modifiers = oldMethod.modifiers.snapshot(snapshotCodebase),
                 documentationFactory = snapshotDocumentation(oldMethod, documentedItem),
-                name = oldMethod.name(),
+                name = oldMethod.name,
                 containingClass = containingClass,
                 typeParameterList = typeParameterList,
                 returnType = oldMethod.returnType().snapshot(typeVariableMap),
@@ -788,7 +788,7 @@ private constructor(
                     targetLanguages = oldField.targetLanguages,
                     modifiers = oldField.modifiers.snapshot(snapshotCodebase),
                     documentationFactory = snapshotDocumentation(oldField, documentedItem),
-                    name = oldField.name(),
+                    name = oldField.name,
                     containingClass = containingClass,
                     type = oldField.type().snapshot(typeVariableMap),
                     isEnumConstant = oldField.isEnumConstant,
@@ -826,7 +826,7 @@ private constructor(
                 sourceLanguage = oldProperty.sourceLanguage,
                 modifiers = oldProperty.modifiers.snapshot(snapshotCodebase),
                 documentationFactory = snapshotDocumentation(oldProperty, documentedItem),
-                name = oldProperty.name(),
+                name = oldProperty.name,
                 containingClass = containingClass,
                 type = oldProperty.type().snapshot(typeVariableMap),
                 receiver = oldProperty.receiver?.snapshot(typeVariableMap),
@@ -1002,9 +1002,9 @@ private constructor(
                 // if `currentCallable` is not being reverted.
                 val currentParameter = currentParameters[parameterItem.parameterIndex]
                 val name =
-                    if (publicName != null) parameterItem.name()
+                    if (publicName != null) parameterItem.name
                     else {
-                        currentParameter.name()
+                        currentParameter.name
                     }
 
                 itemFactory.createParameterItem(
@@ -1041,9 +1041,9 @@ private constructor(
                         ?.getOrNull(parameterItem.parameterIndex)
                 val name =
                     if (publicName != null || donorParameter == null) {
-                        parameterItem.name()
+                        parameterItem.name
                     } else {
-                        donorParameter.name()
+                        donorParameter.name
                     }
 
                 itemFactory.createParameterItem(

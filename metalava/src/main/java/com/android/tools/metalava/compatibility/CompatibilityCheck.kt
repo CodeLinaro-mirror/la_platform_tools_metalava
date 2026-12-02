@@ -426,7 +426,7 @@ private constructor(
     ): MethodItem? {
         val erasedSignature =
             original.parameters().joinToString(",") { it.type().toErasedTypeString() }
-        return newContainingClass?.findBytecodeMethod(original.name(), erasedSignature)
+        return newContainingClass?.findBytecodeMethod(original.name, erasedSignature)
     }
 
     /**
@@ -479,7 +479,7 @@ private constructor(
         // Item must be usable from kotlin.
         if (TargetLanguage.KOTLIN !in candidate.targetLanguages) return false
         // Items must have the same name.
-        if (candidate.name() != original.name()) return false
+        if (candidate.name != original.name) return false
         // The new item can't be less visible than the old.
         if (candidate.modifiers.visibilityLevel < original.modifiers.visibilityLevel) return false
         // While it might be possible to switch to a method with a different return type in some
@@ -530,7 +530,7 @@ private constructor(
         candidate: ParameterItem,
     ): Boolean {
         // Since the item could be called using named parameters, the name can't change.
-        if (original.name() != candidate.name()) return false
+        if (original.name != candidate.name) return false
 
         // Parameter types must be compatible.
         if (!isCompatibleKotlinOverloadParameterType(original.type(), candidate.type()))
@@ -1167,7 +1167,7 @@ private constructor(
             val oldThrowableClass = throwType.asErasedClass(old.codebase) ?: continue
             if (!new.throws(oldThrowableClass.qualifiedName)) {
                 // exclude 'throws' changes to finalize() overrides with no arguments
-                if (old.name() != "finalize" || old.parameters().isNotEmpty()) {
+                if (old.name != "finalize" || old.parameters().isNotEmpty()) {
                     // Check whether the exception is unchecked in the new codebase, because if a
                     // previously checked exception became unchecked, callers no longer need to
                     // catch or declare it, so removing it from the throws list is not breaking.
@@ -1194,7 +1194,7 @@ private constructor(
             val throwableClass = throwType.asErasedClass(new.codebase) ?: continue
             if (!old.throws(throwableClass.qualifiedName)) {
                 // exclude 'throws' changes to finalize() overrides with no arguments
-                if (!(old.name() == "finalize" && old.parameters().isEmpty())) {
+                if (!(old.name == "finalize" && old.parameters().isEmpty())) {
                     val message =
                         "${new.describeCallableItem(capitalize = true)} added thrown exception ${throwType.description()}"
                     report(Issues.CHANGED_THROWS, new, message, oldItem = old)
@@ -1791,7 +1791,7 @@ private constructor(
     override fun removedFieldItem(old: FieldItem, from: ClassItem) {
         val inherited =
             from.findField(
-                old.name(),
+                old.name,
                 includeSuperClasses = true,
                 includeInterfaces = from.isInterface
             )

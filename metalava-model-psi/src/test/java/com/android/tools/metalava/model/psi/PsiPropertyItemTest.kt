@@ -54,14 +54,14 @@ class PsiPropertyItemTest : BaseModelTest() {
             )
         ) {
             val properties = codebase.assertClass("Foo").properties
-            val myVal = properties.single { it.name() == "myVal" }
-            val myVar = properties.single { it.name() == "myVar" }
+            val myVal = properties.single { it.name == "myVal" }
+            val myVar = properties.single { it.name == "myVar" }
 
             assertNotNull(myVal.getter)
             assertNotNull(myVar.getter)
 
-            assertEquals("getMyVal", myVal.getter?.name())
-            assertEquals("getMyVar", myVar.getter?.name())
+            assertEquals("getMyVal", myVal.getter?.name)
+            assertEquals("getMyVar", myVar.getter?.name)
 
             assertSame(myVal, myVal.getter?.property)
             assertSame(myVar, myVar.getter?.property)
@@ -74,7 +74,7 @@ class PsiPropertyItemTest : BaseModelTest() {
             val myVar = codebase.assertClass("Foo").properties.single()
 
             assertNotNull(myVar.setter)
-            assertEquals("setMyVar", myVar.setter?.name())
+            assertEquals("setMyVar", myVar.setter?.name)
             assertSame(myVar, myVar.setter?.property)
         }
     }
@@ -98,9 +98,9 @@ class PsiPropertyItemTest : BaseModelTest() {
             )
         ) {
             val properties = codebase.assertClass("Foo").properties
-            val internalSet = properties.single { it.name() == "internalSet" }
-            val privateSet = properties.single { it.name() == "privateSet" }
-            val privateCustomSet = properties.single { it.name() == "privateCustomSet" }
+            val internalSet = properties.single { it.name == "internalSet" }
+            val privateSet = properties.single { it.name == "privateSet" }
+            val privateCustomSet = properties.single { it.name == "privateCustomSet" }
 
             assertTrue(internalSet.isPublic)
             assertTrue(internalSet.getter!!.isPublic)
@@ -129,13 +129,13 @@ class PsiPropertyItemTest : BaseModelTest() {
             )
         ) {
             val properties = codebase.assertClass("Foo").properties
-            val withField = properties.single { it.name() == "withField" }
-            val withoutField = properties.single { it.name() == "withoutField" }
+            val withField = properties.single { it.name == "withField" }
+            val withoutField = properties.single { it.name == "withoutField" }
 
             assertNull(withoutField.backingField)
 
             assertNotNull(withField.backingField)
-            assertEquals("withField", withField.backingField?.name())
+            assertEquals("withField", withField.backingField?.name)
             assertSame(withField, withField.backingField?.property)
         }
     }
@@ -221,26 +221,26 @@ class PsiPropertyItemTest : BaseModelTest() {
             )
         ) {
             val properties = codebase.assertClass("Foo").properties
-            val withField = properties.single { it.name() == "withField" }
-            val withoutField = properties.single { it.name() == "withoutField" }
-            val withoutFieldOnGetter = properties.single { it.name() == "withoutFieldOnGetter" }
+            val withField = properties.single { it.name == "withField" }
+            val withoutField = properties.single { it.name == "withoutField" }
+            val withoutFieldOnGetter = properties.single { it.name == "withoutFieldOnGetter" }
             val withoutFieldOnGetterAndNoUseSite =
-                properties.single { it.name() == "withoutFieldOnGetterAndNoUseSite" }
+                properties.single { it.name == "withoutFieldOnGetterAndNoUseSite" }
             val withoutFieldOnGetterAndNoUseSiteSameArg =
-                properties.single { it.name() == "withoutFieldOnGetterAndNoUseSiteSameArg" }
+                properties.single { it.name == "withoutFieldOnGetterAndNoUseSiteSameArg" }
             val withoutFieldOnGetterAndNoUseSiteDiffArg =
-                properties.single { it.name() == "withoutFieldOnGetterAndNoUseSiteDiffArg" }
-            val withoutFieldOnProperty = properties.single { it.name() == "withoutFieldOnProperty" }
+                properties.single { it.name == "withoutFieldOnGetterAndNoUseSiteDiffArg" }
+            val withoutFieldOnProperty = properties.single { it.name == "withoutFieldOnProperty" }
             val withoutFieldOnPropertyAndNoUseSite =
-                properties.single { it.name() == "withoutFieldOnPropertyAndNoUseSite" }
+                properties.single { it.name == "withoutFieldOnPropertyAndNoUseSite" }
             val withoutFieldOnPropertyAndNoUseSiteSameArg =
-                properties.single { it.name() == "withoutFieldOnPropertyAndNoUseSiteSameArg" }
+                properties.single { it.name == "withoutFieldOnPropertyAndNoUseSiteSameArg" }
             val withoutFieldOnPropertyAndNoUseSiteDiffArg =
-                properties.single { it.name() == "withoutFieldOnPropertyAndNoUseSiteDiffArg" }
+                properties.single { it.name == "withoutFieldOnPropertyAndNoUseSiteDiffArg" }
             val withoutFieldOnPropertyAndNoUseSiteDiffArgLists1 =
-                properties.single { it.name() == "withoutFieldOnPropertyAndNoUseSiteDiffArgLists1" }
+                properties.single { it.name == "withoutFieldOnPropertyAndNoUseSiteDiffArgLists1" }
             val withoutFieldOnPropertyAndNoUseSiteDiffArgLists2 =
-                properties.single { it.name() == "withoutFieldOnPropertyAndNoUseSiteDiffArgLists2" }
+                properties.single { it.name == "withoutFieldOnPropertyAndNoUseSiteDiffArgLists2" }
 
             val withFieldBackingField = withField.backingField
             assertNotNull(withFieldBackingField)
@@ -318,9 +318,9 @@ class PsiPropertyItemTest : BaseModelTest() {
             )
         ) {
             val properties = codebase.assertClass("Foo").properties
-            val parameter = properties.single { it.name() == "parameter" }
-            val body = properties.single { it.name() == "body" }
-            val accessors = properties.single { it.name() == "accessors" }
+            val parameter = properties.single { it.name == "parameter" }
+            val body = properties.single { it.name == "body" }
+            val accessors = properties.single { it.name == "accessors" }
 
             parameter.assertPrintedDocumentation(expectedOutput = "/** parameter doc */")
             body.assertPrintedDocumentation(expectedOutput = "/** body doc */")
@@ -373,7 +373,7 @@ class PsiPropertyItemTest : BaseModelTest() {
             )
             assertEquals(
                 listOf("prop1", "prop2"),
-                outerAnnotation.properties.map { it.name() }.sorted(),
+                outerAnnotation.properties.map { it.name }.sorted(),
             )
         }
     }

@@ -139,7 +139,7 @@ class CommonMethodItemTest : BaseModelTest() {
                 testClass.methods.forEach {
                     append(it.returnType())
                     append(" ")
-                    append(it.name())
+                    append(it.name)
                     append("(")
                     it.parameters().forEachIndexed { i, p ->
                         if (i > 0) {

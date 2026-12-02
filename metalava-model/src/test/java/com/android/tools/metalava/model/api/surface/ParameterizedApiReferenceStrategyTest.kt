@@ -89,7 +89,7 @@ class ParameterizedApiReferenceStrategyTest(private val params: Params) {
                 when (from) {
                     null -> "null"
                     is ClassItem -> from.simpleName
-                    is MemberItem -> "${from.containingClass.simpleName}.${from.name()}"
+                    is MemberItem -> "${from.containingClass.simpleName}.${from.name}"
                     else -> from.toString()
                 }
             append("from=$fromName, ")

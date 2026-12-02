@@ -1767,7 +1767,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             PrintWriter(writer).use { out ->
                 for (field in fields) {
                     field.documentation?.print(out)
-                    out.println("Field ${field.name()}:")
+                    out.println("Field ${field.name}:")
                     out.println()
                 }
             }

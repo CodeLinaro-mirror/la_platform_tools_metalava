@@ -23,13 +23,10 @@ interface MemberItem : ClassContentItem, SelectableItem, ApiMember {
      * The name of this method/field. Constructors have the same name as their containing class'
      * simple name
      */
-    fun name(): String
-
     override val name: String
-        get() = name()
 
     /** Returns the internal name of the method, as seen in bytecode */
-    fun internalName(): String = name()
+    fun internalName(): String = name
 
     /** The containing class */
     override val containingClass: ClassItem

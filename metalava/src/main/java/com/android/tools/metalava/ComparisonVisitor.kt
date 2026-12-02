@@ -490,7 +490,7 @@ object CodebaseComparator {
             if (old is FieldItem && newParent is ClassItem) {
                 val superField =
                     newParent.findField(
-                        fieldName = old.name(),
+                        fieldName = old.name,
                         includeSuperClasses = true,
                         includeInterfaces = true
                     )
@@ -608,7 +608,7 @@ object CodebaseComparator {
                         // whether they are the same or different.
                         // delta is 0 when the methods are the same, else not 0
                         // Start by comparing the names
-                        var delta = item1.name().compareTo((item2 as CallableItem).name())
+                        var delta = item1.name.compareTo((item2 as CallableItem).name)
                         if (delta == 0) {
                             // If the names are the same then compare the number of parameters
                             val parameters1 = item1.parameters()
@@ -693,10 +693,10 @@ object CodebaseComparator {
                         delta
                     }
                     is FieldItem -> {
-                        item1.name().compareTo((item2 as FieldItem).name())
+                        item1.name.compareTo((item2 as FieldItem).name)
                     }
                     is PropertyItem -> {
-                        var delta = item1.name().compareTo((item2 as PropertyItem).name())
+                        var delta = item1.name.compareTo((item2 as PropertyItem).name)
                         if (delta == 0) {
                             // If the properties have the same name, additionally check the receiver
                             // types.

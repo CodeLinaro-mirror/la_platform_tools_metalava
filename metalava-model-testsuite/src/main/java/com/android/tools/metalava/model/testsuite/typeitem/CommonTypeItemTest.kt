@@ -525,20 +525,20 @@ class CommonTypeItemTest : BaseModelTest() {
             val foo = codebase.assertClass("test.pkg.Foo")
             val fooTypeParam = foo.typeParameterList.single()
 
-            val bar1 = foo.methods.single { it.name() == "bar1" }
+            val bar1 = foo.methods.single { it.name == "bar1" }
             val bar1Return = bar1.returnType()
             bar1Return.assertReferencesTypeParameter(fooTypeParam)
 
-            val bar2 = foo.methods.single { it.name() == "bar2" }
+            val bar2 = foo.methods.single { it.name == "bar2" }
             val bar2TypeParam = bar2.typeParameterList.single()
             val bar2Return = bar2.returnType()
             bar2Return.assertReferencesTypeParameter(bar2TypeParam)
 
-            val bar3 = foo.methods.single { it.name() == "bar3" }
+            val bar3 = foo.methods.single { it.name == "bar3" }
             val bar3Return = bar3.returnType()
             bar3Return.assertReferencesTypeParameter(fooTypeParam)
 
-            val bar4 = foo.methods.single { it.name() == "bar4" }
+            val bar4 = foo.methods.single { it.name == "bar4" }
             val bar4TypeParam = bar4.typeParameterList.single()
             val bar4Return = bar4.returnType()
             bar4Return.assertReferencesTypeParameter(bar4TypeParam)
@@ -587,20 +587,20 @@ class CommonTypeItemTest : BaseModelTest() {
             val foo = codebase.assertClass("test.pkg.Foo")
             val fooParam = foo.typeParameterList.single()
 
-            val bar1 = foo.methods.single { it.name() == "bar1" }
+            val bar1 = foo.methods.single { it.name == "bar1" }
             val bar1Param = bar1.parameters().single().type()
             bar1Param.assertReferencesTypeParameter(fooParam)
 
-            val bar2 = foo.methods.single { it.name() == "bar2" }
+            val bar2 = foo.methods.single { it.name == "bar2" }
             val bar2TypeParam = bar2.typeParameterList.single()
             val bar2Param = bar2.parameters().single().type()
             bar2Param.assertReferencesTypeParameter(bar2TypeParam)
 
-            val bar3 = foo.methods.single { it.name() == "bar3" }
+            val bar3 = foo.methods.single { it.name == "bar3" }
             val bar3Param = bar3.parameters().single().type()
             bar3Param.assertReferencesTypeParameter(fooParam)
 
-            val bar4 = foo.methods.single { it.name() == "bar4" }
+            val bar4 = foo.methods.single { it.name == "bar4" }
             val bar4TypeParam = bar4.typeParameterList.single()
             val bar4Param = bar4.parameters().single().type()
             bar4Param.assertReferencesTypeParameter(bar4TypeParam)
@@ -640,7 +640,7 @@ class CommonTypeItemTest : BaseModelTest() {
             val foo = codebase.assertClass("test.pkg.Foo")
             val fooParam = foo.typeParameterList.single()
 
-            val fieldType = foo.fields.single { it.name() == "foo" }.type()
+            val fieldType = foo.fields.single { it.name == "foo" }.type()
             fieldType.assertReferencesTypeParameter(fooParam)
         }
     }
@@ -672,7 +672,7 @@ class CommonTypeItemTest : BaseModelTest() {
             val foo = codebase.assertClass("test.pkg.Foo")
             val fooParam = foo.typeParameterList.single()
 
-            val propertyType = foo.properties.single { it.name() == "foo" }.type()
+            val propertyType = foo.properties.single { it.name == "foo" }.type()
             propertyType.assertReferencesTypeParameter(fooParam)
         }
     }
@@ -1271,7 +1271,7 @@ class CommonTypeItemTest : BaseModelTest() {
                 name: String,
                 body: TypeArgumentTypeItem.() -> Unit
             ) {
-                val method = methods.single { it.name() == name }
+                val method = methods.single { it.name == name }
                 val paramType = method.parameters().single().type()
                 paramType.assertClassTypeItem {
                     assertThat(qualifiedName).isEqualTo("java.util.Collection")
@@ -1513,13 +1513,13 @@ class CommonTypeItemTest : BaseModelTest() {
             val afterMatchingConversionSuffix = "AfterMatchingConversion"
             val fieldsToCheck =
                 fooClass.fields.filter {
-                    it.name() != "numberType" && !it.name().endsWith(afterMatchingConversionSuffix)
+                    it.name != "numberType" && !it.name.endsWith(afterMatchingConversionSuffix)
                 }
 
             for (fieldItem in fieldsToCheck) {
                 val fieldType = fieldItem.type()
 
-                val fieldName = fieldItem.name()
+                val fieldName = fieldItem.name
                 val expectedMatchedFieldType =
                     fooClass.assertField(fieldName + afterMatchingConversionSuffix).type()
 
@@ -1621,7 +1621,7 @@ class CommonTypeItemTest : BaseModelTest() {
             // Iterate over the methods
             val types = buildString {
                 for (method in inputClass.methods) {
-                    val name = method.name()
+                    val name = method.name
                     val typeToTest = method.returnType()
 
                     fun TypeItem.typeInfo() =
@@ -1794,7 +1794,7 @@ class CommonTypeItemTest : BaseModelTest() {
             // Iterate over the methods
             val types = buildString {
                 for (method in inputClass.methods) {
-                    val name = method.name()
+                    val name = method.name
                     val typeToTest = method.returnType()
 
                     fun TypeItem.typeInfo() =
@@ -2073,10 +2073,10 @@ class CommonTypeItemTest : BaseModelTest() {
                 )
         ) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val notDeprecated = foo.methods.single { it.name() == "notDeprecated" }
-            val deprecatedWarning = foo.methods.single { it.name() == "deprecatedWarning" }
-            val deprecatedError = foo.methods.single { it.name() == "deprecatedError" }
-            val deprecatedHidden = foo.methods.single { it.name() == "deprecatedHidden" }
+            val notDeprecated = foo.methods.single { it.name == "notDeprecated" }
+            val deprecatedWarning = foo.methods.single { it.name == "deprecatedWarning" }
+            val deprecatedError = foo.methods.single { it.name == "deprecatedError" }
+            val deprecatedHidden = foo.methods.single { it.name == "deprecatedHidden" }
 
             fun MethodItem.firstParameterIsVarargs() =
                 (parameters().first().type() as ArrayTypeItem).isVarargs

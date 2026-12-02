@@ -171,7 +171,7 @@ class SignatureInputOutputTest : Assertions {
             assertThat(foo.properties).hasSize(1)
 
             val prop = foo.properties.single()
-            assertThat(prop.name()).isEqualTo("foo")
+            assertThat(prop.name).isEqualTo("foo")
             assertThat(prop.type().isString()).isTrue()
             assertThat(prop.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
         }
@@ -192,7 +192,7 @@ class SignatureInputOutputTest : Assertions {
             assertThat(foo.fields).hasSize(1)
 
             val field = foo.fields.single()
-            assertThat(field.name()).isEqualTo("foo")
+            assertThat(field.name).isEqualTo("foo")
             assertThat(field.type().isString()).isTrue()
             assertThat(field.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PROTECTED)
             assertThat(field.constantValue).isNull()
@@ -214,7 +214,7 @@ class SignatureInputOutputTest : Assertions {
             assertThat(foo.fields).hasSize(1)
 
             val field = foo.fields.single()
-            assertThat(field.name()).isEqualTo("foo")
+            assertThat(field.name).isEqualTo("foo")
             assertThat(field.type().isString()).isTrue()
             assertThat(field.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(field.modifiers.isStatic).isTrue()
@@ -237,7 +237,7 @@ class SignatureInputOutputTest : Assertions {
             assertThat(foo.methods).hasSize(1)
 
             val method = foo.methods.single()
-            assertThat(method.name()).isEqualTo("foo")
+            assertThat(method.name).isEqualTo("foo")
             assertThat(method.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(method.returnType().isString()).isTrue()
             assertThat(method.parameters()).isEmpty()
@@ -259,7 +259,7 @@ class SignatureInputOutputTest : Assertions {
             assertThat(foo.methods).hasSize(1)
 
             val method = foo.methods.single()
-            assertThat(method.name()).isEqualTo("foo")
+            assertThat(method.name).isEqualTo("foo")
             assertThat(method.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat((method.returnType() as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.VOID)
@@ -286,7 +286,7 @@ class SignatureInputOutputTest : Assertions {
             assertThat(foo.methods).hasSize(1)
 
             val method = foo.methods.single()
-            assertThat(method.name()).isEqualTo("foo")
+            assertThat(method.name).isEqualTo("foo")
             assertThat(method.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat((method.returnType() as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
@@ -313,7 +313,7 @@ class SignatureInputOutputTest : Assertions {
 
             assertThat(method.parameters()).hasSize(1)
             val param = method.parameters().single()
-            assertThat(param.name()).isEqualTo("arg")
+            assertThat(param.name).isEqualTo("arg")
             assertThat(param.publicName).isEqualTo("arg")
             assertThat((param.type() as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
@@ -336,7 +336,7 @@ class SignatureInputOutputTest : Assertions {
 
             assertThat(method.parameters()).hasSize(1)
             val param = method.parameters().single()
-            assertThat(param.name()).isEqualTo("arg")
+            assertThat(param.name).isEqualTo("arg")
             assertThat(param.publicName).isEqualTo("arg")
             assertThat((param.type() as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
@@ -361,7 +361,7 @@ class SignatureInputOutputTest : Assertions {
 
             assertThat(method.parameters()).hasSize(1)
             val param = method.parameters().single()
-            assertThat(param.name()).isEqualTo("vals")
+            assertThat(param.name).isEqualTo("vals")
             assertThat(param.publicName).isEqualTo("vals")
 
             assertThat((param.type() as ArrayTypeItem).isVarargs).isTrue()
@@ -387,7 +387,7 @@ class SignatureInputOutputTest : Assertions {
 
             assertThat(method.parameters()).hasSize(1)
             val param = method.parameters().single()
-            assertThat(param.name()).isEqualTo("arg1")
+            assertThat(param.name).isEqualTo("arg1")
             assertThat(param.publicName).isNull()
             assertThat((param.type() as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
@@ -410,7 +410,7 @@ class SignatureInputOutputTest : Assertions {
 
             assertThat(method.parameters()).hasSize(1)
             val param = method.parameters().single()
-            assertThat(param.name()).isEqualTo("arg1")
+            assertThat(param.name).isEqualTo("arg1")
             assertThat(param.publicName).isNull()
             assertThat((param.type() as ClassTypeItem).qualifiedName).isEqualTo("test.pkg.Foo")
             assertThat(param.modifiers.isVolatile).isTrue()
@@ -435,14 +435,14 @@ class SignatureInputOutputTest : Assertions {
 
             // i: int
             val p0 = method.parameters()[0]
-            assertThat(p0.name()).isEqualTo("i")
+            assertThat(p0.name).isEqualTo("i")
             assertThat(p0.publicName).isEqualTo("i")
             assertThat((p0.type() as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
 
             // map: java.util.Map<java.lang.String, java.lang.Object>
             val p1 = method.parameters()[1]
-            assertThat(p1.name()).isEqualTo("map")
+            assertThat(p1.name).isEqualTo("map")
             assertThat(p1.publicName).isEqualTo("map")
             val mapType = p1.type() as ClassTypeItem
             assertThat(mapType.qualifiedName).isEqualTo("java.util.Map")
@@ -452,7 +452,7 @@ class SignatureInputOutputTest : Assertions {
 
             // arr: String[]
             val p2 = method.parameters()[2]
-            assertThat(p2.name()).isEqualTo("arr")
+            assertThat(p2.name).isEqualTo("arr")
             assertThat(p2.publicName).isEqualTo("arr")
             assertThat((p2.type() as ArrayTypeItem).componentType.isString()).isTrue()
         }
@@ -476,14 +476,14 @@ class SignatureInputOutputTest : Assertions {
 
             // _: int
             val p0 = method.parameters()[0]
-            assertThat(p0.name()).isEqualTo("arg1")
+            assertThat(p0.name).isEqualTo("arg1")
             assertThat(p0.publicName).isNull()
             assertThat((p0.type() as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
 
             // _: java.util.Map<java.lang.String, java.lang.Object>
             val p1 = method.parameters()[1]
-            assertThat(p1.name()).isEqualTo("arg2")
+            assertThat(p1.name).isEqualTo("arg2")
             assertThat(p1.publicName).isNull()
             val mapType = p1.type() as ClassTypeItem
             assertThat(mapType.qualifiedName).isEqualTo("java.util.Map")
@@ -493,7 +493,7 @@ class SignatureInputOutputTest : Assertions {
 
             // _: String[]
             val p2 = method.parameters()[2]
-            assertThat(p2.name()).isEqualTo("arg3")
+            assertThat(p2.name).isEqualTo("arg3")
             assertThat(p2.publicName).isNull()
             assertThat((p2.type() as ArrayTypeItem).componentType.isString()).isTrue()
         }

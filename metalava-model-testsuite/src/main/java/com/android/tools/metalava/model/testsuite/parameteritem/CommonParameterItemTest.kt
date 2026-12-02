@@ -197,7 +197,7 @@ class CommonParameterItemTest : BaseModelTest() {
         ) {
             val parameterItem =
                 codebase.assertClass("test.pkg.Bar").methods.single().parameters().single()
-            assertEquals("name()", "baz", parameterItem.name())
+            assertEquals("name()", "baz", parameterItem.name)
             assertEquals("publicName()", "baz", parameterItem.publicName)
         }
     }
@@ -263,7 +263,7 @@ class CommonParameterItemTest : BaseModelTest() {
             // The parameter name is stored in the class's MethodParameters attribute, but
             // `publicName()` should still return null because parameter names are not part of the
             // API of Java classes.
-            assertEquals("name()", "obj", parameterItem.name())
+            assertEquals("name()", "obj", parameterItem.name)
             assertNull("publicName()", parameterItem.publicName)
         }
     }
@@ -302,7 +302,7 @@ class CommonParameterItemTest : BaseModelTest() {
             for (i in parameterItems.indices) {
                 val parameterItem = parameterItems[i]
                 val expectedName = expectedNames[i]
-                assertEquals("$i:name()", expectedName, parameterItem.name())
+                assertEquals("$i:name()", expectedName, parameterItem.name)
                 assertNull("$i:publicName()$parameterItem", parameterItem.publicName)
             }
         }
@@ -359,7 +359,7 @@ class CommonParameterItemTest : BaseModelTest() {
             val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
+                val name = method.name
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
@@ -422,7 +422,7 @@ class CommonParameterItemTest : BaseModelTest() {
             val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
+                val name = method.name
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
@@ -480,7 +480,7 @@ class CommonParameterItemTest : BaseModelTest() {
             val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
+                val name = method.name
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
@@ -527,7 +527,7 @@ class CommonParameterItemTest : BaseModelTest() {
             val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
+                val name = method.name
                 val parameterItem = method.parameters().single()
 
                 // Make sure that it is modelled as a varargs parameter.
@@ -565,7 +565,7 @@ class CommonParameterItemTest : BaseModelTest() {
             val methods = codebase.assertClass("test.pkg.TestKt").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
+                val name = method.name
                 val parameterItem = method.parameters().first()
 
                 // Make sure that it is modelled as a varargs parameter.
@@ -603,7 +603,7 @@ class CommonParameterItemTest : BaseModelTest() {
             val methods = codebase.assertClass("test.pkg.TestKt").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
+                val name = method.name
                 val parameterItem = method.parameters().single()
 
                 // Make sure that it is modelled as a varargs parameter.
@@ -663,7 +663,7 @@ class CommonParameterItemTest : BaseModelTest() {
             val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
+                val name = method.name
                 val parameterItem = method.parameters().single()
 
                 // Make sure that it is modelled as a varargs parameter if expected

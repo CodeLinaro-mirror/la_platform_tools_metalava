@@ -272,7 +272,7 @@ class ExtractAnnotations(
                 } else {
                     sb.append(escapeXml(returnType().toTypeString()))
                     sb.append(' ')
-                    sb.append(escapeXml(name()))
+                    sb.append(escapeXml(name))
                 }
 
                 sb.append('(')
@@ -303,7 +303,7 @@ class ExtractAnnotations(
                 return sb.toString()
             }
             is FieldItem -> {
-                return escapeXml(containingClass.qualifiedName) + " " + name()
+                return escapeXml(containingClass.qualifiedName) + " " + name
             }
             is ParameterItem -> {
                 return parent.getExternalAnnotationSignature() + " " + this.parameterIndex

@@ -62,7 +62,7 @@ interface RecordComponentItem : Item {
         if (this === other) return true
         if (other !is PropertyItem) return false
 
-        return name == other.name() && containingClass == other.containingClass
+        return name == other.name && containingClass == other.containingClass
     }
 
     override fun hashCodeForItem() = Objects.hash(name)

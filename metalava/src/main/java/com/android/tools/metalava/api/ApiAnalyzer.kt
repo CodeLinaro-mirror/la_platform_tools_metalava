@@ -362,7 +362,7 @@ class ApiAnalyzer(
                     Issues.REQUIRES_SYSTEM_PERMISSION,
                     method,
                     "Method '" +
-                        method.name() +
+                        method.name +
                         "' must be protected with a system permission; it currently" +
                         " allows non-system callers holding " +
                         nonSystem.toString()
@@ -374,7 +374,7 @@ class ApiAnalyzer(
             reporter.report(
                 Issues.REQUIRES_SYSTEM_PERMISSION,
                 method,
-                "Method '" + method.name() + "' must be protected with a system permission."
+                "Method '" + method.name + "' must be protected with a system permission."
             )
         }
     }
@@ -496,7 +496,7 @@ class ApiAnalyzer(
                             reporter.report(
                                 Issues.HIDDEN_ABSTRACT_METHOD,
                                 m,
-                                "${m.name()} cannot be hidden and abstract when " +
+                                "${m.name} cannot be hidden and abstract when " +
                                     "${cl.simpleName} has a visible constructor, in case a " +
                                     "third-party attempts to subclass it."
                             )
@@ -508,7 +508,7 @@ class ApiAnalyzer(
                             reporter.report(
                                 Issues.HIDDEN_ABSTRACT_METHOD_IN_INTERFACE,
                                 m,
-                                "${m.name()} cannot be hidden and abstract when " +
+                                "${m.name} cannot be hidden and abstract when " +
                                     "${cl.simpleName} is a non-sealed interface, in case a " +
                                     "third-party attempts to subclass it."
                             )
@@ -521,7 +521,7 @@ class ApiAnalyzer(
                         reporter.report(
                             Issues.DEPRECATED,
                             m,
-                            "Method " + cl.qualifiedName + "." + m.name() + " is deprecated"
+                            "Method " + cl.qualifiedName + "." + m.name + " is deprecated"
                         )
                     }
 
@@ -609,7 +609,7 @@ class ApiAnalyzer(
                             reporter.report(
                                 Issues.REFERENCES_DEPRECATED,
                                 containingMethod,
-                                "$usage references deprecated type $classType in ${containingClass.qualifiedName}.${containingMethod.name()}(): this method should also be deprecated"
+                                "$usage references deprecated type $classType in ${containingClass.qualifiedName}.${containingMethod.name}(): this method should also be deprecated"
                             )
                         }
                     }

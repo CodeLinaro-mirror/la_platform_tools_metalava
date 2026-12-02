@@ -100,8 +100,8 @@ class CommonPropertyItemTest : BaseModelTest() {
             val barClass = codebase.assertClass("test.pkg.Bar")
             val property = barClass.assertProperty("foo")
             val methods = barClass.methods
-            val getter = methods.single { it.name() == "getFoo" }
-            val setter = methods.single { it.name() == "setFoo" }
+            val getter = methods.single { it.name == "getFoo" }
+            val setter = methods.single { it.name == "setFoo" }
             assertEquals("property originallyDeprecated", true, property.originallyDeprecated)
             assertEquals("getter originallyDeprecated", true, getter.originallyDeprecated)
             assertEquals("setter originallyDeprecated", true, setter.originallyDeprecated)
@@ -158,7 +158,7 @@ class CommonPropertyItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fieldItem = fooClass.fields.single()
-            assertThat(fieldItem.name()).isEqualTo("delegatingList\$delegate")
+            assertThat(fieldItem.name).isEqualTo("delegatingList\$delegate")
             val fieldType = fieldItem.type()
             fieldType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))
@@ -168,7 +168,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             }
 
             val propertyItem = fooClass.properties.single()
-            assertThat(propertyItem.name()).isEqualTo("delegatingList")
+            assertThat(propertyItem.name).isEqualTo("delegatingList")
             val propertyType = propertyItem.type()
             propertyType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))
@@ -193,7 +193,7 @@ class CommonPropertyItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fieldItem = fooClass.fields.single()
-            assertThat(fieldItem.name()).isEqualTo("delegatingList\$delegate")
+            assertThat(fieldItem.name).isEqualTo("delegatingList\$delegate")
             val fieldType = fieldItem.type()
             fieldType.assertClassTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))
@@ -203,7 +203,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             }
 
             val propertyItem = fooClass.properties.single()
-            assertThat(propertyItem.name()).isEqualTo("delegatingList")
+            assertThat(propertyItem.name).isEqualTo("delegatingList")
             val propertyType = propertyItem.type()
             propertyType.assertLambdaTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))
@@ -1492,7 +1492,7 @@ class CommonPropertyItemTest : BaseModelTest() {
             ) {
                 assertThat(parent).isEqualTo(expectedParent)
                 assertThat(containingCallable).isNull()
-                assertThat(name()).isEqualTo(expectedName)
+                assertThat(name).isEqualTo(expectedName)
                 // "_" is used as a non-public name
                 assertThat(publicName).isEqualTo(expectedName.takeUnless { it == "_" })
                 assertThat(parameterIndex).isEqualTo(expectedIndex)

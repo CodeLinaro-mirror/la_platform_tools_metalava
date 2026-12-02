@@ -1097,7 +1097,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
 
             testClass.methods
-                .single { it.name() == "method1" }
+                .single { it.name == "method1" }
                 .let { methodItem ->
                     val annotation = methodItem.modifiers.annotations.single()
 
@@ -1110,7 +1110,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
                 }
 
             testClass.methods
-                .single { it.name() == "method2" }
+                .single { it.name == "method2" }
                 .let { methodItem ->
                     val annotation = methodItem.modifiers.annotations.single()
 

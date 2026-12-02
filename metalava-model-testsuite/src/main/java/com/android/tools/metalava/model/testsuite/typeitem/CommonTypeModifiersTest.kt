@@ -1690,16 +1690,14 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val nonNullConstantType =
-                fooClass.fields.single { it.name() == "nonNullStringConstant" }.type()
+                fooClass.fields.single { it.name == "nonNullStringConstant" }.type()
             // Nullability not set through an annotation.
             nonNullConstantType.assertHasNonNullNullability(expectAnnotation = false)
 
-            val nullConstantType =
-                fooClass.fields.single { it.name() == "nullStringConstant" }.type()
+            val nullConstantType = fooClass.fields.single { it.name == "nullStringConstant" }.type()
             nullConstantType.assertHasPlatformNullability()
 
-            val nonConstantType =
-                fooClass.fields.single { it.name() == "nullStringConstant" }.type()
+            val nonConstantType = fooClass.fields.single { it.name == "nullStringConstant" }.type()
             nonConstantType.assertHasPlatformNullability()
         }
     }
@@ -2053,7 +2051,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val nullableStringProp = fooClass.properties.single { it.name() == "nullableString" }
+            val nullableStringProp = fooClass.properties.single { it.name == "nullableString" }
             nullableStringProp.type().assertHasNullableNullability(expectAnnotation = false)
             nullableStringProp.getter!!
                 .returnType()
@@ -2065,7 +2063,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 .assertHasNullableNullability(expectAnnotation = false)
 
             val nonNullListProp =
-                fooClass.properties.single { it.name() == "nonNullListNullableString" }
+                fooClass.properties.single { it.name == "nonNullListNullableString" }
             val propType = nonNullListProp.type()
             val getterType = nonNullListProp.getter!!.returnType()
             val setterType = nonNullListProp.setter!!.parameters().single().type()

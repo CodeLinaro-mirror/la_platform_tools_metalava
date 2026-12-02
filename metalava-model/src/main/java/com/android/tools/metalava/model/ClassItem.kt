@@ -595,7 +595,7 @@ interface ClassItem :
         includeSuperClasses: Boolean = false,
         includeInterfaces: Boolean = false,
     ): FieldItem? {
-        val field = fields.firstOrNull { it.name() == fieldName }
+        val field = fields.firstOrNull { it.name == fieldName }
         if (field != null) {
             return field
         }
@@ -623,7 +623,7 @@ interface ClassItem :
             superClass?.let { superCls ->
                 if (visited.add(superCls)) {
                     superCls.fields
-                        .firstOrNull { it.name() == fieldName }
+                        .firstOrNull { it.name == fieldName }
                         ?.let {
                             return it
                         }
@@ -641,7 +641,7 @@ interface ClassItem :
                 val cls = itf.resolveClass(codebase) ?: continue
                 if (!visited.add(cls)) continue
                 cls.fields
-                    .firstOrNull { it.name() == fieldName }
+                    .firstOrNull { it.name == fieldName }
                     ?.let {
                         return it
                     }
@@ -682,7 +682,7 @@ interface ClassItem :
     /** Find a property declared directly on this class matching [template]. */
     private fun findDirectProperty(template: PropertyItem): PropertyItem? =
         properties.firstOrNull {
-            it.name() == template.name() &&
+            it.name == template.name &&
                 PropertyItem.equalReceivers(template.receiver, it.receiver) &&
                 PropertyItem.equalContextParameters(
                     template.contextParameters,
@@ -749,7 +749,7 @@ interface ClassItem :
      */
     fun findBytecodeMethod(methodName: String, parameters: String) =
         methods.firstOrNull {
-            it.name() == methodName &&
+            it.name == methodName &&
                 TargetLanguage.BYTECODE in it.targetLanguages &&
                 parametersMatch(it, parameters)
         }

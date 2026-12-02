@@ -71,7 +71,7 @@ interface CallableItem :
         append(containingClass.qualifiedName)
         if (!isConstructor) {
             append('.')
-            append(name())
+            append(name)
         }
         if (includeParameterNames || includeParameterTypes) {
             append('(')
@@ -92,7 +92,7 @@ interface CallableItem :
                     }
                 }
                 if (includeParameterNames) {
-                    append(parameter.publicName ?: parameter.name())
+                    append(parameter.publicName ?: parameter.name)
                 }
             }
             append(')')
@@ -168,7 +168,7 @@ interface CallableItem :
             append(containingPackage.qualifiedName)
         }
         append("#")
-        append(name())
+        append(name)
         append("(")
         parameters().joinTo(this) { it.type().toSimpleTypeString() }
         append(")")
@@ -182,7 +182,7 @@ interface CallableItem :
         // other even if the rest of this method would return true. That is because constructor
         // names MUST be the class' `simpleName`, whereas method names MUST NOT be the class'
         // `simpleName`.
-        if (name() != other.name()) {
+        if (name != other.name) {
             return false
         }
 
@@ -226,7 +226,7 @@ interface CallableItem :
 
     override fun hashCodeForItem(): Int {
         // Just use the callable name, containing class and number of parameters.
-        return Objects.hash(name(), containingClass, parameters().size)
+        return Objects.hash(name, containingClass, parameters().size)
     }
 
     /**
@@ -242,7 +242,7 @@ interface CallableItem :
         // other even if the rest of this method would return true. That is because constructor
         // names MUST be the class' `simpleName`, whereas method names MUST NOT be the class'
         // `simpleName`.
-        if (name() != other.name()) {
+        if (name != other.name) {
             return false
         }
 
@@ -377,8 +377,8 @@ interface CallableItem :
             o2: CallableItem,
             overloadsInSourceOrder: Boolean
         ): Int {
-            val name1 = o1.name()
-            val name2 = o2.name()
+            val name1 = o1.name
+            val name2 = o2.name
             if (name1 == name2) {
                 if (overloadsInSourceOrder) {
                     val rankDelta = o1.sortingRank - o2.sortingRank

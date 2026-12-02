@@ -210,7 +210,7 @@ class CommonRecordClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodNames = testClass.methods.map { it.name() }.sorted()
+            val methodNames = testClass.methods.map { it.name }.sorted()
 
             assertEquals(listOf("a"), methodNames)
         }
@@ -243,7 +243,7 @@ class CommonRecordClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodNames = testClass.methods.map { it.name() }.sorted()
+            val methodNames = testClass.methods.map { it.name }.sorted()
 
             assertEquals(listOf("a", "equals", "hashCode", "toString"), methodNames)
         }

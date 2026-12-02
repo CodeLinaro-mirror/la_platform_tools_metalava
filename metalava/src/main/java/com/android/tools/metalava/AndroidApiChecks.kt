@@ -89,11 +89,11 @@ class AndroidApiChecks(
                 override fun visitMethod(method: MethodItem) {
                     val documentation = method.documentation ?: return
                     val content = documentation.blockTagDescription("return") ?: return
-                    checkSummary(method, content, "Return value of method '${method.name()}'")
+                    checkSummary(method, content, "Return value of method '${method.name}'")
                     checkVariable(
                         method,
                         content,
-                        "Return value of '" + method.name() + "'",
+                        "Return value of '" + method.name + "'",
                         method.returnType()
                     )
                 }
@@ -101,10 +101,10 @@ class AndroidApiChecks(
                 override fun visitField(field: FieldItem) {
                     val documentation = field.documentation ?: return
                     val content = documentation.mainDescription ?: return
-                    if (field.name().contains("ACTION")) {
+                    if (field.name.contains("ACTION")) {
                         checkIntentAction(field, documentation)
                     }
-                    checkVariable(field, content, "Field '" + field.name() + "'", field.type())
+                    checkVariable(field, content, "Field '" + field.name + "'", field.type())
                 }
 
                 override fun visitParameter(parameter: ParameterItem) {
@@ -112,12 +112,12 @@ class AndroidApiChecks(
                     checkSummary(
                         parameter,
                         content,
-                        "Parameter '${parameter.name()}' of method '${parameter.parent.name()}'"
+                        "Parameter '${parameter.name}' of method '${parameter.parent.name}'"
                     )
                     checkVariable(
                         parameter,
                         content,
-                        "Parameter '" + parameter.name() + "' of '" + parameter.parent.name() + "'",
+                        "Parameter '" + parameter.name + "' of '" + parameter.parent.name + "'",
                         parameter.type()
                     )
                 }
@@ -148,7 +148,7 @@ class AndroidApiChecks(
                     reporter.report(
                         Issues.REQUIRES_PERMISSION,
                         callable,
-                        "Method '${callable.name()}' documentation duplicates auto-generated documentation by @RequiresPermission. If the permissions are only required under certain circumstances use conditional=true to suppress the auto-documentation",
+                        "Method '${callable.name}' documentation duplicates auto-generated documentation by @RequiresPermission. If the permissions are only required under certain circumstances use conditional=true to suppress the auto-documentation",
                         // TODO(b/414336151): Temporarily downgrade severity to error-when-new as
                         //   there are a few issues in Android that were not being reported
                         //   correctly before switching to the new Value model.
@@ -158,7 +158,7 @@ class AndroidApiChecks(
                     reporter.report(
                         Issues.CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED,
                         callable,
-                        "Method '${callable.name()}' documentation does not explain when the conditional permission '$perm' is required."
+                        "Method '${callable.name}' documentation does not explain when the conditional permission '$perm' is required."
                     )
                 }
             }
@@ -167,7 +167,7 @@ class AndroidApiChecks(
                 Issues.REQUIRES_PERMISSION,
                 callable,
                 "Method '" +
-                    callable.name() +
+                    callable.name +
                     "' documentation mentions permissions without declaring @RequiresPermission"
             )
         }
@@ -189,7 +189,7 @@ class AndroidApiChecks(
                 reporter.report(
                     Issues.BROADCAST_BEHAVIOR,
                     field,
-                    "Field '" + field.name() + "' is missing @BroadcastBehavior"
+                    "Field '" + field.name + "' is missing @BroadcastBehavior"
                 )
             }
             if (!hasSdkConstant) {
@@ -197,7 +197,7 @@ class AndroidApiChecks(
                     Issues.SDK_CONSTANT,
                     field,
                     "Field '" +
-                        field.name() +
+                        field.name +
                         "' is missing @SdkConstant(SdkConstantType.BROADCAST_INTENT_ACTION)"
                 )
             }
@@ -209,7 +209,7 @@ class AndroidApiChecks(
                     Issues.SDK_CONSTANT,
                     field,
                     "Field '" +
-                        field.name() +
+                        field.name +
                         "' is missing @SdkConstant(SdkConstantType.ACTIVITY_INTENT_ACTION)"
                 )
             }

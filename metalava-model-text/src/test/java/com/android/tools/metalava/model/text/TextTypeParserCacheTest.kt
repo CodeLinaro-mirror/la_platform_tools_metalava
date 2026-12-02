@@ -380,7 +380,7 @@ class TextTypeParserCacheTest : BaseTextCodebaseTest() {
             // Make sure that all the methods of inner1 and inner2 use the same type even though
             // they have a different set of type parameters in scope.
             for ((method1, method2) in inner1.methods.zip(inner2.methods)) {
-                assertWithMessage("method ${method1.name()}")
+                assertWithMessage("method ${method1.name}")
                     .that(method1.returnType())
                     .isSameInstanceAs(method2.returnType())
             }

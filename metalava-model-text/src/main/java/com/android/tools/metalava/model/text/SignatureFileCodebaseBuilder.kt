@@ -1182,7 +1182,7 @@ internal class SignatureFileCodebaseBuilder(
         parameters: List<ParsedParameter>,
         typeItemFactory: TextTypeItemFactory,
     ): List<ParameterItem> {
-        val methodFingerprint = MethodFingerprint(containingCallable.name(), parameters.size)
+        val methodFingerprint = MethodFingerprint(containingCallable.name, parameters.size)
         return parameters.map { it.create(containingCallable, typeItemFactory, methodFingerprint) }
     }
 

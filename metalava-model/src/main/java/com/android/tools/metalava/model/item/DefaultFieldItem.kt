@@ -82,7 +82,7 @@ internal class DefaultFieldItem(
                 targetLanguages = targetLanguages,
                 modifiers = modifiers,
                 documentationFactory = documentation.duplicatingFactory(),
-                name = name(),
+                name = name,
                 containingClass = targetContainingClass,
                 type = type,
                 isEnumConstant = isEnumConstant,

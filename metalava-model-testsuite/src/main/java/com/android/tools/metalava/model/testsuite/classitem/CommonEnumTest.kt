@@ -130,17 +130,17 @@ class CommonEnumTest : BaseModelTest() {
 
             // Make sure that only `values(String)` is in the class.
             val values = fooClass.assertMethod(JAVA_ENUM_VALUES, listOf("java.lang.String"))
-            assertThat(fooClass.methods.filter { it.name() == JAVA_ENUM_VALUES })
+            assertThat(fooClass.methods.filter { it.name == JAVA_ENUM_VALUES })
                 .isEqualTo(listOf(values))
 
             // Make sure that only `valueOf(int)` is in the class.
             val valueOf = fooClass.assertMethod(JAVA_ENUM_VALUE_OF, listOf("int"))
-            assertThat(fooClass.methods.filter { it.name() == JAVA_ENUM_VALUE_OF })
+            assertThat(fooClass.methods.filter { it.name == JAVA_ENUM_VALUE_OF })
                 .isEqualTo(listOf(valueOf))
 
             // Make sure that only `getEntries(String)` is in the class.
             val getEntries = fooClass.assertMethod("getEntries", listOf("java.lang.String"))
-            assertThat(fooClass.methods.filter { it.name() == "getEntries" })
+            assertThat(fooClass.methods.filter { it.name == "getEntries" })
                 .isEqualTo(listOf(getEntries))
         }
     }

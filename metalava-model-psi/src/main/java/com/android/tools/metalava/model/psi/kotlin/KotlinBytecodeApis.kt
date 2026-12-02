@@ -360,7 +360,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                         it.isEnumSyntheticMethod()
                     }
                     ?.also {
-                        if (it.name().endsWith(DEFAULT_MARKER)) {
+                        if (it.name.endsWith(DEFAULT_MARKER)) {
                             updateGeneratedDefaultCallable(it, classItem, isConstructor = false)
                         }
                     }
@@ -440,7 +440,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                 containingClassItem.findBytecodeConstructor(erasedParameters)
             } else {
                 containingClassItem.findBytecodeMethod(
-                    callableItem.name().removeSuffix(DEFAULT_MARKER),
+                    callableItem.name.removeSuffix(DEFAULT_MARKER),
                     erasedParameters
                 )
             } ?: return
@@ -521,7 +521,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
             }
         return callables
             .filter { callable ->
-                callable.name() == psiMethod.name &&
+                callable.name == psiMethod.name &&
                     callable.parameters().size == parameterCount &&
                     // Only look for private matches of a default constructor-marked constructor
                     // because synthetic constructors generated for public constructors with
@@ -564,7 +564,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                 callableItem is ConstructorItem ||
                     callableItem.returnType().toErasedTypeString() == erasedReturn &&
                         // Make sure not to merge separate method definitions which use JvmName.
-                        (jvmName == null || jvmName == callableItem.name())
+                        (jvmName == null || jvmName == callableItem.name)
             ) {
                 callableItem.targetLanguages = TargetLanguageSet.NOT_JAVA
             } else {
@@ -665,9 +665,9 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
     private fun CallableItem.computeNameAndDescriptor(): Pair<String, String> {
         val initialDescriptor = internalDesc(voidConstructorTypes = true)
 
-        return if (name().endsWith(DEFAULT_MARKER)) {
+        return if (name.endsWith(DEFAULT_MARKER)) {
             // Search for compiler generated default overloads with the regular method name.
-            val name = name().removeSuffix(DEFAULT_MARKER)
+            val name = name.removeSuffix(DEFAULT_MARKER)
             // Remove the extra arguments added by the compiler to the end of the signature.
             val trailingArgs = "ILjava/lang/Object;)"
             val removeDefaults =
@@ -686,7 +686,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                 name to removeDefaults.replaceFirst(containingClass.type().internalName(), "")
             }
         } else {
-            name() to initialDescriptor
+            name to initialDescriptor
         }
     }
 
@@ -701,7 +701,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
 
         // For constructors and functions generated from constructor definitions, check if there
         // is a constructor with the right signature.
-        return if (isConstructor || name().startsWith("constructor-impl")) {
+        return if (isConstructor || name.startsWith("constructor-impl")) {
             findMatchingConstructor(container)
         } else {
             val (expectedName, expectedDescriptor) = computeNameAndDescriptor()
@@ -711,9 +711,9 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                 ?.let { MetadataEntry.FunctionMetadataEntry(it) }
                 // No matching function, check if this is a property accessor.
                 ?: container.properties.firstNotNullOfOrNull {
-                    if (it.getterSignature.matches(name(), expectedDescriptor)) {
+                    if (it.getterSignature.matches(name, expectedDescriptor)) {
                         MetadataEntry.AccessorMetadataEntry(it.getter, it)
-                    } else if (it.setterSignature.matches(name(), expectedDescriptor)) {
+                    } else if (it.setterSignature.matches(name, expectedDescriptor)) {
                         MetadataEntry.AccessorMetadataEntry(it.setter!!, it)
                     } else {
                         null

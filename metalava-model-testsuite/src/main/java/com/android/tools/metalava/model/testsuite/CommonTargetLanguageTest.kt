@@ -230,7 +230,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(unboxImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(unboxImpl.modifiers.isStatic).isFalse()
 
-            assertThat(intValue.methods.map { it.name() })
+            assertThat(intValue.methods.map { it.name })
                 .containsExactly(
                     "constructor-impl",
                     "box-impl",
@@ -397,7 +397,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val nonMangledMethod = intValue.assertMethod("foo", emptyList())
             assertThat(nonMangledMethod.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
 
-            assertThat(intValue.methods.map { it.name() })
+            assertThat(intValue.methods.map { it.name })
                 .containsExactly(
                     "foo-impl",
                     "foo",
@@ -2958,7 +2958,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(differentJavaName.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.NOT_KOTLIN)
 
-            val differentKotlinName = fooClass.methods.single { it.name() == "differentKotlinName" }
+            val differentKotlinName = fooClass.methods.single { it.name == "differentKotlinName" }
             assertThat(differentKotlinName.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
 

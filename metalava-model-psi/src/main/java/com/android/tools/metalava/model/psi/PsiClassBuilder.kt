@@ -982,7 +982,7 @@ internal class PsiClassBuilder(
         containingCallableModifiers: BaseModifierList,
         psiParameters: List<PsiParameter> = psiMethod.psiParameters,
     ): List<ParameterItem> {
-        val fingerprint = MethodFingerprint(containingCallable.name(), psiParameters.size)
+        val fingerprint = MethodFingerprint(containingCallable.name, psiParameters.size)
         return psiParameters.mapIndexed { index, parameter ->
             createParameterItem(
                 containingCallable,

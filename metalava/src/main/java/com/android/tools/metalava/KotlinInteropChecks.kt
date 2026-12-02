@@ -93,8 +93,8 @@ class KotlinInteropChecks(val reporter: Reporter) {
                     if (isSamCompatible(parameter)) {
                         val message =
                             "SAM-compatible parameters (such as parameter ${i + 1}, " +
-                                "\"${parameter.name()}\", in ${
-                                method.containingClass.qualifiedName}.${method.name()
+                                "\"${parameter.name}\", in ${
+                                method.containingClass.qualifiedName}.${method.name
                                 }) should be last to improve Kotlin interoperability; see " +
                                 "https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
                         reporter.report(Issues.SAM_SHOULD_BE_LAST, method, message)
@@ -127,7 +127,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             reporter.report(
                 Issues.MISSING_JVMSTATIC,
                 method,
-                "Companion object methods like ${method.name()} should be marked @JvmStatic for Java interoperability; see https://developer.android.com/kotlin/interop#companion_functions"
+                "Companion object methods like ${method.name} should be marked @JvmStatic for Java interoperability; see https://developer.android.com/kotlin/interop#companion_functions"
             )
         }
     }
@@ -155,13 +155,13 @@ class KotlinInteropChecks(val reporter: Reporter) {
                 reporter.report(
                     Issues.MISSING_JVMSTATIC,
                     property,
-                    "Companion object constants like ${property.name()} should be using @JvmField, not @JvmStatic; see https://developer.android.com/kotlin/interop#companion_constants"
+                    "Companion object constants like ${property.name} should be using @JvmField, not @JvmStatic; see https://developer.android.com/kotlin/interop#companion_constants"
                 )
             } else if (property.backingField?.modifiers?.findAnnotation(JVM_FIELD) == null) {
                 reporter.report(
                     Issues.MISSING_JVMSTATIC,
                     property,
-                    "Companion object constants like ${property.name()} should be marked @JvmField for Java interoperability; see https://developer.android.com/kotlin/interop#companion_constants"
+                    "Companion object constants like ${property.name} should be marked @JvmField for Java interoperability; see https://developer.android.com/kotlin/interop#companion_constants"
                 )
             }
         }
@@ -184,17 +184,17 @@ class KotlinInteropChecks(val reporter: Reporter) {
             containingClass.containingClass?.isInterface != true &&
             // @JvmField can only be used when the property has a backing field. The backing
             // field is present on the containing class of the companion.
-            companionContainer?.findField(name()) != null &&
+            companionContainer?.findField(name) != null &&
             // The compiler does not allow @JvmField on value class type properties.
             !type().isValueClassType
     }
 
     private fun ensureFieldNameNotKeyword(field: FieldItem) {
-        checkKotlinKeyword(field.name(), "field", field)
+        checkKotlinKeyword(field.name, "field", field)
     }
 
     private fun ensureMethodNameNotKeyword(method: MethodItem) {
-        checkKotlinKeyword(method.name(), "method", method)
+        checkKotlinKeyword(method.name, "method", method)
     }
 
     private fun ensureDefaultParamsHaveJvmOverloads(method: MethodItem) {
@@ -214,7 +214,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             return
         }
 
-        if (method.containingClass.modifiers.isData && method.name() == "copy") {
+        if (method.containingClass.modifiers.isData && method.name == "copy") {
             // The generated copy method for a data class cannot be annotated. It is possible this
             // also skips warning for a copy method defined in source for a data class.
             return
@@ -360,7 +360,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             reporter.report(
                 Issues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
                 property,
-                "Property ${property.name()} with value class $description should use `@get:JvmName` to have a usable getter for Java clients"
+                "Property ${property.name} with value class $description should use `@get:JvmName` to have a usable getter for Java clients"
             )
         }
         val hasVisibleSetter =
@@ -369,7 +369,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             reporter.report(
                 Issues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
                 property,
-                "Property ${property.name()} with value class $description should use `@set:JvmName` to have a usable setter for Java clients"
+                "Property ${property.name} with value class $description should use `@set:JvmName` to have a usable setter for Java clients"
             )
         }
     }
@@ -382,7 +382,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             reporter.report(
                 Issues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
                 method,
-                "Method ${method.name()} returning value class type should use JvmName to be usable for Java clients"
+                "Method ${method.name} returning value class type should use JvmName to be usable for Java clients"
             )
             // Don't need to also check parameters if the issue is already reported on the method.
             return
@@ -393,7 +393,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
                 reporter.report(
                     Issues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
                     method,
-                    "Method ${method.name()} with parameter ${parameter.name()} of value class type should use JvmName to be usable for Java clients"
+                    "Method ${method.name} with parameter ${parameter.name} of value class type should use JvmName to be usable for Java clients"
                 )
                 // Don't need to continue checking parameters if the issue is already reported on
                 // the method.
@@ -409,7 +409,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
                 reporter.report(
                     Issues.VALUE_CLASS_USAGE_FROM_CONSTRUCTOR,
                     constructor,
-                    "Constructor of class ${constructor.name()} has parameter ${parameter.name()} of value class type which makes it unusable for Java clients"
+                    "Constructor of class ${constructor.name} has parameter ${parameter.name} of value class type which makes it unusable for Java clients"
                 )
                 // Don't need to continue checking parameters if the issue is already reported on
                 // the constructor.

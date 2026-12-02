@@ -940,9 +940,9 @@ class CommonSuperMethodsTest : BaseModelTest() {
             ),
             // API signature files cannot contain internal methods.
         ) {
-            val methods = codebase.assertClass("test.pkg.Foo").methods.associateBy { it.name() }
+            val methods = codebase.assertClass("test.pkg.Foo").methods.associateBy { it.name }
             val parentClassMethods =
-                codebase.assertClass("test.pkg.ParentClass").methods.associateBy { it.name() }
+                codebase.assertClass("test.pkg.ParentClass").methods.associateBy { it.name }
 
             for ((name, method) in methods.entries) {
                 val superMethods = method.superMethods()

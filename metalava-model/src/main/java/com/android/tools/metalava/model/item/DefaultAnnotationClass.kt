@@ -40,7 +40,7 @@ class DefaultAnnotationClass(private val classItem: ClassItem) : AnnotationClass
                 classItem.methods
                     .mapNotNull {
                         val value = it.defaultValue ?: return@mapNotNull null
-                        val name = it.name()
+                        val name = it.name
                         name to value
                     }
                     .toMap()

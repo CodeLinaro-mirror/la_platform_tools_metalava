@@ -627,7 +627,7 @@ private typealias MethodItemSet = HashMap<String, MutableList<MethodItem>>
  * contain duplicate methods.
  */
 private fun MethodItemSet.add(method: MethodItem) {
-    val name = method.name()
+    val name = method.name
     val list = computeIfAbsent(name) { mutableListOf() }
     list.add(method)
 }
@@ -637,7 +637,7 @@ private fun MethodItemSet.add(method: MethodItem) {
  * [MethodItem.matches].
  */
 private fun MethodItemSet.containsMatchingMethod(method: MethodItem): Boolean {
-    val name = method.name()
+    val name = method.name
     val list = this[name] ?: return false
     for (existing in list) {
         if (method.matches(existing)) {
@@ -649,7 +649,7 @@ private fun MethodItemSet.containsMatchingMethod(method: MethodItem): Boolean {
 
 /** Remove any method that matches [method] as determined by [MethodItem.matches]. */
 private fun MethodItemSet.removeMatchingMethods(method: MethodItem) {
-    val name = method.name()
+    val name = method.name
     val list = this[name] ?: return
     val iterator = list.listIterator()
     while (iterator.hasNext()) {
@@ -675,12 +675,12 @@ private typealias FieldItemSet = HashMap<String, FieldItem>
  * replace an existing field.
  */
 private fun FieldItemSet.add(field: FieldItem) {
-    this[field.name()] = field
+    this[field.name] = field
 }
 
 /** Remove a field from the set. */
 private fun FieldItemSet.remove(field: FieldItem) {
-    remove(field.name())
+    remove(field.name)
 }
 
 /** A set of unique [ClassItem]s matched by their identity. */

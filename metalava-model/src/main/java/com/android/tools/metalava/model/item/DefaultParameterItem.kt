@@ -60,8 +60,6 @@ internal class DefaultParameterItem(
         type.let { if (it is ArrayTypeItem && it.isVarargs) mutateModifiers { setVarArg(true) } }
     }
 
-    override fun name(): String = name
-
     override val parent: MemberItem = containingItem
 
     override val containingCallable: CallableItem? = containingItem as? CallableItem
@@ -85,7 +83,7 @@ internal class DefaultParameterItem(
             sourcePosition,
             sourceLanguage,
             modifiers,
-            name(),
+            name,
             publicName,
             containingItem,
             newParameterIndex,

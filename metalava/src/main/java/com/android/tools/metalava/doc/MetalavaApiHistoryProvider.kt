@@ -356,7 +356,7 @@ private fun ApiElement.methodKey(): String {
 private fun CallableItem.methodKey(includeEnclosingClassParam: Boolean): String = buildString {
     // Constructors are named "<init>" in api-versions.xml, whereas CallableItem.name() returns the
     // simple class name.
-    append(if (isConstructor) "<init>" else name())
+    append(if (isConstructor) "<init>" else name)
     append("(")
     // Prepend the synthetic outer class parameter for non-static inner class constructors when
     // requested so that the key matches bytecode-derived <method> entries.

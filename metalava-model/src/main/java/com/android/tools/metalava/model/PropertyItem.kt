@@ -59,7 +59,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
         duplicate: Boolean,
     ) =
         containingClass.findCorrespondingItemIn(codebase)?.properties?.find {
-            it.name() == name() &&
+            it.name == name &&
                 equalReceivers(receiver, it.receiver) &&
                 equalContextParameters(contextParameters, it.contextParameters)
         }
@@ -85,7 +85,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
         }
         append("#")
         append(receiverString())
-        append(name())
+        append(name)
         append(contextString())
     }
 
@@ -110,14 +110,14 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
         if (this === other) return true
         if (other !is PropertyItem) return false
 
-        return name() == other.name() &&
+        return name == other.name &&
             containingClass == other.containingClass &&
             equalReceivers(receiver, other.receiver) &&
             equalContextParameters(contextParameters, other.contextParameters)
     }
 
     override fun hashCodeForItem(): Int {
-        var result = name().hashCode()
+        var result = name.hashCode()
         result = 31 * result + TypeComparator.NULLABILITY_AWARE.hash(receiver)
         result =
             31 * result +
@@ -133,7 +133,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
         append(containingClass.qualifiedName)
         append("#")
         append(receiverString())
-        append(name())
+        append(name)
         append(contextString())
     }
 
@@ -149,7 +149,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
 
     companion object {
         /** Orders [PropertyItem]s by their [PropertyItem.name]. */
-        val comparator: Comparator<PropertyItem> = Comparator.comparing { it.name() }
+        val comparator: Comparator<PropertyItem> = Comparator.comparing { it.name }
 
         /** Returns whether the two types should be considered equal property receivers. */
         fun equalReceivers(receiver1: TypeItem?, receiver2: TypeItem?): Boolean {

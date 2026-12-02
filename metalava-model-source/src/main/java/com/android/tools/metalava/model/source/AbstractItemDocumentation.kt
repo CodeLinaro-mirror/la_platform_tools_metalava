@@ -163,11 +163,11 @@ internal abstract class AbstractItemDocumentation(
             }
             is FieldItem ->
                 effectiveMappedAnnotationMember(referencedItem) { mappedClass ->
-                    mappedClass.findField(referencedItem.name())
+                    mappedClass.findField(referencedItem.name)
                 }
             is MethodItem ->
                 effectiveMappedAnnotationMember(referencedItem) { mappedClass ->
-                    mappedClass.methods.firstOrNull { it.name() == referencedItem.name() }
+                    mappedClass.methods.firstOrNull { it.name == referencedItem.name }
                 }
             else -> referencedItem
         }
@@ -303,7 +303,7 @@ internal abstract class AbstractItemDocumentation(
 
                 // Get the ordinal of the parameter in the callable parameters list.
                 val ordinalInParametersList =
-                    parametersList.ordinalInListUnknownAtEnd { it.name() == name }
+                    parametersList.ordinalInListUnknownAtEnd { it.name == name }
 
                 // Callable parameters always start after type parameters, both known and unknown
                 // so offset their ordinal so they come after the

@@ -34,8 +34,8 @@ class PsiMethodItemTest : BaseModelTest() {
     fun `property accessors have properties`() {
         runCodebaseTest(kotlin("class Foo { var bar: Int = 0 }")) {
             val classItem = codebase.assertClass("Foo")
-            val getter = classItem.methods.single { it.name() == "getBar" }
-            val setter = classItem.methods.single { it.name() == "setBar" }
+            val getter = classItem.methods.single { it.name == "getBar" }
+            val setter = classItem.methods.single { it.name == "setBar" }
 
             assertNotNull(getter.property)
             assertNotNull(setter.property)
@@ -51,7 +51,7 @@ class PsiMethodItemTest : BaseModelTest() {
     fun `destructuring functions do not have a property relationship`() {
         runCodebaseTest(kotlin("data class Foo(val bar: Int)")) {
             val classItem = codebase.assertClass("Foo")
-            val component1 = classItem.methods.single { it.name() == "component1" }
+            val component1 = classItem.methods.single { it.name == "component1" }
 
             assertNull(component1.property)
         }

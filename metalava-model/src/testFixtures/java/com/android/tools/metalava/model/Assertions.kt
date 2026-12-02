@@ -195,7 +195,7 @@ interface Assertions {
         requiredTargetLanguage: TargetLanguage? = null,
     ): T {
         val callableItem = singleOrNull {
-            it.name() == callableName &&
+            it.name == callableName &&
                 it.parameters().size == parameters.size &&
                 it.parameters().zip(parameters).all { (parameterItem, expectedTypeString) ->
                     parameterItem.type().toTypeString() == expectedTypeString
@@ -261,7 +261,7 @@ interface Assertions {
     ): PropertyItem {
         val propertyItem =
             properties.firstOrNull {
-                it.name() == propertyName &&
+                it.name == propertyName &&
                     it.receiver?.toTypeString(TypeStringConfiguration.DEFAULT_KOTLIN_NULLS) ==
                         receiverTypeString &&
                     contextParameterTypeStrings ==
@@ -380,10 +380,10 @@ interface Assertions {
         } else {
             append("fun ")
         }
-        append(name())
+        append(name)
         append("(")
         parameters().joinTo(this) {
-            "${it.name()}: ${it.type().testTypeString(kotlinStyleNulls = true)}"
+            "${it.name}: ${it.type().testTypeString(kotlinStyleNulls = true)}"
         }
         append("): ")
         append(returnType().testTypeString(kotlinStyleNulls = true))

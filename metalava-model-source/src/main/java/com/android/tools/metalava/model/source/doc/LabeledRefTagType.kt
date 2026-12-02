@@ -481,7 +481,7 @@ private fun ClassItem.findImplicitObjectMethodsByName(methodName: String): List<
     val publicInstanceOnly = isInterface || isAnnotationType
     val objectClass = codebase.resolveClass(JAVA_LANG_OBJECT) ?: return emptyList()
     return objectClass.methods.filter { method ->
-        method.name() == methodName &&
+        method.name == methodName &&
             (!publicInstanceOnly || (method.modifiers.isPublic && !method.modifiers.isStatic))
     }
 }
@@ -497,7 +497,7 @@ private fun ClassItem.findAllMethodsByName(methodName: String): List<MethodItem>
     fun collectFrom(cls: ClassItem, includeStatic: Boolean = true) {
         if (!visited.add(cls)) return
         for (method in cls.methods) {
-            if (method.name() == methodName && (includeStatic || !method.modifiers.isStatic)) {
+            if (method.name == methodName && (includeStatic || !method.modifiers.isStatic)) {
                 add(method)
             }
         }
@@ -534,7 +534,7 @@ private fun ClassItem.findNearestFieldOrMethod(
     }
 
     methods
-        .firstOrNull { it.name() == memberName && (!isSuperInterface || !it.modifiers.isStatic) }
+        .firstOrNull { it.name == memberName && (!isSuperInterface || !it.modifiers.isStatic) }
         ?.let {
             return it
         }
@@ -818,7 +818,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
             if (scopeClass == classItem && name == classItem.simpleName) {
                 classItem.findField(name)?.let { field ->
                     val checkResult = context.checkReference(field, reporter)
-                    return FieldReference(className, field.name(), checkResult = checkResult)
+                    return FieldReference(className, field.name, checkResult = checkResult)
                 }
                 val constructors = classItem.constructors
                 if (constructors.isNotEmpty()) {
@@ -842,7 +842,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                     } else {
                         classCheck
                     }
-                return FieldReference(targetClassName, member.name(), checkResult = checkResult)
+                return FieldReference(targetClassName, member.name, checkResult = checkResult)
             }
 
             val methods =

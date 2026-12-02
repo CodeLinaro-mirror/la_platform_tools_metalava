@@ -137,7 +137,7 @@ internal class JavaStubWriter(
                 // the modifiers.
                 appendModifiers(enumConstant)
 
-                writer.write(enumConstant.name())
+                writer.write(enumConstant.name)
             }
             writer.println(";")
         }
@@ -393,7 +393,7 @@ internal class JavaStubWriter(
         writer.print(returnType.toTypeString())
 
         writer.print(' ')
-        writer.print(method.name())
+        writer.print(method.name)
         generateParameterList(method)
         generateThrowsList(method)
 
@@ -423,7 +423,7 @@ internal class JavaStubWriter(
         appendModifiers(field)
         writer.print(field.type().toTypeString())
         writer.print(' ')
-        writer.print(field.name())
+        writer.print(field.name)
 
         // Write the value, if any, falling back to the non-constant expression provider.
         val valueWasWritten = field.writeFieldValue(writer)
@@ -440,7 +440,7 @@ internal class JavaStubWriter(
             if (field.modifiers.isStatic) {
                 writer.print("static ")
             }
-            writer.print("{ ${field.name()} = ${field.type().defaultValueString()}; }\n")
+            writer.print("{ ${field.name} = ${field.type().defaultValueString()}; }\n")
         }
     }
 
@@ -496,7 +496,7 @@ internal class JavaStubWriter(
             appendModifiers(parameter)
             writer.print(parameter.type().toTypeString())
             writer.print(' ')
-            val name = parameter.publicName ?: parameter.name()
+            val name = parameter.publicName ?: parameter.name
             writer.print(name)
         }
         writer.print(")")

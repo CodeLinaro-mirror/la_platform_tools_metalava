@@ -793,7 +793,7 @@ internal class DefaultClassItem(
         val objectClass = codebase.resolveClass(JAVA_LANG_OBJECT) ?: return null
         val matches =
             objectClass.methods.any { method ->
-                method.name() == simpleName &&
+                method.name == simpleName &&
                     (!publicInstanceOnly ||
                         (method.modifiers.isPublic && !method.modifiers.isStatic))
             }
@@ -897,7 +897,7 @@ internal fun ClassItem.findCallableSet(
         } else {
             this
         }
-    } else if (methods.any { it.name() == name && (includeStatic || !it.modifiers.isStatic) }) {
+    } else if (methods.any { it.name == name && (includeStatic || !it.modifiers.isStatic) }) {
         ReferencableMethodSet(this, name)
     } else {
         null

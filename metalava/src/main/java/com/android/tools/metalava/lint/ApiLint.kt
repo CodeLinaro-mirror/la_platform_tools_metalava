@@ -614,13 +614,13 @@ private constructor(
         }
 
         val name =
-            if (method.isKotlin() && method.name().contains("-")) {
+            if (method.isKotlin() && method.name.contains("-")) {
                 // Kotlin renames certain methods in binary, e.g. fun foo(bar: Bar) where Bar is an
                 // inline class becomes foo-HASHCODE. We only want to consider the original name for
                 // this API lint check
-                method.name().substringBefore("-")
+                method.name.substringBefore("-")
             } else {
-                method.name()
+                method.name
             }
         val first = name[0]
 
@@ -707,7 +707,7 @@ private constructor(
             return
         }
 
-        val name = field.name()
+        val name = field.name
         if (!constantNamePattern.matches(name)) {
             val suggested = camelCaseToUnderlines(name).uppercase(Locale.US)
             report(
@@ -782,7 +782,7 @@ private constructor(
                 containingClassSimpleName.endsWith("Listener") -> "Listener"
                 else -> return
             }
-        val methodName = method.name()
+        val methodName = method.name
 
         if (!onCallbackNamePattern.matches(methodName)) {
             report(
@@ -810,7 +810,7 @@ private constructor(
             } else {
                 if (methods.count() == 1) {
                     val method = methods.first()
-                    val methodName = method.name()
+                    val methodName = method.name
                     if (
                         methodName.startsWith("On") &&
                             !("${methodName}Listener").equals(cls.simpleName, ignoreCase = true)
@@ -844,7 +844,7 @@ private constructor(
 
         fun isSingleParamCallbackMethod(method: MethodItem) =
             method.parameters().size == 1 &&
-                method.name().startsWith("on") &&
+                method.name.startsWith("on") &&
                 method.parameters().first().type() !is PrimitiveTypeItem &&
                 (method.returnType() as? PrimitiveTypeItem)?.kind == Primitive.VOID
 
@@ -857,7 +857,7 @@ private constructor(
                 ?.extends(JAVA_LANG_THROWABLE) == true
 
         fun isErrorMethod(method: MethodItem) =
-            method.name().run { startsWith("onError") || startsWith("onFail") } &&
+            method.name.run { startsWith("onError") || startsWith("onFail") } &&
                 method.parameters().first().type().extendsThrowable()
 
         if (methods.count(::isErrorMethod) == 1) {
@@ -871,7 +871,7 @@ private constructor(
     }
 
     private fun checkActions(field: FieldItem) {
-        val name = field.name()
+        val name = field.name
         if (
             name.startsWith("EXTRA_") || name == "SERVICE_INTERFACE" || name == "PROVIDER_INTERFACE"
         ) {
@@ -917,7 +917,7 @@ private constructor(
             return
         }
 
-        val name = field.name()
+        val name = field.name
         if (name.startsWith("ACTION_") || !field.type().isString()) {
             return
         }
@@ -968,7 +968,7 @@ private constructor(
     }
 
     private fun isEqualsMethod(method: MethodItem): Boolean {
-        return method.name() == "equals" &&
+        return method.name == "equals" &&
             method.parameters().size == 1 &&
             (method.parameters()[0].type().isJavaLangObject() ||
                 // For a Kotlin-version of the equals method (which will be used in a multiplatform
@@ -980,7 +980,7 @@ private constructor(
     }
 
     private fun isHashCodeMethod(method: MethodItem): Boolean {
-        return method.name() == "hashCode" &&
+        return method.name == "hashCode" &&
             method.parameters().isEmpty() &&
             !method.modifiers.isStatic
     }
@@ -995,21 +995,21 @@ private constructor(
             return
         }
 
-        if (fields.none { it.name() == "CREATOR" }) {
+        if (fields.none { it.name == "CREATOR" }) {
             report(
                 PARCEL_CREATOR,
                 cls,
                 "Parcelable requires a `CREATOR` field; missing in ${cls.qualifiedName}"
             )
         }
-        if (methods.none { it.name() == "writeToParcel" }) {
+        if (methods.none { it.name == "writeToParcel" }) {
             report(
                 PARCEL_CREATOR,
                 cls,
                 "Parcelable requires `void writeToParcel(Parcel, int)`; missing in ${cls.qualifiedName}"
             )
         }
-        if (methods.none { it.name() == "describeContents" }) {
+        if (methods.none { it.name == "describeContents" }) {
             report(
                 PARCEL_CREATOR,
                 cls,
@@ -1044,7 +1044,7 @@ private constructor(
         val modifiers = member.modifiers
         if (modifiers.isProtected) {
             if (
-                member.name() == "finalize" && member is MethodItem && member.parameters().isEmpty()
+                member.name == "finalize" && member is MethodItem && member.parameters().isEmpty()
             ) {
                 return
             }
@@ -1069,25 +1069,25 @@ private constructor(
                 report(
                     MUTABLE_BARE_FIELD,
                     field,
-                    "Bare field ${field.name()} must be marked final, or moved behind accessors if mutable"
+                    "Bare field ${field.name} must be marked final, or moved behind accessors if mutable"
                 )
             }
         }
         if (!modifiers.isStatic) {
-            if (!fieldNamePattern.matches(field.name())) {
+            if (!fieldNamePattern.matches(field.name)) {
                 report(
                     START_WITH_LOWER,
                     field,
-                    "Non-static field ${field.name()} must be named using fooBar style"
+                    "Non-static field ${field.name} must be named using fooBar style"
                 )
             }
         }
-        if (internalNamePattern.matches(field.name())) {
-            report(INTERNAL_FIELD, field, "Internal field ${field.name()} must not be exposed")
+        if (internalNamePattern.matches(field.name)) {
+            report(INTERNAL_FIELD, field, "Internal field ${field.name} must not be exposed")
         }
-        if (constantNamePattern.matches(field.name()) && field.isJava()) {
+        if (constantNamePattern.matches(field.name) && field.isJava()) {
             if (!modifiers.isStatic || !modifiers.isFinal) {
-                report(ALL_UPPER, field, "Constant ${field.name()} must be marked static final")
+                report(ALL_UPPER, field, "Constant ${field.name} must be marked static final")
             }
         }
     }
@@ -1106,7 +1106,7 @@ private constructor(
             report(
                 NO_SETTINGS_PROVIDER,
                 field,
-                "New setting keys are not allowed (Field: ${field.name()}); use getters/setters in relevant manager class"
+                "New setting keys are not allowed (Field: ${field.name}); use getters/setters in relevant manager class"
             )
         }
     }
@@ -1121,7 +1121,7 @@ private constructor(
         ) {
             if (method.superMethods().isNotEmpty()) return // Do not report for override methods
             for (candidate in methods) {
-                if (candidate.name() == name) {
+                if (candidate.name == name) {
                     return
                 }
             }
@@ -1129,12 +1129,12 @@ private constructor(
             report(
                 PAIRED_REGISTRATION,
                 method,
-                "Found ${method.name()} but not $name in ${cls.qualifiedName}"
+                "Found ${method.name} but not $name in ${cls.qualifiedName}"
             )
         }
 
         for (method in methods) {
-            val name = method.name()
+            val name = method.name
             // the python version looks for any substring, but that includes a lot of other stuff,
             // like plurals
             if (name.endsWith("Callback") || name.endsWith("Listener")) {
@@ -1169,7 +1169,7 @@ private constructor(
 
     private fun checkIntentBuilder(method: MethodItem) {
         if (method.returnType().toTypeString() == "android.content.Intent") {
-            val name = method.name()
+            val name = method.name
             if (name.startsWith("create") && name.endsWith("Intent")) {
                 return
             }
@@ -1192,7 +1192,7 @@ private constructor(
     ) {
         fun ensureFieldValue(fields: Sequence<FieldItem>, fieldName: String, fieldValue: String) {
             fields
-                .firstOrNull { it.name() == fieldName }
+                .firstOrNull { it.name == fieldName }
                 ?.let { field ->
                     if (field.constantValue?.asString() != fieldValue) {
                         report(
@@ -1250,7 +1250,7 @@ private constructor(
                 if (modifiers.isFinal || modifiers.isStatic) {
                     continue
                 }
-                val name = method.name()
+                val name = method.name
                 if (!onCallbackNamePattern.matches(name)) {
                     val message =
                         if (modifiers.isAbstract) {
@@ -1335,7 +1335,7 @@ private constructor(
         val builderType = builderClass.type()
 
         for (method in methods) {
-            val name = method.name()
+            val name = method.name
             if (name == "build") {
                 // TODO(b/477255952): Provide stricter checking of the `build` methods.
                 // * What is there are multiple matching methods? At the moment it just uses the
@@ -1451,7 +1451,7 @@ private constructor(
             checkGettersOnBuiltClass(builtClass, expectedGetters)
         }
 
-        if (builtType != null && methods.all { it.name() == "build" }) {
+        if (builtType != null && methods.all { it.name == "build" }) {
             report(
                 EMPTY_BUILDER,
                 builderClass,
@@ -1484,7 +1484,7 @@ private constructor(
         val builtMethods =
             builtClass
                 .filteredMethods(filterReference, includeSuperClassMethods = true)
-                .map { it.name() }
+                .map { it.name }
                 .toSet()
         for ((setter, expectedGetterNames) in expectedGetters) {
             if (builtMethods.intersect(expectedGetterNames).isEmpty()) {
@@ -1715,7 +1715,7 @@ private constructor(
         ) {
             for (method in methods) {
                 if (
-                    method.name() == actual &&
+                    method.name == actual &&
                         ((lookingForGetter && isBooleanGetter(method)) ||
                             (!lookingForGetter && isBooleanSetter(method)))
                 ) {
@@ -1739,14 +1739,14 @@ private constructor(
             // The property name rules are the same as the getter name rules.
             val pattern =
                 goodBooleanGetterSetterPrefixes.match(
-                    propertyItem.name(),
+                    propertyItem.name,
                     GetterSetterPattern::getter
                 )
             if (pattern == null) {
                 report(
                     GETTER_SETTER_NAMES,
                     propertyItem,
-                    "Invalid name for boolean property `${propertyItem.name()}`. " +
+                    "Invalid name for boolean property `${propertyItem.name}`. " +
                         "Should start with one of $goodBooleanPropertyPrefixes."
                 )
                 return
@@ -1755,41 +1755,41 @@ private constructor(
             // The property starts with a good prefix, but could still also start with a bad prefix
             // (e.g. "isHas")
             val badPrefix =
-                badBooleanGetterPrefixes.firstOrNull { propertyItem.name().startsWith(it) }
+                badBooleanGetterPrefixes.firstOrNull { propertyItem.name.startsWith(it) }
             if (badPrefix != null && badPrefix != pattern.getter) {
                 report(
                     GETTER_SETTER_NAMES,
                     propertyItem,
-                    "Invalid prefix `$badPrefix` for boolean property `${propertyItem.name()}`."
+                    "Invalid prefix `$badPrefix` for boolean property `${propertyItem.name}`."
                 )
                 return
             }
 
-            if (getter.name() != propertyItem.name()) {
+            if (getter.name != propertyItem.name) {
                 // Only properties beginning with "is" have the correct autogenerated getter name.
                 // Others need to be set with @JvmName.
                 report(
                     GETTER_SETTER_NAMES,
                     getter,
-                    "Getter for boolean property `${propertyItem.name()}` is named `${getter.name()}` " +
+                    "Getter for boolean property `${propertyItem.name}` is named `${getter.name}` " +
                         "but should match the property name. Use `@get:JvmName` to rename."
                 )
             }
 
-            val target = propertyItem.name().substring(pattern.getter.length)
+            val target = propertyItem.name.substring(pattern.getter.length)
             val expectedSetter = "${pattern.setter}$target"
-            if (setter != null && setter.name() != expectedSetter) {
+            if (setter != null && setter.name != expectedSetter) {
                 // If this happens, the setter name must have been incorrectly set with @set:JvmName
                 report(
                     GETTER_SETTER_NAMES,
                     setter,
-                    "Invalid name for boolean property setter `${setter.name()}`, should be `$expectedSetter`."
+                    "Invalid name for boolean property setter `${setter.name}`, should be `$expectedSetter`."
                 )
             }
         }
 
         for (method in methods) {
-            val name = method.name()
+            val name = method.name
             if (isBooleanGetter(method)) {
                 // Checks for Java and Kotlin getters are handled separately
                 if (method.isKotlinProperty) {
@@ -1961,7 +1961,7 @@ private constructor(
         var known: MutableMap<String, Int>? = null
         var valueToFlag: MutableMap<Int?, String>? = null
         for (field in fields) {
-            val name = field.name()
+            val name = field.name
             val index = name.indexOf("FLAG_")
             if (index != -1) {
                 val value = field.constantValue?.asInt() ?: continue
@@ -2062,10 +2062,10 @@ private constructor(
 
         checkName(cls.simpleName, cls)
         for (method in methods) {
-            checkName(method.name(), method)
+            checkName(method.name, method)
         }
         for (field in fields) {
-            checkName(field.name(), field)
+            checkName(field.name, field)
         }
     }
 
@@ -2153,7 +2153,7 @@ private constructor(
                 report(
                     MANAGER_LOOKUP,
                     method,
-                    "Managers must always be obtained from Context (`${method.name()}`)"
+                    "Managers must always be obtained from Context (`${method.name}`)"
                 )
             }
         }
@@ -2225,11 +2225,10 @@ private constructor(
             }
             val where =
                 when (item) {
-                    is ParameterItem ->
-                        "parameter `${item.name()}` in method `${item.parent?.name()}`"
-                    is FieldItem -> "field `${item.name()}` in class `${item.parent}`"
-                    is ConstructorItem -> "constructor `${item.name()}` return"
-                    is MethodItem -> "method `${item.name()}` return"
+                    is ParameterItem -> "parameter `${item.name}` in method `${item.parent?.name}`"
+                    is FieldItem -> "field `${item.name}` in class `${item.parent}`"
+                    is ConstructorItem -> "constructor `${item.name}` return"
+                    is MethodItem -> "method `${item.name}` return"
                     else -> throw IllegalStateException("Unexpected item type: $item")
                 }
 
@@ -2253,14 +2252,14 @@ private constructor(
                             report(
                                 INVALID_NULLABILITY_OVERRIDE,
                                 item,
-                                "Invalid nullability on type $type in parameter `${item.name()}` in method `${item.parent?.name()}`. " +
+                                "Invalid nullability on type $type in parameter `${item.name}` in method `${item.parent?.name}`. " +
                                     "Parameter in method override cannot use a non-null type when the corresponding type from the super method is platform-nullness."
                             )
                         } else if (supers.anyTypeHasNullability(TypeNullability.NULLABLE)) {
                             report(
                                 INVALID_NULLABILITY_OVERRIDE,
                                 item,
-                                "Invalid nullability on type $type in parameter `${item.name()}` in method `${item.parent?.name()}`. " +
+                                "Invalid nullability on type $type in parameter `${item.name}` in method `${item.parent?.name}`. " +
                                     "Parameter in method override cannot use a non-null type when the corresponding type from the super method is nullable."
                             )
                         }
@@ -2273,14 +2272,14 @@ private constructor(
                             report(
                                 INVALID_NULLABILITY_OVERRIDE,
                                 item,
-                                "Invalid nullability on type $type in method `${item.name()}` return. " +
+                                "Invalid nullability on type $type in method `${item.name}` return. " +
                                     "Method override cannot use a nullable type when the corresponding type from the super method is platform-nullness."
                             )
                         } else if (supers.anyTypeHasNullability(TypeNullability.NONNULL)) {
                             report(
                                 INVALID_NULLABILITY_OVERRIDE,
                                 item,
-                                "Invalid nullability on type $type method `${item.name()}` return. " +
+                                "Invalid nullability on type $type method `${item.name}` return. " +
                                     "Method override cannot use a nullable type when the corresponding type from the super method is non-null."
                             )
                         }
@@ -2424,7 +2423,7 @@ private constructor(
         val found = mutableMapOf<String, CallableItem>()
         val byName = mutableMapOf<String, MutableList<CallableItem>>()
         for (callable in callables) {
-            val name = callable.name()
+            val name = callable.name
             if (name.startsWith("unregister")) {
                 continue
             }
@@ -2463,7 +2462,7 @@ private constructor(
             // conditions?
             // var takesHandler = false
 
-            val name = f.name()
+            val name = f.name
             for (method in byName[name]!!) {
                 // if (method.parameters().any { it.type().toTypeString() == "android.os.Handler" })
                 // {
@@ -2507,7 +2506,7 @@ private constructor(
                     report(
                         CONTEXT_FIRST,
                         p,
-                        "Context is distinct, so it must be the first argument (method `${callable.name()}`)"
+                        "Context is distinct, so it must be the first argument (method `${callable.name}`)"
                     )
                 }
             }
@@ -2519,7 +2518,7 @@ private constructor(
                     report(
                         CONTEXT_FIRST,
                         p,
-                        "ContentResolver is distinct, so it must be the first argument (method `${callable.name()}`)"
+                        "ContentResolver is distinct, so it must be the first argument (method `${callable.name}`)"
                     )
                 }
             }
@@ -2527,7 +2526,7 @@ private constructor(
     }
 
     private fun checkListenerLast(callable: CallableItem) {
-        val name = callable.name()
+        val name = callable.name
         if (name.contains("Listener") || name.contains("Callback")) {
             return
         }
@@ -2554,7 +2553,7 @@ private constructor(
                     report(
                         LISTENER_LAST,
                         parameter,
-                        "Listeners should always be at end of argument list (method `${callable.name()}`)"
+                        "Listeners should always be at end of argument list (method `${callable.name}`)"
                     )
                 }
             }
@@ -2590,7 +2589,7 @@ private constructor(
                 // for now.
 
                 for (field in fields) {
-                    val name = field.name()
+                    val name = field.name
                     if (name.startsWith("config_")) {
                         if (!configFieldPattern.matches(name)) {
                             report(
@@ -2618,7 +2617,7 @@ private constructor(
             INTEGER -> {
                 // Resources defined inside files are fooBarBaz
                 for (field in fields) {
-                    val name = field.name()
+                    val name = field.name
                     if (name.startsWith("config_") && configFieldPattern.matches(name)) {
                         continue
                     }
@@ -2640,7 +2639,7 @@ private constructor(
             }
             STYLE -> {
                 for (field in fields) {
-                    val name = field.name()
+                    val name = field.name
                     if (!styleFieldPattern.matches(name)) {
                         report(
                             RESOURCE_STYLE_FIELD_NAME,
@@ -2693,7 +2692,7 @@ private constructor(
                                     hasStream = new
                                     new
                                 }
-                        set.add(callable.name())
+                        set.add(callable.name)
                     }
                 }
             }
@@ -2702,7 +2701,7 @@ private constructor(
         if (files != null) {
             val streams = hasStream
             for (method in files) {
-                if (streams == null || !streams.contains(method.name())) {
+                if (streams == null || !streams.contains(method.name)) {
                     report(
                         STREAM_FILES,
                         method,
@@ -2769,7 +2768,7 @@ private constructor(
     private fun checkUnits(method: MethodItem) {
         val returnType = method.returnType()
         var type = returnType.toTypeString()
-        val name = method.name()
+        val name = method.name
         if (type == "int" || type == "long" || type == "short") {
             if (badUnits.any { name.endsWith(it.key) }) {
                 val typeIsTypeDef =
@@ -2811,7 +2810,7 @@ private constructor(
 
         val foundMethods =
             methods.filter { method ->
-                when (method.name()) {
+                when (method.name) {
                     "close",
                     "release",
                     "destroy",
@@ -2829,7 +2828,7 @@ private constructor(
             foundMethods.iterator().hasNext() && !cls.implements("java.lang.AutoCloseable")
         ) { // includes java.io.Closeable
             val foundMethodsDescriptions =
-                foundMethods.joinToString { method -> "${method.name()}()" }
+                foundMethods.joinToString { method -> "${method.name}()" }
             report(
                 NOT_CLOSEABLE,
                 cls,
@@ -2863,7 +2862,7 @@ private constructor(
             ) {
                 continue
             }
-            when (val name = method.name()) {
+            when (val name = method.name) {
                 // https://kotlinlang.org/docs/reference/operator-overloading.html#unary-prefix-operators
                 "unaryPlus",
                 "unaryMinus",
@@ -2906,7 +2905,7 @@ private constructor(
 
                     if (
                         methods.any {
-                            it.name() == assignName &&
+                            it.name == assignName &&
                                 it.parameters().size == 1 &&
                                 it.returnType().toTypeString() == "void"
                         }
@@ -3014,8 +3013,8 @@ private constructor(
 
         // Allow the Java collection `toArray` method.
         if (
-            (item is MethodItem && item.name() == "toArray") ||
-                (item is ParameterItem && item.possibleContainingMethod?.name() == "toArray") &&
+            (item is MethodItem && item.name == "toArray") ||
+                (item is ParameterItem && item.possibleContainingMethod?.name == "toArray") &&
                     item.containingClass.isCollection()
         )
             return
@@ -3050,7 +3049,7 @@ private constructor(
             if (parameters.isEmpty()) {
                 continue
             }
-            val name = method.name()
+            val name = method.name
             if (name.startsWith("on") && onCallbackNamePattern.matches(name)) {
                 continue
             }
@@ -3108,7 +3107,7 @@ private constructor(
         ) {
             return
         }
-        val name = field.name()
+        val name = field.name
         val endsWithService = name.endsWith("_SERVICE")
         val value = field.constantValue?.asString()
 
@@ -3156,7 +3155,7 @@ private constructor(
     }
 
     private fun checkTense(method: MethodItem) {
-        val name = method.name()
+        val name = method.name
         if (name.endsWith("Enable")) {
             if (method.containingClass.qualifiedName.startsWith("android.opengl")) {
                 return
@@ -3202,7 +3201,7 @@ private constructor(
     }
 
     private fun checkClone(method: MethodItem) {
-        if (method.name() == "clone" && method.parameters().isEmpty()) {
+        if (method.name == "clone" && method.parameters().isEmpty()) {
             report(
                 NO_CLONE,
                 method,
@@ -3226,7 +3225,7 @@ private constructor(
                 "Must use ParcelFileDescriptor instead of FileDescriptor in ${item.describe()}"
             )
         } else if (type == "int" && item is MethodItem) {
-            val name = item.name()
+            val name = item.name
             if (
                 name.contains("Fd") ||
                     name.contains("FD") ||
@@ -3261,9 +3260,7 @@ private constructor(
         }
         if (
             methods.any {
-                it.name().startsWith("get") &&
-                    it.name().endsWith("Instance") &&
-                    it.modifiers.isStatic
+                it.name.startsWith("get") && it.name.endsWith("Instance") && it.modifiers.isStatic
             }
         ) {
             for (constructor in constructors) {
@@ -3414,7 +3411,7 @@ private constructor(
 
     private fun checkMethodSuffixListenableFutureReturn(method: MethodItem) {
         val typeString = method.returnType().toTypeString()
-        if (typeString.contains(listenableFuture) && !method.name().endsWith("Async")) {
+        if (typeString.contains(listenableFuture) && !method.name.endsWith("Async")) {
             report(
                 ASYNC_SUFFIX_FUTURE,
                 method,
@@ -3459,7 +3456,7 @@ private constructor(
                 report(
                     KOTLIN_DEFAULT_PARAMETER_ORDER,
                     parameter,
-                    "Parameter `${parameter.name()}` has a default value and should come " +
+                    "Parameter `${parameter.name}` has a default value and should come " +
                         "after all parameters without default values (except for a trailing " +
                         "lambda parameter)"
                 )
@@ -3490,18 +3487,17 @@ private constructor(
 
     /** Check that the nullability of each getter/setter pair matches. */
     private fun checkAccessorNullabilityMatches(methods: Sequence<MethodItem>) {
-        val getters = methods.filter { it.name().startsWith("get") && it.parameters().isEmpty() }
+        val getters = methods.filter { it.name.startsWith("get") && it.parameters().isEmpty() }
 
         for (getter in getters) {
             // Don't bother checking accessors generated from Kotlin properties, the nullness is
             // guaranteed to match.
             if (getter.property != null) continue
 
-            val expectedSetterName = getter.name().replaceFirst("get", "set")
+            val expectedSetterName = getter.name.replaceFirst("get", "set")
             val setter =
-                methods.singleOrNull {
-                    it.name() == expectedSetterName && it.parameters().size == 1
-                } ?: continue
+                methods.singleOrNull { it.name == expectedSetterName && it.parameters().size == 1 }
+                    ?: continue
 
             val getterReturnType = getter.returnType()
             val setterParamType = setter.parameters().single().type()
@@ -3735,7 +3731,7 @@ private constructor(
             }
 
         private fun isServiceDumpMethod(item: MethodItem) =
-            item.name() == "dump" &&
+            item.name == "dump" &&
                 item.containingClass.extends("android.app.Service") &&
                 item.parameters().map { it.type().toTypeString() } ==
                     serviceDumpMethodParameterTypes

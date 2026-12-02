@@ -231,7 +231,7 @@ class ProguardWriter(
 
             append(getCleanTypeName(method.returnType()))
             append(" ")
-            append(method.name())
+            append(method.name)
             appendParametersKeepList(parameterTypes)
             append(";")
         }
@@ -240,7 +240,7 @@ class ProguardWriter(
             getOrCreateMembers(cls),
             MemberRule(
                 kind = MemberKind.METHOD,
-                name = method.name(),
+                name = method.name,
                 parameterSortKeys = method.parameters().map { it.type().toTypeString() },
                 rule = rule,
             ),
@@ -267,7 +267,7 @@ class ProguardWriter(
 
             append(getCleanTypeName(field.type()))
             append(" ")
-            append(field.name())
+            append(field.name)
             append(";")
         }
 
@@ -276,7 +276,7 @@ class ProguardWriter(
             getOrCreateMembers(cls),
             MemberRule(
                 kind = kind,
-                name = field.name(),
+                name = field.name,
                 parameterSortKeys = emptyList(),
                 rule = rule,
             ),
