@@ -70,14 +70,14 @@ public class SignatureReaderEndToEndJavaTest {
         assertEquals(1, packages.size());
         assertEquals("android.sample", packages.get(0).getQualifiedName());
 
-        ApiClass status = codebase.findClass("android.sample.Status");
+        ApiClass status = codebase.findApiClass("android.sample.Status");
         assertNotNull(status);
         assertSame(ApiClassKind.ENUM, status.getKind());
         ApiField okField = status.findField("OK");
         assertNotNull(okField);
         assertTrue(okField.isEnumConstant());
 
-        ApiClass service = codebase.findClass("android.sample.Service");
+        ApiClass service = codebase.findApiClass("android.sample.Service");
         assertNotNull(service);
         assertSame(ApiClassKind.CLASS, service.getKind());
         assertEquals(ApiVisibility.PUBLIC, service.getModifiers().getVisibility());

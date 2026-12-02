@@ -71,7 +71,7 @@ interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
     fun freezeClasses()
 
     /** Returns a class identified by fully qualified name, if in the codebase */
-    @MetalavaApi override fun findClass(className: String): ClassItem?
+    @MetalavaApi fun findClass(className: String): ClassItem?
 
     override fun findApiClass(className: String): ClassItem? =
         findClass(className)?.takeIf { it.emit }

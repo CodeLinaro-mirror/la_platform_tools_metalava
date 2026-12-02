@@ -56,9 +56,9 @@ public class SignatureReaderJavaTest {
         ApiCodebase codebase = new FakeApiCodebase(Collections.singletonList(pkg));
         assertThat(codebase.getAllPackages()).containsExactly(pkg);
         assertThat(codebase.getAllClasses()).containsExactly(cls);
-        ApiClass found = codebase.findClass("test.java.Sample");
+        ApiClass found = codebase.findApiClass("test.java.Sample");
         assertThat(found).isSameInstanceAs(cls);
-        assertThat(codebase.findClass("test.java.Missing")).isNull();
+        assertThat(codebase.findApiClass("test.java.Missing")).isNull();
     }
 
     @Test

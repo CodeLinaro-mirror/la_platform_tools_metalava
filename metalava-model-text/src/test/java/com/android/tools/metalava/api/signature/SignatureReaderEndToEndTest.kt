@@ -104,7 +104,7 @@ class SignatureReaderEndToEndTest {
         )
 
         // FlaggedApi consumer pattern: inspect annotations on classes and methods.
-        val manager = assertNotNull(codebase.findClass("android.test.Manager"))
+        val manager = assertNotNull(codebase.findApiClass("android.test.Manager"))
         assertTrue(manager.isClass)
         assertTrue(manager.modifiers.isPublic)
         assertTrue(manager.modifiers.isAbstract)
@@ -156,7 +156,7 @@ class SignatureReaderEndToEndTest {
         assertEquals("U", wildcard.extendsBound?.toTypeString())
 
         // Nested class pattern.
-        val builder = assertNotNull(codebase.findClass("android.test.Manager.Builder"))
+        val builder = assertNotNull(codebase.findApiClass("android.test.Manager.Builder"))
         assertEquals("Builder", builder.simpleName)
         assertEquals("Manager.Builder", builder.fullName)
         assertSame(manager, builder.containingClass)
@@ -166,13 +166,13 @@ class SignatureReaderEndToEndTest {
         assertTrue(builder.modifiers.hasModifier(ApiModifier.FINAL))
 
         // Enum & interface pattern.
-        val mode = assertNotNull(codebase.findClass("android.test.Mode"))
+        val mode = assertNotNull(codebase.findApiClass("android.test.Mode"))
         assertTrue(mode.isEnum)
         assertEquals(ApiClassKind.ENUM, mode.kind)
         val fastEnum = assertNotNull(mode.findField("FAST"))
         assertTrue(fastEnum.isEnumConstant)
 
-        val callback = assertNotNull(codebase.findClass("android.test.Callback"))
+        val callback = assertNotNull(codebase.findApiClass("android.test.Callback"))
         assertTrue(callback.isInterface)
 
         // SystemFeatures consumer pattern: String constant fields + value resolution.
@@ -235,9 +235,9 @@ class SignatureReaderEndToEndTest {
         val codebase = SignatureReader.parseFiles(listOf(baseFile, extFile))
 
         assertEquals(listOf("test.base", "test.ext"), codebase.allPackages.map { it.qualifiedName })
-        val baseClass = assertNotNull(codebase.findClass("test.base.BaseClass"))
+        val baseClass = assertNotNull(codebase.findApiClass("test.base.BaseClass"))
         assertEquals(setOf("baseMethod", "extMethod"), baseClass.methods.map { it.name }.toSet())
-        assertNotNull(codebase.findClass("test.ext.ExtInterface"))
+        assertNotNull(codebase.findApiClass("test.ext.ExtInterface"))
     }
 
     @Test
@@ -255,7 +255,7 @@ class SignatureReaderEndToEndTest {
 
         ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)).use { stream ->
             val codebase = SignatureReader.parse(SignatureInput.fromStream("stream.txt", stream))
-            val cls = assertNotNull(codebase.findClass("test.stream.Streamed"))
+            val cls = assertNotNull(codebase.findApiClass("test.stream.Streamed"))
             assertEquals("héllo", cls.findField("GREETING")?.constantValue?.asString())
         }
     }
@@ -327,7 +327,7 @@ class SignatureReaderEndToEndTest {
     }
 
     @Test
-    fun `findApiClass excludes non-emitted stub classes while findClass returns them`() {
+    fun `findApiClass excludes non-emitted stub classes`() {
         val deltaSignature =
             """
                 // Signature format: 2.0
@@ -340,10 +340,10 @@ class SignatureReaderEndToEndTest {
                 .trimIndent()
 
         val codebase = SignatureReader.parse(SignatureInput.fromText("delta.txt", deltaSignature))
-        assertNotNull(codebase.findClass("test.delta.Outer"))
         assertNull(codebase.findApiClass("test.delta.Outer"))
         val inner = assertNotNull(codebase.findApiClass("test.delta.Outer.Inner"))
         assertEquals("Outer.Inner", inner.fullName)
+        assertEquals("test.delta.Outer", assertNotNull(inner.containingClass).qualifiedName)
     }
 
     @Test

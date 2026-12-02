@@ -29,15 +29,6 @@ interface ApiCodebase {
         get() = allPackages.flatMap { it.allClasses }
 
     /**
-     * Finds a class present in this codebase by its fully qualified name (using `.` for nested
-     * classes, e.g. `"java.util.Map.Entry"`), or returns `null` if absent.
-     *
-     * Depending on the backing implementation, this may include non-emitted classpath or fabricated
-     * stub classes; use [findApiClass] to restrict lookups to emitted API classes.
-     */
-    fun findClass(className: String): ApiClass?
-
-    /**
      * Finds an emitted API class declared in this codebase by its fully qualified name (using `.`
      * for nested classes, e.g. `"java.util.Map.Entry"`), or returns `null` if absent or non-emitted
      * (for example, a classpath type or fabricated stub).

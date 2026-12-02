@@ -32,29 +32,16 @@ class ApiCodebaseTest {
         val cls3 = FakeApiClass("test.pkg2.Gamma", pkg2)
         pkg2.classes.add(cls3)
 
-        val stubPkg = FakeApiPackage("java.lang")
-        val stubCls = FakeApiClass("java.lang.Object", stubPkg)
-
-        val codebase = FakeApiCodebase(listOf(pkg1, pkg2), nonEmittedClasses = listOf(stubCls))
+        val codebase = FakeApiCodebase(listOf(pkg1, pkg2))
         assertThat(codebase.allClasses).containsExactly(cls1, cls2, cls3).inOrder()
-        assertThat(codebase.findClass("test.pkg1.Beta")).isSameInstanceAs(cls2)
-        assertThat(codebase.findClass("java.lang.Object")).isSameInstanceAs(stubCls)
-        assertThat(codebase.findClass("test.pkg2.Missing")).isNull()
         assertThat(codebase.findApiClass("test.pkg1.Beta")).isSameInstanceAs(cls2)
-        assertThat(codebase.findApiClass("java.lang.Object")).isNull()
         assertThat(codebase.findApiClass("test.pkg2.Missing")).isNull()
     }
 }
 
-internal class FakeApiCodebase
-@JvmOverloads
-constructor(
+internal class FakeApiCodebase(
     override val allPackages: List<ApiPackage>,
-    private val nonEmittedClasses: List<ApiClass> = emptyList(),
 ) : ApiCodebase {
-    override fun findClass(className: String): ApiClass? =
-        findApiClass(className) ?: nonEmittedClasses.firstOrNull { it.qualifiedName == className }
-
     override fun findApiClass(className: String): ApiClass? =
         allClasses.firstOrNull { it.qualifiedName == className }
 }

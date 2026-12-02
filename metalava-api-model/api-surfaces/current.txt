@@ -98,7 +98,6 @@ package com.android.tools.metalava.api.model {
 
   public interface ApiCodebase {
     method public com.android.tools.metalava.api.model.ApiClass? findApiClass(String className);
-    method public com.android.tools.metalava.api.model.ApiClass? findClass(String className);
     method @InaccessibleFromKotlin public default java.util.List<com.android.tools.metalava.api.model.ApiClass> getAllClasses();
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiPackage> getAllPackages();
     property public default java.util.List<com.android.tools.metalava.api.model.ApiClass> allClasses;

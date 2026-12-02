@@ -128,9 +128,8 @@ class CommonApiModelTest : BaseModelTest() {
             assertSame(codebase, apiCodebase)
 
             val outerClassItem = codebase.assertClass("test.pkg.Outer")
-            val apiOuter: ApiClass = assertNotNull(apiCodebase.findClass("test.pkg.Outer"))
+            val apiOuter: ApiClass = assertNotNull(apiCodebase.findApiClass("test.pkg.Outer"))
             assertSame(outerClassItem, apiOuter)
-            assertSame(apiOuter, apiCodebase.findApiClass("test.pkg.Outer"))
             assertNull(apiCodebase.findApiClass("java.lang.Exception"))
             assertEquals("test.pkg.Outer", apiOuter.qualifiedName)
             assertEquals("Outer", apiOuter.simpleName)
@@ -145,14 +144,14 @@ class CommonApiModelTest : BaseModelTest() {
             assertNull(apiOuter.containingClass)
             assertEquals("test.pkg", apiOuter.containingPackage?.qualifiedName)
 
-            val apiInner = assertNotNull(apiCodebase.findClass("test.pkg.Outer.Inner"))
+            val apiInner = assertNotNull(apiCodebase.findApiClass("test.pkg.Outer.Inner"))
             assertEquals("Outer.Inner", apiInner.fullName)
             assertEquals("Inner", apiInner.simpleName)
             assertSame(apiOuter, apiInner.containingClass)
             assertSame(apiOuter, apiInner.parent)
             assertFalse(apiInner.hasTypeParameters)
 
-            val apiColor = assertNotNull(apiCodebase.findClass("test.pkg.Color"))
+            val apiColor = assertNotNull(apiCodebase.findApiClass("test.pkg.Color"))
             assertEquals(ApiClassKind.ENUM, apiColor.kind)
             val redField = assertNotNull(apiColor.findField("RED"))
             assertTrue(redField.isEnumConstant)
@@ -218,7 +217,7 @@ class CommonApiModelTest : BaseModelTest() {
         ) {
             val apiCodebase: ApiCodebase = codebase
             assertEquals(listOf("test.pkg"), apiCodebase.allPackages.map { it.qualifiedName })
-            val flagged = assertNotNull(apiCodebase.findClass("test.pkg.Flagged"))
+            val flagged = assertNotNull(apiCodebase.findApiClass("test.pkg.Flagged"))
             val flaggedAnno =
                 assertNotNull(flagged.modifiers.findAnnotation("android.annotation.FlaggedApi"))
 
