@@ -26,6 +26,8 @@ Usage: metalava signature-to-dex [options] <api-file>...
 
   Convert API signature files into a file containing a list of DEX signatures.
 
+  Each input signature file must be sorted in canonical signature order.
+
 Options:
   --out <file>                               Output DEX signatures file. (required)
   -h, -?, --help                             Show this message and exit
@@ -180,9 +182,82 @@ class SignatureToDexCommandTest :
     }
 
     @Test
+    fun `Test generate dex signatures - fields, arrays, varargs, and synthetic enum methods`() {
+        checkDexSignatures(
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  public enum Color {
+                    method public static test.pkg.Color valueOf(String name);
+                    method public static test.pkg.Color[] values();
+                    method public void paint(int[] rgb, String... labels);
+                    enum_constant public static final test.pkg.Color RED;
+                    field public static final int COUNT = 1;
+                  }
+                }
+            """,
+            expectedDex =
+                """
+                    Ltest/pkg/Color;
+                    Ltest/pkg/Color;->paint([I[Ljava/lang/String;)V
+                    Ltest/pkg/Color;->RED:Ltest/pkg/Color;
+                    Ltest/pkg/Color;->COUNT:I
+                """,
+        )
+    }
+
+    @Test
+    fun `Test invalid signature file reports CLI error and deletes partial output`() {
+        commandTest {
+            val badFile =
+                unindentedInputFile(
+                    "broken.txt",
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Alpha {}
+                          public class Broken {
+                            not_a_member foo();
+                          }
+                        }
+                    """,
+                )
+            val outFile = outputFile("out.dex")
+            args += listOf("signature-to-dex", badFile, ARG_OUT, outFile)
+
+            expectedStderr =
+                "Aborting: Unable to parse signature file: TESTROOT/broken.txt:5: expected one of ctor, enum_constant, field, method, property"
+
+            verify { assertEquals(false, outFile.exists()) }
+        }
+    }
+
+    @Test
+    fun `Test unsorted signature file reports CLI error and deletes partial output`() {
+        commandTest {
+            val unsortedFile =
+                unindentedInputFile(
+                    "unsorted.txt",
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Parent {}
+                          public class Child {}
+                        }
+                    """,
+                )
+            val outFile = outputFile("out.dex")
+            args += listOf("signature-to-dex", unsortedFile, ARG_OUT, outFile)
+
+            expectedStderr =
+                "Aborting: Unable to parse signature file: TESTROOT/unsorted.txt:4: Signature file is not sorted: 'test.pkg.Child' appeared after 'test.pkg.Parent'"
+
+            verify { assertEquals(false, outFile.exists()) }
+        }
+    }
+
+    @Test
     fun `Test generate dex signatures - nested class type refs, merged overlapping class, and omitted typealias and property`() {
-        // TODO(b/151160048): Streaming signature-to-dex omits Kotlin typealias declarations because
-        //  they do not exist in DEX bytecode, and preserves merged declaration order.
         checkDexSignatures(
             """
                 // Signature format: 5.0
@@ -207,11 +282,10 @@ class SignatureToDexCommandTest :
             expectedDex =
                 """
                     Ltest/pkg/Outer;
-                    Ltest/pkg/Outer;->addedInSecondFile()V
                     Ltest/pkg/Outer;->getNested(Ltest/pkg/Outer${'$'}Nested;)Ltest/pkg/Outer${'$'}Nested;
+                    Ltest/pkg/Outer;->addedInSecondFile()V
                     Ltest/pkg/Outer;->current:Ltest/pkg/Outer${'$'}Nested;
                     Ltest/pkg/Outer${'$'}Nested;
-                    Ltest/pkg/IgnoredAlias;
                 """,
         )
     }
