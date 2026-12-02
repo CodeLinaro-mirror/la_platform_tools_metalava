@@ -69,9 +69,6 @@ Stub Generation:
                                              See `metalava help package-filters` for more information.
   --apply-api-levels <api-versions.xml>      Reads an XML file containing API level descriptions and merges the
                                              information into the documentation.
-  --device-policy-history <policy-history.xml>
-                                             Reads an XML file containing device policy history and merges the
-                                             information into the documentation.
   --doc-plugin <jar>                         JAR file providing one or more `AnnotationDocPlugin` implementations via
                                              `META-INF/services/com.android.tools.metalava.api.docplugin.AnnotationDocPlugin`.
                                              Can be specified multiple times; plugins run in declared order during
@@ -155,18 +152,6 @@ class StubGenerationOptionsTest :
             assertEquals("First", options.getApiVersionLabel(ApiVersion.fromLevel(1)))
             assertEquals("Other", options.getApiVersionLabel(ApiVersion.fromMajorMinor(2, 2)))
             assertEquals("3.1", options.getApiVersionLabel(ApiVersion.fromMajorMinor(3, 1)))
-        }
-    }
-
-    @Test
-    fun `Test --device-policy-history`() {
-        runTest { assertEquals(null, options.generatorConfig().devicePolicyHistoryFile) }
-
-        val historyFile = temporaryFolder.newFile("policy-history.xml")
-        runTest(ARG_DEVICE_POLICY_HISTORY, historyFile.path) {
-            assertEquals("", stdout)
-            assertEquals("", stderr)
-            assertEquals(historyFile, options.generatorConfig().devicePolicyHistoryFile)
         }
     }
 

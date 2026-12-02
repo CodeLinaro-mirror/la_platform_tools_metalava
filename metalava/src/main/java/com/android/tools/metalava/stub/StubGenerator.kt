@@ -88,9 +88,6 @@ internal class StubGenerator(
          */
         val apiVersionLabelProvider: ApiVersionLabelProvider = ApiVersion::toString,
 
-        /** Optional policy-history.xml file containing device policy version history. */
-        val devicePolicyHistoryFile: File? = null,
-
         /** External documentation plugin JARs supplied via `--doc-plugin`. */
         val docPluginJars: List<File> = emptyList(),
 
@@ -145,7 +142,6 @@ internal class StubGenerator(
                 reporter,
                 config.apiVersionLabelProvider,
                 codebase.apiSurfaces.main,
-                devicePolicyHistoryFile = config.devicePolicyHistoryFile,
                 docPluginJars = config.docPluginJars,
                 docPluginOptions = config.docPluginOptions,
                 docPluginCliOptionIds = config.docPluginCliOptionIds,

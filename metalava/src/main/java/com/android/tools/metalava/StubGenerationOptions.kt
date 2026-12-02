@@ -50,7 +50,6 @@ const val ARG_MIGRATE_NULLNESS = "--migrate-nullness"
 
 const val ARG_APPLY_API_LEVELS = "--apply-api-levels"
 const val ARG_API_VERSION_LABEL = "--api-version-label"
-const val ARG_DEVICE_POLICY_HISTORY = "--device-policy-history"
 const val ARG_DOC_PLUGIN = "--doc-plugin"
 const val ARG_DOC_PLUGIN_OPTION = "--doc-plugin-option"
 
@@ -211,19 +210,6 @@ class StubGenerationOptions :
             // Existence cannot be verified at this time as it may reference a file that this
             // invocation of Metalava will create. Instead, it must be verified when it is used.
             .file(canBeDir = false)
-
-    private val devicePolicyHistoryFile: File? by
-        option(
-                ARG_DEVICE_POLICY_HISTORY,
-                metavar = "<policy-history.xml>",
-                help =
-                    """
-                    Reads an XML file containing device policy history and merges the
-                    information into the documentation.
-                    """
-                        .trimIndent(),
-            )
-            .existingFile()
 
     /** External documentation plugin JARs loaded during documentation enhancement. */
     private val docPluginJars: List<File> by
@@ -418,7 +404,6 @@ class StubGenerationOptions :
 
             // Provide access to any custom labels that have been defined.
             apiVersionLabelProvider = ::getApiVersionLabel,
-            devicePolicyHistoryFile = devicePolicyHistoryFile,
             docPluginJars = docPluginJars,
             docPluginOptions = mergedDocPluginOptions.mapValues { (_, options) -> options.toMap() },
             docPluginCliOptionIds = cliPluginIds,

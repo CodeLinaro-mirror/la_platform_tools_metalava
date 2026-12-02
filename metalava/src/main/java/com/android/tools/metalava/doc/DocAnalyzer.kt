@@ -85,8 +85,6 @@ class DocAnalyzer(
 
     /** The [ApiSurface] whose items will be analyzed and/or enhanced. */
     apiSurface: ApiSurface,
-    /** Unused `policy-history.xml` option; removed in the following commit. */
-    private val devicePolicyHistoryFile: File? = null,
     /** External documentation plugin JARs to load via `--doc-plugin`. */
     private val docPluginJars: List<File> = emptyList(),
     /** Merged documentation plugin options keyed by plugin ID and option name. */
