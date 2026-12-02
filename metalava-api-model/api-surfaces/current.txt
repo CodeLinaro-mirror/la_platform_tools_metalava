@@ -337,6 +337,20 @@ package com.android.tools.metalava.api.model.binding {
 
 package com.android.tools.metalava.api.signature {
 
+  public final class AnnotationMode {
+    method public static com.android.tools.metalava.api.signature.AnnotationMode filtered(java.util.function.Predicate<String> predicate);
+    method @com.android.tools.metalava.api.model.InternalMetalavaModelApi public java.util.function.Predicate<String>? getPredicate();
+    field public static final com.android.tools.metalava.api.signature.AnnotationMode ALL;
+    field public static final com.android.tools.metalava.api.signature.AnnotationMode.Companion Companion;
+    field public static final com.android.tools.metalava.api.signature.AnnotationMode NONE;
+  }
+
+  public static final class AnnotationMode.Companion {
+    method public com.android.tools.metalava.api.signature.AnnotationMode filtered(java.util.function.Predicate<String> predicate);
+    property public com.android.tools.metalava.api.signature.AnnotationMode ALL;
+    property public com.android.tools.metalava.api.signature.AnnotationMode NONE;
+  }
+
   public final class SignatureInput {
     method public static com.android.tools.metalava.api.signature.SignatureInput fromFile(java.io.File file);
     method public static com.android.tools.metalava.api.signature.SignatureInput fromStream(String filename, java.io.InputStream inputStream);
@@ -374,6 +388,34 @@ package com.android.tools.metalava.api.signature {
 
   @com.android.tools.metalava.api.model.InternalMetalavaModelApi public interface SignatureReaderProvider {
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parse(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs) throws com.android.tools.metalava.api.signature.SignatureParseException;
+  }
+
+  public final class SignatureStreamOptions {
+    method public static com.android.tools.metalava.api.signature.SignatureStreamOptions.Builder builder();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.signature.AnnotationMode getAnnotationMode();
+    method @InaccessibleFromKotlin public String? getLegacyFormatSpecifier();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiTargetLanguage? getRequiredTargetLanguage();
+    method @InaccessibleFromKotlin public boolean shouldAllowClassModifierChanges();
+    method public com.android.tools.metalava.api.signature.SignatureStreamOptions.Builder toBuilder();
+    property public com.android.tools.metalava.api.signature.AnnotationMode annotationMode;
+    property public String? legacyFormatSpecifier;
+    property public com.android.tools.metalava.api.model.ApiTargetLanguage? requiredTargetLanguage;
+    property public boolean shouldAllowClassModifierChanges;
+    field public static final com.android.tools.metalava.api.signature.SignatureStreamOptions.Companion Companion;
+    field public static final com.android.tools.metalava.api.signature.SignatureStreamOptions DEFAULT;
+  }
+
+  public static final class SignatureStreamOptions.Builder {
+    method public com.android.tools.metalava.api.signature.SignatureStreamOptions build();
+    method public com.android.tools.metalava.api.signature.SignatureStreamOptions.Builder setAnnotationMode(com.android.tools.metalava.api.signature.AnnotationMode annotationMode);
+    method public com.android.tools.metalava.api.signature.SignatureStreamOptions.Builder setLegacyFormatSpecifier(String? legacyFormatSpecifier);
+    method public com.android.tools.metalava.api.signature.SignatureStreamOptions.Builder setRequiredTargetLanguage(com.android.tools.metalava.api.model.ApiTargetLanguage? requiredTargetLanguage);
+    method public com.android.tools.metalava.api.signature.SignatureStreamOptions.Builder setShouldAllowClassModifierChanges(boolean shouldAllowClassModifierChanges);
+  }
+
+  public static final class SignatureStreamOptions.Companion {
+    method public com.android.tools.metalava.api.signature.SignatureStreamOptions.Builder builder();
+    property public com.android.tools.metalava.api.signature.SignatureStreamOptions DEFAULT;
   }
 
 }

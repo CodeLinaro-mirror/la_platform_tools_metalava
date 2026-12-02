@@ -33,6 +33,7 @@ import java.io.File
 import java.net.URL
 import java.util.Collections
 import java.util.Enumeration
+import java.util.function.Predicate
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
@@ -74,7 +75,50 @@ class SignatureReaderTest {
     }
 
     @Test
-    fun `ApiTargetLanguage exposes lowercase names and toString`() {
+    fun `SignatureStreamOptions, AnnotationMode, ApiTargetLanguage, and ApiClassHeader defaults`() {
+        val defaults = SignatureStreamOptions.DEFAULT
+        assertThat(defaults.annotationMode).isEqualTo(AnnotationMode.ALL)
+        assertThat(defaults.legacyFormatSpecifier).isNull()
+        assertThat(defaults.shouldAllowClassModifierChanges).isFalse()
+        assertThat(defaults.requiredTargetLanguage).isNull()
+
+        val predicate = Predicate<String> { it == "android.annotation.FlaggedApi" }
+        val filtered = AnnotationMode.filtered(predicate)
+        assertThat(filtered.toString()).isEqualTo("FILTERED")
+        assertThat(filtered.getPredicate()).isSameInstanceAs(predicate)
+        assertThat(AnnotationMode.NONE.toString()).isEqualTo("NONE")
+        assertThat(AnnotationMode.NONE.getPredicate()).isNull()
+        assertThat(AnnotationMode.ALL).isNotEqualTo(AnnotationMode.NONE)
+
+        val custom =
+            defaults
+                .toBuilder()
+                .setAnnotationMode(filtered)
+                .setLegacyFormatSpecifier("2.0")
+                .setShouldAllowClassModifierChanges(true)
+                .setRequiredTargetLanguage(ApiTargetLanguage.BYTECODE)
+                .build()
+        assertThat(custom.annotationMode).isEqualTo(filtered)
+        assertThat(custom.legacyFormatSpecifier).isEqualTo("2.0")
+        assertThat(custom.shouldAllowClassModifierChanges).isTrue()
+        assertThat(custom.requiredTargetLanguage).isSameInstanceAs(ApiTargetLanguage.BYTECODE)
+        assertThat(custom).isEqualTo(custom.toBuilder().build())
+        assertThat(custom.hashCode()).isEqualTo(custom.toBuilder().build().hashCode())
+        assertThat(custom).isNotEqualTo(defaults)
+
+        val nested =
+            FakeApiClass("android.view.WindowManager.LayoutParams", FakeApiPackage("android.view"))
+        assertThat(nested.packageName).isEqualTo("android.view")
+        assertThat(nested.jvmInternalName).isEqualTo("android/view/WindowManager\$LayoutParams")
+
+        val rootNested = FakeApiClass("Outer.Inner", FakeApiPackage(""))
+        assertThat(rootNested.packageName).isEmpty()
+        assertThat(rootNested.jvmInternalName).isEqualTo("Outer\$Inner")
+
+        val deprecated = FakeApiModifiers(modifiers = setOf(ApiModifier.DEPRECATED))
+        assertThat(deprecated.isDeprecated).isTrue()
+        assertThat(FakeApiModifiers().isDeprecated).isFalse()
+
         assertThat(
                 listOf(
                         ApiTargetLanguage.KOTLIN,
@@ -88,26 +132,6 @@ class SignatureReaderTest {
                 "java" to "java",
                 "bytecode" to "bytecode",
             )
-    }
-
-    @Test
-    fun `ApiClassHeader computes default packageName and jvmInternalName`() {
-        val nested =
-            FakeApiClass("android.view.WindowManager.LayoutParams", FakeApiPackage("android.view"))
-        assertThat(nested.packageName).isEqualTo("android.view")
-        assertThat(nested.jvmInternalName).isEqualTo("android/view/WindowManager\$LayoutParams")
-
-        val rootNested = FakeApiClass("Outer.Inner", FakeApiPackage(""))
-        assertThat(rootNested.packageName).isEmpty()
-        assertThat(rootNested.jvmInternalName).isEqualTo("Outer\$Inner")
-    }
-
-    @Test
-    fun `ApiModifier exposes additional modifier constants and isDeprecated`() {
-        val deprecated = FakeApiModifiers(modifiers = setOf(ApiModifier.DEPRECATED))
-        assertThat(deprecated.isDeprecated).isTrue()
-        assertThat(FakeApiModifiers().isDeprecated).isFalse()
-
         assertThat(
                 listOf(
                         ApiModifier.SYNCHRONIZED,
