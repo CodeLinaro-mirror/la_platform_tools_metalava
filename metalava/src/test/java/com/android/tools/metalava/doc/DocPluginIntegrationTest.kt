@@ -38,6 +38,7 @@ import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiValue
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.xml
@@ -2068,6 +2069,128 @@ class DocPluginIntegrationTest : DriverTest() {
                     ),
                 ),
         )
+    }
+
+    @Test
+    fun `stale ApiItem and forged ApiAnnotation are rejected`() {
+        var capturedItem: ApiItem? = null
+        val capturePlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.captureitem"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.NestedConfig")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            capturedItem = target
+                        }
+                    }
+            }
+
+        val sources =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+
+                        /** @hide */
+                        public @interface NestedConfig {
+                            String note() default "default-note";
+                        }
+                    """,
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        @NestedConfig
+                        public class Foo {}
+                    """,
+                ),
+            )
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(capturePlugin),
+            extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+            sourceFiles = sources,
+        )
+        val staleItem = checkNotNull(capturedItem)
+
+        val staleItemPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.staleitem"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.NestedConfig")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            context.reportError(staleItem, "should fail")
+                        }
+                    }
+            }
+
+        val staleException =
+            assertThrows(IllegalArgumentException::class.java) {
+                check(
+                    docStubs = true,
+                    docPlugins = listOf(staleItemPlugin),
+                    extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+                    sourceFiles = sources,
+                )
+            }
+        assertThat(staleException.message)
+            .contains("ApiItem does not belong to the active Metalava codebase")
+
+        val fakeAnnotation =
+            object : ApiAnnotation {
+                override val qualifiedName: String = "test.pkg.NestedConfig"
+                override val explicitAttributes: Map<String, ApiValue> = emptyMap()
+
+                override fun attributeValue(name: String): ApiValue? = null
+            }
+
+        val forgedAnnotationPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.forgedann"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.NestedConfig")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            context.bind<NestedConfigProxy>(fakeAnnotation, target)
+                        }
+                    }
+            }
+
+        val forgedException =
+            assertThrows(IllegalArgumentException::class.java) {
+                check(
+                    docStubs = true,
+                    docPlugins = listOf(forgedAnnotationPlugin),
+                    extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+                    sourceFiles = sources,
+                )
+            }
+        assertThat(forgedException.message).contains("ApiAnnotation was not produced by Metalava")
     }
 
     /** Compiles [sources] into a real test plugin JAR under [temporaryFolder]. */
