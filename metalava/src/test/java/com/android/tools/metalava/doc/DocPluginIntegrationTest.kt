@@ -2026,6 +2026,50 @@ class DocPluginIntegrationTest : DriverTest() {
         )
     }
 
+    @Test
+    fun `unknown --doc-plugin-option lists loaded plugins in sorted order`() {
+        fun noopPlugin(id: String) =
+            object : AnnotationDocPlugin {
+                override val id: String = id
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Unused")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {}
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(noopPlugin("test.zeta"), noopPlugin("test.alpha")),
+            extraArguments =
+                arrayOf(
+                    ARG_ENHANCE_DOCUMENTATION,
+                    ARG_DOC_PLUGIN_OPTION,
+                    "test.typo:key=val",
+                ),
+            expectedFail =
+                "Aborting: Unknown documentation plugin id(s) in --doc-plugin-option: " +
+                    "'test.typo' (loaded plugins: 'test.alpha', 'test.zeta').",
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {}
+                        """,
+                    ),
+                ),
+        )
+    }
+
     /** Compiles [sources] into a real test plugin JAR under [temporaryFolder]. */
     private fun compilePluginJar(
         jarName: String,
