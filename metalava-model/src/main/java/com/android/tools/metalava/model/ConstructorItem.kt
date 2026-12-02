@@ -48,7 +48,7 @@ interface ConstructorItem : CallableItem, ApiConstructor {
         codebase: Codebase,
         superMethods: Boolean,
         duplicate: Boolean,
-    ) = containingClass().findCorrespondingItemIn(codebase)?.findConstructor(this)
+    ) = containingClass.findCorrespondingItemIn(codebase)?.findConstructor(this)
 
     /**
      * True if this is the primary constructor in Kotlin, or the canonical constructor of a Java
@@ -58,7 +58,7 @@ interface ConstructorItem : CallableItem, ApiConstructor {
 
     /** True if this is the canonical constructor of a Java record class. */
     val isCanonicalRecordComponentConstructor: Boolean
-        get() = isPrimary && containingClass().classKind == ClassKind.RECORD
+        get() = isPrimary && containingClass.classKind == ClassKind.RECORD
 
     override val isRecordComponentRelated: Boolean
         get() = isCanonicalRecordComponentConstructor

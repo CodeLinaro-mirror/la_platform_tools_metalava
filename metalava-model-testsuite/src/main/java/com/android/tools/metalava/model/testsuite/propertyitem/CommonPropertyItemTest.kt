@@ -1490,7 +1490,7 @@ class CommonPropertyItemTest : BaseModelTest() {
                 expectedIndex: Int,
                 expectedTypeString: String
             ) {
-                assertThat(parent()).isEqualTo(expectedParent)
+                assertThat(parent).isEqualTo(expectedParent)
                 assertThat(containingCallable).isNull()
                 assertThat(name()).isEqualTo(expectedName)
                 // "_" is used as a non-public name

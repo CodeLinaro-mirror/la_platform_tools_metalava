@@ -84,7 +84,7 @@ private constructor(
     private fun ClassItem.markEmit() {
         if (!emit) {
             emit = true
-            containingPackage().markEmit()
+            containingPackage.markEmit()
         }
     }
 
@@ -96,7 +96,7 @@ private constructor(
     private fun MemberItem.markEmit() {
         if (!emit) {
             emit = true
-            containingClass().markEmit()
+            containingClass.markEmit()
         }
     }
 

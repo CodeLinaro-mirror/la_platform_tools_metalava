@@ -108,7 +108,7 @@ internal class SnapshotRevertPostProcessor(
             if (
                 !originalMethod.originallyDeprecated &&
                     methodToSnapshot.originallyDeprecated &&
-                    newMethod.containingClass().effectivelyDeprecated
+                    newMethod.containingClass.effectivelyDeprecated
             ) {
                 revertedSignatureSynthesizedDeprecatedMethods[newMethod] = Unit
             }
@@ -420,7 +420,7 @@ internal class SnapshotRevertPostProcessor(
                 (cls.modifiers.isAbstract != revCls.modifiers.isAbstract ||
                     cls.modifiers.isFinal != revCls.modifiers.isFinal ||
                     cls.effectivelyDeprecated != revCls.effectivelyDeprecated)) ||
-                generateSequence(cls.containingClass()) { it.containingClass() }
+                generateSequence(cls.containingClass) { it.containingClass }
                     .any { enc ->
                         (revertItemGetter(enc) as? ClassItem)?.let { revEnc ->
                             enc.effectivelyDeprecated != revEnc.effectivelyDeprecated
@@ -964,8 +964,8 @@ internal class SnapshotRevertPostProcessor(
                     }
                 }
             }
-            oldCls = oldCls.containingClass()
-            newCls = newCls.containingClass()
+            oldCls = oldCls.containingClass
+            newCls = newCls.containingClass
         }
         return mapping
     }
@@ -996,7 +996,7 @@ internal class SnapshotRevertPostProcessor(
             (snapshotClass.selectedApi as? SnapshotSelectedApi)?.let { clsApi ->
                 clsApi.contentApiVariants += addedVariants - clsApi.itemApiVariants
             }
-            (snapshotClass.containingPackage().selectedApi as? SnapshotSelectedApi)?.let { pkgApi ->
+            (snapshotClass.containingPackage.selectedApi as? SnapshotSelectedApi)?.let { pkgApi ->
                 pkgApi.itemApiVariants += addedVariants
             }
         }
@@ -1065,9 +1065,9 @@ internal class SnapshotRevertPostProcessor(
         inherited: MemberItem,
         inheritedType: TypeItem,
     ): TypeItem {
-        val inheritedClass = inherited.containingClass()
+        val inheritedClass = inherited.containingClass
         if (!inheritedClass.hasTypeVariablesInScope()) return inheritedType
-        val mapping = candidate.containingClass().mapTypeVariables(inheritedClass)
+        val mapping = candidate.containingClass.mapTypeVariables(inheritedClass)
         return if (mapping.isNotEmpty()) inheritedType.convertType(mapping) else inheritedType
     }
 
@@ -1110,7 +1110,7 @@ internal class SnapshotRevertPostProcessor(
             inheritedModifiers.isFinal == candidateModifiers.isFinal ||
                 (candidateModifiers.isFinal &&
                     !inheritedModifiers.isFinal &&
-                    candidateProperty.containingClass().modifiers.isFinal)
+                    candidateProperty.containingClass.modifiers.isFinal)
 
         // Signature-loaded `PropertyItem`s leave `setterVisibility == null`, so treat `null` on the
         // candidate as unspecified rather than mismatched with a source `var` property's setter.
@@ -1222,9 +1222,9 @@ internal class SnapshotRevertPostProcessor(
                             (substituteSuperTypeVariables ||
                                 synthesizedInheritedRevertMethods.containsKey(item) ||
                                 restoredSnapshotMethods.containsKey(item)) &&
-                                superMethod.containingClass().hasTypeVariablesInScope()
+                                superMethod.containingClass.hasTypeVariablesInScope()
                         ) {
-                            superMethod.duplicate(item.containingClass())
+                            superMethod.duplicate(item.containingClass)
                         } else {
                             superMethod
                         }
@@ -1265,7 +1265,7 @@ internal class SnapshotRevertPostProcessor(
                                 !hasMatchingSuperMethodInPreviousRelease(
                                     oldMethod = oldMethod,
                                     ancestorQualifiedName =
-                                        superMethod.containingClass().qualifiedName(),
+                                        superMethod.containingClass.qualifiedName(),
                                     referenceMask = referenceMask,
                                 )
                         ) {
@@ -1339,7 +1339,7 @@ internal class SnapshotRevertPostProcessor(
             for (oldSuper in current.superMethods()) {
                 if (!visited.add(oldSuper)) continue
                 if (
-                    oldSuper.containingClass().qualifiedName() == ancestorQualifiedName &&
+                    oldSuper.containingClass.qualifiedName() == ancestorQualifiedName &&
                         (!checkVariants ||
                             oldSuper.selectedApi.itemApiVariants.bits and referenceMask != 0) &&
                         MethodItem.sameSignature(

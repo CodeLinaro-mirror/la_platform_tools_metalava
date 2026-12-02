@@ -127,7 +127,7 @@ class ProguardWriter(
     }
 
     override fun visitConstructor(constructor: ConstructorItem) {
-        val containingClass = constructor.containingClass()
+        val containingClass = constructor.containingClass
         val parameterTypes = buildList {
             if (config.includeInnerClassOuterConstructorParam) {
                 // In JVM bytecode, constructors of non-static inner classes take the immediately
@@ -135,7 +135,7 @@ class ProguardWriter(
                 val outerClass =
                     containingClass
                         .takeIf { it.classKind == ClassKind.CLASS && !it.modifiers.isStatic }
-                        ?.containingClass()
+                        ?.containingClass
                         ?.takeIf { !it.isInterface && !it.isAnnotationType }
                 if (outerClass != null) {
                     add(getCleanTypeName(outerClass.type()))
@@ -169,7 +169,7 @@ class ProguardWriter(
             // classpath.
             val originalMethod = method.inheritedFromItem?.rootInheritedFromItem()
             if (originalMethod != null) {
-                val declaringClass = originalMethod.containingClass()
+                val declaringClass = originalMethod.containingClass
                 if (declaringClass.origin != ClassOrigin.CLASS_PATH) {
                     addMethodRule(declaringClass, originalMethod)
                 }
@@ -177,7 +177,7 @@ class ProguardWriter(
             }
         }
 
-        addMethodRule(method.containingClass(), method)
+        addMethodRule(method.containingClass, method)
     }
 
     override fun visitField(field: FieldItem) {
@@ -187,7 +187,7 @@ class ProguardWriter(
             // external classpath.
             val originalField = field.inheritedFromItem?.rootInheritedFromItem()
             if (originalField != null) {
-                val declaringClass = originalField.containingClass()
+                val declaringClass = originalField.containingClass
                 if (declaringClass.origin != ClassOrigin.CLASS_PATH) {
                     addFieldRule(declaringClass, originalField)
                 }
@@ -195,7 +195,7 @@ class ProguardWriter(
             }
         }
 
-        addFieldRule(field.containingClass(), field)
+        addFieldRule(field.containingClass, field)
     }
 
     override fun afterVisitCodebase(codebase: Codebase) {
@@ -325,7 +325,7 @@ class ProguardWriter(
     private fun getOrCreateMembers(cls: ClassItem): MutableMap<String, MemberRule> {
         val key =
             ClassKey(
-                packageName = cls.containingPackage().qualifiedName(),
+                packageName = cls.containingPackage.qualifiedName(),
                 isTypeAlias = cls.classKind == ClassKind.TYPEALIAS,
                 qualifiedName = cls.qualifiedName(),
                 binaryName = getCleanTypeName(cls.type()),

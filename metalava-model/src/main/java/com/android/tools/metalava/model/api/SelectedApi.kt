@@ -145,7 +145,7 @@ sealed class SelectedApi {
         directAnnotationSource: SelectableItem = item,
     ): FlagState {
         val ownState = computeOwnFlagState(item, traversal, directAnnotationSource)
-        val containingClass = item.containingClass()
+        val containingClass = item.containingClass
         return if (
             containingClass != null && containingClass.selectedApi.itemApiVariants.isNotEmpty()
         ) {
@@ -429,7 +429,7 @@ sealed class SelectedApi {
         item: SelectableItem,
         isRemoved: Boolean,
     ): AnnotationItem? {
-        var cls = item.containingClass()
+        var cls = item.containingClass
         while (cls != null) {
             val clsSelectedApi = cls.selectedApi
             val clsVariants = clsSelectedApi.itemApiVariants
@@ -457,7 +457,7 @@ sealed class SelectedApi {
                 val annotation = findDirectFlaggedApi(cls)
                 if (annotation != null) return annotation
             }
-            cls = cls.containingClass()
+            cls = cls.containingClass
         }
         return null
     }

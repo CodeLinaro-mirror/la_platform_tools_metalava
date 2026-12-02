@@ -281,8 +281,8 @@ class CommonModelTest : BaseModelTest() {
                 assertNotNull(correspondingBarFooMethodItem)
                 assertNotSame(previouslyReleasedFooFoo, correspondingBarFooMethodItem)
                 assertEquals(
-                    barFoo.containingClass().qualifiedName(),
-                    correspondingBarFooMethodItem.containingClass().qualifiedName()
+                    barFoo.containingClass.qualifiedName(),
+                    correspondingBarFooMethodItem.containingClass.qualifiedName()
                 )
 
                 // Ditto for the parameter.
@@ -297,8 +297,8 @@ class CommonModelTest : BaseModelTest() {
                 assertNotNull(correspondingBarFooParameterItem)
                 assertNotSame(previouslyReleasedFooFooParameter, correspondingBarFooParameterItem)
                 assertEquals(
-                    barFoo.containingClass().qualifiedName(),
-                    correspondingBarFooParameterItem.containingClass().qualifiedName()
+                    barFoo.containingClass.qualifiedName(),
+                    correspondingBarFooParameterItem.containingClass.qualifiedName()
                 )
             }
         }

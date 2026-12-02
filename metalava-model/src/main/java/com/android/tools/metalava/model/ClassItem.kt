@@ -75,8 +75,11 @@ interface ClassItem :
     override val hasTypeParameters: Boolean
         get() = typeParameterList.isNotEmpty()
 
+    /** The containing class, for nested classes */
+    override val containingClass: ClassItem?
+
+    /** The containing package */
     override val containingPackage: PackageItem
-        get() = containingPackage()
 
     override fun findField(fieldName: String): FieldItem? =
         findField(fieldName, includeSuperClasses = false, includeInterfaces = false)
@@ -95,21 +98,22 @@ interface ClassItem :
 
     /** Is this a nested class? */
     val isNestedClass: Boolean
-        get() = containingClass() != null
+        get() = containingClass != null
 
     /** Is this a top level class? */
     val isTopLevelClass: Boolean
-        get() = containingClass() == null
+        get() = containingClass == null
 
     /** This [ClassItem] and all of its nested classes, recursively */
     fun allClasses(): Sequence<ClassItem> {
         return sequenceOf(this).plus(nestedClasses.asSequence().flatMap { it.allClasses() })
     }
 
-    override fun parent(): SelectableItem? = containingClass() ?: containingPackage()
+    override val parent: SelectableItem?
+        get() = containingClass ?: containingPackage
 
     override val effectivelyDeprecated: Boolean
-        get() = originallyDeprecated || containingClass()?.effectivelyDeprecated == true
+        get() = originallyDeprecated || containingClass?.effectivelyDeprecated == true
 
     /**
      * Check if this [ClassItem] is accessible as part of an API.
@@ -118,20 +122,20 @@ interface ClassItem :
      * and any [containingClass] also has API visibility.
      */
     fun hasApiVisibility(): Boolean =
-        modifiers.hasApiVisibility() && containingClass()?.hasApiVisibility() != false
+        modifiers.hasApiVisibility() && containingClass?.hasApiVisibility() != false
 
     /** Returns the internal name of the class, as seen in bytecode */
     fun internalName(): String {
         var curr: ClassItem? = this
-        while (curr?.containingClass() != null) {
-            curr = curr.containingClass()
+        while (curr?.containingClass != null) {
+            curr = curr.containingClass
         }
 
         if (curr == null) {
             return fullName().replace('.', '$')
         }
 
-        return curr.containingPackage().qualifiedName().replace('.', '/') +
+        return curr.containingPackage.qualifiedName().replace('.', '/') +
             "/" +
             fullName().replace('.', '$')
     }
@@ -415,12 +419,6 @@ interface ClassItem :
         return "$descriptor ${qualifiedName()}"
     }
 
-    /** The containing class, for nested classes */
-    override fun containingClass(): ClassItem?
-
-    /** The containing package */
-    override fun containingPackage(): PackageItem
-
     /** Gets the type for this class */
     override fun type(): ClassTypeItem
 
@@ -456,7 +454,7 @@ interface ClassItem :
             if (current.hasTypeParameters) return true
             current =
                 if (current.isClass && !current.modifiers.isStatic) {
-                    current.containingClass()
+                    current.containingClass
                 } else {
                     null
                 }
@@ -1130,13 +1128,13 @@ interface ClassItem :
             }
             oldCls =
                 if (oldCls.isClass && !oldCls.modifiers.isStatic) {
-                    oldCls.containingClass()
+                    oldCls.containingClass
                 } else {
                     null
                 }
             curCls =
                 if (curCls.isClass && !curCls.modifiers.isStatic) {
-                    curCls.containingClass()
+                    curCls.containingClass
                 } else {
                     null
                 }
@@ -1282,7 +1280,7 @@ interface ClassItem :
                 // `Outer` is implicitly parameterized by `this`'s captured enclosing class.
                 var enclosing =
                     if (this@ClassItem.isClass && !this@ClassItem.modifiers.isStatic) {
-                        this@ClassItem.containingClass()
+                        this@ClassItem.containingClass
                     } else {
                         null
                     }
@@ -1311,7 +1309,7 @@ interface ClassItem :
                             }
                             currentTarget =
                                 if (currentTarget.isClass && !currentTarget.modifiers.isStatic) {
-                                    currentTarget.containingClass()
+                                    currentTarget.containingClass
                                 } else {
                                     null
                                 }
@@ -1321,7 +1319,7 @@ interface ClassItem :
                                         currentEnclosing.isClass &&
                                         !currentEnclosing.modifiers.isStatic
                                 ) {
-                                    currentEnclosing.containingClass()
+                                    currentEnclosing.containingClass
                                 } else {
                                     null
                                 }
@@ -1346,7 +1344,7 @@ interface ClassItem :
                     }
                     enclosing =
                         if (enclosing.isClass && !enclosing.modifiers.isStatic) {
-                            enclosing.containingClass()
+                            enclosing.containingClass
                         } else {
                             null
                         }
@@ -1378,7 +1376,7 @@ interface ClassItem :
 
             // A non-static inner class captures its enclosing class's type parameters.
             if (cls.isClass && !cls.modifiers.isStatic) {
-                val containingClass = cls.containingClass() ?: return
+                val containingClass = cls.containingClass ?: return
                 addBindingsForLevel(containingClass, type?.outerClassType)
             }
         }

@@ -299,10 +299,10 @@ internal class SignatureFileCodebaseBuilder(
      * [ApiVariantType.REMOVED] variant.
      */
     private fun ClassItem.hasRemovedEnclosingClass(): Boolean {
-        var enclosing = containingClass()
+        var enclosing = containingClass
         while (enclosing != null) {
             if (enclosing.isRemovedClass()) return true
-            enclosing = enclosing.containingClass()
+            enclosing = enclosing.containingClass
         }
         return false
     }

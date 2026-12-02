@@ -28,7 +28,7 @@ interface InheritableItem : MemberItem {
      * to the original class it was inherited from
      */
     val inheritedFrom: ClassItem?
-        get() = inheritedFromItem?.containingClass()
+        get() = inheritedFromItem?.containingClass
 
     /**
      * If this member is inherited from a super class (typically via [duplicate]) this property

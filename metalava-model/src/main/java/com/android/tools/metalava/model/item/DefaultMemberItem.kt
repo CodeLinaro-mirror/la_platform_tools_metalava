@@ -48,6 +48,4 @@ internal sealed class DefaultMemberItem(
     MemberItem {
 
     final override fun name() = name
-
-    final override fun containingClass() = containingClass
 }

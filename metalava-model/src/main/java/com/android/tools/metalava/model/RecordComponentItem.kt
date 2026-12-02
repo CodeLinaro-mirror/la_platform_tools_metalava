@@ -40,27 +40,29 @@ interface RecordComponentItem : Item {
 
     override fun type(): TypeItem = type
 
-    override fun containingClass(): ClassItem
+    override val containingClass: ClassItem
 
-    override fun parent(): ClassItem = containingClass()
+    override val parent: ClassItem
+        get() = containingClass
 
-    override fun containingPackage(): PackageItem = containingClass().containingPackage()
+    override val containingPackage: PackageItem
+        get() = containingClass.containingPackage
 
     override fun accept(visitor: ItemVisitor) {
         visitor.visit(this)
     }
 
     override val description: DocContent?
-        get() = containingClass().documentation?.paramTagDescription(name)
+        get() = containingClass.documentation?.paramTagDescription(name)
 
     override val descriptionOwner: DocContentOwner
-        get() = containingClass().requiredDocumentation.paramTagDescriptionOwner(name)
+        get() = containingClass.requiredDocumentation.paramTagDescriptionOwner(name)
 
     override fun equalsToItem(other: Any?): Boolean {
         if (this === other) return true
         if (other !is PropertyItem) return false
 
-        return name == other.name() && containingClass() == other.containingClass()
+        return name == other.name() && containingClass == other.containingClass
     }
 
     override fun hashCodeForItem() = Objects.hash(name)
@@ -68,22 +70,22 @@ interface RecordComponentItem : Item {
     override fun describe(capitalize: Boolean) = buildString {
         append(if (capitalize) "Record component" else "record component")
         append(" ")
-        append(containingClass().qualifiedName())
+        append(containingClass.qualifiedName())
         append(".")
         append(name)
     }
 
     override val effectivelyDeprecated: Boolean
-        get() = originallyDeprecated || containingClass().effectivelyDeprecated
+        get() = originallyDeprecated || containingClass.effectivelyDeprecated
 
     override fun findCorrespondingItemIn(
         codebase: Codebase,
         superMethods: Boolean,
         duplicate: Boolean,
-    ) = containingClass().findCorrespondingItemIn(codebase)?.recordComponents?.get(name)
+    ) = containingClass.findCorrespondingItemIn(codebase)?.recordComponents?.get(name)
 
-    override fun baselineElementId() = "${containingClass().qualifiedName()}#$name"
+    override fun baselineElementId() = "${containingClass.qualifiedName()}#$name"
 
     override val targetLanguages: Set<TargetLanguage>
-        get() = containingClass().targetLanguages
+        get() = containingClass.targetLanguages
 }

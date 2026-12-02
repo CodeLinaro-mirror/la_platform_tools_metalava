@@ -437,13 +437,13 @@ class ClassMergerTest : BaseTextCodebaseTest() {
         val classPathOnly =
             codebase.assertClass("test.classpath.ClassPathOnly", expectedEmit = false)
         assertEquals(ClassOrigin.CLASS_PATH, classPathOnly.origin)
-        assertFalse(classPathOnly.containingPackage().emit)
+        assertFalse(classPathOnly.containingPackage.emit)
 
         // Classes re-defined in the COMMAND_LINE file must be promoted to COMMAND_LINE and emitted
         // with members from both files.
         val fooClass = codebase.assertClass("test.pkg.Foo", expectedEmit = true)
         assertEquals(ClassOrigin.COMMAND_LINE, fooClass.origin)
-        assertTrue(fooClass.containingPackage().emit)
+        assertTrue(fooClass.containingPackage.emit)
         assertEquals(
             listOf("baseMethod", "extraMethod"),
             fooClass.methods().map { it.name() },
@@ -486,7 +486,7 @@ class ClassMergerTest : BaseTextCodebaseTest() {
 
         val fooClass = codebase.assertClass("test.pkg.Foo", expectedEmit = false)
         assertEquals(ClassOrigin.CLASS_PATH, fooClass.origin)
-        assertFalse(fooClass.containingPackage().emit)
+        assertFalse(fooClass.containingPackage.emit)
         assertEquals(
             listOf("firstMethod", "secondMethod"),
             fooClass.methods().map { it.name() },

@@ -135,9 +135,9 @@ class JDiffXmlWriter(
     override fun visitConstructor(constructor: ConstructorItem) {
         val modifiers = constructor.modifiers
         writer.print("<constructor name=\"")
-        writer.print(constructor.containingClass().fullName())
+        writer.print(constructor.containingClass.fullName())
         writer.print("\"\n type=\"")
-        writer.print(constructor.containingClass().qualifiedName())
+        writer.print(constructor.containingClass.qualifiedName())
         writer.print("\"\n static=\"")
         writer.print(modifiers.isStatic)
         writer.print("\"\n final=\"")

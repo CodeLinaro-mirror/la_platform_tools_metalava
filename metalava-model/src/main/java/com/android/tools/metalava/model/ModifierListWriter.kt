@@ -100,7 +100,7 @@ class ModifierListWriter(
          */
         fun requiresMethodBodyInStubs(methodItem: MethodItem): Boolean {
             val modifiers = methodItem.modifiers
-            val containingClass = methodItem.containingClass()
+            val containingClass = methodItem.containingClass
 
             val isEnum = containingClass.isEnum
             val isAnnotation = containingClass.isAnnotationType
@@ -170,7 +170,7 @@ class ModifierListWriter(
                 classKind?.implicitlyFinal != true &&
                 // If normalizing and the current item is a method and its containing class is final
                 // then do not write out the final keyword.
-                (!normalizeFinal || methodItem?.containingClass()?.modifiers?.isFinal != true)
+                (!normalizeFinal || methodItem?.containingClass?.modifiers?.isFinal != true)
         ) {
             writer.write("final ")
         }
@@ -271,7 +271,7 @@ class ModifierListWriter(
      * compile.
      */
     private fun MethodItem.allowAbstract(): Boolean {
-        val containingClassKind = containingClass().classKind
+        val containingClassKind = containingClass.classKind
         return if (onlyDisallowAbstractOnInterfaceMethods) {
             containingClassKind != ClassKind.INTERFACE
         } else {
@@ -413,7 +413,7 @@ class ModifierListWriter(
      */
     private fun isSignaturePolymorphic(item: Item): Boolean {
         return item is MethodItem &&
-            item.containingClass().qualifiedName() in polymorphicHandleTypes &&
+            item.containingClass.qualifiedName() in polymorphicHandleTypes &&
             item.parameters().let { parameters ->
                 parameters.size == 1 &&
                     parameters[0].let { parameter ->

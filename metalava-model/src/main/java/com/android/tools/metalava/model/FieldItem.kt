@@ -33,9 +33,9 @@ interface FieldItem :
 
     override fun describe(capitalize: Boolean) =
         if (isEnumConstant) {
-            "${if (capitalize) "Enum" else "enum"} constant ${containingClass().qualifiedName()}.${name()}"
+            "${if (capitalize) "Enum" else "enum"} constant ${containingClass.qualifiedName()}.${name()}"
         } else {
-            "${if (capitalize) "Field" else "field"} ${containingClass().qualifiedName()}.${name()}"
+            "${if (capitalize) "Field" else "field"} ${containingClass.qualifiedName()}.${name()}"
         }
 
     /** The type of this field */
@@ -48,7 +48,7 @@ interface FieldItem :
         codebase: Codebase,
         superMethods: Boolean,
         duplicate: Boolean,
-    ) = containingClass().findCorrespondingItemIn(codebase)?.findField(name())
+    ) = containingClass.findCorrespondingItemIn(codebase)?.findField(name())
 
     /**
      * The optional constant value of the field.
@@ -81,7 +81,7 @@ interface FieldItem :
      */
     override fun duplicate(targetContainingClass: ClassItem): FieldItem
 
-    override fun baselineElementId() = containingClass().qualifiedName() + "#" + name()
+    override fun baselineElementId() = containingClass.qualifiedName() + "#" + name()
 
     override fun accept(visitor: ItemVisitor) {
         visitor.visit(this)
@@ -91,7 +91,7 @@ interface FieldItem :
         if (this === other) return true
         if (other !is FieldItem) return false
 
-        return name() == other.name() && containingClass() == other.containingClass()
+        return name() == other.name() && containingClass == other.containingClass
     }
 
     override fun hashCodeForItem(): Int {

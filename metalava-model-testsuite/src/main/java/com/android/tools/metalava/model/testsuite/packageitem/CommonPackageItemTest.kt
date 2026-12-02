@@ -321,7 +321,7 @@ class CommonPackageItemTest : BaseModelTest() {
 
     private fun dumpPackageContainment(start: Item): String {
         return buildString {
-            val packageContainment = generateSequence(start) { it.containingPackage() }
+            val packageContainment = generateSequence(start) { it.containingPackage }
             for (item in packageContainment) {
                 if (isNotEmpty()) append("-> ")
                 append(item.describe())
@@ -890,7 +890,7 @@ class CommonPackageItemTest : BaseModelTest() {
             // Referenced excluded package created on demand should not receive its package.html
             // documentation.
             val referencedClass = codebase.assertResolvedClass("test.referenced.Referenced")
-            val referencedPackage = referencedClass.containingPackage()
+            val referencedPackage = referencedClass.containingPackage
             referencedPackage.assertPrintedDocumentation(expectedOutput = "")
         }
     }

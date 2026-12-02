@@ -71,7 +71,7 @@ internal class JavaStubWriter(
 
     override fun visitClass(cls: ClassItem) {
         if (cls.isTopLevelClass) {
-            val qualifiedName = cls.containingPackage().qualifiedName()
+            val qualifiedName = cls.containingPackage.qualifiedName()
             if (qualifiedName.isNotBlank()) {
                 writer.println("package $qualifiedName;")
             }
@@ -152,7 +152,7 @@ internal class JavaStubWriter(
 
         // If this is the top level class then write out any top level inaccessible sealed
         // subclasses that cannot be nested in [cls].
-        if (cls.containingClass() == null) {
+        if (cls.containingClass == null) {
             inaccessibleSealedSubclassManager.writeSubclasses(writer, containingClass = null)
         }
     }
@@ -211,7 +211,7 @@ internal class JavaStubWriter(
         // and remove @FlaggedApi if the item was part of a previously released API.
         if (modifierList.isPublic || modifierList.isProtected) {
             if (annotations.findFlaggedApiAnnotation() == null) {
-                var containingClassItem: ClassItem? = item.containingClass()
+                var containingClassItem: ClassItem? = item.containingClass
                 while (containingClassItem != null) {
                     // Do not inherit @FlaggedApi from an enclosing class that has a removed
                     // annotation, as its @FlaggedApi is for removing the class rather than adding
@@ -225,7 +225,7 @@ internal class JavaStubWriter(
                             break
                         }
                     }
-                    containingClassItem = containingClassItem.containingClass()
+                    containingClassItem = containingClassItem.containingClass
                 }
             }
 
@@ -339,7 +339,7 @@ internal class JavaStubWriter(
 
     override fun visitConstructor(constructor: ConstructorItem) {
         val isRecordConstructor =
-            javaRecordClasses && constructor.containingClass().classKind == ClassKind.RECORD
+            javaRecordClasses && constructor.containingClass.classKind == ClassKind.RECORD
         if (isRecordConstructor && constructor.isPrimary) {
             return
         }
@@ -347,7 +347,7 @@ internal class JavaStubWriter(
         appendDocumentation(constructor, writer, config)
         appendModifiers(constructor)
         generateTypeParameterList(typeList = constructor.typeParameterList, addSpace = true)
-        writer.print(constructor.containingClass().simpleName())
+        writer.print(constructor.containingClass.simpleName())
 
         generateParameterList(constructor)
         generateThrowsList(constructor)
@@ -356,7 +356,7 @@ internal class JavaStubWriter(
 
         if (isRecordConstructor) {
             val canonicalConstructor =
-                constructor.containingClass().constructors().find { it.isPrimary }!!
+                constructor.containingClass.constructors().find { it.isPrimary }!!
             writeConstructorDelegate(writer, constructor, canonicalConstructor)
         } else {
             writeConstructorDelegationToSuperIfNeeded(constructor)
@@ -370,7 +370,7 @@ internal class JavaStubWriter(
     /** Writes the appropriate delegation to a super constructor, if needed. */
     private fun writeConstructorDelegationToSuperIfNeeded(constructor: ConstructorItem) {
         val optionalSuperConstructor =
-            stubConstructorManager.optionalSuperConstructor(constructor.containingClass())
+            stubConstructorManager.optionalSuperConstructor(constructor.containingClass)
         optionalSuperConstructor?.let { superConstructor ->
             val parameters = superConstructor.parameters()
             if (parameters.isNotEmpty()) {
@@ -380,7 +380,7 @@ internal class JavaStubWriter(
     }
 
     override fun visitMethod(method: MethodItem) {
-        writeMethod(method.containingClass(), method)
+        writeMethod(method.containingClass, method)
     }
 
     private fun writeMethod(containingClass: ClassItem, method: MethodItem) {
@@ -435,7 +435,7 @@ internal class JavaStubWriter(
         val useInitializerBlock =
             !valueWasWritten &&
                 field.modifiers.isFinal &&
-                field.containingClass().classKind.supportsInitializerBlock
+                field.containingClass.classKind.supportsInitializerBlock
         if (useInitializerBlock) {
             if (field.modifiers.isStatic) {
                 writer.print("static ")
@@ -525,7 +525,7 @@ internal class JavaStubWriter(
          */
         private fun nonConstantExpressionProvider(field: FieldItem): String? {
             // Classes and enums can just use a separate initializer block.
-            if (field.containingClass().classKind.supportsInitializerBlock) return null
+            if (field.containingClass.classKind.supportsInitializerBlock) return null
             val fieldType = field.type()
             return when {
                 fieldType is PrimitiveTypeItem -> {
@@ -565,9 +565,9 @@ internal fun writeConstructorDelegate(
     delegatingConstructor: ConstructorItem?,
     delegateConstructor: ConstructorItem,
 ) {
-    val delegatingClass = delegatingConstructor?.containingClass()
+    val delegatingClass = delegatingConstructor?.containingClass
     val delegateReference =
-        if (delegatingClass == delegateConstructor.containingClass()) {
+        if (delegatingClass == delegateConstructor.containingClass) {
             "this"
         } else {
             "super"
@@ -577,7 +577,7 @@ internal fun writeConstructorDelegate(
 
     // Get the types to which this class binds the super class's type parameters, if any.
     val typeParameterBindings =
-        delegatingClass?.mapTypeVariables(delegateConstructor.containingClass()) ?: emptyMap()
+        delegatingClass?.mapTypeVariables(delegateConstructor.containingClass) ?: emptyMap()
 
     val parameters = delegateConstructor.parameters()
     for ((index, parameter) in parameters.withIndex()) {

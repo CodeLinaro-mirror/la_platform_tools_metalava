@@ -68,7 +68,7 @@ interface CallableItem :
         includeParameterNames: Boolean,
         includeParameterTypes: Boolean
     ) {
-        append(containingClass().qualifiedName())
+        append(containingClass.qualifiedName())
         if (!isConstructor) {
             append('.')
             append(name())
@@ -162,10 +162,10 @@ interface CallableItem :
     ): CallableItem?
 
     override fun baselineElementId() = buildString {
-        if (containingClass().simpleName() != ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) {
-            append(containingClass().qualifiedName())
+        if (containingClass.simpleName() != ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) {
+            append(containingClass.qualifiedName())
         } else {
-            append(containingPackage().qualifiedName())
+            append(containingPackage.qualifiedName())
         }
         append("#")
         append(name())
@@ -186,7 +186,7 @@ interface CallableItem :
             return false
         }
 
-        if (containingClass() != other.containingClass()) {
+        if (containingClass != other.containingClass) {
             return false
         }
 
@@ -226,7 +226,7 @@ interface CallableItem :
 
     override fun hashCodeForItem(): Int {
         // Just use the callable name, containing class and number of parameters.
-        return Objects.hash(name(), containingClass(), parameters().size)
+        return Objects.hash(name(), containingClass, parameters().size)
     }
 
     /**
@@ -280,11 +280,11 @@ interface CallableItem :
             // method from another codebase), resolve `other`'s containing class in this codebase
             // first so that type variable mapping uses the class hierarchy in this codebase.
             val otherContainingClass =
-                other.containingClass().let { cls ->
+                other.containingClass.let { cls ->
                     if (cls.codebase === codebase) cls
                     else cls.findCorrespondingItemIn(codebase) ?: return false
                 }
-            val convertedType = parameter1Type.convertType(otherContainingClass, containingClass())
+            val convertedType = parameter1Type.convertType(otherContainingClass, containingClass)
             if (!equalParameterTypes(convertedType, parameter2Type)) return false
         }
         return true
@@ -353,8 +353,8 @@ interface CallableItem :
 
         // Inner, i.e. non-static nested, classes get an implicit constructor parameter for the
         // outer type
-        if (isConstructor && !containingClass().modifiers.isStatic) {
-            containingClass().containingClass()?.let { outerClass ->
+        if (isConstructor && !containingClass.modifiers.isStatic) {
+            containingClass.containingClass?.let { outerClass ->
                 appendInternalName(outerClass.type())
             }
         }
@@ -431,7 +431,7 @@ interface CallableItem :
  */
 fun CallableItem.getCallableParameterDescriptorUsingDots(): String? {
     return if (
-        isConstructor && containingClass().isNestedClass && !containingClass().modifiers.isStatic
+        isConstructor && containingClass.isNestedClass && !containingClass.modifiers.isStatic
     )
         null
     else

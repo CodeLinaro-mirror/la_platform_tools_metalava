@@ -356,7 +356,7 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
     final override fun initialize() {
         // Initialize the parent first.
         parent =
-            item.parent().let { parentItem ->
+            item.parent.let { parentItem ->
                 if (parentItem == null) {
                     // Initialize inheritableApiVariants for the root package to the default variant
                     // set so that any unannotated items will inherit the correct surfaces. This is

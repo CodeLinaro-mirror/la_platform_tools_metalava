@@ -43,8 +43,6 @@ internal class DefaultRecordComponentItem(
         modifiers,
     ),
     RecordComponentItem {
-    override fun containingClass() = containingClass
-
     private var _type = type
 
     override fun type(): TypeItem = _type

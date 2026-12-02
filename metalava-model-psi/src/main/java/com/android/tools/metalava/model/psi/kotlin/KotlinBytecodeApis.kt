@@ -680,10 +680,10 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                 }
             // For regular classes, the compiler also adds an argument to the start of the signature
             // which is the containing class.
-            if (containingClass().isFileFacade) {
+            if (containingClass.isFileFacade) {
                 name to removeDefaults
             } else {
-                name to removeDefaults.replaceFirst(containingClass().type().internalName(), "")
+                name to removeDefaults.replaceFirst(containingClass.type().internalName(), "")
             }
         } else {
             name() to initialDescriptor

@@ -159,8 +159,8 @@ internal class StubWriter(
     }
 
     private fun getClassFile(classItem: ClassItem): File {
-        assert(classItem.containingClass() == null) { "Should only be called on top level classes" }
-        val packageDir = getPackageDir(classItem.containingPackage())
+        assert(classItem.containingClass == null) { "Should only be called on top level classes" }
+        val packageDir = getPackageDir(classItem.containingPackage)
 
         // Kotlin stub generation is not supported.
         return File(packageDir, "${classItem.simpleName()}.java")

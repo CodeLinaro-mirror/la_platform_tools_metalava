@@ -418,10 +418,6 @@ internal class DefaultClassItem(
     override val sourceFile: SourceFile?
         get() = source ?: containingClass?.sourceFile
 
-    override fun containingPackage(): PackageItem = containingPackage
-
-    override fun containingClass() = containingClass
-
     private lateinit var sealedClassSubclasses: List<ClassItem>
 
     override fun sealedClassDirectSubclasses(): List<ClassItem> {
@@ -744,7 +740,7 @@ internal class DefaultClassItem(
     }
 
     override val containingScope: ReferencableNameScope?
-        get() = containingClass() ?: sourceFile ?: containingPackage()
+        get() = containingClass ?: sourceFile ?: containingPackage
 
     override fun resolveReferencableItemBySimpleName(
         simpleName: String,

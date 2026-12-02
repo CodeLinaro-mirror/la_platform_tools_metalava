@@ -649,7 +649,7 @@ internal data class AmbiguousSourceReference(val name: String) : ParsedReference
                         }
                 val targetClass =
                     qualifierClass
-                        ?: generateSequence(context.containingClassItem) { it.containingClass() }
+                        ?: generateSequence(context.containingClassItem) { it.containingClass }
                             .firstOrNull { scopeClass ->
                                 scopeClass == resolved.containingClass ||
                                     resolved.containingClass in scopeClass.allSuperClasses() ||
@@ -807,7 +807,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
         // preserves its source qualification), and rewrite to `scopeClass` when resolved on an
         // enclosing class so generated stubs target the enclosing class rather than a non-existent
         // member on the nested class.
-        for (scopeClass in generateSequence(classItem) { it.containingClass() }) {
+        for (scopeClass in generateSequence(classItem) { it.containingClass }) {
             val targetClassName =
                 if (scopeClass == classItem) {
                     className
@@ -834,7 +834,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
             val member = scopeClass.findNearestFieldOrMethod(name)
             if (member is FieldItem) {
                 val classCheck =
-                    if (member.containingClass() != classItem) {
+                    if (member.containingClass != classItem) {
                         context.checkReference(classItem, reporter)
                     } else {
                         ReferenceCheckResult.Valid
@@ -880,8 +880,8 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
             if (nestedClassOwner != null) {
                 val ownerName =
                     if (
-                        nestedClassOwner.containingPackage() ==
-                            context.containingClassItem?.containingPackage()
+                        nestedClassOwner.containingPackage ==
+                            context.containingClassItem?.containingPackage
                     ) {
                         nestedClassOwner.fullName()
                     } else {
@@ -912,7 +912,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
         context: DocCommentContext,
         classItem: ClassItem,
     ): ClassItem? =
-        generateSequence(classItem) { it.containingClass() }
+        generateSequence(classItem) { it.containingClass }
             .firstOrNull { scope ->
                 if (!context.checkReference(scope, NOOP_LOCATION_REPORTER).isValid) {
                     return@firstOrNull false
@@ -931,8 +931,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                 var samePackageChain = true
                 for (superClass in scope.allSuperClasses()) {
                     samePackageChain =
-                        samePackageChain &&
-                            superClass.containingPackage() == scope.containingPackage()
+                        samePackageChain && superClass.containingPackage == scope.containingPackage
                     if (
                         superClass.nestedClasses.any { nested ->
                             nested.simpleName() == name &&

@@ -134,11 +134,8 @@ internal class DefaultPackageItem(
         }
 
     // N.A. a package cannot be contained in a class
-    override fun containingClass(): ClassItem? = null
-
-    override fun containingPackage(): PackageItem? {
-        return containingPackage
-    }
+    override val containingClass: ClassItem?
+        get() = null
 
     fun addTopClass(classItem: ClassItem) {
         topClasses.add(classItem)

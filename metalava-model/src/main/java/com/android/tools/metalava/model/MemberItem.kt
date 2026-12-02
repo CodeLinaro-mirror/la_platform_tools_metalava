@@ -32,17 +32,16 @@ interface MemberItem : ClassContentItem, SelectableItem, ApiMember {
     fun internalName(): String = name()
 
     /** The containing class */
-    override fun containingClass(): ClassItem
-
     override val containingClass: ClassItem
-        get() = containingClass()
 
-    override fun containingPackage(): PackageItem = containingClass().containingPackage()
+    override val containingPackage: PackageItem
+        get() = containingClass.containingPackage
 
-    override fun parent(): ClassItem? = containingClass()
+    override val parent: ClassItem?
+        get() = containingClass
 
     override val effectivelyDeprecated: Boolean
-        get() = originallyDeprecated || containingClass().effectivelyDeprecated
+        get() = originallyDeprecated || containingClass.effectivelyDeprecated
 
     /**
      * Returns true if this member is effectively final based on modifiers: it's either final
@@ -50,8 +49,8 @@ interface MemberItem : ClassContentItem, SelectableItem, ApiMember {
      */
     fun isEffectivelyFinal(): Boolean {
         return modifiers.isFinal ||
-            containingClass().modifiers.isFinal ||
-            containingClass().modifiers.isSealed
+            containingClass.modifiers.isFinal ||
+            containingClass.modifiers.isSealed
     }
 
     /**
@@ -59,6 +58,6 @@ interface MemberItem : ClassContentItem, SelectableItem, ApiMember {
      * not final and its containing class can be extended.
      */
     fun canBeExternallyOverridden(): Boolean {
-        return !modifiers.isFinal && containingClass().isExtensible()
+        return !modifiers.isFinal && containingClass.isExtensible()
     }
 }

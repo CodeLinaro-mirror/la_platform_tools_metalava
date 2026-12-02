@@ -424,7 +424,7 @@ class ApiAnalyzer(
                             // nested classes are effectively deprecated too and the reason is
                             // documented on the containing class, so do not require a redundant
                             // @deprecated doc tag on each of them.
-                            item.containingClass()?.effectivelyDeprecated != true &&
+                            item.containingClass?.effectivelyDeprecated != true &&
 
                             // Check whether the item's documentation (or inherited documentation
                             // for an overriding method) contains a @deprecated doc tag.
@@ -573,12 +573,12 @@ class ApiAnalyzer(
             is ClassItem -> {
                 val effective = effectiveClassForStripping()
                 effective.originallyDeprecated ||
-                    containingClass()?.isEffectivelyDeprecatedForStripping() == true
+                    containingClass?.isEffectivelyDeprecatedForStripping() == true
             }
             is MethodItem -> {
                 val effective = (selectedApi.revertItem as? MethodItem) ?: this
                 effective.originallyDeprecated ||
-                    containingClass().isEffectivelyDeprecatedForStripping() ||
+                    containingClass.isEffectivelyDeprecatedForStripping() ||
                     property
                         ?.takeIf { !it.selectedApi.revert || it.selectedApi.revertItem != null }
                         ?.isEffectivelyDeprecatedForStripping() == true
@@ -586,7 +586,7 @@ class ApiAnalyzer(
             else -> {
                 val effective = selectedApi.revertItem ?: this
                 effective.originallyDeprecated ||
-                    containingClass()?.isEffectivelyDeprecatedForStripping() == true
+                    containingClass?.isEffectivelyDeprecatedForStripping() == true
             }
         }
 

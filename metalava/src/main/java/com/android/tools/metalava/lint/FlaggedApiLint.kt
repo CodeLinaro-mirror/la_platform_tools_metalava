@@ -386,7 +386,7 @@ private class CoreFlaggedApiLint(
             if (predicate.test(it)) {
                 return true
             }
-            it = it.containingClass()
+            it = it.containingClass
         }
         return false
     }
@@ -812,8 +812,7 @@ private class RemovedFlaggedApiLint(
         // enclosing public class is already in `public(R)`, the enclosed `@SystemApi` member does
         // not require a separate `@FlaggedApi` annotation.
         if (
-            item
-                .containingClass()
+            item.containingClass
                 ?.selectedApi
                 ?.itemApiVariants
                 ?.containsAny(ApiVariantSet.ALL_REMOVED) == true

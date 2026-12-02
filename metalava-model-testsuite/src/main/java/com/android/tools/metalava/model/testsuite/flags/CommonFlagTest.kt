@@ -1660,7 +1660,7 @@ class CommonFlagTest : BaseModelTest() {
 
                 assertFalse(revertItem.modifiers.isStatic)
                 assertFalse(revertItem.modifiers.isDefault)
-                assertEquals("test.pkg.Sub", revertItem.containingClass().qualifiedName())
+                assertEquals("test.pkg.Sub", revertItem.containingClass.qualifiedName())
                 assertEquals("test.pkg.DefaultMaker", revertItem.inheritedFrom?.qualifiedName())
             }
         }
@@ -3680,7 +3680,7 @@ class CommonFlagTest : BaseModelTest() {
                 snapshotInner.assertMethod("innerSystemPulledUp", emptyList())
                 assertTrue(systemCore in snapshotInner.selectedApi.contentApiVariants)
                 assertFalse(systemCore in snapshotOuter.selectedApi.contentApiVariants)
-                val mainPkg = snapshotInner.containingPackage()
+                val mainPkg = snapshotInner.containingPackage
                 assertTrue(systemCore in mainPkg.selectedApi.itemApiVariants)
                 assertTrue(mainPkg.selectedApi.contentApiVariants.isEmpty())
 
@@ -3691,7 +3691,7 @@ class CommonFlagTest : BaseModelTest() {
                 assertFalse(refSub.emit)
                 assertFalse(restoredRefMethod.emit)
                 assertFalse(systemCore in refSub.selectedApi.contentApiVariants)
-                val refPkg = refSub.containingPackage()
+                val refPkg = refSub.containingPackage
                 assertFalse(systemCore in refPkg.selectedApi.itemApiVariants)
                 assertFalse(systemCore in refPkg.selectedApi.contentApiVariants)
             }

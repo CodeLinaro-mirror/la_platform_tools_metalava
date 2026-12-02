@@ -379,7 +379,7 @@ private constructor(
         } else {
             // 3. The floor must not contradict the floor of any enclosing class. Walk outwards
             // through the enclosing classes, reporting at most one contradiction.
-            var enclosingClass = item.containingClass()
+            var enclosingClass = item.containingClass
             while (enclosingClass != null) {
                 val outerFloor = enclosingClass.sdkExtensionFloor()
                 // Ignore enclosing classes that are unannotated or have an invalid floor, as an
@@ -408,7 +408,7 @@ private constructor(
                         break
                     }
                 }
-                enclosingClass = enclosingClass.containingClass()
+                enclosingClass = enclosingClass.containingClass
             }
         }
     }
@@ -603,7 +603,7 @@ private constructor(
 
     private fun checkMethodNames(method: MethodItem) {
         // Existing violations
-        val containing = method.containingClass().qualifiedName()
+        val containing = method.containingClass.qualifiedName()
         if (
             containing.startsWith("android.opengl") ||
                 containing.startsWith("android.renderscript") ||
@@ -696,7 +696,7 @@ private constructor(
         }
 
         // Existing violations
-        val qualified = field.containingClass().qualifiedName()
+        val qualified = field.containingClass.qualifiedName()
         if (
             qualified.startsWith("android.os.Build") ||
                 qualified == "android.system.OsConstants" ||
@@ -767,7 +767,7 @@ private constructor(
         if (method.modifiers.isStatic || method.modifiers.isFinal) {
             return
         }
-        val cls = method.containingClass()
+        val cls = method.containingClass
 
         // These are not listeners or callbacks despite their name.
         when {
@@ -884,7 +884,7 @@ private constructor(
         if (!(name.contains("_ACTION") || name.contains("ACTION_") || value.contains(".action."))) {
             return
         }
-        val className = field.containingClass().qualifiedName()
+        val className = field.containingClass.qualifiedName()
         when (className) {
             "android.Manifest.permission" -> return
         }
@@ -896,7 +896,7 @@ private constructor(
             when (className) {
                 "android.content.Intent" -> "android.intent.action"
                 "android.provider.Settings" -> "android.settings"
-                else -> field.containingClass().containingPackage().qualifiedName() + ".action"
+                else -> field.containingClass.containingPackage.qualifiedName() + ".action"
             }
         val expected = prefix + "." + name.substring(7)
         if (value != expected) {
@@ -909,7 +909,7 @@ private constructor(
     }
 
     private fun checkIntentExtras(field: FieldItem) {
-        val className = field.containingClass().qualifiedName()
+        val className = field.containingClass.qualifiedName()
         if (
             className == "android.app.Notification" ||
                 className == "android.appwidget.AppWidgetManager"
@@ -930,7 +930,7 @@ private constructor(
             return
         }
 
-        val packageName = field.containingClass().containingPackage().qualifiedName()
+        val packageName = field.containingClass.containingPackage.qualifiedName()
         val prefix =
             when {
                 className == "android.content.Intent" -> "android.intent.extra"
@@ -962,7 +962,7 @@ private constructor(
             report(
                 EQUALS_AND_HASH_CODE,
                 method,
-                "Must override both equals and hashCode; missing one in ${method.containingClass().qualifiedName()}"
+                "Must override both equals and hashCode; missing one in ${method.containingClass.qualifiedName()}"
             )
         }
     }
@@ -1058,7 +1058,7 @@ private constructor(
     }
 
     private fun checkFieldName(field: FieldItem) {
-        val className = field.containingClass().qualifiedName()
+        val className = field.containingClass.qualifiedName()
         val modifiers = field.modifiers
         if (!modifiers.isFinal) {
             if (
@@ -1093,7 +1093,7 @@ private constructor(
     }
 
     private fun checkSettingKeys(field: FieldItem) {
-        val className = field.containingClass().qualifiedName()
+        val className = field.containingClass.qualifiedName()
         val modifiers = field.modifiers
         val type = field.type()
 
@@ -1173,7 +1173,7 @@ private constructor(
             if (name.startsWith("create") && name.endsWith("Intent")) {
                 return
             }
-            if (method.containingClass().simpleName() == "Intent") {
+            if (method.containingClass.simpleName() == "Intent") {
                 return
             }
 
@@ -1545,7 +1545,7 @@ private constructor(
         /** Construct from a [ClassItem]. */
         constructor(classItem: ClassItem) : this(classItem.codebase) {
             // Extract the package item from the class and get its rank.
-            packageItem = classItem.containingPackage()
+            packageItem = classItem.containingPackage
             rank = packageItem.packageRank()
         }
 
@@ -1561,7 +1561,7 @@ private constructor(
 
         override fun visitClassType(classType: ClassTypeItem) {
             val classItem = classType.resolveClass(codebase) ?: return
-            val newPackageItem = classItem.containingPackage()
+            val newPackageItem = classItem.containingPackage
             val newRank = newPackageItem.packageRank()
 
             // Use the rank if it is higher than the existing one.
@@ -1838,7 +1838,7 @@ private constructor(
         // The bundle class is allowed to use ArrayList for legacy reasons. This is not an Android
         // API council guideline but is rather a pragmatic exception due to it using ArrayList
         // since creation.
-        if (item.containingClass()?.qualifiedName() == "android.os.Bundle") {
+        if (item.containingClass?.qualifiedName() == "android.os.Bundle") {
             if (type is ClassTypeItem && type.qualifiedName == "java.util.ArrayList") {
                 return
             }
@@ -2017,7 +2017,7 @@ private constructor(
                         )
                     }
                     "android.os.RemoteException" -> {
-                        when (callable.containingClass().qualifiedName()) {
+                        when (callable.containingClass.qualifiedName()) {
                             "android.content.ContentProviderClient",
                             "android.os.Binder",
                             "android.os.IBinder" -> {
@@ -2226,8 +2226,8 @@ private constructor(
             val where =
                 when (item) {
                     is ParameterItem ->
-                        "parameter `${item.name()}` in method `${item.parent()?.name()}`"
-                    is FieldItem -> "field `${item.name()}` in class `${item.parent()}`"
+                        "parameter `${item.name()}` in method `${item.parent?.name()}`"
+                    is FieldItem -> "field `${item.name()}` in class `${item.parent}`"
                     is ConstructorItem -> "constructor `${item.name()}` return"
                     is MethodItem -> "method `${item.name()}` return"
                     else -> throw IllegalStateException("Unexpected item type: $item")
@@ -2253,14 +2253,14 @@ private constructor(
                             report(
                                 INVALID_NULLABILITY_OVERRIDE,
                                 item,
-                                "Invalid nullability on type $type in parameter `${item.name()}` in method `${item.parent()?.name()}`. " +
+                                "Invalid nullability on type $type in parameter `${item.name()}` in method `${item.parent?.name()}`. " +
                                     "Parameter in method override cannot use a non-null type when the corresponding type from the super method is platform-nullness."
                             )
                         } else if (supers.anyTypeHasNullability(TypeNullability.NULLABLE)) {
                             report(
                                 INVALID_NULLABILITY_OVERRIDE,
                                 item,
-                                "Invalid nullability on type $type in parameter `${item.name()}` in method `${item.parent()?.name()}`. " +
+                                "Invalid nullability on type $type in parameter `${item.name()}` in method `${item.parent?.name()}`. " +
                                     "Parameter in method override cannot use a non-null type when the corresponding type from the super method is nullable."
                             )
                         }
@@ -2387,8 +2387,8 @@ private constructor(
         }
 
         // Ignore UI packages which assume main thread
-        val classPackage = cls.containingPackage().qualifiedName()
-        val extendsPackage = superClass?.containingPackage()?.qualifiedName()
+        val classPackage = cls.containingPackage.qualifiedName()
+        val extendsPackage = superClass?.containingPackage?.qualifiedName()
 
         if (skipPackage(classPackage) || skipPackage(extendsPackage)) {
             return
@@ -2992,7 +2992,7 @@ private constructor(
         }
 
         // Annotation classes cannot use collections and have to use arrays.
-        if (item is MethodItem && item.containingClass().isAnnotationType) {
+        if (item is MethodItem && item.containingClass.isAnnotationType) {
             return
         }
 
@@ -3018,7 +3018,7 @@ private constructor(
         if (
             (item is MethodItem && item.name() == "toArray") ||
                 (item is ParameterItem && item.possibleContainingMethod?.name() == "toArray") &&
-                    item.containingClass().isCollection()
+                    item.containingClass.isCollection()
         )
             return
 
@@ -3106,7 +3106,7 @@ private constructor(
             !type.isString() ||
                 !field.modifiers.isFinal ||
                 !field.modifiers.isStatic ||
-                field.containingClass().qualifiedName() != "android.content.Context"
+                field.containingClass.qualifiedName() != "android.content.Context"
         ) {
             return
         }
@@ -3160,7 +3160,7 @@ private constructor(
     private fun checkTense(method: MethodItem) {
         val name = method.name()
         if (name.endsWith("Enable")) {
-            if (method.containingClass().qualifiedName().startsWith("android.opengl")) {
+            if (method.containingClass.qualifiedName().startsWith("android.opengl")) {
                 return
             }
             report(
@@ -3215,7 +3215,7 @@ private constructor(
 
     private fun checkPfd(type: String, item: Item) {
         if (
-            item.containingClass()?.qualifiedName() in lowLevelFileClassNames ||
+            item.containingClass?.qualifiedName() in lowLevelFileClassNames ||
                 isServiceDumpMethod(item)
         ) {
             return
@@ -3738,7 +3738,7 @@ private constructor(
 
         private fun isServiceDumpMethod(item: MethodItem) =
             item.name() == "dump" &&
-                item.containingClass().extends("android.app.Service") &&
+                item.containingClass.extends("android.app.Service") &&
                 item.parameters().map { it.type().toTypeString() } ==
                     serviceDumpMethodParameterTypes
 

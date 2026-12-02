@@ -172,7 +172,7 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
         var i = 0
         while (i < layoutParams.size) {
             val clazz = layoutParams[i]
-            val containingClass = clazz.containingClass()
+            val containingClass = clazz.containingClass
             val remove =
                 containingClass == null ||
                     layouts.indexOf(containingClass) == -1 ||
@@ -196,7 +196,7 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
 
     /** Check if the clazz is in package android.view or android.widget */
     private fun isIncludedPackage(clazz: ClassItem): Boolean {
-        val pkgName = clazz.containingPackage().qualifiedName()
+        val pkgName = clazz.containingPackage.qualifiedName()
         return "android.widget" == pkgName || "android.view" == pkgName
     }
 

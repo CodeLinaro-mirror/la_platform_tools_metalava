@@ -94,7 +94,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
                         val message =
                             "SAM-compatible parameters (such as parameter ${i + 1}, " +
                                 "\"${parameter.name()}\", in ${
-                                method.containingClass().qualifiedName()}.${method.name()
+                                method.containingClass.qualifiedName()}.${method.name()
                                 }) should be last to improve Kotlin interoperability; see " +
                                 "https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
                         reporter.report(Issues.SAM_SHOULD_BE_LAST, method, message)
@@ -116,8 +116,8 @@ class KotlinInteropChecks(val reporter: Reporter) {
      */
     private fun ensureCompanionJvmStatic(method: MethodItem) {
         if (
-            method.containingClass().modifiers.isCompanion &&
-                method.containingClass().simpleName() == "Companion" &&
+            method.containingClass.modifiers.isCompanion &&
+                method.containingClass.simpleName() == "Companion" &&
                 // Many properties will be checked through [ensureCompanionJvmField]. If this method
                 // is not a property or its property can't use @JvmField, it should use @JvmStatic.
                 method.property?.canHaveJvmField() != true &&
@@ -147,8 +147,8 @@ class KotlinInteropChecks(val reporter: Reporter) {
      */
     private fun ensureCompanionJvmField(property: PropertyItem) {
         if (
-            property.containingClass().modifiers.isCompanion &&
-                property.containingClass().simpleName() == "Companion" &&
+            property.containingClass.modifiers.isCompanion &&
+                property.containingClass.simpleName() == "Companion" &&
                 property.canHaveJvmField()
         ) {
             if (property.modifiers.findAnnotation(JVM_STATIC) != null) {
@@ -173,7 +173,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
      * If it can't be annotated with @JvmField, it should use @JvmStatic for its accessors instead.
      */
     private fun PropertyItem.canHaveJvmField(): Boolean {
-        val companionContainer = containingClass().containingClass()
+        val companionContainer = containingClass.containingClass
         return !modifiers.isConst &&
             setter == null &&
             // @JvmField can only be used on interface companion properties in limited situations --
@@ -181,7 +181,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             // might mean @JvmField would no longer be allowed even if it was originally. Because of
             // this, don't suggest using @JvmField for interface companion properties.
             // https://github.com/Kotlin/KEEP/blob/master/proposals/jvm-field-annotation-in-interface-companion.md
-            containingClass().containingClass()?.isInterface != true &&
+            containingClass.containingClass?.isInterface != true &&
             // @JvmField can only be used when the property has a backing field. The backing
             // field is present on the containing class of the companion.
             companionContainer?.findField(name()) != null &&
@@ -203,7 +203,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             // in Java you still don't have the option of adding @JvmOverloads
             return
         }
-        if (method.containingClass().isInterface) {
+        if (method.containingClass.isInterface) {
             // '@JvmOverloads' annotation cannot be used on interface methods
             // (https://github.com/JetBrains/kotlin/blob/dc7b1fbff946d1476cc9652710df85f65664baee/compiler/frontend.java/src/org/jetbrains/kotlin/resolve/jvm/diagnostics/DefaultErrorMessagesJvm.java#L50)
             return
@@ -214,7 +214,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             return
         }
 
-        if (method.containingClass().modifiers.isData && method.name() == "copy") {
+        if (method.containingClass.modifiers.isData && method.name() == "copy") {
             // The generated copy method for a data class cannot be annotated. It is possible this
             // also skips warning for a copy method defined in source for a data class.
             return

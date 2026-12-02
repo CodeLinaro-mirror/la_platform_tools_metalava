@@ -109,7 +109,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             val fieldItem = testClass.assertField("field")
             assertEquals("field", fieldItem.name())
-            assertEquals(testClass, fieldItem.containingClass())
+            assertEquals(testClass, fieldItem.containingClass)
         }
     }
 
@@ -169,7 +169,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             assertEquals("test.pkg.Test.InnerTestClass", innerClassItem.qualifiedName())
             assertEquals("Test.InnerTestClass", innerClassItem.fullName())
             assertEquals("InnerTestClass", innerClassItem.simpleName())
-            assertEquals(classItem, innerClassItem.containingClass())
+            assertEquals(classItem, innerClassItem.containingClass)
             assertEquals(1, classItem.nestedClasses.count(), message = "")
         }
     }
@@ -267,11 +267,11 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val innerClassItem = codebase.assertClass("test.pkg.Test.Inner")
             assertEquals(1, packageItem.topLevelClasses.size)
             assertEquals(0, parentPackageItem.topLevelClasses.size)
-            assertEquals(parentPackageItem, packageItem.containingPackage())
-            assertEquals(rootPackageItem, parentPackageItem.containingPackage())
-            assertEquals(null, rootPackageItem.containingPackage())
-            assertEquals(packageItem, classItem.containingPackage())
-            assertEquals(packageItem, innerClassItem.containingPackage())
+            assertEquals(parentPackageItem, packageItem.containingPackage)
+            assertEquals(rootPackageItem, parentPackageItem.containingPackage)
+            assertEquals(null, rootPackageItem.containingPackage)
+            assertEquals(packageItem, classItem.containingPackage)
+            assertEquals(packageItem, innerClassItem.containingPackage)
         }
     }
 
@@ -857,9 +857,9 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val innerClass1 = codebase.assertClass("test.pkg.Outer.Inner1")
             val innerInnerClass = codebase.assertClass("test.pkg.Outer.Inner1.InnerInner")
 
-            assertEquals(outerClass, innerClass.containingClass())
-            assertEquals(outerClass, innerClass1.containingClass())
-            assertEquals(innerClass1, innerInnerClass.containingClass())
+            assertEquals(outerClass, innerClass.containingClass)
+            assertEquals(outerClass, innerClass1.containingClass)
+            assertEquals(innerClass1, innerInnerClass.containingClass)
         }
     }
 
@@ -878,7 +878,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val ctorItem = classItem.createImplicitDefaultConstructor()
 
             assertEquals("Test", ctorItem.name())
-            assertEquals(classItem, ctorItem.containingClass())
+            assertEquals(classItem, ctorItem.containingClass)
             assertEquals(classItem.type(), ctorItem.returnType())
             assertEquals(ctorItem.modifiers.visibilityLevel, classItem.modifiers.visibilityLevel)
             assertEquals(emptyList(), ctorItem.throwsTypes())

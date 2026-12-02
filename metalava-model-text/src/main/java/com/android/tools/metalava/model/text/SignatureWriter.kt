@@ -142,7 +142,7 @@ class SignatureWriter(
         write("    ctor ")
         writeModifiers(constructor)
         writeTypeParameterList(constructor.typeParameterList, addSpace = true)
-        write(constructor.containingClass().fullName())
+        write(constructor.containingClass.fullName())
         writeParameterList(constructor.parameters())
         writeThrowsList(constructor)
         write(";\n")
@@ -237,7 +237,7 @@ class SignatureWriter(
 
         writeThrowsList(method)
 
-        if (method.containingClass().isAnnotationType) {
+        if (method.containingClass.isAnnotationType) {
             val default = method.legacyDefaultValue()
             if (default.isNotEmpty()) {
                 write(" default ")
@@ -347,7 +347,7 @@ class SignatureWriter(
     ): Pair<ClassItem, AnnotationItem>? {
         // If the item is not a nested class then return null.
         if (item !is ClassItem) return null
-        var containingClassItem: ClassItem? = item.containingClass() ?: return null
+        var containingClassItem: ClassItem? = item.containingClass ?: return null
 
         // Find the closest enclosing [ANDROID_FLAGGED_API] annotation in [item]'s containing
         // [ClassItem], if there is one.
@@ -355,7 +355,7 @@ class SignatureWriter(
             containingClassItem.modifiers.annotations.findFlaggedApiAnnotation()?.let {
                 return containingClassItem to it
             }
-            containingClassItem = containingClassItem.containingClass()
+            containingClassItem = containingClassItem.containingClass
         }
 
         // Otherwise, no flagged api annotation needs adding.
@@ -599,7 +599,7 @@ class SignatureWriter(
         ): AnnotationItem? {
             // If the item is not a nested class then return null.
             if (item !is ClassItem) return null
-            var containingClassItem: ClassItem? = item.containingClass() ?: return null
+            var containingClassItem: ClassItem? = item.containingClass ?: return null
 
             // If this already has an [ANDROID_SDK_EXTENSION_API] annotation then return null.
             if (annotations.any { it.qualifiedName == ANDROID_SDK_EXTENSION_API }) return null
@@ -610,7 +610,7 @@ class SignatureWriter(
                 containingClassItem.modifiers.findAnnotation(ANDROID_SDK_EXTENSION_API)?.let {
                     return it
                 }
-                containingClassItem = containingClassItem.containingClass()
+                containingClassItem = containingClassItem.containingClass
             }
 
             // Otherwise, no sdk extension api annotation needs adding.

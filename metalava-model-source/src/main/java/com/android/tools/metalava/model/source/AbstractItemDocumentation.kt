@@ -183,7 +183,7 @@ internal abstract class AbstractItemDocumentation(
         findInMappedClass: (ClassItem) -> SelectableItem?,
     ): SelectableItem? {
         val mappedName =
-            mappedDocStubsAnnotationName(memberItem.containingClass()) ?: return memberItem
+            mappedDocStubsAnnotationName(memberItem.containingClass) ?: return memberItem
         val mappedClass = item.codebase.resolveClass(mappedName)
         return if (mappedClass != null) {
             findInMappedClass(mappedClass) ?: memberItem
@@ -325,7 +325,7 @@ internal abstract class AbstractItemDocumentation(
         get() =
             when (item) {
                 is ClassItem -> item
-                is MemberItem -> item.containingClass()
+                is MemberItem -> item.containingClass
                 else -> null
             }
 

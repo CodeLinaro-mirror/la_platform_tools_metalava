@@ -330,10 +330,10 @@ private constructor(
         val classToSnapshot = cls.actualItemToSnapshot
 
         // Get the snapshot of the containing package.
-        val containingPackage = cls.containingPackage().getSnapshotPackage()
+        val containingPackage = cls.containingPackage.getSnapshotPackage()
 
         // Get the snapshot of the containing class, if any.
-        val containingClass = cls.containingClass()?.getSnapshotClass()
+        val containingClass = cls.containingClass?.getSnapshotClass()
 
         // Create a TypeParameterList and SnapshotTypeItemFactory for the class.
         val (typeParameterList, classTypeItemFactory) =
@@ -440,7 +440,7 @@ private constructor(
     override fun visitConstructor(constructor: ConstructorItem) {
         val constructorToSnapshot = constructor.actualItemToSnapshot
 
-        val containingClass = constructor.containingClass().getSnapshotClass()
+        val containingClass = constructor.containingClass.getSnapshotClass()
 
         // Create a TypeParameterList and SnapshotTypeItemFactory for the constructor.
         val (typeParameterList, constructorTypeItemFactory) =
@@ -495,7 +495,7 @@ private constructor(
     override fun visitMethod(method: MethodItem) {
         val methodToSnapshot = method.actualItemToSnapshot
 
-        val containingClass = method.containingClass().getSnapshotClass()
+        val containingClass = method.containingClass.getSnapshotClass()
 
         // Create a TypeParameterList and SnapshotTypeItemFactory for the method.
         val (typeParameterList, methodTypeItemFactory) =
@@ -553,7 +553,7 @@ private constructor(
         val fieldToSnapshot = field.actualItemToSnapshot
         val constantValueSnapshot = fieldToSnapshot.constantValue?.snapshot(snapshotCodebase)
 
-        val containingClass = field.containingClass().getSnapshotClass()
+        val containingClass = field.containingClass.getSnapshotClass()
         val newField =
             // Resolve any type parameters used in the field's type within the scope of the
             // containing class's SnapshotTypeItemFactory.
@@ -585,7 +585,7 @@ private constructor(
 
     override fun visitProperty(property: PropertyItem) {
         val propertyToSnapshot = property.actualItemToSnapshot
-        val containingClass = property.containingClass().getSnapshotClass()
+        val containingClass = property.containingClass.getSnapshotClass()
 
         // Create a TypeParameterList and SnapshotTypeItemFactory for the property.
         val (typeParameterList, propertyTypeItemFactory) =

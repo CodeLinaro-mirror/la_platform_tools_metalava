@@ -99,7 +99,7 @@ internal class DefaultFieldItem(
     override val containingScope: ReferencableNameScope?
         get() =
             // Fallback to the containing class.
-            containingClass()
+            containingClass
 
     override fun resolveReferencableItemBySimpleName(
         simpleName: String,

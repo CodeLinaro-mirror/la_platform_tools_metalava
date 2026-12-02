@@ -203,7 +203,7 @@ internal class TextCodebaseAssembler(
                 val pkgName = qualifiedName.extractPossiblyEmptyQualifierName()
                 codebase.findOrCreatePackage(pkgName)
             } else {
-                outerClass.containingPackage()
+                outerClass.containingPackage
             }
 
         // Build a stub class of the required kind.

@@ -160,7 +160,7 @@ internal class ApiContents(
         // This is not needed for classes checked directly from [computeTransitiveClosure] as that
         // always starts with the outermost class. This is needed for type references to nested
         // source classes that are found on the source path.
-        val containingClass = cl.containingClass()
+        val containingClass = cl.containingClass
         if (containingClass != null) {
             checkClassReferences(containingClass, cl, "as containing class")
         }

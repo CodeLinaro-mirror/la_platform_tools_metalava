@@ -1967,7 +1967,7 @@ class CommonClassItemTest : BaseModelTest() {
             assertEquals("Foo\$Bar", fooBar.fullName())
             assertEquals("test.pkg.Foo\$Bar", fooBar.qualifiedName())
             assertEquals("test/pkg/Foo\$Bar", fooBar.internalName())
-            assertNull(fooBar.containingClass())
+            assertNull(fooBar.containingClass)
 
             val annotation = fooBar.modifiers.annotations.single()
             assertEquals("test.pkg.Anno\$1", annotation.qualifiedName)
@@ -1981,14 +1981,14 @@ class CommonClassItemTest : BaseModelTest() {
             assertEquals("Outer\$1", outer.fullName())
             assertEquals("test.pkg.Outer\$1", outer.qualifiedName())
             assertEquals("test/pkg/Outer\$1", outer.internalName())
-            assertNull(outer.containingClass())
+            assertNull(outer.containingClass)
 
             val inner = codebase.assertClass("test.pkg.Outer\$1.Inner\$2")
             assertEquals("Inner\$2", inner.simpleName())
             assertEquals("Outer\$1.Inner\$2", inner.fullName())
             assertEquals("test.pkg.Outer\$1.Inner\$2", inner.qualifiedName())
             assertEquals("test/pkg/Outer\$1\$Inner\$2", inner.internalName())
-            assertSame(outer, inner.containingClass())
+            assertSame(outer, inner.containingClass)
 
             // Unqualified reference to nested class Inner$2 inside Outer$1.
             val unqualifiedInnerType =

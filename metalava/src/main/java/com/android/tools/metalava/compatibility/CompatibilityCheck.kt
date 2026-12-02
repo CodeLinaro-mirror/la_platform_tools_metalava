@@ -109,8 +109,8 @@ private constructor(
 
         if (oldMethod != null && newMethod != null) {
             if (
-                oldMethod.containingClass().qualifiedName() !=
-                    newMethod.containingClass().qualifiedName() ||
+                oldMethod.containingClass.qualifiedName() !=
+                    newMethod.containingClass.qualifiedName() ||
                     (oldMethod.inheritedFromAncestor != newMethod.inheritedFromAncestor)
             ) {
                 // If the old method and new method are defined on different classes, then it's
@@ -130,8 +130,7 @@ private constructor(
         // like an unlikely scenario.
         // TODO: Allow the parameter of any constructor to be switched from nonnull to nullable as
         //  they can never be overridden.
-        val allowNonNullToNullable =
-            new is ParameterItem && !new.parent().canBeExternallyOverridden()
+        val allowNonNullToNullable = new is ParameterItem && !new.parent.canBeExternallyOverridden()
         // In a final method, you can change a method return from nullable to nonnull
         val allowNullableToNonNull = new is MethodItem && !new.canBeExternallyOverridden()
         compareTypeNullability(
@@ -297,12 +296,12 @@ private constructor(
             return it
         }
         // Otherwise, inherit the floor from the closest annotated enclosing class.
-        var cls = containingClass()
+        var cls = containingClass
         while (cls != null) {
             cls.sdkExtensionFloor()?.let {
                 return it
             }
-            cls = cls.containingClass()
+            cls = cls.containingClass
         }
         return null
     }
@@ -329,8 +328,8 @@ private constructor(
         // inherited from the containing class, then any change is caused by the containing class
         // changing its floor, which is reported on the containing class, so do not report it again
         // on each of its members.
-        val oldParentFloor = old.containingClass()?.effectiveSdkExtensionFloor()
-        val newParentFloor = new.containingClass()?.effectiveSdkExtensionFloor()
+        val oldParentFloor = old.containingClass?.effectiveSdkExtensionFloor()
+        val newParentFloor = new.containingClass?.effectiveSdkExtensionFloor()
         val changeInheritedFromContainingClass =
             newAnnotation == null &&
                 oldFloor == oldParentFloor &&
@@ -373,7 +372,7 @@ private constructor(
                     // Check if there's still a version of this method with the same erased
                     // signature which can be used from bytecode.
                     if (old is MethodItem) {
-                        if (findCompatibleBytecodeOverload(old, new.containingClass()) != null)
+                        if (findCompatibleBytecodeOverload(old, new.containingClass) != null)
                             continue
                     }
                     report(
@@ -387,8 +386,7 @@ private constructor(
                         // If the callable appears to be removed from kotlin, check that there isn't
                         // another callable which isn't an exact signature match but could replace
                         // all calls to the old callable.
-                        if (findCompatibleKotlinOverload(old, new.containingClass()) != null)
-                            continue
+                        if (findCompatibleKotlinOverload(old, new.containingClass) != null) continue
                     }
 
                     report(
@@ -402,7 +400,7 @@ private constructor(
                     // signature which can be used from Java.
                     if (old is MethodItem) {
                         val newCompatibleOverload =
-                            findCompatibleBytecodeOverload(old, new.containingClass())
+                            findCompatibleBytecodeOverload(old, new.containingClass)
                         if (
                             newCompatibleOverload != null &&
                                 newCompatibleOverload.targetLanguages.contains(TargetLanguage.JAVA)
@@ -593,7 +591,7 @@ private constructor(
                 } else if (newName != prevName) {
                     val containingCallable =
                         requireNotNull(new.containingCallable) {
-                            "Value parameter $new has a non-callable parent ${new.parent()}"
+                            "Value parameter $new has a non-callable parent ${new.parent}"
                         }
                     report(
                         Issues.PARAMETER_NAME_CHANGE,
@@ -615,10 +613,10 @@ private constructor(
                 // parameters to the old function.
                 val containingCallable =
                     requireNotNull(old.containingCallable) {
-                        "Value parameter $old has a non-callable parent ${old.parent()}"
+                        "Value parameter $old has a non-callable parent ${old.parent}"
                     }
                 val compatibleOverload =
-                    findCompatibleKotlinOverload(containingCallable, new.containingClass())
+                    findCompatibleKotlinOverload(containingCallable, new.containingClass)
                 if (compatibleOverload == null) {
                     report(
                         Issues.DEFAULT_VALUE_CHANGE,
@@ -1240,13 +1238,13 @@ private constructor(
 
         // Annotation methods
         if (
-            new.containingClass().isAnnotationType &&
-                old.containingClass().isAnnotationType &&
+            new.containingClass.isAnnotationType &&
+                old.containingClass.isAnnotationType &&
                 new.defaultValue != old.defaultValue
         ) {
             // Adding a default value to an annotation method is safe
             val annotationMethodAddingDefaultValue =
-                new.containingClass().isAnnotationType && old.defaultValue == null
+                new.containingClass.isAnnotationType && old.defaultValue == null
 
             if (!annotationMethodAddingDefaultValue) {
                 val oldString = old.defaultValue.description()
@@ -1261,7 +1259,7 @@ private constructor(
         // Check for changes in abstract, but only for regular classes; older signature files
         // sometimes describe interface methods as abstract, and interface method dispatch is
         // dynamic (invokeinterface) rather than invoking super on an abstract class method.
-        if (new.containingClass().isClass) {
+        if (new.containingClass.isClass) {
             if (!oldModifiers.isAbstract && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_ABSTRACT,
@@ -1285,7 +1283,7 @@ private constructor(
             }
         }
 
-        if (new.containingClass().isInterface || new.containingClass().isAnnotationType) {
+        if (new.containingClass.isInterface || new.containingClass.isAnnotationType) {
             if (oldModifiers.isDefault && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_DEFAULT,
@@ -1308,17 +1306,17 @@ private constructor(
         // Check changes to final modifier. But skip enums where it varies between signature files
         // and PSI
         // whether the methods are considered final.
-        if (!new.containingClass().isEnum && !oldModifiers.isStatic) {
+        if (!new.containingClass.isEnum && !oldModifiers.isStatic) {
             // Compiler-generated methods vary in their 'final' qualifier between versions of
             // the compiler, so this check needs to be quite narrow. A change in 'final'
             // status of a method is only relevant if (a) the method is not declared 'static'
             // and (b) the method is not already inferred to be 'final' by virtue of its class.
             if (!old.isEffectivelyFinal() && new.isEffectivelyFinal()) {
-                if (!old.containingClass().isExtensible()) {
+                if (!old.containingClass.isExtensible()) {
                     report(
                         Issues.ADDED_FINAL_UNINSTANTIABLE,
                         new,
-                        "${new.describeCallableItem(capitalize = true)} added 'final' qualifier but containing ${old.containingClass().describe()} was previously uninstantiable and therefore could not be subclassed",
+                        "${new.describeCallableItem(capitalize = true)} added 'final' qualifier but containing ${old.containingClass.describe()} was previously uninstantiable and therefore could not be subclassed",
                         oldItem = old,
                     )
                 } else {
@@ -1502,7 +1500,7 @@ private constructor(
 
         // Report changes to abstract modifier for non-interfaces, changes to abstract status in an
         // interface will be reported as a change to the default modifier below.
-        if (!new.containingClass().isInterface) {
+        if (!new.containingClass.isInterface) {
             if (!oldModifiers.isAbstract && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_ABSTRACT,
@@ -1620,7 +1618,7 @@ private constructor(
             // two interfaces that each now define methods with the same signature.
             // Annotation types cannot implement other interfaces, however, so it is permitted to
             // add new default methods to annotation types.
-            if (new.containingClass().isAnnotationType && new.defaultValue != null) {
+            if (new.containingClass.isAnnotationType && new.defaultValue != null) {
                 return
             }
         }
@@ -1631,15 +1629,18 @@ private constructor(
         // See if there's a member from inherited class
         val inherited =
             if (new is MethodItem) {
-                new.containingClass()
-                    .findMethod(new, includeSuperClasses = true, includeInterfaces = false)
+                new.containingClass.findMethod(
+                    new,
+                    includeSuperClasses = true,
+                    includeInterfaces = false
+                )
             } else null
 
         // It is ok to add a new abstract method to a class that cannot be extended externally
         if (
             new.modifiers.isAbstract &&
-                (new.containingClass().cannotContainExternallyOverridableAbstractMethods() ||
-                    new.containingClass().allExtensibleSubclassesConcretelyImplement(new))
+                (new.containingClass.cannotContainExternallyOverridableAbstractMethods() ||
+                    new.containingClass.allExtensibleSubclassesConcretelyImplement(new))
         ) {
             return
         }
@@ -1648,7 +1649,7 @@ private constructor(
             val error =
                 when {
                     new.modifiers.isAbstract -> Issues.ADDED_ABSTRACT_METHOD
-                    new.containingClass().isInterface ->
+                    new.containingClass.isInterface ->
                         when {
                             new.modifiers.isStatic -> Issues.ADDED_METHOD
                             new.modifiers.isDefault -> {
@@ -1747,7 +1748,7 @@ private constructor(
             // added property issue.
             if (
                 new.modifiers.isAbstract &&
-                    !new.containingClass().cannotContainExternallyOverridableAbstractMethods()
+                    !new.containingClass.cannotContainExternallyOverridableAbstractMethods()
             ) {
                 Issues.ADDED_ABSTRACT_PROPERTY
             } else {
@@ -1852,7 +1853,7 @@ private constructor(
     ): Boolean {
         when (issue) {
             Issues.ADDED_ABSTRACT_METHOD -> {
-                val parentClass = newItem.containingClass()
+                val parentClass = newItem.containingClass
                 // We need to raise an error here because adding an experimental abstract method
                 // to a non-experimental class is a breaking change, see b/454020293
                 if (
@@ -1862,7 +1863,7 @@ private constructor(
                 }
             }
             Issues.REMOVED_METHOD -> {
-                val parentClass = newItem.containingClass()
+                val parentClass = newItem.containingClass
                 val methodItem = newItem as? CallableItem
                 // Any of these cases indicates that a method was removed from a class that, if
                 // a client decided to implement, the client would have been forced to implement
@@ -1878,7 +1879,7 @@ private constructor(
                 }
             }
             Issues.ADDED_FINAL -> {
-                val parentClass = newItem.containingClass()
+                val parentClass = newItem.containingClass
                 // If a method within an abstract class has 'final' added to it, and the old version
                 // was abstract, that means the client was forced to implement it (even though
                 // it is experimental), and will now break, so we should raise an error.
@@ -1893,7 +1894,7 @@ private constructor(
                 }
             }
             Issues.CHANGED_TYPE -> {
-                val parentClass = newItem.containingClass()
+                val parentClass = newItem.containingClass
                 // If a method within a non-experimental abstract class or interface has its return
                 // type changed, clients that were forced to implement it will break, so we should
                 // raise an error.
@@ -1909,7 +1910,7 @@ private constructor(
                 }
             }
             Issues.CHANGED_DEFAULT -> {
-                val parentClass = newItem.containingClass()
+                val parentClass = newItem.containingClass
                 // If a method within a non-experimental interface changes from default to abstract,
                 // clients that implemented that interface will be broken unless they implement
                 // that function, so we should raise an error.
@@ -1923,7 +1924,7 @@ private constructor(
                 }
             }
             Issues.CHANGED_ABSTRACT -> {
-                val parentClass = newItem.containingClass()
+                val parentClass = newItem.containingClass
                 // If a method within a non-experimental abstract class has abstract added to it,
                 // this can be a breaking change for clients who either couldn't implement the
                 // method (because it was final) or didn't have to (because it was open and non-

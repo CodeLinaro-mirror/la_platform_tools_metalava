@@ -467,10 +467,10 @@ private class DocOutputSinkImpl(
             DocPlacement.MAIN -> {
                 when (item) {
                     is ParameterItem -> {
-                        item.parent().requiredDocumentation.appendParamDoc(item.name(), doc)
+                        item.parent.requiredDocumentation.appendParamDoc(item.name(), doc)
                     }
                     is RecordComponentItem -> {
-                        item.containingClass().requiredDocumentation.appendParamDoc(item.name, doc)
+                        item.containingClass.requiredDocumentation.appendParamDoc(item.name, doc)
                     }
                     is SelectableItem -> {
                         item.requiredDocumentation.appendDocComment(doc)

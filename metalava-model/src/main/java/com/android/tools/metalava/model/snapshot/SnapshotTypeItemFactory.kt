@@ -74,7 +74,7 @@ internal class SnapshotTypeItemFactory(
                         add(current.qualifiedName())
                         current =
                             if (current.isClass && !current.modifiers.isStatic) {
-                                current.containingClass()
+                                current.containingClass
                             } else {
                                 null
                             }
@@ -149,7 +149,7 @@ internal class SnapshotTypeItemFactory(
                 ?: return false
         return childClass.isClass &&
             !childClass.modifiers.isStatic &&
-            childClass.containingClass()?.qualifiedName() == outer.qualifiedName
+            childClass.containingClass?.qualifiedName() == outer.qualifiedName
     }
 
     /**

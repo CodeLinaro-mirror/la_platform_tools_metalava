@@ -97,7 +97,7 @@ internal class DefaultMethodItem(
      * are not matched
      */
     override fun superMethods(): List<MethodItem> {
-        return if (containingClass().frozen) {
+        return if (containingClass.frozen) {
             if (!::superMethodList.isInitialized) {
                 superMethodList = computeSuperMethods()
             }
@@ -112,14 +112,14 @@ internal class DefaultMethodItem(
 
     override fun duplicate(targetContainingClass: ClassItem): MethodItem {
         val typeVariableMap =
-            if (!containingClass().hasTypeVariablesInScope()) {
+            if (!containingClass.hasTypeVariablesInScope()) {
                 emptyMap()
             } else if (targetContainingClass.codebase.containsRevertedItem) {
-                targetContainingClass.effectiveMapTypeVariables(containingClass()).ifEmpty {
-                    targetContainingClass.mapTypeVariables(containingClass())
+                targetContainingClass.effectiveMapTypeVariables(containingClass).ifEmpty {
+                    targetContainingClass.mapTypeVariables(containingClass)
                 }
             } else {
-                targetContainingClass.mapTypeVariables(containingClass())
+                targetContainingClass.mapTypeVariables(containingClass)
             }
 
         val duplicatedTypeParameterList: TypeParameterList
@@ -226,7 +226,7 @@ internal class DefaultMethodItem(
 
         duplicate.inheritedFromItem = this
 
-        if (duplicate.modifiers.isDefault && !duplicate.containingClass().isInterface) {
+        if (duplicate.modifiers.isDefault && !duplicate.containingClass.isInterface) {
             duplicate.mutateModifiers { setDefault(false) }
         }
 
@@ -257,7 +257,7 @@ internal class DefaultMethodItem(
         // this is concrete. That is because AndroidX does not yet set
         // `add-additional-overrides=yes`. When it does then this hack can be removed.
         if (
-            containingClass().qualifiedName() ==
+            containingClass.qualifiedName() ==
                 "androidx.compose.ui.graphics.drawscope.CanvasDrawScope" &&
                 name() == "drawImage" &&
                 toString() ==
@@ -272,7 +272,7 @@ internal class DefaultMethodItem(
         // because the psi model's implementation behaved this way and the code that is built of top
         // of superMethods, like the code to determine if overriding methods should be elided from
         // the API signature file relied on that behavior.
-        val startingClass = inheritedFrom ?: containingClass()
+        val startingClass = inheritedFrom ?: containingClass
         val visited = hashSetOf(startingClass)
         return buildSet { appendSuperMethods(this, startingClass, visited) }.toList()
     }

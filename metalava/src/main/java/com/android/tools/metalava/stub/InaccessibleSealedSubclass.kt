@@ -147,14 +147,14 @@ internal class InaccessibleSealedSubclassManager(
                 insert(0, containingClass.simpleName())
 
                 // Check the next outermost containing class.
-                containingClass = containingClass.containingClass()
+                containingClass = containingClass.containingClass
             }
         }
 
         // Construct a [ClassTypeItem] for the subclass type that will be used in the permits list.
         val subclassType =
             if (containingClass == null) {
-                val qualifiedPackageName = sealedClassItem.containingPackage().qualifiedName()
+                val qualifiedPackageName = sealedClassItem.containingPackage.qualifiedName()
                 TypeItem.createClassType(
                     TypeModifiers.emptyNonNullModifiers,
                     qualifiedName = "$qualifiedPackageName.$simpleName",

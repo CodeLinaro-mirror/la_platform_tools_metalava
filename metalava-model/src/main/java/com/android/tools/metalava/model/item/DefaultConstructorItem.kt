@@ -124,7 +124,7 @@ internal class DefaultConstructorItem(
          * the record components.
          */
         private fun ConstructorItem.isCanonicalRecordConstructor(): Boolean {
-            val containingClass = containingClass()
+            val containingClass = this.containingClass
             if (containingClass.classKind != ClassKind.RECORD) {
                 return false
             }

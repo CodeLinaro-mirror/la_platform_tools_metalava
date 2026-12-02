@@ -89,7 +89,7 @@ sealed class TypeParameterScope private constructor() {
             return if (classItem == null) empty
             else {
                 // Construct a scope from the owner.
-                from(classItem.containingClass())
+                from(classItem.containingClass)
                     // Nest this inside it.
                     .nestedScope(
                         description = "class ${classItem.qualifiedName()}",
@@ -104,7 +104,7 @@ sealed class TypeParameterScope private constructor() {
          */
         fun from(callableItem: CallableItem): TypeParameterScope {
             // Construct a scope from the owner.
-            return from(callableItem.containingClass())
+            return from(callableItem.containingClass)
                 // Nest this inside it.
                 .nestedScope(
                     description = "method/constructor ${callableItem.name()}",

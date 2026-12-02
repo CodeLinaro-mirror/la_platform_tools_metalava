@@ -37,7 +37,7 @@ internal class DefaultParameterItem(
     modifiers: BaseModifierList,
     override val name: String,
     override val publicName: String?,
-    private val containingItem: MemberItem,
+    containingItem: MemberItem,
     override val parameterIndex: Int,
     type: TypeItem,
     override val hasDefaultValue: Boolean,
@@ -62,7 +62,7 @@ internal class DefaultParameterItem(
 
     override fun name(): String = name
 
-    override fun parent(): MemberItem = containingItem
+    override val parent: MemberItem = containingItem
 
     override val containingCallable: CallableItem? = containingItem as? CallableItem
 

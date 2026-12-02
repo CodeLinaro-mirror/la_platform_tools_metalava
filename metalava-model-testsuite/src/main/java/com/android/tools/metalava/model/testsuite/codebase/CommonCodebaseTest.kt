@@ -72,7 +72,7 @@ class CommonCodebaseTest : BaseModelTest() {
         ) {
             val entryClass = codebase.assertResolvedClass("java.util.Map.Entry")
             val mapClass = codebase.assertResolvedClass("java.util.Map")
-            assertSame(entryClass.containingClass(), mapClass)
+            assertSame(entryClass.containingClass, mapClass)
         }
     }
 

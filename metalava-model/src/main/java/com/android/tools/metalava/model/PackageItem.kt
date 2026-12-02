@@ -70,8 +70,8 @@ interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, Ap
         duplicate: Boolean,
     ) = codebase.findPackage(qualifiedName())
 
-    override fun parent(): PackageItem? =
-        if (qualifiedName().isEmpty()) null else containingPackage()
+    override val parent: PackageItem?
+        get() = if (qualifiedName().isEmpty()) null else containingPackage
 
     fun addChildPackage(pkg: PackageItem)
 

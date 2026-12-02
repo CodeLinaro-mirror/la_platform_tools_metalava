@@ -319,8 +319,7 @@ internal class MethodSourceSelectedApi(
         //   call a method of a final class through a protected method of the superclass.
         if (
             !revert &&
-                !(item.containingClass().modifiers.isFinal &&
-                    overriddenMethod.modifiers.isProtected)
+                !(item.containingClass.modifiers.isFinal && overriddenMethod.modifiers.isProtected)
         ) {
             val issue =
                 when (overriddenMethod.origin) {

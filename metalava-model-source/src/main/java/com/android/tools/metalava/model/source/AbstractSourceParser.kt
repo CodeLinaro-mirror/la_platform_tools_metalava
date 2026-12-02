@@ -124,7 +124,7 @@ abstract class AbstractSourceParser(
                 modifiers.annotations.any { it.isHideAnnotation() } || !modifiers.hasApiVisibility()
             if (inaccessible) return true
 
-            classItem = classItem.containingClass()
+            classItem = classItem.containingClass
         }
 
         return false

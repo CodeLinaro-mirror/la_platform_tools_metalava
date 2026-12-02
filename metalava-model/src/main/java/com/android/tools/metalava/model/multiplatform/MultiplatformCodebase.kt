@@ -892,7 +892,7 @@ class MultiplatformTypeParameterItem(
  * visibility modifier, but they are effectively internal.
  */
 fun Item.effectiveVisibility(): VisibilityLevel {
-    return containingClass()?.let { containingClass ->
+    return containingClass?.let { containingClass ->
         minOf(containingClass.effectiveVisibility(), modifiers.visibilityLevel)
     } ?: modifiers.visibilityLevel
 }

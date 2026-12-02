@@ -152,9 +152,9 @@ class ExtractAnnotations(
     private fun addItem(item: Item, annotation: AnnotationItem) {
         val pkg =
             when (item) {
-                is ClassItem -> item.containingPackage()
-                is MemberItem -> item.containingClass().containingPackage()
-                is ParameterItem -> item.containingClass().containingPackage()
+                is ClassItem -> item.containingPackage
+                is MemberItem -> item.containingClass.containingPackage
+                is ParameterItem -> item.containingClass.containingPackage
                 else -> return
             }
 
@@ -264,11 +264,11 @@ class ExtractAnnotations(
             }
             is CallableItem -> {
                 val sb = StringBuilder(100)
-                sb.append(escapeXml(containingClass().qualifiedName()))
+                sb.append(escapeXml(containingClass.qualifiedName()))
                 sb.append(' ')
 
                 if (isConstructor) {
-                    sb.append(escapeXml(containingClass().simpleName()))
+                    sb.append(escapeXml(containingClass.simpleName()))
                 } else {
                     sb.append(escapeXml(returnType().toTypeString()))
                     sb.append(' ')
@@ -303,10 +303,10 @@ class ExtractAnnotations(
                 return sb.toString()
             }
             is FieldItem -> {
-                return escapeXml(containingClass().qualifiedName()) + " " + name()
+                return escapeXml(containingClass.qualifiedName()) + " " + name()
             }
             is ParameterItem -> {
-                return parent().getExternalAnnotationSignature() + " " + this.parameterIndex
+                return parent.getExternalAnnotationSignature() + " " + this.parameterIndex
             }
         }
 

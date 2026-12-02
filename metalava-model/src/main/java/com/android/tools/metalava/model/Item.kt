@@ -41,16 +41,13 @@ interface Item : Reportable, ApiItem {
     /** Return the modifiers of this class */
     override val modifiers: ModifierList
 
-    fun parent(): SelectableItem?
+    override val parent: SelectableItem?
 
-    override val parent: Item?
-        get() = parent()
-
+    /** The class that contains this item. */
     override val containingClass: ClassItem?
-        get() = containingClass()
 
+    /** The package that contains this item. */
     override val containingPackage: PackageItem?
-        get() = containingPackage()
 
     override val itemDescription: String
         get() = describe(capitalize = false)
@@ -61,7 +58,7 @@ interface Item : Reportable, ApiItem {
      */
     fun isCompatibilitySuppressed(): Boolean {
         return hasSuppressCompatibilityMetaAnnotation() ||
-            parent()?.isCompatibilitySuppressed() ?: false
+            parent?.isCompatibilitySuppressed() ?: false
     }
 
     /** True if this item has been marked deprecated. */
@@ -194,15 +191,9 @@ interface Item : Reportable, ApiItem {
      */
     fun describe(capitalize: Boolean = false): String
 
-    /** Returns the package that contains this item. */
-    fun containingPackage(): PackageItem?
-
-    /** Returns the class that contains this item. */
-    fun containingClass(): ClassItem?
-
     /** The corresponding source file, if any. */
     val sourceFile: SourceFile?
-        get() = containingClass()?.sourceFile
+        get() = containingClass?.sourceFile
 
     /**
      * Returns the associated type, if any.

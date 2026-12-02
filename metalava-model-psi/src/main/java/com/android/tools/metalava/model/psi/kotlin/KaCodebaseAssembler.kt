@@ -510,7 +510,7 @@ private constructor(
             memberScope.classifiers.filterIsInstance<KaNamedClassSymbol>()) {
             processNamedClass(
                 nestedClassifierSymbol,
-                classItem.containingPackage(),
+                classItem.containingPackage,
                 classItem,
                 processIfClasspath = processIfClasspath
             )
@@ -915,7 +915,7 @@ private constructor(
         // it is marked as usable from Kotlin, and don't add the duplicate method.
         val jvmName = methodItem.findJvmNameFromAnnotation()
         if (jvmName != null && jvmName == methodItem.name()) {
-            val existingMethod = methodItem.containingClass().findMatchingMethod(methodItem)
+            val existingMethod = methodItem.containingClass.findMatchingMethod(methodItem)
             if (existingMethod != null) {
                 existingMethod.targetLanguages += TargetLanguage.KOTLIN
                 return
@@ -964,7 +964,7 @@ private constructor(
         analyze(kaModule) {
             // The ClassId format is to have package names separated by slashes instead of dots.
             val classIdString =
-                classItem.containingPackage().qualifiedName().replace(".", "/") +
+                classItem.containingPackage.qualifiedName().replace(".", "/") +
                     "/" +
                     classItem.fullName()
             (findClassLike(ClassId.fromString(classIdString)) as? KaNamedClassSymbol)?.let { symbol
@@ -1073,7 +1073,7 @@ private constructor(
             if (propertySymbol.hasBackingField) {
                 val classWithField =
                     if (containingClass.modifiers.isCompanion) {
-                        containingClass.containingClass()!!
+                        containingClass.containingClass!!
                     } else {
                         containingClass
                     }

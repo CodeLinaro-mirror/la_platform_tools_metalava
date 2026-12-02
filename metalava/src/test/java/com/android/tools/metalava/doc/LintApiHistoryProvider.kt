@@ -123,7 +123,7 @@ private fun ApiLookup.getApiHistory(
     elementToSdkExtSinceMap: Map<String, SdkAndVersion>,
 ): ItemApiHistory? {
     val desc = callable.getCallableParameterDescriptorUsingDots() ?: "()"
-    val key = "${callable.containingClass().qualifiedName()}#${callable.name()}$desc"
+    val key = "${callable.containingClass.qualifiedName()}#${callable.name()}$desc"
     val since = getCallableVersion(callable)
     val deprecatedIn =
         getCallableDeprecatedIn(callable)?.let { if (since != null && it < since) since else it }
@@ -142,7 +142,7 @@ private fun ApiLookup.getApiHistory(
     field: FieldItem,
     elementToSdkExtSinceMap: Map<String, SdkAndVersion>,
 ): ItemApiHistory? {
-    val key = "${field.containingClass().qualifiedName()}#${field.name()}"
+    val key = "${field.containingClass.qualifiedName()}#${field.name()}"
     val since = getFieldVersion(field)
     val deprecatedIn =
         getFieldDeprecatedIn(field)?.let { if (since != null && it < since) since else it }
@@ -161,7 +161,7 @@ private fun ApiLookup.getClassVersion(cls: ClassItem): ApiVersion? {
 
 /** Get the Android platform [ApiVersion] in which [method] was introduced, or `null` if unknown. */
 private fun ApiLookup.getCallableVersion(method: CallableItem): ApiVersion? {
-    val containingClass = method.containingClass()
+    val containingClass = method.containingClass
     val owner = containingClass.qualifiedName()
     val desc = method.getCallableParameterDescriptorUsingDots()
     // Metalava uses the class name as the name of the constructor but the ApiLookup uses <init>.
@@ -171,7 +171,7 @@ private fun ApiLookup.getCallableVersion(method: CallableItem): ApiVersion? {
 
 /** Get the Android platform [ApiVersion] in which [field] was introduced, or `null` if unknown. */
 private fun ApiLookup.getFieldVersion(field: FieldItem): ApiVersion? {
-    val containingClass = field.containingClass()
+    val containingClass = field.containingClass
     val owner = containingClass.qualifiedName()
     return getFieldVersions(owner, field.name()).minApiVersion()
 }
@@ -189,7 +189,7 @@ private fun ApiLookup.getClassDeprecatedIn(cls: ClassItem): ApiVersion? {
  * deprecated.
  */
 private fun ApiLookup.getCallableDeprecatedIn(callable: CallableItem): ApiVersion? {
-    val containingClass = callable.containingClass()
+    val containingClass = callable.containingClass
     val owner = containingClass.qualifiedName()
     val desc = callable.getCallableParameterDescriptorUsingDots()
     val name = if (callable.isConstructor) "<init>" else callable.name()
@@ -202,7 +202,7 @@ private fun ApiLookup.getCallableDeprecatedIn(callable: CallableItem): ApiVersio
  * deprecated.
  */
 private fun ApiLookup.getFieldDeprecatedIn(field: FieldItem): ApiVersion? {
-    val containingClass = field.containingClass()
+    val containingClass = field.containingClass
     val owner = containingClass.qualifiedName()
     return getFieldDeprecatedInVersions(owner, field.name()).minApiVersion()
         ?: getClassDeprecatedIn(containingClass)

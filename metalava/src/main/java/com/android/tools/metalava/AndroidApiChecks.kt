@@ -112,16 +112,12 @@ class AndroidApiChecks(
                     checkSummary(
                         parameter,
                         content,
-                        "Parameter '${parameter.name()}' of method '${parameter.parent().name()}'"
+                        "Parameter '${parameter.name()}' of method '${parameter.parent.name()}'"
                     )
                     checkVariable(
                         parameter,
                         content,
-                        "Parameter '" +
-                            parameter.name() +
-                            "' of '" +
-                            parameter.parent().name() +
-                            "'",
+                        "Parameter '" + parameter.name() + "' of '" + parameter.parent.name() + "'",
                         parameter.type()
                     )
                 }
@@ -179,7 +175,7 @@ class AndroidApiChecks(
 
     private fun checkIntentAction(field: FieldItem, documentation: ItemDocumentation) {
         // Intent rules don't apply to support library
-        if (field.containingClass().qualifiedName().startsWith("android.support.")) {
+        if (field.containingClass.qualifiedName().startsWith("android.support.")) {
             return
         }
 

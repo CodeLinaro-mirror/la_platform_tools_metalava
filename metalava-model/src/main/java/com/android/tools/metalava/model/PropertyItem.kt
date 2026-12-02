@@ -58,7 +58,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
         superMethods: Boolean,
         duplicate: Boolean,
     ) =
-        containingClass().findCorrespondingItemIn(codebase)?.properties?.find {
+        containingClass.findCorrespondingItemIn(codebase)?.properties?.find {
             it.name() == name() &&
                 equalReceivers(receiver, it.receiver) &&
                 equalContextParameters(contextParameters, it.contextParameters)
@@ -78,10 +78,10 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
     }
 
     override fun baselineElementId() = buildString {
-        if (containingClass().simpleName() != ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) {
-            append(containingClass().qualifiedName())
+        if (containingClass.simpleName() != ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) {
+            append(containingClass.qualifiedName())
         } else {
-            append(containingPackage().qualifiedName())
+            append(containingPackage.qualifiedName())
         }
         append("#")
         append(receiverString())
@@ -111,7 +111,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
         if (other !is PropertyItem) return false
 
         return name() == other.name() &&
-            containingClass() == other.containingClass() &&
+            containingClass == other.containingClass &&
             equalReceivers(receiver, other.receiver) &&
             equalContextParameters(contextParameters, other.contextParameters)
     }
@@ -130,7 +130,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
     override fun describe(capitalize: Boolean) = buildString {
         append(if (capitalize) "Property" else "property")
         append(" ")
-        append(containingClass().qualifiedName())
+        append(containingClass.qualifiedName())
         append("#")
         append(receiverString())
         append(name())
@@ -142,7 +142,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
         get() =
             originallyDeprecated ||
                 if (getter == null) {
-                    containingClass().effectivelyDeprecated
+                    containingClass.effectivelyDeprecated
                 } else {
                     getter!!.effectivelyDeprecated
                 }

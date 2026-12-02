@@ -69,7 +69,7 @@ class MetalavaApiHistoryProvider(xmlFile: File) : ApiHistoryProvider {
      * containing class is not present in `api-versions.xml` or [callable] has no recorded history.
      */
     override fun getApiHistory(callable: CallableItem): ItemApiHistory? {
-        val containingClass = callable.containingClass()
+        val containingClass = callable.containingClass
         val apiClass = api.findClass(containingClass.internalName()) ?: return null
 
         // In bytecode-derived api-versions.xml files, constructors of non-static inner classes
@@ -131,7 +131,7 @@ class MetalavaApiHistoryProvider(xmlFile: File) : ApiHistoryProvider {
      * containing class is not present in `api-versions.xml` or [field] has no recorded history.
      */
     override fun getApiHistory(field: FieldItem): ItemApiHistory? {
-        val apiClass = api.findClass(field.containingClass().internalName()) ?: return null
+        val apiClass = api.findClass(field.containingClass.internalName()) ?: return null
         val fieldName = field.internalName()
         // Look up the field element declared directly on apiClass for deprecation and SDK
         // extension history, while computing `since` across apiClass and its supertypes.
@@ -360,8 +360,8 @@ private fun CallableItem.methodKey(includeEnclosingClassParam: Boolean): String 
     append("(")
     // Prepend the synthetic outer class parameter for non-static inner class constructors when
     // requested so that the key matches bytecode-derived <method> entries.
-    if (includeEnclosingClassParam && isConstructor && !containingClass().modifiers.isStatic) {
-        containingClass().containingClass()?.let { outerClass ->
+    if (includeEnclosingClassParam && isConstructor && !containingClass.modifiers.isStatic) {
+        containingClass.containingClass?.let { outerClass ->
             append(outerClass.type().internalName().replace('/', '.').replace('$', '.'))
         }
     }

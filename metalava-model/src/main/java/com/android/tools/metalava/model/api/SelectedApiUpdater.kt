@@ -349,7 +349,7 @@ class SelectedApiUpdater(
                     enclosingApiVariants
                 } else if (
                     item is ClassItem &&
-                        item.containingClass() == null &&
+                        item.containingClass == null &&
                         item.origin == ClassOrigin.CLASS_PATH
                 ) {
                     classPathDefaultVariantSet
@@ -426,9 +426,7 @@ class SelectedApiUpdater(
         if (!revert && dependentTypeParamApis.any { it.revert }) {
             revert = true
         } else if (!revert && !effectivelyRemoved && !previouslyReleasedForRemoval) {
-            if (
-                flaggedApiAnnotation == null && item.containingClass()?.isMarkedForRevert() == true
-            ) {
+            if (flaggedApiAnnotation == null && item.containingClass?.isMarkedForRevert() == true) {
                 revert = true
             } else if (item is MethodItem) {
                 // If any of a method's effective super methods are part of an unstable API that
@@ -740,7 +738,7 @@ class SelectedApiUpdater(
         // Temporarily ignore PropertyItems to match previous behavior.
         if (item is PropertyItem) return
 
-        val parentClass = item.containingClass() ?: return
+        val parentClass = item.containingClass ?: return
 
         // If the parent is not explicitly hidden then everything is fine.
         if (!parent.explicitlyHidden) {
@@ -911,7 +909,7 @@ class SelectedApiUpdater(
      * rather than addition.
      */
     private fun inheritedNonRemovalFlaggedApi(item: SelectableItem): AnnotationItem? {
-        var enclosing = item.containingClass()
+        var enclosing = item.containingClass
         while (enclosing != null) {
             val enclosingApi = enclosing.selectedApi as? SourceSelectedApi<*>
             if (
@@ -923,7 +921,7 @@ class SelectedApiUpdater(
                     }
                 if (annotation != null) return annotation
             }
-            enclosing = enclosing.containingClass()
+            enclosing = enclosing.containingClass
         }
         return null
     }
@@ -1046,12 +1044,12 @@ class SelectedApiUpdater(
                 item is ClassItem -> {
                     if (item.isClass && !item.modifiers.isStatic) {
                         buildSet {
-                            var current = item.containingClass()
+                            var current = item.containingClass
                             while (current != null) {
                                 add(current.qualifiedName())
                                 current =
                                     if (current.isClass && !current.modifiers.isStatic) {
-                                        current.containingClass()
+                                        current.containingClass
                                     } else {
                                         null
                                     }
@@ -1063,12 +1061,12 @@ class SelectedApiUpdater(
                 }
                 item is MemberItem && !item.modifiers.isStatic -> {
                     buildSet {
-                        var current: ClassItem? = item.containingClass()
+                        var current: ClassItem? = item.containingClass
                         while (current != null) {
                             add(current.qualifiedName())
                             current =
                                 if (current.isClass && !current.modifiers.isStatic) {
-                                    current.containingClass()
+                                    current.containingClass
                                 } else {
                                     null
                                 }
@@ -1088,7 +1086,7 @@ class SelectedApiUpdater(
                 ): Boolean {
                     if (prevCodebase == null) return false
                     val cls = classType.resolveClass(codebase) ?: return false
-                    return cls.containingClass() != null &&
+                    return cls.containingClass != null &&
                         cls.isClass &&
                         !cls.modifiers.isStatic &&
                         prevCodebase.findClass(cls.qualifiedName()) != null
@@ -1180,7 +1178,7 @@ class SelectedApiUpdater(
                     val cls = classType.resolveClass(codebase)
                     val isNonStaticInner =
                         cls != null &&
-                            cls.containingClass() != null &&
+                            cls.containingClass != null &&
                             cls.isClass &&
                             !cls.modifiers.isStatic
                     val isPreviouslyReleased =
@@ -1191,7 +1189,7 @@ class SelectedApiUpdater(
                         // outer type arguments on unqualified references to that inner class.
                         var cur: ClassItem = cls
                         while (cur.isClass && !cur.modifiers.isStatic) {
-                            val enclosing = cur.containingClass() ?: break
+                            val enclosing = cur.containingClass ?: break
                             enclosingWithChangedTypeParams
                                 .firstOrNull {
                                     it.item.qualifiedName() == enclosing.qualifiedName()
@@ -1367,7 +1365,7 @@ class SelectedApiUpdater(
             }
 
             val correspondingClass =
-                item.containingClass().findCorrespondingItemIn(codebase) ?: return null
+                item.containingClass.findCorrespondingItemIn(codebase) ?: return null
 
             // Prefer a method declared directly on the corresponding class in the previously
             // released API.

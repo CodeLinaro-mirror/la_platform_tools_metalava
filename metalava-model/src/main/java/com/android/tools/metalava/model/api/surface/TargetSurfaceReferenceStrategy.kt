@@ -111,7 +111,7 @@ class TargetSurfaceReferenceStrategy(
 
         // Resolve the enclosing SelectableItem (e.g. a ParameterItem's parent CallableItem) to
         // inspect its API variants and @FlaggedApi state.
-        val fromSelectable = (from as? SelectableItem) ?: from?.parent()
+        val fromSelectable = (from as? SelectableItem) ?: from?.parent
         val fromBits = fromSelectable?.selectedApi?.itemApiVariants?.bits ?: 0
 
         // Determine which variant bit mask the target item must match in `includedSurfaces` (and
@@ -251,10 +251,10 @@ class TargetSurfaceReferenceStrategy(
     /** Return `true` if [to] is one of [from]'s containing classes. */
     private fun isContainingClass(from: Item, to: SelectableItem): Boolean {
         if (to !is ClassItem) return false
-        var current = from.containingClass()
+        var current = from.containingClass
         while (current != null) {
             if (current == to) return true
-            current = current.containingClass()
+            current = current.containingClass
         }
         return false
     }

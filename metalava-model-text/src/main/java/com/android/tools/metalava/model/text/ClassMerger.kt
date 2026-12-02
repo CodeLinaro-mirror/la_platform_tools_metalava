@@ -126,7 +126,7 @@ internal class ClassMerger(
         ) {
             existingClass.origin = ClassOrigin.COMMAND_LINE
             existingClass.emit = true
-            existingClass.containingPackage().emit = true
+            existingClass.containingPackage.emit = true
         }
 
         // Handle the transition to typealias (other class kind changes are not allowed)

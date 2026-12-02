@@ -291,7 +291,8 @@ class FilteringApiVisitor(
     private inner class FilteringConstructorItem(private val delegate: ConstructorItem) :
         ConstructorItem by delegate {
 
-        override fun containingClass() = FilteringClassItem(delegate.containingClass())
+        override val containingClass: ClassItem
+            get() = FilteringClassItem(delegate.containingClass)
 
         override fun returnType() = filteredReturnType(delegate) as ClassTypeItem
 

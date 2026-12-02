@@ -161,7 +161,7 @@ internal fun FieldItem.toResolvedReference(
     val checkResult = context.checkReference(this, reporter)
 
     return FieldReference(
-        context.resolveClassReferenceName(containingClass()),
+        context.resolveClassReferenceName(containingClass),
         name(),
         checkResult = checkResult,
     )

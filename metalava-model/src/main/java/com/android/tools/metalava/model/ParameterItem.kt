@@ -36,7 +36,7 @@ interface ParameterItem :
         append(' ')
         append(name())
         append(" in ")
-        when (val parent = parent()) {
+        when (val parent = this@ParameterItem.parent) {
             is CallableItem ->
                 with(parent) {
                     appendCallableSignature(
@@ -56,7 +56,7 @@ interface ParameterItem :
         superMethods: Boolean,
         duplicate: Boolean,
     ) =
-        when (val parent = parent()) {
+        when (val parent = this@ParameterItem.parent) {
             is CallableItem ->
                 parent
                     .findCorrespondingItemIn(
@@ -122,13 +122,12 @@ interface ParameterItem :
     override val recordComponentRelationship: String?
         get() = if (isRecordComponentRelated) "canonical constructor" else null
 
-    override fun parent(): MemberItem
+    override val parent: MemberItem
 
     override val effectivelyDeprecated: Boolean
-        get() = originallyDeprecated || parent().effectivelyDeprecated
+        get() = originallyDeprecated || parent.effectivelyDeprecated
 
-    override fun baselineElementId() =
-        parent().baselineElementId() + " parameter #" + parameterIndex
+    override fun baselineElementId() = parent.baselineElementId() + " parameter #" + parameterIndex
 
     override fun accept(visitor: ItemVisitor) {
         visitor.visit(this)
@@ -151,16 +150,16 @@ interface ParameterItem :
     ): ParameterItem
 
     override val description: DocContent?
-        get() = parent().documentation?.paramTagDescription(name())
+        get() = parent.documentation?.paramTagDescription(name())
 
     override val descriptionOwner: DocContentOwner
-        get() = parent().requiredDocumentation.paramTagDescriptionOwner(name())
+        get() = parent.requiredDocumentation.paramTagDescriptionOwner(name())
 
     override fun equalsToItem(other: Any?): Boolean {
         if (this === other) return true
         if (other !is ParameterItem) return false
 
-        return parameterIndex == other.parameterIndex && parent() == other.parent()
+        return parameterIndex == other.parameterIndex && parent == other.parent
     }
 
     override fun hashCodeForItem(): Int {
@@ -169,12 +168,14 @@ interface ParameterItem :
 
     override fun toStringForItem() = "parameter ${name()}"
 
-    override fun containingClass(): ClassItem = parent().containingClass()
+    override val containingClass: ClassItem
+        get() = parent.containingClass
 
-    override fun containingPackage(): PackageItem? = parent().containingPackage()
+    override val containingPackage: PackageItem?
+        get() = parent.containingPackage
 
     override val targetLanguages: Set<TargetLanguage>
-        get() = parent().targetLanguages
+        get() = parent.targetLanguages
 
     // TODO: modifier list
 }

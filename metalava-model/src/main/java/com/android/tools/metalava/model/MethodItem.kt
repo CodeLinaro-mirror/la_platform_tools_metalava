@@ -36,7 +36,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
     override val effectivelyDeprecated: Boolean
         get() =
             originallyDeprecated ||
-                containingClass().effectivelyDeprecated ||
+                containingClass.effectivelyDeprecated ||
                 // Accessors inherit deprecation from their properties. Uses originallyDeprecated to
                 // prevent a cycle because effectivelyDeprecated on the property checks the getter.
                 // Also prevents deprecation from propagating getter -> property -> setter.
@@ -61,7 +61,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
         superMethods: Boolean,
         duplicate: Boolean,
     ): MethodItem? {
-        val correspondingClassItem = containingClass().findCorrespondingItemIn(codebase)
+        val correspondingClassItem = containingClass.findCorrespondingItemIn(codebase)
         val correspondingMethodItem =
             correspondingClassItem?.findMethod(
                 this,
@@ -71,7 +71,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
         return if (
             correspondingMethodItem != null &&
                 duplicate &&
-                correspondingMethodItem.containingClass() !== correspondingClassItem
+                correspondingMethodItem.containingClass !== correspondingClassItem
         )
             correspondingMethodItem.duplicate(correspondingClassItem)
         else correspondingMethodItem
@@ -172,7 +172,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
         // Only start from `inheritedFrom` when it remains reachable in `containingClass`'s
         // effective hierarchy; otherwise a supertype reversion on `containingClass` or an
         // intermediate ancestor detached `inheritedFrom`, so traverse from `containingClass`.
-        val containingClass = containingClass()
+        val containingClass = this.containingClass
         val inherited = inheritedFrom
         val startingClass =
             if (
@@ -300,9 +300,9 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
 
             val map =
                 typeVariableMap
-                    ?: containingClass()
-                        .effectiveMapTypeVariables(candidate.containingClass())
-                        .also { typeVariableMap = it }
+                    ?: containingClass.effectiveMapTypeVariables(candidate.containingClass).also {
+                        typeVariableMap = it
+                    }
             val convertedType = parameter1Type.convertType(map)
             if (!equalComparator.compare(convertedType, parameter2Type)) return false
         }
@@ -487,7 +487,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
      * Kotlin.
      */
     fun isEnumSyntheticMethod(): Boolean {
-        if (!containingClass().isEnum) return false
+        if (!containingClass.isEnum) return false
         val parameters = parameters()
         return when (parameters.size) {
             0 -> name().let { name -> name == JAVA_ENUM_VALUES || name == "getEntries" }
@@ -599,8 +599,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
             // - all super methods are either java.lang.Object method or requires override
             isVisible ||
                 superMethods().all {
-                    it.containingClass().isJavaLangObject() ||
-                        it.requiresOverride(visiting, hitCycle)
+                    it.containingClass.isJavaLangObject() || it.requiresOverride(visiting, hitCycle)
                 }
         }
     }
@@ -618,7 +617,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
         // Perform cycle-safe BFS on all super interfaces of each super interface method's
         // containing interface to determine the leaf interface of each unique hierarchy.
         superInterfaceMethods.forEach {
-            val superInterface = it.containingClass()
+            val superInterface = it.containingClass
             val visited = hashSetOf(superInterface)
             val queue = ArrayDeque<ClassItem>()
             queue.add(superInterface)
@@ -638,7 +637,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
         // another method, thus filter out. Fall back to `superInterfaceMethods` if a mutual cycle
         // gives every candidate a visit count > 1.
         return superInterfaceMethods
-            .filter { visitCountMap[it.containingClass()]!! == 1 }
+            .filter { visitCountMap[it.containingClass]!! == 1 }
             .ifEmpty { superInterfaceMethods }
     }
 
@@ -649,11 +648,11 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
      * @return Boolean value indicating whether the method needs to be added to the signature file
      */
     fun isRequiredOverridingMethodForTextStub(): Boolean {
-        return (containingClass().isClass &&
+        return (containingClass.isClass &&
             !modifiers.isAbstract &&
             superMethods().isNotEmpty() &&
             superMethods().let {
-                if (it.size == 1 && it.first().containingClass().isJavaLangObject()) {
+                if (it.size == 1 && it.first().containingClass.isJavaLangObject()) {
                     // If the method is extending a java.lang.Object method,
                     // it only required override when it is directly (not transitively) overriding
                     // it and the signature differs (e.g. visibility or modifier
@@ -669,8 +668,8 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
                     // there is only one non-Object super class method at max.
                     val superClassMethods =
                         it.firstOrNull { superMethod ->
-                            superMethod.containingClass().isClass &&
-                                !superMethod.containingClass().isJavaLangObject()
+                            superMethod.containingClass.isClass &&
+                                !superMethod.containingClass.isJavaLangObject()
                         }
 
                     // Assume a class implements two interfaces A and B;
@@ -684,7 +683,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
                     // unique hierarchy.
                     val uniqueSuperInterfaceMethods =
                         getUniqueSuperInterfaceMethods(
-                            it.filter { superMethod -> superMethod.containingClass().isInterface }
+                            it.filter { superMethod -> superMethod.containingClass.isInterface }
                         )
 
                     // If super method is non-null, whether this method is required
@@ -697,7 +696,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
             }) ||
             // To inherit methods with override-equivalent signatures
             // See https://docs.oracle.com/javase/specs/jls/se8/html/jls-9.html#jls-9.4.1.3
-            (containingClass().isInterface &&
+            (containingClass.isInterface &&
                 superMethods().count { it.modifiers.isAbstract || it.modifiers.isDefault } > 1)
     }
 

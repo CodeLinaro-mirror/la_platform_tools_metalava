@@ -250,7 +250,7 @@ class CommonSourceFileTest : BaseModelTest() {
 
             assertSame(classItem.codebase, sourceFile.codebase, message = "codebase")
             assertSame(
-                classItem.containingPackage(),
+                classItem.containingPackage,
                 sourceFile.containingPackage,
                 message = "containingPackage"
             )

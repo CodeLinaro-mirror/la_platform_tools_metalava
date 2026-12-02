@@ -328,7 +328,7 @@ class HiddenAspectsInheritor(
                 reporter.report(
                     Issues.INHERIT_CHANGES_SIGNATURE,
                     it,
-                    "Explicitly override $it in $cls, or hide it in ${it.containingClass()};" +
+                    "Explicitly override $it in $cls, or hide it in ${it.containingClass};" +
                         " it cannot be implicitly inherited as API from the hidden super class" +
                         " because that would change its erased signature from $runtimeDesc to" +
                         " $stubDesc, and cause failures at runtime.",

@@ -270,7 +270,7 @@ class DefaultCodebaseStubReplacementTest {
         assertSame(createdNested, replacedNested)
         assertSame(replacedNested, codebase.findClassInCodebase("test.pkg.Outer.Nested"))
         assertEquals(listOf(replacedNested), replacedTop.nestedClasses)
-        assertSame(replacedTop, replacedNested.containingClass())
+        assertSame(replacedTop, replacedNested.containingClass)
     }
 
     @Test
@@ -296,7 +296,7 @@ class DefaultCodebaseStubReplacementTest {
         assertTrue((replacement as DefaultClassItem).addedToParent)
         assertEquals(listOf(replacement), pkg.topLevelClasses)
         assertEquals(listOf(cmdNested), replacement.nestedClasses)
-        assertSame(replacement, cmdNested.containingClass())
+        assertSame(replacement, cmdNested.containingClass)
     }
 
     @Test
@@ -329,8 +329,8 @@ class DefaultCodebaseStubReplacementTest {
         assertTrue(stubOuter.nestedClasses.isEmpty())
         assertEquals(listOf(middle), replacement.nestedClasses)
         assertEquals(listOf(inner), middle.nestedClasses)
-        assertSame(replacement, middle.containingClass())
-        assertSame(middle, inner.containingClass())
+        assertSame(replacement, middle.containingClass)
+        assertSame(middle, inner.containingClass)
         assertEquals("Outer.Middle", middle.fullName())
         assertEquals("Outer.Middle.Inner", inner.fullName())
     }
@@ -366,7 +366,7 @@ class DefaultCodebaseStubReplacementTest {
         assertTrue((nestedStub as DefaultClassItem).addedToParent)
         assertSame(nestedStub, codebase.findClassInCodebase("test.pkg.Outer.Nested"))
         assertEquals(listOf(nestedStub), parent.nestedClasses)
-        assertSame(nestedStub, leaf.containingClass())
+        assertSame(nestedStub, leaf.containingClass)
     }
 
     @Test
@@ -405,9 +405,9 @@ class DefaultCodebaseStubReplacementTest {
         assertSame(stubOuter, codebase.findClassInCodebase("test.pkg.Outer"))
         assertEquals(listOf(stubOuter), pkg.topLevelClasses)
         assertEquals(listOf(stubMiddle), stubOuter.nestedClasses)
-        assertSame(stubOuter, stubMiddle.containingClass())
+        assertSame(stubOuter, stubMiddle.containingClass)
         assertEquals(listOf(frozenInner), stubMiddle.nestedClasses)
-        assertSame(stubMiddle, frozenInner.containingClass())
+        assertSame(stubMiddle, frozenInner.containingClass)
     }
 
     @Test
@@ -451,7 +451,7 @@ class DefaultCodebaseStubReplacementTest {
         assertSame(stubOuter, codebase.findClassInCodebase("test.pkg.Outer"))
         assertEquals(listOf(stubOuter), pkg.topLevelClasses)
         assertEquals(listOf(cmdNested), stubOuter.nestedClasses)
-        assertSame(stubOuter, cmdNested.containingClass())
-        assertSame(stubOuter, frozenUnattached.containingClass())
+        assertSame(stubOuter, cmdNested.containingClass)
+        assertSame(stubOuter, frozenUnattached.containingClass)
     }
 }
