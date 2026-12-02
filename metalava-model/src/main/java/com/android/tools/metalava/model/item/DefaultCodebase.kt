@@ -42,8 +42,8 @@ open class DefaultCodebase(
     description: String,
     override val preFiltered: Boolean,
     final override val config: Codebase.Config,
-    private val trustedApi: Boolean,
-    private val supportsDocumentation: Boolean,
+    final override val trustedApi: Boolean,
+    final override val supportsDocumentation: Boolean,
     val assembler: CodebaseAssembler,
     /**
      * Provide a single factory for creating [SelectedApi]s for the whole [DefaultCodebase] to
@@ -58,10 +58,6 @@ open class DefaultCodebase(
 
     final override var description: String = description
         private set
-
-    final override fun trustedApi() = trustedApi
-
-    final override fun supportsDocumentation() = supportsDocumentation
 
     final override fun toString() = description
 
@@ -83,7 +79,8 @@ open class DefaultCodebase(
 
     final override fun getPackages() = packageTracker.getPackages()
 
-    final override fun size() = packageTracker.size
+    final override val size: Int
+        get() = packageTracker.size
 
     final override fun findPackage(pkgName: String) = packageTracker.findPackage(pkgName)
 
@@ -103,18 +100,17 @@ open class DefaultCodebase(
      * A list of the top-level classes declared in the codebase's source (rather than on its
      * classpath).
      */
-    private val topLevelClassesFromSource: MutableList<ClassItem> = ArrayList(CLASS_ESTIMATE)
+    private val mutableTopLevelClassesFromSource: MutableList<ClassItem> = ArrayList(CLASS_ESTIMATE)
 
-    final override fun getTopLevelClassesFromSource(): List<ClassItem> {
-        return topLevelClassesFromSource
-    }
+    final override val topLevelClassesFromSource: List<ClassItem>
+        get() = mutableTopLevelClassesFromSource
 
     fun addTopLevelClassFromSource(classItem: ClassItem) {
-        topLevelClassesFromSource.add(classItem)
+        mutableTopLevelClassesFromSource.add(classItem)
     }
 
     override fun freezeClasses() {
-        for (classItem in topLevelClassesFromSource) {
+        for (classItem in mutableTopLevelClassesFromSource) {
             classItem.freeze()
         }
     }

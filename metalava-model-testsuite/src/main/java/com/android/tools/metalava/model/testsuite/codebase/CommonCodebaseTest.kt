@@ -50,7 +50,7 @@ class CommonCodebaseTest : BaseModelTest() {
                 """
             ),
         ) {
-            val classes = codebase.getTopLevelClassesFromSource()
+            val classes = codebase.topLevelClassesFromSource
 
             assertEquals(listOf(codebase.assertClass("test.pkg.Outer")), classes)
         }

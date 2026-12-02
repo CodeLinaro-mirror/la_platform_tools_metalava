@@ -107,7 +107,7 @@ class ApiAnalyzer(
     private val packages: PackageList = codebase.getPackages()
 
     fun computeApi() {
-        if (codebase.trustedApi()) {
+        if (codebase.trustedApi) {
             // The codebase is already an API; no consistency checks to be performed
             return
         }
@@ -174,7 +174,7 @@ class ApiAnalyzer(
         // make sure that all the methods, properties, and fields in a class are marked with a
         // suppress compatibility annotation, and that the class itself doesn't have any suppress
         // compatibility annotations
-        codebase.getTopLevelClassesFromSource().forEach { cls ->
+        codebase.topLevelClassesFromSource.forEach { cls ->
             if (
                 cls.isFileFacade &&
                     cls.modifiers.annotations().none { it.isSuppressCompatibilityAnnotation() } &&
@@ -380,7 +380,7 @@ class ApiAnalyzer(
     }
 
     fun performChecks() {
-        if (codebase.trustedApi()) {
+        if (codebase.trustedApi) {
             // The codebase is already an API; no consistency checks to be performed
             return
         }
@@ -469,7 +469,7 @@ class ApiAnalyzer(
     }
 
     fun handleStripping() {
-        if (codebase.trustedApi()) {
+        if (codebase.trustedApi) {
             // The codebase is already an API; no consistency checks to be performed
             return
         }

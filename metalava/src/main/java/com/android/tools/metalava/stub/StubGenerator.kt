@@ -131,7 +131,7 @@ internal class StubGenerator(
 
     /** Depending on option flags, enhance codebase documentation */
     private fun enhanceCodebaseDocumentationFromOptions() {
-        if (!codebase.supportsDocumentation()) {
+        if (!codebase.supportsDocumentation) {
             error("Codebase does not support documentation, so it cannot be enhanced.")
         }
 

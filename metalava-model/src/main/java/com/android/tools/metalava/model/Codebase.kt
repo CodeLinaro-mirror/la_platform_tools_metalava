@@ -53,13 +53,10 @@ interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
         get() = getPackages().packages.filter { it.emit }
 
     /** The rough size of the codebase (package count) */
-    fun size(): Int
+    val size: Int
 
-    /**
-     * Returns a list of the top-level classes declared in the codebase's source (rather than on its
-     * classpath).
-     */
-    fun getTopLevelClassesFromSource(): List<ClassItem>
+    /** The top-level classes declared in the codebase's source (rather than on its classpath). */
+    val topLevelClassesFromSource: List<ClassItem>
 
     /**
      * Freeze all the classes loaded from sources, along with their super classes.
@@ -91,15 +88,14 @@ interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
     /** Returns a package identified by fully qualified name, if in the codebase */
     fun findPackage(pkgName: String): PackageItem?
 
-    /** Returns true if this codebase supports documentation. */
-    fun supportsDocumentation(): Boolean
+    /** True if this codebase supports documentation. */
+    val supportsDocumentation: Boolean
 
     /**
-     * Returns true if this codebase corresponds to an already trusted API (e.g. is read in from
-     * something like an existing signature file); in that case, signature checks etc will not be
-     * performed.
+     * True if this codebase corresponds to an already trusted API (e.g. is read in from something
+     * like an existing signature file); in that case, signature checks etc will not be performed.
      */
-    fun trustedApi(): Boolean
+    val trustedApi: Boolean
 
     fun accept(visitor: ItemVisitor) {
         visitor.visit(this)

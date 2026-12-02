@@ -164,7 +164,7 @@ private constructor(
                 config = codebase.config,
                 trustedApi = true,
                 // Supports documentation if the copied codebase does.
-                supportsDocumentation = codebase.supportsDocumentation(),
+                supportsDocumentation = codebase.supportsDocumentation,
                 assembler = this,
                 // Create a [SnapshotSelectedApi] instance that will be populated from information
                 // retrieved from the original [SelectedApi].
