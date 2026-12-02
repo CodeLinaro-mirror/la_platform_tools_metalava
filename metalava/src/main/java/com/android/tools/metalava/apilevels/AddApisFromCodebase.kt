@@ -118,7 +118,7 @@ fun addApisFromCodebase(
                         // with the older bytecode
                         internalDesc(voidConstructorTypes = true)
                 } else {
-                    val paramString = parameters().joinToString(",") { it.type.toTypeString() }
+                    val paramString = parameters.joinToString(",") { it.type.toTypeString() }
                     name + typeParameterList + "(" + paramString + ")"
                 }
             }

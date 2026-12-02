@@ -355,7 +355,7 @@ class CommonTypeAliasTest : BaseModelTest() {
                 )
 
             val testMethod = aliasContainerClass.methods.single()
-            assertThat(testMethod.parameters().joinToString { it.type.testTypeString() })
+            assertThat(testMethod.parameters.joinToString { it.type.testTypeString() })
                 .isEqualTo("kotlin.jvm.functions.Function1<? super java.lang.Integer,kotlin.Unit>")
         }
     }

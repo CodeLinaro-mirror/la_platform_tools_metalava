@@ -779,7 +779,7 @@ interface ClassItem :
     private fun parametersMatch(callable: CallableItem, description: String): Boolean {
         val parameterStrings =
             description.splitToSequence(",").map(String::trim).filter(String::isNotEmpty).toList()
-        val parameters = callable.parameters()
+        val parameters = callable.parameters
         if (parameters.size != parameterStrings.size) {
             return false
         }

@@ -570,7 +570,7 @@ object CodebaseComparator {
 
         // If this is comparing two [CallableItem]s then compare their [ParameterItem]s too.
         if (old is CallableItem) {
-            dispatchCompareParameters(visitor, old.parameters(), (new as CallableItem).parameters())
+            dispatchCompareParameters(visitor, old.parameters, (new as CallableItem).parameters)
         }
     }
 
@@ -611,8 +611,8 @@ object CodebaseComparator {
                         var delta = item1.name.compareTo((item2 as CallableItem).name)
                         if (delta == 0) {
                             // If the names are the same then compare the number of parameters
-                            val parameters1 = item1.parameters()
-                            val parameters2 = item2.parameters()
+                            val parameters1 = item1.parameters
+                            val parameters2 = item2.parameters
                             val parameterCount1 = parameters1.size
                             val parameterCount2 = parameters2.size
                             delta = parameterCount1 - parameterCount2

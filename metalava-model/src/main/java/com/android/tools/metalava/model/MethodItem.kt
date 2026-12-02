@@ -273,8 +273,8 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
         if (candidate.name != name) return false
         if (candidate.targetLanguages.intersect(targetLanguages).isEmpty()) return false
 
-        val parameters1 = candidate.parameters()
-        val parameters2 = parameters()
+        val parameters1 = candidate.parameters
+        val parameters2 = parameters
         if (parameters1.size != parameters2.size) return false
 
         val equalComparator =
@@ -353,8 +353,8 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
             method: MethodItem,
             superMethod: MethodItem,
         ): Boolean {
-            val parameters1 = method.parameters()
-            val parameters2 = superMethod.parameters()
+            val parameters1 = method.parameters
+            val parameters2 = superMethod.parameters
             if (parameters1.size != parameters2.size) {
                 return false
             }
@@ -438,8 +438,8 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
                 return false
             }
 
-            val parameterList1 = method.parameters()
-            val parameterList2 = superMethod.parameters()
+            val parameterList1 = method.parameters
+            val parameterList2 = superMethod.parameters
 
             if (parameterList1.size != parameterList2.size) {
                 return false
@@ -458,8 +458,8 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
             }
 
             // Also compare throws lists
-            val throwsList12 = method.throwsTypes()
-            val throwsList2 = superMethod.throwsTypes()
+            val throwsList12 = method.throwsTypes
+            val throwsList2 = superMethod.throwsTypes
 
             if (throwsList12.size != throwsList2.size) {
                 return false
@@ -488,7 +488,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
      */
     fun isEnumSyntheticMethod(): Boolean {
         if (!containingClass.isEnum) return false
-        val parameters = parameters()
+        val parameters = parameters
         return when (parameters.size) {
             0 -> name.let { name -> name == JAVA_ENUM_VALUES || name == "getEntries" }
             1 -> name == JAVA_ENUM_VALUE_OF && parameters[0].type.isString()

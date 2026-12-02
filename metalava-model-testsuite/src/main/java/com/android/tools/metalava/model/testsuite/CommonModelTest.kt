@@ -211,7 +211,7 @@ class CommonModelTest : BaseModelTest() {
                 assertNull(barFoo.findCorrespondingItemIn(previouslyReleased))
 
                 // Ditto for the parameter.
-                val barFooParameter = barFoo.parameters().first()
+                val barFooParameter = barFoo.parameters.first()
                 assertNull(barFooParameter.findCorrespondingItemIn(previouslyReleased))
             }
         }
@@ -225,7 +225,7 @@ class CommonModelTest : BaseModelTest() {
             val previouslyReleased = codebase
             val previouslyReleasedFooFoo =
                 previouslyReleased.assertClass("test.pkg.Foo").assertMethod("foo", listOf("int"))
-            val previouslyReleasedFooFooParameter = previouslyReleasedFooFoo.parameters().first()
+            val previouslyReleasedFooFooParameter = previouslyReleasedFooFoo.parameters.first()
             runCodebaseTest(*pairs.map { it.second }.toTypedArray()) {
                 val latest = codebase
                 val barFoo = latest.assertClass("test.pkg.Bar").assertMethod("foo", listOf("int"))
@@ -237,7 +237,7 @@ class CommonModelTest : BaseModelTest() {
                 )
 
                 // Ditto for the parameter.
-                val barFooParameter = barFoo.parameters().first()
+                val barFooParameter = barFoo.parameters.first()
                 assertSame(
                     previouslyReleasedFooFooParameter,
                     barFooParameter.findCorrespondingItemIn(previouslyReleased, superMethods = true)
@@ -254,7 +254,7 @@ class CommonModelTest : BaseModelTest() {
             val previouslyReleased = codebase
             val previouslyReleasedFooFoo =
                 previouslyReleased.assertClass("test.pkg.Foo").assertMethod("foo", listOf("int"))
-            val previouslyReleasedFooFooParameter = previouslyReleasedFooFoo.parameters().first()
+            val previouslyReleasedFooFooParameter = previouslyReleasedFooFoo.parameters.first()
             runCodebaseTest(*pairs.map { it.second }.toTypedArray()) {
                 val latest = codebase
                 val fooFoo = latest.assertClass("test.pkg.Foo").assertMethod("foo", listOf("int"))
@@ -286,7 +286,7 @@ class CommonModelTest : BaseModelTest() {
                 )
 
                 // Ditto for the parameter.
-                val barFooParameter = barFoo.parameters().first()
+                val barFooParameter = barFoo.parameters.first()
                 val correspondingBarFooParameterItem =
                     barFooParameter.findCorrespondingItemIn(
                         previouslyReleased,

@@ -365,7 +365,7 @@ private fun CallableItem.methodKey(includeEnclosingClassParam: Boolean): String 
             append(outerClass.type.internalName().replace('/', '.').replace('$', '.'))
         }
     }
-    for (parameter in parameters()) {
+    for (parameter in parameters) {
         append(parameter.type.internalName().replace('/', '.').replace('$', '.'))
     }
     append(")")

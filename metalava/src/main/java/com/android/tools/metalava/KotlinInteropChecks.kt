@@ -83,7 +83,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
     }
 
     private fun ensureLambdaLastParameter(method: MethodItem) {
-        val parameters = method.parameters()
+        val parameters = method.parameters
         if (parameters.size > 1) {
             // Make sure that SAM-compatible parameters are last
             val lastIndex = parameters.size - 1
@@ -208,7 +208,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             // (https://github.com/JetBrains/kotlin/blob/dc7b1fbff946d1476cc9652710df85f65664baee/compiler/frontend.java/src/org/jetbrains/kotlin/resolve/jvm/diagnostics/DefaultErrorMessagesJvm.java#L50)
             return
         }
-        val parameters = method.parameters()
+        val parameters = method.parameters
         if (parameters.isEmpty()) {
             // No need for overloads when there is at most one version...
             return
@@ -248,7 +248,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
     }
 
     private fun ensureParameterNamesNotKeywords(method: MethodItem) {
-        val parameters = method.parameters()
+        val parameters = method.parameters
 
         if (parameters.isNotEmpty() && method.isJava()) {
             // Public java parameter names should also not use Kotlin keywords as names
@@ -388,7 +388,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             return
         }
 
-        for (parameter in method.parameters()) {
+        for (parameter in method.parameters) {
             if (parameter.type.isValueClassType) {
                 reporter.report(
                     Issues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
@@ -404,7 +404,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
 
     private fun disallowValueClassUsageInConstructorParameters(constructor: ConstructorItem) {
         if (TargetLanguage.KOTLIN !in constructor.targetLanguages) return
-        for (parameter in constructor.parameters()) {
+        for (parameter in constructor.parameters) {
             if (parameter.type.isValueClassType) {
                 reporter.report(
                     Issues.VALUE_CLASS_USAGE_FROM_CONSTRUCTOR,

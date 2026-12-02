@@ -259,7 +259,7 @@ class JDiffXmlWriter(
     }
 
     private fun writeParameterList(callable: CallableItem) {
-        callable.parameters().asSequence().forEach { parameter ->
+        callable.parameters.asSequence().forEach { parameter ->
             // NOTE: We report parameter name as "null" rather than the real name to match
             // doclava's behavior
             writer.print("<parameter name=\"null\" type=\"")
@@ -278,7 +278,7 @@ class JDiffXmlWriter(
     }
 
     private fun writeThrowsList(callable: CallableItem) {
-        val throws = callable.throwsTypes()
+        val throws = callable.throwsTypes
         if (throws.isNotEmpty()) {
             throws.sortedWith(ClassOrVariableTypeItem.fullNameComparator).forEach { type ->
                 writer.print("<exception name=\"")

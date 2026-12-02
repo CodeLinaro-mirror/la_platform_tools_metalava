@@ -110,7 +110,7 @@ class CommonConstructorItemTest : BaseModelTest() {
                     .assertClass("test.pkg.Outer.Middle.Inner")
                     .constructors
                     .first()
-                    .parameters()
+                    .parameters
                     .last()
                     .type
 

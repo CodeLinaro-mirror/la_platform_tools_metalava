@@ -298,7 +298,7 @@ private constructor(
             checkEveryType(returnType, callable, TypeUseSite.RETURN)
 
             checkNullableCollections(returnType, callable, TypeUseSite.RETURN)
-            for (parameter in callable.parameters()) {
+            for (parameter in callable.parameters) {
                 val parameterType = parameter.type
                 checkEveryType(parameterType, parameter, TypeUseSite.PARAMETER)
             }
@@ -790,7 +790,7 @@ private constructor(
             )
         }
 
-        for (parameter in method.parameters()) {
+        for (parameter in method.parameters) {
             // We require nonnull collections as parameters to callback methods
             checkNullableCollections(parameter.type, parameter, TypeUseSite.PARAMETER)
         }
@@ -841,9 +841,9 @@ private constructor(
         if (methods.count() != 2) return
 
         fun isSingleParamCallbackMethod(method: MethodItem) =
-            method.parameters().size == 1 &&
+            method.parameters.size == 1 &&
                 method.name.startsWith("on") &&
-                method.parameters().first().type !is PrimitiveTypeItem &&
+                method.parameters.first().type !is PrimitiveTypeItem &&
                 (method.returnType as? PrimitiveTypeItem)?.kind == Primitive.VOID
 
         if (!methods.all(::isSingleParamCallbackMethod)) return
@@ -856,7 +856,7 @@ private constructor(
 
         fun isErrorMethod(method: MethodItem) =
             method.name.run { startsWith("onError") || startsWith("onFail") } &&
-                method.parameters().first().type.extendsThrowable()
+                method.parameters.first().type.extendsThrowable()
 
         if (methods.count(::isErrorMethod) == 1) {
             report(
@@ -967,19 +967,19 @@ private constructor(
 
     private fun isEqualsMethod(method: MethodItem): Boolean {
         return method.name == "equals" &&
-            method.parameters().size == 1 &&
-            (method.parameters()[0].type.isJavaLangObject() ||
+            method.parameters.size == 1 &&
+            (method.parameters[0].type.isJavaLangObject() ||
                 // For a Kotlin-version of the equals method (which will be used in a multiplatform
                 // codebase, the parameter type will `Any`, which maps to `Object` for JVM.
                 (method.targetLanguages == TargetLanguageSet.KOTLIN_ONLY &&
-                    (method.parameters()[0].type as? ClassTypeItem)?.qualifiedName ==
+                    (method.parameters[0].type as? ClassTypeItem)?.qualifiedName ==
                         "kotlin.Any")) &&
             !method.modifiers.isStatic
     }
 
     private fun isHashCodeMethod(method: MethodItem): Boolean {
         return method.name == "hashCode" &&
-            method.parameters().isEmpty() &&
+            method.parameters.isEmpty() &&
             !method.modifiers.isStatic
     }
 
@@ -1025,7 +1025,7 @@ private constructor(
 
         val parcelConstructor =
             constructors.firstOrNull {
-                val parameters = it.parameters()
+                val parameters = it.parameters
                 parameters.size == 1 && parameters[0].type.toTypeString() == "android.os.Parcel"
             }
 
@@ -1041,9 +1041,7 @@ private constructor(
     private fun checkProtected(member: MemberItem) {
         val modifiers = member.modifiers
         if (modifiers.isProtected) {
-            if (
-                member.name == "finalize" && member is MethodItem && member.parameters().isEmpty()
-            ) {
+            if (member.name == "finalize" && member is MethodItem && member.parameters.isEmpty()) {
                 return
             }
 
@@ -1316,7 +1314,7 @@ private constructor(
         // Constructor arguments cannot be optional, i.e. nullable. Options properties must be set
         // using setter methods.
         for (constructor in constructors) {
-            for (arg in constructor.parameters()) {
+            for (arg in constructor.parameters) {
                 if (arg.type.modifiers.isNullable) {
                     report(
                         OPTIONAL_BUILDER_CONSTRUCTOR_ARGUMENT,
@@ -1370,7 +1368,7 @@ private constructor(
                     )
                 }
                 val isBool =
-                    when (method.parameters().firstOrNull()?.type?.toTypeString()) {
+                    when (method.parameters.firstOrNull()?.type?.toTypeString()) {
                         "boolean",
                         "java.lang.Boolean" -> true
                         else -> false
@@ -1653,7 +1651,7 @@ private constructor(
                 )
             }
 
-            for (parameter in callable.parameters()) {
+            for (parameter in callable.parameters) {
                 val parameterTypeRank = parameter.type.packageRank() ?: continue
                 if (parameterTypeRank < classRank) {
                     report(
@@ -1688,14 +1686,14 @@ private constructor(
 
         fun isBooleanGetter(method: MethodItem): Boolean {
             val returnType = method.returnType
-            return method.parameters().isEmpty() &&
+            return method.parameters.isEmpty() &&
                 returnType is PrimitiveTypeItem &&
                 returnType.toTypeString() == "boolean"
         }
 
         fun isBooleanSetter(method: MethodItem): Boolean {
-            return method.parameters().size == 1 &&
-                method.parameters()[0].type.toTypeString() == "boolean"
+            return method.parameters.size == 1 &&
+                method.parameters[0].type.toTypeString() == "boolean"
         }
 
         /**
@@ -1860,7 +1858,7 @@ private constructor(
                 is ParameterItem ->
                     item.possibleContainingMethod
                         ?.findPredicateSuperMethod(filterReference)
-                        ?.parameters()
+                        ?.parameters
                         ?.find { it.parameterIndex == item.parameterIndex }
                 else -> null
             }
@@ -2174,9 +2172,7 @@ private constructor(
             when (item) {
                 is ParameterItem ->
                     item.possibleContainingMethod?.superMethods()?.mapNotNull {
-                        it.parameters().find { param ->
-                            item.parameterIndex == param.parameterIndex
-                        }
+                        it.parameters.find { param -> item.parameterIndex == param.parameterIndex }
                     } ?: emptyList()
                 is MethodItem -> item.superMethods()
                 else -> emptyList()
@@ -2333,7 +2329,7 @@ private constructor(
                 run {
                     if (constructors.count() == 1) {
                         val constructor = constructors.first()
-                        constructor.parameters().isEmpty() && constructor.modifiers.isPublic
+                        constructor.parameters.isEmpty() && constructor.modifiers.isPublic
                     } else {
                         false
                     }
@@ -2439,7 +2435,7 @@ private constructor(
                     }
             list.add(callable)
 
-            for (parameter in callable.parameters()) {
+            for (parameter in callable.parameters) {
                 val type = parameter.type.toTypeString()
                 if (
                     type.endsWith("Listener") ||
@@ -2465,7 +2461,7 @@ private constructor(
                 //    takesHandler = true
                 // }
                 if (
-                    method.parameters().any {
+                    method.parameters.any {
                         it.type.toTypeString() == "java.util.concurrent.Executor"
                     }
                 ) {
@@ -2483,10 +2479,10 @@ private constructor(
     }
 
     private fun checkContextFirst(callable: CallableItem) {
-        val parameters = callable.parameters()
+        val parameters = callable.parameters
         // Skip context and receiver parameters (
         val effectivelyFirstParameterPosition =
-            callable.parameters().indexOfFirst { it.kind == ParameterKind.VALUE }
+            callable.parameters.indexOfFirst { it.kind == ParameterKind.VALUE }
         val effectivelySecondParameterPosition = effectivelyFirstParameterPosition + 1
         if (
             effectivelyFirstParameterPosition == -1 ||
@@ -2531,9 +2527,9 @@ private constructor(
         // to Kotlin callers so just ignore it.
         val parameters =
             if (callable.modifiers.isSuspend) {
-                callable.parameters().dropLast(1)
+                callable.parameters.dropLast(1)
             } else {
-                callable.parameters()
+                callable.parameters
             }
         if (parameters.size > 1) {
             var found = false
@@ -2665,7 +2661,7 @@ private constructor(
         var hasFile: MutableSet<CallableItem>? = null
         var hasStream: MutableSet<String>? = null
         for (callable in callables) {
-            for (parameter in callable.parameters()) {
+            for (parameter in callable.parameters) {
                 when (parameter.type.toTypeString()) {
                     "java.io.File" -> {
                         val set =
@@ -2783,10 +2779,10 @@ private constructor(
                 }
             }
         } else if (type == "void") {
-            if (method.parameters().size != 1) {
+            if (method.parameters.size != 1) {
                 return
             }
-            type = method.parameters()[0].type.toTypeString()
+            type = method.parameters[0].type.toTypeString()
         }
         if (name.endsWith("Fraction") && (type == "int" || type == "long" || type == "short")) {
             report(FRACTION_FLOAT, method, "Fractions must use floats, was `$type` in `$name`")
@@ -2863,7 +2859,7 @@ private constructor(
                 "unaryPlus",
                 "unaryMinus",
                 "not" -> {
-                    if (method.parameters().isEmpty()) {
+                    if (method.parameters.isEmpty()) {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked as a unary operator from Kotlin: `$name`"
@@ -2873,9 +2869,7 @@ private constructor(
                 // https://kotlinlang.org/docs/reference/operator-overloading.html#increments-and-decrements
                 "inc",
                 "dec" -> {
-                    if (
-                        method.parameters().isEmpty() && method.returnType.toTypeString() != "void"
-                    ) {
+                    if (method.parameters.isEmpty() && method.returnType.toTypeString() != "void") {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked as a pre/postfix inc/decrement operator from Kotlin: `$name`"
@@ -2890,7 +2884,7 @@ private constructor(
                 "rem",
                 "mod",
                 "rangeTo" -> {
-                    if (method.parameters().size == 1) {
+                    if (method.parameters.size == 1) {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked as a binary operator from Kotlin: `$name`"
@@ -2901,7 +2895,7 @@ private constructor(
                     if (
                         methods.any {
                             it.name == assignName &&
-                                it.parameters().size == 1 &&
+                                it.parameters.size == 1 &&
                                 it.returnType.toTypeString() == "void"
                         }
                     ) {
@@ -2915,8 +2909,7 @@ private constructor(
                 // https://kotlinlang.org/docs/reference/operator-overloading.html#in
                 "contains" -> {
                     if (
-                        method.parameters().size == 1 &&
-                            method.returnType.toTypeString() == "boolean"
+                        method.parameters.size == 1 && method.returnType.toTypeString() == "boolean"
                     ) {
                         flagKotlinOperator(
                             method,
@@ -2926,7 +2919,7 @@ private constructor(
                 }
                 // https://kotlinlang.org/docs/reference/operator-overloading.html#indexed
                 "get" -> {
-                    if (method.parameters().isNotEmpty()) {
+                    if (method.parameters.isNotEmpty()) {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked with an indexing operator from Kotlin: `$name`"
@@ -2935,7 +2928,7 @@ private constructor(
                 }
                 // https://kotlinlang.org/docs/reference/operator-overloading.html#indexed
                 "set" -> {
-                    if (method.parameters().size > 1) {
+                    if (method.parameters.size > 1) {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked with an indexing operator from Kotlin: `$name`"
@@ -2944,7 +2937,7 @@ private constructor(
                 }
                 // https://kotlinlang.org/docs/reference/operator-overloading.html#invoke
                 "invoke" -> {
-                    if (method.parameters().size > 1) {
+                    if (method.parameters.size > 1) {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked with function call syntax from Kotlin: `$name`"
@@ -2958,9 +2951,7 @@ private constructor(
                 "divAssign",
                 "remAssign",
                 "modAssign" -> {
-                    if (
-                        method.parameters().size == 1 && method.returnType.toTypeString() == "void"
-                    ) {
+                    if (method.parameters.size == 1 && method.returnType.toTypeString() == "void") {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked as a compound assignment operator from Kotlin: `$name`"
@@ -3039,7 +3030,7 @@ private constructor(
         }
 
         for (method in methods) {
-            val parameters = method.parameters()
+            val parameters = method.parameters
             if (parameters.isEmpty()) {
                 continue
             }
@@ -3195,7 +3186,7 @@ private constructor(
     }
 
     private fun checkClone(method: MethodItem) {
-        if (method.name == "clone" && method.parameters().isEmpty()) {
+        if (method.name == "clone" && method.parameters.isEmpty()) {
             report(
                 NO_CLONE,
                 method,
@@ -3428,9 +3419,9 @@ private constructor(
         // to Kotlin callers so just ignore it.
         val parameters =
             if (callable.modifiers.isSuspend) {
-                callable.parameters().dropLast(1)
+                callable.parameters.dropLast(1)
             } else {
-                callable.parameters()
+                callable.parameters
             }
         val (optionalParameters, requiredParameters) = parameters.partition { it.hasDefaultValue }
         if (requiredParameters.isEmpty() || optionalParameters.isEmpty()) return
@@ -3481,7 +3472,7 @@ private constructor(
 
     /** Check that the nullability of each getter/setter pair matches. */
     private fun checkAccessorNullabilityMatches(methods: Sequence<MethodItem>) {
-        val getters = methods.filter { it.name.startsWith("get") && it.parameters().isEmpty() }
+        val getters = methods.filter { it.name.startsWith("get") && it.parameters.isEmpty() }
 
         for (getter in getters) {
             // Don't bother checking accessors generated from Kotlin properties, the nullness is
@@ -3490,11 +3481,11 @@ private constructor(
 
             val expectedSetterName = getter.name.replaceFirst("get", "set")
             val setter =
-                methods.singleOrNull { it.name == expectedSetterName && it.parameters().size == 1 }
+                methods.singleOrNull { it.name == expectedSetterName && it.parameters.size == 1 }
                     ?: continue
 
             val getterReturnType = getter.returnType
-            val setterParamType = setter.parameters().single().type
+            val setterParamType = setter.parameters.single().type
             // Don't check nullness if the methods don't use the same type (this type equality check
             // doesn't consider modifiers).
             if (!TypeComparator.IGNORE_NULLABILITY.compare(getterReturnType, setterParamType))
@@ -3727,7 +3718,7 @@ private constructor(
         private fun isServiceDumpMethod(item: MethodItem) =
             item.name == "dump" &&
                 item.containingClass.extends("android.app.Service") &&
-                item.parameters().map { it.type.toTypeString() } == serviceDumpMethodParameterTypes
+                item.parameters.map { it.type.toTypeString() } == serviceDumpMethodParameterTypes
 
         private fun hasAcronyms(name: String, allowedAcronyms: List<String>): Boolean {
             return getFirstAcronym(name, allowedAcronyms) != null

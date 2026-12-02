@@ -31,7 +31,7 @@ class SourceMethodItemTest : BaseModelTest() {
 
     /** Check the state of a [ParameterItem]. */
     private fun checkMethodParameterState(duplicatedMethod: MethodItem) {
-        duplicatedMethod.parameters().forEach {
+        duplicatedMethod.parameters.forEach {
             // Make sure that the duplicated parameters consider themselves to be part of
             // the duplicated method.
             assertSame(duplicatedMethod, it.containingCallable)
@@ -78,10 +78,10 @@ class SourceMethodItemTest : BaseModelTest() {
             assertEquals("void", duplicateMethod.returnType.toTypeString())
             assertEquals(
                 listOf("M", "String"),
-                duplicateMethod.parameters().map { it.type.toTypeString() }
+                duplicateMethod.parameters.map { it.type.toTypeString() }
             )
             assertEquals(methodItem.typeParameterList, duplicateMethod.typeParameterList)
-            assertEquals(methodItem.throwsTypes(), duplicateMethod.throwsTypes())
+            assertEquals(methodItem.throwsTypes, duplicateMethod.throwsTypes)
             assertEquals(classItem, duplicateMethod.inheritedFrom)
             checkMethodParameterState(duplicateMethod)
 
@@ -96,10 +96,10 @@ class SourceMethodItemTest : BaseModelTest() {
             assertEquals("void", duplicateMethod.returnType.toTypeString())
             assertEquals(
                 listOf("C", "D"),
-                duplicateMethod1.parameters().map { it.type.toTypeString() }
+                duplicateMethod1.parameters.map { it.type.toTypeString() }
             )
             assertEquals(methodItem1.typeParameterList, duplicateMethod1.typeParameterList)
-            assertEquals(methodItem1.throwsTypes(), duplicateMethod1.throwsTypes())
+            assertEquals(methodItem1.throwsTypes, duplicateMethod1.throwsTypes)
             assertEquals(classItem, duplicateMethod1.inheritedFrom)
             checkMethodParameterState(duplicateMethod1)
         }

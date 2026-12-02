@@ -635,9 +635,9 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
 
             val fieldTypeItem = classItem.assertField("field").type
             val returnTypeItem1 = methodItem1.returnType
-            val parameterTypeItem1 = methodItem1.parameters()[0].type
-            val parameterTypeItem2 = methodItem1.parameters()[1].type
-            val parameterTypeItem3 = methodItem1.parameters()[2].type
+            val parameterTypeItem1 = methodItem1.parameters[0].type
+            val parameterTypeItem2 = methodItem1.parameters[1].type
+            val parameterTypeItem3 = methodItem1.parameters[2].type
             val returnTypeItem2 = methodItem2.returnType
 
             assertEquals("int", fieldTypeItem.toTypeString())
@@ -827,7 +827,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             assertNull(codebase.findClass("java.io.IOException"))
 
             // Resolve the types to classes.
-            val throwableClasses = methodItem.throwsTypes().map { it.asErasedClass(codebase) }
+            val throwableClasses = methodItem.throwsTypes.map { it.asErasedClass(codebase) }
 
             // This must be available after resolving throwable types.
             val ioExceptionClass = codebase.assertClass("java.io.IOException", expectedEmit = false)
@@ -881,8 +881,8 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             assertEquals(classItem, ctorItem.containingClass)
             assertEquals(classItem.type, ctorItem.returnType)
             assertEquals(ctorItem.modifiers.visibilityLevel, classItem.modifiers.visibilityLevel)
-            assertEquals(emptyList(), ctorItem.throwsTypes())
-            assertEquals(emptyList(), ctorItem.parameters())
+            assertEquals(emptyList(), ctorItem.throwsTypes)
+            assertEquals(emptyList(), ctorItem.parameters)
         }
     }
 

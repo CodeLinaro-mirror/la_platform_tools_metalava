@@ -244,8 +244,8 @@ class PsiModifierItemTest : BaseModelTest() {
             )
         ) {
             val facade = codebase.assertClass("FooKt")
-            val varArg = facade.methods.single { it.name == "varArg" }.parameters().single()
-            val nonVarArg = facade.methods.single { it.name == "nonVarArg" }.parameters().single()
+            val varArg = facade.methods.single { it.name == "varArg" }.parameters.single()
+            val nonVarArg = facade.methods.single { it.name == "nonVarArg" }.parameters.single()
 
             assertTrue(varArg.modifiers.isVarArg)
             assertFalse(nonVarArg.modifiers.isVarArg)

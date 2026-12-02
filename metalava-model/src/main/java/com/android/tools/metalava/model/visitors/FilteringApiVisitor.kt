@@ -281,14 +281,14 @@ class FilteringApiVisitor(
 
     /** Get the [MethodItem.parameters] and wrap each one in a [FilteringParameterItem]. */
     fun filteredParameters(callableItem: CallableItem): List<ParameterItem> =
-        callableItem.parameters().map { FilteringParameterItem(it) }
+        callableItem.parameters.map { FilteringParameterItem(it) }
 
     /**
      * Get the [MethodItem.filteredThrowsTypes] and apply [typeAnnotationFilter] to each
      * [ExceptionTypeItem] in the list.
      */
     private fun filteredThrowsTypes(callableItem: CallableItem) =
-        if (filterReference == null) callableItem.throwsTypes()
+        if (filterReference == null) callableItem.throwsTypes
         else
             callableItem.filteredThrowsTypes(filterReference).map {
                 it.transform(typeAnnotationFilter)
@@ -307,9 +307,11 @@ class FilteringApiVisitor(
         override val returnType: ClassTypeItem
             get() = filteredReturnType(delegate) as ClassTypeItem
 
-        override fun parameters() = filteredParameters(delegate)
+        override val parameters: List<ParameterItem>
+            get() = filteredParameters(delegate)
 
-        override fun throwsTypes() = filteredThrowsTypes(delegate)
+        override val throwsTypes: List<ExceptionTypeItem>
+            get() = filteredThrowsTypes(delegate)
     }
 
     /**
@@ -325,9 +327,11 @@ class FilteringApiVisitor(
         override val returnType: TypeItem
             get() = filteredReturnType(delegate)
 
-        override fun parameters() = filteredParameters(delegate)
+        override val parameters: List<ParameterItem>
+            get() = filteredParameters(delegate)
 
-        override fun throwsTypes() = filteredThrowsTypes(delegate)
+        override val throwsTypes: List<ExceptionTypeItem>
+            get() = filteredThrowsTypes(delegate)
     }
 
     /**

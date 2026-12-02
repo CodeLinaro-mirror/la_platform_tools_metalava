@@ -43,7 +43,7 @@ class CommonInternalNameTest : BaseModelTest() {
         /** Get the [TypeItem] from the method item. */
         fun getTypeItem(methodItem: MethodItem): TypeItem {
             return if (isVarargs()) {
-                methodItem.parameters().single().type
+                methodItem.parameters.single().type
             } else {
                 methodItem.returnType
             }

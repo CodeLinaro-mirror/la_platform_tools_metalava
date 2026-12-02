@@ -299,7 +299,7 @@ internal abstract class AbstractItemDocumentation(
                 typeParameterList.ordinalInListUnknownAtEnd { it.name == typeParameterName }
             } else {
                 // Get the callable parameters list, if any.
-                val parametersList = (item as? CallableItem)?.parameters() ?: emptyList()
+                val parametersList = (item as? CallableItem)?.parameters ?: emptyList()
 
                 // Get the ordinal of the parameter in the callable parameters list.
                 val ordinalInParametersList =

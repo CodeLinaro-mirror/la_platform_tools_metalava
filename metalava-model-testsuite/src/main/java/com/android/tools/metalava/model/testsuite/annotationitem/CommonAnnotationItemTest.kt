@@ -1213,7 +1213,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             val expectedValuePsi = primitiveValueForKind(attributePrimitive, 12)
             val setter = property.setter
             assertNotNull(setter, message = "setter method")
-            val parameter = setter.parameters().single()
+            val parameter = setter.parameters.single()
             parameter.modifiers.annotations.single().let { anno ->
                 assertValuesAreStrictlyEqual(
                     expectedValuePsi,

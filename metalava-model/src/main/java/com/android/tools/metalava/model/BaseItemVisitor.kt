@@ -154,7 +154,7 @@ open class BaseItemVisitor(
             dispatch(callable)
 
             if (visitParameterItems) {
-                for (parameter in callable.parameters()) {
+                for (parameter in callable.parameters) {
                     parameter.accept(this)
                 }
             }

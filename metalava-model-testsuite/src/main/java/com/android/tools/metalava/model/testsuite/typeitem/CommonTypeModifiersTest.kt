@@ -267,7 +267,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             assertThat(methodReturn.annotationNames()).containsExactly("test.pkg.A")
 
             // @A is TYPE_USE and PARAMETER, so it should appear on the parameter as well as type
-            val methodParam = method.parameters().single()
+            val methodParam = method.parameters.single()
             assertThat(methodParam.annotationNames()).containsExactly("test.pkg.A")
             val methodParamType = methodParam.type
             assertThat(methodParamType.annotationNames()).containsExactly("test.pkg.A")
@@ -538,7 +538,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             )
         ) {
             val type =
-                codebase.assertClass("test.pkg.Foo").methods.single().parameters().single().type
+                codebase.assertClass("test.pkg.Foo").methods.single().parameters.single().type
             type.assertArrayTypeItem {
                 assertThat(isVarargs).isTrue()
                 assertThat(annotationNames()).containsExactly("test.pkg.B")
@@ -803,7 +803,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val foo = codebase.assertClass("test.pkg.Foo")
             val method = foo.methods.single()
             val returnType = method.returnType
-            val paramType = method.parameters().single().type
+            val paramType = method.parameters.single().type
             val fieldType = foo.fields.single().type
             // Properties can't be defined in java, this is only present for signature type
             val propertyType = foo.properties.singleOrNull()?.type
@@ -870,7 +870,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val fooMethod = fooClass.methods.single()
             val typeParam = fooMethod.typeParameterList.single()
 
-            val parameterType = fooMethod.parameters().single().type
+            val parameterType = fooMethod.parameters.single().type
             parameterType.assertArrayTypeItem {
                 testModifiers(modifiers)
                 componentType.assertReferencesTypeParameter(typeParam) { testModifiers(modifiers) }
@@ -1251,7 +1251,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 val platformStringPlatformVararg =
                     fooClass
                         .assertMethod("platformStringPlatformVararg", listOf("java.lang.String..."))
-                        .parameters()
+                        .parameters
                         .single()
                         .type
                 platformStringPlatformVararg.assertArrayTypeItem {
@@ -1264,7 +1264,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 val nullableStringPlatformVararg =
                     fooClass
                         .assertMethod("nullableStringPlatformVararg", listOf("java.lang.String..."))
-                        .parameters()
+                        .parameters
                         .single()
                         .type
                 nullableStringPlatformVararg.assertArrayTypeItem {
@@ -1277,7 +1277,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 val platformStringNullableVararg =
                     fooClass
                         .assertMethod("platformStringNullableVararg", listOf("java.lang.String..."))
-                        .parameters()
+                        .parameters
                         .single()
                         .type
                 platformStringNullableVararg.assertArrayTypeItem {
@@ -1290,7 +1290,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 val nullableStringNullableVararg =
                     fooClass
                         .assertMethod("nullableStringNullableVararg", listOf("java.lang.String..."))
-                        .parameters()
+                        .parameters
                         .single()
                         .type
                 nullableStringNullableVararg.assertArrayTypeItem {
@@ -1303,7 +1303,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val nullableStringNonNullVararg =
                 fooClass
                     .assertMethod("nullableStringNonNullVararg", listOf("java.lang.String..."))
-                    .parameters()
+                    .parameters
                     .single()
                     .type
             nullableStringNonNullVararg.assertHasNonNullNullability(nullabilityFromAnnotations)
@@ -1771,7 +1771,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             )
         ) {
             val equals = codebase.assertClass("test.pkg.Foo").methods.single()
-            val objType = equals.parameters().single().type
+            val objType = equals.parameters.single().type
             // equals must accept null
             objType.assertHasNullableNullability(expectAnnotation = false)
         }
@@ -2054,7 +2054,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 .returnType
                 .assertHasNullableNullability(expectAnnotation = false)
             nullableStringProp.setter!!
-                .parameters()
+                .parameters
                 .single()
                 .type
                 .assertHasNullableNullability(expectAnnotation = false)
@@ -2063,7 +2063,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 fooClass.properties.single { it.name == "nonNullListNullableString" }
             val propType = nonNullListProp.type
             val getterType = nonNullListProp.getter!!.returnType
-            val setterType = nonNullListProp.setter!!.parameters().single().type
+            val setterType = nonNullListProp.setter!!.parameters.single().type
             propType.assertClassTypeItem {
                 assertHasNonNullNullability(expectAnnotation = false)
                 arguments.single().assertHasNullableNullability(expectAnnotation = false)

@@ -1940,7 +1940,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val kotlinCtor = fooClass.assertConstructor(listOf("test.pkg.IntValue"))
             assertThat(kotlinCtor.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            assertThat(kotlinCtor.parameters().single().hasDefaultValue).isTrue()
+            assertThat(kotlinCtor.parameters.single().hasDefaultValue).isTrue()
 
             val bytecodeCtor =
                 fooClass.assertConstructor(

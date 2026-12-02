@@ -414,7 +414,7 @@ class ModifierListWriter(
     private fun isSignaturePolymorphic(item: Item): Boolean {
         return item is MethodItem &&
             item.containingClass.qualifiedName in polymorphicHandleTypes &&
-            item.parameters().let { parameters ->
+            item.parameters.let { parameters ->
                 parameters.size == 1 &&
                     parameters[0].let { parameter ->
                         parameter.isVarArgs &&

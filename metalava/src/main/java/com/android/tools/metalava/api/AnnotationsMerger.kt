@@ -488,7 +488,7 @@ class AnnotationsMerger(
         }
 
         if (parameterIndex != -1) {
-            val parameterItem = callableItem.parameters()[parameterIndex]
+            val parameterItem = callableItem.parameters[parameterIndex]
             mergeQualifierAnnotationsFromXmlElement(item, parameterItem)
         } else {
             // Annotation on the method itself

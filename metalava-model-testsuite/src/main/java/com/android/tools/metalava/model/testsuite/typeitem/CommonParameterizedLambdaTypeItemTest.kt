@@ -64,7 +64,7 @@ class CommonParameterizedLambdaTypeItemTest : BaseModelTest() {
                 "class Test<T> { fun method(p: $kotlinType) {} }"
 
             override fun extractType(classItem: ClassItem) =
-                classItem.methods.single().parameters().single().type
+                classItem.methods.single().parameters.single().type
         },
         RETURN {
             override fun declaration(kotlinType: String) =

@@ -141,7 +141,7 @@ class CommonMethodItemTest : BaseModelTest() {
                     append(" ")
                     append(it.name)
                     append("(")
-                    it.parameters().forEachIndexed { i, p ->
+                    it.parameters.forEachIndexed { i, p ->
                         if (i > 0) {
                             append(", ")
                         }
@@ -287,7 +287,7 @@ class CommonMethodItemTest : BaseModelTest() {
             ),
         ) {
             val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
-            val throwsType = methodItem.throwsTypes().single()
+            val throwsType = methodItem.throwsTypes.single()
             throwsType.assertHasNonNullNullability()
         }
     }
@@ -322,7 +322,7 @@ class CommonMethodItemTest : BaseModelTest() {
         ) {
             val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
             val typeParameterItem = methodItem.typeParameterList.single()
-            val throwsType = methodItem.throwsTypes().single()
+            val throwsType = methodItem.throwsTypes.single()
             throwsType.assertReferencesTypeParameter(typeParameterItem)
             assertEquals(throwsType.asErasedClass(codebase)!!.qualifiedName, JAVA_LANG_THROWABLE)
         }
@@ -359,7 +359,7 @@ class CommonMethodItemTest : BaseModelTest() {
         ) {
             val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
             val typeParameterItem = methodItem.typeParameterList.single()
-            val throwsType = methodItem.throwsTypes().single()
+            val throwsType = methodItem.throwsTypes.single()
             throwsType.assertReferencesTypeParameter(typeParameterItem)
             // The type parameter does not extend a throwable type.
             assertFalse(throwsType.asErasedClass(codebase)!!.extends(JAVA_LANG_THROWABLE))
@@ -387,7 +387,7 @@ class CommonMethodItemTest : BaseModelTest() {
             // No signature test as that will just fabricate an UnknownException.
         ) {
             val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
-            val throwsType = methodItem.throwsTypes().single()
+            val throwsType = methodItem.throwsTypes.single()
             // Neither the class nor throwable class is available.
             assertNull(throwsType.asErasedClass(codebase))
         }
@@ -418,7 +418,7 @@ class CommonMethodItemTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.SingleThrowsType")
                     .assertConstructor(listOf("int"))
-                    .throwsTypes()
+                    .throwsTypes
                     .single()
                     .toTypeString(),
                 "java.lang.IllegalStateException"
@@ -427,7 +427,7 @@ class CommonMethodItemTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.MultipleThrowsTypes")
                     .assertConstructor(listOf("int"))
-                    .throwsTypes()
+                    .throwsTypes
                     .map { it.toTypeString() },
                 listOf("java.lang.IllegalStateException", "java.lang.IllegalArgumentException")
             )
@@ -435,7 +435,7 @@ class CommonMethodItemTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.NoThrowsTypes")
                     .assertConstructor(listOf("int"))
-                    .throwsTypes()
+                    .throwsTypes
                     .isEmpty()
             )
         }
@@ -607,18 +607,18 @@ class CommonMethodItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             // Overload with both parameters: parameter is not varargs because it is not final.
-            val withArrayType = fooClass.methods.single { it.parameters().size == 2 }
-            withArrayType.parameters()[0].type.assertArrayTypeItem {
+            val withArrayType = fooClass.methods.single { it.parameters.size == 2 }
+            withArrayType.parameters[0].type.assertArrayTypeItem {
                 assertFalse(isVarargs)
                 assertTrue(componentType.isString())
             }
-            withArrayType.parameters()[1].type.assertPrimitiveTypeItem {
+            withArrayType.parameters[1].type.assertPrimitiveTypeItem {
                 assertEquals(kind, PrimitiveTypeItem.Primitive.BOOLEAN)
             }
 
             // Overload with single parameter: parameter is varargs because it is final.
-            val withVarargsType = fooClass.methods.single { it.parameters().size == 1 }
-            withVarargsType.parameters()[0].type.assertArrayTypeItem {
+            val withVarargsType = fooClass.methods.single { it.parameters.size == 1 }
+            withVarargsType.parameters[0].type.assertArrayTypeItem {
                 assertTrue(isVarargs)
                 assertTrue(componentType.isString())
             }

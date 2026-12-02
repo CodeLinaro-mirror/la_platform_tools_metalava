@@ -121,7 +121,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", emptyList())
-                    .throwsTypes()
+                    .throwsTypes
                     .first()
             assertSame(throwable, exception.asErasedClass(codebase))
         }
@@ -160,7 +160,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", emptyList())
-                    .throwsTypes()
+                    .throwsTypes
                     .first()
             assertSame(error, exception.asErasedClass(codebase))
         }
@@ -189,7 +189,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", emptyList())
-                    .throwsTypes()
+                    .throwsTypes
                     .first()
             assertSame(throwable, exception.asErasedClass(codebase))
         }
@@ -212,7 +212,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val throwable = codebase.assertResolvedClass("java.lang.Throwable")
 
             val exceptionType =
-                codebase.assertClass("test.pkg.Foo").methods.single().throwsTypes().single()
+                codebase.assertClass("test.pkg.Foo").methods.single().throwsTypes.single()
 
             // Force the unknown exception class to be resolved, creating a stub in the process. It
             // is checked below.
@@ -228,7 +228,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", emptyList())
-                    .throwsTypes()
+                    .throwsTypes
                     .first()
             assertSame(unknownExceptionClass, exception.asErasedClass(codebase))
         }
@@ -268,7 +268,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             codebase
                 .assertClass("test.pkg.Foo")
                 .assertMethod("foo", emptyList())
-                .throwsTypes()
+                .throwsTypes
                 .first()
         assertSame(unknownExceptionClass, exception.asErasedClass(codebase))
     }

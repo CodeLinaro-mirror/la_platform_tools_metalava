@@ -126,7 +126,7 @@ internal class DefaultConstructorItem(
             if (containingClass.classKind != ClassKind.RECORD) {
                 return false
             }
-            val parameters = parameters()
+            val parameters = parameters
             val components = containingClass.recordComponents
             val count = components.size
             if (count != parameters.size) {

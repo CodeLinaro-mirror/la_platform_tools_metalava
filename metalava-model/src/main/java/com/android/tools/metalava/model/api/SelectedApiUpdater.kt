@@ -1235,10 +1235,10 @@ class SelectedApiUpdater(
                         bound.accept(visitor)
                     }
                 }
-                for (param in item.parameters()) {
+                for (param in item.parameters) {
                     param.type.accept(visitor)
                 }
-                for (throwsType in item.throwsTypes()) {
+                for (throwsType in item.throwsTypes) {
                     throwsType.accept(visitor)
                 }
             }
@@ -1249,10 +1249,10 @@ class SelectedApiUpdater(
                     }
                 }
                 item.returnType.accept(visitor)
-                for (param in item.parameters()) {
+                for (param in item.parameters) {
                     param.type.accept(visitor)
                 }
-                for (throwsType in item.throwsTypes()) {
+                for (throwsType in item.throwsTypes) {
                     throwsType.accept(visitor)
                 }
             }

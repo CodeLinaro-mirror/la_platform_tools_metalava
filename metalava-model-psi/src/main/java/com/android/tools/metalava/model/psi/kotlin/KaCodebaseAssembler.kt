@@ -949,8 +949,8 @@ private constructor(
         return methods.firstOrNull {
             it.name == methodItem.name &&
                 TypeComparator.ERASED.compare(it.returnType, methodItem.returnType) &&
-                it.parameters().size == methodItem.parameters().size &&
-                it.parameters().zip(methodItem.parameters()).all { (p1, p2) ->
+                it.parameters.size == methodItem.parameters.size &&
+                it.parameters.zip(methodItem.parameters).all { (p1, p2) ->
                     TypeComparator.ERASED.compare(p1.type, p2.type)
                 }
         }
@@ -1103,8 +1103,8 @@ private constructor(
                     // For a source constructor with @JvmOverloads, there may be multiple
                     // constructor items labeled as primary. Find the overload with all parameters,
                     // so that it is guaranteed to include the property parameter.
-                    .maxByOrNull { it.parameters().size }
-                    ?.parameters()
+                    .maxByOrNull { it.parameters.size }
+                    ?.parameters
                     ?.firstOrNull { it.name == propertySymbol.name.identifier }
             } else {
                 null
@@ -1398,11 +1398,11 @@ private constructor(
                 (visibility == KaSymbolVisibility.INTERNAL &&
                     methodItem.name.startsWith("$name\$"))) &&
                 methodItem.isKotlinProperty &&
-                methodItem.parameters().size == parameters.size &&
+                methodItem.parameters.size == parameters.size &&
                 // Compare types using TypeComparator.ERASED to work around differences like
                 // `List<String>` vs `List<? extends String>` that can exist in the two
                 // representations.
-                methodItem.parameters().zip(parameters).all { (param, expected) ->
+                methodItem.parameters.zip(parameters).all { (param, expected) ->
                     TypeComparator.ERASED.compare(param.type, expected)
                 }
         }

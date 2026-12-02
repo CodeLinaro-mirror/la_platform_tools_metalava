@@ -82,7 +82,7 @@ internal class InaccessibleSealedSubclass(
         // Delegate to the sealed class constructor. This will only be needed when the sealed class
         // is concrete, as abstract sealed class stubs only have a package level empty constructor.
         stubConstructorManager.optionalStubConstructor(sealedClassItem)?.let { superConstructor ->
-            if (superConstructor.parameters().isNotEmpty()) {
+            if (superConstructor.parameters.isNotEmpty()) {
                 writeConstructorDelegate(writer, delegatingConstructor = null, superConstructor)
             }
         }

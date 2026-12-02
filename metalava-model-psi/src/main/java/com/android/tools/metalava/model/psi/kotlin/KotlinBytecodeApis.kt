@@ -339,8 +339,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                         // is an extra copy because the source version had an optional parameter.
                         if (
                             hasDefaultConstructorMarker &&
-                                (it.parameters()[it.parameters().size - 2].type
-                                        as? PrimitiveTypeItem)
+                                (it.parameters[it.parameters.size - 2].type as? PrimitiveTypeItem)
                                     ?.kind == PrimitiveTypeItem.Primitive.INT &&
                                 it.findMatchingConstructor(metadataContainer) == null
                         ) {
@@ -373,9 +372,9 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
         if (potentialMatches.isNotEmpty()) {
             val parameterItemsForErasedSignature =
                 if (hasDefaultConstructorMarker) {
-                    callableItem.parameters().dropLast(1)
+                    callableItem.parameters.dropLast(1)
                 } else {
-                    callableItem.parameters()
+                    callableItem.parameters
                 }
             val erasedSignature =
                 parameterItemsForErasedSignature.joinToString { it.type.toErasedTypeString() }
@@ -426,7 +425,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
     ) {
         // Remove the int and Object parameters added to the generated method, or the int and
         // DefaultConstructorMarker parameters added to the generated constructor.
-        var parametersForOriginal = callableItem.parameters().dropLast(2)
+        var parametersForOriginal = callableItem.parameters.dropLast(2)
         // For functions that aren't at the top level, the generated method has the class type as
         // the first parameter.
         if (!isConstructor && !containingClassItem.isFileFacade) {
@@ -522,14 +521,14 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
         return callables
             .filter { callable ->
                 callable.name == psiMethod.name &&
-                    callable.parameters().size == parameterCount &&
+                    callable.parameters.size == parameterCount &&
                     // Only look for private matches of a default constructor-marked constructor
                     // because synthetic constructors generated for public constructors with
                     // optional parameters do need to be tracked.
                     (!hasDefaultConstructorMarker || callable.modifiers.isPrivate)
             }
             .map { callable ->
-                callable to callable.parameters().joinToString { it.type.toErasedTypeString() }
+                callable to callable.parameters.joinToString { it.type.toErasedTypeString() }
             }
     }
 

@@ -109,7 +109,7 @@ class CommonValueClassTest : BaseModelTest() {
             assertEquals(valueClass.constructors.size, 1, "Expected exactly one constructor")
             val primaryConstructor = valueClass.constructors.single()
             assertTrue(primaryConstructor.isPrimary, "Expected a primary constructor")
-            val param = primaryConstructor.parameters().single()
+            val param = primaryConstructor.parameters.single()
             assertTrue(param.hasDefaultValue, "Expected a default value")
         }
     }

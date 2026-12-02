@@ -40,7 +40,7 @@ class CommonLambdaTypeItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val lambdaType = fooClass.methods.single().parameters().single().type
+            val lambdaType = fooClass.methods.single().parameters.single().type
 
             lambdaType.assertLambdaTypeItem {
                 // Verify that the default string representation of the lambda type is the same as
@@ -67,7 +67,7 @@ class CommonLambdaTypeItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val lambdaType = fooClass.methods.single().parameters().single().type
+            val lambdaType = fooClass.methods.single().parameters.single().type
 
             lambdaType.assertLambdaTypeItem {
                 // Verify that the default string representation of the lambda type is the same as
@@ -97,7 +97,7 @@ class CommonLambdaTypeItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val lambdaType = fooClass.methods.single().parameters().single().type
+            val lambdaType = fooClass.methods.single().parameters.single().type
 
             lambdaType.assertLambdaTypeItem {
                 // Verify that the default string representation of the lambda type is the same as
@@ -127,7 +127,7 @@ class CommonLambdaTypeItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val lambdaType = fooClass.methods.single().parameters().single().type
+            val lambdaType = fooClass.methods.single().parameters.single().type
 
             lambdaType.assertLambdaTypeItem {
                 // Verify that the default string representation of the lambda type is the same as
@@ -157,7 +157,7 @@ class CommonLambdaTypeItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val lambdaType = fooClass.methods.single().parameters().single().type
+            val lambdaType = fooClass.methods.single().parameters.single().type
 
             lambdaType.assertLambdaTypeItem {
                 // Verify that the default string representation of the lambda type is the same as
@@ -188,7 +188,7 @@ class CommonLambdaTypeItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val lambdaType = fooClass.methods.single().parameters().single().type
+            val lambdaType = fooClass.methods.single().parameters.single().type
 
             lambdaType.assertLambdaTypeItem {
                 // Verify that the default string representation of the lambda type is the same as
@@ -519,7 +519,7 @@ class CommonLambdaTypeItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val lambdaType = fooClass.methods.single().parameters().single().type
+            val lambdaType = fooClass.methods.single().parameters.single().type
 
             lambdaType.assertLambdaTypeItem {
                 assertThat(testTypeString(kotlinStyleNulls = true))

@@ -37,8 +37,8 @@ class PsiParameterItemTest : BaseModelTest() {
     fun `primary constructor parameters have properties`() {
         runCodebaseTest(kotlin("class Foo(val property: Int, parameter: Int)")) {
             val constructorItem = codebase.assertClass("Foo").constructors.single()
-            val propertyParameter = constructorItem.parameters().single { it.name == "property" }
-            val regularParameter = constructorItem.parameters().single { it.name == "parameter" }
+            val propertyParameter = constructorItem.parameters.single { it.name == "property" }
+            val regularParameter = constructorItem.parameters.single { it.name == "parameter" }
 
             assertNull(regularParameter.property)
             assertNotNull(propertyParameter.property)
@@ -94,7 +94,7 @@ class PsiParameterItemTest : BaseModelTest() {
 
             val functionItem = codebase.assertClass("ActualKt").methods.single()
             with(functionItem) {
-                val parameters = parameters()
+                val parameters = parameters
                 assertEquals(3, parameters.size)
 
                 // receiver
@@ -115,13 +115,13 @@ class PsiParameterItemTest : BaseModelTest() {
             classItem.assertConstructor(emptyList())
             val constructorItem = classItem.assertConstructor(listOf("java.lang.String"))
             with(constructorItem) {
-                val parameter = parameters().single()
+                val parameter = parameters.single()
                 assertTrue(parameter.hasDefaultValue)
             }
 
             val methodItem = classItem.methods.single()
             with(methodItem) {
-                val parameters = parameters()
+                val parameters = parameters
                 assertEquals(3, parameters.size)
 
                 assertTrue(parameters[0].hasDefaultValue)

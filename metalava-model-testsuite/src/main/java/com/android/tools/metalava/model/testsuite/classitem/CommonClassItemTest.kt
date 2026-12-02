@@ -1091,7 +1091,7 @@ class CommonClassItemTest : BaseModelTest() {
                     assertSame(hiddenClass, inheritedMethod.inheritedFrom)
                     assertTrue(inheritedMethod.inheritedFromAncestor)
 
-                    val parameterType = inheritedMethod.parameters().single().type
+                    val parameterType = inheritedMethod.parameters.single().type
                     append("  ")
                     append(name)
                     append(" -> ")

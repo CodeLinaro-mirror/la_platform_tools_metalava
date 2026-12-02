@@ -34,10 +34,7 @@ interface CallableItem :
     override val returnType: TypeItem
 
     /** The list of parameters */
-    fun parameters(): List<ParameterItem>
-
     override val parameters: List<ParameterItem>
-        get() = parameters()
 
     override fun describe(capitalize: Boolean) =
         describeCallableItem(includeParameterTypes = true, capitalize = capitalize)
@@ -73,7 +70,7 @@ interface CallableItem :
         if (includeParameterNames || includeParameterTypes) {
             append('(')
             var first = true
-            for (parameter in parameters()) {
+            for (parameter in parameters) {
                 if (first) {
                     first = false
                 } else {
@@ -100,14 +97,11 @@ interface CallableItem :
         get() = returnType
 
     /** Types of exceptions that this callable can throw */
-    fun throwsTypes(): List<ExceptionTypeItem>
-
     override val throwsTypes: List<ExceptionTypeItem>
-        get() = throwsTypes()
 
     /** Returns true if this callable throws the given exception */
     fun throws(qualifiedName: String): Boolean {
-        for (type in throwsTypes()) {
+        for (type in throwsTypes) {
             val throwableClass = type.asErasedClass(codebase) ?: continue
             if (throwableClass.extends(qualifiedName)) {
                 return true
@@ -118,10 +112,10 @@ interface CallableItem :
     }
 
     fun filteredThrowsTypes(predicate: FilterPredicate?): Collection<ExceptionTypeItem> {
-        if (throwsTypes().isEmpty()) {
+        if (throwsTypes.isEmpty()) {
             return emptyList()
         }
-        return if (predicate == null) throwsTypes()
+        return if (predicate == null) throwsTypes
         else filteredThrowsTypes(predicate, LinkedHashSet())
     }
 
@@ -129,7 +123,7 @@ interface CallableItem :
         predicate: FilterPredicate,
         throwsTypes: LinkedHashSet<ExceptionTypeItem>
     ): LinkedHashSet<ExceptionTypeItem> {
-        for (exceptionType in throwsTypes()) {
+        for (exceptionType in this.throwsTypes) {
             when (exceptionType) {
                 is VariableTypeItem -> {
                     throwsTypes.add(exceptionType)
@@ -168,7 +162,7 @@ interface CallableItem :
         append("#")
         append(name)
         append("(")
-        parameters().joinTo(this) { it.type.toSimpleTypeString() }
+        parameters.joinTo(this) { it.type.toSimpleTypeString() }
         append(")")
     }
 
@@ -188,8 +182,8 @@ interface CallableItem :
             return false
         }
 
-        val parameters1 = parameters()
-        val parameters2 = other.parameters()
+        val parameters1 = parameters
+        val parameters2 = other.parameters
 
         if (parameters1.size != parameters2.size) {
             return false
@@ -224,7 +218,7 @@ interface CallableItem :
 
     override fun hashCodeForItem(): Int {
         // Just use the callable name, containing class and number of parameters.
-        return Objects.hash(name, containingClass, parameters().size)
+        return Objects.hash(name, containingClass, parameters.size)
     }
 
     /**
@@ -247,8 +241,8 @@ interface CallableItem :
         // Require at least one shared target language.
         if (targetLanguages.intersect(other.targetLanguages).isEmpty()) return false
 
-        val parameters1 = parameters()
-        val parameters2 = other.parameters()
+        val parameters1 = parameters
+        val parameters2 = other.parameters
 
         if (parameters1.size != parameters2.size) {
             return false
@@ -306,7 +300,7 @@ interface CallableItem :
      * filter.
      */
     fun hasHiddenType(filterReference: FilterPredicate): Boolean {
-        for (parameter in parameters()) {
+        for (parameter in parameters) {
             if (parameter.type.hasHiddenType(filterReference)) return true
         }
 
@@ -357,7 +351,7 @@ interface CallableItem :
             }
         }
 
-        for (parameter in parameters()) {
+        for (parameter in parameters) {
             appendInternalName(parameter.type)
         }
 
@@ -390,8 +384,8 @@ interface CallableItem :
                 // by return value or modifiers or modifiers or throws-lists since methods can't be
                 // overloaded
                 // by just those attributes
-                val p1 = o1.parameters()
-                val p2 = o2.parameters()
+                val p1 = o1.parameters
+                val p2 = o2.parameters
                 val p1n = p1.size
                 val p2n = p2.size
                 for (i in 0 until minOf(p1n, p2n)) {
@@ -435,7 +429,7 @@ fun CallableItem.getCallableParameterDescriptorUsingDots(): String? {
     else
         buildString {
             append("(")
-            for (parameter in parameters()) {
+            for (parameter in parameters) {
                 append(parameter.type.internalName().replace('/', '.').replace('$', '.'))
             }
             append(")")

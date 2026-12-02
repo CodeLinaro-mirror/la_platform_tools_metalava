@@ -89,10 +89,6 @@ internal sealed class DefaultCallableItem(
         _returnType = type
     }
 
-    final override fun parameters(): List<ParameterItem> = parameters
-
-    final override fun throwsTypes(): List<ExceptionTypeItem> = throwsTypes
-
     override val containingScope: ReferencableNameScope?
         get() =
             // Fallback to the containing class.

@@ -76,7 +76,7 @@ class CommonRecordClassTest : BaseModelTest() {
         // Find the canonical constructor.
         val canonicalConstructor =
             constructors.find {
-                it.parameters().zip(expectedComponents).all { (parameter, component) ->
+                it.parameters.zip(expectedComponents).all { (parameter, component) ->
                     TypeComparator.IGNORE_NULLABILITY.compare(parameter.type, component.type)
                 }
             }

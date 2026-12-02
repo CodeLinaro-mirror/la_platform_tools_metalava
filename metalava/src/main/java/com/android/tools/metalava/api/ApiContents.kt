@@ -272,12 +272,12 @@ internal class ApiContents(
         }
         val effectiveCallable = (callable.selectedApi.revertItem as? CallableItem) ?: callable
         checkTypeParameterListReferences(effectiveCallable.typeParameterList, callable)
-        val sourceParameters = callable.parameters()
-        for ((index, parameter) in effectiveCallable.parameters().withIndex()) {
+        val sourceParameters = callable.parameters
+        for ((index, parameter) in effectiveCallable.parameters.withIndex()) {
             val context = sourceParameters.getOrNull(index) ?: callable
             checkTypeReferences(parameter.type, context, "in parameter type")
         }
-        for (thrown in effectiveCallable.throwsTypes()) {
+        for (thrown in effectiveCallable.throwsTypes) {
             if (thrown is VariableTypeItem) continue
             val classItem = thrown.asErasedClass(codebase) ?: continue
             checkClassReferences(classItem, callable, "as exception")

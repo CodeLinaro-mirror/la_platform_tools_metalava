@@ -424,8 +424,7 @@ private constructor(
         original: MethodItem,
         newContainingClass: ClassItem?,
     ): MethodItem? {
-        val erasedSignature =
-            original.parameters().joinToString(",") { it.type.toErasedTypeString() }
+        val erasedSignature = original.parameters.joinToString(",") { it.type.toErasedTypeString() }
         return newContainingClass?.findBytecodeMethod(original.name, erasedSignature)
     }
 
@@ -497,9 +496,9 @@ private constructor(
         // used from Kotlin source, so it can be skipped for parameter checks.
         val (candidateParameters, originalParameters) =
             if (candidate.modifiers.isSuspend) {
-                candidate.parameters().dropLast(1) to original.parameters().dropLast(1)
+                candidate.parameters.dropLast(1) to original.parameters.dropLast(1)
             } else {
-                candidate.parameters() to original.parameters()
+                candidate.parameters to original.parameters
             }
 
         // All parameters from the original need to be present on the candidate, initial check to
@@ -1152,14 +1151,14 @@ private constructor(
             )
         }
 
-        for (throwType in old.throwsTypes()) {
+        for (throwType in old.throwsTypes) {
             // Get the throwable class, if none could be found then it is either because there is an
             // error in the codebase or the codebase is incomplete, either way reporting an error
             // would be unhelpful.
             val oldThrowableClass = throwType.asErasedClass(old.codebase) ?: continue
             if (!new.throws(oldThrowableClass.qualifiedName)) {
                 // exclude 'throws' changes to finalize() overrides with no arguments
-                if (old.name != "finalize" || old.parameters().isNotEmpty()) {
+                if (old.name != "finalize" || old.parameters.isNotEmpty()) {
                     // Check whether the exception is unchecked in the new codebase, because if a
                     // previously checked exception became unchecked, callers no longer need to
                     // catch or declare it, so removing it from the throws list is not breaking.
@@ -1186,7 +1185,7 @@ private constructor(
             val throwableClass = throwType.asErasedClass(new.codebase) ?: continue
             if (!old.throws(throwableClass.qualifiedName)) {
                 // exclude 'throws' changes to finalize() overrides with no arguments
-                if (!(old.name == "finalize" && old.parameters().isEmpty())) {
+                if (!(old.name == "finalize" && old.parameters.isEmpty())) {
                     val message =
                         "${new.describeCallableItem(capitalize = true)} added thrown exception ${throwType.description()}"
                     report(Issues.CHANGED_THROWS, new, message, oldItem = old)

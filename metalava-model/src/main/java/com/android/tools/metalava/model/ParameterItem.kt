@@ -58,7 +58,7 @@ interface ParameterItem :
                         superMethods = superMethods,
                         duplicate = duplicate
                     )
-                    ?.parameters()
+                    ?.parameters
                     ?.getOrNull(parameterIndex)
             is PropertyItem ->
                 parent

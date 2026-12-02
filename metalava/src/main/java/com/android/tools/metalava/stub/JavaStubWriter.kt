@@ -372,7 +372,7 @@ internal class JavaStubWriter(
         val optionalSuperConstructor =
             stubConstructorManager.optionalSuperConstructor(constructor.containingClass)
         optionalSuperConstructor?.let { superConstructor ->
-            val parameters = superConstructor.parameters()
+            val parameters = superConstructor.parameters
             if (parameters.isNotEmpty()) {
                 writeConstructorDelegate(writer, constructor, superConstructor)
             }
@@ -489,7 +489,7 @@ internal class JavaStubWriter(
 
     private fun generateParameterList(callable: CallableItem) {
         writer.print("(")
-        callable.parameters().asSequence().forEachIndexed { i, parameter ->
+        callable.parameters.asSequence().forEachIndexed { i, parameter ->
             if (i > 0) {
                 writer.print(", ")
             }
@@ -503,7 +503,7 @@ internal class JavaStubWriter(
     }
 
     private fun generateThrowsList(callable: CallableItem) {
-        val throws = callable.throwsTypes()
+        val throws = callable.throwsTypes
         if (throws.isNotEmpty()) {
             writer.print(" throws ")
             throws.sortedWith(ClassOrVariableTypeItem.fullNameComparator).forEachIndexed { i, type
@@ -579,7 +579,7 @@ internal fun writeConstructorDelegate(
     val typeParameterBindings =
         delegatingClass?.mapTypeVariables(delegateConstructor.containingClass) ?: emptyMap()
 
-    val parameters = delegateConstructor.parameters()
+    val parameters = delegateConstructor.parameters
     for ((index, parameter) in parameters.withIndex()) {
         if (index > 0) {
             writer.write(", ")

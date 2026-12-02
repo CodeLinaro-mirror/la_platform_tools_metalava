@@ -141,7 +141,7 @@ class ProguardWriter(
                     add(getCleanTypeName(outerClass.type))
                 }
             }
-            for (parameter in constructor.parameters()) {
+            for (parameter in constructor.parameters) {
                 add(getCleanTypeName(parameter.type))
             }
         }
@@ -155,7 +155,7 @@ class ProguardWriter(
             MemberRule(
                 kind = MemberKind.CONSTRUCTOR,
                 name = "<init>",
-                parameterSortKeys = constructor.parameters().map { it.type.toTypeString() },
+                parameterSortKeys = constructor.parameters.map { it.type.toTypeString() },
                 rule = rule,
             ),
         )
@@ -214,7 +214,7 @@ class ProguardWriter(
 
     /** Format and buffer a keep rule for [method] under [cls]. */
     private fun addMethodRule(cls: ClassItem, method: MethodItem) {
-        val parameterTypes = method.parameters().map { getCleanTypeName(it.type) }
+        val parameterTypes = method.parameters.map { getCleanTypeName(it.type) }
         val rule = buildString {
             val modifiers = method.modifiers
             appendVisibility(modifiers.visibilityLevel)
@@ -241,7 +241,7 @@ class ProguardWriter(
             MemberRule(
                 kind = MemberKind.METHOD,
                 name = method.name,
-                parameterSortKeys = method.parameters().map { it.type.toTypeString() },
+                parameterSortKeys = method.parameters.map { it.type.toTypeString() },
                 rule = rule,
             ),
         )

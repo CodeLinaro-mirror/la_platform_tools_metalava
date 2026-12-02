@@ -475,12 +475,13 @@ private constructor(
                     // return type can carry stale or out-of-scope type arguments.
                     returnType = containingClass.type,
                     parameterItemsFactory = { containingCallable ->
-                        constructorToSnapshot
-                            .parameters()
-                            .snapshot(containingCallable, constructor.parameters())
+                        constructorToSnapshot.parameters.snapshot(
+                            containingCallable,
+                            constructor.parameters
+                        )
                     },
                     throwsTypes =
-                        constructorToSnapshot.throwsTypes().map {
+                        constructorToSnapshot.throwsTypes.map {
                             typeItemFactory.getExceptionType(it)
                         },
                     implicitConstructor = constructorToSnapshot.isImplicitConstructor,
@@ -527,12 +528,10 @@ private constructor(
                     typeParameterList = typeParameterList,
                     returnType = methodToSnapshot.returnType.snapshot(),
                     parameterItemsFactory = { containingCallable ->
-                        methodToSnapshot
-                            .parameters()
-                            .snapshot(containingCallable, method.parameters())
+                        methodToSnapshot.parameters.snapshot(containingCallable, method.parameters)
                     },
                     throwsTypes =
-                        methodToSnapshot.throwsTypes().map { typeItemFactory.getExceptionType(it) },
+                        methodToSnapshot.throwsTypes.map { typeItemFactory.getExceptionType(it) },
                     defaultValueProvider = defaultValueSnapshot.provider(),
                     isExtensionMethod = methodToSnapshot.isExtensionMethod,
                 )
@@ -685,7 +684,7 @@ private constructor(
                 )
             }
         val documentedItem = donorCtor ?: oldCtor
-        val donorParams = donorCtor?.parameters()
+        val donorParams = donorCtor?.parameters
         return ctorTypeItemFactory.inScope {
             itemFactory.createConstructorItem(
                 fileLocationSource = oldCtor.fileLocationSource,
@@ -699,15 +698,13 @@ private constructor(
                 typeParameterList = typeParameterList,
                 returnType = containingClass.type,
                 parameterItemsFactory = { containingCallable ->
-                    oldCtor
-                        .parameters()
-                        .snapshotRestoredParameters(
-                            containingCallable,
-                            donorParams,
-                            typeVariableMap = typeVariableMap,
-                        )
+                    oldCtor.parameters.snapshotRestoredParameters(
+                        containingCallable,
+                        donorParams,
+                        typeVariableMap = typeVariableMap,
+                    )
                 },
-                throwsTypes = oldCtor.throwsTypes().snapshot(typeVariableMap),
+                throwsTypes = oldCtor.throwsTypes.snapshot(typeVariableMap),
                 implicitConstructor = oldCtor.isImplicitConstructor,
                 isPrimary = oldCtor.isPrimary,
             )
@@ -736,7 +733,7 @@ private constructor(
                 }
         val defaultValueSnapshot = oldMethod.defaultValue?.snapshot(snapshotCodebase)
         val documentedItem = donorMethod ?: oldMethod
-        val donorParams = donorMethod?.parameters()
+        val donorParams = donorMethod?.parameters
         return methodTypeItemFactory.inScope {
             itemFactory.createMethodItem(
                 fileLocationSource = oldMethod.fileLocationSource,
@@ -750,15 +747,13 @@ private constructor(
                 typeParameterList = typeParameterList,
                 returnType = oldMethod.returnType.snapshot(typeVariableMap),
                 parameterItemsFactory = { containingCallable ->
-                    oldMethod
-                        .parameters()
-                        .snapshotRestoredParameters(
-                            containingCallable,
-                            donorParams,
-                            typeVariableMap = typeVariableMap,
-                        )
+                    oldMethod.parameters.snapshotRestoredParameters(
+                        containingCallable,
+                        donorParams,
+                        typeVariableMap = typeVariableMap,
+                    )
                 },
-                throwsTypes = oldMethod.throwsTypes().snapshot(typeVariableMap),
+                throwsTypes = oldMethod.throwsTypes.snapshot(typeVariableMap),
                 defaultValueProvider = defaultValueSnapshot.provider(),
                 isExtensionMethod = oldMethod.isExtensionMethod,
             )

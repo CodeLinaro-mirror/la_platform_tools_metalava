@@ -174,7 +174,7 @@ class StubConstructorManager(codebase: Codebase) {
             if (filteredConstructors.isNotEmpty()) {
                 // Pick the best constructor. If that is a no-args constructor then represent that
                 // as `null`.
-                pickBest(filteredConstructors).takeUnless { it.parameters().isEmpty() }
+                pickBest(filteredConstructors).takeUnless { it.parameters.isEmpty() }
             } else {
                 // No accessible constructors are available (not even a default implicit
                 // constructor) so a package private constructor is needed. Technically, this will
@@ -217,9 +217,9 @@ class StubConstructorManager(codebase: Codebase) {
          * the same.
          */
         private val bestStubConstructorComparator: Comparator<ConstructorItem> =
-            Comparator.comparingInt<ConstructorItem> { it.throwsTypes().size }
-                .thenComparingInt { it.parameters().size }
-                .thenComparingInt { it.parameters().sumOf { it.type.toErasedTypeString().length } }
+            Comparator.comparingInt<ConstructorItem> { it.throwsTypes.size }
+                .thenComparingInt { it.parameters.size }
+                .thenComparingInt { it.parameters.sumOf { it.type.toErasedTypeString().length } }
                 .thenComparing(CallableItem.comparator)
     }
 

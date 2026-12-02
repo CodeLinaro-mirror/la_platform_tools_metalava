@@ -1032,7 +1032,7 @@ class CommonSuperMethodsTest : BaseModelTest() {
             val fooWithStringsSuper = fooWithStrings.superMethods()
             assertEquals(fooWithStringsSuper.size, 1)
             assertEquals(
-                fooWithStringsSuper.single().parameters().single().type.toTypeString(),
+                fooWithStringsSuper.single().parameters.single().type.toTypeString(),
                 "java.util.List<java.lang.String>"
             )
 
@@ -1041,7 +1041,7 @@ class CommonSuperMethodsTest : BaseModelTest() {
             val fooWithIntsSuper = fooWithInts.superMethods()
             assertEquals(fooWithIntsSuper.size, 1)
             assertEquals(
-                fooWithIntsSuper.single().parameters().single().type.toTypeString(),
+                fooWithIntsSuper.single().parameters.single().type.toTypeString(),
                 "java.util.List<java.lang.Integer>"
             )
         }
@@ -1077,7 +1077,7 @@ class CommonSuperMethodsTest : BaseModelTest() {
             val fooWithStringsSuper = fooWithStrings.superMethods()
             assertEquals(fooWithStringsSuper.size, 1)
             assertEquals(
-                fooWithStringsSuper.single().parameters().single().type.toTypeString(),
+                fooWithStringsSuper.single().parameters.single().type.toTypeString(),
                 "java.util.List<? extends java.lang.String>"
             )
 
@@ -1086,7 +1086,7 @@ class CommonSuperMethodsTest : BaseModelTest() {
             val fooWithIntsSuper = fooWithInts.superMethods()
             assertEquals(fooWithIntsSuper.size, 1)
             assertEquals(
-                fooWithIntsSuper.single().parameters().single().type.toTypeString(),
+                fooWithIntsSuper.single().parameters.single().type.toTypeString(),
                 "java.util.List<? super java.lang.Integer>"
             )
 

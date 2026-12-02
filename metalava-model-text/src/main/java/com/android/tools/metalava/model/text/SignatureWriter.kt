@@ -143,7 +143,7 @@ class SignatureWriter(
         writeModifiers(constructor)
         writeTypeParameterList(constructor.typeParameterList, addSpace = true)
         write(constructor.containingClass.fullName)
-        writeParameterList(constructor.parameters())
+        writeParameterList(constructor.parameters)
         writeThrowsList(constructor)
         write(";\n")
     }
@@ -224,7 +224,7 @@ class SignatureWriter(
         if (kotlinNameTypeOrder) {
             // Kotlin style: write the name of the method and the parameters, then the type.
             write(method.name)
-            writeParameterList(method.parameters())
+            writeParameterList(method.parameters)
             write(": ")
             writeType(method.returnType)
         } else {
@@ -232,7 +232,7 @@ class SignatureWriter(
             writeType(method.returnType)
             write(" ")
             write(method.name)
-            writeParameterList(method.parameters())
+            writeParameterList(method.parameters)
         }
 
         writeThrowsList(method)
@@ -566,7 +566,7 @@ class SignatureWriter(
     }
 
     private fun writeThrowsList(callable: CallableItem) {
-        val throws = callable.throwsTypes()
+        val throws = callable.throwsTypes
         if (throws.isNotEmpty()) {
             write(" throws ")
             throws.sortedWith(ClassOrVariableTypeItem.fullNameComparator).forEachIndexed { i, type

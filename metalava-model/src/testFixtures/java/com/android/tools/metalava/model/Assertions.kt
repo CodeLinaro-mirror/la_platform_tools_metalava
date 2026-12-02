@@ -196,8 +196,8 @@ interface Assertions {
     ): T {
         val callableItem = singleOrNull {
             it.name == callableName &&
-                it.parameters().size == parameters.size &&
-                it.parameters().zip(parameters).all { (parameterItem, expectedTypeString) ->
+                it.parameters.size == parameters.size &&
+                it.parameters.zip(parameters).all { (parameterItem, expectedTypeString) ->
                     parameterItem.type.toTypeString() == expectedTypeString
                 } &&
                 (requiredTargetLanguage == null || requiredTargetLanguage in it.targetLanguages)
@@ -382,9 +382,7 @@ interface Assertions {
         }
         append(name)
         append("(")
-        parameters().joinTo(this) {
-            "${it.name}: ${it.type.testTypeString(kotlinStyleNulls = true)}"
-        }
+        parameters.joinTo(this) { "${it.name}: ${it.type.testTypeString(kotlinStyleNulls = true)}" }
         append("): ")
         append(returnType.testTypeString(kotlinStyleNulls = true))
     }

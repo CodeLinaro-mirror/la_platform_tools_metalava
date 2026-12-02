@@ -283,7 +283,7 @@ class ExtractAnnotations(
                 // space after each comma between parameters, and *no* spaces between
                 // generics variables, e.g. foo(Map<A,B>, int)
                 var i = 0
-                val parameterList = parameters()
+                val parameterList = parameters
                 val n = parameterList.size
                 while (i < n) {
                     if (i > 0) {

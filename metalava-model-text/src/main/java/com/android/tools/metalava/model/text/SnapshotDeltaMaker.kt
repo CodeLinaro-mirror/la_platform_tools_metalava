@@ -162,7 +162,7 @@ private constructor(
                 if (!equivalentModifiers(baseCallable, callable)) return@let
 
                 // Check if a change in a parameter requires emitting the callable.
-                val zippedParameters = baseCallable.parameters().zip(callable.parameters())
+                val zippedParameters = baseCallable.parameters.zip(callable.parameters)
                 for ((baseParameter, callableParameter) in zippedParameters) {
                     if (!equivalentModifiers(baseParameter, callableParameter)) {
                         return@let

@@ -492,7 +492,7 @@ internal class SnapshotRevertPostProcessor(
      */
     private fun hasRevertedAncestorMethod(cls: ClassItem, target: MethodItem): Boolean {
         val targetName = target.name
-        val targetParams = target.parameters()
+        val targetParams = target.parameters
         for (ancestor in ancestorsOf(cls)) {
             val direct = ancestor.findMethod(target)
             if (
@@ -505,7 +505,7 @@ internal class SnapshotRevertPostProcessor(
             if (mapping.isEmpty()) continue
             for (candidate in ancestor.methods) {
                 if (candidate.name != targetName) continue
-                val candidateParams = candidate.parameters()
+                val candidateParams = candidate.parameters
                 if (candidateParams.size != targetParams.size) continue
                 if (!isRevertedPredicate(candidate) && revertItemGetter(candidate) == null) {
                     continue
@@ -746,7 +746,7 @@ internal class SnapshotRevertPostProcessor(
 
         if (revertedAbstract || hasRevertedCtor) {
             for (oldCtor in oldClass.constructors) {
-                if (!revertedAbstract && oldCtor.parameters().isNotEmpty()) continue
+                if (!revertedAbstract && oldCtor.parameters.isNotEmpty()) continue
                 if (oldCtor.selectedApi.itemApiVariants.isHiddenOrRemoved()) continue
                 if (memberReferenceFilter != null && !memberReferenceFilter.test(oldCtor)) continue
                 val remappedCtor =
@@ -1303,8 +1303,8 @@ internal class SnapshotRevertPostProcessor(
         if (!TypeComparator.NULLABILITY_AWARE.compare(method.returnType, superMethod.returnType)) {
             return false
         }
-        val params1 = method.parameters()
-        val params2 = superMethod.parameters()
+        val params1 = method.parameters
+        val params2 = superMethod.parameters
         if (params1.size != params2.size) return false
         for (i in params1.indices) {
             if (!TypeComparator.NULLABILITY_AWARE.compare(params1[i].type, params2[i].type)) {

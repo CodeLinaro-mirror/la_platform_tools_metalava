@@ -667,7 +667,7 @@ protected constructor(
      */
     val parameters: List<MultiplatformParameterItem> =
         aggregateIndexedChildren(
-            childAccessor = { parameters() },
+            childAccessor = { parameters },
             multiplatformChildCreator = { parameterIndex, sourceSetToParameter ->
                 MultiplatformParameterItem(this, parameterIndex, sourceSetToParameter)
             }
@@ -678,7 +678,7 @@ protected constructor(
      * callable in that source set.
      */
     val throwsTypes: SourceSetDependent<List<ExceptionTypeItem>> = sourceSetDependentValue {
-        it.throwsTypes()
+        it.throwsTypes
     }
 
     override fun equals(other: Any?): Boolean {
@@ -699,7 +699,7 @@ protected constructor(
     class Identifier(val name: String, val parameterTypes: List<TypeItem>) {
         constructor(
             callableItem: CallableItem
-        ) : this(callableItem.name, callableItem.parameters().map { it.type })
+        ) : this(callableItem.name, callableItem.parameters.map { it.type })
 
         fun parameterDescription(): String {
             return "(" +
