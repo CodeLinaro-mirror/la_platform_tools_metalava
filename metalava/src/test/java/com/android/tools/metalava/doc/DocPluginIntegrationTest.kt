@@ -1952,6 +1952,80 @@ class DocPluginIntegrationTest : DriverTest() {
         )
     }
 
+    @Test
+    fun `meta-annotation triggers plugin dispatch on annotated target`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.meta"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.MetaLeaf")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            val label = annotation.attributeValue("value")?.asString() ?: ""
+                            sink.append("Meta: $label.", DocPlacement.MAIN)
+                        }
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface MetaLeaf {
+                                String value();
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            @MetaLeaf("inherited-tag")
+                            public @interface MetaWrapper {}
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Entry {
+                                @MetaWrapper
+                                public void action() {}
+                            }
+                        """,
+                    ),
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Entry {
+                            public Entry() { throw new RuntimeException("Stub!"); }
+                            /** Meta: inherited-tag. */
+                            public void action() { throw new RuntimeException("Stub!"); }
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
     /** Compiles [sources] into a real test plugin JAR under [temporaryFolder]. */
     private fun compilePluginJar(
         jarName: String,
