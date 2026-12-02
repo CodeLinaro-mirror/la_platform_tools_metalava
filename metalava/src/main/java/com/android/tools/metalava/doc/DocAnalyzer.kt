@@ -16,13 +16,9 @@
 
 package com.android.tools.metalava.doc
 
-import android.processor.devicepolicy.docplugin.DevicePolicyDocPlugin
-import com.android.tools.metalava.ARG_DEVICE_POLICY_HISTORY
-import com.android.tools.metalava.ARG_DOC_PLUGIN_OPTION
 import com.android.tools.metalava.PROGRAM_NAME
 import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.ExecutionEnvironment
-import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.containsNullWord
 import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PREFIX
 import com.android.tools.metalava.model.ANDROIDX_FLOAT_RANGE
@@ -89,7 +85,7 @@ class DocAnalyzer(
 
     /** The [ApiSurface] whose items will be analyzed and/or enhanced. */
     apiSurface: ApiSurface,
-    /** Optional `policy-history.xml` file passed to the built-in [DevicePolicyDocPlugin]. */
+    /** Unused `policy-history.xml` option; removed in the following commit. */
     private val devicePolicyHistoryFile: File? = null,
     /** External documentation plugin JARs to load via `--doc-plugin`. */
     private val docPluginJars: List<File> = emptyList(),
@@ -144,14 +140,6 @@ class DocAnalyzer(
         }
 
     private fun documentsFromAnnotations() {
-        val devicePolicyOptions =
-            devicePolicyHistoryFile?.let { file ->
-                mapOf(
-                    DevicePolicyDocPlugin.PLUGIN_ID to
-                        mapOf(DevicePolicyDocPlugin.OPTION_HISTORY to file.path)
-                )
-            } ?: emptyMap()
-
         DocPluginRuntime.open(
                 codebase = codebase,
                 reporter = reporter,
@@ -161,42 +149,11 @@ class DocAnalyzer(
                 cliOptionPluginIds = docPluginCliOptionIds,
                 apiVersionLabelProvider = apiVersionLabelProvider,
             )
-            .use { docPluginRuntime ->
-                if (docPluginRuntime.hasPlugin(DevicePolicyDocPlugin.PLUGIN_ID)) {
-                    if (devicePolicyHistoryFile != null) {
-                        cliError(
-                            "$ARG_DEVICE_POLICY_HISTORY cannot be used when an external " +
-                                "'${DevicePolicyDocPlugin.PLUGIN_ID}' doc plugin is loaded; pass " +
-                                "$ARG_DOC_PLUGIN_OPTION " +
-                                "${DevicePolicyDocPlugin.PLUGIN_ID}:" +
-                                "${DevicePolicyDocPlugin.OPTION_HISTORY}=<file> instead."
-                        )
-                    }
-                    documentsFromAnnotations(docPluginRuntime, builtInDevicePolicyRuntime = null)
-                } else {
-                    // Run the migrated DevicePolicyDocPlugin via a dedicated built-in runtime until
-                    // Android switches over to an external plugin JAR and the built-in copy is
-                    // removed, keeping --device-policy-history wired without affecting external
-                    // --doc-plugin-option validation.
-                    DocPluginRuntime.open(
-                            codebase = codebase,
-                            reporter = reporter,
-                            pluginJars = emptyList(),
-                            extraPlugins = listOf(DevicePolicyDocPlugin()),
-                            pluginOptions = devicePolicyOptions,
-                            cliOptionPluginIds = emptySet(),
-                            apiVersionLabelProvider = apiVersionLabelProvider,
-                        )
-                        .use { builtInDevicePolicyRuntime ->
-                            documentsFromAnnotations(docPluginRuntime, builtInDevicePolicyRuntime)
-                        }
-                }
-            }
+            .use { docPluginRuntime -> documentsFromAnnotations(docPluginRuntime) }
     }
 
     private fun documentsFromAnnotations(
         docPluginRuntime: DocPluginRuntime,
-        builtInDevicePolicyRuntime: DocPluginRuntime?,
     ) {
         // Note: Doclava1 inserts its own Javadoc parameters into the documentation,
         // which is then later processed by Javadoc to insert actual descriptions.
@@ -314,7 +271,6 @@ class DocAnalyzer(
                             handleRestrictedForEnvironment(annotation, item)
                     }
 
-                    builtInDevicePolicyRuntime?.process(annotation, item, reporter)
                     docPluginRuntime.process(annotation, item, reporter)
 
                     visitedClasses.add(name)
