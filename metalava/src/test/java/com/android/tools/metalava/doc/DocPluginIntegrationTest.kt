@@ -1787,6 +1787,171 @@ class DocPluginIntegrationTest : DriverTest() {
         )
     }
 
+    @Test
+    fun `two-argument ifFlag, ifSurface, and ifFlagBlock omit else branch and format multiline blocks`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.cond2"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.CondDoc2")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            val body = buildString {
+                                append("Base.")
+                                append(context.ifFlag("test.pkg.Flags.FLAG_ON", " OnOnly."))
+                                append(context.ifFlag("test.pkg.Flags.FLAG_OFF", " OffOnly."))
+                                append(context.ifSurface("system", " SystemOnly."))
+                                append("\n")
+                                append(
+                                    context.ifFlagBlock(
+                                        "test.pkg.Flags.FLAG_ON",
+                                        "@see test.pkg.FlaggedTarget\n\n    continuation line",
+                                    )
+                                )
+                                append("\n")
+                                append(
+                                    context.ifFlagBlock(
+                                        "test.pkg.Flags.FLAG_OFF",
+                                        "@see test.pkg.RevertedTarget",
+                                    )
+                                )
+                            }
+                            sink.append(body, DocPlacement.MAIN)
+                        }
+                    }
+            }
+
+        val flagsConfig =
+            xml(
+                "flags.xml",
+                """
+                    <config xmlns="http://www.google.com/tools/metalava/config">
+                      <api-flags>
+                        <api-flag package="test.pkg" name="flag_on" mutability="immutable" status="enabled"/>
+                        <api-flag package="test.pkg" name="flag_off" mutability="immutable" status="disabled"/>
+                      </api-flags>
+                    </config>
+                """,
+            )
+
+        val sharedSources =
+            arrayOf(
+                java(
+                    """
+                        package android.annotation;
+
+                        public @interface FlaggedApi {
+                            String value();
+                        }
+                    """,
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        import android.annotation.Hide;
+
+                        @Hide
+                        public final class Flags {
+                            public static final String FLAG_ON = "test.pkg.flag_on";
+                            public static final String FLAG_OFF = "test.pkg.flag_off";
+                        }
+                    """,
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        import android.annotation.Hide;
+
+                        @Hide
+                        public @interface CondDoc2 {}
+                    """,
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        @android.annotation.FlaggedApi(Flags.FLAG_ON)
+                        public class FlaggedTarget {}
+                    """,
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        @android.annotation.FlaggedApi(Flags.FLAG_OFF)
+                        public class RevertedTarget {}
+                    """,
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        @CondDoc2
+                        public class Subject {}
+                    """,
+                ),
+            )
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompatibilityApiReleased = "// Signature format: 5.0\n",
+            configFiles = arrayOf(flagsConfig),
+            sourceFiles = sharedSources,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            /**
+                             * Base. OnOnly.
+                             * @see test.pkg.FlaggedTarget continuation line
+                             */
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Subject {
+                            public Subject() { throw new RuntimeException("Stub!"); }
+                            }
+                        """,
+                    ),
+                ),
+        )
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            apiSurface = KnownApiSurface.SYSTEM,
+            checkCompatibilityApiReleased = "// Signature format: 5.0\n",
+            configFiles = arrayOf(flagsConfig),
+            sourceFiles = sharedSources,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            /**
+                             * Base. OnOnly. SystemOnly.
+                             * @see test.pkg.FlaggedTarget continuation line
+                             */
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Subject {
+                            public Subject() { throw new RuntimeException("Stub!"); }
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
     /** Compiles [sources] into a real test plugin JAR under [temporaryFolder]. */
     private fun compilePluginJar(
         jarName: String,
