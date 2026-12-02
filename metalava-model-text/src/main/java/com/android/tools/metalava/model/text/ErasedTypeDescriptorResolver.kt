@@ -17,9 +17,9 @@
 package com.android.tools.metalava.model.text
 
 /**
- * Resolves raw signature file type strings into erased JVM internal names (`pkg/Outer$Inner`) and
- * JVM type descriptors (`I`, `[Ljava/lang/String;`, etc.) without constructing
- * [com.android.tools.metalava.model.TypeItem] instances.
+ * Resolves raw signature file type strings into erased JVM internal names (`pkg/Outer$Inner`), JVM
+ * type descriptors (`I`, `[Ljava/lang/String;`, etc.), and source/erased/simple type strings
+ * without constructing [com.android.tools.metalava.model.TypeItem] instances.
  */
 class ErasedTypeDescriptorResolver {
 
@@ -30,6 +30,7 @@ class ErasedTypeDescriptorResolver {
      * @param type the raw type string from the signature file.
      * @param scope the [ErasedTypeScope] of in-scope type parameters.
      * @return the erased JVM internal name without `L` or `;` delimiters.
+     * @throws IllegalStateException if [type] is a wildcard type.
      */
     fun resolveInternalName(
         type: String,
@@ -49,6 +50,7 @@ class ErasedTypeDescriptorResolver {
      * @param type the raw type string from the signature file.
      * @param scope the [ErasedTypeScope] of in-scope type parameters.
      * @return the erased dot-separated qualified class name.
+     * @throws IllegalStateException if [type] is a wildcard type.
      */
     fun resolveQualifiedName(
         type: String,
@@ -70,6 +72,7 @@ class ErasedTypeDescriptorResolver {
      *   [type] string). If `true` and [type] does not already end with `...`, an extra `[` array
      *   dimension is prepended.
      * @return the erased JVM type descriptor.
+     * @throws IllegalStateException if [type] is a wildcard type.
      */
     fun resolveDescriptor(
         type: String,
@@ -89,6 +92,7 @@ class ErasedTypeDescriptorResolver {
      * @param scope the [ErasedTypeScope] of in-scope type parameters.
      * @param isVarargs whether an extra array dimension should be added if [type] does not already
      *   include a trailing `...` varargs suffix.
+     * @throws IllegalStateException if [type] is a wildcard type.
      */
     fun appendDescriptor(
         out: StringBuilder,
@@ -103,8 +107,8 @@ class ErasedTypeDescriptorResolver {
     /**
      * Appends the source-style representation of [type] (matching
      * [com.android.tools.metalava.model.TypeItem.toTypeString] with qualified `java.lang.` names,
-     * preserved generic type arguments, and stripped annotations/nullability suffixes) directly to
-     * [out].
+     * preserved generic type arguments, and stripped annotations, optionally preserving `?`/`!`
+     * nullability suffixes) directly to [out].
      *
      * @param out the [StringBuilder] to append the formatted type string to.
      * @param type the raw type string from the signature file.
@@ -112,6 +116,8 @@ class ErasedTypeDescriptorResolver {
      * @param isVarargs whether the outermost array dimension should be formatted as `...`.
      * @param spaceBetweenTypeArguments whether `, ` (with a space) should be used between generic
      *   type arguments instead of `,`.
+     * @param includeNullability whether trailing `?` and `!` nullability suffixes should be
+     *   preserved on types, type arguments, and array dimensions.
      */
     fun appendSourceType(
         out: StringBuilder,
@@ -119,9 +125,114 @@ class ErasedTypeDescriptorResolver {
         scope: ErasedTypeScope = ErasedTypeScope.Empty,
         isVarargs: Boolean = false,
         spaceBetweenTypeArguments: Boolean = false,
+        includeNullability: Boolean = false,
     ) {
         val scanner = TypeScanner(type)
-        scanner.appendSourceType(out, scope, isVarargs, spaceBetweenTypeArguments)
+        scanner.appendSourceType(
+            out,
+            scope,
+            isVarargs,
+            spaceBetweenTypeArguments,
+            includeNullability,
+        )
+    }
+
+    /** Resolves the source-style representation of [type], matching [appendSourceType]. */
+    fun resolveSourceType(
+        type: String,
+        scope: ErasedTypeScope = ErasedTypeScope.Empty,
+        isVarargs: Boolean = false,
+        spaceBetweenTypeArguments: Boolean = false,
+        includeNullability: Boolean = false,
+    ): String {
+        val sb = StringBuilder(type.length + 16)
+        appendSourceType(
+            sb,
+            type,
+            scope,
+            isVarargs,
+            spaceBetweenTypeArguments,
+            includeNullability,
+        )
+        return sb.toString()
+    }
+
+    /**
+     * Resolves the erased source-style representation of [type], matching
+     * [com.android.tools.metalava.model.TypeItem.toErasedTypeString] across primitives, classes,
+     * type variables, arrays, varargs (rendered as `[]`), and wildcards.
+     */
+    fun resolveErasedTypeString(
+        type: String,
+        scope: ErasedTypeScope = ErasedTypeScope.Empty,
+        isVarargs: Boolean = false,
+    ): String {
+        val sb = StringBuilder(type.length + 16)
+        val scanner = TypeScanner(type)
+        scanner.appendErasedTypeString(sb, scope, isVarargs)
+        return sb.toString()
+    }
+
+    /**
+     * Resolves the simplified source-style representation of [type], matching
+     * [com.android.tools.metalava.model.TypeItem.toSimpleTypeString] (legacy `java.lang.` prefix
+     * stripping for top-level, non-nested types at the start of the string, and only generic
+     * component types for varargs).
+     */
+    fun resolveSimpleTypeString(
+        type: String,
+        scope: ErasedTypeScope = ErasedTypeScope.Empty,
+        isVarargs: Boolean = false,
+    ): String {
+        val formatted =
+            resolveSourceType(
+                type,
+                scope = scope,
+                isVarargs = isVarargs,
+                spaceBetweenTypeArguments = false,
+            )
+        if (!formatted.startsWith(JAVA_LANG_PREFIX)) {
+            return formatted
+        }
+        val rest = formatted.substring(JAVA_LANG_PREFIX.length)
+        var headEnd = rest.length
+        var hasTypeArgs = false
+        for (i in rest.indices) {
+            when (rest[i]) {
+                '<' -> {
+                    headEnd = i
+                    hasTypeArgs = true
+
+                    // Skip matching `<...>` so a nested class of a generic `java.lang.*` outer
+                    // class (e.g. `java.lang.Outer<String>.Inner`) keeps `java.lang.` for
+                    // non-varargs types, matching `StripJavaLangPrefix.LEGACY` (varargs uses
+                    // `VARARGS`, which still strips).
+                    val afterAngles = skipBalanced(rest, i, '<', '>')
+                    if (isNonEllipsisDot(rest, afterAngles) && !formatted.endsWith("...")) {
+                        return formatted
+                    }
+                    break
+                }
+                '[' -> {
+                    headEnd = i
+                    break
+                }
+                '.' -> {
+                    if (!isNonEllipsisDot(rest, i)) {
+                        headEnd = i
+                        break
+                    }
+
+                    // Either a subpackage (java.lang.reflect.Method) or a nested class
+                    // (java.lang.Thread.State); legacy stripping keeps `java.lang.`.
+                    return formatted
+                }
+            }
+        }
+        if (headEnd == 0 || (formatted.endsWith("...") && !hasTypeArgs)) {
+            return formatted
+        }
+        return rest
     }
 
     /**
@@ -139,6 +250,9 @@ class ErasedTypeDescriptorResolver {
          */
         fun appendClassInternalName(out: StringBuilder, scope: ErasedTypeScope) {
             skipWhitespaceAndAnnotations()
+            if (pos < length && type[pos] == '?') {
+                error("Cannot get internal name of wildcard type $type")
+            }
             val firstStart = pos
             val firstEnd = scanIdentifier()
             skipPostSegmentTokens()
@@ -171,6 +285,9 @@ class ErasedTypeDescriptorResolver {
          */
         fun appendClassQualifiedName(out: StringBuilder, scope: ErasedTypeScope) {
             skipWhitespaceAndAnnotations()
+            if (pos < length && type[pos] == '?') {
+                error("Cannot get qualified name of wildcard type $type")
+            }
             val firstStart = pos
             val firstEnd = scanIdentifier()
             skipPostSegmentTokens()
@@ -224,6 +341,9 @@ class ErasedTypeDescriptorResolver {
             val descriptorStart = out.length
 
             skipWhitespaceAndAnnotations()
+            if (pos < length && type[pos] == '?') {
+                error("Cannot get internal name of wildcard type $type")
+            }
             val firstStart = pos
             val firstEnd = scanIdentifier()
             skipPostSegmentTokens()
@@ -263,6 +383,127 @@ class ErasedTypeDescriptorResolver {
 
         /**
          * Parses any type (wildcard, type parameter, primitive, class, or array/varargs) and
+         * appends its erased source-style string to [out] (with varargs rendered as `[]`).
+         *
+         * @return `true` if the parsed type was a bare (non-array) type variable.
+         */
+        fun appendErasedTypeString(
+            out: StringBuilder,
+            scope: ErasedTypeScope,
+            isVarargs: Boolean,
+        ): Boolean {
+            skipWhitespaceAndAnnotations()
+            if (pos < length && type[pos] == '?') {
+                pos++ // consume '?'
+                skipWhitespace()
+                if (pos < length && isIdentifierChar(type[pos])) {
+                    val kwStart = pos
+                    val kwEnd = scanIdentifier()
+                    val kwLength = kwEnd - kwStart
+                    if (kwLength == 5 && type.regionMatches(kwStart, "super", 0, 5)) {
+                        out.append("? super ")
+                        appendErasedTypeString(out, scope, isVarargs = false)
+                        return false
+                    }
+                    if (kwLength == 7 && type.regionMatches(kwStart, "extends", 0, 7)) {
+                        val wildcardStart = out.length
+                        out.append("? extends ")
+                        val boundStart = out.length
+                        val boundWasTypeVar = appendErasedTypeString(out, scope, isVarargs = false)
+                        if (
+                            !boundWasTypeVar &&
+                                out.length - boundStart == JAVA_LANG_OBJECT_QUALIFIED_NAME.length &&
+                                out.regionMatches(
+                                    boundStart,
+                                    JAVA_LANG_OBJECT_QUALIFIED_NAME,
+                                    0,
+                                    JAVA_LANG_OBJECT_QUALIFIED_NAME.length,
+                                )
+                        ) {
+                            out.setLength(wildcardStart)
+                            out.append('?')
+                        }
+                        return false
+                    }
+                }
+                out.append('?')
+                return false
+            }
+
+            val firstStart = pos
+            val firstEnd = scanIdentifier()
+            skipPostSegmentTokens()
+
+            var isTypeVar = false
+            if (!isPackageOrNestedClassDot()) {
+                val simpleName = type.substring(firstStart, firstEnd)
+                val typeParamDesc = scope.findDescriptor(simpleName)
+                if (typeParamDesc != null) {
+                    isTypeVar = true
+                    appendDescriptorAsErasedSourceType(out, typeParamDesc)
+                } else if (primitiveDescriptor(simpleName) != null || simpleName == "dynamic") {
+                    out.append(simpleName)
+                } else {
+                    out.append(JAVA_LANG_PREFIX).append(simpleName)
+                }
+            } else {
+                if (containsUpperCase(firstStart, firstEnd)) {
+                    out.append(JAVA_LANG_PREFIX)
+                }
+                out.append(type, firstStart, firstEnd)
+                while (isPackageOrNestedClassDot()) {
+                    pos++ // consume '.'
+                    skipWhitespaceAndAnnotations()
+                    val nextStart = pos
+                    val nextEnd = scanIdentifier()
+                    skipPostSegmentTokens()
+                    out.append('.').append(type, nextStart, nextEnd)
+                }
+            }
+
+            val dimensions = countArrayDimensions(isVarargs)
+            for (i in 0 until dimensions) {
+                out.append("[]")
+            }
+            return isTypeVar && dimensions == 0
+        }
+
+        /** Converts a JVM descriptor (from [ErasedTypeScope]) into an erased dot-separated type. */
+        private fun appendDescriptorAsErasedSourceType(out: StringBuilder, descriptor: String) {
+            var dims = 0
+            while (dims < descriptor.length && descriptor[dims] == '[') {
+                dims++
+            }
+            if (dims < descriptor.length && descriptor[dims] == 'L' && descriptor.endsWith(';')) {
+                for (i in (dims + 1) until descriptor.length - 1) {
+                    val c = descriptor[i]
+                    out.append(if (c == '/' || c == '$') '.' else c)
+                }
+            } else if (dims == descriptor.length - 1) {
+                out.append(
+                    when (descriptor[dims]) {
+                        'Z' -> "boolean"
+                        'B' -> "byte"
+                        'C' -> "char"
+                        'D' -> "double"
+                        'F' -> "float"
+                        'I' -> "int"
+                        'J' -> "long"
+                        'S' -> "short"
+                        'V' -> "void"
+                        else -> descriptor.substring(dims)
+                    }
+                )
+            } else {
+                out.append(descriptor, dims, descriptor.length)
+            }
+            for (i in 0 until dims) {
+                out.append("[]")
+            }
+        }
+
+        /**
+         * Parses any type (wildcard, type parameter, primitive, class, or array/varargs) and
          * appends its source-style representation to [out].
          */
         fun appendSourceType(
@@ -270,10 +511,16 @@ class ErasedTypeDescriptorResolver {
             scope: ErasedTypeScope,
             isVarargs: Boolean,
             spaceBetweenTypeArguments: Boolean,
+            includeNullability: Boolean,
         ) {
             skipWhitespaceAndAnnotations()
             if (pos < length && type[pos] == '?') {
-                appendWildcardSourceType(out, scope, spaceBetweenTypeArguments)
+                appendWildcardSourceType(
+                    out,
+                    scope,
+                    spaceBetweenTypeArguments,
+                    includeNullability,
+                )
                 return
             }
 
@@ -282,30 +529,42 @@ class ErasedTypeDescriptorResolver {
             skipWhitespace()
 
             val hasTypeArgs = pos < length && type[pos] == '<'
+            val nullStart = pos
             if (!hasTypeArgs) {
                 skipNullabilitySuffixes()
             }
+            val nullEnd = pos
             val hasDot = !hasTypeArgs && isPackageOrNestedClassDot()
 
             if (!hasTypeArgs && !hasDot) {
                 val simpleName = type.substring(firstStart, firstEnd)
                 if (
-                    scope.findDescriptor(simpleName) != null ||
+                    scope.contains(simpleName) ||
                         primitiveDescriptor(simpleName) != null ||
                         simpleName == "dynamic"
                 ) {
                     out.append(simpleName)
                 } else {
-                    out.append("java.lang.").append(simpleName)
+                    out.append(JAVA_LANG_PREFIX).append(simpleName)
+                }
+                if (includeNullability) {
+                    appendNullabilityRange(out, nullStart, nullEnd)
                 }
             } else {
                 if (hasTypeArgs || containsUpperCase(firstStart, firstEnd)) {
-                    out.append("java.lang.")
+                    out.append(JAVA_LANG_PREFIX)
                 }
                 out.append(type, firstStart, firstEnd)
                 if (hasTypeArgs) {
-                    appendSourceTypeArguments(out, scope, spaceBetweenTypeArguments)
-                    skipNullabilitySuffixes()
+                    appendSourceTypeArguments(
+                        out,
+                        scope,
+                        spaceBetweenTypeArguments,
+                        includeNullability,
+                    )
+                    consumeNullabilitySuffixes(out, includeNullability)
+                } else if (includeNullability) {
+                    appendNullabilityRange(out, nullStart, nullEnd)
                 }
                 while (isPackageOrNestedClassDot()) {
                     pos++ // consume '.'
@@ -315,13 +574,18 @@ class ErasedTypeDescriptorResolver {
                     out.append('.').append(type, nextStart, nextEnd)
                     skipWhitespace()
                     if (pos < length && type[pos] == '<') {
-                        appendSourceTypeArguments(out, scope, spaceBetweenTypeArguments)
+                        appendSourceTypeArguments(
+                            out,
+                            scope,
+                            spaceBetweenTypeArguments,
+                            includeNullability,
+                        )
                     }
-                    skipNullabilitySuffixes()
+                    consumeNullabilitySuffixes(out, includeNullability)
                 }
             }
 
-            appendSourceArrayDimensions(out, isVarargs)
+            appendSourceArrayDimensions(out, isVarargs, includeNullability)
         }
 
         /**
@@ -333,6 +597,7 @@ class ErasedTypeDescriptorResolver {
             out: StringBuilder,
             scope: ErasedTypeScope,
             spaceBetweenTypeArguments: Boolean,
+            includeNullability: Boolean,
         ) {
             pos++ // consume '?'
             skipWhitespace()
@@ -347,6 +612,7 @@ class ErasedTypeDescriptorResolver {
                         scope,
                         isVarargs = false,
                         spaceBetweenTypeArguments = spaceBetweenTypeArguments,
+                        includeNullability = includeNullability,
                     )
                     return
                 }
@@ -359,6 +625,7 @@ class ErasedTypeDescriptorResolver {
                         scope,
                         isVarargs = false,
                         spaceBetweenTypeArguments = spaceBetweenTypeArguments,
+                        includeNullability = includeNullability,
                     )
                     if (
                         out.length - boundStart == JAVA_LANG_OBJECT_QUALIFIED_NAME.length &&
@@ -386,6 +653,7 @@ class ErasedTypeDescriptorResolver {
             out: StringBuilder,
             scope: ErasedTypeScope,
             spaceBetweenTypeArguments: Boolean,
+            includeNullability: Boolean,
         ) {
             pos++ // consume '<'
             out.append('<')
@@ -408,6 +676,7 @@ class ErasedTypeDescriptorResolver {
                     scope,
                     isVarargs = false,
                     spaceBetweenTypeArguments = spaceBetweenTypeArguments,
+                    includeNullability = includeNullability,
                 )
                 skipWhitespace()
                 if (pos < length && type[pos] == ',') {
@@ -419,10 +688,13 @@ class ErasedTypeDescriptorResolver {
 
         /**
          * Appends trailing `[]` array brackets and `...` varargs suffixes to [out], stripping any
-         * interspersed annotations and nullability suffixes.
+         * interspersed annotations and optionally preserving `?`/`!` nullability suffixes.
          */
-        private fun appendSourceArrayDimensions(out: StringBuilder, isVarargs: Boolean) {
-            var dimensions = 0
+        private fun appendSourceArrayDimensions(
+            out: StringBuilder,
+            isVarargs: Boolean,
+            includeNullability: Boolean,
+        ) {
             var sawEllipsis = false
             while (pos < length) {
                 skipWhitespaceAndAnnotations()
@@ -435,31 +707,45 @@ class ErasedTypeDescriptorResolver {
                         if (pos < length && type[pos] == ']') {
                             pos++
                         }
-                        dimensions++
+                        out.append("[]")
                     }
-                    c == '.' &&
-                        pos + 2 < length &&
-                        type[pos + 1] == '.' &&
-                        type[pos + 2] == '.' -> {
+                    c == '.' && !isNonEllipsisDot(type, pos) -> {
                         pos += 3
-                        dimensions++
                         sawEllipsis = true
+                        out.append("...")
                     }
                     c == '?' || c == '!' -> {
+                        if (includeNullability) {
+                            out.append(c)
+                        }
                         pos++
                     }
                     else -> break
                 }
             }
-            val effectiveVarargs = isVarargs || sawEllipsis
             if (isVarargs && !sawEllipsis) {
-                dimensions++
+                out.append("...")
             }
-            for (i in 0 until dimensions) {
-                if (i == dimensions - 1 && effectiveVarargs) {
-                    out.append("...")
-                } else {
-                    out.append("[]")
+        }
+
+        /**
+         * Consumes whitespace and any `?` or `!` nullability suffixes at [pos], appending the
+         * suffix characters to [out] when [includeNullability] is `true`.
+         */
+        private fun consumeNullabilitySuffixes(out: StringBuilder, includeNullability: Boolean) {
+            val start = pos
+            skipNullabilitySuffixes()
+            if (includeNullability) {
+                appendNullabilityRange(out, start, pos)
+            }
+        }
+
+        /** Appends any `?` or `!` nullability characters in `[start, end)` to [out]. */
+        private fun appendNullabilityRange(out: StringBuilder, start: Int, end: Int) {
+            for (i in start until end) {
+                val c = type[i]
+                if (c == '?' || c == '!') {
+                    out.append(c)
                 }
             }
         }
@@ -537,10 +823,7 @@ class ErasedTypeDescriptorResolver {
                         }
                         dimensions++
                     }
-                    c == '.' &&
-                        pos + 2 < length &&
-                        type[pos + 1] == '.' &&
-                        type[pos + 2] == '.' -> {
+                    c == '.' && !isNonEllipsisDot(type, pos) -> {
                         pos += 3
                         dimensions++
                         sawEllipsis = true
@@ -561,26 +844,14 @@ class ErasedTypeDescriptorResolver {
          * Returns `true` if [pos] is at a `.` separator between package or class segments (and not
          * a `...` varargs ellipsis).
          */
-        private fun isPackageOrNestedClassDot(): Boolean {
-            if (pos >= length || type[pos] != '.') return false
-            return !(pos + 2 < length && type[pos + 1] == '.' && type[pos + 2] == '.')
-        }
+        private fun isPackageOrNestedClassDot(): Boolean = isNonEllipsisDot(type, pos)
 
         /**
          * Skips whitespace, generic `<...>` type argument lists, and `?`/`!` nullability suffixes
          * immediately following an identifier segment.
          */
         private fun skipPostSegmentTokens() {
-            while (pos < length) {
-                skipWhitespace()
-                if (pos >= length) break
-                when (type[pos]) {
-                    '<' -> skipBalancedAngles()
-                    '?',
-                    '!' -> pos++
-                    else -> break
-                }
-            }
+            pos = skipPostSegment(type, pos)
         }
 
         /**
@@ -589,90 +860,21 @@ class ErasedTypeDescriptorResolver {
          * @return `true` if at least one annotation was skipped.
          */
         private fun skipWhitespaceAndAnnotations(): Boolean {
-            var skippedAnnotation = false
-            while (pos < length) {
-                skipWhitespace()
-                if (pos < length && type[pos] == '@') {
-                    skipAnnotation()
-                    skippedAnnotation = true
-                } else {
-                    break
-                }
-            }
-            return skippedAnnotation
-        }
-
-        /** Skips a single `@QualifiedName(...)` annotation starting at [pos]. */
-        private fun skipAnnotation() {
-            pos++ // consume '@'
-            skipWhitespace()
-            scanIdentifier()
-            skipWhitespace()
-            while (isPackageOrNestedClassDot()) {
-                pos++ // consume '.'
-                skipWhitespace()
-                scanIdentifier()
-                skipWhitespace()
-            }
-            if (pos < length && type[pos] == '(') {
-                skipBalancedParens()
-            }
-        }
-
-        /** Skips balanced `(...)` starting at `(` at [pos], respecting string and char literals. */
-        private fun skipBalancedParens() {
-            pos++ // consume '('
-            var depth = 1
-            while (pos < length && depth > 0) {
-                when (val c = type[pos++]) {
-                    '(' -> depth++
-                    ')' -> depth--
-                    '"',
-                    '\'' -> skipQuotedLiteral(c)
-                }
-            }
-        }
-
-        /** Skips balanced `<...>` starting at `<` at [pos], respecting string and char literals. */
-        private fun skipBalancedAngles() {
-            pos++ // consume '<'
-            var depth = 1
-            while (pos < length && depth > 0) {
-                when (val c = type[pos++]) {
-                    '<' -> depth++
-                    '>' -> depth--
-                    '"',
-                    '\'' -> skipQuotedLiteral(c)
-                }
-            }
-        }
-
-        /** Skips a string or character literal after its opening [quote] character. */
-        private fun skipQuotedLiteral(quote: Char) {
-            while (pos < length) {
-                val c = type[pos++]
-                if (c == '\\' && pos < length) {
-                    pos++
-                } else if (c == quote) {
-                    break
-                }
-            }
+            val afterWhitespace = skipWhitespace(type, pos)
+            pos = skipWhitespaceAndAnnotations(type, afterWhitespace)
+            return pos > afterWhitespace
         }
 
         /** Advances [pos] past any whitespace characters. */
         private fun skipWhitespace() {
-            while (pos < length && type[pos].isWhitespace()) {
-                pos++
-            }
+            pos = skipWhitespace(type, pos)
         }
 
         /**
          * Scans a Java/Kotlin identifier starting at [pos] and returns the exclusive end offset.
          */
         private fun scanIdentifier(): Int {
-            while (pos < length && isIdentifierChar(type[pos])) {
-                pos++
-            }
+            pos = scanIdentifierEnd(type, pos)
             return pos
         }
 
@@ -683,15 +885,135 @@ class ErasedTypeDescriptorResolver {
             }
             return false
         }
-
-        /** Returns `true` if [c] can be part of a Java identifier in a signature file. */
-        private fun isIdentifierChar(c: Char): Boolean {
-            return c.isLetterOrDigit() || c == '_' || c == '$'
-        }
     }
 
     companion object {
+        /** Package prefix prepended to unqualified `java.lang` types in source representations. */
+        private const val JAVA_LANG_PREFIX = "java.lang."
+
+        /** Fully qualified name of `java.lang.Object`. */
         private const val JAVA_LANG_OBJECT_QUALIFIED_NAME = "java.lang.Object"
+
+        /**
+         * Skips whitespace and any `@...` type-use annotations starting at [start], returning the
+         * index of the first character after them.
+         */
+        internal fun skipWhitespaceAndAnnotations(type: String, start: Int): Int {
+            var pos = start
+            while (pos < type.length) {
+                pos = skipWhitespace(type, pos)
+                if (pos < type.length && type[pos] == '@') {
+                    pos = skipAnnotation(type, pos)
+                } else {
+                    break
+                }
+            }
+            return pos
+        }
+
+        /** Skips a single `@QualifiedName(...)` annotation starting at `@` at [start]. */
+        private fun skipAnnotation(type: String, start: Int): Int {
+            var pos = skipWhitespace(type, start + 1)
+            pos = scanIdentifierEnd(type, pos)
+            pos = skipWhitespace(type, pos)
+            while (isNonEllipsisDot(type, pos)) {
+                pos = skipWhitespace(type, pos + 1)
+                pos = scanIdentifierEnd(type, pos)
+                pos = skipWhitespace(type, pos)
+            }
+            if (pos < type.length && type[pos] == '(') {
+                pos = skipBalanced(type, pos, '(', ')')
+            }
+            return pos
+        }
+
+        /**
+         * Skips whitespace, generic `<...>` type argument lists, and `?`/`!` nullability suffixes
+         * immediately following an identifier segment starting at [start].
+         */
+        internal fun skipPostSegment(type: String, start: Int): Int {
+            var pos = start
+            while (pos < type.length) {
+                pos = skipWhitespace(type, pos)
+                if (pos >= type.length) break
+                when (type[pos]) {
+                    '<' -> pos = skipBalanced(type, pos, '<', '>')
+                    '?',
+                    '!' -> pos++
+                    else -> break
+                }
+            }
+            return pos
+        }
+
+        /**
+         * Skips balanced delimiters from [open] at [start] to the matching [close], respecting
+         * string and character literals.
+         */
+        internal fun skipBalanced(type: String, start: Int, open: Char, close: Char): Int {
+            var pos = start + 1
+            var depth = 1
+            while (pos < type.length && depth > 0) {
+                when (val c = type[pos++]) {
+                    open -> depth++
+                    close -> depth--
+                    '"',
+                    '\'' -> pos = skipQuoted(type, pos, c)
+                }
+            }
+            return pos
+        }
+
+        /** Skips a string or character literal starting immediately after its opening [quote]. */
+        internal fun skipQuoted(type: String, start: Int, quote: Char): Int {
+            var pos = start
+            while (pos < type.length) {
+                val c = type[pos++]
+                if (c == '\\' && pos < type.length) {
+                    pos++
+                } else if (c == quote) {
+                    break
+                }
+            }
+            return pos
+        }
+
+        /** Advances [start] past any whitespace characters and returns the resulting index. */
+        internal fun skipWhitespace(type: String, start: Int): Int {
+            var pos = start
+            while (pos < type.length && type[pos].isWhitespace()) {
+                pos++
+            }
+            return pos
+        }
+
+        /**
+         * Scans a Java/Kotlin signature identifier starting at [start] and returns the exclusive
+         * end offset.
+         */
+        internal fun scanIdentifierEnd(type: String, start: Int): Int {
+            var pos = start
+            while (pos < type.length && isIdentifierChar(type[pos])) {
+                pos++
+            }
+            return pos
+        }
+
+        /**
+         * Returns `true` if [pos] is at a `.` separator between package or class segments (and not
+         * a `...` varargs ellipsis).
+         */
+        internal fun isNonEllipsisDot(type: String, pos: Int): Boolean {
+            if (pos >= type.length || type[pos] != '.') return false
+            return !(pos + 2 < type.length && type[pos + 1] == '.' && type[pos + 2] == '.')
+        }
+
+        /**
+         * Returns `true` if [c] can appear in an identifier inside a signature file (including `-`
+         * for hyphenated/mangled Kotlin names accepted by `SignatureFileLexer`).
+         */
+        private fun isIdentifierChar(c: Char): Boolean =
+            c.isLetterOrDigit() || c == '_' || c == '$' || c == '-'
 
         /**
          * Returns the single-character JVM descriptor for a primitive type name, or `null` if

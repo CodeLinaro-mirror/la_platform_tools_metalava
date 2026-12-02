@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.text
 
 import com.android.tools.metalava.model.type.TypeString
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.Test
@@ -227,6 +228,125 @@ class ErasedTypeDescriptorResolverTest {
     }
 
     @Test
+    fun `Erased and simple type strings match TypeItem conventions`() {
+        val scope =
+            ErasedTypeScope.Empty.extend(
+                listOf(
+                    ParsedTypeParameter(name = "T", isReified = false, bounds = emptyList()),
+                    ParsedTypeParameter(
+                        name = "S",
+                        isReified = false,
+                        bounds = listOf(TypeString("CharSequence", 0)),
+                    ),
+                ),
+                resolver,
+            )
+
+        assertEquals("int", resolver.resolveErasedTypeString("int", scope))
+        assertEquals("int[][]", resolver.resolveErasedTypeString("int[][]", scope))
+        assertEquals("java.lang.String[]", resolver.resolveErasedTypeString("String[]", scope))
+        assertEquals("java.lang.String[]", resolver.resolveErasedTypeString("String...", scope))
+        assertEquals(
+            "java.lang.String[]",
+            resolver.resolveErasedTypeString("String", scope, isVarargs = true),
+        )
+        assertEquals(
+            "java.lang.String[][]",
+            resolver.resolveErasedTypeString("String[]", scope, isVarargs = true),
+        )
+        assertEquals("java.lang.Object", resolver.resolveErasedTypeString("T", scope))
+        assertEquals("java.lang.Object[]", resolver.resolveErasedTypeString("T[]", scope))
+        assertEquals("java.lang.CharSequence[]", resolver.resolveErasedTypeString("S...", scope))
+        assertEquals(
+            "java.util.Map",
+            resolver.resolveErasedTypeString("java.util.Map<T, S>", scope),
+        )
+        assertEquals(
+            "test.pkg.Outer.Inner",
+            resolver.resolveErasedTypeString("test.pkg.Outer<String>.Inner", scope),
+        )
+        assertEquals(
+            "java.lang.Thread.State",
+            resolver.resolveErasedTypeString("Thread.State", scope),
+        )
+        assertEquals("?", resolver.resolveErasedTypeString("?", scope))
+        assertEquals("?", resolver.resolveErasedTypeString("? extends Object", scope))
+        assertEquals(
+            "? extends java.lang.Object",
+            resolver.resolveErasedTypeString("? extends T", scope),
+        )
+        assertEquals(
+            "? extends java.lang.Object[]",
+            resolver.resolveErasedTypeString("? extends T[]", scope),
+        )
+        val objectBoundedScope =
+            scope.extend(
+                listOf(
+                    ParsedTypeParameter(
+                        name = "U",
+                        isReified = false,
+                        bounds = listOf(TypeString("Object", 0)),
+                    ),
+                ),
+                resolver,
+            )
+        assertEquals(
+            "? extends java.lang.Object",
+            resolver.resolveErasedTypeString("? extends U", objectBoundedScope),
+        )
+        assertEquals(
+            "? extends java.util.List",
+            resolver.resolveErasedTypeString("? extends java.util.List<String>", scope),
+        )
+        assertEquals(
+            "? super java.util.List",
+            resolver.resolveErasedTypeString("? super java.util.List<String>", scope),
+        )
+
+        assertEquals("String", resolver.resolveSimpleTypeString("String", scope))
+        assertEquals("String[]", resolver.resolveSimpleTypeString("String[]", scope))
+        assertEquals("java.lang.String...", resolver.resolveSimpleTypeString("String...", scope))
+        assertEquals(
+            "java.lang.String...",
+            resolver.resolveSimpleTypeString("String", scope, isVarargs = true),
+        )
+        assertEquals(
+            "java.lang.String[]...",
+            resolver.resolveSimpleTypeString("String[]...", scope),
+        )
+        assertEquals("Class<?>...", resolver.resolveSimpleTypeString("Class<?>...", scope))
+        assertEquals("Class<?>[]...", resolver.resolveSimpleTypeString("Class<?>[]...", scope))
+        assertEquals(
+            "Comparable<java.lang.String>",
+            resolver.resolveSimpleTypeString("Comparable<String>", scope),
+        )
+        assertEquals(
+            "java.lang.Thread.State",
+            resolver.resolveSimpleTypeString("Thread.State", scope),
+        )
+        assertEquals(
+            "java.lang.Outer<java.lang.String>.Inner",
+            resolver.resolveSimpleTypeString("java.lang.Outer<String>.Inner", scope),
+        )
+        assertEquals(
+            "java.lang.Outer<java.lang.String>.Inner[]",
+            resolver.resolveSimpleTypeString("java.lang.Outer<String>.Inner[]", scope),
+        )
+        assertEquals(
+            "Outer<java.lang.String>.Inner...",
+            resolver.resolveSimpleTypeString("java.lang.Outer<String>.Inner...", scope),
+        )
+        assertEquals(
+            "java.lang.reflect.Method",
+            resolver.resolveSimpleTypeString("java.lang.reflect.Method", scope),
+        )
+        assertEquals(
+            "java.util.List<java.lang.String>",
+            resolver.resolveSimpleTypeString("java.util.List<String>", scope),
+        )
+    }
+
+    @Test
     fun `ErasedTypeScope contains checks local and parent scopes`() {
         assertFalse(ErasedTypeScope.Empty.contains("T"))
 
@@ -252,5 +372,108 @@ class ErasedTypeDescriptorResolverTest {
         assertTrue(child.contains("Local"))
         assertTrue(child.contains("Parent"))
         assertFalse(child.contains("Missing"))
+    }
+
+    @Test
+    fun `ErasedTypeScope contains avoids eager bound resolution`() {
+        // A wildcard bound throws if resolved eagerly; `contains` must avoid bound resolution.
+        val parent =
+            ErasedTypeScope.Empty.extend(
+                listOf(
+                    ParsedTypeParameter(
+                        name = "Bad",
+                        isReified = false,
+                        bounds = listOf(TypeString("? extends String", 0)),
+                    ),
+                ),
+                resolver,
+            )
+        val child =
+            parent.extend(
+                listOf(
+                    ParsedTypeParameter(name = "Local", isReified = false, bounds = emptyList())
+                ),
+                resolver,
+            )
+
+        assertTrue(child.contains("Bad"))
+        assertEquals("Bad", resolver.resolveSourceType("Bad", child))
+        assertFailsWith<IllegalStateException> { child.findDescriptor("Bad") }
+    }
+
+    @Test
+    fun `resolveSourceType preserves nullability when requested and supports hyphenated names`() {
+        val scope =
+            ErasedTypeScope.Empty.extend(
+                listOf(ParsedTypeParameter(name = "T", isReified = false, bounds = emptyList())),
+                resolver,
+            )
+
+        assertEquals("java.lang.String", resolver.resolveSourceType("String?", scope))
+        assertEquals(
+            "java.lang.String?",
+            resolver.resolveSourceType("String?", scope, includeNullability = true),
+        )
+        assertEquals(
+            "java.lang.String?...",
+            resolver.resolveSourceType(
+                "String?",
+                scope,
+                isVarargs = true,
+                includeNullability = true,
+            ),
+        )
+        assertEquals(
+            "java.lang.String?[]?[]!",
+            resolver.resolveSourceType("String?[]?[]!", scope, includeNullability = true),
+        )
+        assertEquals(
+            "java.util.Map<java.lang.String?, ? extends java.lang.Object?>?",
+            resolver.resolveSourceType(
+                "java.util.Map<String?, ? extends Object?>?",
+                scope,
+                spaceBetweenTypeArguments = true,
+                includeNullability = true,
+            ),
+        )
+        assertEquals(
+            "test.pkg.Outer<java.lang.String?>.Inner<T!>?",
+            resolver.resolveSourceType(
+                "test.pkg.Outer<String?>.Inner<T!>?",
+                scope,
+                includeNullability = true,
+            ),
+        )
+        assertEquals(
+            "test.pkg.-Foo-Bar[]",
+            resolver.resolveSourceType("test.pkg.-Foo-Bar[]", scope),
+        )
+        assertEquals(
+            "[Ltest/pkg/-Foo-Bar;",
+            resolver.resolveDescriptor("test.pkg.-Foo-Bar[]", scope),
+        )
+    }
+
+    @Test
+    fun `Wildcard types are rejected for descriptor, internal name, and qualified name`() {
+        for (wildcard in listOf("?", "? extends String", "@Nullable ? extends String")) {
+            val descError =
+                assertFailsWith<IllegalStateException> { resolver.resolveDescriptor(wildcard) }
+            assertEquals("Cannot get internal name of wildcard type $wildcard", descError.message)
+
+            val internalError =
+                assertFailsWith<IllegalStateException> { resolver.resolveInternalName(wildcard) }
+            assertEquals(
+                "Cannot get internal name of wildcard type $wildcard",
+                internalError.message,
+            )
+
+            val qualifiedError =
+                assertFailsWith<IllegalStateException> { resolver.resolveQualifiedName(wildcard) }
+            assertEquals(
+                "Cannot get qualified name of wildcard type $wildcard",
+                qualifiedError.message,
+            )
+        }
     }
 }
