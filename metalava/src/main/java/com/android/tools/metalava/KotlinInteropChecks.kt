@@ -222,7 +222,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
 
         var haveDefault = false
         for (parameter in parameters) {
-            if (parameter.hasDefaultValue()) {
+            if (parameter.hasDefaultValue) {
                 haveDefault = true
                 break
             }
@@ -232,7 +232,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             haveDefault &&
                 method.modifiers.findAnnotation("kotlin.jvm.JvmOverloads") == null &&
                 // Extension methods and inline functions aren't really useful from Java anyway
-                !method.isExtensionMethod() &&
+                !method.isExtensionMethod &&
                 !method.modifiers.isInline &&
                 // Suspend methods are also difficult to use from Java
                 !method.modifiers.isSuspend &&
@@ -253,7 +253,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
         if (parameters.isNotEmpty() && method.isJava()) {
             // Public java parameter names should also not use Kotlin keywords as names
             for (parameter in parameters) {
-                val publicName = parameter.publicName() ?: continue
+                val publicName = parameter.publicName ?: continue
                 checkKotlinKeyword(publicName, "parameter", parameter)
             }
         }

@@ -90,7 +90,7 @@ class PsiModifierItemTest : BaseModelTest() {
         ) {
             val inherited = codebase.assertClass("Inherited")
             val method = inherited.methods().first { it.name().startsWith("method") }
-            val property = inherited.properties().single()
+            val property = inherited.properties.single()
 
             assertEquals(VisibilityLevel.INTERNAL, method.modifiers.visibilityLevel)
             assertEquals(VisibilityLevel.INTERNAL, property.modifiers.visibilityLevel)

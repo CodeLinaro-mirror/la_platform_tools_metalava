@@ -103,7 +103,7 @@ open class BaseItemVisitor(
                 method.accept(this)
             }
 
-            for (property in cls.properties()) {
+            for (property in cls.properties) {
                 property.accept(this)
             }
 
@@ -112,7 +112,7 @@ open class BaseItemVisitor(
             }
 
             if (preserveClassNesting) {
-                visitClassList(cls.nestedClasses())
+                visitClassList(cls.nestedClasses)
             } // otherwise done in visit(PackageItem)
 
             afterVisitClass(cls)
@@ -170,7 +170,7 @@ open class BaseItemVisitor(
      * sequence of each class followed by its nested classes.
      */
     protected fun packageClassesAsSequence(pkg: PackageItem) =
-        if (preserveClassNesting) pkg.topLevelClasses().asSequence() else pkg.allClasses()
+        if (preserveClassNesting) pkg.topLevelClasses.asSequence() else pkg.allClasses()
 
     /**
      * Visit a [List] of [ClassItem]s, optionally sorting it into order defined by

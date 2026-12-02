@@ -98,7 +98,7 @@ private constructor(
             return item
         }
         if (item is ParameterItem) {
-            return item.possibleContainingMethod()
+            return item.possibleContainingMethod
         }
         return null
     }
@@ -518,7 +518,7 @@ private constructor(
         // still work since they won't be providing these new parameters.
         val additionalParameters =
             candidateParameters.subList(originalParameters.size, candidateParameters.size)
-        if (additionalParameters.any { !it.hasDefaultValue() }) return false
+        if (additionalParameters.any { !it.hasDefaultValue }) return false
         // Verify that all parameters from the original are present.
         return candidateParameters.zip(originalParameters).all {
             (candidateParameter, originalParameter) ->
@@ -540,7 +540,7 @@ private constructor(
 
         // If there was a default value, an existing caller might not be providing the
         // parameter, so the parameters needs to still be optional.
-        return (!original.hasDefaultValue() || candidate.hasDefaultValue())
+        return (!original.hasDefaultValue || candidate.hasDefaultValue)
     }
 
     /** Check whether the parameter types are compatible in a Kotlin method overload. */
@@ -567,7 +567,7 @@ private constructor(
         // classpath, don't bother checking because all parameters from a jar file will be VALUE.
         if (
             new.kind != old.kind &&
-                old.possibleContainingMethod()?.inheritedFrom?.origin != ClassOrigin.CLASS_PATH
+                old.possibleContainingMethod?.inheritedFrom?.origin != ClassOrigin.CLASS_PATH
         ) {
             report(
                 Issues.PARAMETER_KIND_CHANGE,
@@ -580,8 +580,8 @@ private constructor(
         // Parameter names are only important for value parameters, since in Kotlin functions can be
         // called with named value parameters.
         if (new.kind == ParameterKind.VALUE) {
-            val prevName = old.publicName()
-            val newName = new.publicName()
+            val prevName = old.publicName
+            val newName = new.publicName
             if (prevName != null) {
                 if (newName == null) {
                     report(
@@ -592,7 +592,7 @@ private constructor(
                     )
                 } else if (newName != prevName) {
                     val containingCallable =
-                        requireNotNull(new.containingCallable()) {
+                        requireNotNull(new.containingCallable) {
                             "Value parameter $new has a non-callable parent ${new.parent()}"
                         }
                     report(
@@ -607,14 +607,14 @@ private constructor(
 
         // Only value parameters can have default values.
         if (new.kind == ParameterKind.VALUE) {
-            if (old.hasDefaultValue() && !new.hasDefaultValue()) {
+            if (old.hasDefaultValue && !new.hasDefaultValue) {
                 // Default values only matter for Kotlin clients. Check if there is another Kotlin
                 // function which could replace all calls to the old function with the default
                 // value. This could happen if the default value were removed from the old function
                 // to avoid a signature clash with a new function with additional optional
                 // parameters to the old function.
                 val containingCallable =
-                    requireNotNull(old.containingCallable()) {
+                    requireNotNull(old.containingCallable) {
                         "Value parameter $old has a non-callable parent ${old.parent()}"
                     }
                 val compatibleOverload =
@@ -630,7 +630,7 @@ private constructor(
             }
         }
 
-        if (old.isVarArgs() && !new.isVarArgs()) {
+        if (old.isVarArgs && !new.isVarArgs) {
             // In Java, changing from array to varargs is a compatible change, but
             // not the other way around. Kotlin is the same, though in Kotlin
             // you have to change the parameter type as well to an array type; assuming you

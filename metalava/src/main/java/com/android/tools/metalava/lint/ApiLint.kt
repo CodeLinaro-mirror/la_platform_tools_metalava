@@ -838,7 +838,7 @@ private constructor(
         // The following checks for an interface or abstract class of the same shape as
         // OutcomeReceiver, i.e. two methods, both with the "on" prefix for callbacks, one of
         // them taking a Throwable or subclass.
-        if (constructors.any { !it.isImplicitConstructor() }) return
+        if (constructors.any { !it.isImplicitConstructor }) return
         if (fields.any()) return
         if (methods.count() != 2) return
 
@@ -1860,8 +1860,7 @@ private constructor(
             when (item) {
                 is MethodItem -> item.findPredicateSuperMethod(filterReference)
                 is ParameterItem ->
-                    item
-                        .possibleContainingMethod()
+                    item.possibleContainingMethod
                         ?.findPredicateSuperMethod(filterReference)
                         ?.parameters()
                         ?.find { it.parameterIndex == item.parameterIndex }
@@ -2171,14 +2170,14 @@ private constructor(
             return
         val inherited =
             when (item) {
-                is ParameterItem -> item.possibleContainingMethod()?.inheritedFromAncestor == true
+                is ParameterItem -> item.possibleContainingMethod?.inheritedFromAncestor == true
                 is InheritableItem -> item.inheritedFromAncestor
                 else -> false
             }
         val superItems =
             when (item) {
                 is ParameterItem ->
-                    item.possibleContainingMethod()?.superMethods()?.mapNotNull {
+                    item.possibleContainingMethod?.superMethods()?.mapNotNull {
                         it.parameters().find { param ->
                             item.parameterIndex == param.parameterIndex
                         }
@@ -2247,7 +2246,7 @@ private constructor(
             when (item) {
                 is ParameterItem -> {
                     // We don't enforce this check on constructor params or property context params
-                    if (item.possibleContainingMethod() == null) return
+                    if (item.possibleContainingMethod == null) return
                     if (type.modifiers.isNonNull) {
                         // TODO (b/344859664): Skip warning for inner type
                         if (supers.anyTypeHasNullability(TypeNullability.PLATFORM) && !isInner) {
@@ -2335,7 +2334,7 @@ private constructor(
         }
 
         val hasDefaultConstructor =
-            cls.constructors().any { it.isImplicitConstructor() } ||
+            cls.constructors().any { it.isImplicitConstructor } ||
                 run {
                     if (constructors.count() == 1) {
                         val constructor = constructors.first()
@@ -2988,7 +2987,7 @@ private constructor(
         }
 
         // Vararg parameters have to use arrays.
-        if (item is ParameterItem && item.isVarArgs()) {
+        if (item is ParameterItem && item.isVarArgs) {
             return
         }
 
@@ -3018,7 +3017,7 @@ private constructor(
         // Allow the Java collection `toArray` method.
         if (
             (item is MethodItem && item.name() == "toArray") ||
-                (item is ParameterItem && item.possibleContainingMethod()?.name() == "toArray") &&
+                (item is ParameterItem && item.possibleContainingMethod?.name() == "toArray") &&
                     item.containingClass().isCollection()
         )
             return
@@ -3444,7 +3443,7 @@ private constructor(
             } else {
                 callable.parameters()
             }
-        val (optionalParameters, requiredParameters) = parameters.partition { it.hasDefaultValue() }
+        val (optionalParameters, requiredParameters) = parameters.partition { it.hasDefaultValue }
         if (requiredParameters.isEmpty() || optionalParameters.isEmpty()) return
         val lastRequiredParameter = requiredParameters.last()
         val hasTrailingLambda =
@@ -3733,7 +3732,7 @@ private constructor(
             when (item) {
                 is MethodItem -> isServiceDumpMethod(item)
                 is ParameterItem ->
-                    item.possibleContainingMethod()?.let { isServiceDumpMethod(it) } ?: false
+                    item.possibleContainingMethod?.let { isServiceDumpMethod(it) } ?: false
                 else -> false
             }
 

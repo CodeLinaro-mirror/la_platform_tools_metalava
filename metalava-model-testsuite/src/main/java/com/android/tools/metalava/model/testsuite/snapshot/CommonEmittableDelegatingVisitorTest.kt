@@ -75,7 +75,7 @@ class CommonEmittableDelegatingVisitorTest : BaseModelTest() {
                 ),
                 TestParams(
                     name = "property",
-                    getter = { codebase.assertClass("test.pkg.Foo").properties().single() },
+                    getter = { codebase.assertClass("test.pkg.Foo").properties.single() },
                 ),
                 TestParams(
                     name = "nested class",

@@ -101,7 +101,7 @@ interface ClassItem :
 
     /** This [ClassItem] and all of its nested classes, recursively */
     fun allClasses(): Sequence<ClassItem> {
-        return sequenceOf(this).plus(nestedClasses().asSequence().flatMap { it.allClasses() })
+        return sequenceOf(this).plus(nestedClasses.asSequence().flatMap { it.allClasses() })
     }
 
     override fun parent(): SelectableItem? = containingClass() ?: containingPackage()
@@ -330,7 +330,7 @@ interface ClassItem :
      * Any classes nested in this class, that includes inner classes which are just non-static
      * nested classes.
      */
-    fun nestedClasses(): List<ClassItem>
+    val nestedClasses: List<ClassItem>
 
     /** The constructors in this class */
     fun constructors(): List<ConstructorItem>
@@ -339,7 +339,7 @@ interface ClassItem :
     fun methods(): List<MethodItem>
 
     /** The properties in this class */
-    fun properties(): List<PropertyItem>
+    val properties: List<PropertyItem>
 
     /** The fields in this class */
     fun fields(): List<FieldItem>
@@ -349,7 +349,7 @@ interface ClassItem :
         return constructors()
             .asSequence()
             .plus(methods().asSequence())
-            .plus(properties().asSequence())
+            .plus(properties.asSequence())
             .plus(fields().asSequence())
     }
 
@@ -705,7 +705,7 @@ interface ClassItem :
 
     /** Find a property declared directly on this class matching [template]. */
     private fun findDirectProperty(template: PropertyItem): PropertyItem? =
-        properties().firstOrNull {
+        properties.firstOrNull {
             it.name() == template.name() &&
                 PropertyItem.equalReceivers(template.receiver, it.receiver) &&
                 PropertyItem.equalContextParameters(
@@ -822,8 +822,8 @@ interface ClassItem :
         return true
     }
 
-    /** Returns the corresponding source file, if any */
-    override fun sourceFile(): SourceFile?
+    /** The corresponding source file, if any */
+    override val sourceFile: SourceFile?
 
     /**
      * Get the [AnnotationClass] for this class.

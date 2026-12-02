@@ -354,7 +354,7 @@ private constructor(
         val possibleContainingClassName = qualifiedName.substringBeforeLast('.')
         val possibleContainingClass =
             createClassFromUnderlyingModel(possibleContainingClassName) ?: return null
-        return possibleContainingClass.nestedClasses().firstOrNull {
+        return possibleContainingClass.nestedClasses.firstOrNull {
             it.qualifiedName() == qualifiedName
         }
     }

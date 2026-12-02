@@ -417,7 +417,7 @@ class ModifierListWriter(
             item.parameters().let { parameters ->
                 parameters.size == 1 &&
                     parameters[0].let { parameter ->
-                        parameter.isVarArgs() &&
+                        parameter.isVarArgs &&
                             // Check type is java.lang.Object[]
                             parameter.type().let { type ->
                                 type is ArrayTypeItem &&

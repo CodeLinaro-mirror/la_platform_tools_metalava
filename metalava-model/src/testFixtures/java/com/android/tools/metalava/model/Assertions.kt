@@ -260,7 +260,7 @@ interface Assertions {
         contextParameterTypeStrings: List<String> = emptyList(),
     ): PropertyItem {
         val propertyItem =
-            properties().firstOrNull {
+            properties.firstOrNull {
                 it.name() == propertyName &&
                     it.receiver?.toTypeString(TypeStringConfiguration.DEFAULT_KOTLIN_NULLS) ==
                         receiverTypeString &&

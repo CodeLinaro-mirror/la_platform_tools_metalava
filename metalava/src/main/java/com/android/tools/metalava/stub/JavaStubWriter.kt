@@ -496,7 +496,7 @@ internal class JavaStubWriter(
             appendModifiers(parameter)
             writer.print(parameter.type().toTypeString())
             writer.print(' ')
-            val name = parameter.publicName() ?: parameter.name()
+            val name = parameter.publicName ?: parameter.name()
             writer.print(name)
         }
         writer.print(")")

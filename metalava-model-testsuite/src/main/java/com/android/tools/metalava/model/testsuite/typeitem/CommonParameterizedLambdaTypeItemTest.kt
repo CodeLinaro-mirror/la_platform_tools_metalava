@@ -83,7 +83,7 @@ class CommonParameterizedLambdaTypeItemTest : BaseModelTest() {
             override fun declaration(kotlinType: String) =
                 "interface Test<T> { val property: $kotlinType }"
 
-            override fun extractType(classItem: ClassItem) = classItem.properties().single().type()
+            override fun extractType(classItem: ClassItem) = classItem.properties.single().type()
         },
         SUPERTYPE {
             override val isLambdaTypeItem: Boolean = false

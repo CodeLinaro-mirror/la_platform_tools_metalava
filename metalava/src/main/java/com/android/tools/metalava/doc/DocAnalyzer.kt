@@ -756,7 +756,7 @@ class DocAnalyzer(
                     // Do not add API information to implicit constructor. It is not clear exactly
                     // why this is needed but without it some existing tests break.
                     // TODO(b/302290849): Investigate this further.
-                    if (callable is ConstructorItem && callable.isImplicitConstructor()) {
+                    if (callable is ConstructorItem && callable.isImplicitConstructor) {
                         return
                     }
                     applyItemApiHistory(provider.getApiHistory(callable), callable)

@@ -58,7 +58,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
         superMethods: Boolean,
         duplicate: Boolean,
     ) =
-        containingClass().findCorrespondingItemIn(codebase)?.properties()?.find {
+        containingClass().findCorrespondingItemIn(codebase)?.properties?.find {
             it.name() == name() &&
                 equalReceivers(receiver, it.receiver) &&
                 equalContextParameters(contextParameters, it.contextParameters)

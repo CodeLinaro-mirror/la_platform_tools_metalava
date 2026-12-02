@@ -918,7 +918,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                     return@firstOrNull false
                 }
                 if (
-                    scope.nestedClasses().any { nested ->
+                    scope.nestedClasses.any { nested ->
                         nested.simpleName() == name &&
                             context.checkReference(nested, NOOP_LOCATION_REPORTER).isValid
                     }
@@ -934,7 +934,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                         samePackageChain &&
                             superClass.containingPackage() == scope.containingPackage()
                     if (
-                        superClass.nestedClasses().any { nested ->
+                        superClass.nestedClasses.any { nested ->
                             nested.simpleName() == name &&
                                 (nested.modifiers.isPublic ||
                                     nested.modifiers.isProtected ||
@@ -947,7 +947,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                 }
 
                 scope.allInterfaces().any { superInterface ->
-                    superInterface.nestedClasses().any { nested ->
+                    superInterface.nestedClasses.any { nested ->
                         nested.simpleName() == name &&
                             nested.modifiers.isPublic &&
                             context.checkReference(nested, NOOP_LOCATION_REPORTER).isValid

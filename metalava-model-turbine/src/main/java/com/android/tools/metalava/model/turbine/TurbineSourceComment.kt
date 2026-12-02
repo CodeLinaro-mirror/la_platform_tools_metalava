@@ -29,7 +29,7 @@ internal class TurbineSourceComment(
 ) : LazySourceComment() {
 
     override fun obtainFileLocation(): FileLocation {
-        val sourceFile = item.sourceFile() ?: return FileLocation.UNKNOWN
+        val sourceFile = item.sourceFile ?: return FileLocation.UNKNOWN
         return sourceFile.fileLocation(
             SourcePosition(turbineJavadoc.startPosition()),
             // Report character position for documentation locations as that is consistent

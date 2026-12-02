@@ -1195,7 +1195,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             )
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val property = testClass.properties().single()
+            val property = testClass.properties.single()
 
             // Test the annotation on the property (the @get:Anno).
             // This comes from the KaValueFactory, which does not have information about the

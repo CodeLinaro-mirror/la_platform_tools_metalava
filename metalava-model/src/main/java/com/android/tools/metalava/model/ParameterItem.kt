@@ -79,10 +79,11 @@ interface ParameterItem :
         }
 
     /** The containing callable. */
-    fun containingCallable(): CallableItem?
+    val containingCallable: CallableItem?
 
     /** The possible containing method, returns null if this is a constructor parameter. */
-    fun possibleContainingMethod(): MethodItem? = containingCallable().let { it as? MethodItem }
+    val possibleContainingMethod: MethodItem?
+        get() = containingCallable as? MethodItem
 
     /** Index of this parameter in the parameter list (0-based) */
     val parameterIndex: Int
@@ -91,18 +92,19 @@ interface ParameterItem :
      * The public name of this parameter. In Kotlin, names are part of the public API; in Java they
      * are not.
      */
-    fun publicName(): String?
+    val publicName: String?
 
     /**
-     * Returns whether this parameter has a default value. In Kotlin, this is supported directly; in
-     * Java, it's supported via a special annotation, {@literal @DefaultValue("source"). This does
-     * not necessarily imply that the default value is accessible, and we know the body of the
-     * default value.
+     * Whether this parameter has a default value. In Kotlin, this is supported directly; in Java,
+     * it's supported via a special annotation, {@literal @DefaultValue("source"). This does not
+     * necessarily imply that the default value is accessible, and we know the body of the default
+     * value.
      */
-    fun hasDefaultValue(): Boolean
+    val hasDefaultValue: Boolean
 
     /** Whether this is a varargs parameter */
-    fun isVarArgs(): Boolean = modifiers.isVarArg
+    val isVarArgs: Boolean
+        get() = modifiers.isVarArg
 
     /** The kind of parameter this is. See the values of [ParameterKind] for more details. */
     val kind: ParameterKind
@@ -115,7 +117,7 @@ interface ParameterItem :
     override var property: PropertyItem?
 
     override val isRecordComponentRelated: Boolean
-        get() = containingCallable()?.isRecordComponentRelated == true
+        get() = containingCallable?.isRecordComponentRelated == true
 
     override val recordComponentRelationship: String?
         get() = if (isRecordComponentRelated) "canonical constructor" else null

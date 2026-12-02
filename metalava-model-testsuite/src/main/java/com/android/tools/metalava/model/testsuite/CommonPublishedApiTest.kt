@@ -199,7 +199,7 @@ class CommonPublishedApiTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             // No property is created, because it cannot be used from source
-            assertThat(fooClass.properties()).isEmpty()
+            assertThat(fooClass.properties).isEmpty()
 
             val fooGetter = fooClass.assertMethod("getFoo", emptyList())
             assertThat(fooGetter.modifiers.isPublishedApi()).isTrue()
@@ -352,7 +352,7 @@ class CommonPublishedApiTest : BaseModelTest() {
 
             val fooCompanion = codebase.assertClass("test.pkg.Foo.Companion")
             // No properties are created, because they cannot be used from source
-            assertThat(fooCompanion.properties()).isEmpty()
+            assertThat(fooCompanion.properties).isEmpty()
         }
     }
 
@@ -584,7 +584,7 @@ class CommonPublishedApiTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             // No property is created, because it cannot be used from source
-            assertThat(fooClass.properties()).isEmpty()
+            assertThat(fooClass.properties).isEmpty()
 
             val fooGetter = fooClass.assertMethod("getFoo-RVb1_dM", emptyList())
             assertThat(fooGetter.modifiers.isPublishedApi()).isTrue()

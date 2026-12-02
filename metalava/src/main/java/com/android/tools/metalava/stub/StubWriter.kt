@@ -229,7 +229,7 @@ internal class StubWriter(
                 )
 
             // Copyright statements from the original file?
-            cls.sourceFile()?.getHeaderComments()?.let { headerComment ->
+            cls.sourceFile?.getHeaderComments()?.let { headerComment ->
                 val trimmed = headerComment.trim()
                 if (trimmed.isNotEmpty()) {
                     textWriter.println(trimmed)

@@ -156,7 +156,7 @@ class ApiAnalyzer(
         pkg: PackageItem,
         filterEmit: FilterPredicate,
     ): Boolean {
-        val classesToExamine = pkg.topLevelClasses().filter { filterEmit.test(it) }
+        val classesToExamine = pkg.topLevelClasses.filter { filterEmit.test(it) }
         val areAllClassesExperimental =
             classesToExamine.all { topLevelClass -> topLevelClass.isCompatibilitySuppressed() }
 
@@ -181,7 +181,7 @@ class ApiAnalyzer(
                     cls.emit &&
                     allEmittableItemsHaveExperimentalAnnotations(cls.methods(), filterEmit) &&
                     allEmittableItemsHaveExperimentalAnnotations(cls.fields(), filterEmit) &&
-                    allEmittableItemsHaveExperimentalAnnotations(cls.properties(), filterEmit)
+                    allEmittableItemsHaveExperimentalAnnotations(cls.properties, filterEmit)
             ) {
                 // add a suppress compatibility annotation to the class
 

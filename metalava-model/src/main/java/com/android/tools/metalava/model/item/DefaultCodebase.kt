@@ -183,7 +183,7 @@ open class DefaultCodebase(
             stub.constructors().isEmpty() &&
                 stub.methods().isEmpty() &&
                 stub.fields().isEmpty() &&
-                stub.properties().isEmpty()
+                stub.properties.isEmpty()
         ) {
             "Cannot replace stub class $qualifiedName that already has members"
         }

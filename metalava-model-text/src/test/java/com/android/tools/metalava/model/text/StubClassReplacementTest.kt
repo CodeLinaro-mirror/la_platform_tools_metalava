@@ -106,8 +106,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             val nested = codebase.assertClass("test.pkg.Outer.Nested", expectedEmit = true)
             val other = codebase.assertClass("test.pkg.Other", expectedEmit = true)
             assertSame(outer, nested.containingClass())
-            assertEquals(listOf(nested), outer.nestedClasses())
-            assertEquals(listOf(before, outer, other), outer.containingPackage().topLevelClasses())
+            assertEquals(listOf(nested), outer.nestedClasses)
+            assertEquals(listOf(before, outer, other), outer.containingPackage().topLevelClasses)
         }
     }
 
@@ -145,14 +145,14 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             assertTrue(finalOuter.modifiers.isFinal)
             val finalNested = codebase.assertClass("test.pkg.FinalOuter.Nested")
             assertSame(finalOuter, finalNested.containingClass())
-            assertEquals(listOf(finalNested), finalOuter.nestedClasses())
+            assertEquals(listOf(finalNested), finalOuter.nestedClasses)
 
             val sealedOuter = codebase.assertClass("test.pkg.SealedOuter", expectedEmit = true)
             assertTrue(sealedOuter.modifiers.isSealed)
             assertEquals(listOf("test.pkg.Sub"), sealedOuter.permitTypes.map { it.toTypeString() })
             val sealedNested = codebase.assertClass("test.pkg.SealedOuter.Nested")
             assertSame(sealedOuter, sealedNested.containingClass())
-            assertEquals(listOf(sealedNested), sealedOuter.nestedClasses())
+            assertEquals(listOf(sealedNested), sealedOuter.nestedClasses)
         }
     }
 
@@ -432,9 +432,9 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             assertEquals(listOf("outerMethod"), outer.methods().map { it.name() })
             assertEquals(listOf("middleMethod"), middle.methods().map { it.name() })
 
-            assertEquals(listOf(outer), pkg.topLevelClasses())
-            assertEquals(listOf(beforeNested, middle, otherNested), outer.nestedClasses())
-            assertEquals(listOf(inner), middle.nestedClasses())
+            assertEquals(listOf(outer), pkg.topLevelClasses)
+            assertEquals(listOf(beforeNested, middle, otherNested), outer.nestedClasses)
+            assertEquals(listOf(inner), middle.nestedClasses)
             assertSame(outer, beforeNested.containingClass())
             assertSame(outer, middle.containingClass())
             assertSame(outer, otherNested.containingClass())
@@ -562,7 +562,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         val outer = codebase.assertClass("test.pkg.Outer", expectedEmit = true)
         assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
         assertTrue(outer.modifiers.isDeprecated)
-        assertEquals(emptyList(), outer.nestedClasses())
+        assertEquals(emptyList(), outer.nestedClasses)
         assertEquals(listOf(outer), outer.containingPackage().allClasses().toList())
 
         val nested = codebase.assertClass("test.pkg.Outer.ClassPathNested", expectedEmit = false)
@@ -624,8 +624,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             assertEquals(ClassOrigin.CLASS_PATH, inner.origin)
             assertTrue(outer.modifiers.isDeprecated)
             assertTrue(middle.modifiers.isDeprecated)
-            assertEquals(listOf(middle), outer.nestedClasses())
-            assertEquals(emptyList(), middle.nestedClasses())
+            assertEquals(listOf(middle), outer.nestedClasses)
+            assertEquals(emptyList(), middle.nestedClasses)
             assertEquals(listOf(outer, middle), outer.containingPackage().allClasses().toList())
             assertSame(outer, middle.containingClass())
             assertSame(middle, inner.containingClass())
@@ -677,7 +677,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
         assertTrue(outer.modifiers.isDeprecated)
         assertEquals(ClassOrigin.CLASS_PATH, classPathNested.origin)
-        assertEquals(listOf(cmdNested), outer.nestedClasses())
+        assertEquals(listOf(cmdNested), outer.nestedClasses)
         assertEquals(listOf(outer, cmdNested), outer.containingPackage().allClasses().toList())
         assertSame(outer, cmdNested.containingClass())
         assertSame(outer, classPathNested.containingClass())
@@ -723,7 +723,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
 
         assertEquals(ClassOrigin.COMMAND_LINE, outer.origin)
         assertEquals(ClassOrigin.CLASS_PATH, classPathNested.origin)
-        assertEquals(emptyList(), outer.nestedClasses())
+        assertEquals(emptyList(), outer.nestedClasses)
         assertEquals(listOf(outer), outer.containingPackage().allClasses().toList())
         assertSame(outer, classPathNested.containingClass())
     }
@@ -772,8 +772,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         val nested = codebase.assertClass("test.pkg.Outer.Nested", expectedEmit = true)
         val other = codebase.assertClass("test.pkg.Other", expectedEmit = true)
         assertSame(outer, nested.containingClass())
-        assertEquals(listOf(nested), outer.nestedClasses())
-        assertEquals(listOf(before, outer, other), outer.containingPackage().topLevelClasses())
+        assertEquals(listOf(nested), outer.nestedClasses)
+        assertEquals(listOf(before, outer, other), outer.containingPackage().topLevelClasses)
         assertEquals(
             listOf(before, outer, nested, other),
             outer.containingPackage().allClasses().toList(),
@@ -839,8 +839,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         assertTrue(outer.modifiers.isDeprecated)
         assertEquals(ClassOrigin.COMMAND_LINE, apiPathNested.origin)
         assertEquals(ClassOrigin.CLASS_PATH, apiPathOnlyNested.origin)
-        assertEquals(listOf(outer), pkg.topLevelClasses())
-        assertEquals(listOf(cmdNested, apiPathNested), outer.nestedClasses())
+        assertEquals(listOf(outer), pkg.topLevelClasses)
+        assertEquals(listOf(cmdNested, apiPathNested), outer.nestedClasses)
         assertEquals(listOf(outer, cmdNested, apiPathNested), pkg.allClasses().toList())
         assertSame(outer, cmdNested.containingClass())
         assertSame(outer, apiPathNested.containingClass())
@@ -911,8 +911,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         assertTrue(middle.modifiers.isDeprecated)
         assertEquals(ClassOrigin.COMMAND_LINE, middle.origin)
         assertEquals(ClassOrigin.CLASS_PATH, inner.origin)
-        assertEquals(listOf(middle), outer.nestedClasses())
-        assertEquals(emptyList(), middle.nestedClasses())
+        assertEquals(listOf(middle), outer.nestedClasses)
+        assertEquals(emptyList(), middle.nestedClasses)
         assertEquals(listOf(outer, middle), pkg.allClasses().toList())
         assertSame(outer, middle.containingClass())
         assertSame(middle, inner.containingClass())
@@ -963,8 +963,8 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
         assertTrue(outer.modifiers.isDeprecated)
         assertEquals(ClassOrigin.COMMAND_LINE, middle.origin)
         assertEquals(ClassOrigin.CLASS_PATH, inner.origin)
-        assertEquals(listOf(middle), outer.nestedClasses())
-        assertEquals(emptyList(), middle.nestedClasses())
+        assertEquals(listOf(middle), outer.nestedClasses)
+        assertEquals(emptyList(), middle.nestedClasses)
         assertEquals(listOf(outer, middle), pkg.allClasses().toList())
         assertSame(outer, middle.containingClass())
         assertSame(middle, inner.containingClass())

@@ -415,7 +415,8 @@ internal class DefaultClassItem(
     }
 
     /** If [source] is not set and this is a nested class then try the containing class. */
-    override fun sourceFile() = source ?: containingClass?.sourceFile()
+    override val sourceFile: SourceFile?
+        get() = source ?: containingClass?.sourceFile
 
     override fun containingPackage(): PackageItem = containingPackage
 
@@ -650,10 +651,11 @@ internal class DefaultClassItem(
     /** The mutable list of [PropertyItem] that backs [properties]. */
     private val mutableProperties = mutableListOf<PropertyItem>()
 
-    override fun properties(): List<PropertyItem> {
-        ensureInitialized(ClassMemberMask.PROPERTIES)
-        return mutableProperties
-    }
+    override val properties: List<PropertyItem>
+        get() {
+            ensureInitialized(ClassMemberMask.PROPERTIES)
+            return mutableProperties
+        }
 
     override fun addProperty(property: PropertyItem) {
         ensureNotFrozen()
@@ -687,7 +689,8 @@ internal class DefaultClassItem(
             return cachedRecordComponents
         }
 
-    override fun nestedClasses(): List<ClassItem> = mutableNestedClasses
+    override val nestedClasses: List<ClassItem>
+        get() = mutableNestedClasses
 
     /** Add a nested class to this class. */
     private fun addNestedClass(classItem: ClassItem) {
@@ -741,7 +744,7 @@ internal class DefaultClassItem(
     }
 
     override val containingScope: ReferencableNameScope?
-        get() = containingClass() ?: sourceFile() ?: containingPackage()
+        get() = containingClass() ?: sourceFile ?: containingPackage()
 
     override fun resolveReferencableItemBySimpleName(
         simpleName: String,
@@ -874,7 +877,7 @@ private fun ClassItem.resolveDirectOrInheritedMember(
                 includeStatic = !isInterface() && !isAnnotationType(),
             )
         }
-        ?: nameClassification.findClass { nestedClasses().find { it.simpleName() == simpleName } }
+        ?: nameClassification.findClass { nestedClasses.find { it.simpleName() == simpleName } }
         ?: resolveInheritedMemberBySimpleName(simpleName, nameClassification)
 
 /**

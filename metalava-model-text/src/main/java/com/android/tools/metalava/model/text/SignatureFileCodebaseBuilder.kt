@@ -515,7 +515,7 @@ internal class SignatureFileCodebaseBuilder(
 
         if (existingStub != null) {
             // A typealias cannot replace an outer class stub that already owns nested classes.
-            if (existingStub.nestedClasses().isNotEmpty()) {
+            if (existingStub.nestedClasses.isNotEmpty()) {
                 throw ApiParseException(
                     "Incompatible $existingStub definitions",
                     fileLocation(sourcePosition),
@@ -720,7 +720,7 @@ internal class SignatureFileCodebaseBuilder(
             hasExistingConstructors = existingClass.constructors().isNotEmpty()
             hasExistingFields = existingClass.fields().isNotEmpty()
             hasExistingMethods = existingClass.methods().isNotEmpty()
-            hasExistingProperties = existingClass.properties().isNotEmpty()
+            hasExistingProperties = existingClass.properties.isNotEmpty()
         }
 
         // Perform any merge checks after loading all the files. That is needed because merging

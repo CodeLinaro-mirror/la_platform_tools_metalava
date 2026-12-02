@@ -198,7 +198,7 @@ class CommonParameterItemTest : BaseModelTest() {
             val parameterItem =
                 codebase.assertClass("test.pkg.Bar").methods().single().parameters().single()
             assertEquals("name()", "baz", parameterItem.name())
-            assertEquals("publicName()", "baz", parameterItem.publicName())
+            assertEquals("publicName()", "baz", parameterItem.publicName)
         }
     }
 
@@ -229,7 +229,7 @@ class CommonParameterItemTest : BaseModelTest() {
         ) {
             val parameterItem =
                 codebase.assertClass("test.pkg.Bar").methods().single().parameters().single()
-            assertNull("publicName()", parameterItem.publicName())
+            assertNull("publicName()", parameterItem.publicName)
         }
     }
 
@@ -264,7 +264,7 @@ class CommonParameterItemTest : BaseModelTest() {
             // `publicName()` should still return null because parameter names are not part of the
             // API of Java classes.
             assertEquals("name()", "obj", parameterItem.name())
-            assertNull("publicName()", parameterItem.publicName())
+            assertNull("publicName()", parameterItem.publicName)
         }
     }
 
@@ -303,7 +303,7 @@ class CommonParameterItemTest : BaseModelTest() {
                 val parameterItem = parameterItems[i]
                 val expectedName = expectedNames[i]
                 assertEquals("$i:name()", expectedName, parameterItem.name())
-                assertNull("$i:publicName()$parameterItem", parameterItem.publicName())
+                assertNull("$i:publicName()$parameterItem", parameterItem.publicName)
             }
         }
     }
@@ -531,7 +531,7 @@ class CommonParameterItemTest : BaseModelTest() {
                 val parameterItem = method.parameters().single()
 
                 // Make sure that it is modelled as a varargs parameter.
-                assertWithMessage("$name isVarArgs").that(parameterItem.isVarArgs()).isTrue()
+                assertWithMessage("$name isVarArgs").that(parameterItem.isVarArgs).isTrue()
 
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
@@ -569,7 +569,7 @@ class CommonParameterItemTest : BaseModelTest() {
                 val parameterItem = method.parameters().first()
 
                 // Make sure that it is modelled as a varargs parameter.
-                assertWithMessage("$name isVarArgs").that(parameterItem.isVarArgs()).isTrue()
+                assertWithMessage("$name isVarArgs").that(parameterItem.isVarArgs).isTrue()
 
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
@@ -607,7 +607,7 @@ class CommonParameterItemTest : BaseModelTest() {
                 val parameterItem = method.parameters().single()
 
                 // Make sure that it is modelled as a varargs parameter.
-                assertWithMessage("$name isVarArgs").that(parameterItem.isVarArgs()).isTrue()
+                assertWithMessage("$name isVarArgs").that(parameterItem.isVarArgs).isTrue()
 
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
@@ -669,7 +669,7 @@ class CommonParameterItemTest : BaseModelTest() {
                 // Make sure that it is modelled as a varargs parameter if expected
                 val expectedVarArgs = expectedTypes[name]
                 assertWithMessage("$name isVarArgs")
-                    .that(parameterItem.isVarArgs())
+                    .that(parameterItem.isVarArgs)
                     .isEqualTo(expectedVarArgs)
             }
         }
@@ -713,7 +713,7 @@ class CommonParameterItemTest : BaseModelTest() {
         ) {
             val parameter =
                 codebase.assertClass("test.pkg.Foo").methods().single().parameters().single()
-            assertEquals("hasDefaultValue", false, parameter.hasDefaultValue())
+            assertEquals("hasDefaultValue", false, parameter.hasDefaultValue)
         }
     }
 
@@ -742,7 +742,7 @@ class CommonParameterItemTest : BaseModelTest() {
         ) {
             val parameter =
                 codebase.assertClass("test.pkg.Foo").methods().single().parameters().single()
-            assertEquals("hasDefaultValue", true, parameter.hasDefaultValue())
+            assertEquals("hasDefaultValue", true, parameter.hasDefaultValue)
         }
     }
 
@@ -768,10 +768,10 @@ class CommonParameterItemTest : BaseModelTest() {
                     )
                     .parameters()
             // receiver parameter
-            assertThat(withReceiverParameters[0].hasDefaultValue()).isFalse()
+            assertThat(withReceiverParameters[0].hasDefaultValue).isFalse()
             // value parameters
-            assertThat(withReceiverParameters[1].hasDefaultValue()).isTrue()
-            assertThat(withReceiverParameters[2].hasDefaultValue()).isFalse()
+            assertThat(withReceiverParameters[1].hasDefaultValue).isTrue()
+            assertThat(withReceiverParameters[2].hasDefaultValue).isFalse()
         }
     }
 
@@ -801,10 +801,10 @@ class CommonParameterItemTest : BaseModelTest() {
                     )
                     .parameters()
             // value parameters
-            assertThat(withContinuationParameters[0].hasDefaultValue()).isTrue()
-            assertThat(withContinuationParameters[1].hasDefaultValue()).isFalse()
+            assertThat(withContinuationParameters[0].hasDefaultValue).isTrue()
+            assertThat(withContinuationParameters[1].hasDefaultValue).isFalse()
             // continuation parameter
-            assertThat(withContinuationParameters[2].hasDefaultValue()).isFalse()
+            assertThat(withContinuationParameters[2].hasDefaultValue).isFalse()
         }
     }
 
@@ -831,11 +831,11 @@ class CommonParameterItemTest : BaseModelTest() {
                     )
                     .parameters()
             // context parameters
-            assertThat(withContextParameters[0].hasDefaultValue()).isFalse()
-            assertThat(withContextParameters[1].hasDefaultValue()).isFalse()
+            assertThat(withContextParameters[0].hasDefaultValue).isFalse()
+            assertThat(withContextParameters[1].hasDefaultValue).isFalse()
             // value parameters
-            assertThat(withContextParameters[2].hasDefaultValue()).isTrue()
-            assertThat(withContextParameters[3].hasDefaultValue()).isFalse()
+            assertThat(withContextParameters[2].hasDefaultValue).isTrue()
+            assertThat(withContextParameters[3].hasDefaultValue).isFalse()
         }
     }
 

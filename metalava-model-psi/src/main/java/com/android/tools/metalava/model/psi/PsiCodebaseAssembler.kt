@@ -408,7 +408,7 @@ internal class PsiCodebaseAssembler(
     fun correctIncorrectlyAppliedAnnotations() {
         for (pkg in codebase.getPackages().packages) {
             if (!pkg.emit) continue
-            for (classItem in pkg.topLevelClasses()) {
+            for (classItem in pkg.topLevelClasses) {
                 correctIncorrectlyAppliedAnnotations(classItem)
             }
         }
@@ -447,7 +447,7 @@ internal class PsiCodebaseAssembler(
             }
         }
 
-        for (nestedClass in classItem.nestedClasses()) {
+        for (nestedClass in classItem.nestedClasses) {
             correctIncorrectlyAppliedAnnotations(nestedClass)
         }
     }

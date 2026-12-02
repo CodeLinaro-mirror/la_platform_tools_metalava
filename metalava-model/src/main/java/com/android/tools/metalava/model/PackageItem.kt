@@ -22,9 +22,7 @@ import com.android.tools.metalava.model.scope.QualifiedNameScope
 
 interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, ApiPackage {
     /** The optional [SourceFile] for packages created from `package-info.java` files. */
-    val sourceFile: SourceFile?
-
-    override fun sourceFile(): SourceFile? = sourceFile
+    override val sourceFile: SourceFile?
 
     /**
      * The overview documentation associated with the package; retrieved from an `overview.html`
@@ -48,14 +46,14 @@ interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, Ap
      * This is a snapshot of the classes in this package and will not be affected by any additional
      * classes added to the package after the list is returned.
      */
-    fun topLevelClasses(): List<ClassItem>
+    val topLevelClasses: List<ClassItem>
 
     /**
      * All top level classes **and nested classes** in this package flattened into a single
      * [Sequence].
      */
     fun allClasses(): Sequence<ClassItem> {
-        return topLevelClasses().asSequence().flatMap { it.allClasses() }
+        return topLevelClasses.asSequence().flatMap { it.allClasses() }
     }
 
     override val allClasses: List<ClassItem>

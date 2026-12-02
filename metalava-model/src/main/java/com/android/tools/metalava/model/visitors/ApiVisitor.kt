@@ -192,7 +192,7 @@ open class ApiVisitor(
                     _members = buildList {
                         cls.constructors().filterTo(this) { filterEmit.testOrTrue(it) }
                         cls.methods().filterTo(this) { filterEmit.testOrTrue(it) }
-                        cls.properties().filterTo(this) { filterEmit.testOrTrue(it) }
+                        cls.properties.filterTo(this) { filterEmit.testOrTrue(it) }
                         cls.fields().filterTo(this) { filterEmit.testOrTrue(it) }
                     }
                 }
@@ -224,7 +224,7 @@ open class ApiVisitor(
                 }
 
                 if (preserveClassNesting) { // otherwise done in visit(PackageItem)
-                    visitClassList(cls.nestedClasses().mapNotNull { getVisitCandidateIfNeeded(it) })
+                    visitClassList(cls.nestedClasses.mapNotNull { getVisitCandidateIfNeeded(it) })
                 }
 
                 afterVisitClass(cls)

@@ -137,7 +137,7 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                 // SourceFile related tests.
                 TestParams(
                     name = "SourceFile - absolute class",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "java.io.IOException",
                     expectedItemGetter = { codebase.assertResolvedClass("java.io.IOException") }
                 ),
@@ -147,7 +147,7 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                         """
                             import java.io.IOException;
                         """,
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "IOException",
                     expectedItemGetter = { codebase.assertResolvedClass("java.io.IOException") }
                 ),
@@ -157,7 +157,7 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                         """
                             import static java.util.Map.Entry;
                         """,
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "Entry",
                     expectedItemGetter = { codebase.assertResolvedClass("java.util.Map.Entry") }
                 ),
@@ -167,7 +167,7 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                         """
                             import static java.lang.System.out;
                         """,
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "out",
                     expectedItemGetter = {
                         codebase.assertResolvedClass("java.lang.System").assertField("out")
@@ -179,7 +179,7 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                         """
                             import java.io.IOException;
                         """,
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "IOException",
                     nameClassification = NameClassification.FIELD,
                     expectedItemGetter = { null },
@@ -207,7 +207,7 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                         """
                             import static other.pkg.StaticHost.StaticHost;
                         """,
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "StaticHost",
                     expectedItemGetter = {
                         ReferencableMethodSet(
@@ -218,13 +218,13 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                 ),
                 TestParams(
                     name = "SourceFile - resolve class in same file",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "Hidden",
                     expectedItemGetter = { codebase.assertClass("test.pkg.Hidden") }
                 ),
                 TestParams(
                     name = "SourceFile - resolve class in same package",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "Other",
                     expectedItemGetter = { codebase.assertClass("test.pkg.Other") }
                 ),

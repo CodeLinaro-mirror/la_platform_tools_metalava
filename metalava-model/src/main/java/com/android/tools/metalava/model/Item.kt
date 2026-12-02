@@ -200,8 +200,9 @@ interface Item : Reportable, ApiItem {
     /** Returns the class that contains this item. */
     fun containingClass(): ClassItem?
 
-    /** Returns the corresponding source file, if any. */
-    fun sourceFile(): SourceFile? = containingClass()?.sourceFile()
+    /** The corresponding source file, if any. */
+    val sourceFile: SourceFile?
+        get() = containingClass()?.sourceFile
 
     /**
      * Returns the associated type, if any.

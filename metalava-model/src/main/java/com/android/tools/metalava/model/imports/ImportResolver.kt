@@ -205,7 +205,7 @@ class ImportResolver(
             // See if [simpleName] exists in the class, either as a nested class, a method, or a
             // field.
             val imported =
-                classItem.nestedClasses().classHasSimpleName(simpleName) ||
+                classItem.nestedClasses.classHasSimpleName(simpleName) ||
                     classItem.methods().memberHasSimpleName(simpleName) ||
                     classItem.fields().memberHasSimpleName(simpleName)
             return if (imported) ResolvedImport(qualifiedName, simpleName) else null

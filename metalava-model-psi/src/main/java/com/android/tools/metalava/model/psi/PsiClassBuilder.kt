@@ -196,7 +196,7 @@ internal class PsiClassBuilder(
         // Get the SourceFile, using the one from the containing class if this is nested.
         val sourceFile =
             if (containingClassItem != null) {
-                containingClassItem.sourceFile()
+                containingClassItem.sourceFile
             } else {
                 sourceFile(psiClass)
             }

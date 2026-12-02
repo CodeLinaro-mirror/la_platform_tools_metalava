@@ -89,7 +89,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
         ) {
             val packageItem = codebase.assertPackage("test.pkg")
             assertEquals("test.pkg", packageItem.qualifiedName())
-            assertEquals(1, packageItem.topLevelClasses().size, message = "")
+            assertEquals(1, packageItem.topLevelClasses.size, message = "")
         }
     }
 
@@ -170,7 +170,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             assertEquals("Test.InnerTestClass", innerClassItem.fullName())
             assertEquals("InnerTestClass", innerClassItem.simpleName())
             assertEquals(classItem, innerClassItem.containingClass())
-            assertEquals(1, classItem.nestedClasses().count(), message = "")
+            assertEquals(1, classItem.nestedClasses.count(), message = "")
         }
     }
 
@@ -265,8 +265,8 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val rootPackageItem = codebase.assertPackage("")
             val classItem = codebase.assertClass("test.pkg.Test")
             val innerClassItem = codebase.assertClass("test.pkg.Test.Inner")
-            assertEquals(1, packageItem.topLevelClasses().size)
-            assertEquals(0, parentPackageItem.topLevelClasses().size)
+            assertEquals(1, packageItem.topLevelClasses.size)
+            assertEquals(0, parentPackageItem.topLevelClasses.size)
             assertEquals(parentPackageItem, packageItem.containingPackage())
             assertEquals(rootPackageItem, parentPackageItem.containingPackage())
             assertEquals(null, rootPackageItem.containingPackage())
@@ -731,14 +731,14 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val constructorItem = testClass.constructors().first()
             assertEquals("Test", constructorItem.name())
             assertEquals(testClass.type(), constructorItem.returnType())
-            assertEquals(false, constructorItem.isImplicitConstructor())
+            assertEquals(false, constructorItem.isImplicitConstructor)
 
             val testClass1 = codebase.assertClass("test.pkg.Test.Test1")
             val constructorItem1 = testClass1.constructors().single()
             assertEquals("Test1", constructorItem1.name())
             assertEquals("test.pkg.Test.Test1", constructorItem1.returnType().toString())
             assertEquals(testClass1.type(), constructorItem1.returnType())
-            assertEquals(true, constructorItem1.isImplicitConstructor())
+            assertEquals(true, constructorItem1.isImplicitConstructor)
         }
     }
 
@@ -925,7 +925,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val methodItem = classItem.methods().single()
             val fieldItem = classItem.assertField("field")
             val fieldItem1 = classItem.assertField("field1")
-            val sourceFile = classItem.sourceFile()!!
+            val sourceFile = classItem.sourceFile!!
             val headerComment =
                 """
                     /*
@@ -946,7 +946,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
                      */
                 """
                     .trimIndent()
-            assertSame(sourceFile, innerClassItem.sourceFile(), message = "inner class sourceFile")
+            assertSame(sourceFile, innerClassItem.sourceFile, message = "inner class sourceFile")
             assertEquals(headerComment, sourceFile.getHeaderComments())
             methodItem.assertPrintedDocumentation(
                 expectedOutput = methodComment,
@@ -962,7 +962,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             )
             fieldItem1.assertPrintedDocumentation(expectedOutput = "", message = "field1")
             pkgItem.assertPrintedDocumentation(expectedOutput = "", message = "package")
-            assertSame(classItem.sourceFile(), classItem1.sourceFile())
+            assertSame(classItem.sourceFile, classItem1.sourceFile)
         }
     }
 

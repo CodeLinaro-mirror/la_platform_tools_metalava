@@ -386,7 +386,7 @@ private constructor(
                 targetLanguages = classToSnapshot.targetLanguages,
                 modifiers = snapshotModifiers(classToSnapshot, cls),
                 documentationFactory = snapshotDocumentation(classToSnapshot, cls),
-                source = sourceFileCache.snapshotSourceFile(cls.sourceFile()),
+                source = sourceFileCache.snapshotSourceFile(cls.sourceFile),
                 classKind = classKind,
                 containingClass = containingClass,
                 containingPackage = containingPackage,
@@ -483,7 +483,7 @@ private constructor(
                         constructorToSnapshot.throwsTypes().map {
                             typeItemFactory.getExceptionType(it)
                         },
-                    implicitConstructor = constructorToSnapshot.isImplicitConstructor(),
+                    implicitConstructor = constructorToSnapshot.isImplicitConstructor,
                     isPrimary = constructorToSnapshot.isPrimary,
                 )
             }
@@ -534,7 +534,7 @@ private constructor(
                     throwsTypes =
                         methodToSnapshot.throwsTypes().map { typeItemFactory.getExceptionType(it) },
                     defaultValueProvider = defaultValueSnapshot.provider(),
-                    isExtensionMethod = methodToSnapshot.isExtensionMethod(),
+                    isExtensionMethod = methodToSnapshot.isExtensionMethod,
                 )
             }
         newMethod.copySelectedApiVariants(methodToSnapshot, method)
@@ -708,7 +708,7 @@ private constructor(
                         )
                 },
                 throwsTypes = oldCtor.throwsTypes().snapshot(typeVariableMap),
-                implicitConstructor = oldCtor.isImplicitConstructor(),
+                implicitConstructor = oldCtor.isImplicitConstructor,
                 isPrimary = oldCtor.isPrimary,
             )
         }
@@ -760,7 +760,7 @@ private constructor(
                 },
                 throwsTypes = oldMethod.throwsTypes().snapshot(typeVariableMap),
                 defaultValueProvider = defaultValueSnapshot.provider(),
-                isExtensionMethod = oldMethod.isExtensionMethod(),
+                isExtensionMethod = oldMethod.isExtensionMethod,
             )
         }
     }
@@ -988,7 +988,7 @@ private constructor(
             return map { parameterItem ->
                 // Retrieve the public name immediately to remove any dependencies on this in the
                 // lambda passed to publicNameProvider.
-                val publicName = parameterItem.publicName()
+                val publicName = parameterItem.publicName
 
                 // The parameter being snapshot may be from a previously released API, which may not
                 // track parameter names and so may have to auto-generate them. This code tries to
@@ -1017,7 +1017,7 @@ private constructor(
                     containingItem = containingItem,
                     parameterIndex = parameterItem.parameterIndex,
                     type = parameterItem.type().snapshot(),
-                    hasDefaultValue = parameterItem.hasDefaultValue(),
+                    hasDefaultValue = parameterItem.hasDefaultValue,
                     kind = parameterItem.kind,
                 )
             }
@@ -1034,7 +1034,7 @@ private constructor(
             typeVariableMap: Map<TypeParameterItem, TypeArgumentTypeItem> = emptyMap(),
         ): List<ParameterItem> {
             return map { parameterItem ->
-                val publicName = parameterItem.publicName()
+                val publicName = parameterItem.publicName
                 val donorParameter =
                     donorParameters
                         ?.takeIf { it.size == size }
@@ -1056,7 +1056,7 @@ private constructor(
                     containingItem = containingItem,
                     parameterIndex = parameterItem.parameterIndex,
                     type = parameterItem.type().snapshot(typeVariableMap),
-                    hasDefaultValue = parameterItem.hasDefaultValue(),
+                    hasDefaultValue = parameterItem.hasDefaultValue,
                     kind = parameterItem.kind,
                 )
             }

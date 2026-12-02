@@ -92,7 +92,7 @@ interface CallableItem :
                     }
                 }
                 if (includeParameterNames) {
-                    append(parameter.publicName() ?: parameter.name())
+                    append(parameter.publicName ?: parameter.name())
                 }
             }
             append(')')

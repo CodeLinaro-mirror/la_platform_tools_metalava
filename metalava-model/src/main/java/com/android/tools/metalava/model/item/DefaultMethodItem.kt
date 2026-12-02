@@ -52,7 +52,7 @@ internal class DefaultMethodItem(
     parameterItemsFactory: ParameterItemsFactory,
     throwsTypes: List<ExceptionTypeItem>,
     private val defaultValueProvider: OptionalValueProvider?,
-    private val isExtensionMethod: Boolean,
+    override val isExtensionMethod: Boolean,
     override val isKotlinProperty: Boolean = false,
 ) :
     DefaultCallableItem(
@@ -73,8 +73,6 @@ internal class DefaultMethodItem(
     MethodItem {
 
     override var inheritedFromItem: MethodItem? = null
-
-    override fun isExtensionMethod(): Boolean = isExtensionMethod
 
     override val defaultValue
         get() = defaultValueProvider?.optionalValue

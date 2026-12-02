@@ -90,7 +90,7 @@ class PsiParameterItemTest : BaseModelTest() {
         ) {
             // Expect classes are ignored by UAST/Kotlin light classes, verify we test actual
             // classes.
-            val actualFile = codebase.assertClass("ActualKt").sourceFile()
+            val actualFile = codebase.assertClass("ActualKt").sourceFile
 
             val functionItem = codebase.assertClass("ActualKt").methods().single()
             with(functionItem) {
@@ -98,17 +98,17 @@ class PsiParameterItemTest : BaseModelTest() {
                 assertEquals(3, parameters.size)
 
                 // receiver
-                assertFalse(parameters[0].hasDefaultValue())
+                assertFalse(parameters[0].hasDefaultValue)
 
                 val parameter = parameters[1]
-                assertTrue(parameter.hasDefaultValue())
+                assertTrue(parameter.hasDefaultValue)
 
                 // continuation
-                assertFalse(parameters[2].hasDefaultValue())
+                assertFalse(parameters[2].hasDefaultValue)
             }
 
             val classItem = codebase.assertClass("Test")
-            assertSame(actualFile, classItem.sourceFile())
+            assertSame(actualFile, classItem.sourceFile)
 
             // When a default constructor has a single optional parameter the compiler generates a
             // no-args constructor overload.
@@ -116,7 +116,7 @@ class PsiParameterItemTest : BaseModelTest() {
             val constructorItem = classItem.assertConstructor(listOf("java.lang.String"))
             with(constructorItem) {
                 val parameter = parameters().single()
-                assertTrue(parameter.hasDefaultValue())
+                assertTrue(parameter.hasDefaultValue)
             }
 
             val methodItem = classItem.methods().single()
@@ -124,11 +124,11 @@ class PsiParameterItemTest : BaseModelTest() {
                 val parameters = parameters()
                 assertEquals(3, parameters.size)
 
-                assertTrue(parameters[0].hasDefaultValue())
+                assertTrue(parameters[0].hasDefaultValue)
 
-                assertTrue(parameters[1].hasDefaultValue())
+                assertTrue(parameters[1].hasDefaultValue)
 
-                assertFalse(parameters[2].hasDefaultValue())
+                assertFalse(parameters[2].hasDefaultValue)
             }
         }
     }

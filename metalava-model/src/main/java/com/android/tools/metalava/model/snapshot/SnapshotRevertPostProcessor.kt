@@ -570,7 +570,7 @@ internal class SnapshotRevertPostProcessor(
             if (!ancestor.hasTypeVariablesInScope()) continue
             val mapping = cls.mapTypeVariables(ancestor)
             if (mapping.isEmpty()) continue
-            for (candidate in ancestor.properties()) {
+            for (candidate in ancestor.properties) {
                 if (!isRevertedPredicate(candidate) && revertItemGetter(candidate) == null) {
                     continue
                 }
@@ -603,7 +603,7 @@ internal class SnapshotRevertPostProcessor(
             if (!ancestor.hasTypeVariablesInScope()) return null
             val mapping = snapshotClass.mapTypeVariables(ancestor)
             if (mapping.isEmpty()) return null
-            return ancestor.properties().firstOrNull { inherited ->
+            return ancestor.properties.firstOrNull { inherited ->
                 matchesSubstitutedProperty(inherited, candidateProperty, mapping)
             }
         }
@@ -883,7 +883,7 @@ internal class SnapshotRevertPostProcessor(
             snapshotClass.addField(newField)
         }
 
-        for (oldProperty in oldClass.properties()) {
+        for (oldProperty in oldClass.properties) {
             if (oldProperty.selectedApi.itemApiVariants.isHiddenOrRemoved()) continue
             if (memberReferenceFilter != null && !memberReferenceFilter.test(oldProperty)) continue
             val remappedProperty =

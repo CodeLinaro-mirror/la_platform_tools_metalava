@@ -393,7 +393,7 @@ private class CoreFlaggedApiLint(
 
     override fun checkHasFlaggedApi(item: SelectableItem) {
         // Cannot flag an implicit constructor.
-        if (item is ConstructorItem && item.isImplicitConstructor()) return
+        if (item is ConstructorItem && item.isImplicitConstructor) return
 
         if (!itemOrAnyContainingClasses(item, FlaggedApiPredicate)) {
             val previouslyReleasedItem = Codebase.findPreviouslyReleased(oldCodebase, item)
@@ -802,7 +802,7 @@ private class RemovedFlaggedApiLint(
     override fun checkHasFlaggedApi(item: SelectableItem) {
         // Cannot flag an implicit constructor directly; its enclosing removed class is checked
         // instead.
-        if (item is ConstructorItem && item.isImplicitConstructor()) return
+        if (item is ConstructorItem && item.isImplicitConstructor) return
 
         // When a class is removed, `SelectedApiUpdater` propagates removed status to all of its
         // constructors, methods, fields, and nested classes (across all nesting depths). Only

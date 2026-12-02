@@ -253,7 +253,7 @@ class DefaultCodebaseStubReplacementTest {
             }
         assertSame(createdTop, replacedTop)
         assertSame(replacedTop, codebase.findClassInCodebase("test.pkg.Outer"))
-        assertEquals(listOf(replacedTop), pkg.topLevelClasses())
+        assertEquals(listOf(replacedTop), pkg.topLevelClasses)
 
         var createdNested: SkeletonClassItem? = null
         val replacedNested =
@@ -269,7 +269,7 @@ class DefaultCodebaseStubReplacementTest {
             }
         assertSame(createdNested, replacedNested)
         assertSame(replacedNested, codebase.findClassInCodebase("test.pkg.Outer.Nested"))
-        assertEquals(listOf(replacedNested), replacedTop.nestedClasses())
+        assertEquals(listOf(replacedNested), replacedTop.nestedClasses)
         assertSame(replacedTop, replacedNested.containingClass())
     }
 
@@ -286,7 +286,7 @@ class DefaultCodebaseStubReplacementTest {
                 origin = ClassOrigin.COMMAND_LINE,
                 containingClass = topStub,
             )
-        assertEquals(listOf(topStub), pkg.topLevelClasses())
+        assertEquals(listOf(topStub), pkg.topLevelClasses)
 
         val replacement =
             codebase.replaceStubClass(topStub) {
@@ -294,8 +294,8 @@ class DefaultCodebaseStubReplacementTest {
             }
         assertSame(replacement, codebase.findClassInCodebase("test.pkg.Outer"))
         assertTrue((replacement as DefaultClassItem).addedToParent)
-        assertEquals(listOf(replacement), pkg.topLevelClasses())
-        assertEquals(listOf(cmdNested), replacement.nestedClasses())
+        assertEquals(listOf(replacement), pkg.topLevelClasses)
+        assertEquals(listOf(cmdNested), replacement.nestedClasses)
         assertSame(replacement, cmdNested.containingClass())
     }
 
@@ -326,9 +326,9 @@ class DefaultCodebaseStubReplacementTest {
                 createClass(itemFactory, pkg, "test.pkg.Outer", origin = ClassOrigin.COMMAND_LINE)
             }
         assertSame(replacement, codebase.findClassInCodebase("test.pkg.Outer"))
-        assertTrue(stubOuter.nestedClasses().isEmpty())
-        assertEquals(listOf(middle), replacement.nestedClasses())
-        assertEquals(listOf(inner), middle.nestedClasses())
+        assertTrue(stubOuter.nestedClasses.isEmpty())
+        assertEquals(listOf(middle), replacement.nestedClasses)
+        assertEquals(listOf(inner), middle.nestedClasses)
         assertSame(replacement, middle.containingClass())
         assertSame(middle, inner.containingClass())
         assertEquals("Outer.Middle", middle.fullName())
@@ -365,7 +365,7 @@ class DefaultCodebaseStubReplacementTest {
         assertTrue(!factoryCalled)
         assertTrue((nestedStub as DefaultClassItem).addedToParent)
         assertSame(nestedStub, codebase.findClassInCodebase("test.pkg.Outer.Nested"))
-        assertEquals(listOf(nestedStub), parent.nestedClasses())
+        assertEquals(listOf(nestedStub), parent.nestedClasses)
         assertSame(nestedStub, leaf.containingClass())
     }
 
@@ -403,10 +403,10 @@ class DefaultCodebaseStubReplacementTest {
         assertTrue(!factoryCalled)
         assertTrue((stubOuter as DefaultClassItem).addedToParent)
         assertSame(stubOuter, codebase.findClassInCodebase("test.pkg.Outer"))
-        assertEquals(listOf(stubOuter), pkg.topLevelClasses())
-        assertEquals(listOf(stubMiddle), stubOuter.nestedClasses())
+        assertEquals(listOf(stubOuter), pkg.topLevelClasses)
+        assertEquals(listOf(stubMiddle), stubOuter.nestedClasses)
         assertSame(stubOuter, stubMiddle.containingClass())
-        assertEquals(listOf(frozenInner), stubMiddle.nestedClasses())
+        assertEquals(listOf(frozenInner), stubMiddle.nestedClasses)
         assertSame(stubMiddle, frozenInner.containingClass())
     }
 
@@ -449,8 +449,8 @@ class DefaultCodebaseStubReplacementTest {
         assertContains(exception.message.orEmpty(), "Cannot modify frozen")
         assertTrue(!factoryCalled)
         assertSame(stubOuter, codebase.findClassInCodebase("test.pkg.Outer"))
-        assertEquals(listOf(stubOuter), pkg.topLevelClasses())
-        assertEquals(listOf(cmdNested), stubOuter.nestedClasses())
+        assertEquals(listOf(stubOuter), pkg.topLevelClasses)
+        assertEquals(listOf(cmdNested), stubOuter.nestedClasses)
         assertSame(stubOuter, cmdNested.containingClass())
         assertSame(stubOuter, frozenUnattached.containingClass())
     }

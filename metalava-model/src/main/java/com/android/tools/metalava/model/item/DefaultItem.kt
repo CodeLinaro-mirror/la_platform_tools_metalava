@@ -39,7 +39,7 @@ internal sealed class DefaultItem(
     final override val fileLocation: FileLocation
         get() =
             fileLocationSource.fileLocation(sourcePosition)
-                ?: sourceFile()?.fileLocation(sourcePosition)
+                ?: sourceFile?.fileLocation(sourcePosition)
                 ?: FileLocation.UNKNOWN
 
     /**
@@ -48,7 +48,7 @@ internal sealed class DefaultItem(
      */
     protected fun duplicateFileLocationSource(): FileLocationSource =
         if (fileLocationSource == FileLocationSource.NONE) {
-            FileLocationSource.fromSourceFile(sourceFile())
+            FileLocationSource.fromSourceFile(sourceFile)
         } else {
             fileLocationSource
         }

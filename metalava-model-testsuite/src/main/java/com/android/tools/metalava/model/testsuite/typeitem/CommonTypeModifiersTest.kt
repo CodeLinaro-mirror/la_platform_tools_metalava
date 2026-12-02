@@ -806,7 +806,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
             val paramType = method.parameters().single().type()
             val fieldType = foo.fields().single().type()
             // Properties can't be defined in java, this is only present for signature type
-            val propertyType = foo.properties().singleOrNull()?.type()
+            val propertyType = foo.properties.singleOrNull()?.type()
 
             // Do full check for one type, then verify the others are equal
             returnType.assertArrayTypeItem {
@@ -2054,7 +2054,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val nullableStringProp = fooClass.properties().single { it.name() == "nullableString" }
+            val nullableStringProp = fooClass.properties.single { it.name() == "nullableString" }
             nullableStringProp.type().assertHasNullableNullability(expectAnnotation = false)
             nullableStringProp.getter!!
                 .returnType()
@@ -2066,7 +2066,7 @@ class CommonTypeModifiersTest : BaseModelTest() {
                 .assertHasNullableNullability(expectAnnotation = false)
 
             val nonNullListProp =
-                fooClass.properties().single { it.name() == "nonNullListNullableString" }
+                fooClass.properties.single { it.name() == "nonNullListNullableString" }
             val propType = nonNullListProp.type()
             val getterType = nonNullListProp.getter!!.returnType()
             val setterType = nonNullListProp.setter!!.parameters().single().type()

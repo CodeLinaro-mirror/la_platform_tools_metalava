@@ -201,7 +201,7 @@ class ClassMemberInitializerTest {
             )
 
         // Calling properties() first triggers PROPERTIES, which in turn triggers METHODS.
-        assertEquals(0, classItem.properties().size)
+        assertEquals(0, classItem.properties.size)
         assertEquals(
             listOf(ClassMemberMask.PROPERTIES, ClassMemberMask.METHODS),
             initializedMasks,

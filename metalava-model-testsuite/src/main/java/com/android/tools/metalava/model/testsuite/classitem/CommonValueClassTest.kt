@@ -50,7 +50,7 @@ class CommonValueClassTest : BaseModelTest() {
             assertTrue(publicConstructor.isPrimary)
             assertTrue(publicConstructor.modifiers.isPublic)
 
-            val publicConstructorProperty = publicConstructorClass.properties().single()
+            val publicConstructorProperty = publicConstructorClass.properties.single()
             assertTrue(publicConstructorProperty.isPublic)
             assertNotNull(publicConstructorProperty.constructorParameter)
             assertNotNull(publicConstructorProperty.backingField)
@@ -60,7 +60,7 @@ class CommonValueClassTest : BaseModelTest() {
             assertTrue(privateConstructor.isPrimary)
             assertTrue(privateConstructor.modifiers.isPrivate)
 
-            val privateConstructorProperty = privateConstructorClass.properties().single()
+            val privateConstructorProperty = privateConstructorClass.properties.single()
             // The constructor is private, but the property is public
             assertTrue(privateConstructorProperty.isPublic)
             assertNotNull(privateConstructorProperty.constructorParameter)
@@ -110,7 +110,7 @@ class CommonValueClassTest : BaseModelTest() {
             val primaryConstructor = valueClass.constructors().single()
             assertTrue(primaryConstructor.isPrimary, "Expected a primary constructor")
             val param = primaryConstructor.parameters().single()
-            assertTrue(param.hasDefaultValue(), "Expected a default value")
+            assertTrue(param.hasDefaultValue, "Expected a default value")
         }
     }
 

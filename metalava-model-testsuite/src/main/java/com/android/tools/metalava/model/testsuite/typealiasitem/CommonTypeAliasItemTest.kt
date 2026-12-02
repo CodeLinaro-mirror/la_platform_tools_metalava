@@ -74,7 +74,7 @@ class CommonTypeAliasItemTest : BaseModelTest() {
         ) {
             val pkg = codebase.assertPackage("test.pkg")
 
-            val typeAlias = pkg.topLevelClasses().single { it.simpleName() == "Foo" }
+            val typeAlias = pkg.topLevelClasses.single { it.simpleName() == "Foo" }
             assertThat(typeAlias.classKind).isEqualTo(ClassKind.TYPEALIAS)
 
             assertThat(pkg.allClasses().toList()).contains(typeAlias)

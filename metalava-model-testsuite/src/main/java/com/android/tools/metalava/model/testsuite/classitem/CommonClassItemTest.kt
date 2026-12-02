@@ -82,7 +82,7 @@ class CommonClassItemTest : BaseModelTest() {
             assertEquals(1, testClass.constructors().size)
             assertEquals(emptyList(), testClass.methods())
             assertEquals(emptyList(), testClass.fields())
-            assertEquals(emptyList(), testClass.properties())
+            assertEquals(emptyList(), testClass.properties)
         }
     }
 
@@ -1920,7 +1920,7 @@ class CommonClassItemTest : BaseModelTest() {
                     inaccessibleClass.uninitializedMembers and javaMembers,
                 )
 
-                inaccessibleClass.properties()
+                inaccessibleClass.properties
                 assertEquals(ClassMemberMask.NONE, inaccessibleClass.uninitializedMembers)
             }
         }

@@ -49,7 +49,7 @@ internal class DefaultConstructorItem(
     returnType: ClassTypeItem,
     parameterItemsFactory: ParameterItemsFactory,
     throwsTypes: List<ExceptionTypeItem>,
-    private val implicitConstructor: Boolean,
+    implicitConstructor: Boolean,
     isPrimary: Boolean = false,
 ) :
     DefaultCallableItem(
@@ -83,7 +83,7 @@ internal class DefaultConstructorItem(
         super.setType(type as ClassTypeItem)
     }
 
-    override fun isImplicitConstructor() = implicitConstructor
+    override val isImplicitConstructor: Boolean = implicitConstructor
 
     companion object {
         fun createImplicitDefaultConstructor(

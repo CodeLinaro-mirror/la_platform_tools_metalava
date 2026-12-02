@@ -672,7 +672,7 @@ class CommonTypeItemTest : BaseModelTest() {
             val foo = codebase.assertClass("test.pkg.Foo")
             val fooParam = foo.typeParameterList.single()
 
-            val propertyType = foo.properties().single { it.name() == "foo" }.type()
+            val propertyType = foo.properties.single { it.name() == "foo" }.type()
             propertyType.assertReferencesTypeParameter(fooParam)
         }
     }

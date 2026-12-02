@@ -307,7 +307,7 @@ class SignatureWriter(
                 }
             }
         }
-        cls.nestedClasses().forEach { nestedClass ->
+        cls.nestedClasses.forEach { nestedClass ->
             // The reason we want to prevent class annotations from being passed down to
             // inner annotations is because adding an experimental annotation to the inner
             // annotation definition makes usages of the inner annotation on methods/parameters
@@ -510,7 +510,7 @@ class SignatureWriter(
             if (writtenParams > 0) {
                 write(", ")
             }
-            if (parameter.hasDefaultValue() && includeDefaultParameterValues) {
+            if (parameter.hasDefaultValue && includeDefaultParameterValues) {
                 // Indicate the parameter has a default.
                 write("optional ")
             }
@@ -525,14 +525,14 @@ class SignatureWriter(
             if (kotlinNameTypeOrder) {
                 // Kotlin style: the parameter must have a name (use `_` if it doesn't have a public
                 // name). Write the name and then the type.
-                val name = parameter.publicName() ?: "_"
+                val name = parameter.publicName ?: "_"
                 write(name)
                 write(": ")
                 writeType(parameter.type())
             } else {
                 // Java style: write the type, then the name if it has a public name.
                 writeType(parameter.type())
-                val name = parameter.publicName()
+                val name = parameter.publicName
                 if (name != null) {
                     write(" ")
                     write(name)

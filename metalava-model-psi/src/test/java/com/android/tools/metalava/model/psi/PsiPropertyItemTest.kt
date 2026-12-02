@@ -34,7 +34,7 @@ class PsiPropertyItemTest : BaseModelTest() {
     @Test
     fun `primary constructor properties have constructor parameters`() {
         runCodebaseTest(kotlin("class Foo(val myVal: Int)")) {
-            val myVal = codebase.assertClass("Foo").properties().single()
+            val myVal = codebase.assertClass("Foo").properties.single()
 
             assertNotNull(myVal.constructorParameter)
             assertSame(myVal, myVal.constructorParameter?.property)
@@ -53,7 +53,7 @@ class PsiPropertyItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val properties = codebase.assertClass("Foo").properties()
+            val properties = codebase.assertClass("Foo").properties
             val myVal = properties.single { it.name() == "myVal" }
             val myVar = properties.single { it.name() == "myVar" }
 
@@ -71,7 +71,7 @@ class PsiPropertyItemTest : BaseModelTest() {
     @Test
     fun `var properties have setters`() {
         runCodebaseTest(kotlin("class Foo { var myVar: Int = 0 }")) {
-            val myVar = codebase.assertClass("Foo").properties().single()
+            val myVar = codebase.assertClass("Foo").properties.single()
 
             assertNotNull(myVar.setter)
             assertEquals("setMyVar", myVar.setter?.name())
@@ -97,7 +97,7 @@ class PsiPropertyItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val properties = codebase.assertClass("Foo").properties()
+            val properties = codebase.assertClass("Foo").properties
             val internalSet = properties.single { it.name() == "internalSet" }
             val privateSet = properties.single { it.name() == "privateSet" }
             val privateCustomSet = properties.single { it.name() == "privateCustomSet" }
@@ -128,7 +128,7 @@ class PsiPropertyItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val properties = codebase.assertClass("Foo").properties()
+            val properties = codebase.assertClass("Foo").properties
             val withField = properties.single { it.name() == "withField" }
             val withoutField = properties.single { it.name() == "withoutField" }
 
@@ -220,7 +220,7 @@ class PsiPropertyItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val properties = codebase.assertClass("Foo").properties()
+            val properties = codebase.assertClass("Foo").properties
             val withField = properties.single { it.name() == "withField" }
             val withoutField = properties.single { it.name() == "withoutField" }
             val withoutFieldOnGetter = properties.single { it.name() == "withoutFieldOnGetter" }
@@ -317,7 +317,7 @@ class PsiPropertyItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val properties = codebase.assertClass("Foo").properties()
+            val properties = codebase.assertClass("Foo").properties
             val parameter = properties.single { it.name() == "parameter" }
             val body = properties.single { it.name() == "body" }
             val accessors = properties.single { it.name() == "accessors" }
@@ -369,11 +369,11 @@ class PsiPropertyItemTest : BaseModelTest() {
                     "other.pkg.OuterAnnotation.NestedAnnotation1",
                     "other.pkg.OuterAnnotation.NestedAnnotation2",
                 ),
-                outerAnnotation.nestedClasses().map { it.qualifiedName() }.sorted(),
+                outerAnnotation.nestedClasses.map { it.qualifiedName() }.sorted(),
             )
             assertEquals(
                 listOf("prop1", "prop2"),
-                outerAnnotation.properties().map { it.name() }.sorted(),
+                outerAnnotation.properties.map { it.name() }.sorted(),
             )
         }
     }

@@ -49,8 +49,8 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
     )
     override fun isConstructor() = false
 
-    /** Returns true if this method is a Kotlin extension method */
-    fun isExtensionMethod(): Boolean
+    /** True if this method is a Kotlin extension method */
+    val isExtensionMethod: Boolean
 
     /** Returns the super methods that this method is overriding */
     fun superMethods(): List<MethodItem>

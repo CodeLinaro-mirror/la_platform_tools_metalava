@@ -42,7 +42,7 @@ class SourceConstructorItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val constructorItem = fooClass.assertConstructor(emptyList())
 
-            assertTrue(constructorItem.isImplicitConstructor(), message = "isImplicitConstructor")
+            assertTrue(constructorItem.isImplicitConstructor, message = "isImplicitConstructor")
         }
     }
 
@@ -63,7 +63,7 @@ class SourceConstructorItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val constructorItem = fooClass.assertConstructor(emptyList())
 
-            assertFalse(constructorItem.isImplicitConstructor(), message = "!isImplicitConstructor")
+            assertFalse(constructorItem.isImplicitConstructor, message = "!isImplicitConstructor")
         }
     }
 
@@ -88,7 +88,7 @@ class SourceConstructorItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val constructorItem = fooClass.assertConstructor(emptyList())
 
-            assertTrue(constructorItem.isImplicitConstructor(), message = "isImplicitConstructor")
+            assertTrue(constructorItem.isImplicitConstructor, message = "isImplicitConstructor")
             assertTrue(constructorItem.modifiers.isPrivate, message = "isPrivate")
         }
     }

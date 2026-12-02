@@ -114,7 +114,7 @@ class NullabilityAnnotationsValidator(
                     }
 
                     override fun visitParameter(parameter: ParameterItem) {
-                        parameter.containingCallable()?.let { containingCallable ->
+                        parameter.containingCallable?.let { containingCallable ->
                             checkItem(
                                 containingCallable,
                                 parameter.toString(),

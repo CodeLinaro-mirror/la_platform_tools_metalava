@@ -68,7 +68,8 @@ internal class DefaultPackageItem(
 
     override fun qualifiedName(): String = qualifiedName
 
-    override fun topLevelClasses(): List<ClassItem> = topClasses
+    override val topLevelClasses: List<ClassItem>
+        get() = topClasses
 
     override val containingScope: ReferencableNameScope?
         get() =

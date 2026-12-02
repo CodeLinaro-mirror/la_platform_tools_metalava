@@ -1621,7 +1621,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             // No property is created, because it cannot be used from source
-            assertThat(fooClass.properties()).isEmpty()
+            assertThat(fooClass.properties).isEmpty()
 
             val getter = fooClass.assertMethod("getFoo-RVb1_dM", emptyList())
             assertThat(getter.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
@@ -1740,7 +1740,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 )
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            assertThat(fooClass.properties()).isEmpty()
+            assertThat(fooClass.properties).isEmpty()
             val getter = fooClass.assertMethod("getDeprecatedProperty", emptyList())
             assertThat(getter.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
             val setter = fooClass.assertMethod("setDeprecatedProperty", listOf("int"))
@@ -1940,7 +1940,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val kotlinCtor = fooClass.assertConstructor(listOf("test.pkg.IntValue"))
             assertThat(kotlinCtor.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            assertThat(kotlinCtor.parameters().single().hasDefaultValue()).isTrue()
+            assertThat(kotlinCtor.parameters().single().hasDefaultValue).isTrue()
 
             val bytecodeCtor =
                 fooClass.assertConstructor(

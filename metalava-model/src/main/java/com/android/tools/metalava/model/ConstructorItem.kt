@@ -69,5 +69,6 @@ interface ConstructorItem : CallableItem, ApiConstructor {
      * True if this is a [ConstructorItem] that was created implicitly by the compiler and so does
      * not have any corresponding source code.
      */
-    fun isImplicitConstructor(): Boolean = false
+    val isImplicitConstructor: Boolean
+        get() = false
 }
