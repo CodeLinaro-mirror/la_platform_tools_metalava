@@ -107,6 +107,19 @@ internal open class ParsedSignatureType(
     override fun toTypeString(spaceBetweenTypeArguments: Boolean): String =
         if (spaceBetweenTypeArguments) cachedSpacedTypeString else cachedTypeString
 
+    /**
+     * Formats the compact source-style representation of this type while preserving `?` and `!`
+     * nullability suffixes, used to distinguish `@KotlinOnly` callable overloads during merging.
+     */
+    internal fun toNullabilityAwareTypeString(): String =
+        STREAMING_TYPE_RESOLVER.resolveSourceType(
+            rawType,
+            scope = scope,
+            isVarargs = varargsFlag,
+            spaceBetweenTypeArguments = false,
+            includeNullability = true,
+        )
+
     override fun toErasedTypeString(): String = cachedErasedTypeString
 
     override fun toSimpleTypeString(): String = cachedSimpleTypeString
@@ -372,9 +385,15 @@ internal open class ParsedSignatureType(
 internal class ParsedClassType(
     rawType: String,
     scope: ErasedTypeScope,
+
+    /** Optional precomputed JVM descriptor (used for class self-types to preserve `$` nesting). */
+    private val explicitJvmDescriptor: String? = null,
 ) : ParsedSignatureType(rawType, scope, varargsFlag = false), ApiClassType {
     override val qualifiedName: String
         get() = toErasedTypeString()
+
+    override val jvmDescriptor: String
+        get() = explicitJvmDescriptor ?: super.jvmDescriptor
 
     override val arguments: List<ApiType> by
         lazy(LazyThreadSafetyMode.NONE) { parseInnermostTypeArguments(rawType, scope) }

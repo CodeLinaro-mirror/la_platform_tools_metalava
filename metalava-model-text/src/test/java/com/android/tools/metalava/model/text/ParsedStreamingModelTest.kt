@@ -501,4 +501,90 @@ class ParsedStreamingModelTest {
         assertEquals(1, collector.currentPackageLocation.line)
         assertEquals(2, completed.header.fileLocation.line)
     }
+
+    @Test
+    fun `ParsedClass selfClassType preserves root-package names and drops outer args when static`() {
+        val sample = parseSingleClass("package test.pkg {\n  public class Seed {}\n}")
+        val sampleStatic = parseSingleClass("package test.pkg {\n  public static class Seed {}\n}")
+        val rootStub = ParsedPackageStub("", sample.containingPackage.modifiers)
+        val typeParams =
+            listOf(
+                ParsedTypeParameter("A", isReified = false, bounds = emptyList()),
+                ParsedTypeParameter("B", isReified = false, bounds = emptyList()),
+            )
+        val scope = ErasedTypeScope.Empty.extend(typeParams, STREAMING_TYPE_RESOLVER)
+        val header =
+            ParsedClassHeader(
+                packageName = "",
+                fullName = "Outer.Pair",
+                classKind = sample.header.classKind,
+                modifiers = sample.header.modifiers,
+                targetLanguages = sample.header.targetLanguages,
+                fileLocation = sample.header.fileLocation,
+                typeParameters = typeParams,
+                explicitSuperClassTypeString = null,
+                explicitInterfaceTypeStrings = emptyList(),
+                isForRemoval = false,
+                packageStub = rootStub,
+            )
+        val cls = ParsedClass(header, scope, emptyList(), emptyList(), emptyList())
+        val selfType = cls.selfClassType
+        assertEquals("Outer.Pair", selfType.qualifiedName)
+        assertEquals("Outer.Pair<A,B>", selfType.toTypeString())
+        assertEquals("Outer.Pair<A, B>", selfType.toTypeString(spaceBetweenTypeArguments = true))
+        assertEquals("Outer.Pair", selfType.toErasedTypeString())
+        assertEquals("Outer.Pair<A,B>", selfType.toSimpleTypeString())
+        assertEquals("Outer.Pair<A,B>", selfType.toString())
+        assertEquals("LOuter\$Pair;", selfType.jvmDescriptor)
+        assertThat(selfType.arguments.map { it.toTypeString() }).containsExactly("A", "B").inOrder()
+
+        val outerScope =
+            ErasedTypeScope.Empty.extend(
+                listOf(ParsedTypeParameter("T", isReified = false, bounds = emptyList())),
+                STREAMING_TYPE_RESOLVER,
+            )
+        val nonStaticScope = outerScope.extend(typeParams, STREAMING_TYPE_RESOLVER)
+        val merger = ParsedClassMerger(allowClassModifierChanges = true)
+
+        val nonStaticClass =
+            ParsedClass(
+                header.copy(selfTypeString = "Outer<T>.Pair<A, B>"),
+                nonStaticScope,
+                emptyList(),
+                emptyList(),
+                emptyList(),
+            )
+        val staticClass =
+            ParsedClass(
+                header.copy(modifiers = sampleStatic.header.modifiers, selfTypeString = null),
+                scope,
+                emptyList(),
+                emptyList(),
+                emptyList(),
+            )
+        val mergedToStatic = merger.merge(narrower = nonStaticClass, wider = staticClass)
+        assertNull(mergedToStatic.header.selfTypeString)
+        assertEquals("Outer.Pair<A,B>", mergedToStatic.selfClassType.toTypeString())
+        assertEquals("Outer.Pair<A,B>", mergedToStatic.selfClassType.toString())
+        assertFalse(mergedToStatic.typeScope.contains("T"))
+        assertTrue(mergedToStatic.typeScope.contains("A"))
+
+        val nonStaticWider =
+            ParsedClass(
+                header.copy(
+                    selfTypeString = "Outer<T>.Pair<A, B>",
+                    explicitSuperClassTypeString = "test.pkg.Base<T>",
+                ),
+                nonStaticScope,
+                emptyList(),
+                emptyList(),
+                emptyList(),
+            )
+        val mergedToNonStatic = merger.merge(narrower = staticClass, wider = nonStaticWider)
+        assertEquals("Outer<T>.Pair<A, B>", mergedToNonStatic.header.selfTypeString)
+        assertEquals("Outer<T>.Pair<A,B>", mergedToNonStatic.selfClassType.toTypeString())
+        assertTrue(mergedToNonStatic.typeScope.contains("T"))
+        assertTrue(mergedToNonStatic.typeScope.contains("A"))
+        assertEquals("test.pkg.Base<T>", mergedToNonStatic.superClassType?.toTypeString())
+    }
 }

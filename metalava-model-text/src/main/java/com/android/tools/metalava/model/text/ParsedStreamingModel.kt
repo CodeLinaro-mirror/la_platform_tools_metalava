@@ -75,6 +75,13 @@ internal class EnclosingClassInfo(
 
     /** Full [ErasedTypeScope] visible inside the enclosing class (including its own ancestors). */
     val typeScope: ErasedTypeScope,
+
+    /**
+     * Qualified source type string representing this enclosing class (including its own type
+     * parameters and, when non-static, any enclosing class type parameters), used as the qualifier
+     * prefix for non-static inner class constructor return types.
+     */
+    val selfTypeString: String,
 )
 
 /**
@@ -109,6 +116,12 @@ internal class ParsedClassHeader(
 
     /** Shared codebase-free [ApiPackage] stub for [packageName]. */
     val packageStub: ParsedPackageStub,
+
+    /**
+     * Optional qualified self type string including outer class type parameters for non-static
+     * inner classes.
+     */
+    val selfTypeString: String? = null,
 ) : ApiClassHeader {
     override val qualifiedName: String =
         if (packageName.isEmpty()) fullName else "$packageName.$fullName"
@@ -125,6 +138,7 @@ internal class ParsedClassHeader(
         explicitInterfaceTypeStrings: List<String> = this.explicitInterfaceTypeStrings,
         isForRemoval: Boolean = this.isForRemoval,
         packageStub: ParsedPackageStub = this.packageStub,
+        selfTypeString: String? = this.selfTypeString,
     ): ParsedClassHeader =
         ParsedClassHeader(
             packageName = packageName,
@@ -138,6 +152,7 @@ internal class ParsedClassHeader(
             explicitInterfaceTypeStrings = explicitInterfaceTypeStrings,
             isForRemoval = isForRemoval,
             packageStub = packageStub,
+            selfTypeString = selfTypeString,
         )
 }
 
@@ -198,21 +213,44 @@ internal class ParsedClass(
     /** Shared [ApiClassType] representing this class, reused as [ParsedConstructor.returnType]. */
     internal val selfClassType: ApiClassType by
         lazy(LazyThreadSafetyMode.NONE) {
-            val segments = fullName.split('.')
-            var outer: ClassTypeItem? = null
-            var prefix = packageName
-            for (segment in segments) {
-                val qName = if (prefix.isEmpty()) segment else "$prefix.$segment"
-                outer =
-                    TypeItem.createClassType(
-                        modifiers = TypeModifiers.emptyNonNullModifiers,
-                        qualifiedName = qName,
-                        arguments = emptyList(),
-                        outerClassType = outer,
-                    )
-                prefix = qName
+            val rawSelf =
+                header.selfTypeString
+                    ?: if (header.typeParameters.isEmpty()) {
+                        qualifiedName
+                    } else {
+                        header.typeParameters.joinToString(
+                            prefix = "$qualifiedName<",
+                            postfix = ">",
+                        ) {
+                            it.name
+                        }
+                    }
+            if (packageName.isEmpty()) {
+                val compact = rawSelf.replace(", ", ",")
+                val selfQualifiedName = qualifiedName
+                val descriptor = "L$jvmInternalName;"
+                object : ApiClassType {
+                    override val qualifiedName: String = selfQualifiedName
+                    override val jvmDescriptor: String = descriptor
+                    override val arguments: List<ApiType> by
+                        lazy(LazyThreadSafetyMode.NONE) {
+                            ParsedSignatureType.parseInnermostTypeArguments(rawSelf, typeScope)
+                        }
+
+                    override fun toTypeString(): String = compact
+
+                    override fun toTypeString(spaceBetweenTypeArguments: Boolean): String =
+                        if (spaceBetweenTypeArguments) rawSelf else compact
+
+                    override fun toErasedTypeString(): String = selfQualifiedName
+
+                    override fun toSimpleTypeString(): String = compact
+
+                    override fun toString(): String = compact
+                }
+            } else {
+                ParsedClassType(rawSelf, typeScope, explicitJvmDescriptor = "L$jvmInternalName;")
             }
-            outer!!
         }
 
     override val superClassType: ApiClassType? by
