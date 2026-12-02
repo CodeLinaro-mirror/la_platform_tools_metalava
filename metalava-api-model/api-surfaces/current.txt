@@ -229,6 +229,21 @@ package com.android.tools.metalava.api.model {
     property public abstract com.android.tools.metalava.api.model.ApiType type;
   }
 
+  public final class ApiTargetLanguage {
+    method @InaccessibleFromKotlin public String getName();
+    property public String name;
+    field public static final com.android.tools.metalava.api.model.ApiTargetLanguage BYTECODE;
+    field public static final com.android.tools.metalava.api.model.ApiTargetLanguage.Companion Companion;
+    field public static final com.android.tools.metalava.api.model.ApiTargetLanguage JAVA;
+    field public static final com.android.tools.metalava.api.model.ApiTargetLanguage KOTLIN;
+  }
+
+  public static final class ApiTargetLanguage.Companion {
+    property public com.android.tools.metalava.api.model.ApiTargetLanguage BYTECODE;
+    property public com.android.tools.metalava.api.model.ApiTargetLanguage JAVA;
+    property public com.android.tools.metalava.api.model.ApiTargetLanguage KOTLIN;
+  }
+
   public interface ApiType {
     method public String toErasedTypeString();
     method public String toSimpleTypeString();

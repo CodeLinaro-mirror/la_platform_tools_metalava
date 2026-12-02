@@ -19,6 +19,7 @@
 package com.android.tools.metalava.api.signature
 
 import com.android.tools.metalava.api.model.ApiCodebase
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.FakeApiCodebase
 import com.android.tools.metalava.api.model.FakeApiPackage
 import com.android.tools.metalava.api.model.InternalMetalavaModelApi
@@ -66,6 +67,23 @@ class SignatureReaderTest {
         assertThat(textInput.readContents()).isEqualTo("package foo {}")
         val reuseEx = assertThrows(IllegalStateException::class.java) { streamInput.readContents() }
         assertThat(reuseEx.message).contains("stream.txt")
+    }
+
+    @Test
+    fun `ApiTargetLanguage exposes lowercase names and toString`() {
+        assertThat(
+                listOf(
+                        ApiTargetLanguage.KOTLIN,
+                        ApiTargetLanguage.JAVA,
+                        ApiTargetLanguage.BYTECODE,
+                    )
+                    .map { it.name to it.toString() }
+            )
+            .containsExactly(
+                "kotlin" to "kotlin",
+                "java" to "java",
+                "bytecode" to "bytecode",
+            )
     }
 
     @Test

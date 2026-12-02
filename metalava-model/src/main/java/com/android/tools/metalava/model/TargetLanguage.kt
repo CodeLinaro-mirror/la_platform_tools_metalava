@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiTargetLanguage
+import java.util.Collections
 import java.util.EnumSet
 
 /**
@@ -36,8 +38,58 @@ enum class TargetLanguage {
     /** [Item]s with [JAVA] as a [TargetLanguage] can be referenced from Java source code. */
     JAVA,
     /** [Item]s with [BYTECODE] as a [TargetLanguage] can be referenced from compiled bytecode. */
-    BYTECODE
+    BYTECODE;
+
+    /** Maps this internal [TargetLanguage] to its public [ApiTargetLanguage] counterpart. */
+    fun toApiTargetLanguage(): ApiTargetLanguage =
+        when (this) {
+            KOTLIN -> ApiTargetLanguage.KOTLIN
+            JAVA -> ApiTargetLanguage.JAVA
+            BYTECODE -> ApiTargetLanguage.BYTECODE
+        }
 }
+
+/** Maps a public [ApiTargetLanguage] constant to its internal [TargetLanguage] counterpart. */
+fun ApiTargetLanguage.toTargetLanguage(): TargetLanguage =
+    when (this) {
+        ApiTargetLanguage.KOTLIN -> TargetLanguage.KOTLIN
+        ApiTargetLanguage.JAVA -> TargetLanguage.JAVA
+        ApiTargetLanguage.BYTECODE -> TargetLanguage.BYTECODE
+        else -> error("Unsupported ApiTargetLanguage: $this")
+    }
+
+/** Pre-allocated immutable [ApiTargetLanguage] sets matching common [TargetLanguageSet]s. */
+private object ApiTargetLanguageSets {
+    val ALL: Set<ApiTargetLanguage> =
+        Collections.unmodifiableSet(
+            setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE)
+        )
+    val KOTLIN_ONLY: Set<ApiTargetLanguage> = setOf(ApiTargetLanguage.KOTLIN)
+    val BYTECODE_ONLY: Set<ApiTargetLanguage> = setOf(ApiTargetLanguage.BYTECODE)
+    val NOT_KOTLIN: Set<ApiTargetLanguage> =
+        Collections.unmodifiableSet(setOf(ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE))
+    val NOT_JAVA: Set<ApiTargetLanguage> =
+        Collections.unmodifiableSet(setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.BYTECODE))
+    val SOURCE: Set<ApiTargetLanguage> =
+        Collections.unmodifiableSet(setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA))
+}
+
+/** Maps a set of internal [TargetLanguage]s to an immutable set of [ApiTargetLanguage]s. */
+fun Set<TargetLanguage>.toApiTargetLanguages(): Set<ApiTargetLanguage> =
+    when (this) {
+        TargetLanguageSet.ALL -> ApiTargetLanguageSets.ALL
+        TargetLanguageSet.KOTLIN_ONLY -> ApiTargetLanguageSets.KOTLIN_ONLY
+        TargetLanguageSet.BYTECODE_ONLY -> ApiTargetLanguageSets.BYTECODE_ONLY
+        TargetLanguageSet.NOT_KOTLIN -> ApiTargetLanguageSets.NOT_KOTLIN
+        TargetLanguageSet.NOT_JAVA -> ApiTargetLanguageSets.NOT_JAVA
+        TargetLanguageSet.SOURCE -> ApiTargetLanguageSets.SOURCE
+        else ->
+            if (isEmpty()) {
+                emptySet()
+            } else {
+                Collections.unmodifiableSet(mapTo(LinkedHashSet(size)) { it.toApiTargetLanguage() })
+            }
+    }
 
 /** Standard sets of [TargetLanguage]s. */
 object TargetLanguageSet {

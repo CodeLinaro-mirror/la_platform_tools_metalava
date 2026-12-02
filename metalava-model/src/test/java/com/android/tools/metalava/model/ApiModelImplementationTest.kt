@@ -27,6 +27,7 @@ import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiLiteralValue
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiModifiers
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiValue
 import com.android.tools.metalava.api.model.ApiVisibility
@@ -40,6 +41,7 @@ import com.android.tools.metalava.api.model.isStatic
 import com.android.tools.metalava.model.type.TypeItemParser
 import com.android.tools.metalava.model.value.Value
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -108,6 +110,44 @@ class ApiModelImplementationTest {
         assertSame(anno, foundAnno)
         assertEquals(listOf<ApiAnnotation>(anno), apiModifiers.annotations)
         assertNull(apiModifiers.findAnnotation("test.Missing"))
+    }
+
+    @Test
+    fun `TargetLanguage maps all entries and sets to unmodifiable ApiTargetLanguage sets`() {
+        assertEquals(ApiTargetLanguage.KOTLIN, TargetLanguage.KOTLIN.toApiTargetLanguage())
+        assertEquals(ApiTargetLanguage.JAVA, TargetLanguage.JAVA.toApiTargetLanguage())
+        assertEquals(ApiTargetLanguage.BYTECODE, TargetLanguage.BYTECODE.toApiTargetLanguage())
+
+        val cases =
+            listOf(
+                TargetLanguageSet.ALL to
+                    setOf(
+                        ApiTargetLanguage.KOTLIN,
+                        ApiTargetLanguage.JAVA,
+                        ApiTargetLanguage.BYTECODE,
+                    ),
+                TargetLanguageSet.KOTLIN_ONLY to setOf(ApiTargetLanguage.KOTLIN),
+                TargetLanguageSet.BYTECODE_ONLY to setOf(ApiTargetLanguage.BYTECODE),
+                TargetLanguageSet.NOT_KOTLIN to
+                    setOf(ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE),
+                TargetLanguageSet.NOT_JAVA to
+                    setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.BYTECODE),
+                TargetLanguageSet.SOURCE to setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA),
+                setOf(TargetLanguage.JAVA) to setOf(ApiTargetLanguage.JAVA),
+                emptySet<TargetLanguage>() to emptySet(),
+            )
+        for ((input, expected) in cases) {
+            val mapped = input.toApiTargetLanguages()
+            assertEquals(expected, mapped)
+            if (mapped.isEmpty()) {
+                assertFalse(mapped is MutableSet<*>)
+            } else {
+                @Suppress("UNCHECKED_CAST") val asMutable = mapped as MutableSet<ApiTargetLanguage>
+                assertFailsWith<UnsupportedOperationException> {
+                    asMutable.add(ApiTargetLanguage.JAVA)
+                }
+            }
+        }
     }
 
     @Test
