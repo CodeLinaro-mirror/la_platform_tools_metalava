@@ -16,9 +16,12 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
+import com.android.tools.metalava.intDefAnnotationSource
 import com.android.tools.metalava.testing.java
 
 object PolicyDefinitionAnnotationTestFiles {
+
+    val INT_DEF_ANNOTATION_SOURCE = intDefAnnotationSource
 
     val ANDROID_MANIFEST_SOURCE =
         java(

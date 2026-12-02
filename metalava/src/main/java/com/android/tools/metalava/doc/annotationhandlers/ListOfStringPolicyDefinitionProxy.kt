@@ -16,23 +16,7 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.model.AnnotationItem
-import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.annotation.binding.bindTo
-
-/** Handles @android.processor.devicepolicy.ListOfStringPolicyDefinition annotation. */
-class ListOfStringPolicyAnnotationHandler(context: DevicePolicyContext) :
-    BaseDevicePolicyAnnotationHandler(context) {
-
-    /**
-     * Processes the [ListOfStringPolicyDefinitionProxy] and returns the documentation for the
-     * policy.
-     */
-    override fun processPolicyAnnotation(annotation: AnnotationItem, item: Item): String {
-        val proxy = annotation.bindTo<ListOfStringPolicyDefinitionProxy>(item) ?: return ""
-        return generateDocs(proxy, item)
-    }
-}
 
 /**
  * Proxy class bound to an instance of the

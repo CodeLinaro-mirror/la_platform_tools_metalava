@@ -18,9 +18,7 @@ package com.android.tools.metalava.doc.annotationhandlers
 
 import com.android.tools.metalava.doc.linkToField
 import com.android.tools.metalava.model.ANDROIDX_INT_DEF
-import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ClassItem
-import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.annotation.binding.bindTo
@@ -32,7 +30,7 @@ import com.android.tools.metalava.reporter.Reporter
 /**
  * A single row in a policy details documentation table.
  *
- * See documentation of [BaseDevicePolicyAnnotationHandler.generateDocs] for examples.
+ * See documentation of [DevicePolicyAnnotationHandler] for examples.
  */
 data class TableRow(
     /** The label shown in the left column of the row. */
@@ -51,146 +49,6 @@ interface DevicePolicy {
 
     /** Returns a copy of this policy with [changes] reverted. */
     fun unwind(changes: List<PolicyChange>): DevicePolicy
-}
-
-/**
- * Base class for Device Policy Annotation Handlers.
- *
- * Contains shared utilities for parsing attributes and reporting issues.
- */
-abstract class BaseDevicePolicyAnnotationHandler(protected val context: DevicePolicyContext) {
-    /** Processes a policy annotation and returns a documentation string. */
-    abstract fun processPolicyAnnotation(annotation: AnnotationItem, item: Item): String
-
-    /**
-     * Generates the documentation for a policy, including historic entries if the policy was
-     * modified.
-     *
-     * Example output (rendered - the output is in HTML):
-     *
-     *        Policy details            |
-     *   -------------------------------+--------------------------------------
-     *    Settable by (since 37.0)      | This policy can be set with scope User by anyone X, or the following DPC types:
-     *                                  |    * Device Owner
-     *                                  |    * Managed Profile Owner (Of Organization Owned Device)
-     *   -------------------------------+--------------------------------------
-     *    Settable by (before 37.0)     | This policy can be set with scope User by anyone X, or the following DPC types:
-     *                                  |    * Device Owner
-     *   -------------------------------+--------------------------------------
-     *    Resources affected            | This policy only takes effect on the user on which it is set.
-     *   -------------------------------+--------------------------------------
-     *    Conflict resolution mechanism | If this policy is set by multiple admins,
-     *                                  | the most restrictive value applies.
-     *   -------------------------------+--------------------------------------
-     *    Policy value                  | Integer, value is one of the following:
-     *                                  |   * CAMERA_ACCESS_USER_CHOICE (default)
-     *                                  |   * CAMERA_ACCESS_ENABLED
-     *                                  |   * CAMERA_ACCESS_DISABLED
-     */
-    protected fun generateDocs(currentVersion: DevicePolicy, item: Item): String {
-        val policyVersions = getPolicyVersions(currentVersion, item)
-
-        // Undo flag disabled changes.
-        if (isRevertedFlagged(policyVersions[0], item)) {
-            policyVersions.removeAt(0)
-        }
-        if (policyVersions.size == 1) {
-            return renderTable(policyVersions[0].policy.generateDocRows(context))
-        }
-
-        // This contains the full documentation for each policy version.
-        val versionDocs =
-            policyVersions.map { PolicyVersionDocs(it.since, it.policy.generateDocRows(context)) }
-
-        // This contains the final combined documentation.
-        val combinedDocs = mergeVersionedDocs(versionDocs)
-        return renderTable(combinedDocs)
-    }
-
-    // Create a [PolicyVersion] for each version in which the policy changed.
-    private fun getPolicyVersions(
-        currentVersion: DevicePolicy,
-        item: Item,
-    ): MutableList<PolicyVersion> {
-        val policyId = (item as? FieldItem)?.name()
-        val history =
-            policyId?.let { context.policyHistory?.getPolicyHistory(policyId) }
-                ?: return mutableListOf(PolicyVersion(currentVersion))
-
-        val versions = mutableListOf<PolicyVersion>()
-        var policy = currentVersion
-
-        history.flaggedDelta?.let { flagged ->
-            versions.add(
-                PolicyVersion(
-                    policy = policy,
-                    since = context.getApiVersionLabel(),
-                    flag = flagged.flag,
-                )
-            )
-            policy = policy.unwind(flagged.changes)
-        }
-
-        for (released in history.releasedDeltas) {
-            versions.add(
-                PolicyVersion(policy = policy, since = context.getApiVersionLabel(released.since))
-            )
-            policy = policy.unwind(released.changes)
-        }
-
-        versions.add(PolicyVersion(policy))
-        return versions
-    }
-
-    private fun isRevertedFlagged(version: PolicyVersion, item: Item): Boolean =
-        version.flag != null && context.isFlagReverted(version.flag, item)
-
-    private fun mergeVersionedDocs(versionDocs: List<PolicyVersionDocs>): List<TableRow> {
-        val labels = versionDocs.flatMap { it.rows.map(TableRow::label) }.distinct()
-        return labels.flatMap { mergeVersionedRows(it, versionDocs) }
-    }
-
-    private fun mergeVersionedRows(
-        label: String,
-        versionDocs: List<PolicyVersionDocs>,
-    ): List<TableRow> {
-        // As input this gets a list of full documentation of each policy version.
-        // We don't want to output this all, since there will be many unchanged entries
-        // (for example the `Resources affected` row should never change).
-
-        // Find each version in which the row with label [label] changed.
-        val spans = mutableListOf<Pair<String?, String?>>()
-        for (docs in versionDocs) {
-            val body = docs.bodyFor(label)
-            if (spans.isNotEmpty() && spans.last().second == body) {
-                spans[spans.lastIndex] = docs.since to body
-            } else {
-                spans.add(docs.since to body)
-            }
-        }
-
-        if (spans.size == 1) {
-            return spans[0].second?.let { listOf(TableRow(label, it)) } ?: emptyList()
-        }
-
-        // Output all different entries with (since XYZ) or (before XYZ) added to their label.
-        return spans.mapIndexedNotNull { i, (since, body) ->
-            body ?: return@mapIndexedNotNull null
-            val suffix = if (i == 0) "since $since" else "before ${spans[i - 1].first}"
-            TableRow("$label ($suffix)", body)
-        }
-    }
-
-    private data class PolicyVersion(
-        val policy: DevicePolicy,
-        val since: String? = null,
-        val flag: String? = null,
-    )
-
-    // The full documentation for a given policy version.
-    private data class PolicyVersionDocs(val since: String?, val rows: List<TableRow>) {
-        fun bodyFor(label: String): String? = rows.firstOrNull { it.label == label }?.body
-    }
 }
 
 /** Renders a list of table rows into an HTML table format. */

@@ -16,22 +16,9 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.annotation.binding.bindTo
 import com.android.tools.metalava.reporter.Issues
-
-/** Handles @android.processor.devicepolicy.IntegerPolicyDefinition annotation. */
-class IntegerPolicyAnnotationHandler(context: DevicePolicyContext) :
-    BaseDevicePolicyAnnotationHandler(context) {
-    /**
-     * Processes the [IntegerPolicyDefinitionProxy] and returns the documentation for the policy.
-     */
-    override fun processPolicyAnnotation(annotation: AnnotationItem, item: Item): String {
-        val proxy = annotation.bindTo<IntegerPolicyDefinitionProxy>(item) ?: return ""
-        return generateDocs(proxy, item)
-    }
-}
 
 /**
  * Proxy class bound to an instance of the `android.processor.devicepolicy.IntegerPolicyDefinition`

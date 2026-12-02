@@ -21,7 +21,7 @@ import com.android.tools.metalava.doc.ApiVersionLabelProvider
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.Item
 
-/** Contextual information for [BaseDevicePolicyAnnotationHandler]. */
+/** Contextual information for [DevicePolicyAnnotationHandler]. */
 class DevicePolicyContext(
     val filterReference: FilterPredicate?,
     val policyHistory: DevicePolicyHistory? = null,

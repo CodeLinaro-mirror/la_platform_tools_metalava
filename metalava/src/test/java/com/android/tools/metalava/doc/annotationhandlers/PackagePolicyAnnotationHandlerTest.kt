@@ -16,109 +16,91 @@
 
 package com.android.tools.metalava.doc.annotationhandlers
 
-import com.android.tools.metalava.DriverTest
-import com.android.tools.metalava.doc.annotationhandlers.PolicyDefinitionAnnotationTestFiles.ANDROID_MANIFEST_SOURCE
-import com.android.tools.metalava.doc.annotationhandlers.PolicyDefinitionAnnotationTestFiles.DEVICE_POLICY_MANAGER_SOURCE
-import com.android.tools.metalava.doc.annotationhandlers.PolicyDefinitionAnnotationTestFiles.POLICY_DEFINITION_SOURCE
-import com.android.tools.metalava.testing.java
 import org.junit.Test
 
-class PackagePolicyAnnotationHandlerTest : DriverTest() {
+class PackagePolicyAnnotationHandlerTest : BasePolicyAnnotationHandlerTest() {
 
     @Test
     fun `Test PackagePolicyDefinition generates docs`() {
-        check(
-            sourceFiles =
-                arrayOf(
-                    POLICY_DEFINITION_SOURCE,
-                    ANDROID_MANIFEST_SOURCE,
-                    DEVICE_POLICY_MANAGER_SOURCE,
-                    java(
-                        """
-                        package test.pkg;
-                        $POLICY_IMPORTS
+        checkPolicyDocs(
+            policySource =
+                """
+                    package test.pkg;
+                    $POLICY_IMPORTS
 
-                        @Retention(RetentionPolicy.SOURCE)
-                        public class TestPolicy {
-                            $POLICY_DEFINES
-                          /**
-                           * A test policy for package policy definition.
-                           *
-                           * Some other human handwritten comments.
-                           */
-                            @PackagePolicyDefinition(
-                                base = @PolicyDefinition(
-                                    allowedScopes = {SCOPE_USER},
-                                    affectedResource = RESOURCE_DEVICE_WIDE,
-                                    requiredPermission = android.Manifest.permission.TEST,
-                                    requiredCrossUserPermission = android.Manifest.permission.MANAGE_DEVICE_POLICY_ACROSS_USERS,
-                                    allowedDpcTypes = @AllowedDpcTypes(
-                                        deviceOwner = ALLOWED,
-                                        managedProfileOwnerOfOrganizationOwnedDevice = ALLOWED,
-                                        managedProfileOwnerOfPersonalOwnedDevice = ALLOWED,
-                                        profileOwnerOnUser0 = ALLOWED,
-                                        fullUserProfileOwner = ALLOWED
-                                    ),
-                                    allowedRoles = @AllowedRoles(
-                                        deviceController = AllowedRoles.ALLOWED
-                                    )
+                    @Retention(RetentionPolicy.SOURCE)
+                    public class TestPolicy {
+                        $POLICY_DEFINES
+                      /**
+                       * A test policy for package policy definition.
+                       *
+                       * Some other human handwritten comments.
+                       */
+                        @PackagePolicyDefinition(
+                            base = @PolicyDefinition(
+                                allowedScopes = {SCOPE_USER},
+                                affectedResource = RESOURCE_DEVICE_WIDE,
+                                requiredPermission = android.Manifest.permission.TEST,
+                                requiredCrossUserPermission = android.Manifest.permission.MANAGE_DEVICE_POLICY_ACROSS_USERS,
+                                allowedDpcTypes = @AllowedDpcTypes(
+                                    deviceOwner = ALLOWED,
+                                    managedProfileOwnerOfOrganizationOwnedDevice = ALLOWED,
+                                    managedProfileOwnerOfPersonalOwnedDevice = ALLOWED,
+                                    profileOwnerOnUser0 = ALLOWED,
+                                    fullUserProfileOwner = ALLOWED
+                                ),
+                                allowedRoles = @AllowedRoles(
+                                    deviceController = AllowedRoles.ALLOWED
                                 )
                             )
-                            public static final int POLICY_FIELD = 1;
-                        }
-                        """
-                    )
-                ),
-            checkCompilation = true,
-            docStubs = true,
-            expectedStubFiles =
-                arrayOf(
-                    java(
-                        """
-                        package test.pkg;
-                        @SuppressWarnings({"unchecked", "deprecation", "all"})
-                        public class TestPolicy {
-                        public TestPolicy() { throw new RuntimeException("Stub!"); }
-                        /**
-                         * A test policy for package policy definition.
-                         *
-                         * Some other human handwritten comments.
-                         * <br>
-                         * <table>
-                         *  <tr>
-                         *    <th colspan="2">Policy details</th>
-                         *  </tr>
-                         *  <tr>
-                         *    <td>Settable by</td>
-                         *    <td>
-                         *      <p>This policy can be set with scope <code>User</code> by anyone holding {@link android.Manifest.permission#TEST android.permission.TEST}, or the following DPC types:
-                         *      <ul>
-                         *          <li>Device Owner</li>
-                         *          <li>Managed Profile Owner (Of Organization Owned Device)</li>
-                         *          <li>Managed Profile Owner (Of Personally Owned Device)</li>
-                         *          <li>Unaffiliated Full User Profile Owner</li>
-                         *          <li>Profile Owner on User 0</li>
-                         *          <li>Affiliated Full User Profile Owner</li>
-                         *      </ul>
-                         *      </p>
-                         *    </td>
-                         *  </tr>
-                         *  <tr>
-                         *    <td>Resources affected</td>
-                         *    <td>This policy takes effect device-wide, so it affects all users.</td>
-                         *  </tr>
-                         *  <tr>
-                         *    <td>Policy value</td>
-                         *    <td><code>Package</code></td>
-                         *  </tr>
-                         * </table>
-                         * See also: {@link android.app.admin.DevicePolicyManager#setPolicy DevicePolicyManager.setPolicy}, {@link android.app.admin.DevicePolicyManager#getPolicy DevicePolicyManager.getPolicy}
-                         */
+                        )
                         public static final int POLICY_FIELD = 1;
-                        }
-                        """
-                    )
-                )
+                    }
+                """,
+            expectedStub =
+                """
+                    package test.pkg;
+                    @SuppressWarnings({"unchecked", "deprecation", "all"})
+                    public class TestPolicy {
+                    public TestPolicy() { throw new RuntimeException("Stub!"); }
+                    /**
+                     * A test policy for package policy definition.
+                     *
+                     * Some other human handwritten comments.
+                     * <br>
+                     * <table>
+                     *  <tr>
+                     *    <th colspan="2">Policy details</th>
+                     *  </tr>
+                     *  <tr>
+                     *    <td>Settable by</td>
+                     *    <td>
+                     *      <p>This policy can be set with scope <code>User</code> by anyone holding {@link android.Manifest.permission#TEST android.permission.TEST}, or the following DPC types:
+                     *      <ul>
+                     *          <li>Device Owner</li>
+                     *          <li>Managed Profile Owner (Of Organization Owned Device)</li>
+                     *          <li>Managed Profile Owner (Of Personally Owned Device)</li>
+                     *          <li>Unaffiliated Full User Profile Owner</li>
+                     *          <li>Profile Owner on User 0</li>
+                     *          <li>Affiliated Full User Profile Owner</li>
+                     *      </ul>
+                     *      </p>
+                     *    </td>
+                     *  </tr>
+                     *  <tr>
+                     *    <td>Resources affected</td>
+                     *    <td>This policy takes effect device-wide, so it affects all users.</td>
+                     *  </tr>
+                     *  <tr>
+                     *    <td>Policy value</td>
+                     *    <td><code>Package</code></td>
+                     *  </tr>
+                     * </table>
+                     * See also: {@link android.app.admin.DevicePolicyManager#setPolicy DevicePolicyManager.setPolicy}, {@link android.app.admin.DevicePolicyManager#getPolicy DevicePolicyManager.getPolicy}
+                     */
+                    public static final int POLICY_FIELD = 1;
+                    }
+                """,
         )
     }
 }
