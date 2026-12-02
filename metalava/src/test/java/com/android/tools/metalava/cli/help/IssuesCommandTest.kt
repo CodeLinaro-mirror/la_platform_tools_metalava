@@ -144,7 +144,6 @@ Available Issues                             |  Category                        
   InternalField                              |  api_lint                             |   error
   InvalidAnnotationBinding                   |  api_lint                             |   error
   InvalidBlockTagUse                         |  documentation                        |   error
-  InvalidDevicePolicyAnnotation              |  documentation                        |   error
   InvalidDocThrowsType                       |  documentation                        |   error
   InvalidFeatureEnforcement                  |  documentation                        |   error
   InvalidFlagNesting                         |  api_lint                             |   error
