@@ -16,13 +16,19 @@
 
 package com.android.tools.metalava.api.signature
 
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiClassHeader
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.InternalMetalavaModelApi
 import java.io.File
 import java.util.ServiceLoader
+import java.util.function.Consumer
+import java.util.function.Predicate
+import java.util.stream.Stream
 
 /**
- * Entry point for parsing Metalava API signature files (`.txt`) into a read-only [ApiCodebase].
+ * Entry point for parsing Metalava API signature files (`.txt`) eagerly into a read-only
+ * [ApiCodebase] or streaming codebase-free [ApiClass] declarations incrementally.
  *
  * Backed at runtime by a [SignatureReaderProvider] discovered via [ServiceLoader] (provided by
  * `:metalava-model-text`).
@@ -64,9 +70,173 @@ class SignatureReader private constructor() {
             return parseWithLoadedProvider(inputs)
         }
 
+        /**
+         * Streams all classes from one or more sorted [inputs] using
+         * [SignatureStreamOptions.DEFAULT].
+         *
+         * See [streamClasses] accepting [SignatureStreamOptions] for lazy reading, stream-closing,
+         * codebase-free [ApiClass], and checked [SignatureParseException] semantics.
+         *
+         * @param inputs the signature inputs to stream, ordered narrowest to widest.
+         * @throws IllegalArgumentException if [inputs] is empty.
+         * @throws SignatureParseException if any input has invalid syntax, cannot be read, or is
+         *   not strictly sorted.
+         */
+        @JvmStatic
+        @Throws(SignatureParseException::class)
+        fun streamClasses(
+            inputs: List<SignatureInput>,
+        ): Stream<ApiClass> = streamClasses(inputs, SignatureStreamOptions.DEFAULT)
+
+        /**
+         * Streams all classes from one or more sorted [inputs], ordered from narrowest to widest
+         * API surface, merging overlapping class definitions on the fly via K-way sorted merge.
+         *
+         * Reading and parsing [inputs] is lazy: inputs are read on first stream consumption, and
+         * internal parser and cursor state is released automatically on EOF, on error, or when
+         * [Stream.close] is called. Inputs created via [SignatureInput.fromFile] close their
+         * underlying file reader once read; for [SignatureInput.fromStream], callers remain
+         * responsible for closing the supplied [java.io.InputStream]. Always close the returned
+         * [Stream] (for example, via try-with-resources or Kotlin `use`) so a future sliding-window
+         * I/O backend remains drop-in compatible. Streamed [ApiClass] instances are codebase-free,
+         * so [ApiClass.superClass], [ApiClass.containingClass], and
+         * [com.android.tools.metalava.api.model.ApiFieldReferenceValue.resolve] return `null`,
+         * [com.android.tools.metalava.api.model.ApiPackage.allClasses] is empty, legacy synthetic
+         * enum methods (`values()`, `valueOf(String)`, and `getEntries()`) are skipped, and Kotlin
+         * `typealias` and `property` declarations are omitted.
+         *
+         * Because [SignatureParseException] is a checked exception and iteration is lazy, an
+         * invalid [SignatureStreamOptions.legacyFormatSpecifier] fails eagerly while I/O, syntax,
+         * sort-order, and merge failures are thrown as [SignatureParseException] during terminal
+         * stream operations (and future streaming backends may also report close failures from
+         * [Stream.close]). Java callers should keep stream creation, consumption, and closing
+         * inside the same `try` block to catch it.
+         *
+         * @param inputs the signature inputs to stream, ordered narrowest to widest.
+         * @param options controls annotation parsing, legacy format fallback, and target-language
+         *   filtering.
+         * @throws IllegalArgumentException if [inputs] is empty.
+         * @throws SignatureParseException if any input has invalid syntax, an invalid legacy format
+         *   specifier, cannot be read, or is not strictly sorted.
+         */
+        @JvmStatic
+        @Throws(SignatureParseException::class)
+        fun streamClasses(
+            inputs: List<SignatureInput>,
+            options: SignatureStreamOptions,
+        ): Stream<ApiClass> {
+            require(inputs.isNotEmpty()) { "inputs must not be empty" }
+            return streamClassesWithLoadedProvider(inputs, options)
+        }
+
+        /**
+         * Streams only classes declared or modified in [deltaInputs], enriched with base
+         * definitions merged from [baseInputs], skipping all untouched base class bodies at the
+         * token level.
+         *
+         * Either [baseInputs] or [deltaInputs] may be empty; when [deltaInputs] is empty, an empty
+         * stream is returned without reading [baseInputs]. See [streamClasses] accepting
+         * [SignatureStreamOptions] for lazy reading, stream-closing, codebase-free [ApiClass], and
+         * checked [SignatureParseException] semantics.
+         *
+         * @param baseInputs narrower base surface inputs (e.g. `current.txt`), ordered narrowest to
+         *   widest. May be empty.
+         * @param deltaInputs wider target delta inputs (e.g. `system-current.txt`,
+         *   `system-removed.txt`), ordered narrowest to widest. May be empty.
+         * @param options controls annotation parsing, legacy format fallback, and target-language
+         *   filtering.
+         * @throws SignatureParseException if any input has invalid syntax, an invalid legacy format
+         *   specifier, cannot be read, or is not strictly sorted.
+         */
+        @JvmStatic
+        @Throws(SignatureParseException::class)
+        fun streamEnrichedDelta(
+            baseInputs: List<SignatureInput>,
+            deltaInputs: List<SignatureInput>,
+            options: SignatureStreamOptions,
+        ): Stream<ApiClass> {
+            return streamEnrichedDeltaWithLoadedProvider(
+                baseInputs,
+                deltaInputs,
+                shouldObserveBaseClass = null,
+                baseClassObserver = null,
+                options = options,
+            )
+        }
+
+        /**
+         * Streams only classes declared or modified in [deltaInputs], enriched with base
+         * definitions (constructors, modifiers, annotations, supertypes, and members) merged from
+         * [baseInputs], while delivering selected untouched base classes to [baseClassObserver].
+         *
+         * Either [baseInputs] or [deltaInputs] may be empty; when [deltaInputs] is empty, matching
+         * classes from [baseInputs] are still delivered to [baseClassObserver] during consumption.
+         * Untouched classes in [baseInputs] have their bodies fast-skipped at the token level
+         * unless [shouldObserveBaseClass] returns `true` for their header, in which case the merged
+         * base class is parsed and passed to [baseClassObserver].
+         *
+         * Both streamed and observed [ApiClass] instances follow the lazy reading, stream-closing,
+         * codebase-free [ApiClass], and checked [SignatureParseException] semantics documented on
+         * [streamClasses] accepting [SignatureStreamOptions].
+         *
+         * @param baseInputs narrower base surface inputs (e.g. `current.txt`), ordered narrowest to
+         *   widest. May be empty.
+         * @param deltaInputs wider target delta inputs (e.g. `system-current.txt`,
+         *   `system-removed.txt`), ordered narrowest to widest. May be empty.
+         * @param shouldObserveBaseClass predicate evaluated on untouched base class headers to
+         *   decide whether their bodies must be parsed for [baseClassObserver].
+         * @param baseClassObserver callback receiving untouched base classes that matched
+         *   [shouldObserveBaseClass] (for example, public interfaces needed by CTS
+         *   `InterfaceChecker`).
+         * @param options controls annotation parsing, legacy format fallback, and target-language
+         *   filtering.
+         * @throws SignatureParseException if any input has invalid syntax, an invalid legacy format
+         *   specifier, cannot be read, or is not strictly sorted.
+         */
+        @JvmStatic
+        @Throws(SignatureParseException::class)
+        fun streamEnrichedDelta(
+            baseInputs: List<SignatureInput>,
+            deltaInputs: List<SignatureInput>,
+            shouldObserveBaseClass: Predicate<ApiClassHeader>,
+            baseClassObserver: Consumer<ApiClass>,
+            options: SignatureStreamOptions,
+        ): Stream<ApiClass> {
+            return streamEnrichedDeltaWithLoadedProvider(
+                baseInputs,
+                deltaInputs,
+                shouldObserveBaseClass,
+                baseClassObserver,
+                options,
+            )
+        }
+
         @OptIn(InternalMetalavaModelApi::class)
         private fun parseWithLoadedProvider(inputs: List<SignatureInput>): ApiCodebase =
             loadProvider().parse(inputs)
+
+        @OptIn(InternalMetalavaModelApi::class)
+        private fun streamClassesWithLoadedProvider(
+            inputs: List<SignatureInput>,
+            options: SignatureStreamOptions,
+        ): Stream<ApiClass> = loadProvider().streamClasses(inputs, options)
+
+        @OptIn(InternalMetalavaModelApi::class)
+        private fun streamEnrichedDeltaWithLoadedProvider(
+            baseInputs: List<SignatureInput>,
+            deltaInputs: List<SignatureInput>,
+            shouldObserveBaseClass: Predicate<ApiClassHeader>?,
+            baseClassObserver: Consumer<ApiClass>?,
+            options: SignatureStreamOptions,
+        ): Stream<ApiClass> =
+            loadProvider()
+                .streamEnrichedDelta(
+                    baseInputs,
+                    deltaInputs,
+                    shouldObserveBaseClass,
+                    baseClassObserver,
+                    options,
+                )
 
         @OptIn(InternalMetalavaModelApi::class)
         private fun loadProvider(): SignatureReaderProvider {

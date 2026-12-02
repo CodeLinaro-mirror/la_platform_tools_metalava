@@ -20,8 +20,10 @@ package com.android.tools.metalava.api.model
  * Read-only header metadata for a class, interface, enum, annotation, or record parsed before its
  * body.
  *
- * Passed to `shouldObserveBaseClass` in `SignatureReader.streamEnrichedDelta` so callers can decide
- * whether an untouched base class needs its body parsed or can be fast-skipped at the token level.
+ * Passed to `shouldObserveBaseClass` in
+ * [com.android.tools.metalava.api.signature.SignatureReader.streamEnrichedDelta] so callers can
+ * decide whether an untouched base class needs its body parsed or can be fast-skipped at the token
+ * level.
  */
 interface ApiClassHeader {
     /**

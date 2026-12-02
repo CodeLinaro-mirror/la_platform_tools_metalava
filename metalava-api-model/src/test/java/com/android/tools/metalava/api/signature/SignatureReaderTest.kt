@@ -18,6 +18,8 @@
 
 package com.android.tools.metalava.api.signature
 
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiClassHeader
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiTargetLanguage
@@ -33,7 +35,9 @@ import java.io.File
 import java.net.URL
 import java.util.Collections
 import java.util.Enumeration
+import java.util.function.Consumer
 import java.util.function.Predicate
+import java.util.stream.Stream
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
@@ -158,6 +162,16 @@ class SignatureReaderTest {
     }
 
     @Test
+    fun `SignatureReader stream validation rejects empty inputs`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            SignatureReader.streamClasses(emptyList())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            SignatureReader.streamClasses(emptyList(), SignatureStreamOptions.DEFAULT)
+        }
+    }
+
+    @Test
     fun `SignatureParseException preserves message and cause`() {
         val simple = SignatureParseException("bad token")
         assertThat(simple.message).isEqualTo("bad token")
@@ -213,7 +227,52 @@ class SignatureReaderTest {
                     SignatureReader.parse(SignatureInput.fromText("bad.txt", "FAIL"))
                 }
             assertThat(parseEx.message).contains("bad.txt")
+
+            val streamed =
+                SignatureReader.streamClasses(listOf(SignatureInput.fromText("a.txt", ""))).toList()
+            assertThat(streamed.map { it.qualifiedName }).containsExactly("test.a.txt")
+
+            val customOptions =
+                SignatureStreamOptions.builder().setAnnotationMode(AnnotationMode.NONE).build()
+            val singleCustom =
+                SignatureReader.streamClasses(
+                        listOf(SignatureInput.fromText("single.txt", "")),
+                        customOptions,
+                    )
+                    .toList()
+            assertThat(singleCustom.map { it.qualifiedName }).containsExactly("test.single.txt")
+            assertThat(TestSignatureReaderProvider.lastOptions).isEqualTo(customOptions)
+
+            val delta =
+                SignatureReader.streamEnrichedDelta(
+                        listOf(SignatureInput.fromText("base.txt", "")),
+                        listOf(SignatureInput.fromText("delta.txt", "")),
+                        SignatureStreamOptions.DEFAULT,
+                    )
+                    .toList()
+            assertThat(delta.map { it.qualifiedName }).containsExactly("test.delta.txt")
+
+            val predicate = Predicate<ApiClassHeader> { true }
+            val observer = Consumer<ApiClass> {}
+            val observedOptions =
+                SignatureStreamOptions.builder().setShouldAllowClassModifierChanges(true).build()
+            val observedDelta =
+                SignatureReader.streamEnrichedDelta(
+                        listOf(SignatureInput.fromText("base.txt", "")),
+                        listOf(SignatureInput.fromText("delta2.txt", "")),
+                        predicate,
+                        observer,
+                        observedOptions,
+                    )
+                    .toList()
+            assertThat(observedDelta.map { it.qualifiedName }).containsExactly("test.delta2.txt")
+            assertThat(TestSignatureReaderProvider.lastPredicate).isSameInstanceAs(predicate)
+            assertThat(TestSignatureReaderProvider.lastObserver).isSameInstanceAs(observer)
+            assertThat(TestSignatureReaderProvider.lastOptions).isSameInstanceAs(observedOptions)
         } finally {
+            TestSignatureReaderProvider.lastOptions = null
+            TestSignatureReaderProvider.lastPredicate = null
+            TestSignatureReaderProvider.lastObserver = null
             Thread.currentThread().contextClassLoader = originalTccl
         }
     }
@@ -226,6 +285,37 @@ class SignatureReaderTest {
                 }
             }
             return FakeApiCodebase(inputs.map { FakeApiPackage(it.filename) })
+        }
+
+        override fun streamClasses(
+            inputs: List<SignatureInput>,
+            options: SignatureStreamOptions,
+        ): Stream<ApiClass> {
+            lastOptions = options
+            return inputs.stream().map {
+                FakeApiClass("test.${it.filename}", FakeApiPackage("test"))
+            }
+        }
+
+        override fun streamEnrichedDelta(
+            baseInputs: List<SignatureInput>,
+            deltaInputs: List<SignatureInput>,
+            shouldObserveBaseClass: Predicate<ApiClassHeader>?,
+            baseClassObserver: Consumer<ApiClass>?,
+            options: SignatureStreamOptions,
+        ): Stream<ApiClass> {
+            lastPredicate = shouldObserveBaseClass
+            lastObserver = baseClassObserver
+            lastOptions = options
+            return deltaInputs.stream().map {
+                FakeApiClass("test.${it.filename}", FakeApiPackage("test"))
+            }
+        }
+
+        companion object {
+            var lastOptions: SignatureStreamOptions? = null
+            var lastPredicate: Predicate<ApiClassHeader>? = null
+            var lastObserver: Consumer<ApiClass>? = null
         }
     }
 }

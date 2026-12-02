@@ -16,8 +16,13 @@
 
 package com.android.tools.metalava.api.signature
 
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiClassHeader
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.InternalMetalavaModelApi
+import java.util.function.Consumer
+import java.util.function.Predicate
+import java.util.stream.Stream
 
 /**
  * Internal `ServiceLoader` provider interface backing [SignatureReader].
@@ -29,4 +34,27 @@ import com.android.tools.metalava.api.model.InternalMetalavaModelApi
 interface SignatureReaderProvider {
     /** Parses one or more signature [inputs] into a read-only [ApiCodebase]. */
     @Throws(SignatureParseException::class) fun parse(inputs: List<SignatureInput>): ApiCodebase
+
+    /** Streams classes from one or more signature [inputs] using [options]. */
+    @Throws(SignatureParseException::class)
+    fun streamClasses(
+        inputs: List<SignatureInput>,
+        options: SignatureStreamOptions,
+    ): Stream<ApiClass>
+
+    /**
+     * Streams classes declared or modified in [deltaInputs], enriched with merged definitions from
+     * [baseInputs].
+     *
+     * [shouldObserveBaseClass] and [baseClassObserver] are either both `null` (untouched base
+     * classes are always skipped and iteration stops at delta EOF) or both non-null.
+     */
+    @Throws(SignatureParseException::class)
+    fun streamEnrichedDelta(
+        baseInputs: List<SignatureInput>,
+        deltaInputs: List<SignatureInput>,
+        shouldObserveBaseClass: Predicate<ApiClassHeader>?,
+        baseClassObserver: Consumer<ApiClass>?,
+        options: SignatureStreamOptions,
+    ): Stream<ApiClass>
 }
