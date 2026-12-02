@@ -217,7 +217,7 @@ class ImportResolver(
              * [simpleName].
              */
             private fun Collection<ClassItem>.classHasSimpleName(simpleName: String) = any {
-                it.simpleName() == simpleName
+                it.simpleName == simpleName
             }
 
             /**

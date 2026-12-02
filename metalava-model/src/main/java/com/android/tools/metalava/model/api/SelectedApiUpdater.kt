@@ -1046,7 +1046,7 @@ class SelectedApiUpdater(
                         buildSet {
                             var current = item.containingClass
                             while (current != null) {
-                                add(current.qualifiedName())
+                                add(current.qualifiedName)
                                 current =
                                     if (current.isClass && !current.modifiers.isStatic) {
                                         current.containingClass
@@ -1063,7 +1063,7 @@ class SelectedApiUpdater(
                     buildSet {
                         var current: ClassItem? = item.containingClass
                         while (current != null) {
-                            add(current.qualifiedName())
+                            add(current.qualifiedName)
                             current =
                                 if (current.isClass && !current.modifiers.isStatic) {
                                     current.containingClass
@@ -1089,7 +1089,7 @@ class SelectedApiUpdater(
                     return cls.containingClass != null &&
                         cls.isClass &&
                         !cls.modifiers.isStatic &&
-                        prevCodebase.findClass(cls.qualifiedName()) != null
+                        prevCodebase.findClass(cls.qualifiedName) != null
                 }
 
                 /**
@@ -1102,7 +1102,7 @@ class SelectedApiUpdater(
                     if (classType.arguments.isEmpty()) return
                     val anc =
                         enclosingWithChangedTypeParams.firstOrNull {
-                            it.item.qualifiedName() == classType.qualifiedName
+                            it.item.qualifiedName == classType.qualifiedName
                         } ?: return
                     if (
                         anc.previousTypeParameterCount >= 0 &&
@@ -1131,7 +1131,7 @@ class SelectedApiUpdater(
                 private fun visitImplicitOuterClassType(outer: ClassTypeItem) {
                     val anc =
                         enclosingWithChangedTypeParams.firstOrNull {
-                            it.item.qualifiedName() == outer.qualifiedName
+                            it.item.qualifiedName == outer.qualifiedName
                         }
                     if (
                         anc != null &&
@@ -1182,7 +1182,7 @@ class SelectedApiUpdater(
                             cls.isClass &&
                             !cls.modifiers.isStatic
                     val isPreviouslyReleased =
-                        isNonStaticInner && prevCodebase?.findClass(cls.qualifiedName()) != null
+                        isNonStaticInner && prevCodebase?.findClass(cls.qualifiedName) != null
                     if (isNonStaticInner && !isPreviouslyReleased) {
                         // A newly added non-static inner class captures its enclosing non-static
                         // classes' type parameters even when a model (e.g. PSI) omits the implicit
@@ -1191,9 +1191,7 @@ class SelectedApiUpdater(
                         while (cur.isClass && !cur.modifiers.isStatic) {
                             val enclosing = cur.containingClass ?: break
                             enclosingWithChangedTypeParams
-                                .firstOrNull {
-                                    it.item.qualifiedName() == enclosing.qualifiedName()
-                                }
+                                .firstOrNull { it.item.qualifiedName == enclosing.qualifiedName }
                                 ?.let { referenced += it.newlyAddedTypeParameters }
                             cur = enclosing
                         }
@@ -1528,8 +1526,8 @@ class SelectedApiUpdater(
             val currentClass =
                 (currentReturn.asErasedType() as? ClassTypeItem)?.resolveClass(codebase)
                     ?: return false
-            return candidateClass.qualifiedName() != currentClass.qualifiedName() &&
-                candidateClass.extendsOrImplements(currentClass.qualifiedName())
+            return candidateClass.qualifiedName != currentClass.qualifiedName &&
+                candidateClass.extendsOrImplements(currentClass.qualifiedName)
         }
     }
 }
@@ -1549,6 +1547,6 @@ private val ApiFlagAction.stateDescription: String
  */
 private fun SelectableItem.isAidlClassThatShouldBeHidden(): Boolean =
     this is ClassItem &&
-        simpleName().startsWith("I") &&
+        simpleName.startsWith("I") &&
         origin == ClassOrigin.CLASS_PATH &&
         interfaceTypes().any { it.qualifiedName == "android.os.IInterface" }

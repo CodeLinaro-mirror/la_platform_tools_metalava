@@ -71,7 +71,7 @@ internal class SnapshotTypeItemFactory(
                 buildSet {
                     var current: ClassItem? = classItem
                     while (current != null) {
-                        add(current.qualifiedName())
+                        add(current.qualifiedName)
                         current =
                             if (current.isClass && !current.modifiers.isStatic) {
                                 current.containingClass
@@ -149,7 +149,7 @@ internal class SnapshotTypeItemFactory(
                 ?: return false
         return childClass.isClass &&
             !childClass.modifiers.isStatic &&
-            childClass.containingClass?.qualifiedName() == outer.qualifiedName
+            childClass.containingClass?.qualifiedName == outer.qualifiedName
     }
 
     /**

@@ -135,7 +135,7 @@ open class DefaultCodebase(
      */
     fun registerClass(classItem: SkeletonClassItem): Boolean {
         // Check for duplicates, ignore the class if it is a duplicate.
-        val qualifiedName = classItem.qualifiedName()
+        val qualifiedName = classItem.qualifiedName
         val existing = allClassesByName[qualifiedName]
         if (existing != null) {
             reporter.report(
@@ -171,7 +171,7 @@ open class DefaultCodebase(
         createReplacement: () -> SkeletonClassItem,
     ): SkeletonClassItem {
         val stub = stubClass as DefaultClassItem
-        val qualifiedName = stub.qualifiedName()
+        val qualifiedName = stub.qualifiedName
         require(allClassesByName[qualifiedName] === stub) {
             "Stub class $qualifiedName is not registered in this codebase"
         }
@@ -200,8 +200,8 @@ open class DefaultCodebase(
         allClassesByName.remove(qualifiedName)
 
         val replacement = createReplacement() as DefaultClassItem
-        check(replacement.qualifiedName() == qualifiedName) {
-            "Replacement class ${replacement.qualifiedName()} does not match stub class $qualifiedName"
+        check(replacement.qualifiedName == qualifiedName) {
+            "Replacement class ${replacement.qualifiedName} does not match stub class $qualifiedName"
         }
         check(allClassesByName[qualifiedName] === replacement) {
             "Replacement class $qualifiedName was not registered in this codebase"

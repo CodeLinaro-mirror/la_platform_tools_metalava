@@ -131,7 +131,7 @@ class SignatureWriter(
     override fun visitPackage(pkg: PackageItem) {
         write("package ")
         writeModifiers(pkg)
-        write("${pkg.qualifiedName()} {\n\n")
+        write("${pkg.qualifiedName} {\n\n")
     }
 
     override fun afterVisitPackage(pkg: PackageItem) {
@@ -142,7 +142,7 @@ class SignatureWriter(
         write("    ctor ")
         writeModifiers(constructor)
         writeTypeParameterList(constructor.typeParameterList, addSpace = true)
-        write(constructor.containingClass.fullName())
+        write(constructor.containingClass.fullName)
         writeParameterList(constructor.parameters())
         writeThrowsList(constructor)
         write(";\n")
@@ -265,14 +265,14 @@ class SignatureWriter(
 
         if (classKind == ClassKind.TYPEALIAS) {
             // The rest of a typealias is written in a different format than any other class.
-            write(cls.simpleName())
+            write(cls.simpleName)
             writeTypeParameterList(cls.typeParameterList, addSpace = false)
             write(" = ")
             writeType(cls.aliasedType)
             write(";\n\n")
         } else {
             // Write the rest of a normal class.
-            write(cls.fullName())
+            write(cls.fullName)
             writeTypeParameterList(cls.typeParameterList, addSpace = false)
             writeSuperClassStatement(cls)
             writeInterfaceList(cls)

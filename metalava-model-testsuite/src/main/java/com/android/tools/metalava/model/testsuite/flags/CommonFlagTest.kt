@@ -1660,8 +1660,8 @@ class CommonFlagTest : BaseModelTest() {
 
                 assertFalse(revertItem.modifiers.isStatic)
                 assertFalse(revertItem.modifiers.isDefault)
-                assertEquals("test.pkg.Sub", revertItem.containingClass.qualifiedName())
-                assertEquals("test.pkg.DefaultMaker", revertItem.inheritedFrom?.qualifiedName())
+                assertEquals("test.pkg.Sub", revertItem.containingClass.qualifiedName)
+                assertEquals("test.pkg.DefaultMaker", revertItem.inheritedFrom?.qualifiedName)
             }
         }
     }
@@ -3644,7 +3644,7 @@ class CommonFlagTest : BaseModelTest() {
                         definitionVisitorFactory = { delegate ->
                             object : NonFilteringDelegatingVisitor(delegate) {
                                 override fun skip(item: SelectableItem): Boolean =
-                                    item is PackageItem && item.qualifiedName() == "test.refpkg"
+                                    item is PackageItem && item.qualifiedName == "test.refpkg"
                             }
                         },
                         referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
@@ -3782,7 +3782,7 @@ class CommonFlagTest : BaseModelTest() {
                         definitionVisitorFactory = { delegate ->
                             object : NonFilteringDelegatingVisitor(delegate) {
                                 override fun skip(item: SelectableItem): Boolean =
-                                    item is ClassItem && item.qualifiedName() == "a.Outer"
+                                    item is ClassItem && item.qualifiedName == "a.Outer"
                             }
                         },
                         referenceVisitorFactory = ::NonFilteringDelegatingVisitor,

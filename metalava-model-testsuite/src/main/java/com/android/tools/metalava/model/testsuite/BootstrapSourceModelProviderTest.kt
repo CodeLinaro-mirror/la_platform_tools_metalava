@@ -71,7 +71,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             ),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            assertEquals("test.pkg.Test", classItem.qualifiedName())
+            assertEquals("test.pkg.Test", classItem.qualifiedName)
         }
     }
 
@@ -88,7 +88,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             ),
         ) {
             val packageItem = codebase.assertPackage("test.pkg")
-            assertEquals("test.pkg", packageItem.qualifiedName())
+            assertEquals("test.pkg", packageItem.qualifiedName)
             assertEquals(1, packageItem.topLevelClasses.size, message = "")
         }
     }
@@ -166,9 +166,9 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
             val innerClassItem = codebase.assertClass("test.pkg.Test.InnerTestClass")
-            assertEquals("test.pkg.Test.InnerTestClass", innerClassItem.qualifiedName())
-            assertEquals("Test.InnerTestClass", innerClassItem.fullName())
-            assertEquals("InnerTestClass", innerClassItem.simpleName())
+            assertEquals("test.pkg.Test.InnerTestClass", innerClassItem.qualifiedName)
+            assertEquals("Test.InnerTestClass", innerClassItem.fullName)
+            assertEquals("InnerTestClass", innerClassItem.simpleName)
             assertEquals(classItem, innerClassItem.containingClass)
             assertEquals(1, classItem.nestedClasses.count(), message = "")
         }

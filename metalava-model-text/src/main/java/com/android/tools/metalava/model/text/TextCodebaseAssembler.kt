@@ -102,7 +102,7 @@ internal class TextCodebaseAssembler(
         createReplacement: () -> SkeletonClassItem,
     ): SkeletonClassItem {
         check(stubClass in fabricatedStubs) {
-            "${stubClass.qualifiedName()} is not a fabricated stub"
+            "${stubClass.qualifiedName} is not a fabricated stub"
         }
         return codebase.replaceStubClass(stubClass, createReplacement).also {
             fabricatedStubs.remove(stubClass)
@@ -112,7 +112,7 @@ internal class TextCodebaseAssembler(
     override fun newClassRegistered(classItem: ClassItem) {
         // A real class exists so a stub will not be created so the hint as to the kind of class
         // that the stubs should be is no longer needed.
-        requiredStubKindForClass.remove(classItem.qualifiedName())
+        requiredStubKindForClass.remove(classItem.qualifiedName)
     }
 
     /** Override to return [PackageInfo.NO_COMMENT]. */

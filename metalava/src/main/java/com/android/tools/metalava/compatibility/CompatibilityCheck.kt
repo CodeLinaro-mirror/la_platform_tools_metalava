@@ -109,8 +109,8 @@ private constructor(
 
         if (oldMethod != null && newMethod != null) {
             if (
-                oldMethod.containingClass.qualifiedName() !=
-                    newMethod.containingClass.qualifiedName() ||
+                oldMethod.containingClass.qualifiedName !=
+                    newMethod.containingClass.qualifiedName ||
                     (oldMethod.inheritedFromAncestor != newMethod.inheritedFromAncestor)
             ) {
                 // If the old method and new method are defined on different classes, then it's
@@ -697,7 +697,7 @@ private constructor(
                 report(
                     Issues.CHANGED_CLASS,
                     new,
-                    "${new.qualifiedName()} changed from ${oldClassKind.description} to ${newClassKind.description}",
+                    "${new.qualifiedName} changed from ${oldClassKind.description} to ${newClassKind.description}",
                     oldItem = old,
                 )
 
@@ -731,7 +731,7 @@ private constructor(
 
         val oldCodebase = old.codebase
         for (iface in old.interfaceTypes()) {
-            val qualifiedName = iface.resolveClass(oldCodebase)?.qualifiedName() ?: continue
+            val qualifiedName = iface.resolveClass(oldCodebase)?.qualifiedName ?: continue
             if (!new.implements(qualifiedName)) {
                 report(
                     Issues.REMOVED_INTERFACE,
@@ -744,7 +744,7 @@ private constructor(
 
         val newCodebase = new.codebase
         for (iface in new.filteredInterfaceTypes(referenceFilter)) {
-            val qualifiedName = iface.resolveClass(newCodebase)?.qualifiedName() ?: continue
+            val qualifiedName = iface.resolveClass(newCodebase)?.qualifiedName ?: continue
             if (!old.implements(qualifiedName)) {
                 report(
                     Issues.ADDED_INTERFACE,
@@ -851,7 +851,7 @@ private constructor(
             )
         }
 
-        val oldSuperClassName = old.superClass()?.qualifiedName()
+        val oldSuperClassName = old.superClass()?.qualifiedName
         if (oldSuperClassName != null) { // java.lang.Object can't have a superclass.
             if (!new.extends(oldSuperClassName)) {
                 report(
@@ -861,7 +861,7 @@ private constructor(
                         new.describe(
                             capitalize = true
                         )
-                    } superclass changed from $oldSuperClassName to ${new.superClass()?.qualifiedName()}",
+                    } superclass changed from $oldSuperClassName to ${new.superClass()?.qualifiedName}",
                     oldItem = old,
                 )
             }
@@ -1095,7 +1095,7 @@ private constructor(
 
                             // If the new class constraint is not a super type of the old class
                             // then it is not compatible.
-                            if (!oldClass.extendsOrImplements(newClass.qualifiedName())) {
+                            if (!oldClass.extendsOrImplements(newClass.qualifiedName)) {
                                 return false
                             }
                         }
@@ -1165,7 +1165,7 @@ private constructor(
             // error in the codebase or the codebase is incomplete, either way reporting an error
             // would be unhelpful.
             val oldThrowableClass = throwType.asErasedClass(old.codebase) ?: continue
-            if (!new.throws(oldThrowableClass.qualifiedName())) {
+            if (!new.throws(oldThrowableClass.qualifiedName)) {
                 // exclude 'throws' changes to finalize() overrides with no arguments
                 if (old.name() != "finalize" || old.parameters().isNotEmpty()) {
                     // Check whether the exception is unchecked in the new codebase, because if a
@@ -1192,7 +1192,7 @@ private constructor(
             // error in the codebase or the codebase is incomplete, either way reporting an error
             // would be unhelpful.
             val throwableClass = throwType.asErasedClass(new.codebase) ?: continue
-            if (!old.throws(throwableClass.qualifiedName())) {
+            if (!old.throws(throwableClass.qualifiedName)) {
                 // exclude 'throws' changes to finalize() overrides with no arguments
                 if (!(old.name() == "finalize" && old.parameters().isEmpty())) {
                     val message =

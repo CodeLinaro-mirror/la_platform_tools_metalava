@@ -58,7 +58,7 @@ class AndroidApiChecks(
         for (packageItem in codebase.getPackages().packages) {
             // Get the package name with a trailing `.` to simplify prefix checking below. Without
             // it the checks would have to check for `android` and `android.` separately.
-            val name = packageItem.qualifiedName() + "."
+            val name = packageItem.qualifiedName + "."
 
             // Limit the checks to the android.* namespace (except for ICU)
             if (!name.startsWith("android.") || name.startsWith("android.icu.")) continue
@@ -175,7 +175,7 @@ class AndroidApiChecks(
 
     private fun checkIntentAction(field: FieldItem, documentation: ItemDocumentation) {
         // Intent rules don't apply to support library
-        if (field.containingClass.qualifiedName().startsWith("android.support.")) {
+        if (field.containingClass.qualifiedName.startsWith("android.support.")) {
             return
         }
 

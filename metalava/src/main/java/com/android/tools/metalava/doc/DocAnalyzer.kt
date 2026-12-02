@@ -237,7 +237,7 @@ class DocAnalyzer(
                         return
                     }
 
-                    if (item is ClassItem && name == item.qualifiedName()) {
+                    if (item is ClassItem && name == item.qualifiedName) {
                         // The annotation annotates itself; we shouldn't attempt to recursively
                         // pull in documentation from it; the documentation is already complete.
                         return
@@ -435,7 +435,7 @@ class DocAnalyzer(
                                             item,
                                             "Permission $value required by $item is hidden or removed"
                                         )
-                                        "${field.containingClass.qualifiedName()}.${field.name()}"
+                                        "${field.containingClass.qualifiedName}.${field.name()}"
                                     }
                                 )
                             }
@@ -510,7 +510,7 @@ class DocAnalyzer(
                                 Issues.HIDDEN_TYPEDEF_CONSTANT,
                                 item,
                                 "Typedef references constant which isn't part of the API, skipping in documentation: " +
-                                    "${field.containingClass.qualifiedName()}#${field.name()}"
+                                    "${field.containingClass.qualifiedName}#${field.name()}"
                             )
                             // Do not include the field in the documentation
                             return null
@@ -532,8 +532,7 @@ class DocAnalyzer(
                             )
                             return
                         } else {
-                            val displayText =
-                                "${field.containingClass.simpleName()}#${field.name()}"
+                            val displayText = "${field.containingClass.simpleName}#${field.name()}"
                             linkToField(item, field, label = displayText) {
                                 reporter.report(
                                     Issues.MISSING_PERMISSION,
@@ -659,7 +658,7 @@ class DocAnalyzer(
                         )
                         return
                     } else {
-                        val displayText = "${field.containingClass.simpleName()}#${field.name()}"
+                        val displayText = "${field.containingClass.simpleName}#${field.name()}"
                         sb.append(
                             linkToField(item, field, label = displayText) {
                                 reporter.report(
@@ -907,7 +906,7 @@ internal inline fun linkToField(
     val referenceStrategy = from.codebase.apiSurfaces.referenceStrategy
     return if (referenceStrategy.isValidReference(from, field, ReferenceKind.DOCUMENTATION)) {
         val labelSuffix = if (label == null) "" else " $label"
-        "{@link ${field.containingClass.qualifiedName()}#${field.name()}$labelSuffix}"
+        "{@link ${field.containingClass.qualifiedName}#${field.name()}$labelSuffix}"
     } else {
         alternate()
     }
@@ -944,7 +943,7 @@ internal inline fun linkToMethod(
     ) {
         val paramSuffix = if (parameters.isEmpty()) "" else "($parameters)"
         val labelSuffix = if (label == null) "" else " $label"
-        "{@link ${cls.qualifiedName()}#${method.name()}$paramSuffix$labelSuffix}"
+        "{@link ${cls.qualifiedName}#${method.name()}$paramSuffix$labelSuffix}"
     } else {
         alternate()
     }
@@ -973,7 +972,7 @@ internal inline fun linkToClass(
         cls != null && referenceStrategy.isValidReference(from, cls, ReferenceKind.DOCUMENTATION)
     ) {
         val labelSuffix = if (label == null) "" else " $label"
-        "{@link ${cls.qualifiedName()}$labelSuffix}"
+        "{@link ${cls.qualifiedName}$labelSuffix}"
     } else {
         alternate()
     }

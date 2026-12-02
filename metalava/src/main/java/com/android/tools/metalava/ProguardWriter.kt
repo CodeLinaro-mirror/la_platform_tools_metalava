@@ -325,9 +325,9 @@ class ProguardWriter(
     private fun getOrCreateMembers(cls: ClassItem): MutableMap<String, MemberRule> {
         val key =
             ClassKey(
-                packageName = cls.containingPackage.qualifiedName(),
+                packageName = cls.containingPackage.qualifiedName,
                 isTypeAlias = cls.classKind == ClassKind.TYPEALIAS,
-                qualifiedName = cls.qualifiedName(),
+                qualifiedName = cls.qualifiedName,
                 binaryName = getCleanTypeName(cls.type()),
             )
         return classKeepRules.computeIfAbsent(key) { mutableMapOf() }

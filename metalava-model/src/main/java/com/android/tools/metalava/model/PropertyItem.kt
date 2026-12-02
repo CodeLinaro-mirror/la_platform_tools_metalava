@@ -78,10 +78,10 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
     }
 
     override fun baselineElementId() = buildString {
-        if (containingClass.simpleName() != ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) {
-            append(containingClass.qualifiedName())
+        if (containingClass.simpleName != ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) {
+            append(containingClass.qualifiedName)
         } else {
-            append(containingPackage.qualifiedName())
+            append(containingPackage.qualifiedName)
         }
         append("#")
         append(receiverString())
@@ -130,7 +130,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
     override fun describe(capitalize: Boolean) = buildString {
         append(if (capitalize) "Property" else "property")
         append(" ")
-        append(containingClass.qualifiedName())
+        append(containingClass.qualifiedName)
         append("#")
         append(receiverString())
         append(name())

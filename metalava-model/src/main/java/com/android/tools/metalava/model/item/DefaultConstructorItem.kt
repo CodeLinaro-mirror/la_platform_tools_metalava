@@ -92,7 +92,7 @@ internal class DefaultConstructorItem(
             containingClass: DefaultClassItem,
             visibility: VisibilityLevel,
         ): ConstructorItem {
-            val name = containingClass.simpleName()
+            val name = containingClass.simpleName
             val modifiers = createImmutableModifiers(visibility)
 
             val ctorItem =

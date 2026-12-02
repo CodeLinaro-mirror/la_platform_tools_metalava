@@ -68,7 +68,7 @@ interface InternalTypeItemFactory {
         val modifiers = TypeModifiers.emptyNonNullModifiers
         return createClassType(
             modifiers,
-            classItem.qualifiedName(),
+            classItem.qualifiedName,
             arguments,
             classItem.outerClassType,
         )

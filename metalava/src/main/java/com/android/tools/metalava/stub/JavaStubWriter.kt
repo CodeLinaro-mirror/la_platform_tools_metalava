@@ -71,7 +71,7 @@ internal class JavaStubWriter(
 
     override fun visitClass(cls: ClassItem) {
         if (cls.isTopLevelClass) {
-            val qualifiedName = cls.containingPackage.qualifiedName()
+            val qualifiedName = cls.containingPackage.qualifiedName
             if (qualifiedName.isNotBlank()) {
                 writer.println("package $qualifiedName;")
             }
@@ -96,7 +96,7 @@ internal class JavaStubWriter(
             }
         writer.print(classKind.signatureKeyword)
         writer.print(" ")
-        writer.print(cls.simpleName())
+        writer.print(cls.simpleName)
 
         generateTypeParameterList(typeList = cls.typeParameterList, addSpace = false)
 
@@ -347,7 +347,7 @@ internal class JavaStubWriter(
         appendDocumentation(constructor, writer, config)
         appendModifiers(constructor)
         generateTypeParameterList(typeList = constructor.typeParameterList, addSpace = true)
-        writer.print(constructor.containingClass.simpleName())
+        writer.print(constructor.containingClass.simpleName)
 
         generateParameterList(constructor)
         generateThrowsList(constructor)

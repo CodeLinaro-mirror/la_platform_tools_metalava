@@ -88,12 +88,12 @@ class ParameterizedApiReferenceStrategyTest(private val params: Params) {
             val fromName =
                 when (from) {
                     null -> "null"
-                    is ClassItem -> from.simpleName()
-                    is MemberItem -> "${from.containingClass.simpleName()}.${from.name()}"
+                    is ClassItem -> from.simpleName
+                    is MemberItem -> "${from.containingClass.simpleName}.${from.name()}"
                     else -> from.toString()
                 }
             append("from=$fromName, ")
-            append("to=${to.simpleName()}, ")
+            append("to=${to.simpleName}, ")
             append("kind=$kind")
 
             // Omit default `FlagState.NONE` to keep parameterized test names concise.
@@ -136,7 +136,7 @@ class ParameterizedApiReferenceStrategyTest(private val params: Params) {
                 }
             val qualifiedName =
                 if (containingClass != null) {
-                    "${containingClass.qualifiedName()}.$name"
+                    "${containingClass.qualifiedName}.$name"
                 } else {
                     "test.pkg.$name"
                 }

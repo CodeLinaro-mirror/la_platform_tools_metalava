@@ -173,7 +173,7 @@ class AbstractItemDocumentationTest {
             containingClass: ClassItem? = null,
         ): SkeletonClassItem {
             val packageName =
-                containingClass?.containingPackage?.qualifiedName()
+                containingClass?.containingPackage?.qualifiedName
                     ?: qualifiedName.substringBeforeLast('.')
             val pkg = codebase.findOrCreatePackage(packageName)
             return assembler.itemFactory.createClassItem(

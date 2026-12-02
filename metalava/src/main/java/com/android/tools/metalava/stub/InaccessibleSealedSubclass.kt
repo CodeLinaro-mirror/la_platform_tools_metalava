@@ -144,7 +144,7 @@ internal class InaccessibleSealedSubclassManager(
                 // Prepend an "_" to separate the interface name from the current name.
                 insert(0, "_")
                 // Prepend the interface name before the "_".
-                insert(0, containingClass.simpleName())
+                insert(0, containingClass.simpleName)
 
                 // Check the next outermost containing class.
                 containingClass = containingClass.containingClass
@@ -154,7 +154,7 @@ internal class InaccessibleSealedSubclassManager(
         // Construct a [ClassTypeItem] for the subclass type that will be used in the permits list.
         val subclassType =
             if (containingClass == null) {
-                val qualifiedPackageName = sealedClassItem.containingPackage.qualifiedName()
+                val qualifiedPackageName = sealedClassItem.containingPackage.qualifiedName
                 TypeItem.createClassType(
                     TypeModifiers.emptyNonNullModifiers,
                     qualifiedName = "$qualifiedPackageName.$simpleName",
@@ -164,7 +164,7 @@ internal class InaccessibleSealedSubclassManager(
             } else {
                 TypeItem.createClassType(
                     TypeModifiers.emptyNonNullModifiers,
-                    qualifiedName = "${containingClass.qualifiedName()}.$simpleName",
+                    qualifiedName = "${containingClass.qualifiedName}.$simpleName",
                     arguments = emptyList(),
                     outerClassType = containingClass.type().asErasedType(),
                 )

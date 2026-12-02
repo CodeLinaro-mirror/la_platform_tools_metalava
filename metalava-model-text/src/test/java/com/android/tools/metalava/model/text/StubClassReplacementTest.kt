@@ -439,9 +439,9 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             assertSame(outer, middle.containingClass)
             assertSame(outer, otherNested.containingClass)
             assertSame(middle, inner.containingClass)
-            assertEquals("Outer", outer.fullName())
-            assertEquals("Outer.Middle", middle.fullName())
-            assertEquals("Outer.Middle.Inner", inner.fullName())
+            assertEquals("Outer", outer.fullName)
+            assertEquals("Outer.Middle", middle.fullName)
+            assertEquals("Outer.Middle.Inner", inner.fullName)
         }
 
         verifyHierarchy(files)

@@ -76,9 +76,9 @@ class CommonClassItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            assertEquals("Test", testClass.fullName())
+            assertEquals("Test", testClass.fullName)
             assertEquals("test/pkg/Test", testClass.internalName())
-            assertEquals("test.pkg.Test", testClass.qualifiedName())
+            assertEquals("test.pkg.Test", testClass.qualifiedName)
             assertEquals(1, testClass.constructors().size)
             assertEquals(emptyList(), testClass.methods())
             assertEquals(emptyList(), testClass.fields())
@@ -1963,9 +1963,9 @@ class CommonClassItemTest : BaseModelTest() {
             ),
         ) {
             val fooBar = codebase.assertClass("test.pkg.Foo\$Bar")
-            assertEquals("Foo\$Bar", fooBar.simpleName())
-            assertEquals("Foo\$Bar", fooBar.fullName())
-            assertEquals("test.pkg.Foo\$Bar", fooBar.qualifiedName())
+            assertEquals("Foo\$Bar", fooBar.simpleName)
+            assertEquals("Foo\$Bar", fooBar.fullName)
+            assertEquals("test.pkg.Foo\$Bar", fooBar.qualifiedName)
             assertEquals("test/pkg/Foo\$Bar", fooBar.internalName())
             assertNull(fooBar.containingClass)
 
@@ -1977,16 +1977,16 @@ class CommonClassItemTest : BaseModelTest() {
             )
 
             val outer = codebase.assertClass("test.pkg.Outer\$1")
-            assertEquals("Outer\$1", outer.simpleName())
-            assertEquals("Outer\$1", outer.fullName())
-            assertEquals("test.pkg.Outer\$1", outer.qualifiedName())
+            assertEquals("Outer\$1", outer.simpleName)
+            assertEquals("Outer\$1", outer.fullName)
+            assertEquals("test.pkg.Outer\$1", outer.qualifiedName)
             assertEquals("test/pkg/Outer\$1", outer.internalName())
             assertNull(outer.containingClass)
 
             val inner = codebase.assertClass("test.pkg.Outer\$1.Inner\$2")
-            assertEquals("Inner\$2", inner.simpleName())
-            assertEquals("Outer\$1.Inner\$2", inner.fullName())
-            assertEquals("test.pkg.Outer\$1.Inner\$2", inner.qualifiedName())
+            assertEquals("Inner\$2", inner.simpleName)
+            assertEquals("Outer\$1.Inner\$2", inner.fullName)
+            assertEquals("test.pkg.Outer\$1.Inner\$2", inner.qualifiedName)
             assertEquals("test/pkg/Outer\$1\$Inner\$2", inner.internalName())
             assertSame(outer, inner.containingClass)
 

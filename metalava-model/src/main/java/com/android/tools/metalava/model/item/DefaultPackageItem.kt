@@ -66,8 +66,6 @@ internal class DefaultPackageItem(
 
     private val childPackages = mutableListOf<PackageItem>()
 
-    override fun qualifiedName(): String = qualifiedName
-
     override val topLevelClasses: List<ClassItem>
         get() = topClasses
 
@@ -168,7 +166,7 @@ internal class DefaultPackageItem(
 
 /** Get the name of [simpleName] relative to this package. */
 private fun PackageItem.packageRelativeName(simpleName: String) =
-    if (qualifiedName() == "") simpleName else "${qualifiedName()}.$simpleName"
+    if (qualifiedName == "") simpleName else "${qualifiedName}.$simpleName"
 
 /**
  * If [simpleName] could be a class, as determined by [NameClassification.findClass] then this will

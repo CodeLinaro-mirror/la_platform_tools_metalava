@@ -603,7 +603,7 @@ private constructor(
 
     private fun checkMethodNames(method: MethodItem) {
         // Existing violations
-        val containing = method.containingClass.qualifiedName()
+        val containing = method.containingClass.qualifiedName
         if (
             containing.startsWith("android.opengl") ||
                 containing.startsWith("android.renderscript") ||
@@ -649,9 +649,9 @@ private constructor(
     private fun checkClassNames(cls: ClassItem) {
         // Don't check the name for the class generated to hold top level declarations, which isn't
         // a real class.
-        if (cls.simpleName() == ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) return
+        if (cls.simpleName == ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) return
         // Existing violations
-        val qualifiedName = cls.qualifiedName()
+        val qualifiedName = cls.qualifiedName
         if (
             qualifiedName.startsWith("android.opengl") ||
                 qualifiedName.startsWith("android.renderscript") ||
@@ -661,7 +661,7 @@ private constructor(
             return
         }
 
-        val name = cls.simpleName()
+        val name = cls.simpleName
         val first = name[0]
         when {
             first !in 'A'..'Z' -> {
@@ -696,7 +696,7 @@ private constructor(
         }
 
         // Existing violations
-        val qualified = field.containingClass.qualifiedName()
+        val qualified = field.containingClass.qualifiedName
         if (
             qualified.startsWith("android.os.Build") ||
                 qualified == "android.system.OsConstants" ||
@@ -737,12 +737,12 @@ private constructor(
 
     private fun checkCallbacks(cls: ClassItem) {
         // Existing violations
-        val qualified = cls.qualifiedName()
+        val qualified = cls.qualifiedName
         if (qualified == "android.speech.tts.SynthesisCallback") {
             return
         }
 
-        val name = cls.simpleName()
+        val name = cls.simpleName
         when {
             name.endsWith("Callbacks") -> {
                 report(SINGULAR_CALLBACK, cls, "Callback class names should be singular: $name")
@@ -772,10 +772,10 @@ private constructor(
         // These are not listeners or callbacks despite their name.
         when {
             cls.modifiers.isFinal -> return
-            cls.qualifiedName() == "android.telephony.ims.ImsCallSessionListener" -> return
+            cls.qualifiedName == "android.telephony.ims.ImsCallSessionListener" -> return
         }
 
-        val containingClassSimpleName = cls.simpleName()
+        val containingClassSimpleName = cls.simpleName
         val kind =
             when {
                 containingClassSimpleName.endsWith("Callback") -> "Callback"
@@ -799,7 +799,7 @@ private constructor(
     }
 
     private fun checkListeners(cls: ClassItem, methods: Sequence<MethodItem>) {
-        val name = cls.simpleName()
+        val name = cls.simpleName
         if (name.endsWith("Listener")) {
             if (cls.isClass) {
                 report(
@@ -813,7 +813,7 @@ private constructor(
                     val methodName = method.name()
                     if (
                         methodName.startsWith("On") &&
-                            !("${methodName}Listener").equals(cls.simpleName(), ignoreCase = true)
+                            !("${methodName}Listener").equals(cls.simpleName, ignoreCase = true)
                     ) {
                         report(
                             SINGLE_METHOD_INTERFACE,
@@ -832,7 +832,7 @@ private constructor(
         constructors: Sequence<ConstructorItem>,
         fields: Sequence<FieldItem>
     ) {
-        val simpleName = cls.simpleName()
+        val simpleName = cls.simpleName
         if (!simpleName.endsWith("Callback") && !simpleName.endsWith("Listener")) return
 
         // The following checks for an interface or abstract class of the same shape as
@@ -864,7 +864,7 @@ private constructor(
             report(
                 GENERIC_CALLBACKS,
                 cls,
-                "${cls.fullName()} can be replaced with OutcomeReceiver<R,E> (platform)" +
+                "${cls.fullName} can be replaced with OutcomeReceiver<R,E> (platform)" +
                     " or suspend fun / ListenableFuture (AndroidX)."
             )
         }
@@ -884,7 +884,7 @@ private constructor(
         if (!(name.contains("_ACTION") || name.contains("ACTION_") || value.contains(".action."))) {
             return
         }
-        val className = field.containingClass.qualifiedName()
+        val className = field.containingClass.qualifiedName
         when (className) {
             "android.Manifest.permission" -> return
         }
@@ -896,7 +896,7 @@ private constructor(
             when (className) {
                 "android.content.Intent" -> "android.intent.action"
                 "android.provider.Settings" -> "android.settings"
-                else -> field.containingClass.containingPackage.qualifiedName() + ".action"
+                else -> field.containingClass.containingPackage.qualifiedName + ".action"
             }
         val expected = prefix + "." + name.substring(7)
         if (value != expected) {
@@ -909,7 +909,7 @@ private constructor(
     }
 
     private fun checkIntentExtras(field: FieldItem) {
-        val className = field.containingClass.qualifiedName()
+        val className = field.containingClass.qualifiedName
         if (
             className == "android.app.Notification" ||
                 className == "android.appwidget.AppWidgetManager"
@@ -930,7 +930,7 @@ private constructor(
             return
         }
 
-        val packageName = field.containingClass.containingPackage.qualifiedName()
+        val packageName = field.containingClass.containingPackage.qualifiedName
         val prefix =
             when {
                 className == "android.content.Intent" -> "android.intent.extra"
@@ -962,7 +962,7 @@ private constructor(
             report(
                 EQUALS_AND_HASH_CODE,
                 method,
-                "Must override both equals and hashCode; missing one in ${method.containingClass.qualifiedName()}"
+                "Must override both equals and hashCode; missing one in ${method.containingClass.qualifiedName}"
             )
         }
     }
@@ -999,21 +999,21 @@ private constructor(
             report(
                 PARCEL_CREATOR,
                 cls,
-                "Parcelable requires a `CREATOR` field; missing in ${cls.qualifiedName()}"
+                "Parcelable requires a `CREATOR` field; missing in ${cls.qualifiedName}"
             )
         }
         if (methods.none { it.name() == "writeToParcel" }) {
             report(
                 PARCEL_CREATOR,
                 cls,
-                "Parcelable requires `void writeToParcel(Parcel, int)`; missing in ${cls.qualifiedName()}"
+                "Parcelable requires `void writeToParcel(Parcel, int)`; missing in ${cls.qualifiedName}"
             )
         }
         if (methods.none { it.name() == "describeContents" }) {
             report(
                 PARCEL_CREATOR,
                 cls,
-                "Parcelable requires `public int describeContents()`; missing in ${cls.qualifiedName()}"
+                "Parcelable requires `public int describeContents()`; missing in ${cls.qualifiedName}"
             )
         }
 
@@ -1021,7 +1021,7 @@ private constructor(
             report(
                 PARCEL_NOT_FINAL,
                 cls,
-                "Parcelable classes must be final: ${cls.qualifiedName()} is not final"
+                "Parcelable classes must be final: ${cls.qualifiedName} is not final"
             )
         }
 
@@ -1035,7 +1035,7 @@ private constructor(
             report(
                 PARCEL_CONSTRUCTOR,
                 parcelConstructor,
-                "Parcelable inflation is exposed through CREATOR, not raw constructors, in ${cls.qualifiedName()}"
+                "Parcelable inflation is exposed through CREATOR, not raw constructors, in ${cls.qualifiedName}"
             )
         }
     }
@@ -1058,7 +1058,7 @@ private constructor(
     }
 
     private fun checkFieldName(field: FieldItem) {
-        val className = field.containingClass.qualifiedName()
+        val className = field.containingClass.qualifiedName
         val modifiers = field.modifiers
         if (!modifiers.isFinal) {
             if (
@@ -1093,7 +1093,7 @@ private constructor(
     }
 
     private fun checkSettingKeys(field: FieldItem) {
-        val className = field.containingClass.qualifiedName()
+        val className = field.containingClass.qualifiedName
         val modifiers = field.modifiers
         val type = field.type()
 
@@ -1129,7 +1129,7 @@ private constructor(
             report(
                 PAIRED_REGISTRATION,
                 method,
-                "Found ${method.name()} but not $name in ${cls.qualifiedName()}"
+                "Found ${method.name()} but not $name in ${cls.qualifiedName}"
             )
         }
 
@@ -1173,7 +1173,7 @@ private constructor(
             if (name.startsWith("create") && name.endsWith("Intent")) {
                 return
             }
-            if (method.containingClass.simpleName() == "Intent") {
+            if (method.containingClass.simpleName == "Intent") {
                 return
             }
 
@@ -1206,7 +1206,7 @@ private constructor(
 
         fun ensureContextNameSuffixes(cls: ClassItem, suffixes: List<String>) {
             // Check if the class name ends with any of the provided suffixes
-            val hasMatchingSuffix = suffixes.any { suffix -> cls.simpleName().endsWith(suffix) }
+            val hasMatchingSuffix = suffixes.any { suffix -> cls.simpleName.endsWith(suffix) }
 
             if (!hasMatchingSuffix) {
                 // Build a user-friendly string of expected suffixes
@@ -1216,7 +1216,7 @@ private constructor(
                 report(
                     CONTEXT_NAME_SUFFIX,
                     cls,
-                    "Inconsistent class name; should end with one of [${expectedSuffixesString}], but was `${cls.simpleName()}`"
+                    "Inconsistent class name; should end with one of [${expectedSuffixesString}], but was `${cls.simpleName}`"
                 )
             }
         }
@@ -1227,12 +1227,12 @@ private constructor(
             cls.extends("android.app.Service") -> {
                 testMethods = true
                 ensureContextNameSuffixes(cls, arrayListOf("Service", "ServiceCompat"))
-                ensureFieldValue(fields, "SERVICE_INTERFACE", cls.qualifiedName())
+                ensureFieldValue(fields, "SERVICE_INTERFACE", cls.qualifiedName)
             }
             cls.extends("android.content.ContentProvider") -> {
                 testMethods = true
                 ensureContextNameSuffixes(cls, arrayListOf("Provider", "ProviderCompat"))
-                ensureFieldValue(fields, "PROVIDER_INTERFACE", cls.qualifiedName())
+                ensureFieldValue(fields, "PROVIDER_INTERFACE", cls.qualifiedName)
             }
             cls.extends("android.content.BroadcastReceiver") -> {
                 testMethods = true
@@ -1281,7 +1281,7 @@ private constructor(
         // * It directly extends `java.lang.Object` (implicitly or otherwise).
         // * It does not implement any interfaces.
         if (
-            !builderClass.simpleName().endsWith("Builder") ||
+            !builderClass.simpleName.endsWith("Builder") ||
                 (superClass != null && !superClass.isJavaLangObject()) ||
                 interfaces.any()
         ) {
@@ -1293,7 +1293,7 @@ private constructor(
             report(
                 TOP_LEVEL_BUILDER,
                 builderClass,
-                "Builder should be defined as nested class: ${builderClass.qualifiedName()}"
+                "Builder should be defined as nested class: ${builderClass.qualifiedName}"
             )
         }
 
@@ -1302,7 +1302,7 @@ private constructor(
             report(
                 STATIC_FINAL_BUILDER,
                 builderClass,
-                "Builder must be final: ${builderClass.qualifiedName()}"
+                "Builder must be final: ${builderClass.qualifiedName}"
             )
         }
 
@@ -1311,7 +1311,7 @@ private constructor(
             report(
                 STATIC_FINAL_BUILDER,
                 builderClass,
-                "Builder must be static: ${builderClass.qualifiedName()}"
+                "Builder must be static: ${builderClass.qualifiedName}"
             )
         }
 
@@ -1432,7 +1432,7 @@ private constructor(
             report(
                 MISSING_BUILD_METHOD,
                 builderClass,
-                "${builderClass.qualifiedName()} does not declare a `build()` method, but builder classes are expected to"
+                "${builderClass.qualifiedName} does not declare a `build()` method, but builder classes are expected to"
             )
         }
 
@@ -1455,7 +1455,7 @@ private constructor(
             report(
                 EMPTY_BUILDER,
                 builderClass,
-                "Public API for builder class ${builderClass.qualifiedName()} only contains " +
+                "Public API for builder class ${builderClass.qualifiedName} only contains " +
                     "`build` method. A public constructor on the built class should be provided " +
                     "instead."
             )
@@ -1491,11 +1491,11 @@ private constructor(
                 val expectedGetterCalls = expectedGetterNames.map { "$it()" }
                 val errorString =
                     if (expectedGetterCalls.size == 1) {
-                        "${builtClass.qualifiedName()} does not declare a " +
+                        "${builtClass.qualifiedName} does not declare a " +
                             "`${expectedGetterCalls.first()}` method matching " +
                             setter.describe()
                     } else {
-                        "${builtClass.qualifiedName()} does not declare a getter method " +
+                        "${builtClass.qualifiedName} does not declare a getter method " +
                             "matching ${setter.describe()} (expected one of: " +
                             "$expectedGetterCalls)"
                     }
@@ -1507,7 +1507,7 @@ private constructor(
     private fun checkAidl(cls: ClassItem, superClass: ClassItem?, interfaces: Sequence<TypeItem>) {
         // Instead of ClassItem.implements() and .extends() which performs hierarchy
         // searches, here we only want to flag directly extending or implementing:
-        val extendsBinder = superClass?.qualifiedName() == "android.os.Binder"
+        val extendsBinder = superClass?.qualifiedName == "android.os.Binder"
         val implementsIInterface = interfaces.any { it.toTypeString() == "android.os.IInterface" }
         if (extendsBinder || implementsIInterface) {
             val problem =
@@ -1519,13 +1519,13 @@ private constructor(
             report(
                 RAW_AIDL,
                 cls,
-                "Raw AIDL interfaces must not be exposed: ${cls.simpleName()} $problem"
+                "Raw AIDL interfaces must not be exposed: ${cls.simpleName} $problem"
             )
         }
     }
 
     private fun checkInternal(cls: ClassItem) {
-        if (cls.qualifiedName().startsWith("com.android.")) {
+        if (cls.qualifiedName.startsWith("com.android.")) {
             report(INTERNAL_CLASSES, cls, "Internal classes must not be exposed")
         }
     }
@@ -1582,7 +1582,7 @@ private constructor(
          * Higher means the package is more restricted about what it can depend upon.
          */
         private fun PackageItem.packageRank() =
-            when (qualifiedName()) {
+            when (qualifiedName) {
                 "android.service",
                 "android.accessibilityservice",
                 "android.inputmethodservice",
@@ -1838,7 +1838,7 @@ private constructor(
         // The bundle class is allowed to use ArrayList for legacy reasons. This is not an Android
         // API council guideline but is rather a pragmatic exception due to it using ArrayList
         // since creation.
-        if (item.containingClass?.qualifiedName() == "android.os.Bundle") {
+        if (item.containingClass?.qualifiedName == "android.os.Bundle") {
             if (type is ClassTypeItem && type.qualifiedName == "java.util.ArrayList") {
                 return
             }
@@ -1935,8 +1935,8 @@ private constructor(
             extendsOrImplements("kotlin.collections.Collection") ||
             extendsOrImplements("java.util.Map") ||
             extendsOrImplements("kotlin.collections.Map") ||
-            qualifiedName() == "android.os.Bundle" ||
-            qualifiedName() == "android.os.PersistableBundle"
+            qualifiedName == "android.os.Bundle" ||
+            qualifiedName == "android.os.PersistableBundle"
     }
 
     /**
@@ -2006,7 +2006,7 @@ private constructor(
                 // parameters as a type parameters qualifiedName(), which is just its name without
                 // any package or containing class could never match a qualified exception name.
             } else {
-                when (val qualifiedName = throwableClass.qualifiedName()) {
+                when (val qualifiedName = throwableClass.qualifiedName) {
                     "java.lang.Exception",
                     "java.lang.Throwable",
                     "java.lang.Error" -> {
@@ -2017,7 +2017,7 @@ private constructor(
                         )
                     }
                     "android.os.RemoteException" -> {
-                        when (callable.containingClass.qualifiedName()) {
+                        when (callable.containingClass.qualifiedName) {
                             "android.content.ContentProviderClient",
                             "android.os.Binder",
                             "android.os.IBinder" -> {
@@ -2045,7 +2045,7 @@ private constructor(
      * https://docs.oracle.com/javase/tutorial/essential/exceptions/runtime.html
      */
     private fun isUncheckedException(exception: ClassItem): Boolean {
-        val superNames = exception.allSuperClasses().map { it.qualifiedName() }
+        val superNames = exception.allSuperClasses().map { it.qualifiedName }
         return superNames.any { it == "java.lang.RuntimeException" || it == "java.lang.Error" }
     }
 
@@ -2060,7 +2060,7 @@ private constructor(
             }
         }
 
-        checkName(cls.simpleName(), cls)
+        checkName(cls.simpleName, cls)
         for (method in methods) {
             checkName(method.name(), method)
         }
@@ -2124,7 +2124,7 @@ private constructor(
         methods: Sequence<MethodItem>,
         constructors: Sequence<ConstructorItem>
     ) {
-        if (!cls.simpleName().endsWith("Manager")) {
+        if (!cls.simpleName.endsWith("Manager")) {
             return
         }
         for (method in constructors) {
@@ -2144,7 +2144,7 @@ private constructor(
                 method
                     .returnType()
                     .usesAnyClassIn(
-                        setOf(cls.qualifiedName()),
+                        setOf(cls.qualifiedName),
                         // Make sure to check that the manager is not returned through a type
                         // parameter.
                         checkVariableTypes = true,
@@ -2317,7 +2317,7 @@ private constructor(
         // Only report issues with an actual type and not a generic type that extends Number as
         // there is nothing that can be done to avoid auto-boxing when using generic types.
         val qualifiedName =
-            (type as? ClassTypeItem)?.resolveClass(codebase)?.qualifiedName() ?: return
+            (type as? ClassTypeItem)?.resolveClass(codebase)?.qualifiedName ?: return
         if (isBoxType(qualifiedName)) {
             report(AUTO_BOXING, item, "Must avoid boxed primitives (`$qualifiedName`)")
         }
@@ -2345,7 +2345,7 @@ private constructor(
                 }
 
         if (hasDefaultConstructor) {
-            val qualifiedName = cls.qualifiedName()
+            val qualifiedName = cls.qualifiedName
             if (
                 qualifiedName.startsWith("android.opengl.") ||
                     qualifiedName.startsWith("android.R.") ||
@@ -2387,8 +2387,8 @@ private constructor(
         }
 
         // Ignore UI packages which assume main thread
-        val classPackage = cls.containingPackage.qualifiedName()
-        val extendsPackage = superClass?.containingPackage?.qualifiedName()
+        val classPackage = cls.containingPackage.qualifiedName
+        val extendsPackage = superClass?.containingPackage?.qualifiedName
 
         if (skipPackage(classPackage) || skipPackage(extendsPackage)) {
             return
@@ -2399,7 +2399,7 @@ private constructor(
             packageContainsSegment(classPackage, "app") ||
                 packageContainsSegment(extendsPackage, "app")
         ) {
-            val fullName = cls.fullName()
+            val fullName = cls.fullName
             if (
                 fullName.contains("ActionBar") ||
                     fullName.contains("Dialog") ||
@@ -2415,7 +2415,7 @@ private constructor(
             packageContainsSegment(classPackage, "content") ||
                 packageContainsSegment(extendsPackage, "content")
         ) {
-            val fullName = cls.fullName()
+            val fullName = cls.fullName
             if (fullName.contains("Loader")) {
                 return
             }
@@ -2562,11 +2562,11 @@ private constructor(
     }
 
     private fun checkResourceNames(cls: ClassItem, fields: Sequence<FieldItem>) {
-        if (!cls.qualifiedName().startsWith("android.R.")) {
+        if (!cls.qualifiedName.startsWith("android.R.")) {
             return
         }
 
-        val resourceType = ResourceType.fromClassName(cls.simpleName()) ?: return
+        val resourceType = ResourceType.fromClassName(cls.simpleName) ?: return
         when (resourceType) {
             ANIM,
             ANIMATOR,
@@ -2605,7 +2605,7 @@ private constructor(
                         report(
                             RESOURCE_FIELD_NAME,
                             field,
-                            "Expected resource name in `${cls.qualifiedName()}` to be in the `foo_bar_baz` style, was `$name`"
+                            "Expected resource name in `${cls.qualifiedName}` to be in the `foo_bar_baz` style, was `$name`"
                         )
                     }
                 }
@@ -2634,7 +2634,7 @@ private constructor(
                     report(
                         RESOURCE_VALUE_FIELD_NAME,
                         field,
-                        "Expected resource name in `${cls.qualifiedName()}` to be in the `fooBarBaz` style, was `$name`"
+                        "Expected resource name in `${cls.qualifiedName}` to be in the `fooBarBaz` style, was `$name`"
                     )
                 }
             }
@@ -2645,7 +2645,7 @@ private constructor(
                         report(
                             RESOURCE_STYLE_FIELD_NAME,
                             field,
-                            "Expected resource name in `${cls.qualifiedName()}` to be in the `FooBar_Baz` style, was `$name`"
+                            "Expected resource name in `${cls.qualifiedName}` to be in the `FooBar_Baz` style, was `$name`"
                         )
                     }
                 }
@@ -2714,7 +2714,7 @@ private constructor(
     }
 
     private fun checkManagerList(cls: ClassItem, methods: Sequence<MethodItem>) {
-        if (!cls.simpleName().endsWith("Manager")) {
+        if (!cls.simpleName.endsWith("Manager")) {
             return
         }
         for (method in methods) {
@@ -2750,20 +2750,18 @@ private constructor(
 
     private fun checkError(cls: ClassItem, superClass: ClassItem?) {
         superClass ?: return
-        if (superClass.simpleName().endsWith("Error")) {
+        if (superClass.simpleName.endsWith("Error")) {
             report(
                 EXTENDS_ERROR,
                 cls,
-                "Trouble must be reported through an `Exception`, not an `Error` (`${cls.simpleName()}` extends `${superClass.simpleName()}`)"
+                "Trouble must be reported through an `Exception`, not an `Error` (`${cls.simpleName}` extends `${superClass.simpleName}`)"
             )
         }
-        if (
-            superClass.simpleName().endsWith("Exception") && !cls.simpleName().endsWith("Exception")
-        ) {
+        if (superClass.simpleName.endsWith("Exception") && !cls.simpleName.endsWith("Exception")) {
             report(
                 EXCEPTION_NAME,
                 cls,
-                "Exceptions must be named `FooException`, was `${cls.simpleName()}`"
+                "Exceptions must be named `FooException`, was `${cls.simpleName}`"
             )
         }
     }
@@ -3038,7 +3036,7 @@ private constructor(
     }
 
     private fun checkUserHandle(cls: ClassItem, methods: Sequence<MethodItem>) {
-        val qualifiedName = cls.qualifiedName()
+        val qualifiedName = cls.qualifiedName
         if (
             qualifiedName == "android.content.pm.LauncherApps" ||
                 qualifiedName == "android.os.UserHandle" ||
@@ -3080,7 +3078,7 @@ private constructor(
     }
 
     private fun checkParams(cls: ClassItem) {
-        val qualifiedName = cls.qualifiedName()
+        val qualifiedName = cls.qualifiedName
         for (suffix in badParameterClassNames) {
             if (
                 qualifiedName.endsWith(suffix) &&
@@ -3094,7 +3092,7 @@ private constructor(
                 report(
                     USER_HANDLE_NAME,
                     cls,
-                    "Classes holding a set of parameters should be called `FooParams`, was `${cls.simpleName()}`"
+                    "Classes holding a set of parameters should be called `FooParams`, was `${cls.simpleName}`"
                 )
             }
         }
@@ -3106,7 +3104,7 @@ private constructor(
             !type.isString() ||
                 !field.modifiers.isFinal ||
                 !field.modifiers.isStatic ||
-                field.containingClass.qualifiedName() != "android.content.Context"
+                field.containingClass.qualifiedName != "android.content.Context"
         ) {
             return
         }
@@ -3160,7 +3158,7 @@ private constructor(
     private fun checkTense(method: MethodItem) {
         val name = method.name()
         if (name.endsWith("Enable")) {
-            if (method.containingClass.qualifiedName().startsWith("android.opengl")) {
+            if (method.containingClass.qualifiedName.startsWith("android.opengl")) {
                 return
             }
             report(
@@ -3215,7 +3213,7 @@ private constructor(
 
     private fun checkPfd(type: String, item: Item) {
         if (
-            item.containingClass?.qualifiedName() in lowLevelFileClassNames ||
+            item.containingClass?.qualifiedName in lowLevelFileClassNames ||
                 isServiceDumpMethod(item)
         ) {
             return
@@ -3272,7 +3270,7 @@ private constructor(
                 report(
                     SINGLETON_CONSTRUCTOR,
                     constructor,
-                    "Singleton classes should use `getInstance()` methods: `${cls.simpleName()}`"
+                    "Singleton classes should use `getInstance()` methods: `${cls.simpleName}`"
                 )
             }
         }
@@ -3287,14 +3285,14 @@ private constructor(
                 report(
                     FORBIDDEN_SUPER_CLASS,
                     cls,
-                    "${cls.simpleName()} should not extend `AsyncTask`. AsyncTask is an implementation detail. Expose a listener or, in androidx, a `ListenableFuture` API instead"
+                    "${cls.simpleName} should not extend `AsyncTask`. AsyncTask is an implementation detail. Expose a listener or, in androidx, a `ListenableFuture` API instead"
                 )
             }
             if (superCls.extends("android.app.Activity")) {
                 report(
                     FORBIDDEN_SUPER_CLASS,
                     cls,
-                    "${cls.simpleName()} should not extend `Activity`. Activity subclasses are impossible to compose. Expose a composable API instead."
+                    "${cls.simpleName} should not extend `Activity`. Activity subclasses are impossible to compose. Expose a composable API instead."
                 )
             }
         }
@@ -3309,7 +3307,7 @@ private constructor(
                 report(
                     BAD_FUTURE,
                     cls,
-                    "${cls.simpleName()} should not $extendOrImplement `$it`." +
+                    "${cls.simpleName} should not $extendOrImplement `$it`." +
                         " In AndroidX, use (but do not extend) ListenableFuture. In platform, use a combination of OutcomeReceiver<R,E>, Executor, and CancellationSignal`."
                 )
             }
@@ -3321,7 +3319,7 @@ private constructor(
                 report(
                     PUBLIC_TYPEDEF,
                     cls,
-                    "Don't expose ${AnnotationItem.simpleName(it)}: ${cls.simpleName()} must be hidden."
+                    "Don't expose ${AnnotationItem.simpleName(it)}: ${cls.simpleName} must be hidden."
                 )
             }
         }

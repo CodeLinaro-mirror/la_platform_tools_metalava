@@ -67,7 +67,7 @@ class MultiplatformCodebase(val sourceSetToCodebase: SourceSetDependent<Codebase
         lazy(LazyThreadSafetyMode.NONE) {
             aggregateChildren(
                 childAccessor = { getPackages().packages },
-                childIdentifier = { qualifiedName() },
+                childIdentifier = { qualifiedName },
                 multiplatformChildCreator = { qualifiedName, sourceSetToPackage ->
                     MultiplatformPackageItem(qualifiedName, sourceSetToPackage)
                 },
@@ -280,7 +280,7 @@ class MultiplatformPackageItem(
             // Do not include file facade classes. Their members will be listed in
             // [topLevelFunctions] and [topLevelProperties].
             childAccessor = { classAccessor().filter { !it.isFileFacade } },
-            childIdentifier = { qualifiedName() },
+            childIdentifier = { qualifiedName },
             multiplatformChildCreator = { qualifiedName, sourceSetToClassItem ->
                 MultiplatformClassItem(qualifiedName, sourceSetToClassItem)
             }
@@ -406,7 +406,7 @@ class MultiplatformClassItem(
         lazy(LazyThreadSafetyMode.NONE) {
             aggregateChildren(
                 childAccessor = { nestedClasses },
-                childIdentifier = { qualifiedName() },
+                childIdentifier = { qualifiedName },
                 multiplatformChildCreator = { qualifiedName, sourceSetToClassItem ->
                     MultiplatformClassItem(qualifiedName, sourceSetToClassItem)
                 }

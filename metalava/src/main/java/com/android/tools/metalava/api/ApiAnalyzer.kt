@@ -135,7 +135,7 @@ class ApiAnalyzer(
         // packages are processed first, which allows processing packages from bottom-up
         // and prevents the need for recursion and more complicated logic
         packages.packages
-            .sortedByDescending { it.qualifiedName().length }
+            .sortedByDescending { it.qualifiedName.length }
             .forEach { pkg ->
                 if (packageContainsOnlyExperimentalItems(pkg, filterEmit)) {
                     val newSuppressCompatibilityAnnotation =
@@ -455,7 +455,7 @@ class ApiAnalyzer(
                         // or if it's android.content.pm.PackageManager
                         if (
                             cls.modifiers.isAnnotatedWith("android.annotation.SystemService") ||
-                                cls.qualifiedName() == "android.content.pm.PackageManager"
+                                cls.qualifiedName == "android.content.pm.PackageManager"
                         ) {
                             // Check permissions on system services
                             for (method in cls.filteredMethods(filterEmit)) {
@@ -497,7 +497,7 @@ class ApiAnalyzer(
                                 Issues.HIDDEN_ABSTRACT_METHOD,
                                 m,
                                 "${m.name()} cannot be hidden and abstract when " +
-                                    "${cl.simpleName()} has a visible constructor, in case a " +
+                                    "${cl.simpleName} has a visible constructor, in case a " +
                                     "third-party attempts to subclass it."
                             )
                         } else if (
@@ -509,7 +509,7 @@ class ApiAnalyzer(
                                 Issues.HIDDEN_ABSTRACT_METHOD_IN_INTERFACE,
                                 m,
                                 "${m.name()} cannot be hidden and abstract when " +
-                                    "${cl.simpleName()} is a non-sealed interface, in case a " +
+                                    "${cl.simpleName} is a non-sealed interface, in case a " +
                                     "third-party attempts to subclass it."
                             )
                         }
@@ -521,7 +521,7 @@ class ApiAnalyzer(
                         reporter.report(
                             Issues.DEPRECATED,
                             m,
-                            "Method " + cl.qualifiedName() + "." + m.name() + " is deprecated"
+                            "Method " + cl.qualifiedName + "." + m.name() + " is deprecated"
                         )
                     }
 
@@ -537,7 +537,7 @@ class ApiAnalyzer(
                         reporter.report(
                             Issues.EXTENDS_DEPRECATED,
                             cl,
-                            "Extending deprecated super class $s from ${cl.qualifiedName()}: this class should also be deprecated"
+                            "Extending deprecated super class $s from ${cl.qualifiedName}: this class should also be deprecated"
                         )
                     }
 
@@ -548,14 +548,14 @@ class ApiAnalyzer(
                             reporter.report(
                                 Issues.EXTENDS_DEPRECATED,
                                 cl,
-                                "Implementing interface of deprecated type $t in ${cl.qualifiedName()}: this class should also be deprecated"
+                                "Implementing interface of deprecated type $t in ${cl.qualifiedName}: this class should also be deprecated"
                             )
                         }
                     }
                 }
             } else if (effectiveCl.originallyDeprecated) {
                 // not hidden, but deprecated
-                reporter.report(Issues.DEPRECATED, cl, "Class ${cl.qualifiedName()} is deprecated")
+                reporter.report(Issues.DEPRECATED, cl, "Class ${cl.qualifiedName} is deprecated")
             }
         }
     }
@@ -609,7 +609,7 @@ class ApiAnalyzer(
                             reporter.report(
                                 Issues.REFERENCES_DEPRECATED,
                                 containingMethod,
-                                "$usage references deprecated type $classType in ${containingClass.qualifiedName()}.${containingMethod.name()}(): this method should also be deprecated"
+                                "$usage references deprecated type $classType in ${containingClass.qualifiedName}.${containingMethod.name()}(): this method should also be deprecated"
                             )
                         }
                     }

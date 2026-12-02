@@ -180,7 +180,9 @@ internal class TestDocCommentContext(
             NameClassification.TYPE,
             NameClassification.AMBIGUOUS -> {
                 val qualifiedName = qualifySourceReference(sourceReference)
-                mock<ClassItem>(stubOnly = true) { on { qualifiedName() } doReturn qualifiedName }
+                mock<ClassItem>(stubOnly = true) {
+                    on { this.qualifiedName } doReturn qualifiedName
+                }
             }
             else ->
                 error(
@@ -196,7 +198,7 @@ internal class TestDocCommentContext(
         reporter: LocationSpecificReporter,
         conditionFlagState: FlagState,
     ): ReferenceCheckResult {
-        val name = (referencedItem as? ClassItem)?.qualifiedName() ?: referencedItem.toString()
+        val name = (referencedItem as? ClassItem)?.qualifiedName ?: referencedItem.toString()
         checkedReferences += name to conditionFlagState
         return ReferenceCheckResult.Valid
     }

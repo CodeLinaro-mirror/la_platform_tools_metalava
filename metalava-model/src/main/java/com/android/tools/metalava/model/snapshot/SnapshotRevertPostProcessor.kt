@@ -143,7 +143,7 @@ internal class SnapshotRevertPostProcessor(
         snapshotClass: SkeletonClassItem,
     ) {
         val releasedCodebase = previouslyReleasedCodebase ?: return
-        val oldClass = releasedCodebase.findClass(originalClass.qualifiedName()) ?: return
+        val oldClass = releasedCodebase.findClass(originalClass.qualifiedName) ?: return
         if (oldClass.selectedApi.itemApiVariants.isHiddenOrRemoved()) return
         restoreMissingMembersOnClass(
             oldClass = oldClass,
@@ -681,13 +681,13 @@ internal class SnapshotRevertPostProcessor(
             }
 
             if (oldClass.selectedApi.itemApiVariants.isHiddenOrRemoved()) return
-            val originalClass = originalCodebase.findClass(oldClass.qualifiedName()) ?: return
+            val originalClass = originalCodebase.findClass(oldClass.qualifiedName) ?: return
             if (!originalClass.emit) return
             if (memberReferenceFilter != null && !memberReferenceFilter.test(originalClass)) {
                 return
             }
             val snapshotClass =
-                snapshotCodebase.findClass(originalClass.qualifiedName()) as? SkeletonClassItem
+                snapshotCodebase.findClass(originalClass.qualifiedName) as? SkeletonClassItem
                     ?: return
             val forReferenceOnly = !snapshotClass.emit
             if (forReferenceOnly && pendingReferencedClasses.remove(snapshotClass) == null) {
@@ -698,7 +698,7 @@ internal class SnapshotRevertPostProcessor(
             // added kept superclass sorting alphabetically after `oldClass`) so their restored
             // members are already visible when checking inherited coverage on `snapshotClass`.
             for (ancestor in ancestorsOf(snapshotClass)) {
-                releasedCodebase.findClass(ancestor.qualifiedName())?.let { oldAncestor ->
+                releasedCodebase.findClass(ancestor.qualifiedName)?.let { oldAncestor ->
                     visitInHierarchyOrder(oldAncestor)
                 }
             }
@@ -1134,7 +1134,7 @@ internal class SnapshotRevertPostProcessor(
     private fun recomputeElidableApiVariants() {
         val apiSurfaces = snapshotCodebase.apiSurfaces
         for (cls in snapshotCodebase.getPackages().allClasses()) {
-            val originalClass = originalCodebase.findClass(cls.qualifiedName())
+            val originalClass = originalCodebase.findClass(cls.qualifiedName)
             val classHierarchyReverted =
                 originalClass == null ||
                     hasRevertedSupertypeChangeOnSelfOrAncestor(originalClass) ||
@@ -1265,7 +1265,7 @@ internal class SnapshotRevertPostProcessor(
                                 !hasMatchingSuperMethodInPreviousRelease(
                                     oldMethod = oldMethod,
                                     ancestorQualifiedName =
-                                        superMethod.containingClass.qualifiedName(),
+                                        superMethod.containingClass.qualifiedName,
                                     referenceMask = referenceMask,
                                 )
                         ) {
@@ -1339,7 +1339,7 @@ internal class SnapshotRevertPostProcessor(
             for (oldSuper in current.superMethods()) {
                 if (!visited.add(oldSuper)) continue
                 if (
-                    oldSuper.containingClass.qualifiedName() == ancestorQualifiedName &&
+                    oldSuper.containingClass.qualifiedName == ancestorQualifiedName &&
                         (!checkVariants ||
                             oldSuper.selectedApi.itemApiVariants.bits and referenceMask != 0) &&
                         MethodItem.sameSignature(

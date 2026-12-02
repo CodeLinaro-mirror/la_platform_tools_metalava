@@ -433,7 +433,7 @@ private fun rewriteMappedSourceClassName(
     sourceClassName: String,
     classItem: ClassItem,
     resolvedClassName: String,
-): String = if (sourceClassName == classItem.qualifiedName()) resolvedClassName else sourceClassName
+): String = if (sourceClassName == classItem.qualifiedName) resolvedClassName else sourceClassName
 
 /**
  * Rewrite [sourceCallableName] from `<unmappedClass>.[callableName]` to
@@ -447,7 +447,7 @@ private fun rewriteMappedSourceCallableName(
     callableName: String,
     resolvedClassName: String,
 ): String {
-    val unmappedQualifiedCallable = "${containingClass.qualifiedName()}.$callableName"
+    val unmappedQualifiedCallable = "${containingClass.qualifiedName}.$callableName"
     return if (sourceCallableName == unmappedQualifiedCallable) {
         "$resolvedClassName.$callableName"
     } else {
@@ -818,7 +818,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
             // On `classItem` itself, declared fields take precedence over same-class constructors,
             // which in turn take precedence over methods and inherited members (matching `javadoc`
             // and avoiding falling back to same-named methods when all constructors are hidden).
-            if (scopeClass == classItem && name == classItem.simpleName()) {
+            if (scopeClass == classItem && name == classItem.simpleName) {
                 classItem.findField(name)?.let { field ->
                     val checkResult = context.checkReference(field, reporter)
                     return FieldReference(className, field.name(), checkResult = checkResult)
@@ -883,7 +883,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                         nestedClassOwner.containingPackage ==
                             context.containingClassItem?.containingPackage
                     ) {
-                        nestedClassOwner.fullName()
+                        nestedClassOwner.fullName
                     } else {
                         context.resolveClassReferenceName(nestedClassOwner)
                     }
@@ -919,7 +919,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                 }
                 if (
                     scope.nestedClasses.any { nested ->
-                        nested.simpleName() == name &&
+                        nested.simpleName == name &&
                             context.checkReference(nested, NOOP_LOCATION_REPORTER).isValid
                     }
                 ) {
@@ -934,7 +934,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                         samePackageChain && superClass.containingPackage == scope.containingPackage
                     if (
                         superClass.nestedClasses.any { nested ->
-                            nested.simpleName() == name &&
+                            nested.simpleName == name &&
                                 (nested.modifiers.isPublic ||
                                     nested.modifiers.isProtected ||
                                     (samePackageChain && nested.modifiers.isPackagePrivate)) &&
@@ -947,7 +947,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
 
                 scope.allInterfaces().any { superInterface ->
                     superInterface.nestedClasses.any { nested ->
-                        nested.simpleName() == name &&
+                        nested.simpleName == name &&
                             nested.modifiers.isPublic &&
                             context.checkReference(nested, NOOP_LOCATION_REPORTER).isValid
                     }
@@ -1053,7 +1053,7 @@ internal data class CallableSourceReference(
                         reporter,
                         resolvedClassName,
                         // Use the class's simple name as the constructor name.
-                        resolved.simpleName(),
+                        resolved.simpleName,
                         classCheckResult,
                     ),
                 )

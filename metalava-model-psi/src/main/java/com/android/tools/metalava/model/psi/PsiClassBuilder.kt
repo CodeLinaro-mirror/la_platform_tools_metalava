@@ -702,7 +702,7 @@ internal class PsiClassBuilder(
                 val typeFromJavaPsi =
                     ((psiField as? UField)?.javaPsi as? PsiField)?.type
                         ?: throw IllegalStateException(
-                            "Failed to resolve field type for `${psiField.name}` in `${containingClass.qualifiedName()}`",
+                            "Failed to resolve field type for `${psiField.name}` in `${containingClass.qualifiedName}`",
                             e
                         )
                 @Suppress("UElementAsPsi") // Necessary to work around UAST issue.

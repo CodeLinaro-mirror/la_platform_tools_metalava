@@ -68,7 +68,7 @@ interface CallableItem :
         includeParameterNames: Boolean,
         includeParameterTypes: Boolean
     ) {
-        append(containingClass.qualifiedName())
+        append(containingClass.qualifiedName)
         if (!isConstructor) {
             append('.')
             append(name())
@@ -162,10 +162,10 @@ interface CallableItem :
     ): CallableItem?
 
     override fun baselineElementId() = buildString {
-        if (containingClass.simpleName() != ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) {
-            append(containingClass.qualifiedName())
+        if (containingClass.simpleName != ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) {
+            append(containingClass.qualifiedName)
         } else {
-            append(containingPackage.qualifiedName())
+            append(containingPackage.qualifiedName)
         }
         append("#")
         append(name())

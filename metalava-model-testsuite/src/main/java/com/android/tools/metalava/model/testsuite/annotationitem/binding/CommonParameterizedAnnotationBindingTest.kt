@@ -173,7 +173,7 @@ class CommonParameterizedAnnotationBindingTest : BaseModelTest() {
      */
     data class ClassItemWithCrossParamDefaultAnno(
         val c: ClassItem,
-        val name: String = c.qualifiedName(),
+        val name: String = c.qualifiedName,
     )
 
     /**

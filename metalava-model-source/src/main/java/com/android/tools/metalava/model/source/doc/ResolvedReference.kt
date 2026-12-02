@@ -78,7 +78,7 @@ internal fun PackageItem.toResolvedReference(
     // package is accessible in documentation now while the PackageItem is available.
     val checkResult = context.checkReference(this, reporter)
 
-    return PackageReference(qualifiedName(), checkResult = checkResult)
+    return PackageReference(qualifiedName, checkResult = checkResult)
 }
 
 /** Base for references to type, i.e. classes and type parameters. */

@@ -35,10 +35,7 @@ interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, Ap
         get() = null
 
     /** The qualified name of this package */
-    fun qualifiedName(): String
-
     override val qualifiedName: String
-        get() = qualifiedName()
 
     /**
      * All top level classes in this package.
@@ -68,10 +65,10 @@ interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, Ap
         codebase: Codebase,
         superMethods: Boolean,
         duplicate: Boolean,
-    ) = codebase.findPackage(qualifiedName())
+    ) = codebase.findPackage(qualifiedName)
 
     override val parent: PackageItem?
-        get() = if (qualifiedName().isEmpty()) null else containingPackage
+        get() = if (qualifiedName.isEmpty()) null else containingPackage
 
     fun addChildPackage(pkg: PackageItem)
 
@@ -80,7 +77,7 @@ interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, Ap
     override val effectivelyDeprecated: Boolean
         get() = originallyDeprecated
 
-    override fun baselineElementId() = qualifiedName()
+    override fun baselineElementId() = qualifiedName
 
     override fun accept(visitor: ItemVisitor) {
         visitor.visit(this)
@@ -90,22 +87,22 @@ interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, Ap
         if (this === other) return true
         if (other !is PackageItem) return false
 
-        return qualifiedName() == other.qualifiedName()
+        return qualifiedName == other.qualifiedName
     }
 
     override fun hashCodeForItem(): Int {
-        return qualifiedName().hashCode()
+        return qualifiedName.hashCode()
     }
 
     override fun describe(capitalize: Boolean) = buildString {
         append(if (capitalize) "Package" else "package")
         append(" ")
-        append(qualifiedName().let { if (it == "") "<root>" else it })
+        append(qualifiedName.let { if (it == "") "<root>" else it })
     }
 
     companion object {
         val comparator: Comparator<PackageItem> = Comparator { a, b ->
-            a.qualifiedName().compareTo(b.qualifiedName())
+            a.qualifiedName.compareTo(b.qualifiedName)
         }
     }
 }

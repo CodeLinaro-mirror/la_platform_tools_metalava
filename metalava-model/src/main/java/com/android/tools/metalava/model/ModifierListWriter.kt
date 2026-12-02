@@ -363,7 +363,7 @@ class ModifierListWriter(
                 ) {
                     // For annotation references, only include the simple name
                     writer.write("@")
-                    writer.write(annotation.resolve()?.simpleName() ?: annotation.qualifiedName)
+                    writer.write(annotation.resolve()?.simpleName ?: annotation.qualifiedName)
                     if (separateLines) {
                         writer.write("\n")
                     } else {
@@ -413,7 +413,7 @@ class ModifierListWriter(
      */
     private fun isSignaturePolymorphic(item: Item): Boolean {
         return item is MethodItem &&
-            item.containingClass.qualifiedName() in polymorphicHandleTypes &&
+            item.containingClass.qualifiedName in polymorphicHandleTypes &&
             item.parameters().let { parameters ->
                 parameters.size == 1 &&
                     parameters[0].let { parameter ->

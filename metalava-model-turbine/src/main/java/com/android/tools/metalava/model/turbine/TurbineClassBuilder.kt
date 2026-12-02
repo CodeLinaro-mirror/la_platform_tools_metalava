@@ -736,7 +736,7 @@ internal class TurbineClassBuilder(
                 )
             val isImplicitDefaultConstructor =
                 (constructor.access() and TurbineFlag.ACC_SYNTH_CTOR) != 0
-            val name = classItem.simpleName()
+            val name = classItem.simpleName
 
             val constructorItem =
                 itemFactory.createConstructorItem(

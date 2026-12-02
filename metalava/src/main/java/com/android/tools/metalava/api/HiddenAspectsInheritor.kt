@@ -492,7 +492,7 @@ class HiddenAspectsInheritor(
         val sameVisibleSuper =
             ((ancestor == null || ancestor.isJavaLangObject()) &&
                 (oldSuperClass == null || oldSuperClass.isJavaLangObject())) ||
-                ancestor?.qualifiedName() == oldSuperClass?.qualifiedName()
+                ancestor?.qualifiedName == oldSuperClass?.qualifiedName
         return if (sameVisibleSuper) sourceSuperClass else oldSuperClass
     }
 

@@ -131,7 +131,7 @@ internal abstract class AbstractItemDocumentation(
         if (!classItem.isAnnotationType) {
             return null
         }
-        val originalName = classItem.qualifiedName()
+        val originalName = classItem.qualifiedName
         val annotationManager = item.codebase.annotationManager
         val internalName = annotationManager.normalizeInputName(originalName) ?: return null
         val outputName =
@@ -141,7 +141,7 @@ internal abstract class AbstractItemDocumentation(
 
     /** Implements [DocCommentContext.resolveClassReferenceName]. */
     override fun resolveClassReferenceName(classItem: ClassItem): String =
-        mappedDocStubsAnnotationName(classItem) ?: classItem.qualifiedName()
+        mappedDocStubsAnnotationName(classItem) ?: classItem.qualifiedName
 
     /**
      * Resolve [referencedItem] to the effective [SelectableItem] to check in documentation stubs,

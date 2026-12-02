@@ -82,7 +82,7 @@ internal interface DocCommentContext : ExprBuilderContext, ExprContext {
      * mapped to a different annotation in documentation stubs (for example,
      * `android.annotation.Nullable` mapped to `androidx.annotation.Nullable`).
      */
-    fun resolveClassReferenceName(classItem: ClassItem): String = classItem.qualifiedName()
+    fun resolveClassReferenceName(classItem: ClassItem): String = classItem.qualifiedName
 
     /**
      * Compute the ordinal value for parameter [name] in the list of all `@param` tags.

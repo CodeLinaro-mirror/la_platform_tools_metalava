@@ -147,7 +147,7 @@ internal class ApiContents(
             reporter.report(
                 Issues.REFERENCES_HIDDEN,
                 from,
-                "Class ${cl.qualifiedName()} is ${result.reasonLabel} but was referenced ($usage) from public ${from.describe()}"
+                "Class ${cl.qualifiedName} is ${result.reasonLabel} but was referenced ($usage) from public ${from.describe()}"
             )
         }
 
@@ -175,7 +175,7 @@ internal class ApiContents(
         val directSuperItems = cl.effectiveInterfaceTypes().map { it.qualifiedName }.toMutableSet()
         cl.effectiveSuperClass()?.let { superClass ->
             allSuperItems.add(superClass)
-            directSuperItems.add(superClass.qualifiedName())
+            directSuperItems.add(superClass.qualifiedName)
         }
 
         for (superItem in allSuperItems) {
@@ -195,7 +195,7 @@ internal class ApiContents(
                     ClassKind.ENUM -> classKind.implicitSuperClassType
                     else -> null
                 }
-            if (superItem.qualifiedName() == implicitSuperType?.qualifiedName) {
+            if (superItem.qualifiedName == implicitSuperType?.qualifiedName) {
                 continue
             }
 
@@ -212,15 +212,15 @@ internal class ApiContents(
                 if (
                     // Make sure the parent element is either the superclass or an interface
                     // that cl is implementing directly (as opposed to indirectly via parent class)
-                    superItem.qualifiedName() in directSuperItems
+                    superItem.qualifiedName in directSuperItems
                 ) {
                     reporter.report(
                         Issues.HIDDEN_SUPERCLASS,
                         cl,
                         "Public class " +
-                            cl.qualifiedName() +
+                            cl.qualifiedName +
                             " stripped of unavailable superclass " +
-                            superItem.qualifiedName()
+                            superItem.qualifiedName
                     )
                 }
             } else {
@@ -229,9 +229,9 @@ internal class ApiContents(
                         Issues.PRIVATE_SUPERCLASS,
                         cl,
                         "Public class " +
-                            cl.qualifiedName() +
+                            cl.qualifiedName +
                             " extends private class " +
-                            superItem.qualifiedName()
+                            superItem.qualifiedName
                     )
                 }
             }

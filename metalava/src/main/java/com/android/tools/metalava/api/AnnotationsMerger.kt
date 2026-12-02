@@ -247,7 +247,7 @@ class AnnotationsMerger(
 
         config.nullabilityAnnotationsValidator?.validateAll(
             codebase,
-            javaStubsCodebase.topLevelClassesFromSource.map { it.qualifiedName() }
+            javaStubsCodebase.topLevelClassesFromSource.map { it.qualifiedName }
         )
     }
 
@@ -471,7 +471,7 @@ class AnnotationsMerger(
         @Suppress("NAME_SHADOWING") val parameters = fixParameterString(parameters)
 
         val callableItem =
-            if (methodName == classItem.simpleName()) {
+            if (methodName == classItem.simpleName) {
                 classItem.findBytecodeConstructor(parameters)
             } else {
                 classItem.findBytecodeMethod(methodName, parameters)

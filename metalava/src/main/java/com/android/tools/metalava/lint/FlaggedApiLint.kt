@@ -346,7 +346,7 @@ private class CoreFlaggedApiLint(
     }
 
     override fun visitClass(cls: ClassItem) {
-        visitedClassNames.add(cls.qualifiedName())
+        visitedClassNames.add(cls.qualifiedName)
         if (filterEmit.test(cls)) {
             checkSelectableItem(cls)
         } else if (oldCodebase != null && !itemOrAnyContainingClasses(cls, FlaggedApiPredicate)) {
@@ -368,8 +368,8 @@ private class CoreFlaggedApiLint(
     fun checkUnvisitedPreviouslyReleasedClasses() {
         val old = oldCodebase ?: return
         for (oldClass in old.getPackages().allClasses()) {
-            if (oldClass.qualifiedName() in visitedClassNames) continue
-            val currentClass = sourceCodebase.findClass(oldClass.qualifiedName()) ?: continue
+            if (oldClass.qualifiedName in visitedClassNames) continue
+            val currentClass = sourceCodebase.findClass(oldClass.qualifiedName) ?: continue
             if (!currentClass.emit || !filterReference.test(currentClass)) continue
             if (itemOrAnyContainingClasses(currentClass, FlaggedApiPredicate)) continue
             checkClassHeaderChanges(oldClass, currentClass, useFilteredSupertypes = true)

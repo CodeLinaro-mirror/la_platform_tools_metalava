@@ -209,7 +209,7 @@ private constructor(
     /** Get the [PackageItem] corresponding to this [PackageItem] in the snapshot codebase. */
     private fun PackageItem.getSnapshotPackage(): PackageItem {
         // Check to see if the package already exists to avoid unnecessarily creating PackageDocs.
-        val packageName = qualifiedName()
+        val packageName = qualifiedName
         snapshotCodebase.findPackage(packageName)?.let {
             return it
         }
@@ -259,7 +259,7 @@ private constructor(
 
     /** Get the [ClassItem] corresponding to this [ClassItem] in the [snapshotCodebase]. */
     private fun ClassItem.getSnapshotClass(): SkeletonClassItem =
-        snapshotCodebase.resolveClass(qualifiedName()) as SkeletonClassItem
+        snapshotCodebase.resolveClass(qualifiedName) as SkeletonClassItem
 
     /**
      * Copy [SelectedApi] from [itemToSnapshot] to this, preserving `wasPreviouslyReleased()` and
@@ -346,7 +346,7 @@ private constructor(
                 )
                 .inScope {
                     classToSnapshot.typeParameterList.snapshot(
-                        "class ${classToSnapshot.qualifiedName()}"
+                        "class ${classToSnapshot.qualifiedName}"
                     )
                 }
 
@@ -390,7 +390,7 @@ private constructor(
                 classKind = classKind,
                 containingClass = containingClass,
                 containingPackage = containingPackage,
-                qualifiedName = classToSnapshot.qualifiedName(),
+                qualifiedName = classToSnapshot.qualifiedName,
                 typeParameterList = typeParameterList,
                 origin = classToSnapshot.origin,
                 superClassType = snapshotSuperClassType,
@@ -647,7 +647,7 @@ private constructor(
 
         // Find the newly added class, if no class was added then it is not part of this snapshot
         // so return `null`.
-        val classItem = snapshotCodebase.findClass(originalClass.qualifiedName()) ?: return null
+        val classItem = snapshotCodebase.findClass(originalClass.qualifiedName) ?: return null
 
         // Any class that is created only when resolving references is by definition not part of the
         // codebase and so will not be emitted.
@@ -1102,11 +1102,10 @@ internal class SourceFileSnapshot(
 
     override fun computeLineMap() = originalSourceFile.lineMap
 
-    override fun computeContainingPackageName() =
-        originalSourceFile.containingPackage.qualifiedName()
+    override fun computeContainingPackageName() = originalSourceFile.containingPackage.qualifiedName
 
     override fun classes() =
-        originalSourceFile.classes().mapNotNull { codebase.resolveClass(it.qualifiedName()) }
+        originalSourceFile.classes().mapNotNull { codebase.resolveClass(it.qualifiedName) }
 
     /** Delegate to [originalSourceFile] as they are not changed by snapshotting. */
     override fun getHeaderComments(): String? = originalSourceFile.getHeaderComments()

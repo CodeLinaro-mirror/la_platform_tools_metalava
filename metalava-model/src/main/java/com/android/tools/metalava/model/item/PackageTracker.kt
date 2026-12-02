@@ -167,6 +167,6 @@ class PackageTracker(private val assembler: CodebaseAssembler) {
 
     /** Add the package to this. */
     private fun addPackage(packageItem: PackageItem) {
-        packagesByName[packageItem.qualifiedName()] = packageItem
+        packagesByName[packageItem.qualifiedName] = packageItem
     }
 }

@@ -340,9 +340,9 @@ class ApiFileTest : BaseTextCodebaseTest() {
         for (packageItem in codebase.getPackages().packages) {
             // Ignore packages that will not be emitted.
             if (!packageItem.emit) continue
-            append("${packageItem.qualifiedName().let {if (it == "") "<root>" else it}}\n")
+            append("${packageItem.qualifiedName.let {if (it == "") "<root>" else it}}\n")
             for (classItem in packageItem.allClasses()) {
-                append("    ${classItem.qualifiedName()}\n")
+                append("    ${classItem.qualifiedName}\n")
             }
         }
     }
@@ -1059,7 +1059,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
         companion object {
             fun create(vararg names: String): ClassPathResolver {
                 return TestClassPathResolver(
-                    names.map { TestClassItem.create(it) }.associateBy { it.qualifiedName() }
+                    names.map { TestClassItem.create(it) }.associateBy { it.qualifiedName }
                 )
             }
         }

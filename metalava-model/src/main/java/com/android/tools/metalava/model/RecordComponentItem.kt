@@ -70,7 +70,7 @@ interface RecordComponentItem : Item {
     override fun describe(capitalize: Boolean) = buildString {
         append(if (capitalize) "Record component" else "record component")
         append(" ")
-        append(containingClass.qualifiedName())
+        append(containingClass.qualifiedName)
         append(".")
         append(name)
     }
@@ -84,7 +84,7 @@ interface RecordComponentItem : Item {
         duplicate: Boolean,
     ) = containingClass.findCorrespondingItemIn(codebase)?.recordComponents?.get(name)
 
-    override fun baselineElementId() = "${containingClass.qualifiedName()}#$name"
+    override fun baselineElementId() = "${containingClass.qualifiedName}#$name"
 
     override val targetLanguages: Set<TargetLanguage>
         get() = containingClass.targetLanguages

@@ -369,7 +369,7 @@ class PsiPropertyItemTest : BaseModelTest() {
                     "other.pkg.OuterAnnotation.NestedAnnotation1",
                     "other.pkg.OuterAnnotation.NestedAnnotation2",
                 ),
-                outerAnnotation.nestedClasses.map { it.qualifiedName() }.sorted(),
+                outerAnnotation.nestedClasses.map { it.qualifiedName }.sorted(),
             )
             assertEquals(
                 listOf("prop1", "prop2"),

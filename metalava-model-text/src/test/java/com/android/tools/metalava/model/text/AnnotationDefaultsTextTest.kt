@@ -63,13 +63,13 @@ class AnnotationDefaultsTextTest : BaseTextCodebaseTest() {
                 """
             )
         ) {
-            val packagesBefore = codebase.getPackages().packages.map { it.qualifiedName() }
+            val packagesBefore = codebase.getPackages().packages.map { it.qualifiedName }
 
             val defaults = codebase.defaultsForAnnotationClass("android.annotation.FlaggedApi")
             assertEquals(AnnotationDefaults.EMPTY, defaults)
             assertEquals(
                 packagesBefore,
-                codebase.getPackages().packages.map { it.qualifiedName() },
+                codebase.getPackages().packages.map { it.qualifiedName },
             )
             assertNull(codebase.findClass("android.annotation.FlaggedApi"))
         }

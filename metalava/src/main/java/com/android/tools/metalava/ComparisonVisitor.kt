@@ -598,10 +598,10 @@ object CodebaseComparator {
             else ->
                 when (item1) {
                     is PackageItem -> {
-                        item1.qualifiedName().compareTo((item2 as PackageItem).qualifiedName())
+                        item1.qualifiedName.compareTo((item2 as PackageItem).qualifiedName)
                     }
                     is ClassItem -> {
-                        item1.qualifiedName().compareTo((item2 as ClassItem).qualifiedName())
+                        item1.qualifiedName.compareTo((item2 as ClassItem).qualifiedName)
                     }
                     is CallableItem -> {
                         // Try to incrementally match aspects of the method until you can conclude

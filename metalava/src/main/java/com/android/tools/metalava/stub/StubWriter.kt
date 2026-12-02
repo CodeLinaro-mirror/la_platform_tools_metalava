@@ -138,7 +138,7 @@ internal class StubWriter(
                     )
                     .write(pkg)
             }
-            packageInfoWriter.println("package ${pkg.qualifiedName()};")
+            packageInfoWriter.println("package ${pkg.qualifiedName};")
 
             packageInfoWriter.flush()
             packageInfoWriter.close()
@@ -146,7 +146,7 @@ internal class StubWriter(
     }
 
     private fun getPackageDir(packageItem: PackageItem, create: Boolean = true): File {
-        val relative = packageItem.qualifiedName().replace('.', File.separatorChar)
+        val relative = packageItem.qualifiedName.replace('.', File.separatorChar)
         val dir = File(stubsDir, relative)
         if (create && !dir.isDirectory) {
             val ok = dir.mkdirs()
@@ -163,7 +163,7 @@ internal class StubWriter(
         val packageDir = getPackageDir(classItem.containingPackage)
 
         // Kotlin stub generation is not supported.
-        return File(packageDir, "${classItem.simpleName()}.java")
+        return File(packageDir, "${classItem.simpleName}.java")
     }
 
     /**

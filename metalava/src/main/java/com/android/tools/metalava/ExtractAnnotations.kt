@@ -87,7 +87,7 @@ class ExtractAnnotations(
                 val sortedPackages =
                     packageToAnnotationPairs.keys
                         .asSequence()
-                        .sortedBy { it.qualifiedName() }
+                        .sortedBy { it.qualifiedName }
                         .toList()
 
                 // Create a print writer to the JarOutputStream. Care must be taken not to close
@@ -96,7 +96,7 @@ class ExtractAnnotations(
 
                 for (pkg in sortedPackages) {
                     // Note: Using / rather than File.separator: jar lib requires it
-                    val name = pkg.qualifiedName().replace('.', '/') + "/annotations.xml"
+                    val name = pkg.qualifiedName.replace('.', '/') + "/annotations.xml"
 
                     val outEntry = JarEntry(name)
                     outEntry.time = 0
@@ -213,7 +213,7 @@ class ExtractAnnotations(
             }
 
             val typeDefClass = annotation.resolve() ?: continue
-            val className = typeDefClass.qualifiedName()
+            val className = typeDefClass.qualifiedName
             if (typeDefClass.isAnnotationType) {
                 val cached = classToAnnotationHolder[className]
                 if (cached != null) {
@@ -257,18 +257,18 @@ class ExtractAnnotations(
     private fun Item.getExternalAnnotationSignature(): String? {
         when (this) {
             is PackageItem -> {
-                return escapeXml(qualifiedName())
+                return escapeXml(qualifiedName)
             }
             is ClassItem -> {
-                return escapeXml(qualifiedName())
+                return escapeXml(qualifiedName)
             }
             is CallableItem -> {
                 val sb = StringBuilder(100)
-                sb.append(escapeXml(containingClass.qualifiedName()))
+                sb.append(escapeXml(containingClass.qualifiedName))
                 sb.append(' ')
 
                 if (isConstructor) {
-                    sb.append(escapeXml(containingClass.simpleName()))
+                    sb.append(escapeXml(containingClass.simpleName))
                 } else {
                     sb.append(escapeXml(returnType().toTypeString()))
                     sb.append(' ')
@@ -303,7 +303,7 @@ class ExtractAnnotations(
                 return sb.toString()
             }
             is FieldItem -> {
-                return escapeXml(containingClass.qualifiedName()) + " " + name()
+                return escapeXml(containingClass.qualifiedName) + " " + name()
             }
             is ParameterItem -> {
                 return parent.getExternalAnnotationSignature() + " " + this.parameterIndex

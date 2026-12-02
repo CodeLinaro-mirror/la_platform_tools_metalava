@@ -39,14 +39,17 @@ interface ClassItem :
     ReferencableCallableItem,
     QualifiedNameScope,
     ApiClass {
+    /**
+     * The qualified name of a class. In class foo.bar.Outer.Inner, the qualified name is the whole
+     * thing.
+     */
     override val qualifiedName: String
-        get() = qualifiedName()
 
+    /** The simple name of a class. In class foo.bar.Outer.Inner, the simple name is "Inner" */
     override val simpleName: String
-        get() = simpleName()
 
+    /** The full name of a class. In class foo.bar.Outer.Inner, the full name is "Outer.Inner" */
     override val fullName: String
-        get() = fullName()
 
     override val kind: ApiClassKind
         get() = classKind.apiClassKind
@@ -84,18 +87,6 @@ interface ClassItem :
     override fun findField(fieldName: String): FieldItem? =
         findField(fieldName, includeSuperClasses = false, includeInterfaces = false)
 
-    /**
-     * The qualified name of a class. In class foo.bar.Outer.Inner, the qualified name is the whole
-     * thing.
-     */
-    fun qualifiedName(): String
-
-    /** The simple name of a class. In class foo.bar.Outer.Inner, the simple name is "Inner" */
-    fun simpleName(): String
-
-    /** The full name of a class. In class foo.bar.Outer.Inner, the full name is "Outer.Inner" */
-    fun fullName(): String
-
     /** Is this a nested class? */
     val isNestedClass: Boolean
         get() = containingClass != null
@@ -132,12 +123,12 @@ interface ClassItem :
         }
 
         if (curr == null) {
-            return fullName().replace('.', '$')
+            return fullName.replace('.', '$')
         }
 
-        return curr.containingPackage.qualifiedName().replace('.', '/') +
+        return curr.containingPackage.qualifiedName.replace('.', '/') +
             "/" +
-            fullName().replace('.', '$')
+            fullName.replace('.', '$')
     }
 
     /**
@@ -187,7 +178,7 @@ interface ClassItem :
         var visited: MutableSet<ClassItem>? = null
         var steps = 0
         while (true) {
-            if (current.qualifiedName() == qualifiedName) {
+            if (current.qualifiedName == qualifiedName) {
                 return true
             }
 
@@ -214,7 +205,7 @@ interface ClassItem :
 
     /** Returns true if this class implements the given interface (includes self) */
     fun implements(qualifiedName: String): Boolean {
-        if (qualifiedName() == qualifiedName) {
+        if (this.qualifiedName == qualifiedName) {
             return true
         }
 
@@ -226,7 +217,7 @@ interface ClassItem :
             val current = queue.removeFirst()
             for (itfType in current.interfaceTypes()) {
                 val cls = itfType.resolveClass(current.codebase) ?: continue
-                if (cls.qualifiedName() == qualifiedName) {
+                if (cls.qualifiedName == qualifiedName) {
                     return true
                 }
                 if (visited.add(cls)) {
@@ -236,7 +227,7 @@ interface ClassItem :
 
             // Might be implementing via superclass
             current.superClass()?.let { superCls ->
-                if (superCls.qualifiedName() == qualifiedName) {
+                if (superCls.qualifiedName == qualifiedName) {
                     return true
                 }
                 if (visited.add(superCls)) {
@@ -416,7 +407,7 @@ interface ClassItem :
                     "class"
                 }
             }
-        return "$descriptor ${qualifiedName()}"
+        return "$descriptor ${qualifiedName}"
     }
 
     /** Gets the type for this class */
@@ -442,7 +433,7 @@ interface ClassItem :
         codebase: Codebase,
         superMethods: Boolean,
         duplicate: Boolean,
-    ) = codebase.findClass(qualifiedName())
+    ) = codebase.findClass(qualifiedName)
 
     /**
      * Returns true if this class or any non-static enclosing class whose type parameters are in
@@ -463,7 +454,7 @@ interface ClassItem :
     }
 
     fun isJavaLangObject(): Boolean {
-        return qualifiedName() == JAVA_LANG_OBJECT
+        return qualifiedName == JAVA_LANG_OBJECT
     }
 
     // Mutation APIs: Used to "fix up" the API hierarchy to only expose visible parts of the API.
@@ -471,7 +462,7 @@ interface ClassItem :
     // This replaces the interface types implemented by this class
     fun setInterfaceTypes(interfaceTypes: List<ClassTypeItem>)
 
-    override fun baselineElementId() = qualifiedName()
+    override fun baselineElementId() = qualifiedName
 
     override fun accept(visitor: ItemVisitor) {
         visitor.visit(this)
@@ -481,19 +472,19 @@ interface ClassItem :
         if (this === other) return true
         if (other !is ClassItem) return false
 
-        return qualifiedName() == other.qualifiedName()
+        return qualifiedName == other.qualifiedName
     }
 
     override fun hashCodeForItem(): Int {
-        return qualifiedName().hashCode()
+        return qualifiedName.hashCode()
     }
 
     companion object {
         // Same as doclava1 (modulo the new handling when class names match)
         val comparator: Comparator<in ClassItem> = Comparator { o1, o2 ->
-            val delta = o1.fullName().compareTo(o2.fullName())
+            val delta = o1.fullName.compareTo(o2.fullName)
             if (delta == 0) {
-                o1.qualifiedName().compareTo(o2.qualifiedName())
+                o1.qualifiedName.compareTo(o2.qualifiedName)
             } else {
                 delta
             }
@@ -501,7 +492,7 @@ interface ClassItem :
 
         /** A total ordering over [ClassItem] comparing [ClassItem.qualifiedName]. */
         private val qualifiedComparator: Comparator<ClassItem> =
-            Comparator.comparing { it.qualifiedName() }
+            Comparator.comparing { it.qualifiedName }
 
         /**
          * A comparator that orders [ClassItem]s by [ClassItem.qualifiedName], placing all
@@ -1067,7 +1058,7 @@ interface ClassItem :
             // Get the class from the class type so that its type parameters can be accessed.
             val declaringClass = superClassType.resolveClass(codebase) ?: continue
 
-            if (declaringClass.qualifiedName() == target.qualifiedName()) {
+            if (declaringClass.qualifiedName == target.qualifiedName) {
                 // The target has been found, return the map directly.
                 return mapTypeVariablesWithRaw(target, superClassType)
             } else {
@@ -1228,7 +1219,7 @@ interface ClassItem :
                 }
             val declaringClass = superClassType.resolveClass(codebase) ?: continue
 
-            if (declaringClass.qualifiedName() == target.qualifiedName()) {
+            if (declaringClass.qualifiedName == target.qualifiedName) {
                 return mapStep(target, superClassType, includeOldKeys = false)
             } else {
                 val (nextLevelMap, nextLevelRaw) =
@@ -1285,14 +1276,13 @@ interface ClassItem :
                         null
                     }
                 while (enclosing != null) {
-                    if (enclosing.qualifiedName() == cls.qualifiedName()) {
+                    if (enclosing.qualifiedName == cls.qualifiedName) {
                         var currentTarget: ClassItem? = cls
                         var currentEnclosing: ClassItem? = enclosing
                         while (currentTarget != null) {
                             val enclosingParams =
                                 if (
-                                    currentEnclosing?.qualifiedName() ==
-                                        currentTarget.qualifiedName()
+                                    currentEnclosing?.qualifiedName == currentTarget.qualifiedName
                                 ) {
                                     currentEnclosing.typeParameterList
                                 } else {

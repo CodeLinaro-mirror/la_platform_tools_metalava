@@ -257,7 +257,7 @@ internal class DefaultMethodItem(
         // this is concrete. That is because AndroidX does not yet set
         // `add-additional-overrides=yes`. When it does then this hack can be removed.
         if (
-            containingClass.qualifiedName() ==
+            containingClass.qualifiedName ==
                 "androidx.compose.ui.graphics.drawscope.CanvasDrawScope" &&
                 name() == "drawImage" &&
                 toString() ==

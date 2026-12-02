@@ -184,7 +184,7 @@ class CommonEnumTest : BaseModelTest() {
         ) {
             val classes = codebase.assertPackage("test.pkg").topLevelClasses
 
-            val fields = classes.sortedBy { it.simpleName() }.flatMap { it.fields() }
+            val fields = classes.sortedBy { it.simpleName }.flatMap { it.fields() }
             val locations = buildString {
                 for (field in fields) {
                     append(field.fileLocation)

@@ -355,7 +355,7 @@ private constructor(
         val possibleContainingClass =
             createClassFromUnderlyingModel(possibleContainingClassName) ?: return null
         return possibleContainingClass.nestedClasses.firstOrNull {
-            it.qualifiedName() == qualifiedName
+            it.qualifiedName == qualifiedName
         }
     }
 
@@ -637,7 +637,7 @@ private constructor(
     private fun findOrCreateFacadeClass(containingPackage: PackageItem): SkeletonClassItem {
         // Create a fake class name to contain the top level items.
         val qualifiedName =
-            containingPackage.qualifiedName() + ".${ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME}"
+            containingPackage.qualifiedName + ".${ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME}"
         codebase.findClassInCodebase(qualifiedName)?.let {
             return it
         }
@@ -715,7 +715,7 @@ private constructor(
         val typeParameterListAndFactory =
             typeParameterListAndFactory(
                 enclosingTypeItemFactory,
-                "for constructor ${containingClass.simpleName()}",
+                "for constructor ${containingClass.simpleName}",
                 constructorSymbol.typeParameters
             )
 
@@ -743,7 +743,7 @@ private constructor(
                 targetLanguages = TargetLanguageSet.KOTLIN_ONLY,
                 modifiers = modifiers,
                 documentationFactory = constructorSymbol.getDocumentation(),
-                name = containingClass.simpleName(),
+                name = containingClass.simpleName,
                 containingClass = containingClass,
                 typeParameterList = typeParameterListAndFactory.typeParameterList,
                 returnType = containingClass.type(),
@@ -759,7 +759,7 @@ private constructor(
                         returnType = containingClass.type(),
                         fingerprint =
                             MethodFingerprint(
-                                containingClass.simpleName(),
+                                containingClass.simpleName,
                                 constructorSymbol.valueParameters.count()
                             ),
                         expectParameters = expectConstructorParameters,
@@ -964,9 +964,9 @@ private constructor(
         analyze(kaModule) {
             // The ClassId format is to have package names separated by slashes instead of dots.
             val classIdString =
-                classItem.containingPackage.qualifiedName().replace(".", "/") +
+                classItem.containingPackage.qualifiedName.replace(".", "/") +
                     "/" +
-                    classItem.fullName()
+                    classItem.fullName
             (findClassLike(ClassId.fromString(classIdString)) as? KaNamedClassSymbol)?.let { symbol
                 ->
                 val properties = symbol.memberScope.callables.filterIsInstance<KaPropertySymbol>()
@@ -983,7 +983,7 @@ private constructor(
                     val callableId = property.callableId ?: continue
                     val containingClassForProperty =
                         callableId.packageName.asString() + "." + callableId.className?.asString()
-                    if (containingClassForProperty != classItem.qualifiedName()) continue
+                    if (containingClassForProperty != classItem.qualifiedName) continue
                     processProperty(property, classItem, typeItemFactory)
                 }
             }

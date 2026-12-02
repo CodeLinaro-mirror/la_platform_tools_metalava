@@ -94,7 +94,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
                         val message =
                             "SAM-compatible parameters (such as parameter ${i + 1}, " +
                                 "\"${parameter.name()}\", in ${
-                                method.containingClass.qualifiedName()}.${method.name()
+                                method.containingClass.qualifiedName}.${method.name()
                                 }) should be last to improve Kotlin interoperability; see " +
                                 "https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
                         reporter.report(Issues.SAM_SHOULD_BE_LAST, method, message)
@@ -117,7 +117,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
     private fun ensureCompanionJvmStatic(method: MethodItem) {
         if (
             method.containingClass.modifiers.isCompanion &&
-                method.containingClass.simpleName() == "Companion" &&
+                method.containingClass.simpleName == "Companion" &&
                 // Many properties will be checked through [ensureCompanionJvmField]. If this method
                 // is not a property or its property can't use @JvmField, it should use @JvmStatic.
                 method.property?.canHaveJvmField() != true &&
@@ -148,7 +148,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
     private fun ensureCompanionJvmField(property: PropertyItem) {
         if (
             property.containingClass.modifiers.isCompanion &&
-                property.containingClass.simpleName() == "Companion" &&
+                property.containingClass.simpleName == "Companion" &&
                 property.canHaveJvmField()
         ) {
             if (property.modifiers.findAnnotation(JVM_STATIC) != null) {

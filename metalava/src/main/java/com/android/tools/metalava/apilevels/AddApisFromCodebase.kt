@@ -128,7 +128,7 @@ fun addApisFromCodebase(
                 return if (useInternalNames) {
                     internalName()
                 } else {
-                    qualifiedName()
+                    qualifiedName
                 }
             }
 

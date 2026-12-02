@@ -75,7 +75,7 @@ class JDiffXmlWriter(
 
     override fun visitPackage(pkg: PackageItem) {
         // Note: we apparently don't write package annotations anywhere
-        writer.println("<package name=\"${pkg.qualifiedName()}\"\n>")
+        writer.println("<package name=\"${pkg.qualifiedName}\"\n>")
     }
 
     override fun afterVisitPackage(pkg: PackageItem) {
@@ -91,7 +91,7 @@ class JDiffXmlWriter(
             writer.print("class")
         }
         writer.print(" name=\"")
-        writer.print(cls.fullName())
+        writer.print(cls.fullName)
         // Note - to match doclava we don't write out the type parameter list
         // (cls.typeParameterList()) in JDiff files!
         writer.print("\"")
@@ -135,9 +135,9 @@ class JDiffXmlWriter(
     override fun visitConstructor(constructor: ConstructorItem) {
         val modifiers = constructor.modifiers
         writer.print("<constructor name=\"")
-        writer.print(constructor.containingClass.fullName())
+        writer.print(constructor.containingClass.fullName)
         writer.print("\"\n type=\"")
-        writer.print(constructor.containingClass.qualifiedName())
+        writer.print(constructor.containingClass.qualifiedName)
         writer.print("\"\n static=\"")
         writer.print(modifiers.isStatic)
         writer.print("\"\n final=\"")

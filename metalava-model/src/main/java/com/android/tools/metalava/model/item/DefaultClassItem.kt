@@ -290,7 +290,7 @@ internal class DefaultClassItem(
      */
     private fun updateFullNameAndClearCachedType() {
         ensureNotFrozen()
-        fullName = containingClass?.let { "${it.fullName()}.$simpleName" } ?: simpleName
+        fullName = containingClass?.let { "${it.fullName}.$simpleName" } ?: simpleName
         cachedType = null
         if (mutableConstructors.isNotEmpty()) {
             val updatedType = type()
@@ -406,7 +406,7 @@ internal class DefaultClassItem(
                 }
             }
 
-            fullName = containingClass?.let { "${it.fullName()}.$simpleName" } ?: simpleName
+            fullName = containingClass?.let { "${it.fullName}.$simpleName" } ?: simpleName
         } else {
             // The fullName needs to be initialized to something so initializing it to something
             // invalid will ensure it is not accidentally used.
@@ -445,12 +445,6 @@ internal class DefaultClassItem(
         }
         return sealedClassSubclasses
     }
-
-    override fun qualifiedName() = qualifiedName
-
-    override fun simpleName() = simpleName
-
-    override fun fullName() = fullName
 
     /** Must only be used by [type] to cache its result. */
     private var cachedType: ClassTypeItem? = null
@@ -752,7 +746,7 @@ internal class DefaultClassItem(
         // for the first simple name in a qualified name, otherwise it would treat something like
         // java.util.Map.Map.Map.Map as if it was `java.util.Map`.
         nameClassification.findClass {
-            if (isFirstSimpleName && simpleName == simpleName()) this else null
+            if (isFirstSimpleName && simpleName == this.simpleName) this else null
         }
             // Then check type parameters, which are only in scope for unqualified names.
             ?: nameClassification.findTypeParameter {
@@ -770,7 +764,7 @@ internal class DefaultClassItem(
             }
             // Then, check to see if it matches a nested class and if it does then return that.
             ?: nameClassification.findClass {
-                mutableNestedClasses.find { it.simpleName() == simpleName }
+                mutableNestedClasses.find { it.simpleName == simpleName }
             }
             // Finally, search inherited members in super classes and super interfaces, falling back
             // to implicit public instance methods of java.lang.Object when superClass() is null.
@@ -873,7 +867,7 @@ private fun ClassItem.resolveDirectOrInheritedMember(
                 includeStatic = !isInterface && !isAnnotationType,
             )
         }
-        ?: nameClassification.findClass { nestedClasses.find { it.simpleName() == simpleName } }
+        ?: nameClassification.findClass { nestedClasses.find { it.simpleName == simpleName } }
         ?: resolveInheritedMemberBySimpleName(simpleName, nameClassification)
 
 /**
@@ -898,7 +892,7 @@ internal fun ClassItem.findCallableSet(
     includeConstructors: Boolean,
     includeStatic: Boolean = true,
 ): ReferencableCallableItem? =
-    if (includeConstructors && name == simpleName()) {
+    if (includeConstructors && name == simpleName) {
         if (constructors().isEmpty()) {
             null
         } else {

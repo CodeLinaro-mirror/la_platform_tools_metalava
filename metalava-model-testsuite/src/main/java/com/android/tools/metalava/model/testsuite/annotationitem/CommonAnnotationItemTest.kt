@@ -1482,14 +1482,14 @@ class CommonAnnotationItemTest : BaseModelTest() {
 
             // Check that the annotation can be resolved to a class.
             val annoClass = anno.resolve()!!
-            assertEquals("test.pkg.Test.Anno", annoClass.qualifiedName(), message = "anno class")
+            assertEquals("test.pkg.Test.Anno", annoClass.qualifiedName, message = "anno class")
 
             // Check that the annotation can be resolved to a class.
             val retentionAnno = annoClass.modifiers.annotations.single()
             val retentionClass = retentionAnno.resolve()!!
             assertEquals(
                 "java.lang.annotation.Retention",
-                retentionClass.qualifiedName(),
+                retentionClass.qualifiedName,
                 message = "retention class"
             )
         }

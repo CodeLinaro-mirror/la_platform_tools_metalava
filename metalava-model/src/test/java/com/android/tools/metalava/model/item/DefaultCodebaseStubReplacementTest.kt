@@ -331,8 +331,8 @@ class DefaultCodebaseStubReplacementTest {
         assertEquals(listOf(inner), middle.nestedClasses)
         assertSame(replacement, middle.containingClass)
         assertSame(middle, inner.containingClass)
-        assertEquals("Outer.Middle", middle.fullName())
-        assertEquals("Outer.Middle.Inner", inner.fullName())
+        assertEquals("Outer.Middle", middle.fullName)
+        assertEquals("Outer.Middle.Inner", inner.fullName)
     }
 
     @Test

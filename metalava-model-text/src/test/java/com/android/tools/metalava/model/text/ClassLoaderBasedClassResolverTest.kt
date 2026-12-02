@@ -27,7 +27,7 @@ class ClassLoaderBasedClassResolverTest {
         val resolver = ClassLoaderBasedClassPathResolver()
         val classItem = resolver.resolveClass(qualifiedName)
         assertNotNull(classItem)
-        assertEquals(qualifiedName, classItem.qualifiedName())
+        assertEquals(qualifiedName, classItem.qualifiedName)
     }
 
     @Test
@@ -45,7 +45,7 @@ class ClassLoaderBasedClassResolverTest {
         val resolver = ClassLoaderBasedClassPathResolver()
         val pkgItem = resolver.resolvePackage("java.lang")
         assertNotNull(pkgItem)
-        assertEquals("java.lang", pkgItem.qualifiedName())
+        assertEquals("java.lang", pkgItem.qualifiedName)
     }
 
     @Test

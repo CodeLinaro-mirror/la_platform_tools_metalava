@@ -131,7 +131,7 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
                 if (!annotated) {
                     if (
                         topLayoutParams == null &&
-                            ANDROID_VIEW_VIEW_GROUP_LAYOUT_PARAMS == clazz.qualifiedName()
+                            ANDROID_VIEW_VIEW_GROUP_LAYOUT_PARAMS == clazz.qualifiedName
                     ) {
                         topLayoutParams = clazz
                     }
@@ -196,7 +196,7 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
 
     /** Check if the clazz is in package android.view or android.widget */
     private fun isIncludedPackage(clazz: ClassItem): Boolean {
-        val pkgName = clazz.containingPackage.qualifiedName()
+        val pkgName = clazz.containingPackage.qualifiedName
         return "android.widget" == pkgName || "android.view" == pkgName
     }
 
@@ -280,9 +280,9 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
      * @throws IOException
      */
     private fun writeClass(writer: BufferedWriter, clazz: ClassItem, prefix: Char) {
-        writer.append(prefix).append(clazz.qualifiedName())
+        writer.append(prefix).append(clazz.qualifiedName)
         for (superClass in clazz.allSuperClasses()) {
-            writer.append(' ').append(superClass.qualifiedName())
+            writer.append(' ').append(superClass.qualifiedName)
         }
         writer.append('\n')
     }
@@ -298,9 +298,9 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
      */
     private fun checkInheritance(clazz: ClassItem): Int {
         return when {
-            ANDROID_VIEW_VIEW_GROUP == clazz.qualifiedName() -> TYPE_LAYOUT
-            ANDROID_VIEW_VIEW == clazz.qualifiedName() -> TYPE_WIDGET
-            ANDROID_VIEW_VIEW_GROUP_LAYOUT_PARAMS == clazz.qualifiedName() -> TYPE_LAYOUT_PARAM
+            ANDROID_VIEW_VIEW_GROUP == clazz.qualifiedName -> TYPE_LAYOUT
+            ANDROID_VIEW_VIEW == clazz.qualifiedName -> TYPE_WIDGET
+            ANDROID_VIEW_VIEW_GROUP_LAYOUT_PARAMS == clazz.qualifiedName -> TYPE_LAYOUT_PARAM
             else -> {
                 val parent = clazz.superClass()
                 if (parent != null) {
