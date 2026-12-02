@@ -18,6 +18,8 @@ package com.android.tools.metalava.model.text
 
 import com.android.tools.metalava.model.type.TypeString
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.Test
 
 /** Unit tests for [ErasedTypeDescriptorResolver]. */
@@ -222,5 +224,33 @@ class ErasedTypeDescriptorResolverTest {
             "java.util.List<? super java.lang.String>",
             formatSource("java.util.List<? super String>"),
         )
+    }
+
+    @Test
+    fun `ErasedTypeScope contains checks local and parent scopes`() {
+        assertFalse(ErasedTypeScope.Empty.contains("T"))
+
+        val parent =
+            ErasedTypeScope.Empty.extend(
+                listOf(
+                    ParsedTypeParameter(
+                        name = "Parent",
+                        isReified = false,
+                        bounds = listOf(TypeString("CharSequence", 0)),
+                    ),
+                ),
+                resolver,
+            )
+        val child =
+            parent.extend(
+                listOf(
+                    ParsedTypeParameter(name = "Local", isReified = false, bounds = emptyList())
+                ),
+                resolver,
+            )
+
+        assertTrue(child.contains("Local"))
+        assertTrue(child.contains("Parent"))
+        assertFalse(child.contains("Missing"))
     }
 }

@@ -33,6 +33,12 @@ sealed class ErasedTypeScope {
     abstract fun findDescriptor(name: String): String?
 
     /**
+     * Returns `true` if [name] refers to a type parameter declared in this scope or a parent
+     * without triggering bound resolution.
+     */
+    abstract fun contains(name: String): Boolean
+
+    /**
      * Returns a new [ErasedTypeScope] extending this scope with [typeParameters], or returns `this`
      * if [typeParameters] is empty.
      *
@@ -53,6 +59,8 @@ sealed class ErasedTypeScope {
     /** The root empty [ErasedTypeScope] with no type parameters in scope. */
     data object Empty : ErasedTypeScope() {
         override fun findDescriptor(name: String): String? = null
+
+        override fun contains(name: String): Boolean = false
     }
 
     /**
@@ -76,6 +84,9 @@ sealed class ErasedTypeScope {
          * final resolved bound descriptor.
          */
         private val resolved = arrayOfNulls<String>(typeParameters.size)
+
+        override fun contains(name: String): Boolean =
+            typeParameters.any { it.name == name } || parent.contains(name)
 
         override fun findDescriptor(name: String): String? {
             // Search backwards in case of duplicate type parameter names, matching innermost/last
