@@ -17,22 +17,53 @@
 package com.android.tools.metalava.model.text
 
 import com.android.tools.metalava.api.model.ApiArrayType
+import com.android.tools.metalava.api.model.ApiClassKind
 import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiWildcardType
+import com.android.tools.metalava.api.model.isDeprecated
 import com.android.tools.metalava.api.model.isString
+import com.android.tools.metalava.api.signature.AnnotationMode
+import com.android.tools.metalava.api.signature.SignatureStreamOptions
+import com.android.tools.metalava.model.parser.LineMap
 import com.android.tools.metalava.model.type.TypeString
 import com.google.common.truth.Truth.assertThat
+import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import org.junit.Test
 
-/** Unit tests for [ParsedSignatureType]. */
+/** Unit tests for [ParsedSignatureType], [ParsedClass], and [SingleClassCollector]. */
 class ParsedStreamingModelTest {
+
+    /** Parses the first class declaration in [body] using [SingleClassCollector]. */
+    private fun parseSingleClass(
+        body: String,
+        options: SignatureStreamOptions = SignatureStreamOptions.DEFAULT,
+        enclosingScope: ErasedTypeScope = ErasedTypeScope.Empty,
+        kotlinNameTypeOrder: Boolean = false,
+    ): ParsedClass {
+        val apiText = body.trimIndent()
+        val lineMap = LineMap.create(apiText)
+        val path = Path.of("test.txt")
+        val collector = SingleClassCollector(path, lineMap, options)
+        val parser =
+            SingleSignatureFileParser(collector, path, apiText, lineMap, kotlinNameTypeOrder)
+        assertNotNull(parser.parseNextHeader())
+        val stub =
+            ParsedPackageStub(collector.currentPackageName, collector.currentPackageModifiers)
+        collector.prepareForBody(stub, enclosingScope)
+        parser.parseClassBody()
+        return checkNotNull(collector.completedClass)
+    }
+
     @Test
     fun `ParsedSignatureType lazily classifies arrays, varargs, wildcards, classes, primitives, and type vars`() {
         val scope =
@@ -143,5 +174,331 @@ class ParsedStreamingModelTest {
         val kotlinArrayComponent = assertIs<ApiArrayType>(kotlinArrayVararg.componentType)
         assertFalse(kotlinArrayComponent.isVarargs)
         assertTrue(kotlinArrayComponent.componentType.isString())
+    }
+
+    @Test
+    fun `SingleClassCollector honors AnnotationMode NONE, FILTERED, and ALL while tracking Deprecated and ForRemoval`() {
+        val signature =
+            """
+                package test.pkg {
+                  @Deprecated @ForRemoval @FlaggedApi("test.flag") @Other(a = (1)) public class Sample {
+                    method @java.lang.Deprecated @FlaggedApi("test.m") public void work();
+                  }
+                }
+            """
+
+        val none =
+            parseSingleClass(
+                signature,
+                SignatureStreamOptions.builder().setAnnotationMode(AnnotationMode.NONE).build(),
+            )
+        assertThat(none.modifiers.annotations).isEmpty()
+        assertTrue(none.modifiers.isDeprecated)
+        assertTrue(none.header.isForRemoval)
+        assertThat(none.methods.single().modifiers.annotations).isEmpty()
+        assertTrue(none.methods.single().modifiers.isDeprecated)
+
+        val filtered =
+            parseSingleClass(
+                signature,
+                SignatureStreamOptions.builder()
+                    .setAnnotationMode(
+                        AnnotationMode.filtered { it == "android.annotation.FlaggedApi" }
+                    )
+                    .build(),
+            )
+        assertThat(filtered.modifiers.annotations.map { it.qualifiedName })
+            .containsExactly("android.annotation.FlaggedApi")
+        assertEquals(
+            "test.flag",
+            filtered.modifiers
+                .findAnnotation("android.annotation.FlaggedApi")
+                ?.attributeValue("value")
+                ?.asString(),
+        )
+        assertTrue(filtered.modifiers.isDeprecated)
+        assertTrue(filtered.header.isForRemoval)
+        assertTrue(filtered.methods.single().modifiers.isDeprecated)
+
+        val all = parseSingleClass(signature, SignatureStreamOptions.DEFAULT)
+        assertThat(all.modifiers.annotations.map { it.qualifiedName })
+            .containsExactly(
+                "java.lang.Deprecated",
+                "android.annotation.FlaggedApi",
+                "androidx.annotation.Other",
+            )
+        assertTrue(all.modifiers.isDeprecated)
+        assertTrue(all.header.isForRemoval)
+    }
+
+    @Test
+    fun `SingleClassCollector normalizes implicit modifiers, supertypes, constants, enum methods, and target languages`() {
+        val iface =
+            parseSingleClass(
+                """
+                    package test.pkg {
+                      public interface MyIface {
+                        method public void implAbstract();
+                        method public default void hasDefault();
+                        method public static void isStatic();
+                        method @KotlinOnly public void kotlinOnly();
+                      }
+                    }
+                """,
+                SignatureStreamOptions.builder()
+                    .setRequiredTargetLanguage(ApiTargetLanguage.BYTECODE)
+                    .build(),
+            )
+        assertNull(iface.superClassType)
+        assertNull(iface.superClass)
+        assertNull(iface.containingClass)
+        assertSame(iface.containingPackage, iface.parent)
+        assertThat(iface.containingPackage.allClasses).isEmpty()
+        assertTrue(iface.modifiers.hasModifier(ApiModifier.ABSTRACT))
+        assertThat(iface.methods.map { it.name })
+            .containsExactly("implAbstract", "hasDefault", "isStatic")
+        assertTrue(iface.methods[0].modifiers.hasModifier(ApiModifier.ABSTRACT))
+        assertFalse(iface.methods[1].modifiers.hasModifier(ApiModifier.ABSTRACT))
+        assertTrue(iface.methods[1].modifiers.hasModifier(ApiModifier.DEFAULT))
+        assertFalse(iface.methods[2].modifiers.hasModifier(ApiModifier.ABSTRACT))
+
+        val anno =
+            parseSingleClass(
+                """
+                    package test.pkg {
+                      public @interface MyAnno {
+                        method public abstract String value();
+                      }
+                    }
+                """
+            )
+        assertNull(anno.superClassType)
+        assertThat(anno.interfaceTypes.map { it.qualifiedName })
+            .containsExactly("java.lang.annotation.Annotation")
+
+        val enumSig =
+            """
+                package test.pkg {
+                  public enum Color {
+                    method public static test.pkg.Color valueOf(String);
+                    method public static test.pkg.Color[] values();
+                    method public static kotlin.enums.EnumEntries<test.pkg.Color> getEntries();
+                    method public int code();
+                    enum_constant public static final test.pkg.Color RED;
+                  }
+                }
+            """
+        val enumSkipped = parseSingleClass(enumSig)
+        assertEquals(ApiClassKind.ENUM, enumSkipped.kind)
+        assertEquals("java.lang.Enum<test.pkg.Color>", enumSkipped.superClassType?.toTypeString())
+        assertEquals("java.lang.Enum", enumSkipped.superClassType?.qualifiedName)
+        assertThat(enumSkipped.methods.map { it.name }).containsExactly("code")
+        assertTrue(enumSkipped.fields.single().isEnumConstant)
+
+        val constants =
+            parseSingleClass(
+                """
+                    package test.pkg {
+                      public class Constants {
+                        field public static final byte B = 7;
+                        field public static final short S = 9;
+                        field public static final int NEG = 0xffffffff;
+                        field public static final double NAN = (0.0/0.0);
+                        field public static final char CH = 'z';
+                        field public static final boolean FLAG = true;
+                        field public static final String TEXT = "hi\n";
+                        field public static final String NULL_STR = null;
+                        field public int NON_CONST = 5;
+                      }
+                    }
+                """
+            )
+        assertEquals("java.lang.Object", constants.superClassType?.qualifiedName)
+        assertEquals(
+            7.toByte(),
+            constants.findField("B")?.constantValue?.asLiteralValue()?.underlyingValue
+        )
+        assertEquals(
+            9.toShort(),
+            constants.findField("S")?.constantValue?.asLiteralValue()?.underlyingValue
+        )
+        assertEquals(-1, constants.findField("NEG")?.constantValue?.asInt())
+        assertTrue(
+            (constants.findField("NAN")?.constantValue?.asLiteralValue()?.underlyingValue as Double)
+                .isNaN()
+        )
+        assertEquals(
+            'z',
+            constants.findField("CH")?.constantValue?.asLiteralValue()?.underlyingValue
+        )
+        assertEquals(true, constants.findField("FLAG")?.constantValue?.asBoolean())
+        assertEquals("hi\n", constants.findField("TEXT")?.constantValue?.asString())
+        assertNull(constants.findField("NULL_STR")?.constantValue)
+        assertNull(constants.findField("NON_CONST")?.constantValue)
+    }
+
+    @Test
+    fun `SingleClassCollector fails fast on unclosed annotation arguments in NONE and FILTERED modes`() {
+        val bad = "package test.pkg { @Anno(1 public class Broken {} }"
+        for (mode in
+            listOf(
+                AnnotationMode.NONE,
+                AnnotationMode.filtered { false },
+                AnnotationMode.filtered { true },
+            )) {
+            assertFailsWith<ApiParseException> {
+                parseSingleClass(
+                    bad,
+                    SignatureStreamOptions.builder().setAnnotationMode(mode).build(),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `SingleClassCollector handles spaced Deprecated, marker, and hyphenated filtered annotations`() {
+        val signature =
+            """
+                package test.pkg {
+                  @Deprecated(forRemoval = true, since = "35") @pkg.Marker @pkg.-MyAnno(1) @pkg.MyAnno(foo-bar = 2) public class Sample {
+                    method @java . lang . Deprecated public void spaced();
+                  }
+                }
+            """
+
+        val none =
+            parseSingleClass(
+                signature,
+                SignatureStreamOptions.builder().setAnnotationMode(AnnotationMode.NONE).build(),
+            )
+        assertTrue(none.modifiers.isDeprecated)
+        assertTrue(none.methods.single().modifiers.isDeprecated)
+
+        val filtered =
+            parseSingleClass(
+                signature,
+                SignatureStreamOptions.builder()
+                    .setAnnotationMode(
+                        AnnotationMode.filtered {
+                            it == "pkg.Marker" || it == "pkg.-MyAnno" || it == "pkg.MyAnno"
+                        }
+                    )
+                    .build(),
+            )
+        assertTrue(filtered.modifiers.isDeprecated)
+        assertTrue(filtered.methods.single().modifiers.isDeprecated)
+        assertThat(filtered.modifiers.annotations.map { it.qualifiedName })
+            .containsExactly("pkg.Marker", "pkg.-MyAnno", "pkg.MyAnno")
+        assertEquals(
+            1,
+            filtered.modifiers.findAnnotation("pkg.-MyAnno")?.attributeValue("value")?.asInt()
+        )
+        assertEquals(
+            2,
+            filtered.modifiers.findAnnotation("pkg.MyAnno")?.attributeValue("foo-bar")?.asInt()
+        )
+    }
+
+    @Test
+    fun `SingleClassCollector resolves nested enum supertype, varargs modifier, generic valueOf, non-constant fields, and itemDescriptions`() {
+        val nestedEnum =
+            parseSingleClass(
+                """
+                    package test.pkg {
+                      public enum Outer.Color {
+                        method public static test.pkg.Outer.Color valueOf(String);
+                        method public static <T extends String> test.pkg.Outer.Color valueOf(T);
+                        enum_constant public static final test.pkg.Outer.Color RED;
+                      }
+                    }
+                """
+            )
+        val enumSuper = assertNotNull(nestedEnum.superClassType)
+        assertEquals("java.lang.Enum<test.pkg.Outer.Color>", enumSuper.toTypeString())
+        assertEquals("Ltest/pkg/Outer\$Color;", enumSuper.arguments.single().jvmDescriptor)
+        assertThat(nestedEnum.methods.map { it.name }).containsExactly("valueOf")
+        assertTrue(nestedEnum.methods.single().hasTypeParameters)
+        assertEquals("class test.pkg.Outer.Color", nestedEnum.itemDescription)
+        assertEquals("package test.pkg", nestedEnum.containingPackage.itemDescription)
+        assertEquals(
+            "package <root>",
+            ParsedPackageStub("", nestedEnum.containingPackage.modifiers).itemDescription,
+        )
+        assertEquals(
+            "enum constant test.pkg.Outer.Color.RED",
+            nestedEnum.fields.single().itemDescription
+        )
+
+        val cls =
+            parseSingleClass(
+                """
+                    package test.pkg {
+                      public class Widget {
+                        ctor public Widget(String... tags);
+                        method public void draw(int x, String label);
+                        field public static final Object OBJ = "hello";
+                        field public static final Integer BOXED = 42;
+                      }
+                    }
+                """
+            )
+        val ctor = cls.constructors.single()
+        val method = cls.methods.single()
+        val field = cls.fields.first()
+        assertTrue(ctor.parameters.single().modifiers.hasModifier(ApiModifier.VARARG))
+        assertEquals("constructor test.pkg.Widget(java.lang.String...)", ctor.itemDescription)
+        assertEquals(
+            "parameter tags in test.pkg.Widget(java.lang.String... tags)",
+            ctor.parameters.single().itemDescription,
+        )
+        assertEquals(
+            "method test.pkg.Widget.draw(int,String)",
+            method.itemDescription,
+        )
+        assertEquals(
+            "parameter label in test.pkg.Widget.draw(int x, String label)",
+            method.parameters[1].itemDescription,
+        )
+        assertEquals("field test.pkg.Widget.OBJ", cls.findField("OBJ")?.itemDescription)
+        assertNull(cls.findField("OBJ")?.constantValue)
+        assertNull(cls.findField("BOXED")?.constantValue)
+        assertFailsWith<IllegalStateException> { ctor.bindContainingClass(cls) }
+        assertFailsWith<IllegalStateException> { method.bindContainingClass(cls) }
+        assertFailsWith<IllegalStateException> { field.bindContainingClass(cls) }
+        assertFailsWith<IllegalStateException> { ctor.parameters.single().bindOwner(ctor) }
+    }
+
+    @Test
+    fun `SingleClassCollector resolves detached FileLocations`() {
+        val methods = (1..20).joinToString("\n") { "    method public void m$it(String a, int b);" }
+        val signature =
+            """
+                package test.pkg {
+                  public class Large {
+                $methods
+                  }
+                }
+            """
+                .trimIndent()
+        val lineMap = LineMap.create(signature)
+        val path = Path.of("large.txt")
+        val collector = SingleClassCollector(path, lineMap, SignatureStreamOptions.DEFAULT)
+        val parser =
+            SingleSignatureFileParser(
+                collector,
+                path,
+                signature,
+                lineMap,
+                kotlinNameTypeOrder = false,
+            )
+        assertNotNull(parser.parseNextHeader())
+        val stub =
+            ParsedPackageStub(collector.currentPackageName, collector.currentPackageModifiers)
+        collector.prepareForBody(stub, ErasedTypeScope.Empty)
+        parser.parseClassBody()
+        val completed = checkNotNull(collector.completedClass)
+
+        assertEquals(1, collector.currentPackageLocation.line)
+        assertEquals(2, completed.header.fileLocation.line)
     }
 }
