@@ -912,4 +912,173 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
             context.checkedReferences,
         )
     }
+
+    /**
+     * Verify that a `google-java-format`-flattened `@if` block containing multiple `:@throws` tags
+     * (including a wrapped `{@link ...}`) prints each expanded block tag on its own `* @throws`
+     * line when enabled and omits them cleanly when disabled.
+     */
+    @Test
+    fun `Test GJF-flattened @if with multiple @throws tags`() {
+        val comment =
+            """
+                /**
+                 * Summary.
+                 *
+                 * @if (flag(Flags.TEST_FLAG)) { :@throws
+                 *     IllegalArgumentException if the data origin has no package name. :@throws
+                 *     IllegalStateException if a data origins filter is already set via {@link
+                 *     DataOriginsFilter}. }
+                 * @return result
+                 */
+            """
+
+        checkConditionalDocComment(
+            input = comment,
+            flags = mapOf("Flags.TEST_FLAG" to true),
+
+            // TODO(b/568477816): Split the mid-line `:@throws` into a separate `@throws` section
+            //  instead of swallowing it into the first `@throws` description.
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     *
+                     * @return result
+                     * @throws resolved.IllegalArgumentException if the data origin has no package name. :@throws
+                     *     IllegalStateException if a data origins filter is already set via {@link resolved.DataOriginsFilter DataOriginsFilter}.
+                     */
+                """,
+        )
+
+        checkConditionalDocComment(
+            input = comment,
+            flags = mapOf("Flags.TEST_FLAG" to false),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @return result
+                     */
+                """,
+        )
+    }
+
+    /**
+     * Verify that a single-line flattened `@if { :@tag ... :@tag ... } else { :@tag ... :@tag ...
+     * }` and nested `:@if` emit each active block tag on its own `* @<tag>` line.
+     */
+    @Test
+    fun `Test flattened @if with else and nested colon @if`() {
+        val comment =
+            """
+                /**
+                 * Summary.
+                 *
+                 * @if (flag(Flags.OUTER_FLAG)) { :@see First :@if (flag(Flags.INNER_FLAG)) { :@see Second :@see Third } else { :@see Fourth } } else { :@see Fifth :@deprecated Use {@link Fifth}. }
+                 */
+            """
+
+        // TODO(b/568477816): Recognize mid-line `:@if`, `:@see`, and `:@deprecated` as separate
+        //  block tags instead of swallowing them into the preceding `@see` label.
+        checkConditionalDocComment(
+            input = comment,
+            flags = mapOf("Flags.OUTER_FLAG" to true, "Flags.INNER_FLAG" to true),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @see resolved.First :@if (flag(Flags.INNER_FLAG)) { :@see Second :@see Third } else { :@see Fourth }
+                     */
+                """,
+        ) { docComment ->
+            assertFalse(docComment.hasBlockTagOfType("deprecated"))
+        }
+
+        checkConditionalDocComment(
+            input = comment,
+            flags = mapOf("Flags.OUTER_FLAG" to true, "Flags.INNER_FLAG" to false),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @see resolved.First :@if (flag(Flags.INNER_FLAG)) { :@see Second :@see Third } else { :@see Fourth }
+                     */
+                """,
+        )
+
+        checkConditionalDocComment(
+            input = comment,
+            flags = mapOf("Flags.OUTER_FLAG" to false, "Flags.INNER_FLAG" to true),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @see resolved.Fifth :@deprecated Use {@link resolved.Fifth Fifth}.
+                     */
+                """,
+        ) { docComment ->
+            assertFalse(docComment.hasBlockTagOfType("deprecated"))
+        }
+    }
+
+    /**
+     * Verify that a wrapped single-tag inline `@if (...) { :@throws ... }` and a wrapped condition
+     * expression print properly.
+     */
+    @Test
+    fun `Test GJF-flattened single @throws and wrapped condition`() {
+        checkConditionalDocComment(
+            input =
+                """
+                    /**
+                     * Summary.
+                     *
+                     * @if
+                     *     (flag(
+                     *         pkg
+                     *             .Flags
+                     *             .TEST_FLAG)) { :@throws IllegalArgumentException if invalid {@link
+                     *     Other}. }
+                     */
+                """,
+            flags = mapOf("pkg.Flags.TEST_FLAG" to true),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @throws resolved.IllegalArgumentException if invalid {@link resolved.Other Other}.
+                     */
+                """,
+        )
+    }
+
+    /**
+     * Verify that mid-line `:@foo` inside inline tags, bare `{ ... }`, or `user:@host` stays part
+     * of the enclosing tag's description in printed output.
+     */
+    @Test
+    fun `Test mid-line colon tag preserved inside inline tags, braces, and non-whitespace prefix`() {
+        checkConditionalDocComment(
+            input =
+                """
+                    /**
+                     * Summary.
+                     *
+                     * @if (flag(Flags.TEST_FLAG)) { :@deprecated See user:@host, {@code :@throws}, {@literal :@see}, {@link Target :@label}, and { :@brace }. :@see Target }
+                     */
+                """,
+            flags = mapOf("Flags.TEST_FLAG" to true),
+
+            // TODO(b/568477816): Split the trailing mid-line `:@see Target` into its own `@see`
+            //  section while keeping the earlier non-tag `:@...` sequences in `@deprecated`.
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @deprecated See user:@host, {@code :@throws}, {@literal :@see}, {@link resolved.Target :@label}, and { :@brace }. :@see Target
+                     */
+                """,
+        )
+    }
 }

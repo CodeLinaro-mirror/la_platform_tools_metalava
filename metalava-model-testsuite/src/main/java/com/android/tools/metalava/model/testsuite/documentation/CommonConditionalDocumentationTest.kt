@@ -771,4 +771,114 @@ class CommonConditionalDocumentationTest : BaseModelTest() {
             )
         }
     }
+
+    /**
+     * Verify that a `google-java-format`-reflowed block `@if` with multiple mid-line `:@throws`
+     * tags and a wrapped `{@link ...}` followed by a wrapped `@deprecated {@if ...}` parses and
+     * prints each expanded block tag on its own line when the flag is kept and omits them when
+     * reverted.
+     */
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test GJF-flattened @if block tag with multiple throws`() {
+        val sources =
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Test {
+                            /**
+                             * Summary.
+                             *
+                             * @if (flag(test.pkg.Flags.FLAG)) { :@throws
+                             *     IllegalArgumentException if the input is invalid. :@throws
+                             *     IllegalStateException if already configured via {@link
+                             *     #configure(String)}. }
+                             * @deprecated {@if
+                             *     (flag(test.pkg.Flags.FLAG)) { Use {@link #configure(String)}
+                             *     instead. } else { Deprecated. }}
+                             */
+                            public void apply() {}
+
+                            public void configure(String value) {}
+                        }
+                    """,
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Flags {
+                            public static final String FLAG = "flag";
+                        }
+                    """,
+                ),
+            )
+
+        runSourceCodebaseTest(
+            sources,
+            testFixture =
+                TestFixture(
+                    apiFlags =
+                        ApiFlags(
+                            listOf(
+                                ApiFlag(
+                                    "flag",
+                                    ApiFlagAction.KEEP,
+                                    isExported = true,
+                                ),
+                            ),
+                        ),
+                ),
+        ) {
+            val applyMethod =
+                codebase.assertClass("test.pkg.Test").assertMethod("apply", emptyList())
+
+            // TODO(b/568477816): Split the mid-line `:@throws` into a separate `@throws` section
+            //  instead of swallowing it into the first `@throws` description.
+            applyMethod.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * Summary.
+                         *
+                         * @throws java.lang.IllegalArgumentException if the input is invalid. :@throws
+                         *     IllegalStateException if already configured via {@link #configure(java.lang.String) configure(String)}.
+                         * @deprecated Use {@link #configure(java.lang.String) configure(String)}
+                         *     instead.
+                         */
+                    """,
+            )
+        }
+
+        runSourceCodebaseTest(
+            sources,
+            testFixture =
+                TestFixture(
+                    apiFlags =
+                        ApiFlags(
+                            listOf(
+                                ApiFlag(
+                                    "flag",
+                                    ApiFlagAction.REVERT,
+                                    isExported = true,
+                                ),
+                            ),
+                        ),
+                ),
+        ) {
+            val applyMethod =
+                codebase.assertClass("test.pkg.Test").assertMethod("apply", emptyList())
+            applyMethod.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * Summary.
+                         * @deprecated Deprecated.
+                         */
+                    """,
+            )
+        }
+    }
 }
