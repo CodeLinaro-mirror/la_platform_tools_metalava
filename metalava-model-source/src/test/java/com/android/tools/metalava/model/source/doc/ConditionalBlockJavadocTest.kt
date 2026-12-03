@@ -1206,7 +1206,6 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
     /** Verify parenthesized grouping in block `@if` tags, including `FlagState` propagation. */
     @Test
     fun `Test @if block tag with parentheses`() {
-        // TODO(b/593033687): Support parenthesized grouping `(...)` in block `@if` expressions.
         val (docComment, context) =
             createTestDocCommentAndContext(
                 input =
@@ -1225,19 +1224,23 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
                         "Flags.KEPT_A" to ApiFlagAction.KEEP,
                         "Flags.KEPT_B" to ApiFlagAction.KEEP,
                     ),
-                expectedIssues =
-                    """
-                        4:9: expected expression, found '(' [InvalidJavadoc]
-                        4:56: expected expression, found '(' [InvalidJavadoc]
-                    """,
             )
 
         checkPrintOutput(
             docComment,
             """
-                /** Summary. */
+                /**
+                 * Summary.
+                 * @see resolved.BothKept BothKept
+                 */
             """,
         )
-        assertEquals(emptyList(), context.checkedReferences)
+
+        val keptA = FlagState.additionFlag("Flags.KEPT_A", ApiFlagAction.KEEP)
+        val keptB = FlagState.additionFlag("Flags.KEPT_B", ApiFlagAction.KEEP)
+        assertEquals(
+            listOf("resolved.BothKept" to (keptA combineWith keptB)),
+            context.checkedReferences,
+        )
     }
 }

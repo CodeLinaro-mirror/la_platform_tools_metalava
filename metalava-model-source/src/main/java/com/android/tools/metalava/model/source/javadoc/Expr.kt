@@ -132,8 +132,8 @@ internal class ExprBuilder(
     private val reporter: TokenIssueReporter,
 ) {
     /**
-     * Parse a conditional expression from [tokens], supporting left-associative `and` conjunctions
-     * and `flag(...)` / `surface(...)` function calls.
+     * Parse a conditional expression from [tokens], supporting left-associative `and` conjunctions,
+     * parenthesized grouping, and `flag(...)` / `surface(...)` function calls.
      *
      * @return the parsed [Expr], or `null` if expression parsing failed.
      */
@@ -163,20 +163,41 @@ internal class ExprBuilder(
         return left
     }
 
-    /** Parse a primary conditional expression (a function call expression). */
+    /** Parse a parenthesized expression (`'(' expr ')'`) or a function call expression. */
     private fun parsePrimary(tokens: TokenStream): Expr? {
         val token = tokens.peek()
-        return if (token.type == SharedTokenType.IDENTIFIER && !token.hasText("and")) {
-            tokens.consume()
-            parseFunctionCall(tokens, token)
-        } else {
-            reporter.report(
-                token,
-                Issues.INVALID_JAVADOC,
-                "expected expression, found '${token.text(text)}'",
-            )
-            skipBeforeExprDelimiter(tokens)
-            null
+        return when {
+            token.type == SharedTokenType.PAREN_OPEN -> {
+                tokens.consume()
+                val inner = parseExpr(tokens)
+                if (tokens.peekType() == SharedTokenType.PAREN_CLOSE) {
+                    tokens.consume()
+                    inner
+                } else {
+                    val unexpected = tokens.peek()
+                    reporter.report(
+                        unexpected,
+                        Issues.INVALID_JAVADOC,
+                        "expected ')', found '${unexpected.text(text)}'",
+                    )
+                    skipBeforeParenClose(tokens)
+                    tokens.match(SharedTokenType.PAREN_CLOSE)
+                    null
+                }
+            }
+            token.type == SharedTokenType.IDENTIFIER && !token.hasText("and") -> {
+                tokens.consume()
+                parseFunctionCall(tokens, token)
+            }
+            else -> {
+                reporter.report(
+                    token,
+                    Issues.INVALID_JAVADOC,
+                    "expected expression, found '${token.text(text)}'",
+                )
+                skipBeforeExprDelimiter(tokens)
+                null
+            }
         }
     }
 
