@@ -877,4 +877,34 @@ class JavadocLexerTest : BaseDocCommentTest() {
                 """,
         )
     }
+
+    @Test
+    fun `Test expr mode - exclamation`() {
+        // TODO(b/593033687): Emit EXCLAMATION for `!` so ExprBuilder can report a targeted
+        //  diagnostic suggesting `not` and recover without inverting the expression's meaning.
+        checkTokenize(
+            "{@if (!flag(A)) { body }}",
+            expectedIssues =
+                """
+                    1:7: unexpected '!' in expression [InvalidJavadoc]
+                """,
+            expectedTokens =
+                """
+                    INLINE_IF_TAG_START '{@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'A'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    SPACE ' '
+                    TEXT_CONTENT 'body'
+                    SPACE ' '
+                    BRACE_CLOSE '}'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+        )
+    }
 }

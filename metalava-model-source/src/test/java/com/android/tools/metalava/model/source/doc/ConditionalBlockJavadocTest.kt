@@ -1243,4 +1243,80 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
             context.checkedReferences,
         )
     }
+
+    /**
+     * Verify `not` combined with `and` and parentheses in block `@if` tags, including `FlagState`
+     * propagation into the `else` branch of `not (flag(A) and flag(B))`.
+     */
+    @Test
+    fun `Test @if block tag with not and parentheses`() {
+        // TODO(b/593033687): Support `not` in block `@if` expressions and propagate inverted
+        //  `FlagState` into `else` branches.
+        val (docComment, context) =
+            createTestDocCommentAndContext(
+                input =
+                    """
+                        /**
+                         * Summary.
+                         *
+                         * @if (not (flag(Flags.KEPT_A) and flag(Flags.KEPT_B))) {
+                         *     :@see SkippedNand
+                         * } else {
+                         *     :@see ElseOfNand
+                         * }
+                         */
+                    """,
+                flagActions =
+                    mapOf(
+                        "Flags.KEPT_A" to ApiFlagAction.KEEP,
+                        "Flags.KEPT_B" to ApiFlagAction.KEEP,
+                    ),
+                expectedIssues =
+                    """
+                        4:9: unknown function 'not', expected 'flag' or 'surface' [InvalidJavadocExpr]
+                    """,
+            )
+
+        checkPrintOutput(
+            docComment,
+            """
+                /**
+                 * Summary.
+                 * @see resolved.ElseOfNand ElseOfNand
+                 */
+            """,
+        )
+        assertEquals(listOf("resolved.ElseOfNand" to FlagState.NONE), context.checkedReferences)
+    }
+
+    /**
+     * Verify that `!` inside a block `@if` tag reports a targeted `InvalidJavadoc` error suggesting
+     * `not` and recovers cleanly.
+     */
+    @Test
+    fun `Test @if block tag with exclamation reports helpful error`() {
+        // TODO(b/593033687): Report a targeted error suggesting `not` instead of `!` and recover
+        //  as negation instead of dropping `!`.
+        checkConditionalDocComment(
+            input =
+                """
+                    /**
+                     * Summary.
+                     * @if (flag(Flags.A) and !flag(Flags.B)) { :@see Active } else { :@see Inactive }
+                     */
+                """,
+            flags = mapOf("Flags.A" to true, "Flags.B" to false),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @see resolved.Inactive Inactive
+                     */
+                """,
+            expectedIssues =
+                """
+                    3:27: unexpected '!' in expression [InvalidJavadoc]
+                """,
+        )
+    }
 }

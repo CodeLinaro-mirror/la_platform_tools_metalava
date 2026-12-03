@@ -878,4 +878,113 @@ class CommonConditionalDocumentationTest : BaseModelTest() {
             )
         }
     }
+
+    /**
+     * Verify `and`, `not`, and parenthesized grouping end-to-end across Java and Kotlin source
+     * models, including targeted diagnostics when `&&` or `!` is used.
+     */
+    @SupportedInputFormats(InputFormat.JAVA, InputFormat.KOTLIN)
+    @Test
+    fun `Test conditional doc with and, not, and parentheses`() {
+        // TODO(b/593033687): Support `not` and recover `!` as negation with a targeted diagnostic
+        //  so all three inline lines emit their expected text.
+        runSourceCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+
+                        /**
+                         * {@if (surface("system") and flag(Flags.FLAG_A) and not flag(Flags.FLAG_B)) {Active.}}
+                         * {@if (not (flag(Flags.FLAG_A) and flag(Flags.FLAG_B))) {NotBoth.}}
+                         * {@if (flag(Flags.FLAG_A) && !flag(Flags.FLAG_B)) {Recovered.}}
+                         *
+                         * @if (surface("system") and flag(Flags.FLAG_A)) {
+                         *     :@see Helper
+                         * }
+                         */
+                        public class Test {
+                        }
+                    """,
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Helper {}
+                    """,
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Flags {
+                            public static final String FLAG_A = "flag_a";
+                            public static final String FLAG_B = "flag_b";
+                        }
+                    """,
+                ),
+            ),
+            inputSet(
+                kotlin(
+                    """
+                        package test.pkg
+
+                        /**
+                         * {@if (surface("system") and flag(Flags.FLAG_A) and not flag(Flags.FLAG_B)) {Active.}}
+                         * {@if (not (flag(Flags.FLAG_A) and flag(Flags.FLAG_B))) {NotBoth.}}
+                         * {@if (flag(Flags.FLAG_A) && !flag(Flags.FLAG_B)) {Recovered.}}
+                         *
+                         * @if (surface("system") and flag(Flags.FLAG_A)) {
+                         *     :@see Helper
+                         * }
+                         */
+                        class Test
+
+                        class Helper
+
+                        object Flags {
+                            const val FLAG_A = "flag_a"
+                            const val FLAG_B = "flag_b"
+                        }
+                    """,
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    apiSurfaceRules = TestableApiSurfaces.publicSystemModuleRules,
+                    apiFlags =
+                        ApiFlags(
+                            listOf(
+                                ApiFlag("flag_a", ApiFlagAction.KEEP, isExported = true),
+                                ApiFlag("flag_b", ApiFlagAction.REVERT, isExported = true),
+                            ),
+                        ),
+                ),
+        ) {
+            val testClass = codebase.assertClass("test.pkg.Test")
+            val ext = if (inputFormat == InputFormat.JAVA) "java" else "kt"
+            val expectedSeeTarget =
+                if (inputFormat == InputFormat.JAVA) "test.pkg.Helper Helper" else "Helper"
+            testClass.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * flag(Flags.FLAG_B)){Active.}}
+                         * @see $expectedSeeTarget
+                         */
+                    """,
+            )
+            assertAndRemoveReportedIssues(
+                """
+                    MAIN_SRC/src/test/pkg/Test.$ext:4:59: warning: expected '(' after function name (ErrorWhenNew) [InvalidJavadoc]
+                    MAIN_SRC/src/test/pkg/Test.$ext:4:59: warning: expected ')', found 'flag' (ErrorWhenNew) [InvalidJavadoc]
+                    MAIN_SRC/src/test/pkg/Test.$ext:4:59: warning: expected '{', found 'flag' (ErrorWhenNew) [InvalidJavadoc]
+                    MAIN_SRC/src/test/pkg/Test.$ext:5:10: error: unknown function 'not', expected 'flag' or 'surface' [InvalidJavadocExpr]
+                    MAIN_SRC/src/test/pkg/Test.$ext:6:29: warning: unexpected '&&' in expression, use 'and' instead (ErrorWhenNew) [InvalidJavadoc]
+                    MAIN_SRC/src/test/pkg/Test.$ext:6:32: warning: unexpected '!' in expression (ErrorWhenNew) [InvalidJavadoc]
+                """,
+            )
+        }
+    }
 }
