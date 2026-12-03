@@ -816,4 +816,67 @@ class JavadocLexerTest : BaseDocCommentTest() {
                 """,
         )
     }
+
+    @Test
+    fun `Test expr mode - double ampersand and lone ampersand`() {
+        // TODO(b/593033687): Emit DOUBLE_AMPERSAND for `&&` so ExprBuilder can emit a targeted
+        //  diagnostic suggesting `and` and recover without cascading errors.
+        checkTokenize(
+            "{@if (flag(A) && flag(B) & flag(C)) { body }}",
+            expectedIssues =
+                """
+                    1:15: unexpected '&&' in expression [InvalidJavadoc]
+                    1:26: unexpected '&' in expression [InvalidJavadoc]
+                """,
+            expectedTokens =
+                """
+                    INLINE_IF_TAG_START '{@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'A'
+                    PAREN_CLOSE ')'
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'B'
+                    PAREN_CLOSE ')'
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'C'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    SPACE ' '
+                    TEXT_CONTENT 'body'
+                    SPACE ' '
+                    BRACE_CLOSE '}'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+        )
+    }
+
+    @Test
+    fun `Test expr mode - single ampersand at subrange boundary`() {
+        val text = "{@if (flag(A) && flag(B))}"
+        checkTokenize(
+            text,
+            startInclusive = 0,
+            endExclusive = text.indexOf('&') + 1,
+            expectedIssues =
+                """
+                    1:15: unexpected '&' in expression [InvalidJavadoc]
+                """,
+            expectedTokens =
+                """
+                    INLINE_IF_TAG_START '{@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'A'
+                    PAREN_CLOSE ')'
+                    EOF ''
+                """,
+        )
+    }
 }

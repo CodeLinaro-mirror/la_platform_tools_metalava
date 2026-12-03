@@ -1130,4 +1130,111 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
                 """,
         )
     }
+
+    /** Verify `and` in block `@if` tags, including `FlagState` unioning across operands. */
+    @Test
+    fun `Test @if block tag with and`() {
+        // TODO(b/593033687): Support `and` in block `@if` expressions and union kept `FlagState`s.
+        val (docComment, context) =
+            createTestDocCommentAndContext(
+                input =
+                    """
+                        /**
+                         * Summary.
+                         *
+                         * @if (surface("system")
+                         *     and flag(Flags.KEPT_A)
+                         *     and flag(Flags.KEPT_B)) {
+                         *     :@see BothKept
+                         * }
+                         */
+                    """,
+                includedSurfaces = setOf("public", "system"),
+                flagActions =
+                    mapOf(
+                        "Flags.KEPT_A" to ApiFlagAction.KEEP,
+                        "Flags.KEPT_B" to ApiFlagAction.KEEP,
+                    ),
+                expectedIssues =
+                    """
+                        5:8: expected ')', found 'and' [InvalidJavadoc]
+                        5:8: expected '{', found 'and' [InvalidJavadoc]
+                        5:8: unexpected 'and' in block tag section [InvalidJavadoc]
+                        5:12: unexpected 'flag' in block tag section [InvalidJavadoc]
+                        5:16: unexpected '(' in block tag section [InvalidJavadoc]
+                        5:17: unexpected 'Flags' in block tag section [InvalidJavadoc]
+                        5:22: unexpected '.' in block tag section [InvalidJavadoc]
+                        5:23: unexpected 'KEPT_A' in block tag section [InvalidJavadoc]
+                        5:29: unexpected ')' in block tag section [InvalidJavadoc]
+                        6:8: unexpected 'and' in block tag section [InvalidJavadoc]
+                        6:12: unexpected 'flag' in block tag section [InvalidJavadoc]
+                        6:16: unexpected '(' in block tag section [InvalidJavadoc]
+                        6:17: unexpected 'Flags' in block tag section [InvalidJavadoc]
+                        6:22: unexpected '.' in block tag section [InvalidJavadoc]
+                        6:23: unexpected 'KEPT_B' in block tag section [InvalidJavadoc]
+                        6:29: unexpected ')' in block tag section [InvalidJavadoc]
+                        6:30: unexpected ')' in block tag section [InvalidJavadoc]
+                        6:32: unexpected '{' in block tag section [InvalidJavadoc]
+                        8:4: unexpected '}' in block tag section [InvalidJavadoc]
+                    """,
+            )
+
+        checkPrintOutput(
+            docComment,
+            """
+                /**
+                 * Summary.
+                 * @see resolved.BothKept BothKept
+                 */
+            """,
+        )
+        assertEquals(listOf("resolved.BothKept" to FlagState.NONE), context.checkedReferences)
+    }
+
+    /**
+     * Verify that `&&` inside a block `@if` tag reports a targeted `InvalidJavadoc` error
+     * suggesting `and` and recovers cleanly.
+     */
+    @Test
+    fun `Test @if block tag with double ampersand reports helpful error`() {
+        // TODO(b/593033687): Report a single targeted error suggesting `and` instead of `&&` and
+        //  recover cleanly.
+        checkConditionalDocComment(
+            input =
+                """
+                    /**
+                     * Summary.
+                     * @if (flag(Flags.A) && flag(Flags.B)) { :@see Active } else { :@see Inactive }
+                     */
+                """,
+            flags = mapOf("Flags.A" to true, "Flags.B" to false),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     *
+                     * @see resolved.Active Active
+                     * @see resolved.Inactive Inactive
+                     */
+                """,
+            expectedIssues =
+                """
+                    3:23: unexpected '&&' in expression [InvalidJavadoc]
+                    3:26: expected ')', found 'flag' [InvalidJavadoc]
+                    3:26: expected '{', found 'flag' [InvalidJavadoc]
+                    3:26: unexpected 'flag' in block tag section [InvalidJavadoc]
+                    3:30: unexpected '(' in block tag section [InvalidJavadoc]
+                    3:31: unexpected 'Flags' in block tag section [InvalidJavadoc]
+                    3:36: unexpected '.' in block tag section [InvalidJavadoc]
+                    3:37: unexpected 'B' in block tag section [InvalidJavadoc]
+                    3:38: unexpected ')' in block tag section [InvalidJavadoc]
+                    3:39: unexpected ')' in block tag section [InvalidJavadoc]
+                    3:41: unexpected '{' in block tag section [InvalidJavadoc]
+                    3:56: unexpected '}' in block tag section [InvalidJavadoc]
+                    3:58: unexpected 'else' in block tag section [InvalidJavadoc]
+                    3:63: unexpected '{' in block tag section [InvalidJavadoc]
+                    3:80: unexpected '}' in block tag section [InvalidJavadoc]
+                """,
+        )
+    }
 }

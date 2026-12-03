@@ -717,4 +717,47 @@ class DocCommentLexerTest : BaseDocCommentTest() {
                 """,
         )
     }
+
+    /** Verify tokenization of `&&` and lone `&` inside a block `@if` condition expression. */
+    @Test
+    fun `Test @if block tag expression with double ampersand`() {
+        // TODO(b/593033687): Emit DOUBLE_AMPERSAND for `&&` so ExprBuilder can emit a targeted
+        //  diagnostic suggesting `and` and recover cleanly.
+        checkTokenize(
+            """
+                /**
+                 * @if (flag(A) && flag(B) & flag(C)) { :@see First }
+                 */
+            """,
+            expectedIssues =
+                """
+                    2:17: unexpected '&&' in expression [InvalidJavadoc]
+                    2:28: unexpected '&' in expression [InvalidJavadoc]
+                """,
+            expectedTokens =
+                """
+                    BLOCK_IF_TAG_START '@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'A'
+                    PAREN_CLOSE ')'
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'B'
+                    PAREN_CLOSE ')'
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'C'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'First'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+        )
+    }
 }
