@@ -803,6 +803,46 @@ class ConditionalJavadocTest : BaseJavadocTest() {
     }
 
     @Test
+    fun `Test if - malformed nested if missing brace skipped without swallowing outer else`() {
+        // TODO(b/568477816): Consume `(` before calling `skipUntilParenClose()` and stop on `}` so
+        //  a malformed nested `{@if}` in a skipped branch does not swallow the outer `else` and
+        //  trailing text.
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (flag(Flags.OUTER_FLAG)) { {@if (flag(Flags.INNER_FLAG))} } else { outer false }} after.
+                 */
+            """,
+            flags = mapOf("Flags.OUTER_FLAG" to false),
+            expectedJavadocIssues =
+                """
+                    2:104: expected '}' to close '@if' tag [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before'
+                """,
+        )
+
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (flag(Flags.OUTER_FLAG)) { {@if (flag(Flags.INNER_FLAG) } } else { outer false }} after.
+                 */
+            """,
+            flags = mapOf("Flags.OUTER_FLAG" to false),
+            expectedJavadocIssues =
+                """
+                    2:104: expected '}' to close '@if' tag [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before'
+                """,
+        )
+    }
+
+    @Test
     fun `Test if - consecutive tags and wrapped li items`() {
         val listComment =
             """
