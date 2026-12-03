@@ -1066,4 +1066,75 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             context.checkedReferences,
         )
     }
+
+    @Test
+    fun `Test if - parenthesized expressions`() {
+        // TODO(b/593033687): Support parenthesized grouping `(...)` in conditional expressions
+        //  instead of reporting `expected expression, found '('`.
+        checkConditionalParse(
+            """
+                /**
+                 * {@if ((
+                 *     (flag(Flags.A))and(flag(Flags.B))
+                 * )) {yes}}
+                 * {@if (flag(Flags.C)) { {@if ((flag(Flags.A) and flag(Flags.B))) {skipped}} } else {kept}}
+                 */
+            """,
+            flags = mapOf("Flags.A" to true, "Flags.B" to true, "Flags.C" to false),
+            expectedJavadocIssues =
+                """
+                    2:10: expected expression, found '(' [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'kept'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - parenthesized expression error recovery`() {
+        // TODO(b/593033687): Parse inside `(...)` so empty parens, missing operands, and missing
+        //  `and` inside nested parens report accurate inner diagnostics without swallowing the
+        //  enclosing `)`.
+        checkConditionalParse(
+            """
+                /**
+                 * {@if (()) {a}}{@if ((flag(Flags.TRUE) and) and bad()) {d}}{@if ((flag(Flags.TRUE) flag(Flags.TRUE))) {f}}end
+                 */
+            """,
+            flags = mapOf("Flags.TRUE" to true),
+            expectedJavadocIssues =
+                """
+                    2:10: expected expression, found '(' [InvalidJavadoc]
+                    2:24: expected expression, found '(' [InvalidJavadoc]
+                    2:51: unknown function 'bad', expected 'flag' or 'surface' [InvalidJavadocExpr]
+                    2:68: expected expression, found '(' [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'end'
+                """,
+        )
+
+        // Unclosed outer paren with inner paren, and extra closing paren.
+        checkConditionalParse(
+            """
+                /**
+                 * {@if ((flag(Flags.TRUE)) {ok}} {@if (flag(Flags.TRUE))) {extra}}
+                 */
+            """,
+            flags = mapOf("Flags.TRUE" to true),
+            expectedJavadocIssues =
+                """
+                    2:10: expected expression, found '(' [InvalidJavadoc]
+                    2:29: expected ')', found '{' [InvalidJavadoc]
+                    2:58: unexpected ')' in '@if' tag [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'extra'
+                """,
+        )
+    }
 }
