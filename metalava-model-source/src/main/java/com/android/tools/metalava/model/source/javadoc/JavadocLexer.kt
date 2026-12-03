@@ -20,6 +20,7 @@ import com.android.tools.metalava.model.parser.SharedTokenType
 import com.android.tools.metalava.model.parser.Token
 import com.android.tools.metalava.model.parser.TokenType
 import com.android.tools.metalava.model.source.doc.AbstractDocLexer
+import com.android.tools.metalava.model.source.doc.DOUBLE_AMPERSAND_TOKEN
 import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
 import com.android.tools.metalava.model.source.doc.IF_TAG_ELSE_TOKEN
 import com.android.tools.metalava.reporter.Issues
@@ -71,6 +72,9 @@ internal object JavadocTokenType {
 
     /** A dot `.` separator in a qualified identifier. */
     val DOT = SharedTokenType.DOT
+
+    /** A `&&` operator in a conditional expression (diagnosed in favor of `and`). */
+    val DOUBLE_AMPERSAND = DOUBLE_AMPERSAND_TOKEN
 
     /** End of file / input marker. */
     val EOF = SharedTokenType.EOF

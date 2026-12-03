@@ -721,8 +721,6 @@ class DocCommentLexerTest : BaseDocCommentTest() {
     /** Verify tokenization of `&&` and lone `&` inside a block `@if` condition expression. */
     @Test
     fun `Test @if block tag expression with double ampersand`() {
-        // TODO(b/593033687): Emit DOUBLE_AMPERSAND for `&&` so ExprBuilder can emit a targeted
-        //  diagnostic suggesting `and` and recover cleanly.
         checkTokenize(
             """
                 /**
@@ -731,7 +729,6 @@ class DocCommentLexerTest : BaseDocCommentTest() {
             """,
             expectedIssues =
                 """
-                    2:17: unexpected '&&' in expression [InvalidJavadoc]
                     2:28: unexpected '&' in expression [InvalidJavadoc]
                 """,
             expectedTokens =
@@ -742,6 +739,7 @@ class DocCommentLexerTest : BaseDocCommentTest() {
                     PAREN_OPEN '('
                     IDENTIFIER 'A'
                     PAREN_CLOSE ')'
+                    DOUBLE_AMPERSAND '&&'
                     IDENTIFIER 'flag'
                     PAREN_OPEN '('
                     IDENTIFIER 'B'

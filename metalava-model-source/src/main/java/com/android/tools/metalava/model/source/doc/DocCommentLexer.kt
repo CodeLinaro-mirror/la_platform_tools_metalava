@@ -65,6 +65,9 @@ internal object DocCommentTokenType {
     /** A dot `.` separator in a qualified identifier. */
     val DOT = SharedTokenType.DOT
 
+    /** A `&&` operator in a conditional expression (diagnosed in favor of `and`). */
+    val DOUBLE_AMPERSAND = DOUBLE_AMPERSAND_TOKEN
+
     /** End of input marker. */
     val EOF = SharedTokenType.EOF
 }

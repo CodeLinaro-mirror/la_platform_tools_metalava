@@ -819,13 +819,10 @@ class JavadocLexerTest : BaseDocCommentTest() {
 
     @Test
     fun `Test expr mode - double ampersand and lone ampersand`() {
-        // TODO(b/593033687): Emit DOUBLE_AMPERSAND for `&&` so ExprBuilder can emit a targeted
-        //  diagnostic suggesting `and` and recover without cascading errors.
         checkTokenize(
             "{@if (flag(A) && flag(B) & flag(C)) { body }}",
             expectedIssues =
                 """
-                    1:15: unexpected '&&' in expression [InvalidJavadoc]
                     1:26: unexpected '&' in expression [InvalidJavadoc]
                 """,
             expectedTokens =
@@ -836,6 +833,7 @@ class JavadocLexerTest : BaseDocCommentTest() {
                     PAREN_OPEN '('
                     IDENTIFIER 'A'
                     PAREN_CLOSE ')'
+                    DOUBLE_AMPERSAND '&&'
                     IDENTIFIER 'flag'
                     PAREN_OPEN '('
                     IDENTIFIER 'B'

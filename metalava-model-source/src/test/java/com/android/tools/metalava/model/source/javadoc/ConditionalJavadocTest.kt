@@ -877,25 +877,28 @@ class ConditionalJavadocTest : BaseJavadocTest() {
 
     @Test
     fun `Test if - and operator`() {
-        // TODO(b/593033687): Support `and` in conditional expressions instead of rejecting it as
-        //  an unexpected token after the first function call.
-        checkConditionalParse(
+        val twoFlags =
             """
                 /**
                  * Before {@if (flag(Flags.A) and flag(Flags.B)) {both} else {not both}}after.
                  */
-            """,
-            flags = mapOf("Flags.A" to true, "Flags.B" to true),
-            expectedJavadocIssues =
-                """
-                    2:31: expected ')', found 'and' [InvalidJavadoc]
-                    2:31: expected '{', found 'and' [InvalidJavadoc]
-                """,
-            expectedStructure =
-                """
-                    text: 'Before andflag(Flags.B)){both}else{not both}}after.'
-                """,
-        )
+            """
+        for ((a, b, expected) in
+            listOf(
+                Triple(true, true, "Before bothafter."),
+                Triple(true, false, "Before not bothafter."),
+                Triple(false, true, "Before not bothafter."),
+                Triple(false, false, "Before not bothafter."),
+            )) {
+            checkConditionalParse(
+                twoFlags,
+                flags = mapOf("Flags.A" to a, "Flags.B" to b),
+                expectedStructure =
+                    """
+                        text: '$expected'
+                    """,
+            )
+        }
 
         // Chained `and` combining `surface(...)` and `flag(...)`, wrapped across lines.
         checkConditionalParse(
@@ -908,14 +911,9 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             """,
             flags = mapOf("Flags.A" to true, "Flags.B" to true),
             surfaces = setOf("public", "system"),
-            expectedJavadocIssues =
-                """
-                    3:8: expected ')', found 'and' [InvalidJavadoc]
-                    3:8: expected '{', found 'and' [InvalidJavadoc]
-                """,
             expectedStructure =
                 """
-                    text: 'Before andflag(Flags.A)andflag(Flags.B)){all}}after.'
+                    text: 'Before allafter.'
                 """,
         )
     }
@@ -938,8 +936,6 @@ class ConditionalJavadocTest : BaseJavadocTest() {
 
     @Test
     fun `Test if - double ampersand reports helpful error and recovers`() {
-        // TODO(b/593033687): Report a single targeted error suggesting `and` instead of `&&` and
-        //  recover as conjunction without cascading syntax errors.
         checkConditionalParse(
             """
                 /**
@@ -949,13 +945,11 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             flags = mapOf("Flags.A" to true, "Flags.B" to false),
             expectedJavadocIssues =
                 """
-                    2:31: unexpected '&&' in expression [InvalidJavadoc]
-                    2:34: expected ')', found 'flag' [InvalidJavadoc]
-                    2:34: expected '{', found 'flag' [InvalidJavadoc]
+                    2:31: unexpected '&&' in expression, use 'and' instead [InvalidJavadoc]
                 """,
             expectedStructure =
                 """
-                    text: 'Before flag(Flags.B)){both}else{not both}}after.'
+                    text: 'Before not bothafter.'
                 """,
         )
 
@@ -969,8 +963,7 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             flags = mapOf("Flags.A" to true),
             expectedJavadocIssues =
                 """
-                    2:23: unexpected '&&' in expression [InvalidJavadoc]
-                    2:26: expected ')' after field reference [InvalidJavadoc]
+                    2:23: expected ')' after field reference [InvalidJavadoc]
                 """,
             expectedStructure =
                 """
@@ -981,8 +974,6 @@ class ConditionalJavadocTest : BaseJavadocTest() {
 
     @Test
     fun `Test if - and expression error recovery fails closed`() {
-        // TODO(b/593033687): Parse both operands of `and` cleanly, fail closed to `null` when
-        //  either operand is invalid, and avoid consuming the enclosing `)` on missing operands.
         checkConditionalParse(
             """
                 /**
@@ -993,12 +984,10 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             expectedJavadocIssues =
                 """
                     2:17: unknown function 'bad', expected 'flag' or 'surface' [InvalidJavadocExpr]
-                    2:23: expected ')', found 'and' [InvalidJavadoc]
-                    2:23: expected '{', found 'and' [InvalidJavadoc]
                 """,
             expectedStructure =
                 """
-                    text: 'Before andflag(Flags.TRUE)){yes}else{no}}after.'
+                    text: 'Before noafter.'
                 """,
         )
 
@@ -1011,12 +1000,11 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             flags = mapOf("Flags.FALSE" to false),
             expectedJavadocIssues =
                 """
-                    2:35: expected ')', found 'and' [InvalidJavadoc]
-                    2:35: expected '{', found 'and' [InvalidJavadoc]
+                    2:39: unknown function 'bad', expected 'flag' or 'surface' [InvalidJavadocExpr]
                 """,
             expectedStructure =
                 """
-                    text: 'Before andbad()){yes}else{no}}after.'
+                    text: 'Before noafter.'
                 """,
         )
 
@@ -1030,16 +1018,16 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             flags = mapOf("Flags.TRUE" to true),
             expectedJavadocIssues =
                 """
-                    2:27: expected ')', found 'and' [InvalidJavadoc]
-                    2:27: expected '{', found 'and' [InvalidJavadoc]
-                    2:59: expected ')', found 'and' [InvalidJavadoc]
-                    2:59: expected '{', found 'and' [InvalidJavadoc]
-                    2:95: unexpected '&&' in expression [InvalidJavadoc]
-                    2:143: unexpected '&&' in expression [InvalidJavadoc]
+                    2:30: expected expression, found ')' [InvalidJavadoc]
+                    2:63: expected expression, found 'and' [InvalidJavadoc]
+                    2:95: expected expression, found '&&' [InvalidJavadoc]
+                    2:95: unexpected '&&' in expression, use 'and' instead [InvalidJavadoc]
+                    2:143: unexpected '&&' in expression, use 'and' instead [InvalidJavadoc]
+                    2:145: expected expression, found ')' [InvalidJavadoc]
                 """,
             expectedStructure =
                 """
-                    text: 'and){b}}andandflag(Flags.TRUE)){e}}acend'
+                    text: 'end'
                 """,
         )
         // common_typos_enable
@@ -1047,8 +1035,6 @@ class ConditionalJavadocTest : BaseJavadocTest() {
 
     @Test
     fun `Test if - and branchFlagState passed to checkReference`() {
-        // TODO(b/593033687): Union `additionFlagState` across `and` operands so references inside
-        //  active `and` branches receive both kept flags.
         val (_, context) =
             createTestDocCommentAndContext(
                 input =
@@ -1066,22 +1052,16 @@ class ConditionalJavadocTest : BaseJavadocTest() {
                         "Flags.KEPT_B" to ApiFlagAction.KEEP,
                         "Flags.FINALIZED" to ApiFlagAction.FINALIZE,
                     ),
-                expectedIssues =
-                    """
-                        2:29: expected ')', found 'and' [InvalidJavadoc]
-                        2:29: expected '{', found 'and' [InvalidJavadoc]
-                        3:29: expected ')', found 'and' [InvalidJavadoc]
-                        3:29: expected '{', found 'and' [InvalidJavadoc]
-                        4:11: Malformed reference `andflag(Flags.KEPT_B)){LinkTargetBothKept}` [MalformedDocReference]
-                        4:36: expected ')', found 'and' [InvalidJavadoc]
-                        4:36: expected '{', found 'and' [InvalidJavadoc]
-                    """,
             )
 
+        val keptA = FlagState.additionFlag("Flags.KEPT_A", ApiFlagAction.KEEP)
+        val keptB = FlagState.additionFlag("Flags.KEPT_B", ApiFlagAction.KEEP)
+        val both = keptA combineWith keptB
         assertEquals(
             listOf(
-                "resolved.BothKept" to FlagState.NONE,
-                "resolved.KeptFinalizedSurface" to FlagState.NONE,
+                "resolved.BothKept" to both,
+                "resolved.KeptFinalizedSurface" to keptA,
+                "resolved.LinkTargetBothKept" to both,
             ),
             context.checkedReferences,
         )
