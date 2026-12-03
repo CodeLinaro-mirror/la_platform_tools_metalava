@@ -106,6 +106,16 @@ internal class AndExpr(
         }
 }
 
+/** Logical negation (`not operand`) of a conditional [Expr]. */
+internal class NotExpr(
+    private val operand: Expr,
+) : Expr {
+    override fun evaluate(context: ExprContext) = !operand.evaluate(context)
+
+    override fun branchFlagState(context: ExprContext, branchResult: Boolean): FlagState =
+        operand.branchFlagState(context, !branchResult)
+}
+
 /** Context that is made available when building [Expr]. */
 internal interface ExprBuilderContext {
     /**
@@ -132,19 +142,22 @@ internal class ExprBuilder(
     private val reporter: TokenIssueReporter,
 ) {
     /**
-     * Parse a conditional expression from [tokens], supporting left-associative `and` conjunctions,
-     * parenthesized grouping, and `flag(...)` / `surface(...)` function calls.
+     * Parse a conditional expression from [tokens], supporting `and`, `not`, parenthesized
+     * grouping, and `flag(...)` / `surface(...)` function calls.
+     *
+     * Precedence (lowest to highest): left-associative `and`, right-associative prefix `not`,
+     * parenthesized expressions and function calls.
      *
      * @return the parsed [Expr], or `null` if expression parsing failed.
      */
     fun parseExpr(tokens: TokenStream): Expr? = parseAnd(tokens)
 
     /**
-     * Parse a left-associative sequence of `and` expressions (`primary ('and' primary)*`),
-     * reporting a targeted error and recovering when `&&` is used instead of `and`.
+     * Parse a left-associative sequence of `and` expressions (`unary ('and' unary)*`), reporting a
+     * targeted error and recovering when `&&` is used instead of `and`.
      */
     private fun parseAnd(tokens: TokenStream): Expr? {
-        var left = parsePrimary(tokens)
+        var left = parseUnary(tokens)
         while (isAndOperator(tokens)) {
             val opToken = tokens.consume()
             if (opToken.type == DOUBLE_AMPERSAND_TOKEN) {
@@ -157,10 +170,29 @@ internal class ExprBuilder(
 
             // Always parse the right-hand side so its errors are reported and its tokens are
             // consumed, but fail closed to `null` if either operand was invalid.
-            val right = parsePrimary(tokens)
+            val right = parseUnary(tokens)
             left = if (left != null && right != null) AndExpr(left, right) else null
         }
         return left
+    }
+
+    /**
+     * Parse a right-associative prefix `not` expression (`'not' unary | primary`), reporting a
+     * targeted error and recovering when `!` is used instead of `not`.
+     */
+    private fun parseUnary(tokens: TokenStream): Expr? {
+        if (isNotOperator(tokens)) {
+            val opToken = tokens.consume()
+            if (opToken.type == SharedTokenType.EXCLAMATION) {
+                reporter.report(
+                    opToken,
+                    Issues.INVALID_JAVADOC,
+                    "unexpected '!' in expression, use 'not' instead",
+                )
+            }
+            return parseUnary(tokens)?.let { NotExpr(it) }
+        }
+        return parsePrimary(tokens)
     }
 
     /** Parse a parenthesized expression (`'(' expr ')'`) or a function call expression. */
@@ -206,6 +238,14 @@ internal class ExprBuilder(
         when (tokens.peekType()) {
             DOUBLE_AMPERSAND_TOKEN -> true
             SharedTokenType.IDENTIFIER -> tokens.peek().hasText("and")
+            else -> false
+        }
+
+    /** Returns `true` if the next token in [tokens] is `not` or the rejected `!` operator. */
+    private fun isNotOperator(tokens: TokenStream): Boolean =
+        when (tokens.peekType()) {
+            SharedTokenType.EXCLAMATION -> true
+            SharedTokenType.IDENTIFIER -> tokens.peek().hasText("not")
             else -> false
         }
 

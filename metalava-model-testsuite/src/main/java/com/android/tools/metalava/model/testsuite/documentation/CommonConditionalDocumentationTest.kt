@@ -886,8 +886,6 @@ class CommonConditionalDocumentationTest : BaseModelTest() {
     @SupportedInputFormats(InputFormat.JAVA, InputFormat.KOTLIN)
     @Test
     fun `Test conditional doc with and, not, and parentheses`() {
-        // TODO(b/593033687): Support `not` and recover `!` as negation with a targeted diagnostic
-        //  so all three inline lines emit their expected text.
         runSourceCodebaseTest(
             inputSet(
                 java(
@@ -970,19 +968,17 @@ class CommonConditionalDocumentationTest : BaseModelTest() {
                 expectedOutput =
                     """
                         /**
-                         * flag(Flags.FLAG_B)){Active.}}
+                         * Active.
+                         * NotBoth.
+                         * Recovered.
                          * @see $expectedSeeTarget
                          */
                     """,
             )
             assertAndRemoveReportedIssues(
                 """
-                    MAIN_SRC/src/test/pkg/Test.$ext:4:59: warning: expected '(' after function name (ErrorWhenNew) [InvalidJavadoc]
-                    MAIN_SRC/src/test/pkg/Test.$ext:4:59: warning: expected ')', found 'flag' (ErrorWhenNew) [InvalidJavadoc]
-                    MAIN_SRC/src/test/pkg/Test.$ext:4:59: warning: expected '{', found 'flag' (ErrorWhenNew) [InvalidJavadoc]
-                    MAIN_SRC/src/test/pkg/Test.$ext:5:10: error: unknown function 'not', expected 'flag' or 'surface' [InvalidJavadocExpr]
                     MAIN_SRC/src/test/pkg/Test.$ext:6:29: warning: unexpected '&&' in expression, use 'and' instead (ErrorWhenNew) [InvalidJavadoc]
-                    MAIN_SRC/src/test/pkg/Test.$ext:6:32: warning: unexpected '!' in expression (ErrorWhenNew) [InvalidJavadoc]
+                    MAIN_SRC/src/test/pkg/Test.$ext:6:32: warning: unexpected '!' in expression, use 'not' instead (ErrorWhenNew) [InvalidJavadoc]
                 """,
             )
         }

@@ -1130,41 +1130,68 @@ class ConditionalJavadocTest : BaseJavadocTest() {
 
     @Test
     fun `Test if - not operator and precedence`() {
-        // TODO(b/593033687): Support prefix `not` (binding tighter than `and`) in conditional
-        //  expressions instead of treating `not` as a function name.
-        checkConditionalParse(
+        val negated =
             """
                 /**
                  * Before {@if (not flag(Flags.A)) {disabled} else {enabled}}after.
                  */
-            """,
+            """
+        checkConditionalParse(
+            negated,
             flags = mapOf("Flags.A" to false),
-            expectedJavadocIssues =
-                """
-                    2:21: expected '(' after function name [InvalidJavadoc]
-                    2:21: expected ')', found 'flag' [InvalidJavadoc]
-                    2:21: expected '{', found 'flag' [InvalidJavadoc]
-                """,
             expectedStructure =
                 """
-                    text: 'Before flag(Flags.A)){disabled}else{enabled}}after.'
+                    text: 'Before disabledafter.'
+                """,
+        )
+        checkConditionalParse(
+            negated,
+            flags = mapOf("Flags.A" to true),
+            expectedStructure =
+                """
+                    text: 'Before enabledafter.'
                 """,
         )
 
-        checkConditionalParse(
+        val grouped =
             """
                 /**
                  * Before {@if (not (flag(Flags.A) and flag(Flags.B))) {nand} else {both}}after.
                  */
+            """
+        for ((a, b, expected) in
+            listOf(
+                Triple(true, true, "Before bothafter."),
+                Triple(true, false, "Before nandafter."),
+                Triple(false, true, "Before nandafter."),
+                Triple(false, false, "Before nandafter."),
+            )) {
+            checkConditionalParse(
+                grouped,
+                flags = mapOf("Flags.A" to a, "Flags.B" to b),
+                expectedStructure =
+                    """
+                        text: '$expected'
+                    """,
+            )
+        }
+
+        // Double negation, `not(...)`, `not surface(...)`, wrapped across lines, and `not` binding
+        // tighter than `and` (`not false and false` == `(not false) and false` == false).
+        checkConditionalParse(
+            // common_typos_disable
+            """
+                /**
+                 * {@if (not not flag(Flags.A)) {a}}{@if (not(flag(Flags.B))) {b}}{@if (not
+                 *     surface("system")) {p}}{@if (not flag(Flags.B) and flag(Flags.B)) {bad} else {ok}}
+                 */
             """,
+            // common_typos_enable
             flags = mapOf("Flags.A" to true, "Flags.B" to false),
-            expectedJavadocIssues =
-                """
-                    2:17: unknown function 'not', expected 'flag' or 'surface' [InvalidJavadocExpr]
-                """,
+            surfaces = setOf("public"),
             expectedStructure =
                 """
-                    text: 'Before bothafter.'
+                    text: 'abpok'
                 """,
         )
 
@@ -1191,10 +1218,10 @@ class ConditionalJavadocTest : BaseJavadocTest() {
         checkConditionalParse(
             """
                 /**
-                 * {@if (flag(pkg.and.Flags.not) and flag(not.and)) {ok}}
+                 * {@if (flag(pkg.and.Flags.not) and not flag(not.and)) {ok}}
                  */
             """,
-            flags = mapOf("pkg.and.Flags.not" to true, "not.and" to true),
+            flags = mapOf("pkg.and.Flags.not" to true, "not.and" to false),
             expectedStructure =
                 """
                     text: 'ok'
@@ -1204,8 +1231,6 @@ class ConditionalJavadocTest : BaseJavadocTest() {
 
     @Test
     fun `Test if - exclamation reports helpful error and recovers`() {
-        // TODO(b/593033687): Report a targeted error suggesting `not` instead of `!` and recover
-        //  as negation instead of silently dropping `!` and evaluating the unnegated operand.
         checkConditionalParse(
             """
                 /**
@@ -1215,11 +1240,11 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             flags = mapOf("Flags.A" to false),
             expectedJavadocIssues =
                 """
-                    2:10: unexpected '!' in expression [InvalidJavadoc]
+                    2:10: unexpected '!' in expression, use 'not' instead [InvalidJavadoc]
                 """,
             expectedStructure =
                 """
-                    text: 'enabled'
+                    text: 'disabled'
                 """,
         )
 
@@ -1232,9 +1257,9 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             flags = mapOf("Flags.A" to true, "Flags.B" to false),
             expectedJavadocIssues =
                 """
-                    2:10: unexpected '!' in expression [InvalidJavadoc]
+                    2:10: unexpected '!' in expression, use 'not' instead [InvalidJavadoc]
                     2:26: unexpected '&&' in expression, use 'and' instead [InvalidJavadoc]
-                    2:29: unexpected '!' in expression [InvalidJavadoc]
+                    2:29: unexpected '!' in expression, use 'not' instead [InvalidJavadoc]
                 """,
             expectedStructure =
                 """
@@ -1252,19 +1277,17 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             flags = mapOf("Flags.A" to true),
             expectedJavadocIssues =
                 """
-                    2:22: unexpected '!' in expression [InvalidJavadoc]
+                    2:22: expected field reference, found '!' [InvalidJavadoc]
                 """,
             expectedStructure =
                 """
-                    text: 'Before xafter.'
+                    text: 'Before after.'
                 """,
         )
     }
 
     @Test
     fun `Test if - not error recovery fails closed`() {
-        // TODO(b/593033687): Report missing/invalid operand for `not` without cascading errors and
-        //  fail closed to `false`.
         checkConditionalParse(
             """
                 /**
@@ -1273,13 +1296,11 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             """,
             expectedJavadocIssues =
                 """
-                    2:21: expected '(' after function name [InvalidJavadoc]
-                    2:21: expected ')', found 'bad' [InvalidJavadoc]
-                    2:21: expected '{', found 'bad' [InvalidJavadoc]
+                    2:21: unknown function 'bad', expected 'flag' or 'surface' [InvalidJavadocExpr]
                 """,
             expectedStructure =
                 """
-                    text: 'Before bad()){yes}else{no}}after.'
+                    text: 'Before noafter.'
                 """,
         )
 
@@ -1291,7 +1312,7 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             """,
             expectedJavadocIssues =
                 """
-                    2:13: expected '(' after function name [InvalidJavadoc]
+                    2:13: expected expression, found ')' [InvalidJavadoc]
                 """,
             expectedStructure =
                 """
@@ -1302,8 +1323,6 @@ class ConditionalJavadocTest : BaseJavadocTest() {
 
     @Test
     fun `Test if - not branchFlagState passed to checkReference`() {
-        // TODO(b/593033687): Propagate inverted `branchFlagState` through `not` so `else` branches
-        //  of `not flag(A)` and `not (flag(A) and flag(B))` receive the required kept flags.
         val (_, context) =
             createTestDocCommentAndContext(
                 // common_typos_disable
@@ -1325,33 +1344,18 @@ class ConditionalJavadocTest : BaseJavadocTest() {
                         "Flags.KEPT_B" to ApiFlagAction.KEEP,
                         "Flags.REVERTED" to ApiFlagAction.REVERT,
                     ),
-                expectedIssues =
-                    """
-                        2:14: expected '(' after function name [InvalidJavadoc]
-                        2:14: expected ')', found 'flag' [InvalidJavadoc]
-                        2:14: expected '{', found 'flag' [InvalidJavadoc]
-                        3:14: expected '(' after function name [InvalidJavadoc]
-                        3:14: expected ')', found 'flag' [InvalidJavadoc]
-                        3:14: expected '{', found 'flag' [InvalidJavadoc]
-                        4:14: expected '(' after function name [InvalidJavadoc]
-                        4:14: expected ')', found 'not' [InvalidJavadoc]
-                        4:14: expected '{', found 'not' [InvalidJavadoc]
-                        5:10: unknown function 'not', expected 'flag' or 'surface' [InvalidJavadocExpr]
-                        6:10: unknown function 'not', expected 'flag' or 'surface' [InvalidJavadocExpr]
-                        7:37: expected '(' after function name [InvalidJavadoc]
-                        7:37: expected ')', found 'flag' [InvalidJavadoc]
-                        7:37: expected '{', found 'flag' [InvalidJavadoc]
-                    """,
             )
 
+        val keptA = FlagState.additionFlag("Flags.KEPT_A", ApiFlagAction.KEEP)
+        val keptB = FlagState.additionFlag("Flags.KEPT_B", ApiFlagAction.KEEP)
         assertEquals(
             listOf(
-                "resolved.SkippedNotKept" to FlagState.NONE,
-                "resolved.ElseOfNotKept" to FlagState.NONE,
+                "resolved.ElseOfNotKept" to keptA,
                 "resolved.TrueOfNotReverted" to FlagState.NONE,
-                "resolved.DoubleNotKept" to FlagState.NONE,
-                "resolved.ElseOfNand" to FlagState.NONE,
-                "resolved.KeptAndNotReverted" to FlagState.NONE,
+                "resolved.DoubleNotKept" to keptA,
+                "resolved.ElseOfNand" to (keptA combineWith keptB),
+                "resolved.TrueOfNandReverted" to FlagState.NONE,
+                "resolved.KeptAndNotReverted" to keptA,
             ),
             context.checkedReferences,
         )

@@ -762,22 +762,17 @@ class DocCommentLexerTest : BaseDocCommentTest() {
     /** Verify tokenization of `!` inside a block `@if` condition expression. */
     @Test
     fun `Test @if block tag expression with exclamation`() {
-        // TODO(b/593033687): Emit EXCLAMATION for `!` so ExprBuilder can report a targeted
-        //  diagnostic suggesting `not` and recover cleanly.
         checkTokenize(
             """
                 /**
                  * @if (!flag(A)) { :@see First }
                  */
             """,
-            expectedIssues =
-                """
-                    2:9: unexpected '!' in expression [InvalidJavadoc]
-                """,
             expectedTokens =
                 """
                     BLOCK_IF_TAG_START '@if'
                     PAREN_OPEN '('
+                    EXCLAMATION '!'
                     IDENTIFIER 'flag'
                     PAREN_OPEN '('
                     IDENTIFIER 'A'

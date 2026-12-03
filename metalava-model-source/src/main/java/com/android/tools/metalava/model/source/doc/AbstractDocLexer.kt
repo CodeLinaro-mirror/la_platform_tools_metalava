@@ -141,13 +141,13 @@ internal abstract class AbstractDocLexer(
     protected abstract fun exitExpr()
 
     /**
-     * Tokenizes identifiers, string literals, `.`, `(`, `)`, and `&&` inside a conditional `@if
-     * (<expr>)` expression, calling [exitExpr] once the matching outer `)` is consumed or `{` / `}`
-     * triggers recovery.
+     * Tokenizes identifiers, string literals, `.`, `(`, `)`, `&&`, and `!` inside a conditional
+     * `@if (<expr>)` expression, calling [exitExpr] once the matching outer `)` is consumed or `{`
+     * / `}` triggers recovery.
      *
-     * `&&` is emitted as a token rather than rejected as unexpected characters so the expression
-     * parser can report a targeted diagnostic suggesting `and` and recover without cascading
-     * errors.
+     * `&&` and `!` are emitted as tokens rather than rejected as unexpected characters so the
+     * expression parser can report targeted diagnostics suggesting `and` / `not` and recover
+     * without cascading errors.
      */
     protected fun tokenizeExpr(): Token {
         skipWhitespaceAndNewlines()
@@ -189,6 +189,14 @@ internal abstract class AbstractDocLexer(
                 index += 2
                 createToken(
                     DOUBLE_AMPERSAND_TOKEN,
+                    start,
+                    index,
+                )
+            }
+            c == '!' -> {
+                index++
+                createToken(
+                    SharedTokenType.EXCLAMATION,
                     start,
                     index,
                 )

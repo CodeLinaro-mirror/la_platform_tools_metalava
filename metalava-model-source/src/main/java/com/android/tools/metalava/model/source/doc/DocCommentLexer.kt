@@ -68,6 +68,9 @@ internal object DocCommentTokenType {
     /** A `&&` operator in a conditional expression (diagnosed in favor of `and`). */
     val DOUBLE_AMPERSAND = DOUBLE_AMPERSAND_TOKEN
 
+    /** A `!` operator in a conditional expression (diagnosed in favor of `not`). */
+    val EXCLAMATION = SharedTokenType.EXCLAMATION
+
     /** End of input marker. */
     val EOF = SharedTokenType.EOF
 }

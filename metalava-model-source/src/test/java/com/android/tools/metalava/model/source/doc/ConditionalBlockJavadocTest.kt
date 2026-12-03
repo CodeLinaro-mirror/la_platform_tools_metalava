@@ -1250,8 +1250,6 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
      */
     @Test
     fun `Test @if block tag with not and parentheses`() {
-        // TODO(b/593033687): Support `not` in block `@if` expressions and propagate inverted
-        //  `FlagState` into `else` branches.
         val (docComment, context) =
             createTestDocCommentAndContext(
                 input =
@@ -1271,10 +1269,6 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
                         "Flags.KEPT_A" to ApiFlagAction.KEEP,
                         "Flags.KEPT_B" to ApiFlagAction.KEEP,
                     ),
-                expectedIssues =
-                    """
-                        4:9: unknown function 'not', expected 'flag' or 'surface' [InvalidJavadocExpr]
-                    """,
             )
 
         checkPrintOutput(
@@ -1286,7 +1280,13 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
                  */
             """,
         )
-        assertEquals(listOf("resolved.ElseOfNand" to FlagState.NONE), context.checkedReferences)
+
+        val keptA = FlagState.additionFlag("Flags.KEPT_A", ApiFlagAction.KEEP)
+        val keptB = FlagState.additionFlag("Flags.KEPT_B", ApiFlagAction.KEEP)
+        assertEquals(
+            listOf("resolved.ElseOfNand" to (keptA combineWith keptB)),
+            context.checkedReferences,
+        )
     }
 
     /**
@@ -1295,8 +1295,6 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
      */
     @Test
     fun `Test @if block tag with exclamation reports helpful error`() {
-        // TODO(b/593033687): Report a targeted error suggesting `not` instead of `!` and recover
-        //  as negation instead of dropping `!`.
         checkConditionalDocComment(
             input =
                 """
@@ -1310,12 +1308,12 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
                 """
                     /**
                      * Summary.
-                     * @see resolved.Inactive Inactive
+                     * @see resolved.Active Active
                      */
                 """,
             expectedIssues =
                 """
-                    3:27: unexpected '!' in expression [InvalidJavadoc]
+                    3:27: unexpected '!' in expression, use 'not' instead [InvalidJavadoc]
                 """,
         )
     }
