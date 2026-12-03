@@ -936,17 +936,14 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
         checkConditionalDocComment(
             input = comment,
             flags = mapOf("Flags.TEST_FLAG" to true),
-
-            // TODO(b/568477816): Split the mid-line `:@throws` into a separate `@throws` section
-            //  instead of swallowing it into the first `@throws` description.
             expectedPrintOutput =
                 """
                     /**
                      * Summary.
                      *
                      * @return result
-                     * @throws resolved.IllegalArgumentException if the data origin has no package name. :@throws
-                     *     IllegalStateException if a data origins filter is already set via {@link resolved.DataOriginsFilter DataOriginsFilter}.
+                     * @throws resolved.IllegalArgumentException if the data origin has no package name.
+                     * @throws resolved.IllegalStateException if a data origins filter is already set via {@link resolved.DataOriginsFilter DataOriginsFilter}.
                      */
                 """,
         )
@@ -979,8 +976,6 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
                  */
             """
 
-        // TODO(b/568477816): Recognize mid-line `:@if`, `:@see`, and `:@deprecated` as separate
-        //  block tags instead of swallowing them into the preceding `@see` label.
         checkConditionalDocComment(
             input = comment,
             flags = mapOf("Flags.OUTER_FLAG" to true, "Flags.INNER_FLAG" to true),
@@ -988,7 +983,10 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
                 """
                     /**
                      * Summary.
-                     * @see resolved.First :@if (flag(Flags.INNER_FLAG)) { :@see Second :@see Third } else { :@see Fourth }
+                     *
+                     * @see resolved.First First
+                     * @see resolved.Second Second
+                     * @see resolved.Third Third
                      */
                 """,
         ) { docComment ->
@@ -1002,7 +1000,9 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
                 """
                     /**
                      * Summary.
-                     * @see resolved.First :@if (flag(Flags.INNER_FLAG)) { :@see Second :@see Third } else { :@see Fourth }
+                     *
+                     * @see resolved.First First
+                     * @see resolved.Fourth Fourth
                      */
                 """,
         )
@@ -1014,11 +1014,13 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
                 """
                     /**
                      * Summary.
-                     * @see resolved.Fifth :@deprecated Use {@link resolved.Fifth Fifth}.
+                     *
+                     * @see resolved.Fifth Fifth
+                     * @deprecated Use {@link resolved.Fifth Fifth}.
                      */
                 """,
         ) { docComment ->
-            assertFalse(docComment.hasBlockTagOfType("deprecated"))
+            assertTrue(docComment.hasBlockTagOfType("deprecated"))
         }
     }
 
@@ -1069,14 +1071,13 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
                      */
                 """,
             flags = mapOf("Flags.TEST_FLAG" to true),
-
-            // TODO(b/568477816): Split the trailing mid-line `:@see Target` into its own `@see`
-            //  section while keeping the earlier non-tag `:@...` sequences in `@deprecated`.
             expectedPrintOutput =
                 """
                     /**
                      * Summary.
-                     * @deprecated See user:@host, {@code :@throws}, {@literal :@see}, {@link resolved.Target :@label}, and { :@brace }. :@see Target
+                     *
+                     * @see resolved.Target Target
+                     * @deprecated See user:@host, {@code :@throws}, {@literal :@see}, {@link resolved.Target :@label}, and { :@brace }.
                      */
                 """,
         )

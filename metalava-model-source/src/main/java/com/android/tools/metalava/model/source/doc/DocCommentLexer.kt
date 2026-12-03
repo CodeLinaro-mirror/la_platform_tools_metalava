@@ -178,8 +178,10 @@ internal class DocCommentLexer(
     }
 
     /**
-     * Scans forward from [index] until the next line-starting block tag, the closing `}` of an
-     * enclosing `@if` branch (when [ifDepth] > 0 and braces are balanced), or [endExclusive].
+     * Scans forward from [index] until the next line-starting block tag, a mid-line `:@<tag>` (or
+     * `:@if`) preceded by horizontal whitespace when [ifDepth] > 0 and braces are balanced, the
+     * closing `}` of an enclosing `@if` branch (when [ifDepth] > 0 and braces are balanced), or
+     * [endExclusive].
      */
     private fun tokenizeDescription(): Token {
         val descStart = index
@@ -316,6 +318,30 @@ internal class DocCommentLexer(
                     }
                 } else {
                     index++
+                }
+            } else if (
+                c == ':' &&
+                    ifDepth > 0 &&
+                    inlineTagBraceDepth == 0 &&
+                    branchBraceDepth == 0 &&
+                    index > startInclusive &&
+                    isHorizontalWhitespace(text[index - 1]) &&
+                    isColonBlockTagAt(index)
+            ) {
+                // Recognize `:@<tag>` (and nested `:@if`) pulled mid-line inside an `@if` branch
+                // (e.g. when `google-java-format` reflows block tags onto the same line). Requiring
+                // the `:` prefix and preceding horizontal whitespace avoids splitting on bare `@`
+                // annotations/emails or `user:@host` in prose.
+                val trimmedEnd = trimTrailingWhitespace(descStart, index)
+                mode = DocCommentLexerMode.BLOCK_TAG_START
+                return if (trimmedEnd > descStart) {
+                    createToken(
+                        DocCommentTokenType.DESCRIPTION,
+                        descStart,
+                        trimmedEnd,
+                    )
+                } else {
+                    tokenizeBlockTagStart()
                 }
             } else {
                 index++
@@ -654,10 +680,14 @@ internal class DocCommentLexer(
     /** Returns `true` if [offset] starts `@[a-zA-Z]` or `:@[a-zA-Z]`. */
     private fun isBlockTagAt(offset: Int): Boolean =
         (offset + 1 < endExclusive && text[offset] == '@' && isAsciiLetter(text[offset + 1])) ||
-            (offset + 2 < endExclusive &&
-                text[offset] == ':' &&
-                text[offset + 1] == '@' &&
-                isAsciiLetter(text[offset + 2]))
+            isColonBlockTagAt(offset)
+
+    /** Returns `true` if [offset] starts a colon-prefixed block tag (`:@[a-zA-Z]`). */
+    private fun isColonBlockTagAt(offset: Int): Boolean =
+        offset + 2 < endExclusive &&
+            text[offset] == ':' &&
+            text[offset + 1] == '@' &&
+            isAsciiLetter(text[offset + 2])
 
     /**
      * Returns `true` if [offset] starts an inline `{@...}` tag (`{@` followed by optional

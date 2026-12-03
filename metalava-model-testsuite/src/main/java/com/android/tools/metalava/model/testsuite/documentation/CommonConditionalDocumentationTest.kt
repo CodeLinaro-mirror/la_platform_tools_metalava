@@ -834,17 +834,14 @@ class CommonConditionalDocumentationTest : BaseModelTest() {
         ) {
             val applyMethod =
                 codebase.assertClass("test.pkg.Test").assertMethod("apply", emptyList())
-
-            // TODO(b/568477816): Split the mid-line `:@throws` into a separate `@throws` section
-            //  instead of swallowing it into the first `@throws` description.
             applyMethod.assertPrintedDocumentation(
                 expectedOutput =
                     """
                         /**
                          * Summary.
                          *
-                         * @throws java.lang.IllegalArgumentException if the input is invalid. :@throws
-                         *     IllegalStateException if already configured via {@link #configure(java.lang.String) configure(String)}.
+                         * @throws java.lang.IllegalArgumentException if the input is invalid.
+                         * @throws java.lang.IllegalStateException if already configured via {@link #configure(java.lang.String) configure(String)}.
                          * @deprecated Use {@link #configure(java.lang.String) configure(String)}
                          *     instead.
                          */

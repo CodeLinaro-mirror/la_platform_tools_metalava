@@ -529,9 +529,6 @@ class DocCommentLexerTest : BaseDocCommentTest() {
                  *     #helper(String)}. :@hide :@deprecated :@if (flag(pkg.Flags.INNER)) { :@see A :@see B } } else { :@see C :@see D }
                  */
             """,
-
-            // TODO(b/568477816): Recognize mid-line `:@<tag>` and `:@if` inside `@if` instead of
-            //  swallowing them into the preceding tag's DESCRIPTION token.
             expectedTokens =
                 """
                     BLOCK_IF_TAG_START '@if'
@@ -548,13 +545,42 @@ class DocCommentLexerTest : BaseDocCommentTest() {
                     BRACE_OPEN '{'
                     BLOCK_TAG_START ':@'
                     BLOCK_TAG_NAME 'throws'
-                    DESCRIPTION '\n *     IllegalArgumentException first reason. :@throws\n *     IllegalStateException second via {@link\n *     #helper(String)}. :@hide :@deprecated :@if (flag(pkg.Flags.INNER)) { :@see A :@see B }'
+                    DESCRIPTION '\n *     IllegalArgumentException first reason.'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'throws'
+                    DESCRIPTION '\n *     IllegalStateException second via {@link\n *     #helper(String)}.'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'hide'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'deprecated'
+                    BLOCK_IF_TAG_START ':@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'pkg'
+                    DOT '.'
+                    IDENTIFIER 'Flags'
+                    DOT '.'
+                    IDENTIFIER 'INNER'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'A'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'B'
+                    BRACE_CLOSE '}'
                     BRACE_CLOSE '}'
                     IF_TAG_ELSE 'else'
                     BRACE_OPEN '{'
                     BLOCK_TAG_START ':@'
                     BLOCK_TAG_NAME 'see'
-                    DESCRIPTION 'C :@see D'
+                    DESCRIPTION 'C'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'D'
                     BRACE_CLOSE '}'
                     EOF ''
                 """,
@@ -575,9 +601,6 @@ class DocCommentLexerTest : BaseDocCommentTest() {
                  * @if (flag(Flags.MY_FLAG)) { :@deprecated See user:@host, @Nullable, a@b.com, :@123, {@code :@foo}, {@literal :@bar}, {@link Baz :@qux}, and { :@inBraces } :@see Real }
                  */
             """,
-
-            // TODO(b/568477816): Split the trailing mid-line `:@see Real` into its own block tag
-            //  while leaving earlier non-tag `:@...` sequences inside DESCRIPTION.
             expectedTokens =
                 """
                     DESCRIPTION '\n * Top-level :@see Ignored'
@@ -593,7 +616,10 @@ class DocCommentLexerTest : BaseDocCommentTest() {
                     BRACE_OPEN '{'
                     BLOCK_TAG_START ':@'
                     BLOCK_TAG_NAME 'deprecated'
-                    DESCRIPTION 'See user:@host, @Nullable, a@b.com, :@123, {@code :@foo}, {@literal :@bar}, {@link Baz :@qux}, and { :@inBraces } :@see Real'
+                    DESCRIPTION 'See user:@host, @Nullable, a@b.com, :@123, {@code :@foo}, {@literal :@bar}, {@link Baz :@qux}, and { :@inBraces }'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'Real'
                     BRACE_CLOSE '}'
                     EOF ''
                 """,
