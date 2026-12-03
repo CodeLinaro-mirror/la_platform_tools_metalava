@@ -1082,4 +1082,52 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
                 """,
         )
     }
+
+    /**
+     * Verify that unprefixed block tags (including nested `@if`) placed on the same line
+     * immediately after `{` report `InvalidJavadoc` and recover cleanly.
+     */
+    @Test
+    fun `Test unprefixed same-line block tag inside @if reports InvalidJavadoc`() {
+        checkConditionalDocComment(
+            input =
+                """
+                    /**
+                     * Summary.
+                     * @if (flag(Flags.TEST_FLAG)) { @see First } else { @see Second }
+                     */
+                """,
+            flags = mapOf("Flags.TEST_FLAG" to true),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @see resolved.First First
+                     */
+                """,
+            expectedIssues =
+                """
+                    3:34: block tag '@see' inside '@if' must be prefixed with ':' [InvalidJavadoc]
+                    3:54: block tag '@see' inside '@if' must be prefixed with ':' [InvalidJavadoc]
+                """,
+        )
+
+        checkConditionalDocComment(
+            input =
+                """
+                    /**
+                     * @if (flag(Flags.OUTER_FLAG)) { @if (flag(Flags.INNER_FLAG)) { :@see First } }
+                     */
+                """,
+            flags = mapOf("Flags.OUTER_FLAG" to true, "Flags.INNER_FLAG" to true),
+            expectedPrintOutput =
+                """
+                    /** @see resolved.First First */
+                """,
+            expectedIssues =
+                """
+                    2:35: block tag '@if' inside '@if' must be prefixed with ':' [InvalidJavadoc]
+                """,
+        )
+    }
 }

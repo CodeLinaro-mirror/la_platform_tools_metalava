@@ -672,4 +672,49 @@ class DocCommentLexerTest : BaseDocCommentTest() {
                 """,
         )
     }
+
+    /**
+     * Verify that unprefixed block tags immediately after `{` on the same line inside `@if` or
+     * `else` report `InvalidJavadoc` and recover cleanly, while a mid-line bare `@<word>` inside a
+     * tag description remains prose.
+     */
+    @Test
+    fun `Test unprefixed same-line block tag inside @if reports InvalidJavadoc`() {
+        checkTokenize(
+            """
+                /**
+                 * @if (flag(Flags.MY_FLAG)) { @see First @see Prose } else { @see Second }
+                 */
+            """,
+            expectedTokens =
+                """
+                    BLOCK_IF_TAG_START '@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'Flags'
+                    DOT '.'
+                    IDENTIFIER 'MY_FLAG'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START '@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'First @see Prose'
+                    BRACE_CLOSE '}'
+                    IF_TAG_ELSE 'else'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START '@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'Second'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+            expectedIssues =
+                """
+                    2:32: block tag '@see' inside '@if' must be prefixed with ':' [InvalidJavadoc]
+                    2:63: block tag '@see' inside '@if' must be prefixed with ':' [InvalidJavadoc]
+                """,
+        )
+    }
 }
