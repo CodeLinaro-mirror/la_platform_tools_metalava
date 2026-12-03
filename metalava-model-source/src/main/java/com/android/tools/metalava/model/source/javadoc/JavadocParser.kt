@@ -617,9 +617,11 @@ private constructor(
                     parenDepth--
                 }
                 JavadocTokenType.BRACE_OPEN,
+                JavadocTokenType.BRACE_CLOSE,
                 JavadocTokenType.EOF -> {
-                    // Opening brace or EOF encountered: expression was likely unclosed before body
-                    // block. Stop before consuming so the parser can handle it.
+                    // Opening/closing brace or EOF encountered: expression was likely unclosed
+                    // before the body block or enclosing closing brace. Stop before consuming so
+                    // the parser can handle it.
                     break
                 }
             }
@@ -673,7 +675,7 @@ private constructor(
             }
             JavadocTokenType.INLINE_IF_TAG_START -> {
                 consume()
-                if (peekType() == JavadocTokenType.PAREN_OPEN) {
+                if (match(JavadocTokenType.PAREN_OPEN)) {
                     skipUntilParenClose()
                 }
                 if (peekType() == JavadocTokenType.BRACE_OPEN) {
