@@ -24,8 +24,10 @@ import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.TargetLanguageSet
 import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.parser.LineMap
+import com.android.tools.metalava.model.parser.SharedTokenType
 import com.android.tools.metalava.model.parser.TokenStream
 import com.android.tools.metalava.model.type.TypeString
+import com.android.tools.metalava.reporter.FileLocation
 import java.nio.file.Path
 
 /**
@@ -247,4 +249,82 @@ interface SignatureFileConsumer {
         typeParameters: List<ParsedTypeParameter>,
         contextParameters: List<ParsedParameter>,
     )
+}
+
+/**
+ * Scans a dot-separated annotation name immediately after `@` from this [TokenStream], invoking
+ * [onName] with `[nameStart, nameEnd)` in [apiText] and a non-null [StringBuilder] only when
+ * whitespace or comments separated adjacent segments.
+ *
+ * Throws [ApiParseException] (evaluating [fileLocation] lazily for the offending offset) if the
+ * initial token or a token following `.` cannot be an identifier.
+ */
+inline fun TokenStream.scanQualifiedAnnotationName(
+    apiText: String,
+    fileLocation: (offset: Int) -> FileLocation,
+    onName: (nameStart: Int, nameEnd: Int, nameBuilder: StringBuilder?) -> Unit,
+) {
+    val firstNameToken = consume()
+    if (!firstNameToken.type.canBeIdentifier) {
+        throw ApiParseException(
+            "Expected annotation name, found '${firstNameToken.text(apiText)}'",
+            fileLocation(firstNameToken.startOffset),
+        )
+    }
+    val nameStart = firstNameToken.startOffset
+    var nameEnd = firstNameToken.endOffset
+    var nameBuilder: StringBuilder? = null
+    while (peekType() == SharedTokenType.DOT) {
+        val dotToken = consume()
+        val nextToken = consume()
+        if (!nextToken.type.canBeIdentifier) {
+            throw ApiParseException(
+                "Expected identifier, found '${nextToken.text(apiText)}'",
+                fileLocation(nextToken.startOffset),
+            )
+        }
+        if (
+            nameBuilder != null ||
+                dotToken.startOffset != nameEnd ||
+                nextToken.startOffset != dotToken.endOffset
+        ) {
+            if (nameBuilder == null) {
+                nameBuilder = StringBuilder().append(apiText, nameStart, nameEnd)
+            }
+            nameBuilder.append('.').append(apiText, nextToken.startOffset, nextToken.endOffset)
+        }
+        nameEnd = nextToken.endOffset
+    }
+    onName(nameStart, nameEnd, nameBuilder)
+}
+
+/**
+ * Consumes the remainder of a balanced `(...)` argument list whose opening `(` has already been
+ * consumed, returning the exclusive end offset of the matching `)`.
+ *
+ * Throws [ApiParseException] (evaluating [fileLocation] lazily for the EOF offset) if EOF is
+ * reached before the matching `)`.
+ */
+inline fun TokenStream.skipBalancedParens(
+    fileLocation: (offset: Int) -> FileLocation,
+): Int {
+    var balance = 1
+    while (true) {
+        val token = consume()
+        if (token.type == SharedTokenType.EOF) {
+            throw ApiParseException(
+                "Unexpected end of file",
+                fileLocation(token.startOffset),
+            )
+        }
+        when (token.type) {
+            SharedTokenType.PAREN_OPEN -> balance++
+            SharedTokenType.PAREN_CLOSE -> {
+                balance--
+                if (balance == 0) {
+                    return token.endOffset
+                }
+            }
+        }
+    }
 }
