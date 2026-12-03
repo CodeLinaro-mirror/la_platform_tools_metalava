@@ -688,4 +688,161 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             context.checkedReferences,
         )
     }
+
+    @Test
+    fun `Test if - GJF-flattened whitespace around prose and punctuation`() {
+        val prose =
+            """
+                /**
+                 * foo {@if (flag(Flags.TEST_FLAG)) { bar } else { baz }} qux
+                 */
+            """
+        checkConditionalParse(
+            prose,
+            flags = mapOf("Flags.TEST_FLAG" to true),
+            expectedStructure =
+                """
+                    text: 'foo  bar  qux'
+                """,
+        )
+        checkConditionalParse(
+            prose,
+            flags = mapOf("Flags.TEST_FLAG" to false),
+            expectedStructure =
+                """
+                    text: 'foo  baz  qux'
+                """,
+        )
+
+        val punctuation =
+            """
+                /**
+                 * foo {@if (flag(Flags.TEST_FLAG)) { bar }}. Also {@if (flag(Flags.TEST_FLAG)) { baz }}, end.
+                 */
+            """
+        checkConditionalParse(
+            punctuation,
+            flags = mapOf("Flags.TEST_FLAG" to true),
+            expectedStructure =
+                """
+                    text: 'foo  bar . Also  baz , end.'
+                """,
+        )
+        checkConditionalParse(
+            punctuation,
+            flags = mapOf("Flags.TEST_FLAG" to false),
+            expectedStructure =
+                """
+                    text: 'foo . Also , end.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - GJF-wrapped condition expressions`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Returns info. {@if
+                 * (
+                 *     flag(
+                 *         pkg
+                 *             .Flags
+                 *             .TEST_FLAG
+                 *     )
+                 * ) { See {@link
+                 * Target} for details. }}
+                 */
+            """,
+            flags = mapOf("pkg.Flags.TEST_FLAG" to true),
+            expectedStructure =
+                """
+                    text: 'Returns info.  See '
+                    inlineTag: link LabeledRefTagData(sourceReference=Target, resolvedReference=ClassReference(qualifiedName=resolved.Target))
+                    text: ' for details.'
+                """,
+        )
+
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if
+                 * (surface(
+                 *     "system"
+                 * )) { system }} after.
+                 */
+            """,
+            surfaces = setOf("public", "system"),
+            expectedStructure =
+                """
+                    text: 'Before  system  after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - nested wrapped if skipped when outer flag is false`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if
+                 * (flag(Flags.OUTER_FLAG)) {
+                 *     {@if
+                 *     (flag(
+                 *         pkg.Flags.INNER_FLAG
+                 *     )) { inner true } else { inner false }}
+                 * } else { outer false }} after.
+                 */
+            """,
+            flags = mapOf("Flags.OUTER_FLAG" to false, "pkg.Flags.INNER_FLAG" to true),
+            expectedStructure =
+                """
+                    text: 'Before  outer false  after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - consecutive tags and wrapped li items`() {
+        val listComment =
+            """
+                /**
+                 * <ul>
+                 *   {@if (flag(Flags.FIRST)) { <li>{@link
+                 *   First}: one. }}
+                 *   <li>{@link Second}: two. {@if
+                 *       (flag(Flags.FIRST)) { <li>{@link
+                 *       Third}: three. }} {@if
+                 *       (flag(Flags.SECOND)) { <li>{@link
+                 *       Fourth}: four. }}
+                 * </ul>
+                 */
+            """
+        checkConditionalParse(
+            listComment,
+            flags = mapOf("Flags.FIRST" to true, "Flags.SECOND" to true),
+            expectedStructure =
+                """
+                    text: '<ul>\n    <li>'
+                    inlineTag: link LabeledRefTagData(sourceReference=First, resolvedReference=ClassReference(qualifiedName=resolved.First))
+                    text: ': one.\n   <li>'
+                    inlineTag: link LabeledRefTagData(sourceReference=Second, resolvedReference=ClassReference(qualifiedName=resolved.Second))
+                    text: ': two.  <li>'
+                    inlineTag: link LabeledRefTagData(sourceReference=Third, resolvedReference=ClassReference(qualifiedName=resolved.Third))
+                    text: ': three.   <li>'
+                    inlineTag: link LabeledRefTagData(sourceReference=Fourth, resolvedReference=ClassReference(qualifiedName=resolved.Fourth))
+                    text: ': four.\n </ul>'
+                """,
+        )
+        checkConditionalParse(
+            listComment,
+            flags = mapOf("Flags.FIRST" to false, "Flags.SECOND" to false),
+            expectedStructure =
+                """
+                    text: '<ul>\n\n   <li>'
+                    inlineTag: link LabeledRefTagData(sourceReference=Second, resolvedReference=ClassReference(qualifiedName=resolved.Second))
+                    text: ': two.\n </ul>'
+                """,
+        )
+    }
 }
