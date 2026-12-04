@@ -43,9 +43,7 @@ class InternalDescTest : Assertions {
         ApiFile.parseApi(listOf(signatureFile)).let {
             val testClass = it.assertClass("test.pkg.Test")
             val actual = buildString {
-                testClass.methods().forEach {
-                    append(it.name()).append(it.internalDesc()).append("\n")
-                }
+                testClass.methods.forEach { append(it.name).append(it.internalDesc()).append("\n") }
             }
             assertEquals(
                 """

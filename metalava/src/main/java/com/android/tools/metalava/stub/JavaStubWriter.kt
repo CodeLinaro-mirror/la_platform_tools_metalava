@@ -70,8 +70,8 @@ internal class JavaStubWriter(
     private val javaSealedClasses = config.javaSealedClasses
 
     override fun visitClass(cls: ClassItem) {
-        if (cls.isTopLevelClass()) {
-            val qualifiedName = cls.containingPackage().qualifiedName()
+        if (cls.isTopLevelClass) {
+            val qualifiedName = cls.containingPackage.qualifiedName
             if (qualifiedName.isNotBlank()) {
                 writer.println("package $qualifiedName;")
             }
@@ -80,7 +80,7 @@ internal class JavaStubWriter(
         appendDocumentation(cls, writer, config)
 
         // Only write out the SuppressWarnings annotations for a top level class.
-        if (!cls.isNestedClass()) {
+        if (!cls.isNestedClass) {
             // "ALL" doesn't do it; compiler still warns unless you actually explicitly list
             // "unchecked"
             writeSuppressWarnings(this@JavaStubWriter.writer)
@@ -96,7 +96,7 @@ internal class JavaStubWriter(
             }
         writer.print(classKind.signatureKeyword)
         writer.print(" ")
-        writer.print(cls.simpleName())
+        writer.print(cls.simpleName)
 
         generateTypeParameterList(typeList = cls.typeParameterList, addSpace = false)
 
@@ -115,7 +115,7 @@ internal class JavaStubWriter(
         writer.println(" {")
 
         // Enum constants must be written out first.
-        if (cls.isEnum()) {
+        if (cls.isEnum) {
             var first = true
             // While enum order is significant at runtime as it affects `Enum.ordinal` and its
             // comparable order it is not significant in the stubs so sort alphabetically. That
@@ -123,7 +123,7 @@ internal class JavaStubWriter(
             // possible for an annotation processor to care about the order but any that did would
             // be poorly written and would break on stubs created from signature files.
             val enumConstants =
-                cls.fields().filter { it.isEnumConstant() }.sortedWith(FieldItem.comparator)
+                cls.fields.filter { it.isEnumConstant }.sortedWith(FieldItem.comparator)
             for (enumConstant in enumConstants) {
                 if (first) {
                     first = false
@@ -137,7 +137,7 @@ internal class JavaStubWriter(
                 // the modifiers.
                 appendModifiers(enumConstant)
 
-                writer.write(enumConstant.name())
+                writer.write(enumConstant.name)
             }
             writer.println(";")
         }
@@ -152,7 +152,7 @@ internal class JavaStubWriter(
 
         // If this is the top level class then write out any top level inaccessible sealed
         // subclasses that cannot be nested in [cls].
-        if (cls.containingClass() == null) {
+        if (cls.containingClass == null) {
             inaccessibleSealedSubclassManager.writeSubclasses(writer, containingClass = null)
         }
     }
@@ -170,7 +170,7 @@ internal class JavaStubWriter(
             if (item is SelectableItem) {
                 modifySelectableItemAnnotations(item)
             } else {
-                item.modifiers.annotations()
+                item.modifiers.annotations
             }
 
         modifierListWriter.write(item, annotations)
@@ -182,7 +182,7 @@ internal class JavaStubWriter(
      */
     private fun modifySelectableItemAnnotations(item: SelectableItem): List<AnnotationItem> {
         val modifierList = item.modifiers
-        var annotations = modifierList.annotations()
+        var annotations = modifierList.annotations
 
         // @FlaggedApi annotations are always converted to @RequiresFlag in stub files.
         // Developers are not allowed to add @RequiresFlag to flagged APIs to avoid duplicate
@@ -209,9 +209,9 @@ internal class JavaStubWriter(
 
         // Inherit @FlaggedApi from enclosing classes if not present (for public APIs),
         // and remove @FlaggedApi if the item was part of a previously released API.
-        if (modifierList.isPublic() || modifierList.isProtected()) {
+        if (modifierList.isPublic || modifierList.isProtected) {
             if (annotations.findFlaggedApiAnnotation() == null) {
-                var containingClassItem: ClassItem? = item.containingClass()
+                var containingClassItem: ClassItem? = item.containingClass
                 while (containingClassItem != null) {
                     // Do not inherit @FlaggedApi from an enclosing class that has a removed
                     // annotation, as its @FlaggedApi is for removing the class rather than adding
@@ -219,13 +219,13 @@ internal class JavaStubWriter(
                     // non-removed @FlaggedApi annotation.
                     if (!containingClassItem.selectedApi.hasRemovedAnnotation()) {
                         val flaggedApiAnnotation =
-                            containingClassItem.modifiers.annotations().findFlaggedApiAnnotation()
+                            containingClassItem.modifiers.annotations.findFlaggedApiAnnotation()
                         if (flaggedApiAnnotation != null) {
                             annotations = annotations + flaggedApiAnnotation
                             break
                         }
                     }
-                    containingClassItem = containingClassItem.containingClass()
+                    containingClassItem = containingClassItem.containingClass
                 }
             }
 
@@ -245,7 +245,7 @@ internal class JavaStubWriter(
             return
         }
 
-        val superClass = cls.superClassType()
+        val superClass = cls.superClassType
         if (superClass != null && !superClass.isJavaLangObject()) {
             writer.print(" extends ")
             writer.print(superClass.toTypeString())
@@ -253,14 +253,14 @@ internal class JavaStubWriter(
     }
 
     private fun generateInterfaceList(cls: ClassItem) {
-        if (cls.isAnnotationType()) {
+        if (cls.isAnnotationType) {
             // No extends statement for annotations; it's implied by the "@interface" keyword
             return
         }
 
-        val interfaces = cls.interfaceTypes()
+        val interfaces = cls.interfaceTypes
         if (interfaces.isNotEmpty()) {
-            val label = if (cls.isInterface()) " extends" else " implements"
+            val label = if (cls.isInterface) " extends" else " implements"
             writer.print(label)
             interfaces.sortedWith(TypeItem.totalComparator).forEachIndexed { index, type ->
                 if (index > 0) {
@@ -279,7 +279,7 @@ internal class JavaStubWriter(
      */
     private fun generatePermitsList(cls: ClassItem) {
         val modifiers = cls.modifiers
-        if (!modifiers.isSealed()) {
+        if (!modifiers.isSealed) {
             // Permits is only valid on a sealed class.
             return
         }
@@ -288,7 +288,7 @@ internal class JavaStubWriter(
             cls.permitTypes.let { list ->
                 // If the class is non-exhaustive then add an inaccessible subclass that will ensure
                 // that the stub version of the class is also non-exhaustive.
-                if (!modifiers.isExhaustive()) {
+                if (!modifiers.isExhaustive) {
                     val subclassType =
                         inaccessibleSealedSubclassManager.addSubclass(sealedClassItem = cls)
 
@@ -339,7 +339,7 @@ internal class JavaStubWriter(
 
     override fun visitConstructor(constructor: ConstructorItem) {
         val isRecordConstructor =
-            javaRecordClasses && constructor.containingClass().classKind == ClassKind.RECORD
+            javaRecordClasses && constructor.containingClass.classKind == ClassKind.RECORD
         if (isRecordConstructor && constructor.isPrimary) {
             return
         }
@@ -347,7 +347,7 @@ internal class JavaStubWriter(
         appendDocumentation(constructor, writer, config)
         appendModifiers(constructor)
         generateTypeParameterList(typeList = constructor.typeParameterList, addSpace = true)
-        writer.print(constructor.containingClass().simpleName())
+        writer.print(constructor.containingClass.simpleName)
 
         generateParameterList(constructor)
         generateThrowsList(constructor)
@@ -356,7 +356,7 @@ internal class JavaStubWriter(
 
         if (isRecordConstructor) {
             val canonicalConstructor =
-                constructor.containingClass().constructors().find { it.isPrimary }!!
+                constructor.containingClass.constructors.find { it.isPrimary }!!
             writeConstructorDelegate(writer, constructor, canonicalConstructor)
         } else {
             writeConstructorDelegationToSuperIfNeeded(constructor)
@@ -370,9 +370,9 @@ internal class JavaStubWriter(
     /** Writes the appropriate delegation to a super constructor, if needed. */
     private fun writeConstructorDelegationToSuperIfNeeded(constructor: ConstructorItem) {
         val optionalSuperConstructor =
-            stubConstructorManager.optionalSuperConstructor(constructor.containingClass())
+            stubConstructorManager.optionalSuperConstructor(constructor.containingClass)
         optionalSuperConstructor?.let { superConstructor ->
-            val parameters = superConstructor.parameters()
+            val parameters = superConstructor.parameters
             if (parameters.isNotEmpty()) {
                 writeConstructorDelegate(writer, constructor, superConstructor)
             }
@@ -380,7 +380,7 @@ internal class JavaStubWriter(
     }
 
     override fun visitMethod(method: MethodItem) {
-        writeMethod(method.containingClass(), method)
+        writeMethod(method.containingClass, method)
     }
 
     private fun writeMethod(containingClass: ClassItem, method: MethodItem) {
@@ -389,15 +389,15 @@ internal class JavaStubWriter(
         appendModifiers(method)
         generateTypeParameterList(typeList = method.typeParameterList, addSpace = true)
 
-        val returnType = method.returnType()
+        val returnType = method.returnType
         writer.print(returnType.toTypeString())
 
         writer.print(' ')
-        writer.print(method.name())
+        writer.print(method.name)
         generateParameterList(method)
         generateThrowsList(method)
 
-        if (containingClass.isAnnotationType()) {
+        if (containingClass.isAnnotationType) {
             method.defaultValue?.let { defaultValue ->
                 writer.print(" default ")
                 writer.print(defaultValue.toValueString())
@@ -415,15 +415,15 @@ internal class JavaStubWriter(
 
     override fun visitField(field: FieldItem) {
         // Handled earlier in visitClass
-        if (field.isEnumConstant()) {
+        if (field.isEnumConstant) {
             return
         }
 
         appendDocumentation(field, writer, config)
         appendModifiers(field)
-        writer.print(field.type().toTypeString())
+        writer.print(field.type.toTypeString())
         writer.print(' ')
-        writer.print(field.name())
+        writer.print(field.name)
 
         // Write the value, if any, falling back to the non-constant expression provider.
         val valueWasWritten = field.writeFieldValue(writer)
@@ -434,13 +434,13 @@ internal class JavaStubWriter(
         // containing class supports initializer blocks.
         val useInitializerBlock =
             !valueWasWritten &&
-                field.modifiers.isFinal() &&
-                field.containingClass().classKind.supportsInitializerBlock
+                field.modifiers.isFinal &&
+                field.containingClass.classKind.supportsInitializerBlock
         if (useInitializerBlock) {
-            if (field.modifiers.isStatic()) {
+            if (field.modifiers.isStatic) {
                 writer.print("static ")
             }
-            writer.print("{ ${field.name()} = ${field.type().defaultValueString()}; }\n")
+            writer.print("{ ${field.name} = ${field.type.defaultValueString()}; }\n")
         }
     }
 
@@ -467,7 +467,7 @@ internal class JavaStubWriter(
         // A non-constant expression initializer is only needed if the field is static and final. If
         // it was just final and not static then it must be part of a normal class or an enum in
         // which case they will use a separate initializer block to initialize the field.
-        if (modifiers.isFinal() && modifiers.isStatic()) {
+        if (modifiers.isFinal && modifiers.isStatic) {
             // Get the non-constant expression, if possible. If one is provided then write it out.
             nonConstantExpressionProvider(this)?.let { nonConstantExpression ->
                 writer.print(" = ")
@@ -489,21 +489,21 @@ internal class JavaStubWriter(
 
     private fun generateParameterList(callable: CallableItem) {
         writer.print("(")
-        callable.parameters().asSequence().forEachIndexed { i, parameter ->
+        callable.parameters.asSequence().forEachIndexed { i, parameter ->
             if (i > 0) {
                 writer.print(", ")
             }
             appendModifiers(parameter)
-            writer.print(parameter.type().toTypeString())
+            writer.print(parameter.type.toTypeString())
             writer.print(' ')
-            val name = parameter.publicName() ?: parameter.name()
+            val name = parameter.publicName ?: parameter.name
             writer.print(name)
         }
         writer.print(")")
     }
 
     private fun generateThrowsList(callable: CallableItem) {
-        val throws = callable.throwsTypes()
+        val throws = callable.throwsTypes
         if (throws.isNotEmpty()) {
             writer.print(" throws ")
             throws.sortedWith(ClassOrVariableTypeItem.fullNameComparator).forEachIndexed { i, type
@@ -525,8 +525,8 @@ internal class JavaStubWriter(
          */
         private fun nonConstantExpressionProvider(field: FieldItem): String? {
             // Classes and enums can just use a separate initializer block.
-            if (field.containingClass().classKind.supportsInitializerBlock) return null
-            val fieldType = field.type()
+            if (field.containingClass.classKind.supportsInitializerBlock) return null
+            val fieldType = field.type
             return when {
                 fieldType is PrimitiveTypeItem -> {
                     nonConstantExpressionForPrimitive[fieldType.kind]!!
@@ -565,9 +565,9 @@ internal fun writeConstructorDelegate(
     delegatingConstructor: ConstructorItem?,
     delegateConstructor: ConstructorItem,
 ) {
-    val delegatingClass = delegatingConstructor?.containingClass()
+    val delegatingClass = delegatingConstructor?.containingClass
     val delegateReference =
-        if (delegatingClass == delegateConstructor.containingClass()) {
+        if (delegatingClass == delegateConstructor.containingClass) {
             "this"
         } else {
             "super"
@@ -577,9 +577,9 @@ internal fun writeConstructorDelegate(
 
     // Get the types to which this class binds the super class's type parameters, if any.
     val typeParameterBindings =
-        delegatingClass?.mapTypeVariables(delegateConstructor.containingClass()) ?: emptyMap()
+        delegatingClass?.mapTypeVariables(delegateConstructor.containingClass) ?: emptyMap()
 
-    val parameters = delegateConstructor.parameters()
+    val parameters = delegateConstructor.parameters
     for ((index, parameter) in parameters.withIndex()) {
         if (index > 0) {
             writer.write(", ")
@@ -588,7 +588,7 @@ internal fun writeConstructorDelegate(
         // as without the casts the compiler will fail if there is more than one
         // constructor that could match.
         val defaultValueWithCast =
-            defaultValueWithCastForType(parameter.type(), typeParameterBindings)
+            defaultValueWithCastForType(parameter.type, typeParameterBindings)
         writer.write(defaultValueWithCast)
     }
     writer.print("); ")
@@ -646,9 +646,8 @@ private fun defaultValueWithCastForType(
             // Not:
             //     super((Number) i);
             //
-            // However, if the super class is referenced as a raw type then there will be no
-            // mapping in which case fall back to the erased type which will use the type
-            // variable's lower bound. e.g.
+            // If the super class is referenced as a raw type, `typeParameterBindings` maps each
+            // type parameter to its erased bound (per JLS 4.8). e.g.
             //
             // Given:
             //   class Foo extends Bar {

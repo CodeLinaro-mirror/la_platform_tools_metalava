@@ -18,20 +18,21 @@ package com.android.tools.metalava
 
 import com.android.SdkConstants.DOT_TXT
 import com.android.tools.lint.LintCliClient
-import com.android.tools.lint.checks.infrastructure.ClassName
 import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.lint.checks.infrastructure.TestFiles.java
 import com.android.tools.lint.checks.infrastructure.TestFiles.kotlin
-import com.android.tools.lint.checks.infrastructure.stripComments
 import com.android.tools.lint.client.api.LintClient
+import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
 import com.android.tools.metalava.cli.common.ARG_ERROR
 import com.android.tools.metalava.cli.common.ARG_HIDE
 import com.android.tools.metalava.cli.common.ARG_JAVA_SOURCE
+import com.android.tools.metalava.cli.common.ARG_JDK_HOME
 import com.android.tools.metalava.cli.common.ARG_MERGE_INCLUSION_ANNOTATIONS
 import com.android.tools.metalava.cli.common.ARG_MERGE_QUALIFIER_ANNOTATIONS
 import com.android.tools.metalava.cli.common.ARG_NO_COLOR
 import com.android.tools.metalava.cli.common.ARG_QUIET
 import com.android.tools.metalava.cli.common.ARG_REPEAT_ERRORS_MAX
+import com.android.tools.metalava.cli.common.ARG_SDK_HOME
 import com.android.tools.metalava.cli.common.ARG_VERBOSE
 import com.android.tools.metalava.cli.common.ARG_WARNING
 import com.android.tools.metalava.cli.common.CheckerContext
@@ -68,7 +69,9 @@ import com.android.tools.metalava.model.api.surface.ApiVariantType
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.source.SourceModelProvider
 import com.android.tools.metalava.model.source.SourceSet
+import com.android.tools.metalava.model.source.utils.ClassName
 import com.android.tools.metalava.model.source.utils.DOT_KT
+import com.android.tools.metalava.model.source.utils.stripComments
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfigAware
 import com.android.tools.metalava.model.text.ApiFile
@@ -370,6 +373,11 @@ abstract class DriverTest :
         configFiles: Array<TestFile> = emptyArray(),
         /** Any jars to add to the class path */
         classpath: Array<TestFile>? = null,
+        /**
+         * Whether to include `android.jar` on the classpath instead of using `--jdk-home` from the
+         * current JVM.
+         */
+        includeAndroidJar: Boolean = false,
         /** The API signature content (corresponds to --api) */
         @Language("TEXT") expectedApiSignature: String? = null,
         /** The removed API (corresponds to --removed-api) */
@@ -587,6 +595,8 @@ abstract class DriverTest :
          * [com.android.tools.metalava.model.source.DEFAULT_JAVA_LANGUAGE_LEVEL] is used.
          */
         javaLanguageLevel: String? = null,
+        /** In-process documentation plugins injected via [TestEnvironment.docPlugins]. */
+        docPlugins: List<AnnotationDocPlugin> = emptyList(),
         /**
          * Called on a [CheckerContext] after the analysis phase in the metalava main command.
          *
@@ -637,6 +647,7 @@ abstract class DriverTest :
                     signatureSource?.let { add(it) }
                 }
                 .toTypedArray()
+        val includeDefaultJdkHome = extraArguments.none { it == ARG_JDK_HOME || it == ARG_SDK_HOME }
         val sourceOptions =
             testSources(
                 sourceFiles = allSourceFiles,
@@ -645,7 +656,9 @@ abstract class DriverTest :
                 compiledSourceJar = compiledSourceJar,
                 classpath = classpath,
                 signatureSources = allSignatureSources,
-                skipSourceArgs = skipSourceArgs
+                skipSourceArgs = skipSourceArgs,
+                includeAndroidJar = includeAndroidJar,
+                includeDefaultJdkHome = includeDefaultJdkHome,
             )
         val projectDir = sourceOptions.projectDir
 
@@ -1109,6 +1122,7 @@ abstract class DriverTest :
                 modelOptions = codebaseCreatorConfig.modelOptions,
                 postAnalysisChecker = postAnalysisChecker,
                 apiHistoryProviderLoader = apiHistoryProviderLoader,
+                docPlugins = docPlugins,
             )
 
         val actualOutput =

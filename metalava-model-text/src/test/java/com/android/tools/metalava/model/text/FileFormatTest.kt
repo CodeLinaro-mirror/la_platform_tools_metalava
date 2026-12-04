@@ -27,6 +27,7 @@ import com.android.tools.metalava.model.text.CustomizableProperty.Companion.OVER
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.STRIP_JAVA_LANG_PREFIX
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.STYLE
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.SURFACE
+import java.io.FilterReader
 import java.io.LineNumberReader
 import java.io.StringReader
 import java.nio.file.Path
@@ -115,6 +116,50 @@ class FileFormatTest {
             expectedFormat = FileFormat.V2,
             expectedNextLine = "",
         )
+    }
+
+    @Test
+    fun `Check format parsing handles short reads from chunked reader`() {
+        fun chunkedReader(
+            text: String,
+            maxCharsPerRead: Int,
+            onRead: () -> Unit = {},
+        ): LineNumberReader =
+            object :
+                LineNumberReader(
+                    object : FilterReader(StringReader(text)) {
+                        override fun read(cbuf: CharArray, off: Int, len: Int): Int =
+                            super.read(cbuf, off, minOf(len, maxCharsPerRead))
+
+                        // Prevent BufferedReader.read(char[], int, int) from draining internally
+                        // so FileFormat.parseHeader actually receives short reads.
+                        override fun ready(): Boolean = false
+                    }
+                ) {
+                override fun read(cbuf: CharArray, off: Int, len: Int): Int {
+                    onRead()
+                    return super.read(cbuf, off, len)
+                }
+            }
+
+        var v2Reads = 0
+        val v2Reader =
+            chunkedReader("// Signature format: 2.0\npackage test.pkg {\n", 2) { v2Reads++ }
+        assertEquals(FileFormat.V2, FileFormat.parseHeader(Path.of("api.txt"), v2Reader))
+        assertEquals("package test.pkg {", v2Reader.readLine())
+        assertEquals(true, v2Reads > 1)
+
+        var legacyReads = 0
+        val legacyReader = chunkedReader("package p {\n", 1) { legacyReads++ }
+        assertEquals(
+            FileFormat.V2,
+            FileFormat.parseHeader(Path.of("api.txt"), legacyReader, FileFormat.V2),
+        )
+        assertEquals("package p {", legacyReader.readLine())
+        assertEquals(true, legacyReads > 1)
+
+        val emptyReader = chunkedReader("", 1)
+        assertNull(FileFormat.parseHeader(Path.of("api.txt"), emptyReader))
     }
 
     @Test

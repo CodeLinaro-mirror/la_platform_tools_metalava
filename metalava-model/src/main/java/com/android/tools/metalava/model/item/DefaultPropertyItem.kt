@@ -41,9 +41,9 @@ internal class DefaultPropertyItem(
     sourceLanguage: SourceLanguage,
     documentationFactory: ItemDocumentationFactory,
     modifiers: BaseModifierList,
-    val name: String,
+    name: String,
     containingClass: ClassItem,
-    private var type: TypeItem,
+    type: TypeItem,
     override val getter: MethodItem?,
     override val setter: MethodItem?,
     override val constructorParameter: ParameterItem?,
@@ -68,9 +68,10 @@ internal class DefaultPropertyItem(
     ),
     PropertyItem {
 
-    override val contextParameters: List<ParameterItem> = contextParameterFactory(this)
+    override var type: TypeItem = type
+        private set
 
-    override fun type(): TypeItem = type
+    override val contextParameters: List<ParameterItem> = contextParameterFactory(this)
 
     override fun setType(type: TypeItem) {
         this.type = type
@@ -79,7 +80,7 @@ internal class DefaultPropertyItem(
     override val containingScope: ReferencableNameScope?
         get() =
             // Fallback to the containing class.
-            containingClass()
+            containingClass
 
     override fun resolveReferencableItemBySimpleName(
         simpleName: String,
@@ -89,7 +90,7 @@ internal class DefaultPropertyItem(
         // Property does not define a name scope.
         null
 
-    override var inheritedFrom: ClassItem? = null
+    override var inheritedFromItem: PropertyItem? = null
 
     override fun duplicate(targetContainingClass: ClassItem): PropertyItem {
         return DefaultPropertyItem(
@@ -100,7 +101,7 @@ internal class DefaultPropertyItem(
                 sourceLanguage = sourceLanguage,
                 documentationFactory = documentation.duplicatingFactory(),
                 modifiers = modifiers,
-                name = name(),
+                name = name,
                 containingClass = targetContainingClass,
                 type = type,
                 getter = null,
@@ -116,6 +117,9 @@ internal class DefaultPropertyItem(
                     }
                 },
             )
-            .also { duplicated -> duplicated.inheritedFrom = containingClass() }
+            .also { duplicated ->
+                duplicated.inheritedFromItem = this
+                duplicated.copySelectedApiForDuplicateFrom(this)
+            }
     }
 }

@@ -247,7 +247,7 @@ class AnnotationsMerger(
 
         config.nullabilityAnnotationsValidator?.validateAll(
             codebase,
-            javaStubsCodebase.getTopLevelClassesFromSource().map(ClassItem::qualifiedName)
+            javaStubsCodebase.topLevelClassesFromSource.map { it.qualifiedName }
         )
     }
 
@@ -255,9 +255,9 @@ class AnnotationsMerger(
         val visitor =
             object : ComparisonVisitor() {
                 override fun compareItems(old: Item, new: Item) {
-                    val itemAnnotations = old.modifiers.annotations()
+                    val itemAnnotations = old.modifiers.annotations
                     mergeQualifierAnnotations(itemAnnotations, new)
-                    old.type()?.let {
+                    old.type?.let {
                         // Ignore type annotations that are duplicates of the item's annotations.
                         val typeAnnotations =
                             it.modifiers.annotations.filter { it !in itemAnnotations }
@@ -267,8 +267,8 @@ class AnnotationsMerger(
 
                 override fun removedItem(old: SelectableItem, from: SelectableItem?) {
                     // Do not report missing items if there are no annotations to copy.
-                    if (old.modifiers.annotations().isEmpty()) {
-                        old.type()?.let { typeItem ->
+                    if (old.modifiers.annotations.isEmpty()) {
+                        old.type?.let { typeItem ->
                             if (typeItem.modifiers.annotations.isEmpty()) return
                         } ?: return
                     }
@@ -291,7 +291,7 @@ class AnnotationsMerger(
                     // Find any show/hide annotations or FlaggedApi annotations to merge from the
                     // external to the main codebase. If there are none to copy then return.
                     val annotationsToMerge =
-                        item.modifiers.annotations().filter { annotation ->
+                        item.modifiers.annotations.filter { annotation ->
                             val qualifiedName = annotation.qualifiedName
                             annotation.isShowabilityAnnotation() ||
                                 qualifiedName == ANDROID_FLAGGED_API
@@ -471,7 +471,7 @@ class AnnotationsMerger(
         @Suppress("NAME_SHADOWING") val parameters = fixParameterString(parameters)
 
         val callableItem =
-            if (methodName == classItem.simpleName()) {
+            if (methodName == classItem.simpleName) {
                 classItem.findBytecodeConstructor(parameters)
             } else {
                 classItem.findBytecodeMethod(methodName, parameters)
@@ -488,7 +488,7 @@ class AnnotationsMerger(
         }
 
         if (parameterIndex != -1) {
-            val parameterItem = callableItem.parameters()[parameterIndex]
+            val parameterItem = callableItem.parameters[parameterIndex]
             mergeQualifierAnnotationsFromXmlElement(item, parameterItem)
         } else {
             // Annotation on the method itself
@@ -732,7 +732,7 @@ class AnnotationsMerger(
         if (annotations.isEmpty()) return
 
         // Check to make sure that the annotations are not adding a conflicting type nullability.
-        val nullabilityBefore = item.modifiers.annotations().typeNullability
+        val nullabilityBefore = item.modifiers.annotations.typeNullability
         if (nullabilityBefore != null) {
             val mergeNullability = annotations.typeNullability
             if (mergeNullability != null && mergeNullability != nullabilityBefore) {
@@ -784,11 +784,11 @@ class AnnotationsMerger(
         if (item is ClassItem || item is PackageItem) return
 
         // Check to make sure that the item has a type.
-        val typeItem = item.type() ?: return
+        val typeItem = item.type ?: return
 
         // If the nullability after is null then nullability annotations cannot have been added so
         // there is nothing to check.
-        val nullabilityAfter = item.modifiers.annotations().typeNullability ?: return
+        val nullabilityAfter = item.modifiers.annotations.typeNullability ?: return
 
         // If the type nullability has changed then update the type nullability to match.
         if (nullabilityAfter != nullabilityBefore) {
@@ -822,7 +822,7 @@ class AnnotationsMerger(
         // Convert the pairs of name/value strings into a list of AnnotationAttributes.
         val annotationAttributes =
             attributes.map { (name, sourceValue) ->
-                val attributeType = annotationClass?.methods()?.first { it.name() == name }?.type()
+                val attributeType = annotationClass?.methods?.first { it.name == name }?.type
                 val value: Value =
                     valueParser.parse(attributeType, sourceValue)
                         // Throw an exception if no value could be found.

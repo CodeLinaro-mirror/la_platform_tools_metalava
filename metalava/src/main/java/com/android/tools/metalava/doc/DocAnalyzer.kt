@@ -20,16 +20,6 @@ import com.android.tools.metalava.PROGRAM_NAME
 import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.containsNullWord
-import com.android.tools.metalava.doc.annotationhandlers.BaseDevicePolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.DevicePolicyContext
-import com.android.tools.metalava.doc.annotationhandlers.EnumPolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.IntegerPolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.ListOfEnumPolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.ListOfPackagePolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.ListOfStringPolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.LongPolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.PackagePolicyAnnotationHandler
-import com.android.tools.metalava.doc.annotationhandlers.StringPolicyAnnotationHandler
 import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PREFIX
 import com.android.tools.metalava.model.ANDROIDX_FLOAT_RANGE
 import com.android.tools.metalava.model.ANDROIDX_INT_RANGE
@@ -53,14 +43,10 @@ import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.api.surface.ReferenceKind
 import com.android.tools.metalava.model.doc.DocContentOwner
-import com.android.tools.metalava.model.value.ArrayElementValue
 import com.android.tools.metalava.model.value.FieldReferenceValue
 import com.android.tools.metalava.model.value.FloatingPointValue
 import com.android.tools.metalava.model.value.IntegralValue
 import com.android.tools.metalava.model.value.Value
-import com.android.tools.metalava.model.value.asBoolean
-import com.android.tools.metalava.model.value.asInt
-import com.android.tools.metalava.model.value.asString
 import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
 import com.android.tools.metalava.model.visitors.ApiSurfaceVisitor
@@ -98,6 +84,12 @@ class DocAnalyzer(
 
     /** The [ApiSurface] whose items will be analyzed and/or enhanced. */
     apiSurface: ApiSurface,
+    /** External documentation plugin JARs to load via `--doc-plugin`. */
+    private val docPluginJars: List<File> = emptyList(),
+    /** Merged documentation plugin options keyed by plugin ID and option name. */
+    private val docPluginOptions: Map<String, Map<String, String>> = emptyMap(),
+    /** Plugin IDs explicitly referenced on the CLI via `--doc-plugin-option`. */
+    private val docPluginCliOptionIds: Set<String> = emptySet(),
 ) {
     /** Filters that selects items that will be analyzed and/or enhanced. */
     private val apiFilters = ApiFilters(reference = ApiSurfacePredicate.wholeCoreApi(apiSurface))
@@ -145,6 +137,21 @@ class DocAnalyzer(
         }
 
     private fun documentsFromAnnotations() {
+        DocPluginRuntime.open(
+                codebase = codebase,
+                reporter = reporter,
+                pluginJars = docPluginJars,
+                extraPlugins = executionEnvironment.testEnvironment?.docPlugins.orEmpty(),
+                pluginOptions = docPluginOptions,
+                cliOptionPluginIds = docPluginCliOptionIds,
+                apiVersionLabelProvider = apiVersionLabelProvider,
+            )
+            .use { docPluginRuntime -> documentsFromAnnotations(docPluginRuntime) }
+    }
+
+    private fun documentsFromAnnotations(
+        docPluginRuntime: DocPluginRuntime,
+    ) {
         // Note: Doclava1 inserts its own Javadoc parameters into the documentation,
         // which is then later processed by Javadoc to insert actual descriptions.
         // This indirection makes the actual descriptions of the annotations more
@@ -160,11 +167,8 @@ class DocAnalyzer(
 
         codebase.accept(
             object : ApiFiltersVisitor(apiFilters = apiFilters) {
-                /** Contextual information for [BaseDevicePolicyAnnotationHandler]s. */
-                private val devicePolicyContext = DevicePolicyContext(filterReference)
-
                 override fun visitItem(item: Item) {
-                    val annotations = item.modifiers.annotations()
+                    val annotations = item.modifiers.annotations
                     if (annotations.isEmpty()) {
                         return
                     }
@@ -218,19 +222,7 @@ class DocAnalyzer(
                 private fun findPermissionField(codebase: Codebase, value: Any): FieldItem? {
                     val perm = value.toString()
                     val permClass = codebase.findClass("android.Manifest.permission")
-                    return permClass?.fields()?.firstOrNull { it.constantValue?.asString() == perm }
-                }
-
-                /**
-                 * Handle the device policy [annotation] by generating some documentation and
-                 * appending it to [item].
-                 */
-                private fun BaseDevicePolicyAnnotationHandler.handlePolicyAnnotation(
-                    annotation: AnnotationItem,
-                    item: Item,
-                ) {
-                    val doc = processPolicyAnnotation(annotation, item)
-                    appendDocumentation(doc, item, returnValue = false)
+                    return permClass?.fields?.firstOrNull { it.constantValue?.asString() == perm }
                 }
 
                 private fun handleAnnotation(
@@ -245,7 +237,7 @@ class DocAnalyzer(
                         return
                     }
 
-                    if (item is ClassItem && name == item.qualifiedName()) {
+                    if (item is ClassItem && name == item.qualifiedName) {
                         // The annotation annotates itself; we shouldn't attempt to recursively
                         // pull in documentation from it; the documentation is already complete.
                         return
@@ -257,30 +249,6 @@ class DocAnalyzer(
                     handleInliningDocs(annotation, item)
 
                     when (name) {
-                        "android.processor.devicepolicy.EnumPolicyDefinition" ->
-                            EnumPolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.StringPolicyDefinition" ->
-                            StringPolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.IntegerPolicyDefinition" ->
-                            IntegerPolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.LongPolicyDefinition" ->
-                            LongPolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.ListOfStringPolicyDefinition" ->
-                            ListOfStringPolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.ListOfPackagePolicyDefinition" ->
-                            ListOfPackagePolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.ListOfEnumPolicyDefinition" ->
-                            ListOfEnumPolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
-                        "android.processor.devicepolicy.PackagePolicyDefinition" ->
-                            PackagePolicyAnnotationHandler(devicePolicyContext)
-                                .handlePolicyAnnotation(annotation, item)
                         "androidx.annotation.RequiresPermission" ->
                             handleRequiresPermission(annotation, item)
                         ANDROIDX_INT_RANGE,
@@ -300,6 +268,8 @@ class DocAnalyzer(
                             handleRestrictedForEnvironment(annotation, item)
                     }
 
+                    docPluginRuntime.process(annotation, item, reporter)
+
                     visitedClasses.add(name)
                     // Thread annotations are ignored here because they're handled as a group
                     // afterward.
@@ -307,7 +277,7 @@ class DocAnalyzer(
                     // TODO: Resource type annotations
 
                     // Handle nested annotations
-                    annotation.resolve()?.modifiers?.annotations()?.forEach { nested ->
+                    annotation.resolve()?.modifiers?.annotations?.forEach { nested ->
                         if (depth == 20) { // Temp debugging
                             throw StackOverflowError(
                                 "Unbounded recursion, processing annotation $annotation " +
@@ -465,7 +435,7 @@ class DocAnalyzer(
                                             item,
                                             "Permission $value required by $item is hidden or removed"
                                         )
-                                        "${field.containingClass().qualifiedName()}.${field.name()}"
+                                        "${field.containingClass.qualifiedName}.${field.name}"
                                     }
                                 )
                             }
@@ -517,7 +487,7 @@ class DocAnalyzer(
                         sb.append(valueAsJavadoc)
                         sb.append("</li>")
                     }
-                    sb.append("\n <ul>")
+                    sb.append("\n </ul>")
 
                     appendDocumentation(sb.toString(), item, true)
                 }
@@ -530,10 +500,7 @@ class DocAnalyzer(
                  * part of the API then wrap it in a `{@link ...}. Otherwise, just use its string
                  * representation.
                  */
-                private fun convertTypeDefValueToJavadoc(
-                    item: Item,
-                    value: ArrayElementValue
-                ): String? {
+                private fun convertTypeDefValueToJavadoc(item: Item, value: Value): String? {
                     val field = (value as? FieldReferenceValue)?.resolve()
                     return if (field is FieldItem) {
                         linkToField(item, field) {
@@ -543,7 +510,7 @@ class DocAnalyzer(
                                 Issues.HIDDEN_TYPEDEF_CONSTANT,
                                 item,
                                 "Typedef references constant which isn't part of the API, skipping in documentation: " +
-                                    "${field.containingClass().qualifiedName()}#${field.name()}"
+                                    "${field.containingClass.qualifiedName}#${field.name}"
                             )
                             // Do not include the field in the documentation
                             return null
@@ -565,8 +532,7 @@ class DocAnalyzer(
                             )
                             return
                         } else {
-                            val displayText =
-                                "${field.containingClass().simpleName()}#${field.name()}"
+                            val displayText = "${field.containingClass.simpleName}#${field.name}"
                             linkToField(item, field, label = displayText) {
                                 reporter.report(
                                     Issues.MISSING_PERMISSION,
@@ -692,7 +658,7 @@ class DocAnalyzer(
                         )
                         return
                     } else {
-                        val displayText = "${field.containingClass().simpleName()}#${field.name()}"
+                        val displayText = "${field.containingClass.simpleName}#${field.name}"
                         sb.append(
                             linkToField(item, field, label = displayText) {
                                 reporter.report(
@@ -789,7 +755,7 @@ class DocAnalyzer(
                     // Do not add API information to implicit constructor. It is not clear exactly
                     // why this is needed but without it some existing tests break.
                     // TODO(b/302290849): Investigate this further.
-                    if (callable is ConstructorItem && callable.isImplicitConstructor()) {
+                    if (callable is ConstructorItem && callable.isImplicitConstructor) {
                         return
                     }
                     applyItemApiHistory(provider.getApiHistory(callable), callable)
@@ -802,7 +768,7 @@ class DocAnalyzer(
                     history.since?.let { since ->
                         // Compute since version for the package: it's the min of all the classes in
                         // the package
-                        val pkg = cls.containingPackage()
+                        val pkg = cls.containingPackage
                         packageToVersion[pkg] =
                             packageToVersion[pkg]?.let { existing -> minOf(existing, since) }
                                 ?: since
@@ -940,7 +906,7 @@ internal inline fun linkToField(
     val referenceStrategy = from.codebase.apiSurfaces.referenceStrategy
     return if (referenceStrategy.isValidReference(from, field, ReferenceKind.DOCUMENTATION)) {
         val labelSuffix = if (label == null) "" else " $label"
-        "{@link ${field.containingClass().qualifiedName()}#${field.name()}$labelSuffix}"
+        "{@link ${field.containingClass.qualifiedName}#${field.name}$labelSuffix}"
     } else {
         alternate()
     }
@@ -977,7 +943,7 @@ internal inline fun linkToMethod(
     ) {
         val paramSuffix = if (parameters.isEmpty()) "" else "($parameters)"
         val labelSuffix = if (label == null) "" else " $label"
-        "{@link ${cls.qualifiedName()}#${method.name()}$paramSuffix$labelSuffix}"
+        "{@link ${cls.qualifiedName}#${method.name}$paramSuffix$labelSuffix}"
     } else {
         alternate()
     }
@@ -989,12 +955,14 @@ internal inline fun linkToMethod(
  *
  * @param from the [Item] from whose documentation the class is being referenced.
  * @param qualifiedClassName the qualified name of the [ClassItem] to link to.
+ * @param label optional label to include in the `{@link ...}` tag.
  * @param alternate lambda invoked to report an issue and/or return alternate content if the class
  *   cannot be referenced.
  */
 internal inline fun linkToClass(
     from: Item,
     qualifiedClassName: String,
+    label: String? = null,
     alternate: () -> String,
 ): String {
     val codebase = from.codebase
@@ -1003,7 +971,8 @@ internal inline fun linkToClass(
     return if (
         cls != null && referenceStrategy.isValidReference(from, cls, ReferenceKind.DOCUMENTATION)
     ) {
-        "{@link ${cls.qualifiedName()}}"
+        val labelSuffix = if (label == null) "" else " $label"
+        "{@link ${cls.qualifiedName}$labelSuffix}"
     } else {
         alternate()
     }

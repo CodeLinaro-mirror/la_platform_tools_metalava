@@ -34,6 +34,7 @@ import com.android.tools.metalava.cli.common.tracer
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.PackageFilter
+import com.android.tools.metalava.model.annotation.AnnotationClassSettings
 import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
@@ -167,8 +168,9 @@ class SignatureToStubsCommand :
                         reporter = reporter,
                         annotationClassPredicate = ApiSurfacePredicate.wholeCoreApi(apiSurface),
                         apiFlags = apiFlags,
-                        annotationClassTargets =
-                            config.annotationClasses?.toAnnotationClassTargets() ?: emptyMap(),
+                        annotationClassSettings =
+                            config.annotationClasses?.toAnnotationClassSettings()
+                                ?: AnnotationClassSettings.EMPTY,
                     )
                 )
 

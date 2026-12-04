@@ -17,9 +17,11 @@
 package com.android.tools.metalava
 
 import com.android.tools.metalava.cli.common.ARG_NO_COLOR
+import com.android.tools.metalava.cli.common.ARG_SOURCE_MODEL_PROVIDER
 import com.android.tools.metalava.cli.common.ARG_WARNING
 import com.android.tools.metalava.cli.common.Version
 import com.android.tools.metalava.cli.compatibility.ARG_CHECK_COMPATIBILITY_API_RELEASED
+import com.android.tools.metalava.cli.util.defaultSourceModelProviderName
 import com.android.tools.metalava.testing.BaseTemporaryFolderOwner
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -115,6 +117,8 @@ class MetalavaToolProviderTest : BaseTemporaryFolderOwner() {
                 PrintWriter(stdout),
                 PrintWriter(stderr),
                 ARG_NO_COLOR,
+                ARG_SOURCE_MODEL_PROVIDER,
+                defaultSourceModelProviderName(),
                 currentApi.path,
                 ARG_CHECK_COMPATIBILITY_API_RELEASED,
                 releasedApi.path,

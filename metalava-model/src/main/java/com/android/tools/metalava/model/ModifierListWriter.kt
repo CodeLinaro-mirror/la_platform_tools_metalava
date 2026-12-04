@@ -100,19 +100,19 @@ class ModifierListWriter(
          */
         fun requiresMethodBodyInStubs(methodItem: MethodItem): Boolean {
             val modifiers = methodItem.modifiers
-            val containingClass = methodItem.containingClass()
+            val containingClass = methodItem.containingClass
 
-            val isEnum = containingClass.isEnum()
-            val isAnnotation = containingClass.isAnnotationType()
+            val isEnum = containingClass.isEnum
+            val isAnnotation = containingClass.isAnnotationType
 
-            return (!modifiers.isAbstract() || isEnum) && !isAnnotation && !modifiers.isNative()
+            return (!modifiers.isAbstract || isEnum) && !isAnnotation && !modifiers.isNative
         }
     }
 
     /** Write the modifier list (possibly including annotations) to the supplied [writer]. */
     fun write(
         item: Item,
-        annotations: List<AnnotationItem> = item.modifiers.annotations(),
+        annotations: List<AnnotationItem> = item.modifiers.annotations,
     ) {
         writeAnnotations(item, annotations)
         writeKeywords(item)
@@ -124,7 +124,7 @@ class ModifierListWriter(
             item is PackageItem ||
                 (target != AnnotationTarget.SIGNATURE_FILE &&
                     item is FieldItem &&
-                    item.isEnumConstant())
+                    item.isEnumConstant)
         ) {
             // Packages and enum constants (in a stubs file) use a modifier list, but only
             // annotations apply.
@@ -142,35 +142,35 @@ class ModifierListWriter(
         val methodItem = item as? MethodItem
 
         val list = item.modifiers
-        val visibilityLevel = list.getVisibilityLevel()
+        val visibilityLevel = list.visibilityLevel
         val modifier = visibilityLevel.javaSourceCodeModifier
         if (modifier.isNotEmpty()) {
             writer.write("$modifier ")
         }
 
         // Abstract: should appear in interfaces if in compat mode
-        val isAbstract = list.isAbstract()
+        val isAbstract = list.isAbstract
         if (isAbstract && allowAbstract(classKind, methodItem)) {
             writer.write("abstract ")
         }
 
-        if (list.isDefault() && item !is ParameterItem) {
+        if (list.isDefault && item !is ParameterItem) {
             writer.write("default ")
         }
 
-        if (list.isStatic() && classKind?.implicitlyStatic != true) {
+        if (list.isStatic && classKind?.implicitlyStatic != true) {
             writer.write("static ")
         }
 
         if (
-            list.isFinal() &&
+            list.isFinal &&
                 // Don't show final on parameters: that's an implementation detail
                 item !is ParameterItem &&
                 // Don't add final on enum or enum members as they are implicitly final.
                 classKind?.implicitlyFinal != true &&
                 // If normalizing and the current item is a method and its containing class is final
                 // then do not write out the final keyword.
-                (!normalizeFinal || methodItem?.containingClass()?.modifiers?.isFinal() != true)
+                (!normalizeFinal || methodItem?.containingClass?.modifiers?.isFinal != true)
         ) {
             writer.write("final ")
         }
@@ -182,12 +182,12 @@ class ModifierListWriter(
         // done by many of the signature related commands) does not drop the sealed keywords.
         val allowSealedKeywords = item.sourceLanguage != SourceLanguage.JAVA || javaSealedClasses
         if (allowSealedKeywords) {
-            if (list.isSealed()) {
+            if (list.isSealed) {
                 writer.write("sealed ")
 
                 // Only write exhaustive to signature files.
                 if (target == AnnotationTarget.SIGNATURE_FILE) {
-                    if (list.isExhaustive()) {
+                    if (list.isExhaustive) {
                         writer.write("exhaustive ")
                     } else if (javaSealedClasses) {
                         writer.write("non-exhaustive ")
@@ -197,10 +197,10 @@ class ModifierListWriter(
                 }
             }
 
-            if (list.isNonSealed()) {
+            if (list.isNonSealed) {
                 writer.write("non-sealed ")
             }
-        } else if (list.isSealed()) {
+        } else if (list.isSealed) {
             item.codebase.reporter.report(
                 Issues.ADDED_SEALED,
                 item,
@@ -208,43 +208,43 @@ class ModifierListWriter(
             )
         }
 
-        if (list.isSuspend()) {
+        if (list.isSuspend) {
             writer.write("suspend ")
         }
 
-        if (list.isInline()) {
+        if (list.isInline) {
             writer.write("inline ")
         }
 
-        if (list.isValue()) {
+        if (list.isValue) {
             writer.write("value ")
         }
 
-        if (list.isInfix()) {
+        if (list.isInfix) {
             writer.write("infix ")
         }
 
-        if (list.isOperator()) {
+        if (list.isOperator) {
             writer.write("operator ")
         }
 
-        if (list.isTransient()) {
+        if (list.isTransient) {
             writer.write("transient ")
         }
 
-        if (list.isVolatile()) {
+        if (list.isVolatile) {
             writer.write("volatile ")
         }
 
-        if (list.isSynchronized() && target.isStubsFile()) {
+        if (list.isSynchronized && target.isStubsFile()) {
             writer.write("synchronized ")
         }
 
-        if (list.isNative() && (target.isStubsFile() || isSignaturePolymorphic(item))) {
+        if (list.isNative && (target.isStubsFile() || isSignaturePolymorphic(item))) {
             writer.write("native ")
         }
 
-        if (list.isFunctional()) {
+        if (list.isFunctional) {
             writer.write("fun ")
         }
     }
@@ -271,7 +271,7 @@ class ModifierListWriter(
      * compile.
      */
     private fun MethodItem.allowAbstract(): Boolean {
-        val containingClassKind = containingClass().classKind
+        val containingClassKind = containingClass.classKind
         return if (onlyDisallowAbstractOnInterfaceMethods) {
             containingClassKind != ClassKind.INTERFACE
         } else {
@@ -283,7 +283,7 @@ class ModifierListWriter(
 
     fun writeAnnotations(
         item: Item,
-        annotations: List<AnnotationItem> = item.modifiers.annotations(),
+        annotations: List<AnnotationItem> = item.modifiers.annotations,
     ) {
         // Generate annotations on separate lines in stub files for packages, classes and
         // methods and also for enum constants.
@@ -293,7 +293,7 @@ class ModifierListWriter(
                     is CallableItem,
                     is ClassItem,
                     is PackageItem -> true
-                    is FieldItem -> item.isEnumConstant()
+                    is FieldItem -> item.isEnumConstant
                     else -> false
                 }
 
@@ -363,7 +363,7 @@ class ModifierListWriter(
                 ) {
                     // For annotation references, only include the simple name
                     writer.write("@")
-                    writer.write(annotation.resolve()?.simpleName() ?: annotation.qualifiedName)
+                    writer.write(annotation.resolve()?.simpleName ?: annotation.qualifiedName)
                     if (separateLines) {
                         writer.write("\n")
                     } else {
@@ -413,13 +413,13 @@ class ModifierListWriter(
      */
     private fun isSignaturePolymorphic(item: Item): Boolean {
         return item is MethodItem &&
-            item.containingClass().qualifiedName() in polymorphicHandleTypes &&
-            item.parameters().let { parameters ->
+            item.containingClass.qualifiedName in polymorphicHandleTypes &&
+            item.parameters.let { parameters ->
                 parameters.size == 1 &&
                     parameters[0].let { parameter ->
-                        parameter.isVarArgs() &&
+                        parameter.isVarArgs &&
                             // Check type is java.lang.Object[]
-                            parameter.type().let { type ->
+                            parameter.type.let { type ->
                                 type is ArrayTypeItem &&
                                     type.componentType.let { componentType ->
                                         componentType is ClassTypeItem &&

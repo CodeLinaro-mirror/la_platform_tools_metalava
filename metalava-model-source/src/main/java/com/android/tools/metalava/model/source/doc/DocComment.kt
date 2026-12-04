@@ -52,6 +52,12 @@ internal interface DocComment {
     fun append(text: String): DocComment
 
     /**
+     * Return a copy of this with [other]'s main [description] (if any) and [blockTagSections]
+     * appended.
+     */
+    fun appendDocComment(other: DocComment): DocComment
+
+    /**
      * Return a copy of this with a [BlockTagSection] of [tagTypeName] with [description] added to
      * the list.
      */
@@ -210,9 +216,11 @@ internal class DefaultDocComment(
 
     override fun addBlockTagSection(tagTypeName: String, description: JavadocContent?): DocComment {
         val tagType = blockTagTypeFor(tagTypeName)
+        val sectionContext =
+            if (tagType == TagTypes.DEPRECATED) context.forDeprecatedSection() else context
         val blockTagSection =
             DefaultBlockTagSection(
-                context,
+                sectionContext,
                 tagType,
                 description.toSupplier(),
             )
@@ -232,6 +240,15 @@ internal class DefaultDocComment(
         } else {
             updated
         }
+    }
+
+    override fun appendDocComment(other: DocComment): DocComment {
+        var updated: DefaultDocComment = this
+        other.description?.let { desc -> updated = updated.append(desc) }
+        for (section in other.blockTagSections) {
+            updated = updated.addBlockTagSection(section)
+        }
+        return updated
     }
 
     /**
@@ -257,7 +274,10 @@ internal class DefaultDocComment(
             }
         } else {
             val tagType = blockTagTypeFor(tagTypeName)
-            val new = DefaultBlockTagSection(context, tagType, initialDescription.toSupplier())
+            val sectionContext =
+                if (tagType == TagTypes.DEPRECATED) context.forDeprecatedSection() else context
+            val new =
+                DefaultBlockTagSection(sectionContext, tagType, initialDescription.toSupplier())
             val updated = updater(new)
             addBlockTagSection(updated)
         }

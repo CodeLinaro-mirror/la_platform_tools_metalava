@@ -22,8 +22,17 @@ import com.android.tools.metalava.ARG_HIDE_ANNOTATION
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
 import com.android.tools.metalava.cli.common.ARG_SOURCE_PATH
+import com.android.tools.metalava.config.ApiFlagActionConfig.Mutability.IMMUTABLE
+import com.android.tools.metalava.config.ApiFlagActionConfig.Mutability.MUTABLE
+import com.android.tools.metalava.config.ApiFlagActionConfig.Status.DISABLED
+import com.android.tools.metalava.config.ApiFlagActionConfig.Status.ENABLED
+import com.android.tools.metalava.config.ApiFlagConfig
+import com.android.tools.metalava.config.ApiFlagsConfig
+import com.android.tools.metalava.config.Config
+import com.android.tools.metalava.config.toTestFile
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
+import com.android.tools.metalava.testing.KnownSourceFiles.flaggedApiSource
 import com.android.tools.metalava.testing.KnownSourceFiles.restrictToSource
 import com.android.tools.metalava.testing.createCommonModuleDescription
 import com.android.tools.metalava.testing.createNativeModuleDescription
@@ -594,6 +603,673 @@ class ApiContentsTest : DriverTest() {
                 """
                     src/test/pkg/PublicClass.java:2: warning: Public class test.pkg.PublicClass stripped of unavailable superclass test.pkg.DocOnlySuper [HiddenSuperclass]
                     src/test/pkg/PublicClass.java:3: error: Class test.pkg.DocOnlyType is doconly but was referenced (in return type) from public method test.pkg.PublicClass.getDocOnly() [ReferencesHidden]
+                """,
+        )
+    }
+
+    /**
+     * Verify how `ApiContents` reports a public API method whose return type is an unflagged
+     * `@RemovedFromApi` class.
+     */
+    @Test
+    fun `Reference to @RemovedFromApi class from public API`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.RemovedFromApi;
+                            @RemovedFromApi
+                            public class RemovedType {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class PublicClass {
+                                public RemovedType getRemoved() { return null; }
+                            }
+                        """
+                    ),
+                ),
+            // `@RemovedFromApi` classes are in the `REMOVED` variant rather than `CORE`, so
+            // referencing them from a `CORE` public method reports `ReferencesHidden` with reason
+            // `removed`.
+            expectedIssues =
+                """
+                    src/test/pkg/PublicClass.java:3: error: Class test.pkg.RemovedType is removed but was referenced (in return type) from public method test.pkg.PublicClass.getRemoved() [ReferencesHidden]
+                """,
+        )
+    }
+
+    /**
+     * Verify how `ApiContents` checks public API references to an unfinalized `@FlaggedApi` class
+     * from unguarded, same-flag, other-kept-flag, and finalized-flag methods.
+     */
+    @Test
+    fun `Reference to @FlaggedApi class from public API`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    Config(
+                            apiFlags =
+                                ApiFlagsConfig(
+                                    flags =
+                                        listOf(
+                                            // `MUTABLE` + `ENABLED` -> `ApiFlagAction.KEEP`
+                                            // (unfinalized).
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "my_flag",
+                                                mutability = MUTABLE,
+                                                status = ENABLED,
+                                                isExported = true,
+                                            ),
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "other_kept_flag",
+                                                mutability = MUTABLE,
+                                                status = ENABLED,
+                                                isExported = true,
+                                            ),
+
+                                            // `IMMUTABLE` + `ENABLED` -> `ApiFlagAction.FINALIZE`.
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "finalized_flag",
+                                                mutability = IMMUTABLE,
+                                                status = ENABLED,
+                                                isExported = true,
+                                            ),
+                                        )
+                                )
+                        )
+                        .toTestFile("flags-config.xml")
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.my_flag")
+                            public class FlaggedType {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            public class PublicClass {
+                                public FlaggedType getUnguarded() { return null; }
+                                @FlaggedApi("test.pkg.my_flag")
+                                public FlaggedType getGuarded() { return null; }
+                                @FlaggedApi("test.pkg.other_kept_flag")
+                                public FlaggedType getGuardedByOtherKeptFlag() { return null; }
+                                @FlaggedApi("test.pkg.finalized_flag")
+                                public FlaggedType getGuardedByFinalizedFlag() { return null; }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+
+            // Referencing an unfinalized `@FlaggedApi` class from an unflagged method or a method
+            // whose `@FlaggedApi` flag is already finalized reports `ReferencesHidden` with reason
+            // `guarded by @FlaggedApi(...)`, whereas referencing it from a method guarded by the
+            // same or another unfinalized flag is valid.
+            expectedIssues =
+                """
+                    src/test/pkg/PublicClass.java:4: error: Class test.pkg.FlaggedType is guarded by @FlaggedApi(test.pkg.my_flag) but was referenced (in return type) from public method test.pkg.PublicClass.getUnguarded() [ReferencesHidden]
+                    src/test/pkg/PublicClass.java:10: error: Class test.pkg.FlaggedType is guarded by @FlaggedApi(test.pkg.my_flag) but was referenced (in return type) from public method test.pkg.PublicClass.getGuardedByFinalizedFlag() [ReferencesHidden]
+                """,
+        )
+    }
+
+    /**
+     * Verify how `ApiContents` checks public API references to a `@RemovedFromApi @FlaggedApi`
+     * class scheduled for removal from unguarded, same-flag, other-removal-flag, and
+     * reverted-removal-flag methods.
+     */
+    @Test
+    fun `Reference to @RemovedFromApi @FlaggedApi class from public API`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    Config(
+                            apiFlags =
+                                ApiFlagsConfig(
+                                    flags =
+                                        listOf(
+                                            // `MUTABLE` + `ENABLED` -> `ApiFlagAction.KEEP`
+                                            // (active removal flag).
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "remove_flag",
+                                                mutability = MUTABLE,
+                                                status = ENABLED,
+                                                isExported = true,
+                                            ),
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "other_remove_flag",
+                                                mutability = MUTABLE,
+                                                status = ENABLED,
+                                                isExported = true,
+                                            ),
+
+                                            // `IMMUTABLE` + `DISABLED` -> `ApiFlagAction.REVERT`
+                                            // (cancels removal).
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "reverted_remove_flag",
+                                                mutability = IMMUTABLE,
+                                                status = DISABLED,
+                                                isExported = true,
+                                            ),
+                                        )
+                                )
+                        )
+                        .toTestFile("flags-config.xml")
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+                            @RemovedFromApi
+                            @FlaggedApi("test.pkg.remove_flag")
+                            public class FlaggedRemovedType {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.RemovedFromApi;
+                            public class PublicClass {
+                                public FlaggedRemovedType getUnguarded() { return null; }
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.remove_flag")
+                                public FlaggedRemovedType getGuardedRemoval() { return null; }
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.other_remove_flag")
+                                public FlaggedRemovedType getGuardedByOtherRemovalFlag() { return null; }
+                                @RemovedFromApi
+                                @FlaggedApi("test.pkg.reverted_remove_flag")
+                                public FlaggedRemovedType getGuardedByRevertedRemovalFlag() { return null; }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+
+            // Referencing a class scheduled for removal by `@RemovedFromApi @FlaggedApi(...)` from
+            // a method that is not scheduled for removal (unannotated or whose removal flag is
+            // reverted) reports `ReferencesHidden` with reason
+            // `scheduled for removal by @FlaggedApi(...)`, whereas referencing it from a method
+            // scheduled for removal under the same or another unfinalized flag is valid.
+            expectedIssues =
+                """
+                    src/test/pkg/PublicClass.java:5: error: Class test.pkg.FlaggedRemovedType is scheduled for removal by @FlaggedApi(test.pkg.remove_flag) but was referenced (in return type) from public method test.pkg.PublicClass.getUnguarded() [ReferencesHidden]
+                    src/test/pkg/PublicClass.java:14: error: Class test.pkg.FlaggedRemovedType is scheduled for removal by @FlaggedApi(test.pkg.remove_flag) but was referenced (in return type) from public method test.pkg.PublicClass.getGuardedByRevertedRemovalFlag() [ReferencesHidden]
+                """,
+        )
+    }
+
+    /**
+     * Verify that referencing a new `@FlaggedApi` class from a newly added unflagged member of a
+     * previously released `@FlaggedApi` class is allowed because the new member inherits its
+     * enclosing class's `@FlaggedApi`.
+     */
+    @Test
+    fun `Reference to @FlaggedApi class from new member of previously released @FlaggedApi class`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    Config(
+                            apiFlags =
+                                ApiFlagsConfig(
+                                    flags =
+                                        listOf(
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "my_flag",
+                                                mutability = MUTABLE,
+                                                status = ENABLED,
+                                                isExported = true,
+                                            ),
+                                        ),
+                                ),
+                        )
+                        .toTestFile("flags-config.xml"),
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class ReleasedClass {
+                        method public void existing();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.my_flag")
+                            public class FlaggedType {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.my_flag")
+                            public class ReleasedClass {
+                                private ReleasedClass() {}
+                                public void existing() {}
+                                public FlaggedType getNew() { return null; }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            expectedIssues = "",
+        )
+    }
+
+    /**
+     * Verify that newly added unflagged `@SystemApi` members and nested classes inside a previously
+     * released `public` `@FlaggedApi` class inherit its `@FlaggedApi` across extending API
+     * surfaces: they may reference `@FlaggedApi` types guarded by the same flag, and unflagged
+     * `@SystemApi` callers referencing the new nested class report `ReferencesHidden`.
+     */
+    @Test
+    fun `Reference to and from new @SystemApi items in previously released public @FlaggedApi class`() {
+        check(
+            apiSurface = KnownApiSurface.SYSTEM,
+            configFiles =
+                arrayOf(
+                    Config(
+                            apiFlags =
+                                ApiFlagsConfig(
+                                    flags =
+                                        listOf(
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "my_flag",
+                                                mutability = MUTABLE,
+                                                status = ENABLED,
+                                                isExported = true,
+                                            ),
+                                        ),
+                                ),
+                        )
+                        .toTestFile("flags-config.xml"),
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class ReleasedClass {
+                        method public void existing();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.SystemApi;
+                            @FlaggedApi("test.pkg.my_flag")
+                            @SystemApi
+                            public class FlaggedType {
+                                private FlaggedType() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.SystemApi;
+                            @FlaggedApi("test.pkg.my_flag")
+                            public class ReleasedClass {
+                                private ReleasedClass() {}
+                                public void existing() {}
+                                @SystemApi
+                                public FlaggedType getNewSystem() { return null; }
+                                @SystemApi
+                                public static class NewSystemNested {
+                                    private NewSystemNested() {}
+                                    public FlaggedType getFlagged() { return null; }
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.SystemApi;
+                            @SystemApi
+                            public class UnflaggedSystemCaller {
+                                private UnflaggedSystemCaller() {}
+                                public ReleasedClass.NewSystemNested getUnguarded() { return null; }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            expectedIssues =
+                """
+                    src/test/pkg/UnflaggedSystemCaller.java:6: error: Class test.pkg.ReleasedClass.NewSystemNested is guarded by @FlaggedApi(test.pkg.my_flag) but was referenced (in return type) from public method test.pkg.UnflaggedSystemCaller.getUnguarded() [ReferencesHidden]
+                """,
+        )
+    }
+
+    /**
+     * Verify that referencing a `@FlaggedApi` class from an unflagged method override of a
+     * `@FlaggedApi` super method is allowed because the override inherits the overridden method's
+     * `@FlaggedApi`.
+     */
+    @Test
+    fun `Reference to @FlaggedApi class from unflagged override of @FlaggedApi method`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    Config(
+                            apiFlags =
+                                ApiFlagsConfig(
+                                    flags =
+                                        listOf(
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "my_flag",
+                                                mutability = MUTABLE,
+                                                status = ENABLED,
+                                                isExported = true,
+                                            ),
+                                        ),
+                                ),
+                        )
+                        .toTestFile("flags-config.xml"),
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Base {
+                        ctor public Base();
+                      }
+                      public class Sub extends test.pkg.Base {
+                        ctor public Sub();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.my_flag")
+                            public class FlaggedType {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            public class Base {
+                                @FlaggedApi("test.pkg.my_flag")
+                                public void onProvide(FlaggedType value) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class Sub extends Base {
+                                @Override
+                                public void onProvide(FlaggedType value) {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            expectedIssues = "",
+        )
+    }
+
+    /**
+     * Verify that previously released `@FlaggedApi` classes and members referencing newly added
+     * `@FlaggedApi` types or exceptions are accepted when the flag is kept and validated against
+     * their effective reverted signatures when the flag is reverted.
+     */
+    @Test
+    fun `Test previously released FlaggedApi members referencing flagged types`() {
+        val sources =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.FlaggedApi;
+                        @FlaggedApi("test.pkg.my_flag")
+                        public class FlaggedType {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.FlaggedApi;
+                        @FlaggedApi("test.pkg.my_flag")
+                        public class FlaggedException extends RuntimeException {
+                            public FlaggedException() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.FlaggedApi;
+                        import java.util.List;
+                        @FlaggedApi("test.pkg.my_flag")
+                        public class ReleasedHost {
+                            public ReleasedHost() {}
+                            public List<FlaggedType> field;
+                            public List<FlaggedType> getItems() { return null; }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.FlaggedApi;
+                        public class DirectMemberHost {
+                            public DirectMemberHost() {}
+                            @FlaggedApi("test.pkg.my_flag")
+                            public void run() throws FlaggedException {}
+                        }
+                    """
+                ),
+                flaggedApiSource,
+            )
+        val releasedApi =
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  public class DirectMemberHost {
+                    ctor public DirectMemberHost();
+                    method public void run();
+                  }
+                  public class ReleasedHost {
+                    ctor public ReleasedHost();
+                    method public java.util.List getItems();
+                    field public java.util.List field;
+                  }
+                }
+            """
+
+        // Kept flag: previously released members inheriting or declaring @FlaggedApi should be
+        // allowed to reference FlaggedType and FlaggedException.
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    Config(
+                            apiFlags =
+                                ApiFlagsConfig(
+                                    flags =
+                                        listOf(
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "my_flag",
+                                                mutability = MUTABLE,
+                                                status = ENABLED,
+                                                isExported = true,
+                                            )
+                                        )
+                                )
+                        )
+                        .toTestFile()
+                ),
+            extraArguments = arrayOf("--hide", "ChangedType", "--hide", "ChangedThrows"),
+            sourceFiles = sources,
+            checkCompatibilityApiReleased = releasedApi,
+            expectedIssues = "",
+        )
+
+        // Reverted flag: ApiContents should inspect the effective reverted member signatures.
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    Config(
+                            apiFlags =
+                                ApiFlagsConfig(
+                                    flags =
+                                        listOf(
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "my_flag",
+                                                mutability = IMMUTABLE,
+                                                status = DISABLED,
+                                                isExported = true,
+                                            )
+                                        )
+                                )
+                        )
+                        .toTestFile()
+                ),
+            extraArguments = arrayOf("--hide", "ChangedType", "--hide", "ChangedThrows"),
+            sourceFiles = sources,
+            checkCompatibilityApiReleased = releasedApi,
+            expectedIssues = "",
+        )
+    }
+
+    /**
+     * Verify that when a previously released class `C` adds BOTH an unflagged finalized interface
+     * `A` (`void foo()`) and a `KEEP`-flagged interface `B` (`void foo() throws FlaggedException`)
+     * with the same erased JVM descriptor, and `C.foo()` was NOT present in the previously released
+     * API (so it has no revert target), `ApiContents` still reports `ReferencesHidden` for
+     * `C.foo()` throwing `FlaggedException` rather than treating `C` being previously released as
+     * sufficient to skip finalized `A.foo()`.
+     */
+    @Test
+    fun `Test previously released class adding finalized and flagged interfaces still reports ReferencesHidden`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            configFiles =
+                arrayOf(
+                    Config(
+                            apiFlags =
+                                ApiFlagsConfig(
+                                    flags =
+                                        listOf(
+                                            ApiFlagConfig(
+                                                pkg = "test.pkg",
+                                                name = "flag_b",
+                                                mutability = MUTABLE,
+                                                status = ENABLED,
+                                                isExported = true,
+                                            )
+                                        )
+                                )
+                        )
+                        .toTestFile()
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flag_b")
+                            public class FlaggedException extends RuntimeException {
+                                public FlaggedException() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public interface A {
+                                void foo();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flag_b")
+                            public interface B {
+                                void foo() throws FlaggedException;
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class C implements A, B {
+                                public C() {}
+                                @Override
+                                public void foo() throws FlaggedException {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public interface A {
+                        method public void foo();
+                      }
+                      public class C {
+                        ctor public C();
+                      }
+                    }
+                """,
+            expectedIssues =
+                """
+                    src/test/pkg/C.java:2: warning: Public class test.pkg.C stripped of unavailable superclass test.pkg.B [HiddenSuperclass]
+                    src/test/pkg/C.java:5: error: Class test.pkg.FlaggedException is guarded by @FlaggedApi(test.pkg.flag_b) but was referenced (as exception) from public method test.pkg.C.foo() [ReferencesHidden]
                 """,
         )
     }

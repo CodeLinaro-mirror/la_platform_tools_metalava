@@ -20,6 +20,14 @@ commonly used ones are:
 * Diffing versions of the API and determining whether a newer version is
   compatible with the older version. (See [COMPATIBILITY.md](COMPATIBILITY.md))
 
+## Supported Usage
+
+Outside of narrow, internal Android Platform tooling, Metalava is intended and
+supported strictly as a **command-line (CLI) tool**, not as a general-purpose
+Java/Kotlin library. Do not depend on Metalava's internal JARs or Kotlin/Java
+APIs directly from external tools, Gradle plugins, or applications; invoke the
+Metalava CLI instead.
+
 ## Building and running
 
 To download the code and any dependencies required for building, see [DOWNLOADING.md](DOWNLOADING.md)

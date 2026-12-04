@@ -27,8 +27,6 @@ import com.github.ajalt.clikt.parameters.types.file
 import java.io.File
 
 const val ARG_SDK_VALUES = "--sdk-values"
-/** Used by Firebase, see b/116185431#comment15, not used by Android Platform or AndroidX */
-const val ARG_PROGUARD = "--proguard"
 const val ARG_EXTRACT_ANNOTATIONS = "--extract-annotations"
 const val ARG_MANIFEST = "--manifest"
 
@@ -37,14 +35,6 @@ const val MISCELLANEOUS_OPTIONS_GROUP = "Miscellaneous"
 
 class MiscellaneousOptions() :
     MetalavaOptionGroup(MISCELLANEOUS_OPTIONS_GROUP, help = "Miscellaneous options.") {
-    private val proguardFile by
-        option(
-                ARG_PROGUARD,
-                metavar = "<file>",
-                help = "Write a ProGuard keep file for the API.",
-            )
-            .newFile()
-
     private val sdkValueDir by
         option(
                 ARG_SDK_VALUES,
@@ -84,7 +74,6 @@ class MiscellaneousOptions() :
      */
     fun compute(reporter: Reporter): ComputedMiscellaneousOptions {
         return ComputedMiscellaneousOptions(
-            proguardFile,
             sdkValueDir,
             externalAnnotationsFile,
             manifestFile,
@@ -96,8 +85,6 @@ class MiscellaneousOptions() :
 /** Miscellaneous options and additional values computed based on those options. */
 class ComputedMiscellaneousOptions
 internal constructor(
-    /** Proguard Keep list file to write */
-    val proguardFile: File?,
     /** Path to directory to write SDK values to */
     val sdkValueDir: File?,
     /**

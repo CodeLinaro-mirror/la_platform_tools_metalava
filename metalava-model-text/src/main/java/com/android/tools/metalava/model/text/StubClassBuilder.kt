@@ -44,6 +44,8 @@ internal class StubClassBuilder(
 
     var superClassType: ClassTypeItem? = null
 
+    var interfaceTypes: List<ClassTypeItem> = emptyList()
+
     private fun build(): SkeletonClassItem =
         assembler.itemFactory.createClassItem(
             modifiers = modifiers,
@@ -57,7 +59,7 @@ internal class StubClassBuilder(
             // referenced but not emitted.
             origin = ClassOrigin.CLASS_PATH,
             superClassType = superClassType,
-            interfaceTypes = emptyList(),
+            interfaceTypes = interfaceTypes,
         )
 
     companion object {

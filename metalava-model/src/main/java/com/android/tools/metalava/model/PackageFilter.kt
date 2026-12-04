@@ -79,7 +79,7 @@ internal constructor(
     }
 
     fun matches(packageItem: PackageItem): Boolean {
-        return matches(packageItem.qualifiedName())
+        return matches(packageItem.qualifiedName)
     }
 
     companion object {

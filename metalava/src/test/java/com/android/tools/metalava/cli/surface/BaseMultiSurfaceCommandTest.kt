@@ -17,10 +17,12 @@
 package com.android.tools.metalava.cli.surface
 
 import com.android.tools.lint.checks.infrastructure.TestFile
+import com.android.tools.metalava.cli.common.ARG_SOURCE_MODEL_PROVIDER
 import com.android.tools.metalava.cli.common.BaseCommandTest
 import com.android.tools.metalava.cli.common.CommonOptions
 import com.android.tools.metalava.cli.util.SingleSurfaceOptions
 import com.android.tools.metalava.cli.util.configFileOptions
+import com.android.tools.metalava.cli.util.defaultSourceModelProviderName
 import com.android.tools.metalava.cli.util.testSources
 import com.android.tools.metalava.cli.util.tracingOptions
 import com.github.ajalt.clikt.core.subcommands
@@ -65,6 +67,8 @@ abstract class BaseMultiSurfaceCommandTest :
             addAll(tracingOptions.args)
 
             add("multi-surface")
+            add(ARG_SOURCE_MODEL_PROVIDER)
+            add(defaultSourceModelProviderName())
             addAll(sourceOptions.args)
 
             // Aggregate all config files required by the surfaces

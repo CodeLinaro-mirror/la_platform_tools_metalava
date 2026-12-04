@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.api.surface
 
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.api.flags.FlagState
 
 /** Distinguishes references in API signatures/code from references inside documentation. */
 enum class ReferenceKind {
@@ -69,27 +70,80 @@ sealed interface ReferenceCheckResult {
             get() = if (isPublicOrProtected) "hidden" else "not public"
     }
 
+    /**
+     * Target item belongs to an [ApiVariantType.REMOVED] variant (`@removed`) in an included API
+     * surface, which is invalid except in [ReferenceKind.CODE] from another `@removed` item.
+     */
+    data object Removed : Invalid {
+        override val reasonLabel: String = "removed"
+    }
+
     /** Target item is `@doconly`, which is invalid when referenced from CORE code. */
     data object DocOnly : Invalid {
         override val reasonLabel: String = "doconly"
+    }
+
+    /**
+     * Target item is only available in a wider API surface ([toSurface]) than the target API
+     * surface ([fromSurface]).
+     *
+     * @property fromSurface The target API surface against which the reference was checked.
+     * @property toSurface The wider API surface in which the referenced item is available.
+     */
+    data class WiderSurface(
+        val fromSurface: ApiSurface,
+        val toSurface: ApiSurface,
+    ) : Invalid {
+        override val reasonLabel: String =
+            "in a wider API surface (${toSurface.name}) than ${fromSurface.name}"
+    }
+
+    /**
+     * Target item is guarded by unfinalized `@FlaggedApi` addition flag(s) [additionFlags] while
+     * the referencing item and enclosing conditional context are finalized/unflagged.
+     *
+     * @property additionFlags The unfinalized flag(s) guarding addition of the target item.
+     */
+    data class UnguardedFlaggedApi(
+        val additionFlags: Set<String>,
+    ) : Invalid {
+        override val reasonLabel: String = "guarded by @FlaggedApi(${additionFlags.joinToString()})"
+    }
+
+    /**
+     * Target item is scheduled for removal under unfinalized `@FlaggedApi` flag(s) [removalFlags]
+     * while the referencing item and enclosing conditional context are retained.
+     *
+     * @property removalFlags The unfinalized flag(s) under which the target item is scheduled for
+     *   removal.
+     */
+    data class FlaggedForRemoval(
+        val removalFlags: Set<String>,
+    ) : Invalid {
+        override val reasonLabel: String =
+            "scheduled for removal by @FlaggedApi(${removalFlags.joinToString()})"
     }
 }
 
 /** Strategy for checking whether a reference from one [Item] to a [SelectableItem] is valid. */
 interface ApiReferenceStrategy {
     /**
-     * Check whether a reference of [kind] from [from] to [to] is valid.
+     * Check whether a reference of [kind] from [from] to [to] is valid within [conditionFlagState].
      *
      * @param from The [Item] containing the reference, or `null` when checking against a global
      *   surface without a specific referencing item (e.g. `SdkFileWriter`).
      * @param to The referenced [SelectableItem].
      * @param kind Whether the reference is in [ReferenceKind.CODE] or
      *   [ReferenceKind.DOCUMENTATION].
+     * @param conditionFlagState Active conditional [FlagState] enclosing a
+     *   [ReferenceKind.DOCUMENTATION] reference (e.g. from `{@if (flag(...))}` in Javadoc); ignored
+     *   for [ReferenceKind.CODE] references.
      */
     fun checkReference(
         from: Item?,
         to: SelectableItem,
         kind: ReferenceKind,
+        conditionFlagState: FlagState = FlagState.NONE,
     ): ReferenceCheckResult
 
     /**
@@ -100,10 +154,14 @@ interface ApiReferenceStrategy {
      * @param to The referenced [SelectableItem].
      * @param kind Whether the reference is in [ReferenceKind.CODE] or
      *   [ReferenceKind.DOCUMENTATION].
+     * @param conditionFlagState Active conditional [FlagState] enclosing a
+     *   [ReferenceKind.DOCUMENTATION] reference (e.g. from `{@if (flag(...))}` in Javadoc); ignored
+     *   for [ReferenceKind.CODE] references.
      */
     fun isValidReference(
         from: Item?,
         to: SelectableItem,
         kind: ReferenceKind,
-    ): Boolean = checkReference(from, to, kind).isValid
+        conditionFlagState: FlagState = FlagState.NONE,
+    ): Boolean = checkReference(from, to, kind, conditionFlagState).isValid
 }

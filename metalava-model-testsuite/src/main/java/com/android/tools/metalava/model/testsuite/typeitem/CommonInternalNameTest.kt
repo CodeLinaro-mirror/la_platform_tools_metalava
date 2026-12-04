@@ -43,9 +43,9 @@ class CommonInternalNameTest : BaseModelTest() {
         /** Get the [TypeItem] from the method item. */
         fun getTypeItem(methodItem: MethodItem): TypeItem {
             return if (isVarargs()) {
-                methodItem.parameters().single().type()
+                methodItem.parameters.single().type
             } else {
-                methodItem.returnType()
+                methodItem.returnType
             }
         }
 
@@ -297,7 +297,7 @@ class CommonInternalNameTest : BaseModelTest() {
                 ),
             ),
         ) {
-            val methodItem = codebase.assertClass("test.pkg.Foo").methods().single()
+            val methodItem = codebase.assertClass("test.pkg.Foo").methods.single()
             val typeItem = params.getTypeItem(methodItem)
             assertEquals(params.internalName, typeItem.internalName())
         }
