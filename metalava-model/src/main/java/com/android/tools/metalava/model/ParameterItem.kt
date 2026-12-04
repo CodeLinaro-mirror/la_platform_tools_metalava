@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiParameter
+import com.android.tools.metalava.api.model.ApiProperty
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
 
@@ -27,6 +28,9 @@ interface ParameterItem :
 
     /** The type of this parameter */
     override val type: TypeItem
+
+    override val owningProperty: ApiProperty?
+        get() = property
 
     override fun describe(capitalize: Boolean) = buildString {
         append(if (capitalize) "Parameter" else "parameter")

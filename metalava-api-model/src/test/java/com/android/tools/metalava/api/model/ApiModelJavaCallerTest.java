@@ -205,5 +205,22 @@ public class ApiModelJavaCallerTest {
         assertThat(apiProp.getTypeParameters()).isEmpty();
         assertThat(apiProp.getSupportedTargetLanguages())
                 .containsExactly(ApiTargetLanguage.KOTLIN);
+
+        FakeApiParameter param =
+                new FakeApiParameter(
+                        "label",
+                        new FakeApiClassType("java.lang.String", Collections.emptyList()),
+                        method,
+                        new FakeApiModifiers());
+        ApiParameter apiParam = param;
+        assertThat(found.getOwningProperty()).isNull();
+        assertThat(method.getOwningProperty()).isNull();
+        assertThat(apiParam.getOwningProperty()).isNull();
+        field.setOwningProperty(prop);
+        ((FakeApiMethod) method).setOwningProperty(prop);
+        param.setOwningProperty(prop);
+        assertThat(found.getOwningProperty()).isSameInstanceAs(prop);
+        assertThat(method.getOwningProperty()).isSameInstanceAs(prop);
+        assertThat(apiParam.getOwningProperty()).isSameInstanceAs(prop);
     }
 }

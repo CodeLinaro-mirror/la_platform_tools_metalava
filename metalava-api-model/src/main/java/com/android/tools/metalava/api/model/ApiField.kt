@@ -26,4 +26,12 @@ interface ApiField : ApiMember {
 
     /** `true` if this field represents an enum constant rather than a regular field. */
     val isEnumConstant: Boolean
+
+    /**
+     * Kotlin property backed by this field, or `null` if unrelated.
+     *
+     * Named `owningProperty` to avoid a JVM getter clash with internal
+     * `PossiblyPropertyRelated.property` on `FieldItem`.
+     */
+    val owningProperty: ApiProperty?
 }

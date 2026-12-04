@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiField
+import com.android.tools.metalava.api.model.ApiProperty
 import com.android.tools.metalava.model.parser.unescapeJavaString
 import com.android.tools.metalava.model.value.ConstantValue
 import com.android.tools.metalava.model.value.asAny
@@ -30,6 +31,9 @@ interface FieldItem :
      * Overridden to provide more specific documentation.
      */
     override var property: PropertyItem?
+
+    override val owningProperty: ApiProperty?
+        get() = property
 
     override fun describe(capitalize: Boolean) =
         if (isEnumConstant) {

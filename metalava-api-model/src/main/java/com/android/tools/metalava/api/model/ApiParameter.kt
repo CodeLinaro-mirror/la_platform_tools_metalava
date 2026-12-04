@@ -23,4 +23,12 @@ interface ApiParameter : ApiItem {
 
     /** Declared type of this parameter. */
     val type: ApiType
+
+    /**
+     * Kotlin property initialized by this primary constructor parameter, or `null` if unrelated.
+     *
+     * Named `owningProperty` to avoid a JVM getter clash with internal
+     * `PossiblyPropertyRelated.property` on `ParameterItem`.
+     */
+    val owningProperty: ApiProperty?
 }

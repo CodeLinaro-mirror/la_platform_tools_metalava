@@ -132,10 +132,12 @@ package com.android.tools.metalava.api.model {
 
   public interface ApiField extends com.android.tools.metalava.api.model.ApiMember {
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiValue? getConstantValue();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiProperty? getOwningProperty();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType getType();
     method @InaccessibleFromKotlin public boolean isEnumConstant();
     property public abstract com.android.tools.metalava.api.model.ApiValue? constantValue;
     property public abstract boolean isEnumConstant;
+    property public abstract com.android.tools.metalava.api.model.ApiProperty? owningProperty;
     property public abstract com.android.tools.metalava.api.model.ApiType type;
   }
 
@@ -176,8 +178,10 @@ package com.android.tools.metalava.api.model {
   public interface ApiMethod extends com.android.tools.metalava.api.model.ApiCallable {
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiValue? getDefaultValue();
     method @InaccessibleFromKotlin public boolean getHasTypeParameters();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiProperty? getOwningProperty();
     property public abstract com.android.tools.metalava.api.model.ApiValue? defaultValue;
     property public abstract boolean hasTypeParameters;
+    property public abstract com.android.tools.metalava.api.model.ApiProperty? owningProperty;
   }
 
   public final class ApiModelExtensionsKt {
@@ -312,8 +316,10 @@ package com.android.tools.metalava.api.model {
 
   public interface ApiParameter extends com.android.tools.metalava.api.model.ApiItem {
     method @InaccessibleFromKotlin public String getName();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiProperty? getOwningProperty();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType getType();
     property public abstract String name;
+    property public abstract com.android.tools.metalava.api.model.ApiProperty? owningProperty;
     property public abstract com.android.tools.metalava.api.model.ApiType type;
   }
 

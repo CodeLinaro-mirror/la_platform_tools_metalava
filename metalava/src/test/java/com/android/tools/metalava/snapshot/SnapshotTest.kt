@@ -160,21 +160,27 @@ class SnapshotTest : DriverTest() {
             assertSame(snapshot, labelGetter.codebase)
             assertSame(labelGetter, label.getter)
             assertSame(label, labelGetter.property)
+            assertSame(label, labelGetter.owningProperty)
             assertSame(labelCtorParam, label.constructorParameter)
             assertSame(label, labelCtorParam.property)
+            assertSame(label, labelCtorParam.owningProperty)
 
             val count = byName.getValue("count")
             val countGetter = holder.methods.single { it.name == "getCount" }
             val countSetter = holder.methods.single { it.name == "setCount" }
             assertSame(countGetter, count.getter)
             assertSame(count, countGetter.property)
+            assertSame(count, countGetter.owningProperty)
             assertSame(countSetter, count.setter)
             assertSame(count, countSetter.property)
+            assertSame(count, countSetter.owningProperty)
+            assertNull(countSetter.parameters.single().owningProperty)
 
             val secretSetter = byName.getValue("secretSetter")
             val secretGetter = holder.methods.single { it.name == "getSecretSetter" }
             assertSame(secretGetter, secretSetter.getter)
             assertSame(secretSetter, secretGetter.property)
+            assertSame(secretSetter, secretGetter.owningProperty)
             // Private setter was filtered out of the public snapshot and must not leak from source.
             assertNull(secretSetter.setter)
 
@@ -182,6 +188,7 @@ class SnapshotTest : DriverTest() {
             val tagField = holder.fields.single { it.name == "tag" }
             assertSame(tagField, tag.backingField)
             assertSame(tag, tagField.property)
+            assertSame(tag, tagField.owningProperty)
 
             val deprecatedProp = byName.getValue("deprecatedGetter")
             val deprecatedPropGetter = holder.methods.single { it.name == "getDeprecatedGetter" }
@@ -192,6 +199,7 @@ class SnapshotTest : DriverTest() {
             val compField = holder.fields.single { it.name == "COMP_TAG" }
             assertSame(compField, compProp.backingField)
             assertSame(compProp, compField.property)
+            assertSame(compProp, compField.owningProperty)
         }
     }
 

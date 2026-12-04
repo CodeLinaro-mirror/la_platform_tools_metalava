@@ -377,6 +377,8 @@ internal class ParsedStreamingParameter(
     override val containingPackage: ApiPackage
         get() = owner.containingClass.containingPackage
 
+    override val owningProperty: ApiProperty? = null
+
     override val itemDescription: String
         get() = buildString {
             append("parameter ")
@@ -557,6 +559,7 @@ internal class ParsedMethod(
         get() = parsedTypeParameters.isNotEmpty()
 
     override val defaultValue: ApiValue? = null
+    override val owningProperty: ApiProperty? = null
 
     override val typeParameters: List<ApiTypeParameter> by
         lazy(LazyThreadSafetyMode.NONE) {
@@ -626,6 +629,8 @@ internal class ParsedField(
             val kind = if (isEnumConstant) "enum constant" else "field"
             return "$kind ${owner.qualifiedName}.$name"
         }
+
+    override val owningProperty: ApiProperty? = null
 
     override val constantValue: ApiValue? by
         lazy(LazyThreadSafetyMode.NONE) {

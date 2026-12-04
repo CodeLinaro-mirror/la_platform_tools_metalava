@@ -357,6 +357,7 @@ internal class FakeApiField(
     override val supportedTargetLanguages: Set<ApiTargetLanguage> =
         setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE)
     override val itemDescription: String = "field ${containingClass.qualifiedName}.$name"
+    override var owningProperty: ApiProperty? = null
 }
 
 internal class FakeApiMethod(
@@ -375,6 +376,7 @@ internal class FakeApiMethod(
     override val itemDescription: String = "method ${containingClass.qualifiedName}.$name()"
     override val typeParameters: List<ApiTypeParameter> = emptyList()
     override val defaultValue: ApiValue? = null
+    override var owningProperty: ApiProperty? = null
 }
 
 internal class FakeApiConstructor(
@@ -402,6 +404,7 @@ internal class FakeApiParameter(
     override val containingClass: ApiClass = parent.containingClass
     override val containingPackage: ApiPackage = parent.containingClass.containingPackage
     override val itemDescription: String = "parameter $name"
+    override var owningProperty: ApiProperty? = null
 }
 
 internal open class FakeApiType(

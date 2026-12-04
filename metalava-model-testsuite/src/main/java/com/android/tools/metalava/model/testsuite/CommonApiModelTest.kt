@@ -382,7 +382,7 @@ class CommonApiModelTest : BaseModelTest() {
 
     @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.KOTLIN)
     @Test
-    fun `Test Kotlin properties`() {
+    fun `Test Kotlin properties and owningProperty back-links`() {
         runCodebaseTest(
             signature(
                 """
@@ -394,6 +394,7 @@ class CommonApiModelTest : BaseModelTest() {
                         method public String getLabel();
                         method public int getOpenCount();
                         method public <T> int getSize(java.util.List<T>);
+                        method public void ping();
                         method protected void setCount(int);
                         method public void setOpenCount(int);
                         property public int contextual(context String ctx);
@@ -453,12 +454,18 @@ class CommonApiModelTest : BaseModelTest() {
                 val countSetter = holder.methods.single { it.name == "setCount" }
                 val tagField = holder.fields.single { it.name == "tag" }
                 assertSame(labelGetter, label.getter)
+                assertSame(label, labelGetter.owningProperty)
                 assertSame(labelCtorParam, label.constructorParameter)
+                assertSame(label, labelCtorParam.owningProperty)
                 assertSame(countGetter, count.getter)
+                assertSame(count, countGetter.owningProperty)
                 assertSame(countSetter, count.setter)
+                assertSame(count, countSetter.owningProperty)
+                assertNull(countSetter.parameters.single().owningProperty)
                 assertEquals(ApiVisibility.PROTECTED, count.propertySetterVisibility)
                 assertEquals(ApiVisibility.PUBLIC, openCount.propertySetterVisibility)
                 assertSame(tagField, tag.backingField)
+                assertSame(tag, tagField.owningProperty)
             } else {
                 // Text signature files do not link property declarations to accessor methods.
                 assertNull(label.getter)
@@ -469,11 +476,41 @@ class CommonApiModelTest : BaseModelTest() {
                 val ctxParam = byName.getValue("contextual").contextParameters.single()
                 assertEquals("ctx", ctxParam.name)
                 assertEquals("java.lang.String", ctxParam.type.toErasedTypeString())
+                assertNull(ctxParam.owningProperty)
             }
 
             val size = byName.getValue("size")
             assertEquals("java.util.List", assertNotNull(size.receiver).toErasedTypeString())
             assertEquals(listOf("T"), size.typeParameters.map { it.name })
+
+            assertNull(holder.methods.single { it.name == "ping" }.owningProperty)
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.KOTLIN)
+    @Test
+    fun `Test companion JvmField property backingField and owningProperty identity`() {
+        runCodebaseTest(
+            kotlin(
+                """
+                    package test.pkg
+
+                    class Outer {
+                        companion object {
+                            @JvmField val COMP_TAG: String = "c"
+                        }
+                    }
+                """
+            ),
+        ) {
+            val apiCodebase = codebase as ApiCodebase
+            val outer = assertNotNull(apiCodebase.findApiClass("test.pkg.Outer"))
+            val companion = assertNotNull(apiCodebase.findApiClass("test.pkg.Outer.Companion"))
+            val compField = outer.fields.single { it.name == "COMP_TAG" }
+            val compProp = companion.properties.single { it.name == "COMP_TAG" }
+
+            assertSame(compField, compProp.backingField)
+            assertSame(compProp, compField.owningProperty)
         }
     }
 }

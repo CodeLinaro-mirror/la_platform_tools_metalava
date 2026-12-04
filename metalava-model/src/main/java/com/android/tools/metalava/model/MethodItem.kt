@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiMethod
+import com.android.tools.metalava.api.model.ApiProperty
 import com.android.tools.metalava.model.value.LegacyValueFormatter
 import com.android.tools.metalava.model.value.StringValue
 import com.android.tools.metalava.model.value.Value
@@ -32,6 +33,9 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
      * Overridden to provide more specific documentation.
      */
     override var property: PropertyItem?
+
+    override val owningProperty: ApiProperty?
+        get() = property
 
     override val effectivelyDeprecated: Boolean
         get() =

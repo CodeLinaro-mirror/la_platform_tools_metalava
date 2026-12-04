@@ -167,7 +167,10 @@ class SignatureReader private constructor() {
          * [Stream] (for example, via try-with-resources or Kotlin `use`) so a future sliding-window
          * I/O backend remains drop-in compatible. Streamed [ApiClass] instances are codebase-free,
          * so [ApiClass.superClass], [ApiClass.containingClass],
-         * [com.android.tools.metalava.api.model.ApiMethod.defaultValue], and
+         * [com.android.tools.metalava.api.model.ApiMethod.defaultValue],
+         * [com.android.tools.metalava.api.model.ApiMethod.owningProperty],
+         * [com.android.tools.metalava.api.model.ApiField.owningProperty],
+         * [com.android.tools.metalava.api.model.ApiParameter.owningProperty], and
          * [com.android.tools.metalava.api.model.ApiFieldReferenceValue.resolve] return `null`,
          * [com.android.tools.metalava.api.model.ApiPackage.allClasses],
          * [com.android.tools.metalava.api.model.ApiPackage.allTypeAliases], and
