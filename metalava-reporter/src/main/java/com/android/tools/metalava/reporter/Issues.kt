@@ -15,17 +15,12 @@
  */
 package com.android.tools.metalava.reporter
 
-import java.util.Locale
-import kotlin.properties.ReadOnlyProperty
-import kotlin.reflect.KProperty
-
-object Issues {
-    private val allIssues: MutableList<Issue> = ArrayList(300)
-
+object Issues : IssueSet() {
     /** A list of all the issues. */
-    val all: List<Issue> by this::allIssues
+    val all: List<Issue>
+        get() = issues
 
-    private val nameToIssue: MutableMap<String, Issue> = HashMap(300)
+    private val nameToIssue: Map<String, Issue> by lazy { issues.associateBy { it.name } }
 
     val PARSE_ERROR by issue(Severity.ERROR)
     val DUPLICATE_SOURCE_CLASS by issue(Severity.WARNING)
@@ -363,29 +358,13 @@ object Issues {
         if (category == null) {
             emptyList()
         } else {
-            allIssues.filter { it.category.isSameOrSubCategory(category) }
+            issues.filter { it.category.isSameOrSubCategory(category) }
         }
 
-    /**
-     * Declares an [Issue] with an explicit [defaultLevel] and [category] (must not be
-     * [Category.COMPATIBILITY]).
-     */
-    private fun issue(
-        defaultLevel: Severity,
-        category: Category = Category.UNKNOWN,
-    ) = Issue(defaultLevel, category)
-
-    /**
-     * Declares an [Issue] in [category] whose default severity is [Severity.INHERIT], inheriting
-     * its effective default severity from [parent].
-     */
-    private fun issue(
-        parent: Issue,
-        category: Category,
-    ) = Issue(parent, category)
-
     class Issue
-    private constructor(
+    internal constructor(
+        /** The name of this issue */
+        val name: String,
         val defaultLevel: Severity,
         /**
          * When `level` is set to [Severity.INHERIT], this is the parent from which the issue will
@@ -394,53 +373,15 @@ object Issues {
         val parent: Issue?,
         /** Applicable category */
         val category: Category,
-    ) : ReadOnlyProperty<Issues, Issue> {
+    ) {
         init {
             if (category == Category.COMPATIBILITY) {
                 error("Issues should use a sub-category of compatibility")
             }
         }
 
-        /** The name of this issue */
-        lateinit var name: String
-            internal set
-
-        internal constructor(
-            defaultLevel: Severity,
-            category: Category = Category.UNKNOWN
-        ) : this(defaultLevel, null, category)
-
-        internal constructor(
-            parent: Issue,
-            category: Category
-        ) : this(Severity.INHERIT, parent, category)
-
-        /**
-         * Called to get the value of the delegating property; as this is the value just return it.
-         */
-        override fun getValue(thisRef: Issues, property: KProperty<*>): Issue {
-            return this
-        }
-
-        /**
-         * Called once on creation to retrieve the property delegate.
-         *
-         * Initializes the name and adds a mapping from the name to this and then just returns this
-         * as the delegate.
-         */
-        operator fun provideDelegate(thisRef: Issues, property: KProperty<*>): Issue {
-            // Initialize issue names based on the property names.
-            name = enumConstantToCamelCase(property.name)
-            nameToIssue[name] = this
-            return this
-        }
-
         override fun toString(): String {
             return "Issue $name"
-        }
-
-        init {
-            allIssues.add(this)
         }
     }
 
@@ -471,24 +412,4 @@ object Issues {
             return this == otherCategory || parent?.isSameOrSubCategory(otherCategory) == true
         }
     }
-
-    init {
-        // Make sure that every Issue was created as a property delegate using `by` and not just
-        // assigned to the field using `=`.
-        for (issue in allIssues) {
-            check(issue.name != "")
-        }
-    }
-}
-
-/**
- * Convert enum constant name to camel case starting with an upper case letter.
- *
- * e.g. `ALPHA_BETA` becomes `AlphaBeta`.
- */
-private fun enumConstantToCamelCase(name: String): String {
-    return name
-        .splitToSequence("_")
-        .map { "${it[0]}${it.substring(1).lowercase(Locale.US)}" }
-        .joinToString("")
 }
