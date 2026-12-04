@@ -20,6 +20,7 @@ import com.android.tools.metalava.Driver
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.cli.signature.ARG_SDK_INFO_FILE
+import com.android.tools.metalava.model.SDK_EXTENSION_API_FLAG_GUARDED
 import com.android.tools.metalava.testing.signature
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -510,6 +511,145 @@ class SdkExtensionApiHistoryTest : DriverTest() {
                     </class>
                 </api>
             """
+        )
+    }
+
+    @Test
+    fun `Test api-versions ignores SdkExtensionApi FLAG_GUARDED in current API`() {
+        // Simulates the post-finalization drift window: extension 10 has the resolved floor (33)
+        // for `Drift`, while current API still has `FLAG_GUARDED` (1000000000) on `Drift`, plus a
+        // brand-new unfinalized method and class with `FLAG_GUARDED`.
+        val apiVersionsXml =
+            generateApiVersions(
+                extensionVersions =
+                    mapOf(
+                        10 to
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  @SdkExtensionApi(33) public class Drift {
+                                    ctor public Drift();
+                                  }
+                                }
+                            """
+                    ),
+                currentApi =
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          @SdkExtensionApi($SDK_EXTENSION_API_FLAG_GUARDED) public class Drift {
+                            ctor public Drift();
+                            method @SdkExtensionApi($SDK_EXTENSION_API_FLAG_GUARDED) public void newFlagGuardedMethod();
+                          }
+                          @SdkExtensionApi($SDK_EXTENSION_API_FLAG_GUARDED) public class NewFlagGuardedClass {
+                            ctor public NewFlagGuardedClass();
+                          }
+                        }
+                    """,
+                symbols = "",
+            )
+
+        // TODO(b/507875039): Ignore FLAG_GUARDED in current API so `Drift` retains
+        //  `module="module"` and `sdks="33:10,34:10"` from extension 10 instead of losing them.
+        apiVersionsXml.checkApiVersionsXmlContent(
+            """
+                <?xml version="1.0" encoding="utf-8"?>
+                <api version="3" min="33">
+                    <sdk id="30" shortname="R-ext" name="R Extensions" reference="android/os/Build${'$'}VERSION_CODES${'$'}R"/>
+                    <sdk id="31" shortname="S-ext" name="S Extensions" reference="android/os/Build${'$'}VERSION_CODES${'$'}S"/>
+                    <sdk id="33" shortname="T-ext" name="T Extensions" reference="android/os/Build${'$'}VERSION_CODES${'$'}TIRAMISU"/>
+                    <sdk id="34" shortname="U-ext" name="U Extensions" reference="android/os/Build${'$'}VERSION_CODES${'$'}UPSIDE_DOWN_CAKE"/>
+                    <sdk id="1000000" shortname="AD_SERVICES-ext" name="Ad Services Extensions" reference="android/os/ext/SdkExtensions${'$'}AD_SERVICES"/>
+                    <class name="test/pkg/Drift" since="34">
+                        <method name="&lt;init>()V"/>
+                        <method name="newFlagGuardedMethod()V" sdks="0:34"/>
+                    </class>
+                    <class name="test/pkg/NewFlagGuardedClass" since="34">
+                        <method name="&lt;init>()V"/>
+                    </class>
+                </api>
+            """
+        )
+    }
+
+    @Test
+    fun `Test api-versions ignores SdkExtensionApi FLAG_GUARDED on class alongside symbol rule`() {
+        // During migration when a module still has `<symbol>` rules, a class with FLAG_GUARDED in
+        // current API alongside a matching extension snapshot and `<symbol>` rule must not cause a
+        // disagreement error.
+        generateApiVersions(
+            extensionVersions =
+                mapOf(
+                    10 to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              @SdkExtensionApi(33) public class Drift {
+                                ctor public Drift();
+                              }
+                            }
+                        """
+                ),
+            currentApi =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @SdkExtensionApi($SDK_EXTENSION_API_FLAG_GUARDED) public class Drift {
+                        ctor public Drift();
+                      }
+                    }
+                """,
+            symbols =
+                """
+                    <symbol jar="module" pattern="test.pkg.Drift" sdks="T-ext,U-ext" />
+                """,
+            // TODO(b/507875039): Ignore FLAG_GUARDED so this succeeds and preserves
+            //  `sdks="33:10,34:10"` instead of failing with a `<symbol>` rule disagreement.
+            expectedError =
+                """
+                    Aborting: test.pkg.Drift has @SdkExtensionApi($SDK_EXTENSION_API_FLAG_GUARDED) with sdks="" but its <symbol> rule in sdk-extensions-info.xml has sdks="T-ext,U-ext"; they must agree
+                """,
+        )
+    }
+
+    @Test
+    fun `Test api-versions ignores SdkExtensionApi FLAG_GUARDED on member alongside symbol rule`() {
+        // During migration when a module still has `<symbol>` rules, a brand-new FLAG_GUARDED
+        // method inside an unannotated class covered by a `<symbol>` rule must not cause a
+        // disagreement error.
+        generateApiVersions(
+            extensionVersions =
+                mapOf(
+                    10 to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class MemberDrift {
+                                ctor public MemberDrift();
+                              }
+                            }
+                        """
+                ),
+            currentApi =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class MemberDrift {
+                        ctor public MemberDrift();
+                        method @SdkExtensionApi($SDK_EXTENSION_API_FLAG_GUARDED) public void newFlagGuardedMethod();
+                      }
+                    }
+                """,
+            symbols =
+                """
+                    <symbol jar="module" pattern="test.pkg.MemberDrift" sdks="T-ext,U-ext" />
+                """,
+            // TODO(b/507875039): Ignore FLAG_GUARDED on the member so this succeeds instead of
+            //  failing with a `<symbol>` rule disagreement.
+            expectedError =
+                """
+                    Aborting: test.pkg.MemberDrift#newFlagGuardedMethod has @SdkExtensionApi($SDK_EXTENSION_API_FLAG_GUARDED) with sdks="" but its <symbol> rule in sdk-extensions-info.xml has sdks="T-ext,U-ext"; they must agree
+                """,
         )
     }
 }

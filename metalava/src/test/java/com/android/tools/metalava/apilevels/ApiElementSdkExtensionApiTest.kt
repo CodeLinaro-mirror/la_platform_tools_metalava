@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.apilevels
 
+import com.android.tools.metalava.model.SDK_EXTENSION_API_FLAG_GUARDED
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import org.junit.Test
@@ -107,5 +108,38 @@ class ApiElementSdkExtensionApiTest {
             ),
             methods,
         )
+    }
+
+    @Test
+    fun `Test FLAG_GUARDED floor is ignored`() {
+        val unannotated = ApiElement("unannotated()V")
+        api34.updateSdkExtensionApi(unannotated, SDK_EXTENSION_API_FLAG_GUARDED)
+        // TODO(b/507875039): Ignore SDK_EXTENSION_API_FLAG_GUARDED so sdkExtensionApi stays null.
+        assertEquals(SDK_EXTENSION_API_FLAG_GUARDED, unannotated.sdkExtensionApi)
+
+        val historical = ApiElement("historical()V")
+        api34.updateSdkExtensionApi(historical, 33)
+        extUpdater(10).updateSdkExtensionApi(historical, SDK_EXTENSION_API_FLAG_GUARDED)
+        // TODO(b/507875039): Ignore SDK_EXTENSION_API_FLAG_GUARDED so floor 33 is preserved.
+        assertEquals(SDK_EXTENSION_API_FLAG_GUARDED, historical.sdkExtensionApi)
+
+        // During the drift window, current API carries FLAG_GUARDED while the finalized extension
+        // signature loaded after it carries the concrete floor (33).
+        val drift = ApiElement("drift()V")
+        current35.updateSdkExtensionApi(drift, SDK_EXTENSION_API_FLAG_GUARDED)
+        // TODO(b/507875039): Ignore SDK_EXTENSION_API_FLAG_GUARDED from current API so
+        //  sdkExtensionApi stays null before extension versions are processed.
+        assertEquals(SDK_EXTENSION_API_FLAG_GUARDED, drift.sdkExtensionApi)
+        extUpdater(10).updateSdkExtensionApi(drift, 33)
+        // TODO(b/507875039): Do not lock sdkExtensionApiFromCurrent, so the extension floor 33 is
+        //  used.
+        assertEquals(SDK_EXTENSION_API_FLAG_GUARDED, drift.sdkExtensionApi)
+
+        val currentOverHistorical = ApiElement("currentOverHistorical()V")
+        api34.updateSdkExtensionApi(currentOverHistorical, 33)
+        current35.updateSdkExtensionApi(currentOverHistorical, SDK_EXTENSION_API_FLAG_GUARDED)
+        // TODO(b/507875039): Ignore SDK_EXTENSION_API_FLAG_GUARDED from current API so the
+        //  existing concrete historical floor (33) is preserved.
+        assertEquals(SDK_EXTENSION_API_FLAG_GUARDED, currentOverHistorical.sdkExtensionApi)
     }
 }
