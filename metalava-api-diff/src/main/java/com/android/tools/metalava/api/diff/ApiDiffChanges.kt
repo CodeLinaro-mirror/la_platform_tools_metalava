@@ -171,6 +171,20 @@ interface ApiClassChange {
      */
     val addedInterfaces: List<ApiClassType>
 
+    /**
+     * Unmodifiable list of permitted direct subtypes (from explicit `permits` clauses or implicit
+     * same-package sealed subtypes) removed from the sealed class or interface, sorted in ascending
+     * qualified-name order.
+     */
+    val removedPermitTypes: List<ApiClassType>
+
+    /**
+     * Unmodifiable list of permitted direct subtypes (from explicit `permits` clauses or implicit
+     * same-package sealed subtypes) added to the sealed class or interface, sorted in ascending
+     * qualified-name order.
+     */
+    val addedPermitTypes: List<ApiClassType>
+
     /** Visibility, modifier, and `forRemoval` changes on the class. */
     val modifierChanges: ApiModifierChanges
 

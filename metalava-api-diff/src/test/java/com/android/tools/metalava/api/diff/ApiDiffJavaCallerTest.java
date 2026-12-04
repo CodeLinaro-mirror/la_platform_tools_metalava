@@ -117,6 +117,8 @@ public class ApiDiffJavaCallerTest {
                         changes.hasSuperClassChanged();
                         changes.getRemovedInterfaces();
                         changes.getAddedInterfaces();
+                        changes.getRemovedPermitTypes();
+                        changes.getAddedPermitTypes();
                         changes.getModifierChanges().getAddedModifiers();
                         changes.getModifierChanges().getRemovedModifiers();
                         changes.getModifierChanges().hasVisibilityChanged();

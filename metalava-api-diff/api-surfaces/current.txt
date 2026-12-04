@@ -21,21 +21,25 @@ package com.android.tools.metalava.api.diff {
 
   public interface ApiClassChange {
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClassType> getAddedInterfaces();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClassType> getAddedPermitTypes();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.diff.ApiAnnotationChanges getAnnotationChanges();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.diff.ApiDocChange? getDocChange();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.diff.ApiModifierChanges getModifierChanges();
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClassType> getRemovedInterfaces();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClassType> getRemovedPermitTypes();
     method public boolean hasDeclarationChanges();
     method public boolean hasKindChanged();
     method public boolean hasSuperClassChanged();
     method public boolean hasTypeParametersChanged();
     method @InaccessibleFromKotlin public boolean isNewlyDeprecated();
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> addedInterfaces;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> addedPermitTypes;
     property public abstract com.android.tools.metalava.api.diff.ApiAnnotationChanges annotationChanges;
     property public abstract com.android.tools.metalava.api.diff.ApiDocChange? docChange;
     property public abstract boolean isNewlyDeprecated;
     property public abstract com.android.tools.metalava.api.diff.ApiModifierChanges modifierChanges;
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> removedInterfaces;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> removedPermitTypes;
   }
 
   public interface ApiClassDiffStats {

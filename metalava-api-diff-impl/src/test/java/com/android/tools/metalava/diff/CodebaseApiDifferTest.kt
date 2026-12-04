@@ -3450,6 +3450,73 @@ class CodebaseApiDifferTest {
             .isTrue()
     }
 
+    @Test
+    fun `sealed permitTypes additions and removals are tracked`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public sealed class Shape permits test.pkg.Circle test.pkg.Square {
+                  }
+                  public final class Circle extends test.pkg.Shape {
+                    ctor public Circle();
+                  }
+                  public final class Square extends test.pkg.Shape {
+                    ctor public Square();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public sealed class Shape permits test.pkg.Circle test.pkg.Triangle {
+                  }
+                  public final class Circle extends test.pkg.Shape {
+                    ctor public Circle();
+                  }
+                  public final class Triangle extends test.pkg.Shape {
+                    ctor public Triangle();
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        val shapeChange = result.classChanges.getValue("Shape")
+        assertThat(shapeChange.hasDeclarationChanges()).isTrue()
+        assertThat(shapeChange.removedPermitTypes.map { it.qualifiedName })
+            .containsExactly("test.pkg.Square")
+        assertThat(shapeChange.addedPermitTypes.map { it.qualifiedName })
+            .containsExactly("test.pkg.Triangle")
+
+        // Explicit permits vs implicit sealed subtypes in a package with an uppercase segment must
+        // match cleanly by qualified name without outerClassType-induced remove+add churn.
+        val explicitPermitsApi =
+            """
+                // Signature format: 5.0
+                package test.Pkg {
+                  public sealed class Shape permits test.Pkg.Circle {
+                  }
+                  public final class Circle extends test.Pkg.Shape {
+                    ctor public Circle();
+                  }
+                }
+            """
+        val implicitPermitsApi =
+            """
+                // Signature format: 5.0
+                package test.Pkg {
+                  public sealed class Shape {
+                  }
+                  public final class Circle extends test.Pkg.Shape {
+                    ctor public Circle();
+                  }
+                }
+            """
+        val uppercasePkgResult = runDiff(explicitPermitsApi, implicitPermitsApi)
+        assertThat(uppercasePkgResult.classChanges).isEmpty()
+    }
+
     private class RecordingListener : ApiDiffListener {
         val events = mutableListOf<String>()
         val packageChanges = mutableMapOf<String, ApiPackageChange>()

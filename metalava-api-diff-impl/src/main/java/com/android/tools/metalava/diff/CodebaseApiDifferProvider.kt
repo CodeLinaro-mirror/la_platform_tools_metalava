@@ -755,6 +755,8 @@ private class DiffEngine(
             diffTypeLists(old.interfaceTypes, new.interfaceTypes) {
                 classTypeComparisonKey(it, options.shouldTrackNullability)
             }
+        val (removedPermitTypes, addedPermitTypes) =
+            diffTypeLists(old.permitTypes, new.permitTypes) { it.qualifiedName }
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
         val annotationChanges =
             if (options.shouldTrackAnnotations) {
@@ -770,6 +772,8 @@ private class DiffEngine(
             superClassChanged = superClassChanged,
             removedInterfaces = removedInterfaces,
             addedInterfaces = addedInterfaces,
+            removedPermitTypes = removedPermitTypes,
+            addedPermitTypes = addedPermitTypes,
             modifierChanges = modifierChanges,
             annotationChanges = annotationChanges,
             docChange = docChange,
@@ -1453,6 +1457,8 @@ private class SimpleApiClassChange(
     private val superClassChanged: Boolean,
     override val removedInterfaces: List<ApiClassType>,
     override val addedInterfaces: List<ApiClassType>,
+    override val removedPermitTypes: List<ApiClassType>,
+    override val addedPermitTypes: List<ApiClassType>,
     override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
     override val docChange: ApiDocChange?,
@@ -1470,6 +1476,8 @@ private class SimpleApiClassChange(
             superClassChanged ||
             removedInterfaces.isNotEmpty() ||
             addedInterfaces.isNotEmpty() ||
+            removedPermitTypes.isNotEmpty() ||
+            addedPermitTypes.isNotEmpty() ||
             !modifierChanges.isEmpty ||
             !annotationChanges.isEmpty ||
             docChange != null
