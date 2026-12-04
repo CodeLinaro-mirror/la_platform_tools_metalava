@@ -21,6 +21,7 @@ import com.android.tools.metalava.model.Assertions
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
+import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
@@ -579,6 +580,273 @@ class ComparisonVisitorTest : BaseTemporaryFolderOwner(), Assertions {
             "class test.pkg.Foo was removed",
             differences.sorted().joinToString("\n"),
         )
+    }
+
+    @Test
+    fun `field moved from superclass to subclass`() {
+        val old =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "old.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Base {
+                                field public static final int VALUE = 1;
+                              }
+                              public class Sub extends test.pkg.Base {
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+        val new =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "new.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Base {
+                                field public static final int VALUE = 1;
+                              }
+                              public class Sub extends test.pkg.Base {
+                                field public static final int VALUE = 1;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+
+        val events = mutableListOf<String>()
+        CodebaseComparator.compare(
+            object : ComparisonVisitor() {
+                override fun compareFieldItems(old: FieldItem, new: FieldItem) {
+                    events +=
+                        "compare ${old.describe()} (inheritedFrom=${old.inheritedFrom}) -> ${new.describe()}"
+                }
+
+                override fun addedFieldItem(new: FieldItem) {
+                    events += "added ${new.describe()}"
+                }
+            },
+            old = old,
+            new = new,
+        )
+
+        // TODO(b/593405174): Match Sub.VALUE against the inherited field from Base instead of
+        // reporting added.
+        assertEquals(
+            """
+                compare field test.pkg.Base.VALUE (inheritedFrom=null) -> field test.pkg.Base.VALUE
+                added field test.pkg.Sub.VALUE
+            """
+                .trimIndent(),
+            events.joinToString("\n"),
+        )
+    }
+
+    @Test
+    fun `field removed from superclass and added to subclass`() {
+        val old =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "old.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Base {
+                                field public static final int VALUE = 1;
+                              }
+                              public class Sub extends test.pkg.Base {
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+        val new =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "new.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Base {
+                              }
+                              public class Sub extends test.pkg.Base {
+                                field public static final int VALUE = 1;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+
+        val events = mutableListOf<String>()
+        CodebaseComparator.compare(
+            object : ComparisonVisitor() {
+                override fun compareFieldItems(old: FieldItem, new: FieldItem) {
+                    events +=
+                        "compare ${old.describe()} (inheritedFrom=${old.inheritedFrom}) -> ${new.describe()}"
+                }
+
+                override fun addedFieldItem(new: FieldItem) {
+                    events += "added ${new.describe()}"
+                }
+
+                override fun removedFieldItem(old: FieldItem, from: ClassItem) {
+                    events += "removed ${old.describe()} from ${from.describe()}"
+                }
+            },
+            old = old,
+            new = new,
+        )
+
+        // TODO(b/593405174): Match Sub.VALUE against the inherited field from Base instead of
+        // reporting added.
+        assertEquals(
+            """
+                removed field test.pkg.Base.VALUE from class test.pkg.Base
+                added field test.pkg.Sub.VALUE
+            """
+                .trimIndent(),
+            events.joinToString("\n"),
+        )
+    }
+
+    @Test
+    fun `field excluded by surfaceFilter on same class does not re-match itself`() {
+        val old =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "old.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Bar {
+                                field public int field;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+        val new =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "new.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Bar {
+                                field @test.pkg.SystemApi public int field;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+
+        val events = mutableListOf<String>()
+        CodebaseComparator.compare(
+            object : ComparisonVisitor() {
+                override fun compareFieldItems(old: FieldItem, new: FieldItem) {
+                    events += "compare ${old.describe()} -> ${new.describe()}"
+                }
+
+                override fun addedFieldItem(new: FieldItem) {
+                    events += "added ${new.describe()}"
+                }
+            },
+            old = old,
+            new = new,
+            surfaceFilter =
+                filterPredicate { item ->
+                    item !is FieldItem ||
+                        item.modifiers.findAnnotation("test.pkg.SystemApi") != null
+                },
+        )
+
+        assertEquals("added field test.pkg.Bar.field", events.joinToString("\n"))
+    }
+
+    @Test
+    fun `superclass field excluded by referenceFilter does not match subclass addition`() {
+        val old =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "old.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Base {
+                                field public int HIDDEN;
+                              }
+                              public class Sub extends test.pkg.Base {
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+        val new =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "new.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Base {
+                              }
+                              public class Sub extends test.pkg.Base {
+                                field @test.pkg.Visible public int HIDDEN;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+
+        val events = mutableListOf<String>()
+        val filter = filterPredicate { item ->
+            item !is FieldItem || item.modifiers.findAnnotation("test.pkg.Visible") != null
+        }
+        CodebaseComparator.compare(
+            object : ComparisonVisitor() {
+                override fun compareFieldItems(old: FieldItem, new: FieldItem) {
+                    events += "compare ${old.describe()} -> ${new.describe()}"
+                }
+
+                override fun addedFieldItem(new: FieldItem) {
+                    events += "added ${new.describe()}"
+                }
+            },
+            old = old,
+            new = new,
+            surfaceFilter = filter,
+            referenceFilter = filter,
+        )
+
+        assertEquals("added field test.pkg.Sub.HIDDEN", events.joinToString("\n"))
     }
 
     @Test
