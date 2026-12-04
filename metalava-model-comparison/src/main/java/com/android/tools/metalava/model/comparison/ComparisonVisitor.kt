@@ -314,6 +314,7 @@ object CodebaseComparator {
                                     new,
                                     oldParent,
                                     visitor,
+                                    referenceFilter,
                                     requiredTargetLanguage,
                                 )
                             }
@@ -342,6 +343,7 @@ object CodebaseComparator {
                                         new,
                                         oldParent,
                                         visitor,
+                                        referenceFilter,
                                         requiredTargetLanguage,
                                     )
                                 }
@@ -413,6 +415,7 @@ object CodebaseComparator {
                             new,
                             oldParent,
                             visitor,
+                            referenceFilter,
                             requiredTargetLanguage,
                         )
                     }
@@ -450,12 +453,13 @@ object CodebaseComparator {
         new: SelectableItem,
         oldParent: SelectableItem?,
         visitor: ComparisonVisitor,
+        referenceFilter: FilterPredicate?,
         requiredTargetLanguage: TargetLanguage?,
     ) {
-        // If it's a method/property, we may not have added a new method/property,
-        // we may simply have inherited it previously and overriding
+        // If it's a method, field, or property, we may not have added a new member;
+        // we may simply have inherited it previously and redeclared or overridden
         // it now (or in the case of signature files, identical overrides
-        // are not explicitly listed and therefore not added to the model)
+        // are not explicitly listed and therefore not added to the model).
         val inherited =
             if (new is MethodItem && oldParent is ClassItem) {
                 val superMethod =
@@ -474,6 +478,23 @@ object CodebaseComparator {
                         )
                     }
                 superMethod?.duplicate(oldParent)
+            } else if (new is FieldItem && oldParent is ClassItem) {
+                val superField =
+                    if (requiredTargetLanguage == null) {
+                        oldParent.findField(
+                            fieldName = new.name,
+                            includeSuperClasses = true,
+                            includeInterfaces = true,
+                        )
+                    } else {
+                        findFieldInHierarchy(oldParent, new.name, requiredTargetLanguage)
+                    }
+                // Exclude fields declared directly on oldParent (e.g. a base-surface field
+                // filtered out by surfaceFilter in the equal-item branch) and fields outside
+                // the reference API surface.
+                superField
+                    ?.takeIf { it.containingClass != oldParent && referenceFilter.testOrTrue(it) }
+                    ?.duplicate(oldParent)
             } else if (new is PropertyItem && oldParent is ClassItem) {
                 val superProperty =
                     if (requiredTargetLanguage == null) {

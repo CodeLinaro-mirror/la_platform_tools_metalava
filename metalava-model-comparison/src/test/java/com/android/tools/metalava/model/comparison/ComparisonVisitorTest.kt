@@ -640,12 +640,10 @@ class ComparisonVisitorTest : BaseTemporaryFolderOwner(), Assertions {
             new = new,
         )
 
-        // TODO(b/593405174): Match Sub.VALUE against the inherited field from Base instead of
-        // reporting added.
         assertEquals(
             """
                 compare field test.pkg.Base.VALUE (inheritedFrom=null) -> field test.pkg.Base.VALUE
-                added field test.pkg.Sub.VALUE
+                compare field test.pkg.Sub.VALUE (inheritedFrom=class test.pkg.Base) -> field test.pkg.Sub.VALUE
             """
                 .trimIndent(),
             events.joinToString("\n"),
@@ -713,12 +711,10 @@ class ComparisonVisitorTest : BaseTemporaryFolderOwner(), Assertions {
             new = new,
         )
 
-        // TODO(b/593405174): Match Sub.VALUE against the inherited field from Base instead of
-        // reporting added.
         assertEquals(
             """
                 removed field test.pkg.Base.VALUE from class test.pkg.Base
-                added field test.pkg.Sub.VALUE
+                compare field test.pkg.Sub.VALUE (inheritedFrom=class test.pkg.Base) -> field test.pkg.Sub.VALUE
             """
                 .trimIndent(),
             events.joinToString("\n"),
