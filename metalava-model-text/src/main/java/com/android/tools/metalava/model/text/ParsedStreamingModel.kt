@@ -29,6 +29,7 @@ import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiParameter
+import com.android.tools.metalava.api.model.ApiProperty
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiTypeAlias
@@ -329,6 +330,7 @@ internal class ParsedClass(
     override val constructors: List<ParsedConstructor> = constructors
     override val methods: List<ParsedMethod> = methods
     override val fields: List<ParsedField> = fields
+    override val properties: List<ApiProperty> = emptyList()
     override val permitTypes: List<ApiClassType> by
         lazy(LazyThreadSafetyMode.NONE) {
             header.explicitPermitTypeStrings

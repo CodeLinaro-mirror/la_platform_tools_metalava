@@ -176,5 +176,34 @@ public class ApiModelJavaCallerTest {
         assertThat(codebase.getAllTypeAliases()).containsExactly(alias);
         assertThat(codebase.findApiTypeAlias("test.java.StringList")).isSameInstanceAs(alias);
         assertThat(codebase.findApiTypeAlias("test.java.Missing")).isNull();
+
+        FakeApiProperty prop =
+                new FakeApiProperty(
+                        "label",
+                        enumCls,
+                        new FakeApiClassType("java.lang.String", Collections.emptyList()),
+                        method,
+                        null,
+                        found,
+                        null,
+                        null,
+                        Collections.emptyList(),
+                        ApiVisibility.PROTECTED,
+                        new FakeApiModifiers());
+        enumCls.getPropertyList().add(prop);
+        assertThat(cdef.getProperties()).containsExactly(prop);
+        ApiProperty apiProp = cdef.getProperties().get(0);
+        assertThat(apiProp.getName()).isEqualTo("label");
+        assertThat(apiProp.getType().toSimpleTypeString()).isEqualTo("String");
+        assertThat(apiProp.getGetter()).isSameInstanceAs(method);
+        assertThat(apiProp.getSetter()).isNull();
+        assertThat(apiProp.getBackingField()).isSameInstanceAs(found);
+        assertThat(apiProp.getConstructorParameter()).isNull();
+        assertThat(apiProp.getReceiver()).isNull();
+        assertThat(apiProp.getContextParameters()).isEmpty();
+        assertThat(apiProp.getPropertySetterVisibility()).isEqualTo(ApiVisibility.PROTECTED);
+        assertThat(apiProp.getTypeParameters()).isEmpty();
+        assertThat(apiProp.getSupportedTargetLanguages())
+                .containsExactly(ApiTargetLanguage.KOTLIN);
     }
 }

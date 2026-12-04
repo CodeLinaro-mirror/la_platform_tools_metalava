@@ -53,10 +53,12 @@ import com.android.tools.metalava.model.item.AbstractSourceFile
 import com.android.tools.metalava.model.item.DefaultCodebase
 import com.android.tools.metalava.model.item.DefaultCodebaseAssembler
 import com.android.tools.metalava.model.item.DefaultItemFactory
+import com.android.tools.metalava.model.item.DefaultPropertyItem
 import com.android.tools.metalava.model.item.PackageInfo
 import com.android.tools.metalava.model.snapshottingFactory
 import com.android.tools.metalava.model.type.TypeParameterListAndFactory
 import com.android.tools.metalava.model.value.provider
+import com.android.tools.metalava.model.visitors.unwrapDelegatingItem
 import com.android.tools.metalava.reporter.FileLocation
 import java.util.IdentityHashMap
 
@@ -145,6 +147,31 @@ private constructor(
      * filtering.
      */
     private lateinit var revertPostProcessor: SnapshotRevertPostProcessor
+
+    /**
+     * Whether the initial `codebase.accept(definitionVisitor)` pass has completed.
+     *
+     * While `false`, property accessors for on-demand referenced classes created by
+     * [createClassFromUnderlyingModel] are wired together at the end of the definition pass; once
+     * `true`, they are wired as soon as the outermost reference visit completes.
+     */
+    private var definitionPassComplete = false
+
+    /**
+     * Maps original [Item]s visited during the active snapshot pass to their snapshotted
+     * counterparts so [wirePropertyAccessors] can remap property accessors onto snapshotted items
+     * and wire inverse [com.android.tools.metalava.model.PossiblyPropertyRelated.property]
+     * pointers.
+     */
+    private val snapshotItems = IdentityHashMap<Item, Item>()
+
+    /**
+     * Snapshotted properties paired with their original [PropertyItem] awaiting accessor wiring.
+     */
+    private val pendingPropertyLinks = mutableListOf<Pair<DefaultPropertyItem, PropertyItem>>()
+
+    /** Re-entrancy depth for on-demand [createClassFromUnderlyingModel] reference visits. */
+    private var referenceVisitDepth = 0
 
     override fun visitCodebase(codebase: Codebase) {
         this.originalCodebase = codebase
@@ -538,6 +565,7 @@ private constructor(
         }
 
         containingClass.addMethod(newMethod)
+        snapshotItems[method.unwrapDelegatingItem()] = newMethod
     }
 
     override fun visitField(field: FieldItem) {
@@ -572,6 +600,7 @@ private constructor(
         newField.copySelectedApiVariants(fieldToSnapshot, field)
 
         containingClass.addField(newField)
+        snapshotItems[field.unwrapDelegatingItem()] = newField
     }
 
     override fun visitProperty(property: PropertyItem) {
@@ -603,10 +632,6 @@ private constructor(
                     name = propertyToSnapshot.name,
                     containingClass = containingClass,
                     type = propertyToSnapshot.type.snapshot(),
-                    getter = property.getter,
-                    setter = property.setter,
-                    constructorParameter = property.constructorParameter,
-                    backingField = property.backingField,
                     receiver = property.receiver?.snapshot(),
                     typeParameterList = typeParameterList,
                     setterVisibility = property.setterVisibility,
@@ -621,6 +646,50 @@ private constructor(
         newProperty.copySelectedApiVariants(propertyToSnapshot, property)
 
         containingClass.addProperty(newProperty)
+        if (newProperty is DefaultPropertyItem) {
+            pendingPropertyLinks.add(newProperty to property.unwrapDelegatingItem())
+        }
+    }
+
+    /**
+     * Remaps pending snapshotted properties onto their snapshotted accessors (or `null` when an
+     * accessor is not present in [snapshotCodebase]), sets inverse
+     * [com.android.tools.metalava.model.PossiblyPropertyRelated.property] pointers, and clears
+     * transient snapshot maps immediately afterward.
+     *
+     * For [com.android.tools.metalava.model.PropertyItem.backingField], falls back to
+     * [FieldItem.findCorrespondingItemIn] on a [snapshotItems] miss so companion properties
+     * snapshotted on demand in a later pass still link to a backing field on an already-snapshotted
+     * enclosing class.
+     */
+    private fun wirePropertyAccessors() {
+        try {
+            for ((snapshotProperty, originalProperty) in pendingPropertyLinks) {
+                snapshotProperty.linkAccessors(
+                    getter =
+                        originalProperty.getter?.let {
+                            snapshotItems[it.unwrapDelegatingItem()] as? MethodItem
+                        },
+                    setter =
+                        originalProperty.setter?.let {
+                            snapshotItems[it.unwrapDelegatingItem()] as? MethodItem
+                        },
+                    constructorParameter =
+                        originalProperty.constructorParameter?.let {
+                            snapshotItems[it.unwrapDelegatingItem()] as? ParameterItem
+                        },
+                    backingField =
+                        originalProperty.backingField?.let { originalField ->
+                            val unwrappedField = originalField.unwrapDelegatingItem()
+                            (snapshotItems[unwrappedField] as? FieldItem)
+                                ?: unwrappedField.findCorrespondingItemIn(snapshotCodebase)
+                        },
+                )
+            }
+        } finally {
+            pendingPropertyLinks.clear()
+            snapshotItems.clear()
+        }
     }
 
     override fun createPackageFromUnderlyingModel(qualifiedName: String): PackageItem? {
@@ -634,7 +703,19 @@ private constructor(
         val originalClass = originalCodebase.resolveClass(qualifiedName) ?: return null
 
         // Take a snapshot of a class that is referenced from, but not defined within, the snapshot.
-        originalClass.accept(referenceVisitor)
+        if (definitionPassComplete) {
+            referenceVisitDepth++
+            try {
+                originalClass.accept(referenceVisitor)
+            } finally {
+                referenceVisitDepth--
+                if (referenceVisitDepth == 0) {
+                    wirePropertyAccessors()
+                }
+            }
+        } else {
+            originalClass.accept(referenceVisitor)
+        }
 
         // Find the newly added class, if no class was added then it is not part of this snapshot
         // so return `null`.
@@ -887,6 +968,8 @@ private constructor(
             // then apply that visitor to the input codebase.
             val definitionVisitor = definitionVisitorFactory(taker)
             codebase.accept(definitionVisitor)
+            taker.wirePropertyAccessors()
+            taker.definitionPassComplete = true
 
             taker.revertPostProcessor.postProcessSnapshot()
 
@@ -989,19 +1072,24 @@ private constructor(
                         currentParameter.name
                     }
 
-                itemFactory.createParameterItem(
-                    fileLocationSource = parameterItem.fileLocationSource,
-                    sourcePosition = parameterItem.sourcePosition,
-                    sourceLanguage = parameterItem.sourceLanguage,
-                    modifiers = snapshotModifiers(parameterItem, currentParameter),
-                    name = name,
-                    publicName = publicName,
-                    containingItem = containingItem,
-                    parameterIndex = parameterItem.parameterIndex,
-                    type = parameterItem.type.snapshot(),
-                    hasDefaultValue = parameterItem.hasDefaultValue,
-                    kind = parameterItem.kind,
-                )
+                val newParameter =
+                    itemFactory.createParameterItem(
+                        fileLocationSource = parameterItem.fileLocationSource,
+                        sourcePosition = parameterItem.sourcePosition,
+                        sourceLanguage = parameterItem.sourceLanguage,
+                        modifiers = snapshotModifiers(parameterItem, currentParameter),
+                        name = name,
+                        publicName = publicName,
+                        containingItem = containingItem,
+                        parameterIndex = parameterItem.parameterIndex,
+                        type = parameterItem.type.snapshot(),
+                        hasDefaultValue = parameterItem.hasDefaultValue,
+                        kind = parameterItem.kind,
+                    )
+                if (containingItem is ConstructorItem) {
+                    snapshotItems[currentParameter.unwrapDelegatingItem()] = newParameter
+                }
+                newParameter
             }
         }
 

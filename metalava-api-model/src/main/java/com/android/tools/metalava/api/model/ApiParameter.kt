@@ -16,7 +16,7 @@
 
 package com.android.tools.metalava.api.model
 
-/** Read-only view of a formal parameter on an [ApiCallable]. */
+/** Read-only view of a formal parameter on an [ApiCallable] or [ApiProperty]. */
 interface ApiParameter : ApiItem {
     /** Parameter name (or synthetic name when unavailable in signature input). */
     val name: String

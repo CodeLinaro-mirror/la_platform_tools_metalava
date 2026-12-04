@@ -45,6 +45,7 @@ package com.android.tools.metalava.api.model {
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiMethod> getMethods();
     method @InaccessibleFromKotlin public default String getPackageName();
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClassType> getPermitTypes();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiProperty> getProperties();
     method @InaccessibleFromKotlin public String getSimpleName();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClass? getSuperClass();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClassType? getSuperClassType();
@@ -58,6 +59,7 @@ package com.android.tools.metalava.api.model {
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiMethod> methods;
     property public default String packageName;
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> permitTypes;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiProperty> properties;
     property public abstract String qualifiedName;
     property public abstract String simpleName;
     property public abstract com.android.tools.metalava.api.model.ApiClass? superClass;
@@ -312,6 +314,25 @@ package com.android.tools.metalava.api.model {
     method @InaccessibleFromKotlin public String getName();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType getType();
     property public abstract String name;
+    property public abstract com.android.tools.metalava.api.model.ApiType type;
+  }
+
+  public interface ApiProperty extends com.android.tools.metalava.api.model.ApiMember com.android.tools.metalava.api.model.ApiTypeParameterOwner {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiField? getBackingField();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiParameter? getConstructorParameter();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiParameter> getContextParameters();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiMethod? getGetter();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiVisibility? getPropertySetterVisibility();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType? getReceiver();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiMethod? getSetter();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType getType();
+    property public abstract com.android.tools.metalava.api.model.ApiField? backingField;
+    property public abstract com.android.tools.metalava.api.model.ApiParameter? constructorParameter;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiParameter> contextParameters;
+    property public abstract com.android.tools.metalava.api.model.ApiMethod? getter;
+    property public abstract com.android.tools.metalava.api.model.ApiVisibility? propertySetterVisibility;
+    property public abstract com.android.tools.metalava.api.model.ApiType? receiver;
+    property public abstract com.android.tools.metalava.api.model.ApiMethod? setter;
     property public abstract com.android.tools.metalava.api.model.ApiType type;
   }
 

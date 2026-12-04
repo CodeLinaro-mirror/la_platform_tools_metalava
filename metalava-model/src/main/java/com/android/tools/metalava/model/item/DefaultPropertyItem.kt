@@ -44,10 +44,10 @@ internal class DefaultPropertyItem(
     name: String,
     containingClass: ClassItem,
     type: TypeItem,
-    override val getter: MethodItem?,
-    override val setter: MethodItem?,
-    override val constructorParameter: ParameterItem?,
-    override val backingField: FieldItem?,
+    getter: MethodItem?,
+    setter: MethodItem?,
+    constructorParameter: ParameterItem?,
+    backingField: FieldItem?,
     override val receiver: TypeItem?,
     override val typeParameterList: TypeParameterList,
     override val setterVisibility: VisibilityLevel?,
@@ -67,6 +67,38 @@ internal class DefaultPropertyItem(
         containingClass,
     ),
     PropertyItem {
+
+    override var getter: MethodItem? = getter
+        private set
+
+    override var setter: MethodItem? = setter
+        private set
+
+    override var constructorParameter: ParameterItem? = constructorParameter
+        private set
+
+    override var backingField: FieldItem? = backingField
+        private set
+
+    /**
+     * Remaps this property's accessors onto their counterparts in the same [codebase] and sets
+     * their inverse [com.android.tools.metalava.model.PossiblyPropertyRelated.property] pointers.
+     */
+    internal fun linkAccessors(
+        getter: MethodItem?,
+        setter: MethodItem?,
+        constructorParameter: ParameterItem?,
+        backingField: FieldItem?,
+    ) {
+        this.getter = getter
+        this.setter = setter
+        this.constructorParameter = constructorParameter
+        this.backingField = backingField
+        getter?.property = this
+        setter?.property = this
+        constructorParameter?.property = this
+        backingField?.property = this
+    }
 
     override var type: TypeItem = type
         private set

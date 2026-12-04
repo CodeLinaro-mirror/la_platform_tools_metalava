@@ -162,8 +162,8 @@ class FilteringApiVisitor(
      * [FilteringApiVisitor.delegate].
      */
     private inner class FilteringClassItem(
-        val delegate: ClassItem,
-    ) : ClassItem by delegate {
+        override val delegate: ClassItem,
+    ) : ClassItem by delegate, DelegatingItem<ClassItem> {
 
         override val superClass: ClassItem?
             get() = superClassType?.resolveClass(codebase)
@@ -268,8 +268,8 @@ class FilteringApiVisitor(
      * [ParameterItem] that will filter out anything which is not to be written out by the
      * [FilteringApiVisitor.delegate].
      */
-    private inner class FilteringParameterItem(private val delegate: ParameterItem) :
-        ParameterItem by delegate {
+    private inner class FilteringParameterItem(override val delegate: ParameterItem) :
+        ParameterItem by delegate, DelegatingItem<ParameterItem> {
 
         override val type: TypeItem
             get() = delegate.type.transform(typeAnnotationFilter)
@@ -298,8 +298,8 @@ class FilteringApiVisitor(
      * [ConstructorItem] that will filter out anything which is not to be written out by the
      * [FilteringApiVisitor.delegate].
      */
-    private inner class FilteringConstructorItem(private val delegate: ConstructorItem) :
-        ConstructorItem by delegate {
+    private inner class FilteringConstructorItem(override val delegate: ConstructorItem) :
+        ConstructorItem by delegate, DelegatingItem<ConstructorItem> {
 
         override val containingClass: ClassItem
             get() = FilteringClassItem(delegate.containingClass)
@@ -321,8 +321,8 @@ class FilteringApiVisitor(
      * [MethodItem] that will filter out anything which is not to be written out by the
      * [FilteringApiVisitor.delegate].
      */
-    private inner class FilteringMethodItem(private val delegate: MethodItem) :
-        MethodItem by delegate {
+    private inner class FilteringMethodItem(override val delegate: MethodItem) :
+        MethodItem by delegate, DelegatingItem<MethodItem> {
 
         override val type: TypeItem
             get() = returnType
@@ -341,8 +341,8 @@ class FilteringApiVisitor(
      * [FieldItem] that will filter out anything which is not to be written out by the
      * [FilteringApiVisitor.delegate].
      */
-    private inner class FilteringFieldItem(private val delegate: FieldItem) :
-        FieldItem by delegate {
+    private inner class FilteringFieldItem(override val delegate: FieldItem) :
+        FieldItem by delegate, DelegatingItem<FieldItem> {
 
         override val type: TypeItem
             get() = delegate.type.transform(typeAnnotationFilter)
@@ -352,10 +352,24 @@ class FilteringApiVisitor(
      * [PropertyItem] that will filter out anything which is not to be written out by the
      * [FilteringApiVisitor.delegate].
      */
-    private inner class FilteringPropertyItem(private val delegate: PropertyItem) :
-        PropertyItem by delegate {
+    private inner class FilteringPropertyItem(override val delegate: PropertyItem) :
+        PropertyItem by delegate, DelegatingItem<PropertyItem> {
 
         override val type: TypeItem
             get() = delegate.type.transform(typeAnnotationFilter)
     }
+}
+
+/** Internal marker for [FilteringApiVisitor] item wrappers. */
+internal interface DelegatingItem<out T : Item> {
+    val delegate: T
+}
+
+/** Unwraps any nested [DelegatingItem] wrappers to return the underlying [Item]. */
+internal fun <T : Item> T.unwrapDelegatingItem(): T {
+    var current: Item = this
+    while (current is DelegatingItem<*>) {
+        current = current.delegate
+    }
+    @Suppress("UNCHECKED_CAST") return current as T
 }

@@ -379,4 +379,101 @@ class CommonApiModelTest : BaseModelTest() {
             )
         }
     }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.KOTLIN)
+    @Test
+    fun `Test Kotlin properties`() {
+        runCodebaseTest(
+            signature(
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Holder {
+                        ctor public Holder(String label);
+                        method public int getCount();
+                        method public String getLabel();
+                        method public int getOpenCount();
+                        method public <T> int getSize(java.util.List<T>);
+                        method protected void setCount(int);
+                        method public void setOpenCount(int);
+                        property public int contextual(context String ctx);
+                        property public int count;
+                        property public String label;
+                        property public int openCount;
+                        property public <T> int java.util.List<T>.size;
+                        property public String tag;
+                        field public String tag;
+                      }
+                    }
+                """
+            ),
+            kotlin(
+                """
+                    package test.pkg
+
+                    open class Holder(val label: String) {
+                        var count: Int = 0
+                            protected set
+                        var openCount: Int = 0
+                        @JvmField var tag: String = ""
+                        val <T> List<T>.size: Int
+                            get() = 0
+
+                        fun ping() {}
+                    }
+                """
+            ),
+        ) {
+            val holder = assertNotNull((codebase as ApiCodebase).findApiClass("test.pkg.Holder"))
+            val byName = holder.properties.associateBy { it.name }
+            val expectedNames =
+                if (inputFormat == InputFormat.SIGNATURE) {
+                    setOf("contextual", "count", "label", "openCount", "size", "tag")
+                } else {
+                    setOf("count", "label", "openCount", "size", "tag")
+                }
+            assertEquals(expectedNames, byName.keys)
+
+            val label = byName.getValue("label")
+            assertEquals("java.lang.String", label.type.toErasedTypeString())
+            assertEquals(setOf(ApiTargetLanguage.KOTLIN), label.supportedTargetLanguages)
+            assertNull(label.setter)
+            assertNull(label.receiver)
+            assertTrue(label.contextParameters.isEmpty())
+
+            val count = byName.getValue("count")
+            assertEquals("int", count.type.toTypeString())
+            val openCount = byName.getValue("openCount")
+            val tag = byName.getValue("tag")
+
+            if (inputFormat == InputFormat.KOTLIN) {
+                val labelGetter = holder.methods.single { it.name == "getLabel" }
+                val labelCtorParam = holder.constructors.single().parameters.single()
+                val countGetter = holder.methods.single { it.name == "getCount" }
+                val countSetter = holder.methods.single { it.name == "setCount" }
+                val tagField = holder.fields.single { it.name == "tag" }
+                assertSame(labelGetter, label.getter)
+                assertSame(labelCtorParam, label.constructorParameter)
+                assertSame(countGetter, count.getter)
+                assertSame(countSetter, count.setter)
+                assertEquals(ApiVisibility.PROTECTED, count.propertySetterVisibility)
+                assertEquals(ApiVisibility.PUBLIC, openCount.propertySetterVisibility)
+                assertSame(tagField, tag.backingField)
+            } else {
+                // Text signature files do not link property declarations to accessor methods.
+                assertNull(label.getter)
+                assertNull(count.getter)
+                assertNull(count.setter)
+                assertNull(count.propertySetterVisibility)
+                assertNull(tag.backingField)
+                val ctxParam = byName.getValue("contextual").contextParameters.single()
+                assertEquals("ctx", ctxParam.name)
+                assertEquals("java.lang.String", ctxParam.type.toErasedTypeString())
+            }
+
+            val size = byName.getValue("size")
+            assertEquals("java.util.List", assertNotNull(size.receiver).toErasedTypeString())
+            assertEquals(listOf("T"), size.typeParameters.map { it.name })
+        }
+    }
 }

@@ -16,7 +16,9 @@
 
 package com.android.tools.metalava.api.model
 
-/** Read-only view of a member declared on an [ApiClass] (field, method, or constructor). */
+/**
+ * Read-only view of a member declared on an [ApiClass] (field, method, constructor, or property).
+ */
 interface ApiMember : ApiItem {
     /** Simple name of this member. */
     val name: String

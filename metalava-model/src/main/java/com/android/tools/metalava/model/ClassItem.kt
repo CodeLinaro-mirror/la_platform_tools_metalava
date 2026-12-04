@@ -326,7 +326,7 @@ interface ClassItem :
     val nestedClasses: List<ClassItem>
 
     /** The properties in this class */
-    val properties: List<PropertyItem>
+    override val properties: List<PropertyItem>
 
     /** The members in this class: constructors, methods, properties, fields/enum constants */
     fun members(): Sequence<MemberItem> {

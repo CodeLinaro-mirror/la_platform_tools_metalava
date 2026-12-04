@@ -64,6 +64,9 @@ interface ApiClass : ApiItem, ApiClassHeader, ApiTypeParameterOwner {
     /** Fields and enum constants declared on this class. */
     val fields: List<ApiField>
 
+    /** Kotlin properties declared on this class. */
+    val properties: List<ApiProperty>
+
     /** Whether this class declares one or more generic type parameters. */
     // Kotlin forbids @get:JvmName on abstract interface properties.
     @get:Suppress("GetterSetterNames") val hasTypeParameters: Boolean

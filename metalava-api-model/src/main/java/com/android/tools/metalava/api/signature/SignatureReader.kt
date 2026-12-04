@@ -169,8 +169,9 @@ class SignatureReader private constructor() {
          * so [ApiClass.superClass], [ApiClass.containingClass],
          * [com.android.tools.metalava.api.model.ApiMethod.defaultValue], and
          * [com.android.tools.metalava.api.model.ApiFieldReferenceValue.resolve] return `null`,
-         * [com.android.tools.metalava.api.model.ApiPackage.allClasses] and
-         * [com.android.tools.metalava.api.model.ApiPackage.allTypeAliases] are empty,
+         * [com.android.tools.metalava.api.model.ApiPackage.allClasses],
+         * [com.android.tools.metalava.api.model.ApiPackage.allTypeAliases], and
+         * [ApiClass.properties] are empty,
          * [com.android.tools.metalava.api.model.ApiType.nullability] reflects only syntactic `?` /
          * `!` suffixes and primitive/wildcard kinds (returning
          * [com.android.tools.metalava.api.model.ApiNullability.UNDEFINED] otherwise, except

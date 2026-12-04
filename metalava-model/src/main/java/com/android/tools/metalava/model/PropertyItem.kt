@@ -16,27 +16,30 @@
 
 package com.android.tools.metalava.model
 
-interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
+import com.android.tools.metalava.api.model.ApiProperty
+import com.android.tools.metalava.api.model.ApiVisibility
+
+interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem, ApiProperty {
     /** The getter for this property, if it exists; inverse of [MethodItem.property] */
-    val getter: MethodItem?
+    override val getter: MethodItem?
 
     /** The setter for this property, if it exists; inverse of [MethodItem.property] */
-    val setter: MethodItem?
+    override val setter: MethodItem?
 
     /** The backing field for this property, if it exists; inverse of [FieldItem.property] */
-    val backingField: FieldItem?
+    override val backingField: FieldItem?
 
     /**
      * The constructor parameter for this property, if declared in a primary constructor; inverse of
      * [ParameterItem.property]
      */
-    val constructorParameter: ParameterItem?
+    override val constructorParameter: ParameterItem?
 
     /** The type of this property */
     override val type: TypeItem
 
     /** The receiver type of this property, if one exists. */
-    val receiver: TypeItem?
+    override val receiver: TypeItem?
 
     /** The type parameters of this property. */
     override val typeParameterList: TypeParameterList
@@ -45,13 +48,16 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
      * The [context parameters](https://kotlinlang.org/docs/context-parameters.html) of this
      * property.
      */
-    val contextParameters: List<ParameterItem>
+    override val contextParameters: List<ParameterItem>
 
     /**
      * The visibility of the property's setter, or null if the property has no setter (or the
      * visibility is unknown).
      */
     val setterVisibility: VisibilityLevel?
+
+    override val propertySetterVisibility: ApiVisibility?
+        get() = setterVisibility?.toApiVisibility()
 
     override fun findCorrespondingItemIn(
         codebase: Codebase,

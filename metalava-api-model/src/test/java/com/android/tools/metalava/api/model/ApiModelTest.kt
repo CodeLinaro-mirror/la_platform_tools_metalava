@@ -300,6 +300,7 @@ internal class FakeApiClass(
     val constructorList = mutableListOf<ApiConstructor>()
     val methodList = mutableListOf<ApiMethod>()
     val fieldList = mutableListOf<ApiField>()
+    val propertyList = mutableListOf<ApiProperty>()
 
     override val simpleName: String = qualifiedName.substringAfterLast('.')
     override val fullName: String =
@@ -314,10 +315,33 @@ internal class FakeApiClass(
     override val fields: List<ApiField>
         get() = fieldList
 
+    override val properties: List<ApiProperty>
+        get() = propertyList
+
     override val parent: ApiItem = containingClass ?: containingPackage
     override val itemDescription: String = "$kind $qualifiedName"
     override val typeParameters: List<ApiTypeParameter> = emptyList()
     override val permitTypes: List<ApiClassType> = emptyList()
+}
+
+internal class FakeApiProperty(
+    override val name: String,
+    override val containingClass: ApiClass,
+    override val type: ApiType,
+    override val getter: ApiMethod? = null,
+    override val setter: ApiMethod? = null,
+    override val backingField: ApiField? = null,
+    override val constructorParameter: ApiParameter? = null,
+    override val receiver: ApiType? = null,
+    override val contextParameters: List<ApiParameter> = emptyList(),
+    override val propertySetterVisibility: ApiVisibility? = null,
+    override val modifiers: ApiModifiers = FakeApiModifiers(),
+) : ApiProperty {
+    override val parent: ApiItem = containingClass
+    override val containingPackage: ApiPackage = containingClass.containingPackage
+    override val supportedTargetLanguages: Set<ApiTargetLanguage> = setOf(ApiTargetLanguage.KOTLIN)
+    override val itemDescription: String = "property ${containingClass.qualifiedName}.$name"
+    override val typeParameters: List<ApiTypeParameter> = emptyList()
 }
 
 internal class FakeApiField(
