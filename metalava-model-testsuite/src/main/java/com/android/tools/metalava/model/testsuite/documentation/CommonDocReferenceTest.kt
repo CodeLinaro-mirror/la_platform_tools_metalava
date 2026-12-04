@@ -16,7 +16,9 @@
 
 package com.android.tools.metalava.model.testsuite.documentation
 
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.api.ApiSurfaceRules
+import com.android.tools.metalava.model.api.ApiSurfaceSelector
 import com.android.tools.metalava.model.api.SurfaceSelectionRule
 import com.android.tools.metalava.model.api.flags.ApiFlag
 import com.android.tools.metalava.model.api.flags.ApiFlagAction
@@ -36,6 +38,31 @@ import org.junit.Test
 
 /** Common tests for references from within documentation comments. */
 class CommonDocReferenceTest : BaseModelTest() {
+    /**
+     * Create a [TestFixture] whose [BaseAnnotationManager] remaps [annotationNameMappings] in
+     * [BaseAnnotationManager.normalizeInputName] so mapped doc-reference tests do not depend on
+     * Android-specific defaults.
+     */
+    private fun mappedAnnotationsFixture(
+        annotationNameMappings: Map<String, String>,
+    ) =
+        TestFixture(
+            annotationManagerFactory = {
+                object :
+                    BaseAnnotationManager(
+                        apiSurfaceSelector =
+                            ApiSurfaceSelector(
+                                apiSurfaceRules,
+                                addAdditionalOverrides = addAdditionalOverrides,
+                            ),
+                        apiFlags = apiFlags,
+                    ) {
+                    override fun normalizeInputName(qualifiedName: String): String =
+                        annotationNameMappings[qualifiedName] ?: qualifiedName
+                }
+            },
+        )
+
     @SupportedInputFormats(InputFormat.JAVA)
     @Test
     @Suppress("RedundantThrows")
@@ -492,6 +519,14 @@ class CommonDocReferenceTest : BaseModelTest() {
                     """
                 ),
             ),
+            testFixture =
+                mappedAnnotationsFixture(
+                    mapOf(
+                        "android.annotation.Nullable" to "androidx.annotation.Nullable",
+                        "org.jetbrains.annotations.Nullable" to "androidx.annotation.Nullable",
+                        "android.annotation.IntDef" to "androidx.annotation.IntDef",
+                    ),
+                ),
         ) {
             codebase
                 .assertClass("android.annotation.IntDef")
@@ -765,6 +800,15 @@ class CommonDocReferenceTest : BaseModelTest() {
                     """
                 ),
             ),
+            testFixture =
+                mappedAnnotationsFixture(
+                    mapOf(
+                        "android.annotation.Nullable" to "androidx.annotation.Nullable",
+                        "android.annotation.IntDef" to "androidx.annotation.IntDef",
+                        "android.annotation.NonNull" to "androidx.annotation.NonNull",
+                        "android.annotation.IntRange" to "androidx.annotation.IntRange",
+                    ),
+                ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass
@@ -1228,6 +1272,12 @@ class CommonDocReferenceTest : BaseModelTest() {
                     """,
                 ),
             ),
+            testFixture =
+                mappedAnnotationsFixture(
+                    mapOf(
+                        "android.annotation.Nullable" to "androidx.annotation.Nullable",
+                    ),
+                ),
         ) {
             codebase
                 .assertClass("test.pkg.Test")
@@ -1709,6 +1759,12 @@ class CommonDocReferenceTest : BaseModelTest() {
                     """
                 ),
             ),
+            testFixture =
+                mappedAnnotationsFixture(
+                    mapOf(
+                        "android.annotation.IntDef" to "androidx.annotation.IntDef",
+                    ),
+                ),
         ) {
             codebase
                 .assertClass("test.pkg.MyInterface")
