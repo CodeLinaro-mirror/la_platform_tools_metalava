@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
 import com.android.tools.metalava.model.item.FileLocationSource
@@ -34,13 +35,22 @@ import com.android.tools.metalava.reporter.Reportable
  * The abstraction also lets us back the model by an alternative implementation read from signature
  * files, to do compatibility checks.
  */
-interface Item : Reportable {
+interface Item : Reportable, ApiItem {
     val codebase: Codebase
 
     /** Return the modifiers of this class */
-    @MetalavaApi val modifiers: ModifierList
+    override val modifiers: ModifierList
 
-    fun parent(): SelectableItem?
+    override val parent: SelectableItem?
+
+    /** The class that contains this item. */
+    override val containingClass: ClassItem?
+
+    /** The package that contains this item. */
+    override val containingPackage: PackageItem?
+
+    override val itemDescription: String
+        get() = describe(capitalize = false)
 
     /**
      * Recursive check to see if compatibility checks should be suppressed for this item or any of
@@ -48,7 +58,7 @@ interface Item : Reportable {
      */
     fun isCompatibilitySuppressed(): Boolean {
         return hasSuppressCompatibilityMetaAnnotation() ||
-            parent()?.isCompatibilitySuppressed() ?: false
+            parent?.isCompatibilitySuppressed() ?: false
     }
 
     /** True if this item has been marked deprecated. */
@@ -181,14 +191,9 @@ interface Item : Reportable {
      */
     fun describe(capitalize: Boolean = false): String
 
-    /** Returns the package that contains this item. */
-    fun containingPackage(): PackageItem?
-
-    /** Returns the class that contains this item. */
-    fun containingClass(): ClassItem?
-
-    /** Returns the corresponding source file, if any. */
-    fun sourceFile(): SourceFile? = containingClass()?.sourceFile()
+    /** The corresponding source file, if any. */
+    val sourceFile: SourceFile?
+        get() = containingClass?.sourceFile
 
     /**
      * Returns the associated type, if any.
@@ -202,7 +207,7 @@ interface Item : Reportable {
      * * For packages and files, it's null.
      * * For type aliases it's the underlying type for which the alias is an alternative name.
      */
-    fun type(): TypeItem?
+    val type: TypeItem?
 
     /**
      * Set the type of this.

@@ -31,7 +31,7 @@ internal class DefaultRecordComponentItem(
     sourceLanguage: SourceLanguage,
     modifiers: BaseModifierList,
     override val name: String,
-    private val containingClass: ClassItem,
+    override val containingClass: ClassItem,
     type: TypeItem,
     override val recordComponentIndex: Int,
 ) :
@@ -43,16 +43,10 @@ internal class DefaultRecordComponentItem(
         modifiers,
     ),
     RecordComponentItem {
-    override fun containingClass() = containingClass
-
-    private var _type = type
-
-    override fun type(): TypeItem = _type
-
-    override val type: TypeItem
-        get() = _type
+    override var type: TypeItem = type
+        private set
 
     override fun setType(type: TypeItem) {
-        this._type = type
+        this.type = type
     }
 }

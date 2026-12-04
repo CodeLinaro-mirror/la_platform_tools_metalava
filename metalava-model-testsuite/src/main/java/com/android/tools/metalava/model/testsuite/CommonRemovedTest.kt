@@ -133,15 +133,8 @@ class CommonRemovedTest : BaseModelTest() {
             )
             val method = fooClass.assertMethod("method", emptyList())
             method.assertHasRemovedAnnotation(false)
-
-            // TODO(b/571827848): checkForExistingClass sets currentClassApiVariant to
-            //   currentApiVariant without checking @ForRemoval, so Foo.method() in second.txt is
-            //   placed in main(C) instead of main(R).
-            val expectedMethodVariants =
-                if (inputFormat == InputFormat.SIGNATURE) "ApiVariantSet[main(C)]"
-                else "ApiVariantSet[main(R)]"
             method.assertItemApiVariants(
-                expectedMethodVariants,
+                "ApiVariantSet[main(R)]",
                 message = "Foo.method() should be removed",
             )
         }
@@ -408,6 +401,379 @@ class CommonRemovedTest : BaseModelTest() {
                 method.assertItemApiVariants(
                     "ApiVariantSet[main(C)]",
                     message = "Foo.method() should be in main(C)",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `Test re-declared classes annotated with configured removed annotation and FlaggedApi`() {
+        runCodebaseTest(
+            inputSet(
+                removedAnnotationSource,
+                KnownSourceFiles.flaggedApiSource,
+                java(
+                    """
+                        package test.pkg;
+
+                        import android.annotation.FlaggedApi;
+
+                        @Removed
+                        @FlaggedApi("test.pkg.flags.finalized_flag")
+                        public class FinalizedRepeatedClass {
+                            public void firstMethod() {}
+                            public void secondMethod() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        import android.annotation.FlaggedApi;
+
+                        @Removed
+                        @FlaggedApi("test.pkg.flags.finalized_flag")
+                        public class FinalizedFirstOnlyClass {
+                            public void firstMethod() {}
+                            public void secondMethod() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        @Removed
+                        public class UnflaggedFirstOnlyClass {
+                            public void firstMethod() {}
+                            public void secondMethod() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        import android.annotation.FlaggedApi;
+
+                        @Removed
+                        @FlaggedApi("test.pkg.flags.kept_flag")
+                        public class KeptRepeatedClass {
+                            public void firstMethod() {}
+                            public void secondMethod() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        import android.annotation.FlaggedApi;
+
+                        @Removed
+                        @FlaggedApi("test.pkg.flags.reverted_flag")
+                        public class RevertedRepeatedClass {
+                            public void firstMethod() {}
+                            public void secondMethod() {}
+                        }
+                    """
+                ),
+            ),
+            inputSet(
+                signature(
+                    "first.txt",
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          @ForRemoval @FlaggedApi("test.pkg.flags.finalized_flag") public class FinalizedFirstOnlyClass {
+                            ctor public FinalizedFirstOnlyClass();
+                            method public void firstMethod();
+                          }
+                          @ForRemoval @FlaggedApi("test.pkg.flags.finalized_flag") public class FinalizedRepeatedClass {
+                            ctor public FinalizedRepeatedClass();
+                            method public void firstMethod();
+                          }
+                          @ForRemoval @FlaggedApi("test.pkg.flags.kept_flag") public class KeptRepeatedClass {
+                            ctor public KeptRepeatedClass();
+                            method public void firstMethod();
+                          }
+                          @ForRemoval @FlaggedApi("test.pkg.flags.reverted_flag") public class RevertedRepeatedClass {
+                            ctor public RevertedRepeatedClass();
+                            method public void firstMethod();
+                          }
+                          @ForRemoval public class UnflaggedFirstOnlyClass {
+                            ctor public UnflaggedFirstOnlyClass();
+                            method public void firstMethod();
+                          }
+                        }
+                    """,
+                ),
+                signature(
+                    "second.txt",
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          @FlaggedApi("test.pkg.flags.finalized_flag") public class FinalizedFirstOnlyClass {
+                            method public void secondMethod();
+                          }
+                          @ForRemoval @FlaggedApi("test.pkg.flags.finalized_flag") public class FinalizedRepeatedClass {
+                            method public void secondMethod();
+                          }
+                          @ForRemoval @FlaggedApi("test.pkg.flags.kept_flag") public class KeptRepeatedClass {
+                            method public void secondMethod();
+                          }
+                          @ForRemoval @FlaggedApi("test.pkg.flags.reverted_flag") public class RevertedRepeatedClass {
+                            method public void secondMethod();
+                          }
+                          public class UnflaggedFirstOnlyClass {
+                            method public void secondMethod();
+                          }
+                        }
+                    """,
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    apiSurfaceRules = createApiSurfaceRules(),
+                    apiFlags =
+                        ApiFlags(
+                            listOf(
+                                ApiFlag("test.pkg.flags.finalized_flag", ApiFlagAction.FINALIZE),
+                                ApiFlag("test.pkg.flags.kept_flag", ApiFlagAction.KEEP),
+                                ApiFlag("test.pkg.flags.reverted_flag", ApiFlagAction.REVERT),
+                            )
+                        ),
+                ),
+        ) {
+            for (className in
+                listOf(
+                    "test.pkg.FinalizedRepeatedClass",
+                    "test.pkg.FinalizedFirstOnlyClass",
+                    "test.pkg.UnflaggedFirstOnlyClass",
+                )) {
+                val cls = codebase.assertClass(className)
+                cls.assertHasRemovedAnnotation(true)
+                cls.assertItemApiVariants(
+                    "ApiVariantSet[main(R)]",
+                    message = "$className should be removed",
+                )
+                cls.assertMethod("firstMethod", emptyList()).let { method ->
+                    method.assertHasRemovedAnnotation(false)
+                    method.assertItemApiVariants(
+                        "ApiVariantSet[main(R)]",
+                        message = "$className.firstMethod() should be removed",
+                    )
+                }
+                cls.assertMethod("secondMethod", emptyList()).let { method ->
+                    method.assertHasRemovedAnnotation(false)
+                    method.assertItemApiVariants(
+                        "ApiVariantSet[main(R)]",
+                        message = "$className.secondMethod() should be removed",
+                    )
+                }
+            }
+
+            for (className in
+                listOf(
+                    "test.pkg.KeptRepeatedClass",
+                    "test.pkg.RevertedRepeatedClass",
+                )) {
+                val cls = codebase.assertClass(className)
+                cls.assertHasRemovedAnnotation(true)
+                cls.assertItemApiVariants(
+                    "ApiVariantSet[main(C)]",
+                    message = "$className should be in main(C)",
+                )
+                cls.assertMethod("firstMethod", emptyList()).let { method ->
+                    method.assertHasRemovedAnnotation(false)
+                    method.assertItemApiVariants(
+                        "ApiVariantSet[main(C)]",
+                        message = "$className.firstMethod() should be in main(C)",
+                    )
+                }
+                cls.assertMethod("secondMethod", emptyList()).let { method ->
+                    method.assertHasRemovedAnnotation(false)
+                    method.assertItemApiVariants(
+                        "ApiVariantSet[main(C)]",
+                        message = "$className.secondMethod() should be in main(C)",
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `Test nested classes inside class annotated with configured removed annotation and FlaggedApi`() {
+        runCodebaseTest(
+            inputSet(
+                removedAnnotationSource,
+                KnownSourceFiles.flaggedApiSource,
+                java(
+                    """
+                        package test.pkg;
+
+                        import android.annotation.FlaggedApi;
+
+                        @Removed
+                        @FlaggedApi("test.pkg.flags.finalized_flag")
+                        public class FinalizedRemovedOuter {
+                            public static class Nested {
+                                public void firstMethod() {}
+                                public void secondMethod() {}
+                            }
+
+                            @FlaggedApi("test.pkg.flags.kept_flag")
+                            public static class NestedWithOwnKeptFlag {
+                                public void method() {}
+                            }
+
+                            public static class Middle {
+                                public static class Deep {
+                                    public void method() {}
+                                }
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        import android.annotation.FlaggedApi;
+
+                        @Removed
+                        @FlaggedApi("test.pkg.flags.kept_flag")
+                        public class KeptRemovedOuter {
+                            public static class Nested {
+                                public void method() {}
+                            }
+                        }
+                    """
+                ),
+            ),
+            inputSet(
+                signature(
+                    "first.txt",
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          @ForRemoval @FlaggedApi("test.pkg.flags.finalized_flag") public class FinalizedRemovedOuter {
+                            ctor public FinalizedRemovedOuter();
+                          }
+                          public static class FinalizedRemovedOuter.Middle {
+                            ctor public FinalizedRemovedOuter.Middle();
+                          }
+                          public static class FinalizedRemovedOuter.Middle.Deep {
+                            ctor public FinalizedRemovedOuter.Middle.Deep();
+                            method public void method();
+                          }
+                          public static class FinalizedRemovedOuter.Nested {
+                            ctor public FinalizedRemovedOuter.Nested();
+                            method public void firstMethod();
+                          }
+                          @FlaggedApi("test.pkg.flags.kept_flag") public static class FinalizedRemovedOuter.NestedWithOwnKeptFlag {
+                            ctor public FinalizedRemovedOuter.NestedWithOwnKeptFlag();
+                            method public void method();
+                          }
+                          @ForRemoval @FlaggedApi("test.pkg.flags.kept_flag") public class KeptRemovedOuter {
+                            ctor public KeptRemovedOuter();
+                          }
+                          public static class KeptRemovedOuter.Nested {
+                            ctor public KeptRemovedOuter.Nested();
+                            method public void method();
+                          }
+                        }
+                    """,
+                ),
+                signature(
+                    "second.txt",
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public static class FinalizedRemovedOuter.Nested {
+                            method public void secondMethod();
+                          }
+                        }
+                    """,
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    apiSurfaceRules = createApiSurfaceRules(),
+                    apiFlags =
+                        ApiFlags(
+                            listOf(
+                                ApiFlag("test.pkg.flags.finalized_flag", ApiFlagAction.FINALIZE),
+                                ApiFlag("test.pkg.flags.kept_flag", ApiFlagAction.KEEP),
+                            )
+                        ),
+                ),
+        ) {
+            val nested = codebase.assertClass("test.pkg.FinalizedRemovedOuter.Nested")
+            nested.assertHasRemovedAnnotation(false)
+            nested.assertItemApiVariants(
+                "ApiVariantSet[main(R)]",
+                message = "FinalizedRemovedOuter.Nested should be removed",
+            )
+            nested.assertMethod("firstMethod", emptyList()).let { method ->
+                method.assertItemApiVariants(
+                    "ApiVariantSet[main(R)]",
+                    message = "FinalizedRemovedOuter.Nested.firstMethod() should be removed",
+                )
+            }
+            nested.assertMethod("secondMethod", emptyList()).let { method ->
+                method.assertItemApiVariants(
+                    "ApiVariantSet[main(R)]",
+                    message = "FinalizedRemovedOuter.Nested.secondMethod() should be removed",
+                )
+            }
+
+            val nestedWithOwnFlag =
+                codebase.assertClass("test.pkg.FinalizedRemovedOuter.NestedWithOwnKeptFlag")
+            nestedWithOwnFlag.assertHasRemovedAnnotation(false)
+            nestedWithOwnFlag.assertItemApiVariants(
+                "ApiVariantSet[main(R)]",
+                message = "FinalizedRemovedOuter.NestedWithOwnKeptFlag should be removed",
+            )
+            nestedWithOwnFlag.assertMethod("method", emptyList()).let { method ->
+                method.assertItemApiVariants(
+                    "ApiVariantSet[main(R)]",
+                    message =
+                        "FinalizedRemovedOuter.NestedWithOwnKeptFlag.method() should be removed",
+                )
+            }
+
+            val middle = codebase.assertClass("test.pkg.FinalizedRemovedOuter.Middle")
+            middle.assertHasRemovedAnnotation(false)
+            middle.assertItemApiVariants(
+                "ApiVariantSet[main(R)]",
+                message = "FinalizedRemovedOuter.Middle should be removed",
+            )
+
+            val deep = codebase.assertClass("test.pkg.FinalizedRemovedOuter.Middle.Deep")
+            deep.assertHasRemovedAnnotation(false)
+            deep.assertItemApiVariants(
+                "ApiVariantSet[main(R)]",
+                message = "FinalizedRemovedOuter.Middle.Deep should be removed",
+            )
+            deep.assertMethod("method", emptyList()).let { method ->
+                method.assertItemApiVariants(
+                    "ApiVariantSet[main(R)]",
+                    message = "FinalizedRemovedOuter.Middle.Deep.method() should be removed",
+                )
+            }
+
+            val keptNested = codebase.assertClass("test.pkg.KeptRemovedOuter.Nested")
+            keptNested.assertHasRemovedAnnotation(false)
+            keptNested.assertItemApiVariants(
+                "ApiVariantSet[main(C)]",
+                message = "KeptRemovedOuter.Nested should be in main(C)",
+            )
+            keptNested.assertMethod("method", emptyList()).let { method ->
+                method.assertItemApiVariants(
+                    "ApiVariantSet[main(C)]",
+                    message = "KeptRemovedOuter.Nested.method() should be in main(C)",
                 )
             }
         }

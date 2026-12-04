@@ -25,7 +25,6 @@ import com.android.tools.metalava.testing.kotlin
 import org.junit.Test
 
 /** Common tests for [PropertyItem.duplicate]. */
-@SupportedInputFormats(InputFormat.KOTLIN)
 class CommonCopyPropertyItemTest : CommonCopyInheritableItemTest<PropertyItem>() {
 
     override fun getMember(sourceClassItem: ClassItem) = sourceClassItem.assertProperty("property")
@@ -55,5 +54,29 @@ class CommonCopyPropertyItemTest : CommonCopyInheritableItemTest<PropertyItem>()
                     """
                 ),
         )
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE)
+    @Test
+    fun `test duplicate preserves selected api variants`() {
+        runCopyTest(
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Source {
+                            property public int property;
+                          }
+                          public class Target extends test.pkg.Source {
+                          }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            sourceMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
+            copiedMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
+        }
     }
 }

@@ -15,20 +15,29 @@
  */
 
 import com.android.tools.metalava.CREATE_ARCHIVE_TASK
+import com.android.tools.metalava.VERIFY_PUBLISHED_ARTIFACTS_TASK
+import com.android.tools.metalava.apitracking.CHECK_API_TASK
 import com.android.tools.metalava.buildinfo.CREATE_BUILD_INFO_TASK
 import com.android.tools.metalava.buildinfo.CreateAggregateLibraryBuildInfoFileTask.Companion.CREATE_AGGREGATE_BUILD_INFO_FILES_TASK
 import com.android.tools.metalava.buildinfo.setUpAggregateBuildInfoFileTask
+import com.android.tools.metalava.setUpVerifyPublishedArtifactsTask
 
 defaultTasks =
     mutableListOf(
+        "buildSrc:test",
+        "buildSrc:validatePlugins",
         "installDist",
         "test",
         "publish",
         CREATE_ARCHIVE_TASK,
         CREATE_BUILD_INFO_TASK,
         CREATE_AGGREGATE_BUILD_INFO_FILES_TASK,
+        VERIFY_PUBLISHED_ARTIFACTS_TASK,
         "lint",
         "ktCheck",
+        CHECK_API_TASK,
     )
 
 setUpAggregateBuildInfoFileTask()
+
+setUpVerifyPublishedArtifactsTask()

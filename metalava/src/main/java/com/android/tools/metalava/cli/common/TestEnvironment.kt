@@ -18,6 +18,7 @@ package com.android.tools.metalava.cli.common
 
 import com.android.tools.metalava.Driver
 import com.android.tools.metalava.MiscellaneousOptions
+import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
 import com.android.tools.metalava.doc.ApiHistoryProvider
 import com.android.tools.metalava.doc.DocAnalyzer
 import com.android.tools.metalava.doc.MetalavaApiHistoryProvider
@@ -58,6 +59,12 @@ class TestEnvironment(
      * [DocAnalyzer.applyApiVersions].
      */
     val apiHistoryProviderLoader: ApiHistoryProvider.Loader = MetalavaApiHistoryProvider.loader,
+
+    /**
+     * In-process [AnnotationDocPlugin] instances injected by test harnesses (such as
+     * `DocPluginTestFixture`) without requiring JAR packaging.
+     */
+    val docPlugins: List<AnnotationDocPlugin> = emptyList(),
 )
 
 /**

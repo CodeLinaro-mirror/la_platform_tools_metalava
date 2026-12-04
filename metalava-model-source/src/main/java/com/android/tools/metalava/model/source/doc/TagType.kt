@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.source.doc
 
 import com.android.tools.metalava.model.InvalidReferencableItem
 import com.android.tools.metalava.model.source.javadoc.JavadocContent
+import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.LocationSpecificReporter
@@ -37,6 +38,23 @@ internal interface TagData : Comparable<TagData> {
     }
 
     /**
+     * Print [inlineTag] to [contentPrinter].
+     *
+     * By default this prints `{@<tagType><contents>}`, delegating to [printTagContents] for the tag
+     * contents. Implementations may override this to replace the entire inline tag when needed.
+     */
+    fun printInlineTag(
+        inlineTag: JavadocInlineTag,
+        contentPrinter: JavadocContentPrinter,
+    ) {
+        val writer = contentPrinter.writer
+        writer.print("{@")
+        writer.print(inlineTag.tagType)
+        printTagContents(contentPrinter, inlineTag.content)
+        writer.print("}")
+    }
+
+    /**
      * Called after the block or inline tag type has been written to [writer] to print the tag
      * contents to [contentPrinter].
      *
@@ -46,6 +64,15 @@ internal interface TagData : Comparable<TagData> {
      * to a non-`0` value in [TagType.extractData] plus [content].
      */
     fun printTagContents(contentPrinter: JavadocContentPrinter, content: JavadocContent?)
+
+    /**
+     * Validate this [TagData] once the unconsumed [remainder] content of the tag (such as a link
+     * label) has been extracted, reporting any issues to [reporter].
+     */
+    fun checkExtractedContent(
+        reporter: LocationSpecificReporter,
+        remainder: JavadocContent?,
+    ) {}
 
     fun textMatches(predicate: (String) -> Boolean): Boolean = false
 }
@@ -312,3 +339,19 @@ internal object TagTypes {
 internal fun InvalidReferencableItem.reportIssue(reporter: LocationSpecificReporter) {
     reporter.report(Issues.UNRESOLVED_LINK, message)
 }
+
+/**
+ * Scope [this] with any [com.android.tools.metalava.model.api.flags.FlagState] covering
+ * `[startInclusive, endExclusive)` inside [text] (such as when an inline `{@if (flag(...))}`
+ * emitted the target of a `{@link}`, `@see`, or `@throws` tag).
+ */
+internal fun DocCommentContext.forTextRange(
+    text: CharSequence,
+    startInclusive: Int,
+    endExclusive: Int,
+): DocCommentContext =
+    if (text is com.android.tools.metalava.model.source.javadoc.JavadocText) {
+        withConditionFlagState(text.flagStateForRange(startInclusive, endExclusive))
+    } else {
+        this
+    }

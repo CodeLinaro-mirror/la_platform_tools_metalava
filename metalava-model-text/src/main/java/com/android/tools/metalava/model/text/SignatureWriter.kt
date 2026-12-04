@@ -131,7 +131,7 @@ class SignatureWriter(
     override fun visitPackage(pkg: PackageItem) {
         write("package ")
         writeModifiers(pkg)
-        write("${pkg.qualifiedName()} {\n\n")
+        write("${pkg.qualifiedName} {\n\n")
     }
 
     override fun afterVisitPackage(pkg: PackageItem) {
@@ -142,14 +142,14 @@ class SignatureWriter(
         write("    ctor ")
         writeModifiers(constructor)
         writeTypeParameterList(constructor.typeParameterList, addSpace = true)
-        write(constructor.containingClass().fullName())
-        writeParameterList(constructor.parameters())
+        write(constructor.containingClass.fullName)
+        writeParameterList(constructor.parameters)
         writeThrowsList(constructor)
         write(";\n")
     }
 
     override fun visitField(field: FieldItem) {
-        val name = if (field.isEnumConstant()) "enum_constant" else "field"
+        val name = if (field.isEnumConstant) "enum_constant" else "field"
         write("    ")
         write(name)
         write(" ")
@@ -157,14 +157,14 @@ class SignatureWriter(
 
         if (kotlinNameTypeOrder) {
             // Kotlin style: write the name of the field, then the type.
-            write(field.name())
+            write(field.name)
             write(": ")
-            writeType(field.type())
+            writeType(field.type)
         } else {
             // Java style: write the type, then the name of the field.
-            writeType(field.type())
+            writeType(field.type)
             write(" ")
-            write(field.name())
+            write(field.name)
         }
 
         field.writeValueWithSemicolon(writer)
@@ -181,18 +181,18 @@ class SignatureWriter(
                 writeType(it)
                 write(".")
             }
-            write(property.name())
+            write(property.name)
             write(": ")
-            writeType(property.type())
+            writeType(property.type)
         } else {
             // Java style: write the type, then the name of the property.
-            writeType(property.type())
+            writeType(property.type)
             write(" ")
             property.receiver?.let {
                 writeType(it)
                 write(".")
             }
-            write(property.name())
+            write(property.name)
         }
         // Don't write an empty parameter list "()" if there are no context parameters.
         if (property.contextParameters.isNotEmpty()) {
@@ -223,21 +223,21 @@ class SignatureWriter(
 
         if (kotlinNameTypeOrder) {
             // Kotlin style: write the name of the method and the parameters, then the type.
-            write(method.name())
-            writeParameterList(method.parameters())
+            write(method.name)
+            writeParameterList(method.parameters)
             write(": ")
-            writeType(method.returnType())
+            writeType(method.returnType)
         } else {
             // Java style: write the type, then the name of the method and the parameters.
-            writeType(method.returnType())
+            writeType(method.returnType)
             write(" ")
-            write(method.name())
-            writeParameterList(method.parameters())
+            write(method.name)
+            writeParameterList(method.parameters)
         }
 
         writeThrowsList(method)
 
-        if (method.containingClass().isAnnotationType()) {
+        if (method.containingClass.isAnnotationType) {
             val default = method.legacyDefaultValue()
             if (default.isNotEmpty()) {
                 write(" default ")
@@ -265,14 +265,14 @@ class SignatureWriter(
 
         if (classKind == ClassKind.TYPEALIAS) {
             // The rest of a typealias is written in a different format than any other class.
-            write(cls.simpleName())
+            write(cls.simpleName)
             writeTypeParameterList(cls.typeParameterList, addSpace = false)
             write(" = ")
             writeType(cls.aliasedType)
             write(";\n\n")
         } else {
             // Write the rest of a normal class.
-            write(cls.fullName())
+            write(cls.fullName)
             writeTypeParameterList(cls.typeParameterList, addSpace = false)
             writeSuperClassStatement(cls)
             writeInterfaceList(cls)
@@ -295,11 +295,11 @@ class SignatureWriter(
      */
     private fun propagateSuppressAnnotationsToSubclasses(cls: ClassItem) {
         val annotationsToPassDown: List<AnnotationItem> =
-            cls.modifiers.annotations().filter { it.isSuppressCompatibilityAnnotation() }
+            cls.modifiers.annotations.filter { it.isSuppressCompatibilityAnnotation() }
         val addAnnotationsMutator: MutableModifierList.() -> Unit = {
             annotationsToPassDown.forEach { newAnnotation ->
                 if (
-                    !this.annotations().any { existingAnnotation ->
+                    !this.annotations.any { existingAnnotation ->
                         existingAnnotation.qualifiedName.equals(newAnnotation.qualifiedName)
                     }
                 ) {
@@ -307,7 +307,7 @@ class SignatureWriter(
                 }
             }
         }
-        cls.nestedClasses().forEach { nestedClass ->
+        cls.nestedClasses.forEach { nestedClass ->
             // The reason we want to prevent class annotations from being passed down to
             // inner annotations is because adding an experimental annotation to the inner
             // annotation definition makes usages of the inner annotation on methods/parameters
@@ -347,15 +347,15 @@ class SignatureWriter(
     ): Pair<ClassItem, AnnotationItem>? {
         // If the item is not a nested class then return null.
         if (item !is ClassItem) return null
-        var containingClassItem: ClassItem? = item.containingClass() ?: return null
+        var containingClassItem: ClassItem? = item.containingClass ?: return null
 
         // Find the closest enclosing [ANDROID_FLAGGED_API] annotation in [item]'s containing
         // [ClassItem], if there is one.
         while (containingClassItem != null) {
-            containingClassItem.modifiers.annotations().findFlaggedApiAnnotation()?.let {
+            containingClassItem.modifiers.annotations.findFlaggedApiAnnotation()?.let {
                 return containingClassItem to it
             }
-            containingClassItem = containingClassItem.containingClass()
+            containingClassItem = containingClassItem.containingClass
         }
 
         // Otherwise, no flagged api annotation needs adding.
@@ -363,7 +363,7 @@ class SignatureWriter(
     }
 
     private fun writeModifiers(item: Item) {
-        var annotations = item.modifiers.annotations()
+        var annotations = item.modifiers.annotations
 
         // Target language modifiers and @FlaggedApi / @SdkExtensionApi inheritance only apply to
         // SelectableItems (not parameters or record components).
@@ -424,7 +424,7 @@ class SignatureWriter(
         }
 
         /** Get the super class type, ignoring java.lang.Object. */
-        val superClassType = cls.superClassType()
+        val superClassType = cls.superClassType
         if (superClassType == null || superClassType.isJavaLangObject()) return
 
         write(" extends")
@@ -452,16 +452,16 @@ class SignatureWriter(
     }
 
     private fun writeInterfaceList(cls: ClassItem) {
-        if (cls.isAnnotationType()) {
+        if (cls.isAnnotationType) {
             return
         }
 
         // There is no need to sort the interface types as that is done by the `interfaceTypes()`
         // method, using the `interfaceListAccessor(...)` method.
-        val orderedInterfaces = cls.interfaceTypes()
+        val orderedInterfaces = cls.interfaceTypes
         if (orderedInterfaces.isEmpty()) return
 
-        val label = if (cls.isInterface()) " extends" else " implements"
+        val label = if (cls.isInterface) " extends" else " implements"
         write(label)
 
         orderedInterfaces.forEach { typeItem -> writeExtendsOrImplementsType(typeItem) }
@@ -510,7 +510,7 @@ class SignatureWriter(
             if (writtenParams > 0) {
                 write(", ")
             }
-            if (parameter.hasDefaultValue() && includeDefaultParameterValues) {
+            if (parameter.hasDefaultValue && includeDefaultParameterValues) {
                 // Indicate the parameter has a default.
                 write("optional ")
             }
@@ -525,14 +525,14 @@ class SignatureWriter(
             if (kotlinNameTypeOrder) {
                 // Kotlin style: the parameter must have a name (use `_` if it doesn't have a public
                 // name). Write the name and then the type.
-                val name = parameter.publicName() ?: "_"
+                val name = parameter.publicName ?: "_"
                 write(name)
                 write(": ")
-                writeType(parameter.type())
+                writeType(parameter.type)
             } else {
                 // Java style: write the type, then the name if it has a public name.
-                writeType(parameter.type())
-                val name = parameter.publicName()
+                writeType(parameter.type)
+                val name = parameter.publicName
                 if (name != null) {
                     write(" ")
                     write(name)
@@ -566,7 +566,7 @@ class SignatureWriter(
     }
 
     private fun writeThrowsList(callable: CallableItem) {
-        val throws = callable.throwsTypes()
+        val throws = callable.throwsTypes
         if (throws.isNotEmpty()) {
             write(" throws ")
             throws.sortedWith(ClassOrVariableTypeItem.fullNameComparator).forEachIndexed { i, type
@@ -599,7 +599,7 @@ class SignatureWriter(
         ): AnnotationItem? {
             // If the item is not a nested class then return null.
             if (item !is ClassItem) return null
-            var containingClassItem: ClassItem? = item.containingClass() ?: return null
+            var containingClassItem: ClassItem? = item.containingClass ?: return null
 
             // If this already has an [ANDROID_SDK_EXTENSION_API] annotation then return null.
             if (annotations.any { it.qualifiedName == ANDROID_SDK_EXTENSION_API }) return null
@@ -610,7 +610,7 @@ class SignatureWriter(
                 containingClassItem.modifiers.findAnnotation(ANDROID_SDK_EXTENSION_API)?.let {
                     return it
                 }
-                containingClassItem = containingClassItem.containingClass()
+                containingClassItem = containingClassItem.containingClass
             }
 
             // Otherwise, no sdk extension api annotation needs adding.
@@ -644,7 +644,7 @@ private fun getInterfacesInOrder(
     val sortedInterfaces = filteredInterfaceTypes.sortedWith(TypeItem.partialComparator)
 
     // Combine the super class and interfaces into a full list of them.
-    if (classItem.isInterface()) {
+    if (classItem.isInterface) {
         // Previously, when the first interface in the extends list was stored in
         // superClass, if that interface was visible in the signature then it would always
         // be first even though the other interfaces are sorted in alphabetical order. This

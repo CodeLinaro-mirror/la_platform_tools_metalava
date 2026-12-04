@@ -888,7 +888,14 @@ class JavadocTest : DriverTest() {
     fun `Rewrite parameter list`() {
         checkStubs(
             docStubs = true,
-            warnings = "",
+
+            // `test.pkg2.OtherClass1` is package-private, so `{@link OtherClass1#myMethod(...)}`
+            // from public `Test` reports `HiddenDocReference`.
+            warnings =
+                """
+                    src/test/pkg1/Test.java:6: warning: Class test.pkg2.OtherClass1 is not public (ErrorWhenNew) [HiddenDocReference]
+                    src/test/pkg1/Test.java:11: warning: Class test.pkg2.OtherClass1 is not public (ErrorWhenNew) [HiddenDocReference]
+                """,
             sourceFiles =
                 arrayOf(
                     java(
@@ -933,11 +940,11 @@ class JavadocTest : DriverTest() {
             source =
                 """
                 package test.pkg1;
-                /** Reference to {@link test.pkg2.OtherClass1#myMethod(test.pkg2.OtherClass2,int,test.pkg2.OtherClass2[]) OtherClass1.myMethod(OtherClass2,int,OtherClass2[])}, */
+                /** Reference to ERROR[not public: OtherClass1#myMethod(OtherClass2,int,OtherClass2[])], */
                 @SuppressWarnings({"unchecked", "deprecation", "all"})
                 public class Test<E extends test.pkg2.OtherClass2> {
                 public Test() { throw new RuntimeException("Stub!"); }
-                /** Reference to {@link test.pkg2.OtherClass1#myMethod(test.pkg2.OtherClass2,int,test.pkg2.OtherClass2[]) OtherClass1.myMethod(E,int,OtherClass2[])}, */
+                /** Reference to ERROR[not public: OtherClass1#myMethod(E,int,OtherClass2[])], */
                 public void test() { throw new RuntimeException("Stub!"); }
                 }
                 """
@@ -997,7 +1004,12 @@ class JavadocTest : DriverTest() {
         @Suppress("ConstantConditionIf")
         checkStubs(
             docStubs = true,
-            warnings = "",
+            warnings =
+                """
+                    src/test/pkg1/Test.java:7: warning: Could not resolve 'SomethingMissing' in 'method test.pkg1.Test.test()' (ErrorWhenNew) [UnresolvedLink]
+                    src/test/pkg1/Test.java:8: warning: Could not resolve 'randomMethod' in 'class java.lang.String' (ErrorWhenNew) [UnresolvedLink]
+                    src/test/pkg1/Test.java:10: warning: Could not resolve 'OtherMissing' in 'method test.pkg1.Test.test()' (ErrorWhenNew) [UnresolvedLink]
+                """,
             sourceFiles =
                 arrayOf(
                     java(

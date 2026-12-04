@@ -32,7 +32,7 @@ internal open class MutableMemberSelectedApi(
     override fun addItemApiVariant(value: ApiVariant) {
         super.addItemApiVariant(value)
         // Propagate the member's variant to its containing class.
-        val containingClass = item.containingClass()
+        val containingClass = item.containingClass
         (containingClass.selectedApi as? MutableClassSelectedApi)?.propagateFromMember(value)
     }
 }

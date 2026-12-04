@@ -34,7 +34,6 @@ import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentPredicate
 import com.android.tools.metalava.model.source.doc.DocContentPredicates
 import com.android.tools.metalava.model.source.javadoc.asPlainText
-import com.android.tools.metalava.model.value.asString
 import com.android.tools.metalava.model.visitors.ApiSurfaceVisitor
 import com.android.tools.metalava.permission.getRequiresPermissionProxy
 import com.android.tools.metalava.reporter.Issues
@@ -59,7 +58,7 @@ class AndroidApiChecks(
         for (packageItem in codebase.getPackages().packages) {
             // Get the package name with a trailing `.` to simplify prefix checking below. Without
             // it the checks would have to check for `android` and `android.` separately.
-            val name = packageItem.qualifiedName() + "."
+            val name = packageItem.qualifiedName + "."
 
             // Limit the checks to the android.* namespace (except for ICU)
             if (!name.startsWith("android.") || name.startsWith("android.icu.")) continue
@@ -90,22 +89,22 @@ class AndroidApiChecks(
                 override fun visitMethod(method: MethodItem) {
                     val documentation = method.documentation ?: return
                     val content = documentation.blockTagDescription("return") ?: return
-                    checkSummary(method, content, "Return value of method '${method.name()}'")
+                    checkSummary(method, content, "Return value of method '${method.name}'")
                     checkVariable(
                         method,
                         content,
-                        "Return value of '" + method.name() + "'",
-                        method.returnType()
+                        "Return value of '" + method.name + "'",
+                        method.returnType
                     )
                 }
 
                 override fun visitField(field: FieldItem) {
                     val documentation = field.documentation ?: return
                     val content = documentation.mainDescription ?: return
-                    if (field.name().contains("ACTION")) {
+                    if (field.name.contains("ACTION")) {
                         checkIntentAction(field, documentation)
                     }
-                    checkVariable(field, content, "Field '" + field.name() + "'", field.type())
+                    checkVariable(field, content, "Field '" + field.name + "'", field.type)
                 }
 
                 override fun visitParameter(parameter: ParameterItem) {
@@ -113,17 +112,13 @@ class AndroidApiChecks(
                     checkSummary(
                         parameter,
                         content,
-                        "Parameter '${parameter.name()}' of method '${parameter.parent().name()}'"
+                        "Parameter '${parameter.name}' of method '${parameter.parent.name}'"
                     )
                     checkVariable(
                         parameter,
                         content,
-                        "Parameter '" +
-                            parameter.name() +
-                            "' of '" +
-                            parameter.parent().name() +
-                            "'",
-                        parameter.type()
+                        "Parameter '" + parameter.name + "' of '" + parameter.parent.name + "'",
+                        parameter.type
                     )
                 }
             }
@@ -153,7 +148,7 @@ class AndroidApiChecks(
                     reporter.report(
                         Issues.REQUIRES_PERMISSION,
                         callable,
-                        "Method '${callable.name()}' documentation duplicates auto-generated documentation by @RequiresPermission. If the permissions are only required under certain circumstances use conditional=true to suppress the auto-documentation",
+                        "Method '${callable.name}' documentation duplicates auto-generated documentation by @RequiresPermission. If the permissions are only required under certain circumstances use conditional=true to suppress the auto-documentation",
                         // TODO(b/414336151): Temporarily downgrade severity to error-when-new as
                         //   there are a few issues in Android that were not being reported
                         //   correctly before switching to the new Value model.
@@ -163,7 +158,7 @@ class AndroidApiChecks(
                     reporter.report(
                         Issues.CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED,
                         callable,
-                        "Method '${callable.name()}' documentation does not explain when the conditional permission '$perm' is required."
+                        "Method '${callable.name}' documentation does not explain when the conditional permission '$perm' is required."
                     )
                 }
             }
@@ -172,7 +167,7 @@ class AndroidApiChecks(
                 Issues.REQUIRES_PERMISSION,
                 callable,
                 "Method '" +
-                    callable.name() +
+                    callable.name +
                     "' documentation mentions permissions without declaring @RequiresPermission"
             )
         }
@@ -180,7 +175,7 @@ class AndroidApiChecks(
 
     private fun checkIntentAction(field: FieldItem, documentation: ItemDocumentation) {
         // Intent rules don't apply to support library
-        if (field.containingClass().qualifiedName().startsWith("android.support.")) {
+        if (field.containingClass.qualifiedName.startsWith("android.support.")) {
             return
         }
 
@@ -194,7 +189,7 @@ class AndroidApiChecks(
                 reporter.report(
                     Issues.BROADCAST_BEHAVIOR,
                     field,
-                    "Field '" + field.name() + "' is missing @BroadcastBehavior"
+                    "Field '" + field.name + "' is missing @BroadcastBehavior"
                 )
             }
             if (!hasSdkConstant) {
@@ -202,7 +197,7 @@ class AndroidApiChecks(
                     Issues.SDK_CONSTANT,
                     field,
                     "Field '" +
-                        field.name() +
+                        field.name +
                         "' is missing @SdkConstant(SdkConstantType.BROADCAST_INTENT_ACTION)"
                 )
             }
@@ -214,7 +209,7 @@ class AndroidApiChecks(
                     Issues.SDK_CONSTANT,
                     field,
                     "Field '" +
-                        field.name() +
+                        field.name +
                         "' is missing @SdkConstant(SdkConstantType.ACTIVITY_INTENT_ACTION)"
                 )
             }
@@ -236,7 +231,7 @@ class AndroidApiChecks(
         // Check to see if it mentions a constant name that could/should be an IntDef.
         if (type.isIntType() && content.check(CONTAINS_CONSTANT_NAME_PREDICATE)) {
             var foundTypeDef = false
-            for (annotation in item.modifiers.annotations()) {
+            for (annotation in item.modifiers.annotations) {
                 val cls = annotation.resolve() ?: continue
                 val modifiers = cls.modifiers
                 if (modifiers.findAnnotation(ANDROIDX_INT_DEF) != null) {

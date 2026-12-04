@@ -61,7 +61,7 @@ class ClassMergerTest : BaseTextCodebaseTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             assertEquals(
                 listOf("@test.pkg.Anno(12)"),
-                fooClass.modifiers.annotations().map { it.toString() },
+                fooClass.modifiers.annotations.map { it.toString() },
             )
 
             val annoClass = codebase.assertClass("test.pkg.Anno")
@@ -116,7 +116,7 @@ class ClassMergerTest : BaseTextCodebaseTest() {
                 val fooClass = codebase.assertClass("test.pkg.Foo")
                 assertSame(
                     codebase.assertClass(expectedSuperClass),
-                    fooClass.superClass(),
+                    fooClass.superClass,
                     message = "incorrect super class from $order"
                 )
             }
@@ -174,7 +174,7 @@ class ClassMergerTest : BaseTextCodebaseTest() {
                 val fooClass = codebase.assertClass("test.pkg.Foo")
                 assertEquals(
                     listOf(expectedInterface),
-                    fooClass.interfaceTypes().map { it.toTypeString() },
+                    fooClass.interfaceTypes.map { it.toTypeString() },
                     message = "interfaces from $order"
                 )
             }
@@ -258,8 +258,8 @@ class ClassMergerTest : BaseTextCodebaseTest() {
 
         val fooClass = codebase.assertClass("test.pkg.Foo")
         assertEquals(listOf("test.pkg.Anno2"), fooClass.annotationNames())
-        assertFalse(fooClass.modifiers.isFinal())
-        assertTrue(fooClass.modifiers.isAbstract())
+        assertFalse(fooClass.modifiers.isFinal)
+        assertTrue(fooClass.modifiers.isAbstract)
     }
 
     @Test
@@ -437,16 +437,16 @@ class ClassMergerTest : BaseTextCodebaseTest() {
         val classPathOnly =
             codebase.assertClass("test.classpath.ClassPathOnly", expectedEmit = false)
         assertEquals(ClassOrigin.CLASS_PATH, classPathOnly.origin)
-        assertFalse(classPathOnly.containingPackage().emit)
+        assertFalse(classPathOnly.containingPackage.emit)
 
         // Classes re-defined in the COMMAND_LINE file must be promoted to COMMAND_LINE and emitted
         // with members from both files.
         val fooClass = codebase.assertClass("test.pkg.Foo", expectedEmit = true)
         assertEquals(ClassOrigin.COMMAND_LINE, fooClass.origin)
-        assertTrue(fooClass.containingPackage().emit)
+        assertTrue(fooClass.containingPackage.emit)
         assertEquals(
             listOf("baseMethod", "extraMethod"),
-            fooClass.methods().map { it.name() },
+            fooClass.methods.map { it.name },
         )
     }
 
@@ -486,10 +486,112 @@ class ClassMergerTest : BaseTextCodebaseTest() {
 
         val fooClass = codebase.assertClass("test.pkg.Foo", expectedEmit = false)
         assertEquals(ClassOrigin.CLASS_PATH, fooClass.origin)
-        assertFalse(fooClass.containingPackage().emit)
+        assertFalse(fooClass.containingPackage.emit)
         assertEquals(
             listOf("firstMethod", "secondMethod"),
-            fooClass.methods().map { it.name() },
+            fooClass.methods.map { it.name },
+        )
+    }
+
+    @Test
+    fun `Test re-declared typealias with ForRemoval preserves removed annotation`() {
+        runSignatureTest(
+            signature(
+                "first.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        public typealias Foo = String;
+                    }
+                """,
+            ),
+            signature(
+                "second.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        @ForRemoval public typealias Foo = String;
+                    }
+                """,
+            ),
+        ) {
+            val foo = codebase.assertTypeAlias("test.pkg.Foo")
+            assertTrue(foo.selectedApi.hasRemovedAnnotation())
+        }
+    }
+
+    @Test
+    fun `Test re-declared class with ForRemoval moves second file members to removed`() {
+        runSignatureTest(
+            signature(
+                "first.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        public class Foo {
+                            method public void firstMethod();
+                        }
+                    }
+                """,
+            ),
+            signature(
+                "second.txt",
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                        @ForRemoval public class Foo {
+                            method public void secondMethod();
+                        }
+                    }
+                """,
+            ),
+        ) {
+            val foo = codebase.assertClass("test.pkg.Foo")
+            assertTrue(foo.selectedApi.hasRemovedAnnotation())
+            foo.assertMethod("firstMethod", emptyList())
+                .assertItemApiVariants("ApiVariantSet[main(C)]")
+            foo.assertMethod("secondMethod", emptyList())
+                .assertItemApiVariants("ApiVariantSet[main(R)]")
+        }
+    }
+
+    @Test
+    fun `Test incompatible real CLASS_PATH class followed by COMMAND_LINE throws exception`() {
+        val exception =
+            assertFailsWith<ApiParseException> {
+                ApiFile.parseApi(
+                    listOf(
+                        SignatureFile.fromText(
+                            "classpath.txt",
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                    public final class Foo {
+                                    }
+                                }
+                            """
+                                .trimIndent(),
+                            classOrigin = ClassOrigin.CLASS_PATH,
+                        ),
+                        SignatureFile.fromText(
+                            "source.txt",
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                    public abstract class Foo {
+                                    }
+                                }
+                            """
+                                .trimIndent(),
+                            classOrigin = ClassOrigin.COMMAND_LINE,
+                        ),
+                    )
+                )
+            }
+
+        assertEquals(
+            "source.txt:3: Incompatible class test.pkg.Foo definitions",
+            exception.message,
         )
     }
 }

@@ -69,6 +69,15 @@ Stub Generation:
                                              See `metalava help package-filters` for more information.
   --apply-api-levels <api-versions.xml>      Reads an XML file containing API level descriptions and merges the
                                              information into the documentation.
+  --doc-plugin <jar>                         JAR file providing one or more `AnnotationDocPlugin` implementations via
+                                             `META-INF/services/com.android.tools.metalava.api.docplugin.AnnotationDocPlugin`.
+                                             Can be specified multiple times; plugins run in declared order during
+                                             documentation enhancement.
+  --doc-plugin-option <plugin-id>:<key>=<value>
+                                             Passes a key-value option to the documentation plugin identified by
+                                             `<plugin-id>`. Can be specified multiple times. Overrides any option with
+                                             the same `<plugin-id>` and `<key>` from XML `<documentation><plugin>`
+                                             configuration.
   --api-version-label <api-version>:<label>  Specifies a label to use in place of the `<api-version>` when augmenting
                                              the Javadoc to include information about the history of an API item, e.g.
                                              in `@apiSince` and `@deprecatedSince` doc tags. This can be specified
@@ -143,6 +152,109 @@ class StubGenerationOptionsTest :
             assertEquals("First", options.getApiVersionLabel(ApiVersion.fromLevel(1)))
             assertEquals("Other", options.getApiVersionLabel(ApiVersion.fromMajorMinor(2, 2)))
             assertEquals("3.1", options.getApiVersionLabel(ApiVersion.fromMajorMinor(3, 1)))
+        }
+    }
+
+    @Test
+    fun `Test --doc-plugin preserves declared order`() {
+        val plugin1 = temporaryFolder.newFile("plugin1.jar")
+        val plugin2 = temporaryFolder.newFile("plugin2.jar")
+        runTest(
+            ARG_DOC_PLUGIN,
+            plugin1.path,
+            ARG_DOC_PLUGIN,
+            plugin2.path,
+        ) {
+            assertEquals("", stdout)
+            assertEquals("", stderr)
+            assertEquals(listOf(plugin1, plugin2), options.generatorConfig().docPluginJars)
+        }
+    }
+
+    @Test
+    fun `Test --doc-plugin-option parses and overrides XML config`() {
+        runTest(
+            ARG_DOC_PLUGIN_OPTION,
+            "android.devicepolicy:history=cli.xml",
+            ARG_DOC_PLUGIN_OPTION,
+            "android.devicepolicy:url=https://example.com?a=1",
+            ARG_DOC_PLUGIN_OPTION,
+            "android.car.property:empty=",
+        ) {
+            assertEquals("", stdout)
+            assertEquals("", stderr)
+            val config =
+                options.generatorConfig(
+                    docPluginConfigOptions =
+                        mapOf(
+                            "android.devicepolicy" to
+                                mapOf(
+                                    "history" to "xml.xml",
+                                    "mode" to "strict",
+                                ),
+                            "xml.only" to mapOf("flag" to "true"),
+                        ),
+                )
+            assertEquals(
+                mapOf(
+                    "android.devicepolicy" to
+                        mapOf(
+                            "history" to "cli.xml",
+                            "mode" to "strict",
+                            "url" to "https://example.com?a=1",
+                        ),
+                    "xml.only" to mapOf("flag" to "true"),
+                    "android.car.property" to mapOf("empty" to ""),
+                ),
+                config.docPluginOptions,
+            )
+            assertEquals(
+                setOf("android.devicepolicy", "android.car.property"),
+                config.docPluginCliOptionIds,
+            )
+        }
+    }
+
+    @Test
+    fun `Test invalid --doc-plugin-option formats`() {
+        runTest(ARG_DOC_PLUGIN_OPTION, "missing-colon=value") {
+            assertEquals("", stdout)
+            assertEquals(
+                """Invalid value for "--doc-plugin-option": Must be of the form <plugin-id>:<key>=<value> but found 'missing-colon=value'""",
+                stderr,
+            )
+        }
+
+        runTest(ARG_DOC_PLUGIN_OPTION, "plugin:missing-equals") {
+            assertEquals("", stdout)
+            assertEquals(
+                """Invalid value for "--doc-plugin-option": Must be of the form <plugin-id>:<key>=<value> but found 'plugin:missing-equals'""",
+                stderr,
+            )
+        }
+
+        runTest(ARG_DOC_PLUGIN_OPTION, ":key=value") {
+            assertEquals("", stdout)
+            assertEquals(
+                """Invalid value for "--doc-plugin-option": Must be of the form <plugin-id>:<key>=<value> but found ':key=value'""",
+                stderr,
+            )
+        }
+
+        runTest(ARG_DOC_PLUGIN_OPTION, "plugin:=value") {
+            assertEquals("", stdout)
+            assertEquals(
+                """Invalid value for "--doc-plugin-option": Must be of the form <plugin-id>:<key>=<value> but found 'plugin:=value'""",
+                stderr,
+            )
+        }
+
+        runTest(ARG_DOC_PLUGIN_OPTION, "bad=id:key=value") {
+            assertEquals("", stdout)
+            assertEquals(
+                """Invalid value for "--doc-plugin-option": Invalid plugin id 'bad=id' in 'bad=id:key=value'""",
+                stderr,
+            )
         }
     }
 }

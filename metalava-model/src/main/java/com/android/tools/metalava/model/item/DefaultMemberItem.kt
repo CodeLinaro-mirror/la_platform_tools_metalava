@@ -33,8 +33,8 @@ internal sealed class DefaultMemberItem(
     targetLanguages: Set<TargetLanguage>,
     modifiers: BaseModifierList,
     documentationFactory: ItemDocumentationFactory,
-    private val name: String,
-    private val containingClass: ClassItem,
+    final override val name: String,
+    final override val containingClass: ClassItem,
 ) :
     DefaultSelectableItem(
         codebase = codebase,
@@ -45,9 +45,4 @@ internal sealed class DefaultMemberItem(
         modifiers = modifiers,
         documentationFactory = documentationFactory,
     ),
-    MemberItem {
-
-    final override fun name() = name
-
-    final override fun containingClass() = containingClass
-}
+    MemberItem

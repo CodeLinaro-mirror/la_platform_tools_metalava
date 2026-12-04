@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.model.annotation.AnnotationClass
 import com.android.tools.metalava.model.annotation.AnnotationDefaults
 import com.android.tools.metalava.model.annotation.binding.AnnotationBindingFactory
@@ -68,7 +69,7 @@ enum class AnnotationPurpose {
     TYPE,
 }
 
-sealed interface AnnotationItem {
+sealed interface AnnotationItem : ApiAnnotation {
     val annotationContext: AnnotationContext
 
     /**
@@ -80,7 +81,7 @@ sealed interface AnnotationItem {
     val fileLocation: FileLocation
 
     /** Fully qualified name of the annotation */
-    val qualifiedName: String
+    override val qualifiedName: String
 
     /**
      * The original name in the sources before normalizing the name.
@@ -211,6 +212,15 @@ sealed interface AnnotationItem {
 
     /** Returns the given named attribute if specified */
     fun findAttribute(name: String) = attributes.firstOrNull { it.name == name }
+
+    override val explicitAttributes: Map<String, Value>
+        get() = attributes.associate { it.name to it.value }
+
+    override fun attributeValue(name: String): Value? =
+        findAttribute(name)?.value
+            ?: annotationContext.defaultsForAnnotationClass(originalName)[name]
+
+    override fun explicitAttributeValue(name: String): Value? = findAttribute(name)?.value
 
     /** Find the class declaration for the given annotation */
     fun resolve(): ClassItem?
@@ -473,8 +483,24 @@ interface AnnotationContext : ClassResolver, ValueContext {
      * subclasses to provide defaults without resolving a [ClassItem] as that can have side effects
      * which cause problems if done during [Codebase] construction.
      */
-    fun defaultsForAnnotationClass(qualifiedName: String) =
-        resolveClass(qualifiedName)?.annotationClass?.defaults ?: AnnotationDefaults.EMPTY
+    fun defaultsForAnnotationClass(qualifiedName: String): AnnotationDefaults {
+        val classItem = resolveClass(qualifiedName)
+        return if (classItem?.isAnnotationType == true) {
+            classItem.annotationClass.defaults
+        } else {
+            AnnotationDefaults.EMPTY
+        }
+    }
+
+    /**
+     * Called when an [AnnotationItem] referencing [originalName] is created in this
+     * [AnnotationContext].
+     *
+     * Allows implementations (such as text codebases) to record that [originalName] is used as an
+     * annotation type so that any fabricated stub class is created with
+     * [ClassKind.ANNOTATION_TYPE].
+     */
+    fun annotationClassReferenced(originalName: String) {}
 
     /** Get an [AnnotationBindingFactory] for [kClass] with [defaults]. */
     fun <T : Any> bindingFactoryFor(
@@ -511,6 +537,10 @@ internal abstract class BaseAnnotationItem(
     /** Fully qualified name of the annotation (after name mapping) */
     override val qualifiedName: String,
 ) : AnnotationItem {
+
+    init {
+        annotationContext.annotationClassReferenced(originalName)
+    }
 
     override val targets
         get() = info.targets

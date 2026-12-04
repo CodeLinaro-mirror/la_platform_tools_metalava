@@ -24,11 +24,11 @@ class ModifierListTest {
     @Test
     fun `Test non-sealed`() {
         val modifiers = createMutableModifiers(0)
-        assertFalse(modifiers.isNonSealed(), message = "before setting")
+        assertFalse(modifiers.isNonSealed, message = "before setting")
         modifiers.setNonSealed(true)
-        assertTrue(modifiers.isNonSealed(), message = "after setting to true")
+        assertTrue(modifiers.isNonSealed, message = "after setting to true")
         modifiers.setNonSealed(false)
-        assertFalse(modifiers.isNonSealed(), message = "after setting to false")
+        assertFalse(modifiers.isNonSealed, message = "after setting to false")
     }
 
     @Test

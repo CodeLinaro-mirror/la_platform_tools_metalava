@@ -16,24 +16,25 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiCallable
 import java.util.Objects
 
 /** Common to [MethodItem] and [ConstructorItem]. */
-@MetalavaApi
-interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordComponentRelated {
+interface CallableItem :
+    MemberItem, TypeParameterListOwner, PossiblyRecordComponentRelated, ApiCallable {
 
     /** Whether this callable is a constructor or a method. */
-    @MetalavaApi fun isConstructor(): Boolean
+    val isConstructor: Boolean
 
     /**
      * The return type of this callable.
      *
      * Returns the [ClassItem.type] of the [containingClass] for constructors.
      */
-    @MetalavaApi fun returnType(): TypeItem
+    override val returnType: TypeItem
 
     /** The list of parameters */
-    @MetalavaApi fun parameters(): List<ParameterItem>
+    override val parameters: List<ParameterItem>
 
     override fun describe(capitalize: Boolean) =
         describeCallableItem(includeParameterTypes = true, capitalize = capitalize)
@@ -44,14 +45,14 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
         includeReturnValue: Boolean = false,
         capitalize: Boolean = false
     ) = buildString {
-        if (isConstructor()) {
+        if (isConstructor) {
             append(if (capitalize) "Constructor" else "constructor")
         } else {
             append(if (capitalize) "Method" else "method")
         }
         append(' ')
-        if (includeReturnValue && !isConstructor()) {
-            append(returnType().toSimpleTypeString())
+        if (includeReturnValue && !isConstructor) {
+            append(returnType.toSimpleTypeString())
             append(' ')
         }
         appendCallableSignature(includeParameterNames, includeParameterTypes)
@@ -61,15 +62,15 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
         includeParameterNames: Boolean,
         includeParameterTypes: Boolean
     ) {
-        append(containingClass().qualifiedName())
-        if (!isConstructor()) {
+        append(containingClass.qualifiedName)
+        if (!isConstructor) {
             append('.')
-            append(name())
+            append(name)
         }
         if (includeParameterNames || includeParameterTypes) {
             append('(')
             var first = true
-            for (parameter in parameters()) {
+            for (parameter in parameters) {
                 if (first) {
                     first = false
                 } else {
@@ -79,27 +80,28 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
                     }
                 }
                 if (includeParameterTypes) {
-                    append(parameter.type().toSimpleTypeString())
+                    append(parameter.type.toSimpleTypeString())
                     if (includeParameterNames) {
                         append(' ')
                     }
                 }
                 if (includeParameterNames) {
-                    append(parameter.publicName() ?: parameter.name())
+                    append(parameter.publicName ?: parameter.name)
                 }
             }
             append(')')
         }
     }
 
-    override fun type() = returnType()
+    override val type: TypeItem
+        get() = returnType
 
     /** Types of exceptions that this callable can throw */
-    fun throwsTypes(): List<ExceptionTypeItem>
+    override val throwsTypes: List<ExceptionTypeItem>
 
     /** Returns true if this callable throws the given exception */
     fun throws(qualifiedName: String): Boolean {
-        for (type in throwsTypes()) {
+        for (type in throwsTypes) {
             val throwableClass = type.asErasedClass(codebase) ?: continue
             if (throwableClass.extends(qualifiedName)) {
                 return true
@@ -110,10 +112,10 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
     }
 
     fun filteredThrowsTypes(predicate: FilterPredicate?): Collection<ExceptionTypeItem> {
-        if (throwsTypes().isEmpty()) {
+        if (throwsTypes.isEmpty()) {
             return emptyList()
         }
-        return if (predicate == null) throwsTypes()
+        return if (predicate == null) throwsTypes
         else filteredThrowsTypes(predicate, LinkedHashSet())
     }
 
@@ -121,7 +123,7 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
         predicate: FilterPredicate,
         throwsTypes: LinkedHashSet<ExceptionTypeItem>
     ): LinkedHashSet<ExceptionTypeItem> {
-        for (exceptionType in throwsTypes()) {
+        for (exceptionType in this.throwsTypes) {
             when (exceptionType) {
                 is VariableTypeItem -> {
                     throwsTypes.add(exceptionType)
@@ -136,7 +138,7 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
                         classItem
                             .allSuperClasses()
                             .firstOrNull { superClass -> predicate.test(superClass) }
-                            ?.let { superClass -> throwsTypes.add(superClass.type()) }
+                            ?.let { superClass -> throwsTypes.add(superClass.type) }
                     }
                 }
             }
@@ -152,15 +154,15 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
     ): CallableItem?
 
     override fun baselineElementId() = buildString {
-        if (containingClass().simpleName() != ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) {
-            append(containingClass().qualifiedName())
+        if (containingClass.simpleName != ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) {
+            append(containingClass.qualifiedName)
         } else {
-            append(containingPackage().qualifiedName())
+            append(containingPackage.qualifiedName)
         }
         append("#")
-        append(name())
+        append(name)
         append("(")
-        parameters().joinTo(this) { it.type().toSimpleTypeString() }
+        parameters.joinTo(this) { it.type.toSimpleTypeString() }
         append(")")
     }
 
@@ -172,16 +174,16 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
         // other even if the rest of this method would return true. That is because constructor
         // names MUST be the class' `simpleName`, whereas method names MUST NOT be the class'
         // `simpleName`.
-        if (name() != other.name()) {
+        if (name != other.name) {
             return false
         }
 
-        if (containingClass() != other.containingClass()) {
+        if (containingClass != other.containingClass) {
             return false
         }
 
-        val parameters1 = parameters()
-        val parameters2 = other.parameters()
+        val parameters1 = parameters
+        val parameters2 = other.parameters
 
         if (parameters1.size != parameters2.size) {
             return false
@@ -190,7 +192,7 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
         for (i in parameters1.indices) {
             val parameter1 = parameters1[i]
             val parameter2 = parameters2[i]
-            if (!equalParameterTypes(parameter1.type(), parameter2.type())) {
+            if (!equalParameterTypes(parameter1.type, parameter2.type)) {
                 return false
             }
         }
@@ -205,7 +207,7 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
         for (i in typeParameters1.indices) {
             val typeParameter1 = typeParameters1[i]
             val typeParameter2 = typeParameters2[i]
-            if (typeParameter1.typeBounds() != typeParameter2.typeBounds()) {
+            if (typeParameter1.typeBounds != typeParameter2.typeBounds) {
                 return false
             }
         }
@@ -216,7 +218,7 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
 
     override fun hashCodeForItem(): Int {
         // Just use the callable name, containing class and number of parameters.
-        return Objects.hash(name(), containingClass(), parameters().size)
+        return Objects.hash(name, containingClass, parameters.size)
     }
 
     /**
@@ -232,23 +234,23 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
         // other even if the rest of this method would return true. That is because constructor
         // names MUST be the class' `simpleName`, whereas method names MUST NOT be the class'
         // `simpleName`.
-        if (name() != other.name()) {
+        if (name != other.name) {
             return false
         }
 
         // Require at least one shared target language.
         if (targetLanguages.intersect(other.targetLanguages).isEmpty()) return false
 
-        val parameters1 = parameters()
-        val parameters2 = other.parameters()
+        val parameters1 = parameters
+        val parameters2 = other.parameters
 
         if (parameters1.size != parameters2.size) {
             return false
         }
 
         for (i in parameters1.indices) {
-            val parameter1Type = parameters1[i].type()
-            val parameter2Type = parameters2[i].type()
+            val parameter1Type = parameters1[i].type
+            val parameter2Type = parameters2[i].type
             if (equalParameterTypes(parameter1Type, parameter2Type)) continue
             // If these have the same erased type, they're considered equal for bytecode. If this
             // is a Kotlin-only callable, don't accept any equivalent-erased types as equal, but
@@ -270,11 +272,11 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
             // method from another codebase), resolve `other`'s containing class in this codebase
             // first so that type variable mapping uses the class hierarchy in this codebase.
             val otherContainingClass =
-                other.containingClass().let { cls ->
+                other.containingClass.let { cls ->
                     if (cls.codebase === codebase) cls
                     else cls.findCorrespondingItemIn(codebase) ?: return false
                 }
-            val convertedType = parameter1Type.convertType(otherContainingClass, containingClass())
+            val convertedType = parameter1Type.convertType(otherContainingClass, containingClass)
             if (!equalParameterTypes(convertedType, parameter2Type)) return false
         }
         return true
@@ -298,14 +300,14 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
      * filter.
      */
     fun hasHiddenType(filterReference: FilterPredicate): Boolean {
-        for (parameter in parameters()) {
-            if (parameter.type().hasHiddenType(filterReference)) return true
+        for (parameter in parameters) {
+            if (parameter.type.hasHiddenType(filterReference)) return true
         }
 
-        if (returnType().hasHiddenType(filterReference)) return true
+        if (returnType.hasHiddenType(filterReference)) return true
 
         for (typeParameter in typeParameterList) {
-            if (typeParameter.typeBounds().any { it.hasHiddenType(filterReference) }) return true
+            if (typeParameter.typeBounds.any { it.hasHiddenType(filterReference) }) return true
         }
 
         return false
@@ -343,21 +345,21 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
 
         // Inner, i.e. non-static nested, classes get an implicit constructor parameter for the
         // outer type
-        if (isConstructor() && !containingClass().modifiers.isStatic()) {
-            containingClass().containingClass()?.let { outerClass ->
-                appendInternalName(outerClass.type())
+        if (isConstructor && !containingClass.modifiers.isStatic) {
+            containingClass.containingClass?.let { outerClass ->
+                appendInternalName(outerClass.type)
             }
         }
 
-        for (parameter in parameters()) {
-            appendInternalName(parameter.type())
+        for (parameter in parameters) {
+            appendInternalName(parameter.type)
         }
 
         append(")")
-        if (voidConstructorTypes && isConstructor()) {
+        if (voidConstructorTypes && isConstructor) {
             append("V")
         } else {
-            appendInternalName(returnType())
+            appendInternalName(returnType)
         }
     }
 
@@ -367,8 +369,8 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
             o2: CallableItem,
             overloadsInSourceOrder: Boolean
         ): Int {
-            val name1 = o1.name()
-            val name2 = o2.name()
+            val name1 = o1.name
+            val name2 = o2.name
             if (name1 == name2) {
                 if (overloadsInSourceOrder) {
                     val rankDelta = o1.sortingRank - o2.sortingRank
@@ -382,16 +384,16 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
                 // by return value or modifiers or modifiers or throws-lists since methods can't be
                 // overloaded
                 // by just those attributes
-                val p1 = o1.parameters()
-                val p2 = o2.parameters()
+                val p1 = o1.parameters
+                val p2 = o2.parameters
                 val p1n = p1.size
                 val p2n = p2.size
                 for (i in 0 until minOf(p1n, p2n)) {
                     val compareTypes =
                         p1[i]
-                            .type()
+                            .type
                             .toTypeString()
-                            .compareTo(p2[i].type().toTypeString(), ignoreCase = true)
+                            .compareTo(p2[i].type.toTypeString(), ignoreCase = true)
                     if (compareTypes != 0) {
                         return compareTypes
                     }
@@ -421,16 +423,14 @@ interface CallableItem : MemberItem, TypeParameterListOwner, PossiblyRecordCompo
  */
 fun CallableItem.getCallableParameterDescriptorUsingDots(): String? {
     return if (
-        isConstructor() &&
-            containingClass().isNestedClass() &&
-            !containingClass().modifiers.isStatic()
+        isConstructor && containingClass.isNestedClass && !containingClass.modifiers.isStatic
     )
         null
     else
         buildString {
             append("(")
-            for (parameter in parameters()) {
-                append(parameter.type().internalName().replace('/', '.').replace('$', '.'))
+            for (parameter in parameters) {
+                append(parameter.type.internalName().replace('/', '.').replace('$', '.'))
             }
             append(")")
         }

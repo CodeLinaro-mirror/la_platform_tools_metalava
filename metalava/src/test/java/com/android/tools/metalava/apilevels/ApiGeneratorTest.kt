@@ -511,13 +511,6 @@ class ApiGeneratorTest : DriverTest() {
             """
                 [
                   {
-                    "class": "test.pkg.Foo.Bar",
-                    "addedIn": "1.1.0",
-                    "deprecatedIn": "1.3.0",
-                    "methods": [],
-                    "fields": []
-                  },
-                  {
                     "class": "test.pkg.Foo",
                     "addedIn": "1.1.0",
                     "methods": [
@@ -554,6 +547,13 @@ class ApiGeneratorTest : DriverTest() {
                         "addedIn": "1.2.0"
                       }
                     ]
+                  },
+                  {
+                    "class": "test.pkg.Foo.Bar",
+                    "addedIn": "1.1.0",
+                    "deprecatedIn": "1.3.0",
+                    "methods": [],
+                    "fields": []
                   }
                 ]
             """

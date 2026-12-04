@@ -830,7 +830,7 @@ internal class PsiValueFactory(
      */
     private fun PsiClass.qualifiedNameIfCompanionClass() =
         qualifiedName?.takeIf { qualifiedName ->
-            codebase.resolveClass(qualifiedName)?.modifiers?.isCompanion() == true
+            codebase.resolveClass(qualifiedName)?.modifiers?.isCompanion == true
         }
 }
 

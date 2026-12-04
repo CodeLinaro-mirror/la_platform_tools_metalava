@@ -38,7 +38,7 @@ class CallableParameterDescriptorUsingDotsTest : BaseModelTest() {
         val constructor: Boolean = false,
         val callableGetter: (Codebase) -> CallableItem = {
             val classItem = it.assertClass("test.pkg.Foo")
-            val callables = if (constructor) classItem.constructors() else classItem.methods()
+            val callables = if (constructor) classItem.constructors else classItem.methods
             callables.single()
         },
         val expectedResult: String?,
@@ -94,7 +94,7 @@ class CallableParameterDescriptorUsingDotsTest : BaseModelTest() {
                             }
                         """,
                     constructor = true,
-                    callableGetter = { it.assertClass("test.pkg.Foo.Bar").constructors().single() },
+                    callableGetter = { it.assertClass("test.pkg.Foo.Bar").constructors.single() },
                     // This is `null` because the PSI helper cannot resolve Bar to a class.
                     expectedResult = null,
                 ),
@@ -110,7 +110,7 @@ class CallableParameterDescriptorUsingDotsTest : BaseModelTest() {
                             }
                         """,
                     constructor = true,
-                    callableGetter = { it.assertClass("test.pkg.Foo.Bar").constructors().single() },
+                    callableGetter = { it.assertClass("test.pkg.Foo.Bar").constructors.single() },
                     expectedResult = "(Ljava.util.Map.Entry;)",
                 ),
             )

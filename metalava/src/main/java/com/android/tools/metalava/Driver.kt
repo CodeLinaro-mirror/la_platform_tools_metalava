@@ -61,12 +61,14 @@ import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.CodebaseFragment
 import com.android.tools.metalava.model.DelegatedVisitor
 import com.android.tools.metalava.model.EmittedOnlyPredicate
+import com.android.tools.metalava.model.TargetLanguageSet
+import com.android.tools.metalava.model.annotation.AnnotationClassSettings
 import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.multiplatform.MultiplatformCodebase
-import com.android.tools.metalava.model.snapshot.NonFilteringDelegatingVisitor
 import com.android.tools.metalava.model.source.Environment
+import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.JAVA_RECORD_CLASSES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.JAVA_SEALED_CLASSES
 import com.android.tools.metalava.model.text.FileFormat
@@ -104,6 +106,7 @@ class Driver(
     private val issueReportingOptions: ComputedIssueReportingOptions,
     private val multiplatformOptions: MultiplatformOptions,
     private val nullabilityValidationOptions: ComputedNullabilityValidationOptions,
+    private val proguardOptions: ProguardOptions,
     private val signatureFileOptions: SignatureFileOptions,
     private val signatureFormatOptions: ComputedSignatureFormatOptions,
     private val sourceOptions: SourceOptions,
@@ -211,9 +214,9 @@ class Driver(
                 // this surface or any surface that it includes.
                 annotationClassPredicate = ApiSurfacePredicate.wholeCoreApi(apiSurface),
                 apiFlags = apiFlags,
-                annotationClassTargets =
-                    configFileOptions.config.annotationClasses?.toAnnotationClassTargets()
-                        ?: emptyMap(),
+                annotationClassSettings =
+                    configFileOptions.config.annotationClasses?.toAnnotationClassSettings()
+                        ?: AnnotationClassSettings.EMPTY,
             )
         )
     }
@@ -261,8 +264,7 @@ class Driver(
      * created allows it to be reused for the same reason.
      */
     private val classPathResolver: ClassPathResolver? by lazy {
-        val classpath = sourceOptions.classpath
-        if (classpath.isNotEmpty()) {
+        if (sourceOptions.classpath.isNotEmpty() || sourceOptions.jdkHome != null) {
             sourceParser.getClassPathResolver()
         } else {
             null
@@ -329,10 +331,11 @@ class Driver(
             codebase,
         )
 
-        miscellaneousOptions.proguardFile?.let { proguard ->
-            val apiFilters =
+        proguardOptions.proguardFile?.let { proguard ->
+            val proguardConfig = proguardOptions.proguardFormat.config
+            val baseApiFilters =
                 if (codebase.preFiltered) {
-                    // Pre-filtered so does not need any filters.
+                    // Pre-filtered so does not need surface filters.
                     null
                 } else {
                     // ProGuard rules emit items matching the whole API surface, and referenced
@@ -349,6 +352,17 @@ class Driver(
 
                     ApiFilters(reference = apiReference, emit = apiEmit)
                 }
+            val apiFilters =
+                if (proguardConfig.filterToBytecodeTargetLanguage) {
+                    // ProGuard operates on JVM bytecode, so only include items that exist in
+                    // bytecode (excluding KOTLIN_ONLY items such as typealiases and @JvmName source
+                    // names).
+                    (baseApiFilters ?: ApiFilters.ALL).forTargetLanguages(
+                        TargetLanguageSet.BYTECODE_ONLY
+                    )
+                } else {
+                    baseApiFilters
+                }
 
             val codebaseFragment =
                 CodebaseFragment.create(codebase) { delegatedVisitor ->
@@ -363,7 +377,7 @@ class Driver(
                     codebaseFragment,
                     proguard,
                 ) { printWriter ->
-                    ProguardWriter(printWriter)
+                    ProguardWriter(printWriter, proguardConfig)
                 }
             }
         }
@@ -373,8 +387,20 @@ class Driver(
             tracer.trace("SdkFileWriter.generate") { SdkFileWriter(codebase, dir).generate() }
         }
 
-        for (check in compatibilityCheckOptions.compatibilityChecks) {
-            tracer.trace("compatibilityCheck $check") { checkCompatibility(codebase, check) }
+        if (compatibilityCheckOptions.compatibilityChecks.isNotEmpty()) {
+            val compatibilityCodebase by
+                lazy(LazyThreadSafetyMode.NONE) {
+                    if (!codebase.preFiltered && codebase.containsRevertedItem) {
+                        createRevertedCodebaseForCompatibility(codebase)
+                    } else {
+                        codebase
+                    }
+                }
+            for (check in compatibilityCheckOptions.compatibilityChecks) {
+                tracer.trace("compatibilityCheck $check") {
+                    checkCompatibility({ compatibilityCodebase }, check)
+                }
+            }
         }
 
         miscellaneousOptions.externalAnnotationsFile?.let { outputFile ->
@@ -391,6 +417,8 @@ class Driver(
                 signatureFileLoader = signatureFileCache::load,
                 javaRecordClasses = signatureFormatOptions.fileFormat[JAVA_RECORD_CLASSES],
                 javaSealedClasses = signatureFormatOptions.fileFormat[JAVA_SEALED_CLASSES],
+                docPluginConfigOptions =
+                    configFileOptions.config.documentation?.toPluginOptions() ?: emptyMap(),
             )
         StubGenerator(
                 generatorConfig,
@@ -446,6 +474,7 @@ class Driver(
                 codebase,
                 fileFormat = fileFormat,
                 apiFilters = apiFilters,
+                apiType = ApiType.CORE,
             )
 
         // Compute the filters and lazily create the CodebaseFragment for the removed API so it can
@@ -465,6 +494,7 @@ class Driver(
                     codebase,
                     fileFormat = fileFormat,
                     apiFilters = removedApiFilters,
+                    apiType = ApiType.REMOVED,
                 )
             }
 
@@ -472,6 +502,7 @@ class Driver(
             tracer.trace("FlaggedApiLint") {
                 FlaggedApiLint.check(
                     apiSurface = apiSurface,
+                    sourceCodebase = codebase,
                     previouslyReleasedCodebase = previouslyReleasedCodebase,
                     reporter = reporter,
                     coreCodebaseFragment = codebaseFragment,
@@ -524,31 +555,78 @@ class Driver(
         }
     }
 
+    /**
+     * Create a [CodebaseFragment] for writing a signature file from [codebase] using [fileFormat]
+     * and [apiFilters].
+     *
+     * When [codebase] contains reverted items, snapshots the whole reference surface first so
+     * override elision can be recomputed against the post-revert hierarchy before applying the
+     * delta emit filter.
+     */
     private fun createSignatureFileFragment(
         codebase: Codebase,
         fileFormat: FileFormat,
         apiFilters: ApiFilters?,
+        apiType: ApiType,
     ): CodebaseFragment {
-        var codebaseFragment =
-            createCodebaseFragmentForSignatureFile(
+        if (!codebase.containsRevertedItem) {
+            return createCodebaseFragmentForSignatureFile(
                 codebase,
                 fileFormat = fileFormat,
                 apiFilters = apiFilters,
             )
-
-        // If reverting some changes then create a snapshot that combines the items from the sources
-        // for any un-reverted changes and items from the previously released API for any reverted
-        // changes.
-        if (codebaseFragment.codebase.containsRevertedItem) {
-            codebaseFragment =
-                codebaseFragment.snapshotIncludingRevertedItems(
-                    // Allow references to any of the ClassItems in the original Codebase. This
-                    // should not be a problem for signature files as they only refer to them by
-                    // name and do not care about their contents.
-                    referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
-                )
         }
-        return codebaseFragment
+
+        // When reverting changes, snapshot the whole reference surface without pre-snapshot
+        // override elision so missing previously released members can be restored and override
+        // elision can be recomputed against the post-revert class/interface hierarchy before
+        // applying the delta emit filter.
+        val refFilter = apiFilters?.reference
+        val preSnapshotFilters =
+            apiFilters?.let {
+                ApiFilters(
+                    reference = it.reference,
+                    emit = EmittedOnlyPredicate.and(it.reference),
+                )
+            }
+
+        val codebaseFragment =
+            createCodebaseFragmentForSignatureFile(
+                codebase,
+                fileFormat = fileFormat,
+                apiFilters = preSnapshotFilters,
+            )
+
+        val referenceVisitorFilters =
+            if (refFilter == null) {
+                null
+            } else {
+                ApiFilters(
+                    reference = refFilter,
+                    emit = refFilter,
+                    traversal = refFilter,
+                )
+            }
+
+        val previouslyReleasedCodebase =
+            if (apiType == ApiType.CORE) {
+                codebase.config.previouslyReleasedCodebaseProvider()
+            } else {
+                null
+            }
+
+        return codebaseFragment.snapshotIncludingRevertedItems(
+            referenceVisitorFactory = { delegate ->
+                FilteringApiVisitor(
+                    delegate = delegate,
+                    apiFilters = referenceVisitorFilters,
+                )
+            },
+            previouslyReleasedCodebase = previouslyReleasedCodebase,
+            memberReferenceFilter = refFilter,
+            postSnapshotEmitFilter = apiFilters?.emit,
+            addAdditionalOverrides = fileFormat[ADD_ADDITIONAL_OVERRIDES],
+        )
     }
 
     /** Create [Codebase] object from option flags */
@@ -710,6 +788,7 @@ class Driver(
                         sourceSetCodebase,
                         fileFormat = format,
                         apiFilters = apiFilters,
+                        apiType = ApiType.CORE,
                     )
                 },
                 // Write the signature file for a [sourceSetCodebase] to the [outputFile].
@@ -785,10 +864,55 @@ class Driver(
     }
 
     /**
+     * Construct a reverted snapshot of [codebase] across both core and removed variants for
+     * [CompatibilityCheck] when some `@FlaggedApi` items were reverted.
+     */
+    private fun createRevertedCodebaseForCompatibility(codebase: Codebase): Codebase {
+        val wholeRef = ApiSurfacePredicate.wholeCoreAndRemovedApi(apiSurface)
+        val definitionFilters =
+            ApiFilters(
+                reference = wholeRef,
+                emit = EmittedOnlyPredicate.and(wholeRef),
+            )
+        val referenceFilters =
+            ApiFilters(
+                reference = wholeRef,
+                emit = wholeRef,
+                traversal = wholeRef,
+            )
+        val fragment =
+            CodebaseFragment.create(codebase) { delegate ->
+                FilteringApiVisitor(
+                    delegate = delegate,
+                    apiFilters = definitionFilters,
+                )
+            }
+        return fragment
+            .snapshotIncludingRevertedItems(
+                referenceVisitorFactory = { delegate ->
+                    FilteringApiVisitor(
+                        delegate = delegate,
+                        apiFilters = referenceFilters,
+                    )
+                },
+                previouslyReleasedCodebase = codebase.config.previouslyReleasedCodebaseProvider(),
+                memberReferenceFilter = ApiSurfacePredicate.wholeCoreApi(apiSurface),
+                preFiltered = false,
+
+                // Always restore required concrete overrides (such as concrete methods overriding
+                // both an abstract superclass method and an interface default method) so
+                // CompatibilityCheck sees the concrete override rather than the abstract super
+                // method regardless of signature format.
+                addAdditionalOverrides = true,
+            )
+            .codebase
+    }
+
+    /**
      * Checks compatibility of the given codebase with the codebase described in the signature file.
      */
     private fun checkCompatibility(
-        newCodebase: Codebase,
+        newCodebaseProvider: () -> Codebase,
         check: CheckRequest,
     ) {
         val checkType = check.type
@@ -813,6 +937,8 @@ class Driver(
             check.fastPathCheckResult = compatibilityCheckCanBeSkipped
             if (compatibilityCheckCanBeSkipped) return
         }
+
+        val newCodebase = newCodebaseProvider()
 
         val oldCodebase =
             check.previouslyReleasedApi.load { signatureFiles ->
