@@ -153,8 +153,8 @@ object CodebaseComparator {
         // Use referenceFilter so that the trees contain all items in
         // the reference API surface hierarchy (e.g. including base surfaces), allowing items moved
         // between surfaces or inherited from superclasses in base surfaces to be matched.
-        val oldTree = createTree(old, referenceFilter, requiredTargetLanguage)
-        val newTree = createTree(new, referenceFilter, requiredTargetLanguage)
+        val oldTree = createTree(old, referenceFilter, requiredTargetLanguage, comparator)
+        val newTree = createTree(new, referenceFilter, requiredTargetLanguage, comparator)
 
         /* Debugging:
         println("Old:\n${ItemTree.prettyPrint(oldTree)}")
@@ -170,6 +170,7 @@ object CodebaseComparator {
             surfaceFilter,
             referenceFilter,
             requiredTargetLanguage,
+            comparator,
             resolveInheritedMembers,
         )
     }
@@ -211,8 +212,8 @@ object CodebaseComparator {
         // Use referenceFilter so that the trees contain all items in
         // the reference API surface hierarchy (e.g. including base surfaces), allowing items moved
         // between surfaces or inherited from superclasses in base surfaces to be matched.
-        val oldTree = createTree(old, referenceFilter, requiredTargetLanguage)
-        val newTree = createTree(new, referenceFilter, requiredTargetLanguage)
+        val oldTree = createTree(old, referenceFilter, requiredTargetLanguage, comparator)
+        val newTree = createTree(new, referenceFilter, requiredTargetLanguage, comparator)
 
         /* Debugging:
         println("Old:\n${ItemTree.prettyPrint(oldTree)}")
@@ -228,6 +229,7 @@ object CodebaseComparator {
             surfaceFilter,
             referenceFilter,
             requiredTargetLanguage,
+            comparator,
             resolveInheritedMembers,
         )
     }
@@ -297,6 +299,7 @@ object CodebaseComparator {
         surfaceFilter: FilterPredicate?,
         referenceFilter: FilterPredicate?,
         requiredTargetLanguage: TargetLanguage?,
+        itemComparator: Comparator<SelectableItem>,
         resolveInheritedMembers: Boolean,
     ) {
         // Debugging tip: You can print out a tree like this: ItemTree.prettyPrint(list)
@@ -314,7 +317,7 @@ object CodebaseComparator {
                     val old = oldTree.item()
                     val new = newTree.item()
 
-                    val compare = compare(old, new)
+                    val compare = itemComparator.compare(old, new)
                     val newMatches = surfaceFilter.testOrTrue(new)
                     val oldMatches = surfaceFilter.testOrTrue(old)
                     when {
@@ -392,6 +395,7 @@ object CodebaseComparator {
                                     surfaceFilter,
                                     referenceFilter,
                                     requiredTargetLanguage,
+                                    itemComparator,
                                     resolveInheritedMembers,
                                 )
                             }
@@ -851,9 +855,6 @@ object CodebaseComparator {
         }
     }
 
-    private fun compare(item1: SelectableItem, item2: SelectableItem): Int =
-        comparator.compare(item1, item2)
-
     /** Sorting rank for types */
     private fun typeRank(item: Item): Int {
         return when (item) {
@@ -1011,14 +1012,19 @@ object CodebaseComparator {
         }
     }
 
-    private val treeComparator: Comparator<ItemTree> = Comparator { item1, item2 ->
-        comparator.compare(item1.item, item2.item())
+    private fun ensureSorted(item: ItemTree, itemComparator: Comparator<SelectableItem>) {
+        val treeComparator =
+            Comparator<ItemTree> { item1, item2 ->
+                itemComparator.compare(item1.item(), item2.item())
+            }
+        ensureSortedWith(item, treeComparator)
     }
 
-    private fun ensureSorted(item: ItemTree) {
+    /** Recursively sorts [item]'s children in place using [treeComparator]. */
+    private fun ensureSortedWith(item: ItemTree, treeComparator: Comparator<ItemTree>) {
         item.children.sortWith(treeComparator)
         for (child in item.children) {
-            ensureSorted(child)
+            ensureSortedWith(child, treeComparator)
         }
     }
 
@@ -1026,14 +1032,26 @@ object CodebaseComparator {
      * Sorts and removes duplicate items. Ties are broken in favor of keeping children having lower
      * indices.
      */
-    private fun removeDuplicates(item: ItemTree) {
+    private fun removeDuplicates(item: ItemTree, itemComparator: Comparator<SelectableItem>) {
+        val treeComparator =
+            Comparator<ItemTree> { item1, item2 ->
+                itemComparator.compare(item1.item(), item2.item())
+            }
+        removeDuplicatesWith(item, treeComparator)
+    }
+
+    /**
+     * Recursively sorts [item]'s children using [treeComparator] and merges adjacent duplicates,
+     * keeping the child with the lower original index.
+     */
+    private fun removeDuplicatesWith(item: ItemTree, treeComparator: Comparator<ItemTree>) {
         item.children.sortWith(treeComparator)
         val children = item.children
         var i = children.count() - 2
         while (i >= 0) {
             val child = children[i]
             val prev = children[i + 1]
-            if (comparator.compare(child.item, prev.item) == 0) {
+            if (treeComparator.compare(child, prev) == 0) {
                 // merge prev into child because child was specified first
                 child.children += prev.children
                 children.removeAt(i + 1)
@@ -1041,7 +1059,7 @@ object CodebaseComparator {
             i--
         }
         for (child in children) {
-            removeDuplicates(child)
+            removeDuplicatesWith(child, treeComparator)
         }
     }
 
@@ -1049,22 +1067,30 @@ object CodebaseComparator {
         codebase: MergedCodebase,
         referenceFilter: FilterPredicate?,
         requiredTargetLanguage: TargetLanguage?,
+        itemComparator: Comparator<SelectableItem>,
     ): List<ItemTree> {
-        return createTree(codebase.children, referenceFilter, requiredTargetLanguage)
+        return createTree(
+            codebase.children,
+            referenceFilter,
+            requiredTargetLanguage,
+            itemComparator
+        )
     }
 
     private fun createTree(
         codebase: Codebase,
         referenceFilter: FilterPredicate?,
         requiredTargetLanguage: TargetLanguage?,
+        itemComparator: Comparator<SelectableItem>,
     ): List<ItemTree> {
-        return createTree(listOf(codebase), referenceFilter, requiredTargetLanguage)
+        return createTree(listOf(codebase), referenceFilter, requiredTargetLanguage, itemComparator)
     }
 
     private fun createTree(
         codebases: List<Codebase>,
         referenceFilter: FilterPredicate?,
         requiredTargetLanguage: TargetLanguage?,
+        itemComparator: Comparator<SelectableItem>,
     ): List<ItemTree> {
         val stack = Stack<ItemTree>()
         val root = ItemTree(null)
@@ -1126,10 +1152,10 @@ object CodebaseComparator {
         }
 
         if (codebases.count() >= 2) {
-            removeDuplicates(root)
+            removeDuplicates(root, itemComparator)
             // removeDuplicates will also sort the items
         } else {
-            ensureSorted(root)
+            ensureSorted(root, itemComparator)
         }
 
         return root.children
