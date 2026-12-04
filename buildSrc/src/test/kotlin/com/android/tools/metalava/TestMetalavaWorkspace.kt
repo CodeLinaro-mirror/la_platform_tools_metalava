@@ -233,6 +233,10 @@ private constructor(
     /** Runs Gradle with [args] and expects success. */
     fun run(vararg args: String): BuildResult = runner(*args).build()
 
+    /** Runs Gradle with [extraEnv] merged into the isolated environment and expects success. */
+    fun runWithEnv(extraEnv: Map<String, String>, vararg args: String): BuildResult =
+        createRunner(projectDir, *args, extraEnv = extraEnv).build()
+
     /** Runs Gradle with [args] and expects failure. */
     fun runAndFail(vararg args: String): BuildResult = runner(*args).buildAndFail()
 
@@ -356,8 +360,13 @@ private constructor(
          * stripped `OUT_DIR`/`DIST_DIR` environment variables so CI server variables never leak
          * into TestKit runs.
          */
-        fun createRunner(dir: File, vararg args: String): GradleRunner {
-            val isolatedEnv = System.getenv().filterKeys { it != "DIST_DIR" && it != "OUT_DIR" }
+        fun createRunner(
+            dir: File,
+            vararg args: String,
+            extraEnv: Map<String, String> = emptyMap(),
+        ): GradleRunner {
+            val isolatedEnv =
+                System.getenv().filterKeys { it != "DIST_DIR" && it != "OUT_DIR" } + extraEnv
             val fullArgs = buildList {
                 if (args.none { it == "--warning-mode" || it.startsWith("--warning-mode=") }) {
                     add("--warning-mode=fail")

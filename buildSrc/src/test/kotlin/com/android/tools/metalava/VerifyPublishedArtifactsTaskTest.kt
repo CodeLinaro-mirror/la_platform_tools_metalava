@@ -944,6 +944,16 @@ class VerifyPublishedArtifactsTaskTest {
     }
 
     @Test
+    fun `verifyPublishedArtifacts clears TERM and COLORTERM for CLI smoke checks`() {
+        sharedWorkspace.runWithEnv(
+            extraEnv = mapOf("TERM" to "xterm-256color", "COLORTERM" to "truecolor"),
+            "verifyPublishedArtifacts",
+            "-x",
+            "publishMetalavaPublicationToMavenRepository",
+        )
+    }
+
+    @Test
     fun `verifyPublishedArtifacts fails when run under IDE sync`() {
         val result =
             sharedWorkspace.runAndFail(
@@ -1294,6 +1304,12 @@ class VerifyPublishedArtifactsTaskTest {
                                 object Driver {
                                     @JvmStatic
                                     fun main(args: Array<String>) {
+                                        val term = System.getenv("TERM")
+                                        val colorTerm = System.getenv("COLORTERM")
+                                        check(term == null && colorTerm == null) {
+                                            "Expected TERM and COLORTERM to be unset, got " +
+                                                "TERM=${'$'}term COLORTERM=${'$'}colorTerm"
+                                        }
                                         val item = object : ClassItem {
                                             override fun describe(): String = "$TEST_VERSION"
                                         }

@@ -1124,6 +1124,11 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
                 spec.standardOutput = stdout
                 spec.errorOutput = stderr
 
+                // Clear terminal color environment variables so CLI smoke-check stdout is
+                // deterministic across interactive terminals (TERM=xterm*, COLORTERM) and CI.
+                spec.environment.remove("TERM")
+                spec.environment.remove("COLORTERM")
+
                 // Capture non-zero exits ourselves so both stdout and stderr are included in the
                 // reported GradleException.
                 spec.isIgnoreExitValue = true
