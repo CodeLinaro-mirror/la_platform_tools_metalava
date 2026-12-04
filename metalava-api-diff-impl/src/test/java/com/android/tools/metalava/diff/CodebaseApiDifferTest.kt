@@ -25,6 +25,7 @@ import com.android.tools.metalava.api.diff.ApiDiffOptions
 import com.android.tools.metalava.api.diff.ApiDiffSummary
 import com.android.tools.metalava.api.diff.ApiDiffer
 import com.android.tools.metalava.api.diff.ApiFieldChange
+import com.android.tools.metalava.api.diff.ApiInheritanceChangeKind
 import com.android.tools.metalava.api.diff.ApiMethodChange
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
@@ -3438,12 +3439,18 @@ class CodebaseApiDifferTest {
                 "start:1.0->2.0",
                 "chgPkgStart:test.pkg",
                 "chgClassStart:Sub",
+                "chgMethod:inherited",
                 "chgMethod:overrideAdded",
                 "chgClassEnd:Sub",
                 "chgPkgEnd:test.pkg",
                 "end",
             )
             .inOrder()
+        val javaInherited = javaResult.methodChanges.getValue("Sub.inherited")
+        assertThat(javaInherited.hasReturnNullabilityChanged()).isFalse()
+        assertThat(javaInherited.inheritanceChange?.kind)
+            .isEqualTo(ApiInheritanceChangeKind.LOCAL_TO_INHERITED)
+        assertThat(javaInherited.inheritanceChange?.newInheritedFrom).isEqualTo("test.pkg.Base")
         assertThat(
                 javaResult.methodChanges.getValue("Sub.overrideAdded").hasReturnNullabilityChanged()
             )
@@ -3551,6 +3558,160 @@ class CodebaseApiDifferTest {
         assertThat(result.methodChanges.getValue("Config.enabled").hasDefaultValueChanged())
             .isTrue()
         assertThat(result.methodChanges).doesNotContainKey("Config.unchanged")
+    }
+
+    @Test
+    fun `inherited member transitions are tracked for methods and fields and can be disabled`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Base {
+                    ctor public Base();
+                    method public void movedDown();
+                    field public static final int DOWN_FIELD = 1;
+                  }
+                  public class Sub extends test.pkg.Base {
+                    ctor public Sub();
+                    method public void movedUp();
+                    field public static final int UP_FIELD = 2;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Base {
+                    ctor public Base();
+                    method public void movedUp();
+                    field public static final int UP_FIELD = 2;
+                  }
+                  public class Sub extends test.pkg.Base {
+                    ctor public Sub();
+                    method public void movedDown();
+                    field public static final int DOWN_FIELD = 1;
+                  }
+                }
+            """
+        val tracked = runDiff(oldApi, newApi)
+
+        val upMethod = tracked.methodChanges.getValue("Sub.movedUp").inheritanceChange!!
+        assertThat(upMethod.kind).isEqualTo(ApiInheritanceChangeKind.LOCAL_TO_INHERITED)
+        assertThat(upMethod.oldInheritedFrom).isNull()
+        assertThat(upMethod.newInheritedFrom).isEqualTo("test.pkg.Base")
+
+        val downMethod = tracked.methodChanges.getValue("Sub.movedDown").inheritanceChange!!
+        assertThat(downMethod.kind).isEqualTo(ApiInheritanceChangeKind.INHERITED_TO_LOCAL)
+        assertThat(downMethod.oldInheritedFrom).isEqualTo("test.pkg.Base")
+        assertThat(downMethod.newInheritedFrom).isNull()
+
+        val upField = tracked.fieldChanges.getValue("Sub.UP_FIELD").inheritanceChange!!
+        assertThat(upField.kind).isEqualTo(ApiInheritanceChangeKind.LOCAL_TO_INHERITED)
+        assertThat(upField.oldInheritedFrom).isNull()
+        assertThat(upField.newInheritedFrom).isEqualTo("test.pkg.Base")
+
+        val downField = tracked.fieldChanges.getValue("Sub.DOWN_FIELD").inheritanceChange!!
+        assertThat(downField.kind).isEqualTo(ApiInheritanceChangeKind.INHERITED_TO_LOCAL)
+        assertThat(downField.oldInheritedFrom).isEqualTo("test.pkg.Base")
+        assertThat(downField.newInheritedFrom).isNull()
+
+        val subStats = tracked.classStats.getValue("Sub")
+
+        // Sub has ctor + movedUp + UP_FIELD locally in old, and ctor + movedDown + DOWN_FIELD in
+        // new.
+        assertThat(subStats.oldLocalMemberCount).isEqualTo(3)
+        assertThat(subStats.newLocalMemberCount).isEqualTo(3)
+
+        val disabled =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0").setShouldTrackInheritedMembers(false).build(),
+            )
+        assertThat(disabled.methodChanges).isEmpty()
+        assertThat(disabled.fieldChanges).isEmpty()
+        assertThat(disabled.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:Base",
+                "remMethod:movedDown",
+                "addMethod:movedUp",
+                "remField:DOWN_FIELD",
+                "addField:UP_FIELD",
+                "chgClassEnd:Base",
+                "chgClassStart:Sub",
+                "remMethod:movedUp",
+                "addMethod:movedDown",
+                "remField:UP_FIELD",
+                "addField:DOWN_FIELD",
+                "chgClassEnd:Sub",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+    }
+
+    @Test
+    fun `shouldTrackInheritedMembers false suppresses pre-existing inheritedFrom transitions`() {
+        val oldApi =
+            parse(
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Sub {
+                        ctor public Sub();
+                        method public int unchanged();
+                        method public int widened();
+                      }
+                    }
+                """
+            )
+        val newApi =
+            DocumentedCodebase(
+                delegate =
+                    parse(
+                        """
+                            // Signature format: 5.0
+                            package test.pkg {
+                              public class Sub {
+                                ctor public Sub();
+                                method public int unchanged();
+                                method public long widened();
+                              }
+                            }
+                        """
+                    )
+                        as Codebase,
+                docs = emptyMap(),
+                inheritedMethods = setOf("test.pkg.Sub#unchanged", "test.pkg.Sub#widened"),
+            )
+
+        val enabledListener = RecordingListener()
+        ApiDiffer.diff(
+            oldApi,
+            newApi,
+            ApiDiffOptions.builder("1.0", "2.0").setShouldTrackInheritedMembers(true).build(),
+            enabledListener,
+        )
+        assertThat(enabledListener.methodChanges.getValue("Sub.unchanged").inheritanceChange?.kind)
+            .isEqualTo(ApiInheritanceChangeKind.LOCAL_TO_INHERITED)
+        assertThat(enabledListener.methodChanges.getValue("Sub.widened").inheritanceChange?.kind)
+            .isEqualTo(ApiInheritanceChangeKind.LOCAL_TO_INHERITED)
+
+        val disabledListener = RecordingListener()
+        ApiDiffer.diff(
+            oldApi,
+            newApi,
+            ApiDiffOptions.builder("1.0", "2.0").setShouldTrackInheritedMembers(false).build(),
+            disabledListener,
+        )
+        assertThat(disabledListener.methodChanges.keys).containsExactly("Sub.widened")
+        assertThat(disabledListener.methodChanges.getValue("Sub.widened").hasReturnTypeChanged())
+            .isTrue()
+        assertThat(disabledListener.methodChanges.getValue("Sub.widened").inheritanceChange)
+            .isNull()
     }
 
     private class RecordingListener : ApiDiffListener {

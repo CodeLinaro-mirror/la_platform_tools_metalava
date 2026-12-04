@@ -29,6 +29,8 @@ import com.android.tools.metalava.api.diff.ApiDifferProvider
 import com.android.tools.metalava.api.diff.ApiDocChange
 import com.android.tools.metalava.api.diff.ApiDocumentation
 import com.android.tools.metalava.api.diff.ApiFieldChange
+import com.android.tools.metalava.api.diff.ApiInheritanceChange
+import com.android.tools.metalava.api.diff.ApiInheritanceChangeKind
 import com.android.tools.metalava.api.diff.ApiMethodChange
 import com.android.tools.metalava.api.diff.ApiModifierChanges
 import com.android.tools.metalava.api.diff.ApiPackageChange
@@ -57,6 +59,7 @@ import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.InheritableItem
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.JAVA_LANG_DEPRECATED
 import com.android.tools.metalava.model.JAVA_LANG_OBJECT
@@ -105,10 +108,11 @@ class CodebaseApiDifferProvider : ApiDifferProvider {
 
         val engine = DiffEngine(options, context, listener)
         CodebaseComparator.compare(
-            engine,
-            old,
-            new,
+            visitor = engine,
+            old = old,
+            new = new,
             requiredTargetLanguage = options.requiredTargetLanguage?.toTargetLanguage(),
+            resolveInheritedMembers = options.shouldTrackInheritedMembers,
         )
 
         listener.onDiffEnd(engine.buildSummary())
@@ -845,6 +849,8 @@ private class DiffEngine(
                 EMPTY_ANNOTATION_CHANGES
             }
         val docChange = diffDocumentation(old, new)
+        val inheritanceChange =
+            if (options.shouldTrackInheritedMembers) computeInheritanceChange(old, new) else null
         val changed =
             typeParametersChanged ||
                 returnTypeChanged ||
@@ -856,7 +862,8 @@ private class DiffEngine(
                 defaultValueChanged ||
                 !modifierChanges.isEmpty ||
                 !annotationChanges.isEmpty ||
-                docChange != null
+                docChange != null ||
+                inheritanceChange != null
         if (!changed) return null
         return SimpleApiMethodChange(
             typeParametersChanged = typeParametersChanged,
@@ -870,6 +877,7 @@ private class DiffEngine(
             modifierChanges = modifierChanges,
             annotationChanges = annotationChanges,
             docChange = docChange,
+            inheritanceChange = inheritanceChange,
         )
     }
 
@@ -889,6 +897,8 @@ private class DiffEngine(
                 EMPTY_ANNOTATION_CHANGES
             }
         val docChange = diffDocumentation(old, new)
+        val inheritanceChange =
+            if (options.shouldTrackInheritedMembers) computeInheritanceChange(old, new) else null
         val changed =
             typeChanged ||
                 nullabilityChanged ||
@@ -896,7 +906,8 @@ private class DiffEngine(
                 enumConstantChanged ||
                 !modifierChanges.isEmpty ||
                 !annotationChanges.isEmpty ||
-                docChange != null
+                docChange != null ||
+                inheritanceChange != null
         if (!changed) return null
         return SimpleApiFieldChange(
             typeChanged = typeChanged,
@@ -906,6 +917,7 @@ private class DiffEngine(
             modifierChanges = modifierChanges,
             annotationChanges = annotationChanges,
             docChange = docChange,
+            inheritanceChange = inheritanceChange,
         )
     }
 
@@ -1310,6 +1322,30 @@ private fun <T : ApiType> diffTypeLists(
     return Pair(removed, added)
 }
 
+/** Computes an [ApiInheritanceChange] when [old] or [new] is inherited from a supertype. */
+private fun computeInheritanceChange(
+    old: InheritableItem,
+    new: InheritableItem,
+): ApiInheritanceChange? {
+    val oldFrom = old.inheritedFrom?.qualifiedName
+    val newFrom = new.inheritedFrom?.qualifiedName
+    return when {
+        oldFrom != null && newFrom == null ->
+            SimpleApiInheritanceChange(
+                kind = ApiInheritanceChangeKind.INHERITED_TO_LOCAL,
+                oldInheritedFrom = oldFrom,
+                newInheritedFrom = null,
+            )
+        oldFrom == null && newFrom != null ->
+            SimpleApiInheritanceChange(
+                kind = ApiInheritanceChangeKind.LOCAL_TO_INHERITED,
+                oldInheritedFrom = null,
+                newInheritedFrom = newFrom,
+            )
+        else -> null
+    }
+}
+
 /** Returns `true` when [modifiers] carries `@Deprecated(forRemoval = true)`. */
 private fun isDeprecatedForRemoval(modifiers: ApiModifiers): Boolean =
     modifiers.findAnnotation(JAVA_LANG_DEPRECATED)?.attributeValue("forRemoval")?.asBoolean() ==
@@ -1438,6 +1474,13 @@ private class SimpleApiParameterChange(
     override fun hasNullabilityChanged(): Boolean = nullabilityChanged
 }
 
+/** Concrete [ApiInheritanceChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiInheritanceChange(
+    override val kind: ApiInheritanceChangeKind,
+    override val oldInheritedFrom: String?,
+    override val newInheritedFrom: String?,
+) : ApiInheritanceChange
+
 /** Concrete [ApiDocChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiDocChange(
     override val oldDocumentation: ApiDocumentation?,
@@ -1516,6 +1559,7 @@ private class SimpleApiMethodChange(
     override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
     override val docChange: ApiDocChange?,
+    override val inheritanceChange: ApiInheritanceChange?,
 ) : ApiMethodChange {
     override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
 
@@ -1537,6 +1581,7 @@ private class SimpleApiFieldChange(
     override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
     override val docChange: ApiDocChange?,
+    override val inheritanceChange: ApiInheritanceChange?,
 ) : ApiFieldChange {
     override fun hasTypeChanged(): Boolean = typeChanged
 

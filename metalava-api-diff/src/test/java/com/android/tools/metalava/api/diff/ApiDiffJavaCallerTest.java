@@ -48,6 +48,7 @@ public class ApiDiffJavaCallerTest {
                         .setShouldMergeSingleSignatureChanges(false)
                         .setShouldTrackPackageAnnotations(false)
                         .setShouldTrackDocChanges(true)
+                        .setShouldTrackInheritedMembers(false)
                         .build();
 
         assertThat(options.getOldApiName()).isEqualTo("35");
@@ -63,7 +64,12 @@ public class ApiDiffJavaCallerTest {
         assertThat(options.shouldMergeSingleSignatureChanges()).isFalse();
         assertThat(options.shouldTrackPackageAnnotations()).isFalse();
         assertThat(options.shouldTrackDocChanges()).isTrue();
+        assertThat(options.shouldTrackInheritedMembers()).isFalse();
         assertThat(options.toBuilder().build()).isEqualTo(options);
+        assertThat(ApiInheritanceChangeKind.LOCAL_TO_INHERITED.getName())
+                .isEqualTo("local_to_inherited");
+        assertThat(ApiInheritanceChangeKind.INHERITED_TO_LOCAL.getName())
+                .isEqualTo("inherited_to_local");
 
         List<String> events = new ArrayList<>();
         ApiDiffListener listener =
@@ -170,6 +176,11 @@ public class ApiDiffJavaCallerTest {
                         changes.getModifierChanges();
                         changes.getAnnotationChanges();
                         changes.getDocChange();
+                        if (changes.getInheritanceChange() != null) {
+                            changes.getInheritanceChange().getKind();
+                            changes.getInheritanceChange().getOldInheritedFrom();
+                            changes.getInheritanceChange().getNewInheritedFrom();
+                        }
                     }
 
                     @Override
@@ -182,6 +193,7 @@ public class ApiDiffJavaCallerTest {
                         changes.getModifierChanges();
                         changes.getAnnotationChanges();
                         changes.getDocChange();
+                        changes.getInheritanceChange();
                     }
 
                     @Override

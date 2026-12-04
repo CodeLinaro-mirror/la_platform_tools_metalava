@@ -71,6 +71,12 @@ private constructor(
 
     /** When `true`, compares documentation comments when backing codebases carry them. */
     @get:JvmName("shouldTrackDocChanges") val shouldTrackDocChanges: Boolean,
+
+    /**
+     * When `true`, matches locally added or removed methods and fields against inherited supertype
+     * members and reports transitions via `inheritanceChange`.
+     */
+    @get:JvmName("shouldTrackInheritedMembers") val shouldTrackInheritedMembers: Boolean,
 ) {
     /** Returns a [Builder] pre-populated with this instance's option values. */
     fun toBuilder(): Builder =
@@ -85,6 +91,7 @@ private constructor(
             .setShouldMergeSingleSignatureChanges(shouldMergeSingleSignatureChanges)
             .setShouldTrackPackageAnnotations(shouldTrackPackageAnnotations)
             .setShouldTrackDocChanges(shouldTrackDocChanges)
+            .setShouldTrackInheritedMembers(shouldTrackInheritedMembers)
 
     override fun equals(other: Any?): Boolean =
         this === other ||
@@ -100,7 +107,8 @@ private constructor(
                 shouldTrackImplementationModifiers == other.shouldTrackImplementationModifiers &&
                 shouldMergeSingleSignatureChanges == other.shouldMergeSingleSignatureChanges &&
                 shouldTrackPackageAnnotations == other.shouldTrackPackageAnnotations &&
-                shouldTrackDocChanges == other.shouldTrackDocChanges)
+                shouldTrackDocChanges == other.shouldTrackDocChanges &&
+                shouldTrackInheritedMembers == other.shouldTrackInheritedMembers)
 
     override fun hashCode(): Int =
         Objects.hash(
@@ -116,6 +124,7 @@ private constructor(
             shouldMergeSingleSignatureChanges,
             shouldTrackPackageAnnotations,
             shouldTrackDocChanges,
+            shouldTrackInheritedMembers,
         )
 
     override fun toString(): String =
@@ -131,7 +140,8 @@ private constructor(
             "shouldTrackImplementationModifiers=$shouldTrackImplementationModifiers, " +
             "shouldMergeSingleSignatureChanges=$shouldMergeSingleSignatureChanges, " +
             "shouldTrackPackageAnnotations=$shouldTrackPackageAnnotations, " +
-            "shouldTrackDocChanges=$shouldTrackDocChanges)"
+            "shouldTrackDocChanges=$shouldTrackDocChanges, " +
+            "shouldTrackInheritedMembers=$shouldTrackInheritedMembers)"
 
     /** Mutable builder for constructing [ApiDiffOptions] from Java or Kotlin. */
     class Builder
@@ -149,6 +159,7 @@ private constructor(
         private var shouldMergeSingleSignatureChanges: Boolean = true
         private var shouldTrackPackageAnnotations: Boolean = true
         private var shouldTrackDocChanges: Boolean = false
+        private var shouldTrackInheritedMembers: Boolean = true
 
         /** Sets the display name of the baseline/old API. */
         fun setOldApiName(oldApiName: String): Builder = apply { this.oldApiName = oldApiName }
@@ -229,6 +240,14 @@ private constructor(
             this.shouldTrackDocChanges = shouldTrackDocChanges
         }
 
+        /**
+         * Controls whether locally added or removed methods and fields are matched against
+         * inherited supertype members (default: `true`).
+         */
+        fun setShouldTrackInheritedMembers(shouldTrackInheritedMembers: Boolean): Builder = apply {
+            this.shouldTrackInheritedMembers = shouldTrackInheritedMembers
+        }
+
         /** Builds an immutable [ApiDiffOptions] instance. */
         fun build(): ApiDiffOptions =
             ApiDiffOptions(
@@ -244,6 +263,7 @@ private constructor(
                 shouldMergeSingleSignatureChanges = shouldMergeSingleSignatureChanges,
                 shouldTrackPackageAnnotations = shouldTrackPackageAnnotations,
                 shouldTrackDocChanges = shouldTrackDocChanges,
+                shouldTrackInheritedMembers = shouldTrackInheritedMembers,
             )
     }
 

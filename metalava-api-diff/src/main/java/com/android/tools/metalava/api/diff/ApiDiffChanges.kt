@@ -112,6 +112,41 @@ interface ApiParameterChange {
     val annotationChanges: ApiAnnotationChanges
 }
 
+/** Direction of an inheritance transition for a matched method or field. */
+class ApiInheritanceChangeKind
+private constructor(
+    /** Canonical lowercase identifier for this transition kind. */
+    val name: String,
+) {
+    override fun toString(): String = name
+
+    companion object {
+        /** Member was previously declared locally and is now inherited from a supertype. */
+        @JvmField val LOCAL_TO_INHERITED = ApiInheritanceChangeKind("local_to_inherited")
+
+        /** Member was previously inherited from a supertype and is now declared locally. */
+        @JvmField val INHERITED_TO_LOCAL = ApiInheritanceChangeKind("inherited_to_local")
+    }
+}
+
+/** Records a matched method or field transitioning between local and inherited declarations. */
+interface ApiInheritanceChange {
+    /** Direction of the inheritance transition. */
+    val kind: ApiInheritanceChangeKind
+
+    /**
+     * Qualified name of the supertype from which the old member was inherited when [kind] is
+     * [ApiInheritanceChangeKind.INHERITED_TO_LOCAL], or `null` otherwise.
+     */
+    val oldInheritedFrom: String?
+
+    /**
+     * Qualified name of the supertype from which the new member is inherited when [kind] is
+     * [ApiInheritanceChangeKind.LOCAL_TO_INHERITED], or `null` otherwise.
+     */
+    val newInheritedFrom: String?
+}
+
 /** Documentation difference recorded for a matched item when doc tracking is enabled. */
 interface ApiDocChange {
     /** Documentation from the old item, or `null` if absent. */
@@ -281,6 +316,9 @@ interface ApiMethodChange {
 
     /** Method documentation change, or `null` if unchanged or doc tracking is disabled. */
     val docChange: ApiDocChange?
+
+    /** Inheritance transition when a local method matched an inherited supertype method. */
+    val inheritanceChange: ApiInheritanceChange?
 }
 
 /** Differences recorded for a matched field or enum constant. */
@@ -307,4 +345,7 @@ interface ApiFieldChange {
 
     /** Field documentation change, or `null` if unchanged or doc tracking is disabled. */
     val docChange: ApiDocChange?
+
+    /** Inheritance transition when a local field matched an inherited supertype field. */
+    val inheritanceChange: ApiInheritanceChange?
 }
