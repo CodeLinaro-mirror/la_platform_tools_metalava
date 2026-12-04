@@ -247,25 +247,6 @@ internal class DefaultMethodItem(
             return emptyList()
         }
 
-        // TODO(b/321216636): Remove this awful hack.
-        // For some reason `psiMethod.findSuperMethods()` would return an empty list for this
-        // specific method. That is incorrect as it clearly overrides a method in `DrawScope` in the
-        // same package. However, it is unclear what makes this method distinct from any other
-        // method including overloaded methods in the same class that also override methods
-        // in`DrawScope`. Returning a correct non-empty list for that method results in the method
-        // being removed from an API signature file even though the super method is abstract and
-        // this is concrete. That is because AndroidX does not yet set
-        // `add-additional-overrides=yes`. When it does then this hack can be removed.
-        if (
-            containingClass.qualifiedName ==
-                "androidx.compose.ui.graphics.drawscope.CanvasDrawScope" &&
-                name == "drawImage" &&
-                toString() ==
-                    "method androidx.compose.ui.graphics.drawscope.CanvasDrawScope.drawImage(androidx.compose.ui.graphics.ImageBitmap, long, long, long, long, float, androidx.compose.ui.graphics.drawscope.DrawStyle, androidx.compose.ui.graphics.ColorFilter, int)"
-        ) {
-            return emptyList()
-        }
-
         // Ideally, the search for super methods would start from this method's ClassItem.
         // Unfortunately, due to legacy reasons for methods that were inherited from another
         // ClassItem it is necessary to start the search from the original ClassItem. That is
