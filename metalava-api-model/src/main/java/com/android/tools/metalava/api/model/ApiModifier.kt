@@ -68,5 +68,41 @@ private constructor(
 
         /** The `non-sealed` modifier on Java classes and interfaces. */
         @JvmField val NON_SEALED = ApiModifier("non-sealed")
+
+        /** The `const` modifier on Kotlin compile-time constant properties. */
+        @JvmField val CONST = ApiModifier("const")
+
+        /** The `infix` modifier on Kotlin functions. */
+        @JvmField val INFIX = ApiModifier("infix")
+
+        /** The `operator` modifier on Kotlin functions. */
+        @JvmField val OPERATOR = ApiModifier("operator")
+
+        /** The `inline` modifier on Kotlin functions, properties, or classes. */
+        @JvmField val INLINE = ApiModifier("inline")
+
+        /** The `suspend` modifier on Kotlin functions. */
+        @JvmField val SUSPEND = ApiModifier("suspend")
+
+        /** The `value` modifier on Kotlin value classes. */
+        @JvmField val VALUE = ApiModifier("value")
+
+        /** The `data` modifier on Kotlin data classes or objects. */
+        @JvmField val DATA = ApiModifier("data")
+
+        /** The `fun` modifier on Kotlin functional interfaces. */
+        @JvmField val FUN = ApiModifier("fun")
+
+        /** The `companion` modifier on Kotlin companion objects. */
+        @JvmField val COMPANION = ApiModifier("companion")
+
+        /** The `exhaustive` modifier on sealed classes and interfaces. */
+        @JvmField val EXHAUSTIVE = ApiModifier("exhaustive")
+
+        /** The `expect` modifier on Kotlin Multiplatform declarations. */
+        @JvmField val EXPECT = ApiModifier("expect")
+
+        /** The `actual` modifier on Kotlin Multiplatform declarations. */
+        @JvmField val ACTUAL = ApiModifier("actual")
     }
 }

@@ -70,11 +70,23 @@ class ApiModelTest {
     }
 
     @Test
-    fun `ApiModifier sealed constants expose expected names`() {
+    fun `ApiModifier Kotlin and sealed constants expose expected names`() {
         val expected =
             listOf(
                 ApiModifier.SEALED to "sealed",
                 ApiModifier.NON_SEALED to "non-sealed",
+                ApiModifier.CONST to "const",
+                ApiModifier.INFIX to "infix",
+                ApiModifier.OPERATOR to "operator",
+                ApiModifier.INLINE to "inline",
+                ApiModifier.SUSPEND to "suspend",
+                ApiModifier.VALUE to "value",
+                ApiModifier.DATA to "data",
+                ApiModifier.FUN to "fun",
+                ApiModifier.COMPANION to "companion",
+                ApiModifier.EXHAUSTIVE to "exhaustive",
+                ApiModifier.EXPECT to "expect",
+                ApiModifier.ACTUAL to "actual",
             )
         for ((modifier, name) in expected) {
             assertThat(modifier.name).isEqualTo(name)

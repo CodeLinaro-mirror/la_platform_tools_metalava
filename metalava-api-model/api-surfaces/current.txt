@@ -217,33 +217,57 @@ package com.android.tools.metalava.api.model {
     method @InaccessibleFromKotlin public String getName();
     property public String name;
     field public static final com.android.tools.metalava.api.model.ApiModifier ABSTRACT;
+    field public static final com.android.tools.metalava.api.model.ApiModifier ACTUAL;
+    field public static final com.android.tools.metalava.api.model.ApiModifier COMPANION;
+    field public static final com.android.tools.metalava.api.model.ApiModifier CONST;
     field public static final com.android.tools.metalava.api.model.ApiModifier.Companion Companion;
+    field public static final com.android.tools.metalava.api.model.ApiModifier DATA;
     field public static final com.android.tools.metalava.api.model.ApiModifier DEFAULT;
     field public static final com.android.tools.metalava.api.model.ApiModifier DEPRECATED;
+    field public static final com.android.tools.metalava.api.model.ApiModifier EXHAUSTIVE;
+    field public static final com.android.tools.metalava.api.model.ApiModifier EXPECT;
     field public static final com.android.tools.metalava.api.model.ApiModifier FINAL;
+    field public static final com.android.tools.metalava.api.model.ApiModifier FUN;
+    field public static final com.android.tools.metalava.api.model.ApiModifier INFIX;
+    field public static final com.android.tools.metalava.api.model.ApiModifier INLINE;
     field public static final com.android.tools.metalava.api.model.ApiModifier NATIVE;
     field public static final com.android.tools.metalava.api.model.ApiModifier NON_SEALED;
+    field public static final com.android.tools.metalava.api.model.ApiModifier OPERATOR;
     field public static final com.android.tools.metalava.api.model.ApiModifier SEALED;
     field public static final com.android.tools.metalava.api.model.ApiModifier STATIC;
     field public static final com.android.tools.metalava.api.model.ApiModifier STRICTFP;
+    field public static final com.android.tools.metalava.api.model.ApiModifier SUSPEND;
     field public static final com.android.tools.metalava.api.model.ApiModifier SYNCHRONIZED;
     field public static final com.android.tools.metalava.api.model.ApiModifier TRANSIENT;
+    field public static final com.android.tools.metalava.api.model.ApiModifier VALUE;
     field public static final com.android.tools.metalava.api.model.ApiModifier VARARG;
     field public static final com.android.tools.metalava.api.model.ApiModifier VOLATILE;
   }
 
   public static final class ApiModifier.Companion {
     property public com.android.tools.metalava.api.model.ApiModifier ABSTRACT;
+    property public com.android.tools.metalava.api.model.ApiModifier ACTUAL;
+    property public com.android.tools.metalava.api.model.ApiModifier COMPANION;
+    property public com.android.tools.metalava.api.model.ApiModifier CONST;
+    property public com.android.tools.metalava.api.model.ApiModifier DATA;
     property public com.android.tools.metalava.api.model.ApiModifier DEFAULT;
     property public com.android.tools.metalava.api.model.ApiModifier DEPRECATED;
+    property public com.android.tools.metalava.api.model.ApiModifier EXHAUSTIVE;
+    property public com.android.tools.metalava.api.model.ApiModifier EXPECT;
     property public com.android.tools.metalava.api.model.ApiModifier FINAL;
+    property public com.android.tools.metalava.api.model.ApiModifier FUN;
+    property public com.android.tools.metalava.api.model.ApiModifier INFIX;
+    property public com.android.tools.metalava.api.model.ApiModifier INLINE;
     property public com.android.tools.metalava.api.model.ApiModifier NATIVE;
     property public com.android.tools.metalava.api.model.ApiModifier NON_SEALED;
+    property public com.android.tools.metalava.api.model.ApiModifier OPERATOR;
     property public com.android.tools.metalava.api.model.ApiModifier SEALED;
     property public com.android.tools.metalava.api.model.ApiModifier STATIC;
     property public com.android.tools.metalava.api.model.ApiModifier STRICTFP;
+    property public com.android.tools.metalava.api.model.ApiModifier SUSPEND;
     property public com.android.tools.metalava.api.model.ApiModifier SYNCHRONIZED;
     property public com.android.tools.metalava.api.model.ApiModifier TRANSIENT;
+    property public com.android.tools.metalava.api.model.ApiModifier VALUE;
     property public com.android.tools.metalava.api.model.ApiModifier VARARG;
     property public com.android.tools.metalava.api.model.ApiModifier VOLATILE;
   }

@@ -66,6 +66,19 @@ public class ApiModelJavaCallerTest {
         assertThat(cdef.getModifiers().hasModifier(ApiModifier.NON_SEALED)).isFalse();
         assertThat(ApiModifier.SEALED.getName()).isEqualTo("sealed");
         assertThat(ApiModifier.NON_SEALED.getName()).isEqualTo("non-sealed");
+        assertThat(ApiModifier.CONST.getName()).isEqualTo("const");
+        assertThat(ApiModifier.INFIX.getName()).isEqualTo("infix");
+        assertThat(ApiModifier.OPERATOR.getName()).isEqualTo("operator");
+        assertThat(ApiModifier.INLINE.getName()).isEqualTo("inline");
+        assertThat(ApiModifier.SUSPEND.getName()).isEqualTo("suspend");
+        assertThat(ApiModifier.VALUE.getName()).isEqualTo("value");
+        assertThat(ApiModifier.DATA.getName()).isEqualTo("data");
+        assertThat(ApiModifier.FUN.getName()).isEqualTo("fun");
+        assertThat(ApiModifier.COMPANION.getName()).isEqualTo("companion");
+        assertThat(ApiModifier.EXHAUSTIVE.getName()).isEqualTo("exhaustive");
+        assertThat(ApiModifier.EXPECT.getName()).isEqualTo("expect");
+        assertThat(ApiModifier.ACTUAL.getName()).isEqualTo("actual");
+        assertThat(cdef.getModifiers().hasModifier(ApiModifier.DATA)).isFalse();
         ApiTypeParameterOwner typeParamOwner = cdef;
         assertThat(typeParamOwner.getTypeParameters()).isEmpty();
         ApiTypeParameter typeParam =

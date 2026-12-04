@@ -127,6 +127,18 @@ class ApiModelImplementationTest {
                     setDeprecated(true)
                     setSealed(true)
                     setNonSealed(true)
+                    setConst(true)
+                    setInfix(true)
+                    setOperator(true)
+                    setInline(true)
+                    setSuspend(true)
+                    setValue(true)
+                    setData(true)
+                    setFunctional(true)
+                    setCompanion(true)
+                    setExhaustive(true)
+                    setExpect(true)
+                    setActual(true)
                 }
                 .toImmutable()
         val apiModifiers: ApiModifiers = modifierList
@@ -145,6 +157,18 @@ class ApiModelImplementationTest {
                 ApiModifier.DEPRECATED,
                 ApiModifier.SEALED,
                 ApiModifier.NON_SEALED,
+                ApiModifier.CONST,
+                ApiModifier.INFIX,
+                ApiModifier.OPERATOR,
+                ApiModifier.INLINE,
+                ApiModifier.SUSPEND,
+                ApiModifier.VALUE,
+                ApiModifier.DATA,
+                ApiModifier.FUN,
+                ApiModifier.COMPANION,
+                ApiModifier.EXHAUSTIVE,
+                ApiModifier.EXPECT,
+                ApiModifier.ACTUAL,
             )
 
         assertSame(modifierList, apiModifiers)
@@ -229,6 +253,18 @@ class ApiModelImplementationTest {
                 ApiModifier.DEPRECATED,
                 ApiModifier.SEALED,
                 ApiModifier.NON_SEALED,
+                ApiModifier.CONST,
+                ApiModifier.INFIX,
+                ApiModifier.OPERATOR,
+                ApiModifier.INLINE,
+                ApiModifier.SUSPEND,
+                ApiModifier.VALUE,
+                ApiModifier.DATA,
+                ApiModifier.FUN,
+                ApiModifier.COMPANION,
+                ApiModifier.EXHAUSTIVE,
+                ApiModifier.EXPECT,
+                ApiModifier.ACTUAL,
             )) {
             assertFalse(protectedModifiers.hasModifier(modifier), "Unexpected $modifier")
         }

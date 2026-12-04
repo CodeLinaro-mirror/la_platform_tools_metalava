@@ -51,6 +51,18 @@ interface BaseModifierList : ApiModifiers {
             if (isDeprecated) add(ApiModifier.DEPRECATED)
             if (isSealed) add(ApiModifier.SEALED)
             if (isNonSealed) add(ApiModifier.NON_SEALED)
+            if (isConst) add(ApiModifier.CONST)
+            if (isInfix) add(ApiModifier.INFIX)
+            if (isOperator) add(ApiModifier.OPERATOR)
+            if (isInline) add(ApiModifier.INLINE)
+            if (isSuspend) add(ApiModifier.SUSPEND)
+            if (isValue) add(ApiModifier.VALUE)
+            if (isData) add(ApiModifier.DATA)
+            if (isFunctional) add(ApiModifier.FUN)
+            if (isCompanion) add(ApiModifier.COMPANION)
+            if (isExhaustive) add(ApiModifier.EXHAUSTIVE)
+            if (isExpect) add(ApiModifier.EXPECT)
+            if (isActual) add(ApiModifier.ACTUAL)
         }
 
     override fun hasModifier(modifier: ApiModifier): Boolean =
@@ -68,6 +80,18 @@ interface BaseModifierList : ApiModifiers {
             ApiModifier.DEPRECATED -> isDeprecated
             ApiModifier.SEALED -> isSealed
             ApiModifier.NON_SEALED -> isNonSealed
+            ApiModifier.CONST -> isConst
+            ApiModifier.INFIX -> isInfix
+            ApiModifier.OPERATOR -> isOperator
+            ApiModifier.INLINE -> isInline
+            ApiModifier.SUSPEND -> isSuspend
+            ApiModifier.VALUE -> isValue
+            ApiModifier.DATA -> isData
+            ApiModifier.FUN -> isFunctional
+            ApiModifier.COMPANION -> isCompanion
+            ApiModifier.EXHAUSTIVE -> isExhaustive
+            ApiModifier.EXPECT -> isExpect
+            ApiModifier.ACTUAL -> isActual
             else -> false
         }
 
