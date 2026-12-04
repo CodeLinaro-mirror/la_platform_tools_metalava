@@ -275,7 +275,6 @@ abstract class BaseModelTest :
                             // Finally, create a default manager.
                             ?: DefaultAnnotationManager(
                                 DefaultAnnotationManager.Config(
-                                    reporter = recordingReporter,
                                     apiSurfaceSelector =
                                         ApiSurfaceSelector(
                                             apiSurfaceRules,

@@ -123,7 +123,6 @@ class CheckCompatibilityCommand :
             val annotationManager =
                 DefaultAnnotationManager(
                     DefaultAnnotationManager.Config(
-                        reporter = reporter,
                         annotationClassPredicate = ApiSurfacePredicate.wholeCoreApi(apiSurface),
                     )
                 )

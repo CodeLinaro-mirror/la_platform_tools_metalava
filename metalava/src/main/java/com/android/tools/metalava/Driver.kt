@@ -202,7 +202,6 @@ class Driver(
     private val annotationManager: AnnotationManager by lazy {
         DefaultAnnotationManager(
             DefaultAnnotationManager.Config(
-                reporter = reporter,
                 passThroughAnnotations = apiSelectionOptions.passThroughAnnotations,
                 apiSurfaceSelector = apiSelectionOptions.apiSurfaceSelector,
                 suppressCompatibilityMetaAnnotations =

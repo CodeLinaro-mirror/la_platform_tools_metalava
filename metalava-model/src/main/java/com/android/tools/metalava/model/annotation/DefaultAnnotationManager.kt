@@ -65,8 +65,6 @@ import com.android.tools.metalava.model.computeTypeNullability
 import com.android.tools.metalava.model.hasAnnotation
 import com.android.tools.metalava.model.isNonNullAnnotation
 import com.android.tools.metalava.model.isNullableAnnotation
-import com.android.tools.metalava.reporter.Reporter
-import com.android.tools.metalava.reporter.ThrowingReporter
 import kotlin.getValue
 
 /** The type of lambda that can construct a key from an [AnnotationItem] */
@@ -75,7 +73,6 @@ typealias KeyFactory = (annotationItem: AnnotationItem) -> String
 class DefaultAnnotationManager(private val config: Config = Config()) : BaseAnnotationManager() {
 
     data class Config(
-        val reporter: Reporter = ThrowingReporter.INSTANCE,
         val passThroughAnnotations: Set<String> = emptySet(),
         val apiSurfaceSelector: ApiSurfaceSelector = ApiSurfaceSelector(),
         val suppressCompatibilityMetaAnnotations: Set<String> = emptySet(),

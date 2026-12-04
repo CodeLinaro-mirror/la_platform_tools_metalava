@@ -931,7 +931,6 @@ class CommonMultiplatformCallableItemTest : BaseModelTest() {
                     annotationManagerFactory = {
                         DefaultAnnotationManager(
                             DefaultAnnotationManager.Config(
-                                reporter = recordingReporter,
                                 apiSurfaceSelector = ApiSurfaceSelector(apiSurfaceRules),
                                 suppressCompatibilityMetaAnnotations =
                                     setOf("kotlin.RequiresOptIn"),

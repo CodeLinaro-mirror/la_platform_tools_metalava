@@ -98,7 +98,6 @@ class AbstractItemDocumentationTest {
                 annotationManager =
                     DefaultAnnotationManager(
                         DefaultAnnotationManager.Config(
-                            reporter = capturingReporter,
                             apiSurfaceSelector = ApiSurfaceSelector(apiSurfaceRules),
                             apiFlags = apiFlags,
                         )

@@ -165,7 +165,6 @@ class SignatureToStubsCommand :
             val annotationManager =
                 DefaultAnnotationManager(
                     DefaultAnnotationManager.Config(
-                        reporter = reporter,
                         annotationClassPredicate = ApiSurfacePredicate.wholeCoreApi(apiSurface),
                         apiFlags = apiFlags,
                         annotationClassSettings =
