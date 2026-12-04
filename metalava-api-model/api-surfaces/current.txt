@@ -253,6 +253,23 @@ package com.android.tools.metalava.api.model {
     property public abstract com.android.tools.metalava.api.model.ApiVisibility visibility;
   }
 
+  public final class ApiNullability {
+    method @InaccessibleFromKotlin public String getName();
+    property public String name;
+    field public static final com.android.tools.metalava.api.model.ApiNullability.Companion Companion;
+    field public static final com.android.tools.metalava.api.model.ApiNullability NONNULL;
+    field public static final com.android.tools.metalava.api.model.ApiNullability NULLABLE;
+    field public static final com.android.tools.metalava.api.model.ApiNullability PLATFORM;
+    field public static final com.android.tools.metalava.api.model.ApiNullability UNDEFINED;
+  }
+
+  public static final class ApiNullability.Companion {
+    property public com.android.tools.metalava.api.model.ApiNullability NONNULL;
+    property public com.android.tools.metalava.api.model.ApiNullability NULLABLE;
+    property public com.android.tools.metalava.api.model.ApiNullability PLATFORM;
+    property public com.android.tools.metalava.api.model.ApiNullability UNDEFINED;
+  }
+
   public interface ApiPackage extends com.android.tools.metalava.api.model.ApiItem {
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClass> getAllClasses();
     method @InaccessibleFromKotlin public String getQualifiedName();
@@ -284,11 +301,13 @@ package com.android.tools.metalava.api.model {
 
   public interface ApiType {
     method @InaccessibleFromKotlin public String getJvmDescriptor();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiNullability getNullability();
     method public String toErasedTypeString();
     method public String toSimpleTypeString();
     method public String toTypeString();
     method public String toTypeString(boolean spaceBetweenTypeArguments);
     property public abstract String jvmDescriptor;
+    property public abstract com.android.tools.metalava.api.model.ApiNullability nullability;
   }
 
   public interface ApiValue {

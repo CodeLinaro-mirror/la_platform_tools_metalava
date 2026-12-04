@@ -18,6 +18,7 @@ package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiArrayType
 import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiWildcardType
 import com.android.tools.metalava.model.type.InternalTypeItemFactory
@@ -94,6 +95,9 @@ interface TypeItem : ApiType {
 
     /** Returns the internal name of the type, as seen in bytecode. */
     fun internalName(): String
+
+    override val nullability: ApiNullability
+        get() = modifiers.nullability.toApiNullability()
 
     override val jvmDescriptor: String
         get() = internalName()

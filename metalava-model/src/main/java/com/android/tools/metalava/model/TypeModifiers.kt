@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiNullability
+
 /**
  * Modifiers for a [TypeItem], analogous to [ModifierList]s for [Item]s. Contains type-use
  * annotation information.
@@ -153,3 +155,12 @@ enum class TypeNullability(
         }
     }
 }
+
+/** Converts this internal [TypeNullability] to the corresponding public [ApiNullability]. */
+fun TypeNullability.toApiNullability(): ApiNullability =
+    when (this) {
+        TypeNullability.NONNULL -> ApiNullability.NONNULL
+        TypeNullability.NULLABLE -> ApiNullability.NULLABLE
+        TypeNullability.PLATFORM -> ApiNullability.PLATFORM
+        TypeNullability.UNDEFINED -> ApiNullability.UNDEFINED
+    }

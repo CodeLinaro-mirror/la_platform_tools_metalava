@@ -168,8 +168,14 @@ class SignatureReader private constructor() {
          * I/O backend remains drop-in compatible. Streamed [ApiClass] instances are codebase-free,
          * so [ApiClass.superClass], [ApiClass.containingClass], and
          * [com.android.tools.metalava.api.model.ApiFieldReferenceValue.resolve] return `null`,
-         * [com.android.tools.metalava.api.model.ApiPackage.allClasses] is empty, legacy synthetic
-         * enum methods (`values()`, `valueOf(String)`, and `getEntries()`) are skipped, and Kotlin
+         * [com.android.tools.metalava.api.model.ApiPackage.allClasses] is empty,
+         * [com.android.tools.metalava.api.model.ApiType.nullability] reflects only syntactic `?` /
+         * `!` suffixes and primitive/wildcard kinds (returning
+         * [com.android.tools.metalava.api.model.ApiNullability.UNDEFINED] otherwise, except
+         * synthesized default types such as implicit `superClassType` and wildcard `extendsBound`,
+         * which report [com.android.tools.metalava.api.model.ApiNullability.NONNULL] or
+         * [com.android.tools.metalava.api.model.ApiNullability.PLATFORM]), legacy synthetic enum
+         * methods (`values()`, `valueOf(String)`, and `getEntries()`) are skipped, and Kotlin
          * `typealias` and `property` declarations are omitted.
          *
          * Because [SignatureParseException] is a checked exception and iteration is lazy, an

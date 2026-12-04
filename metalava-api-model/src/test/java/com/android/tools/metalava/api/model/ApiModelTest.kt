@@ -55,6 +55,21 @@ class ApiModelTest {
     }
 
     @Test
+    fun `ApiNullability constants expose expected names`() {
+        val expected =
+            listOf(
+                ApiNullability.NONNULL to "nonnull",
+                ApiNullability.NULLABLE to "nullable",
+                ApiNullability.PLATFORM to "platform",
+                ApiNullability.UNDEFINED to "undefined",
+            )
+        for ((nullability, name) in expected) {
+            assertThat(nullability.name).isEqualTo(name)
+            assertThat(nullability.toString()).isEqualTo(name)
+        }
+    }
+
+    @Test
     fun `ApiModifier sealed constants expose expected names`() {
         val expected =
             listOf(
@@ -327,6 +342,7 @@ internal open class FakeApiType(
     private val typeString: String,
     private val erasedTypeString: String = typeString,
     private val simpleTypeString: String = typeString.removePrefix("java.lang."),
+    override val nullability: ApiNullability = ApiNullability.UNDEFINED,
     override val jvmDescriptor: String = "L${erasedTypeString.replace('.', '/')};",
 ) : ApiType {
     override fun toTypeString(): String = typeString

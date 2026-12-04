@@ -27,6 +27,7 @@ import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiLiteralValue
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiModifiers
+import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiValue
@@ -73,6 +74,33 @@ class ApiModelImplementationTest {
         assertEquals(ApiClassKind.ANNOTATION_TYPE, ClassKind.ANNOTATION_TYPE.apiClassKind)
         assertEquals(ApiClassKind.RECORD, ClassKind.RECORD.apiClassKind)
         assertEquals(ApiClassKind.TYPEALIAS, ClassKind.TYPEALIAS.apiClassKind)
+    }
+
+    @Test
+    fun `TypeNullability maps all enum entries to ApiNullability`() {
+        assertEquals(ApiNullability.NONNULL, TypeNullability.NONNULL.toApiNullability())
+        assertEquals(ApiNullability.NULLABLE, TypeNullability.NULLABLE.toApiNullability())
+        assertEquals(ApiNullability.PLATFORM, TypeNullability.PLATFORM.toApiNullability())
+        assertEquals(ApiNullability.UNDEFINED, TypeNullability.UNDEFINED.toApiNullability())
+
+        val parser = TypeItemParser.forValueParser(ClassResolver.RETURN_NULL)
+        val stringType = parser.obtainTypeFromString("java.lang.String")
+        assertEquals(ApiNullability.NONNULL, parser.obtainTypeFromString("int").nullability)
+        assertEquals(
+            ApiNullability.NULLABLE,
+            stringType.substitute(TypeNullability.NULLABLE).nullability,
+        )
+        assertEquals(
+            ApiNullability.PLATFORM,
+            stringType.substitute(TypeNullability.PLATFORM).nullability,
+        )
+        assertEquals(
+            ApiNullability.NONNULL,
+            stringType.substitute(TypeNullability.NONNULL).nullability,
+        )
+        val listType =
+            assertIs<ApiClassType>(parser.obtainTypeFromString("java.util.List<? extends String>"))
+        assertEquals(ApiNullability.UNDEFINED, listType.arguments.single().nullability)
     }
 
     @Test

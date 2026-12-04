@@ -20,6 +20,7 @@ import com.android.tools.metalava.api.model.ApiArrayType
 import com.android.tools.metalava.api.model.ApiClassKind
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiWildcardType
 import com.android.tools.metalava.api.model.isDeprecated
@@ -251,6 +252,65 @@ class ParsedStreamingModelTest {
             )
         assertNull(iface.superClassType)
         assertNull(iface.superClass)
+        assertEquals(
+            ApiNullability.NONNULL,
+            ParsedSignatureType.create("int", ErasedTypeScope.Empty).nullability,
+        )
+        assertEquals(
+            ApiNullability.NONNULL,
+            ParsedSignatureType.create(
+                    "@androidx.annotation.IntRange(from=0) int",
+                    ErasedTypeScope.Empty,
+                )
+                .nullability,
+        )
+        assertEquals(
+            ApiNullability.NULLABLE,
+            ParsedSignatureType.create("java.lang.String?", ErasedTypeScope.Empty).nullability,
+        )
+        assertEquals(
+            ApiNullability.PLATFORM,
+            ParsedSignatureType.create("java.lang.String!", ErasedTypeScope.Empty).nullability,
+        )
+        assertEquals(
+            ApiNullability.UNDEFINED,
+            ParsedSignatureType.create("java.lang.String", ErasedTypeScope.Empty).nullability,
+        )
+        assertEquals(
+            ApiNullability.UNDEFINED,
+            ParsedSignatureType.create("java.util.List<String?>", ErasedTypeScope.Empty)
+                .nullability,
+        )
+        assertEquals(
+            ApiNullability.NULLABLE,
+            (ParsedSignatureType.create("java.util.List<String?>", ErasedTypeScope.Empty)
+                    as ApiClassType)
+                .arguments
+                .single()
+                .nullability,
+        )
+        assertEquals(
+            ApiNullability.UNDEFINED,
+            ParsedSignatureType.create("String?[]", ErasedTypeScope.Empty).nullability,
+        )
+        assertEquals(
+            ApiNullability.NULLABLE,
+            (ParsedSignatureType.create("String?[]", ErasedTypeScope.Empty) as ApiArrayType)
+                .componentType
+                .nullability,
+        )
+        assertEquals(
+            ApiNullability.UNDEFINED,
+            ParsedSignatureType.create("? extends String?", ErasedTypeScope.Empty).nullability,
+        )
+        val kotlinVarargNullable =
+            ParsedSignatureType.create(
+                "String?",
+                ErasedTypeScope.Empty,
+                isVarargsModifier = true,
+            ) as ApiArrayType
+        assertEquals(ApiNullability.UNDEFINED, kotlinVarargNullable.nullability)
+        assertEquals(ApiNullability.NULLABLE, kotlinVarargNullable.componentType.nullability)
         assertNull(iface.containingClass)
         assertSame(iface.containingPackage, iface.parent)
         assertThat(iface.containingPackage.allClasses).isEmpty()

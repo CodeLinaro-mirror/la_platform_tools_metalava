@@ -75,6 +75,11 @@ public class ApiModelJavaCallerTest {
         assertThat(found.getType().toTypeString()).isEqualTo("test.java.Mode");
         assertThat(found.getType().toErasedTypeString()).isEqualTo("test.java.Mode");
         assertThat(found.getType().toSimpleTypeString()).isEqualTo("test.java.Mode");
+        assertThat(found.getType().getNullability()).isEqualTo(ApiNullability.UNDEFINED);
+        assertThat(ApiNullability.NONNULL.getName()).isEqualTo("nonnull");
+        assertThat(ApiNullability.NULLABLE.getName()).isEqualTo("nullable");
+        assertThat(ApiNullability.PLATFORM.getName()).isEqualTo("platform");
+        assertThat(ApiNullability.UNDEFINED.getName()).isEqualTo("undefined");
         assertThat(
                         new FakeApiClassType("java.lang.String", Collections.emptyList())
                                 .toSimpleTypeString())

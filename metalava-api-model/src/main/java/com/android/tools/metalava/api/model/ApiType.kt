@@ -43,6 +43,9 @@ interface ApiType {
      */
     fun toSimpleTypeString(): String
 
+    /** Nullability of this type reference. */
+    val nullability: ApiNullability
+
     /**
      * Erased JVM/DEX type descriptor for this type (e.g. `"Ljava/util/Map;"`, `"I"`, or
      * `"[Ljava/lang/String;"`).

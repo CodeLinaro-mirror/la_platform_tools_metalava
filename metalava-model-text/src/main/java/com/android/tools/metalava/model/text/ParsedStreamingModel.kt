@@ -26,6 +26,7 @@ import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiModifiers
+import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiParameter
 import com.android.tools.metalava.api.model.ApiTargetLanguage
@@ -232,6 +233,7 @@ internal class ParsedClass(
                 object : ApiClassType {
                     override val qualifiedName: String = selfQualifiedName
                     override val jvmDescriptor: String = descriptor
+                    override val nullability: ApiNullability = ApiNullability.UNDEFINED
                     override val arguments: List<ApiType> by
                         lazy(LazyThreadSafetyMode.NONE) {
                             ParsedSignatureType.parseInnermostTypeArguments(rawSelf, typeScope)

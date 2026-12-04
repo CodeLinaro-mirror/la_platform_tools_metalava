@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.text
 
 import com.android.tools.metalava.api.model.ApiArrayType
 import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiWildcardType
 import com.android.tools.metalava.model.WellKnownTypes
@@ -123,6 +124,20 @@ internal open class ParsedSignatureType(
     override fun toErasedTypeString(): String = cachedErasedTypeString
 
     override fun toSimpleTypeString(): String = cachedSimpleTypeString
+
+    override val nullability: ApiNullability
+        get() {
+            val trimmed = rawType.trim()
+            return when {
+                trimmed.endsWith('?') -> ApiNullability.NULLABLE
+                trimmed.endsWith('!') -> ApiNullability.PLATFORM
+                extractSingleUnparameterizedIdentifier(
+                    trimmed,
+                    skipWhitespaceAndAnnotations(trimmed, 0),
+                ) in PRIMITIVE_NAMES -> ApiNullability.NONNULL
+                else -> ApiNullability.UNDEFINED
+            }
+        }
 
     override val jvmDescriptor: String
         get() = cachedJvmDescriptor
@@ -410,6 +425,16 @@ internal class ParsedArrayType(
 ) : ParsedSignatureType(rawType, scope, varargsFlag = isVarargs), ApiArrayType {
     override val componentType: ApiType by
         lazy(LazyThreadSafetyMode.NONE) { create(componentRawType, scope) }
+
+    override val nullability: ApiNullability
+        get() =
+            if (rawType.trimEnd() == componentRawType.trimEnd()) {
+                // Kotlin `vararg` parameter without explicit `...`: any trailing `?`/`!` in
+                // rawType belongs to componentType rather than the outer array.
+                ApiNullability.UNDEFINED
+            } else {
+                super.nullability
+            }
 }
 
 /** Lazy [ApiWildcardType] backed by a raw signature wildcard type string. */
@@ -426,6 +451,9 @@ internal class ParsedWildcardType(
 
     override val superBound: ApiType?
         get() = bounds.second
+
+    override val nullability: ApiNullability
+        get() = ApiNullability.UNDEFINED
 
     override val jvmDescriptor: String
         get() = error("Cannot get internal name of wildcard type ${toTypeString()}")
