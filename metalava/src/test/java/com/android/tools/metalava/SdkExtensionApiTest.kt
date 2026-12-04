@@ -1332,4 +1332,163 @@ class SdkExtensionApiTest : DriverTest() {
                 ),
         )
     }
+
+    @Test
+    fun `Test CompatibilityCheck handles SdkExtensionApi FLAG_GUARDED during drift window`() {
+        check(
+            extraArguments = arrayOf(ARG_STUB_PACKAGES, "test.pkg*"),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      @SdkExtensionApi(34) public class DriftClass {
+                        ctor public DriftClass();
+                        method public void inheritedMethod();
+                        method @SdkExtensionApi(34) public void explicitFlagGuardedMethod();
+                        method @SdkExtensionApi(35) public void droppedOverrideMethod();
+                      }
+                      @SdkExtensionApi(34) public static class DriftClass.InheritedNested {
+                        ctor public DriftClass.InheritedNested();
+                      }
+                      @SdkExtensionApi(35) public static class DriftClass.SeparatelyFlaggedNested {
+                        ctor public DriftClass.SeparatelyFlaggedNested();
+                      }
+                      public class DriftMembers {
+                        ctor public DriftMembers();
+                        method @SdkExtensionApi(34) public void flagGuardedMethod();
+                        field @SdkExtensionApi(34) public static final int FLAG_GUARDED_FIELD = 1; // 0x1
+                        method @SdkExtensionApi(34) public void unflagGuardedMethod();
+                        method @SdkExtensionApi(34) public void cleanedUpMethod();
+                        method @SdkExtensionApi(34) public void changedConcreteFloorFlaggedMethod();
+                        method @SdkExtensionApi(34) public void removedFloorFlaggedMethod();
+                        method @SdkExtensionApi(1000000) public void adServicesToFlagGuardedMethod();
+                      }
+                      @SdkExtensionApi(34) public class UnflaggedDriftClass {
+                        ctor public UnflaggedDriftClass();
+                        method @SdkExtensionApi(35) public void flaggedDroppedOverrideMethod();
+                      }
+                    }
+                """,
+            // TODO(b/507875039): Ignore ChangedSdkExtensionApi warnings for dessert-release items
+            //  with a direct flagged @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) (or nested
+            //  classes with a direct non-removal @FlaggedApi inheriting FLAG_GUARDED from a
+            //  flagged enclosing class), while continuing to warn on unflagged FLAG_GUARDED,
+            //  dropped overriding member floors, AD_SERVICES transitions, and flagged concrete
+            //  floor changes or removals.
+            expectedIssues =
+                """
+                    src/test/pkg/DriftClass.java:7: warning: Class test.pkg.DriftClass has changed @SdkExtensionApi floor from 34 to 1000000000 [ChangedSdkExtensionApi]
+                    src/test/pkg/DriftClass.java:11: warning: Method test.pkg.DriftClass.droppedOverrideMethod() has changed @SdkExtensionApi floor from 35 to 1000000000 [ChangedSdkExtensionApi]
+                    src/test/pkg/DriftClass.java:13: warning: Method test.pkg.DriftClass.explicitFlagGuardedMethod() has changed @SdkExtensionApi floor from 34 to 1000000000 [ChangedSdkExtensionApi]
+                    src/test/pkg/DriftClass.java:21: warning: Class test.pkg.DriftClass.SeparatelyFlaggedNested has changed @SdkExtensionApi floor from 35 to 1000000000 [ChangedSdkExtensionApi]
+                    src/test/pkg/DriftMembers.java:11: warning: Method test.pkg.DriftMembers.flagGuardedMethod() has changed @SdkExtensionApi floor from 34 to 1000000000 [ChangedSdkExtensionApi]
+                    src/test/pkg/DriftMembers.java:15: warning: Field test.pkg.DriftMembers.FLAG_GUARDED_FIELD has changed @SdkExtensionApi floor from 34 to 1000000000 [ChangedSdkExtensionApi]
+                    src/test/pkg/DriftMembers.java:18: warning: Method test.pkg.DriftMembers.unflagGuardedMethod() has changed @SdkExtensionApi floor from 34 to 1000000000 [ChangedSdkExtensionApi]
+                    src/test/pkg/DriftMembers.java:25: warning: Method test.pkg.DriftMembers.changedConcreteFloorFlaggedMethod() has changed @SdkExtensionApi floor from 34 to 33 [ChangedSdkExtensionApi]
+                    src/test/pkg/DriftMembers.java:29: warning: Method test.pkg.DriftMembers.removedFloorFlaggedMethod() has removed @SdkExtensionApi(34) [ChangedSdkExtensionApi]
+                    src/test/pkg/DriftMembers.java:32: warning: Method test.pkg.DriftMembers.adServicesToFlagGuardedMethod() has changed @SdkExtensionApi floor from 1000000 to 1000000000 [ChangedSdkExtensionApi]
+                    src/test/pkg/UnflaggedDriftClass.java:6: warning: Class test.pkg.UnflaggedDriftClass has changed @SdkExtensionApi floor from 34 to 1000000000 [ChangedSdkExtensionApi]
+                    src/test/pkg/UnflaggedDriftClass.java:11: warning: Method test.pkg.UnflaggedDriftClass.flaggedDroppedOverrideMethod() has changed @SdkExtensionApi floor from 35 to 1000000000 [ChangedSdkExtensionApi]
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public class Flags {
+                                public static final String FLAG_FEATURE = "test.pkg.feature";
+                                public static final String FLAG_OTHER = "test.pkg.other";
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+                            import $ANDROID_SDK_EXTENSION_API;
+
+                            @FlaggedApi(Flags.FLAG_FEATURE)
+                            @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED)
+                            public class DriftClass {
+                                public DriftClass() {}
+                                public void inheritedMethod() {}
+                                public void droppedOverrideMethod() {}
+
+                                @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED)
+                                public void explicitFlagGuardedMethod() {}
+
+                                public static class InheritedNested {
+                                    public InheritedNested() {}
+                                }
+
+                                @FlaggedApi(Flags.FLAG_OTHER)
+                                public static class SeparatelyFlaggedNested {
+                                    public SeparatelyFlaggedNested() {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+                            import android.os.Build;
+                            import $ANDROID_SDK_EXTENSION_API;
+
+                            public class DriftMembers {
+                                public DriftMembers() {}
+
+                                @FlaggedApi(Flags.FLAG_FEATURE)
+                                @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED)
+                                public void flagGuardedMethod() {}
+
+                                @FlaggedApi(Flags.FLAG_FEATURE)
+                                @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED)
+                                public static final int FLAG_GUARDED_FIELD = 1;
+
+                                @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED)
+                                public void unflagGuardedMethod() {}
+
+                                @SdkExtensionApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+                                public void cleanedUpMethod() {}
+
+                                @FlaggedApi(Flags.FLAG_FEATURE)
+                                @SdkExtensionApi(Build.VERSION_CODES.TIRAMISU)
+                                public void changedConcreteFloorFlaggedMethod() {}
+
+                                @FlaggedApi(Flags.FLAG_FEATURE)
+                                public void removedFloorFlaggedMethod() {}
+
+                                @FlaggedApi(Flags.FLAG_FEATURE)
+                                @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED)
+                                public void adServicesToFlagGuardedMethod() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import $ANDROID_FLAGGED_API;
+                            import $ANDROID_SDK_EXTENSION_API;
+
+                            @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED)
+                            public class UnflaggedDriftClass {
+                                public UnflaggedDriftClass() {}
+
+                                @FlaggedApi(Flags.FLAG_FEATURE)
+                                public void flaggedDroppedOverrideMethod() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                    versionCodesSource,
+                    sdkExtensionApiSource,
+                ),
+        )
+    }
 }
