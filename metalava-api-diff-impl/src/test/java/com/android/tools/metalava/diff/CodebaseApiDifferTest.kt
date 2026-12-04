@@ -2675,6 +2675,48 @@ class CodebaseApiDifferTest {
         assertThat(untrackedLookup).isEqualTo("/** Old class doc. */")
     }
 
+    @Test
+    fun `sealed and non-sealed modifier changes are reported`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class BecomesSealed {
+                    ctor public BecomesSealed();
+                  }
+                  public sealed class Unsealed {
+                    ctor public Unsealed();
+                  }
+                  public class BecomesNonSealed extends test.pkg.BecomesSealed {
+                    ctor public BecomesNonSealed();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public sealed class BecomesSealed permits test.pkg.BecomesNonSealed {
+                    ctor public BecomesSealed();
+                  }
+                  public class Unsealed {
+                    ctor public Unsealed();
+                  }
+                  public non-sealed class BecomesNonSealed extends test.pkg.BecomesSealed {
+                    ctor public BecomesNonSealed();
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.classChanges.getValue("BecomesSealed").modifierChanges.addedModifiers)
+            .containsExactly(ApiModifier.SEALED)
+        assertThat(result.classChanges.getValue("Unsealed").modifierChanges.removedModifiers)
+            .containsExactly(ApiModifier.SEALED)
+        assertThat(result.classChanges.getValue("BecomesNonSealed").modifierChanges.addedModifiers)
+            .containsExactly(ApiModifier.NON_SEALED)
+    }
+
     private class RecordingListener : ApiDiffListener {
         val events = mutableListOf<String>()
         val packageChanges = mutableMapOf<String, ApiPackageChange>()
