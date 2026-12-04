@@ -33,16 +33,26 @@ import com.android.tools.metalava.api.docplugin.bind
 import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassObjectValue
+import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiValue
+import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.source.SourceModelIssues
+import com.android.tools.metalava.model.testing.RequiresCapabilities
+import com.android.tools.metalava.model.text.ApiFile
+import com.android.tools.metalava.model.text.SignatureFile
 import com.android.tools.metalava.plugin.PluginLoader
 import com.android.tools.metalava.plugin.requirePluginLoadingSupported
+import com.android.tools.metalava.reporter.RecordingReporter
+import com.android.tools.metalava.reporter.ThrowingReporter
 import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.kotlin
 import com.android.tools.metalava.testing.xml
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -2591,6 +2601,241 @@ class DocPluginIntegrationTest : DriverTest() {
                     ),
                 ),
         )
+    }
+
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `typealiases are excluded from DocLookupContext ApiClass lookups`() {
+        val seenTargets = mutableListOf<String>()
+        val aliasType =
+            Proxy.newProxyInstance(
+                ApiClassType::class.java.classLoader,
+                arrayOf(ApiClassType::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "getQualifiedName" -> "test.pkg.MyAlias"
+                    else -> throw UnsupportedOperationException(method.name)
+                }
+            } as ApiClassType
+        val classType =
+            Proxy.newProxyInstance(
+                ApiClassType::class.java.classLoader,
+                arrayOf(ApiClassType::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "getQualifiedName" -> "test.pkg.Foo"
+                    else -> throw UnsupportedOperationException(method.name)
+                }
+            } as ApiClassType
+
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.typealias"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Trigger")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            assertThat(target).isInstanceOf(ApiClass::class.java)
+                            assertThat(context.findClass("test.pkg.MyAlias")).isNull()
+                            assertThat(context.resolveClass("test.pkg.MyAlias")).isNull()
+                            assertThat(context.resolveClass(aliasType)).isNull()
+                            assertThat(context.findClass("test.pkg.Foo")).isNotNull()
+                            assertThat(context.resolveClass("test.pkg.Foo")).isNotNull()
+                            assertThat(context.resolveClass(classType)).isNotNull()
+                            seenTargets.add("class:${(target as ApiClass).qualifiedName}")
+                        }
+
+                        override fun close() = Unit
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            /** @hide */
+                            annotation class Trigger
+
+                            typealias MyAlias = String
+
+                            @Trigger
+                            class Foo
+                        """,
+                    ),
+                ),
+        )
+
+        assertThat(seenTargets).containsExactly("class:test.pkg.Foo")
+    }
+
+    @Test
+    fun `DocPluginRuntime wraps typealias targets as ApiTypeAlias and filters ClassTypeItem`() {
+        val codebase =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "api.txt",
+                        """
+                            // Signature format: 5.0
+                            package test.pkg {
+                              public class Foo {
+                              }
+                              @test.pkg.Trigger public typealias MyAlias = String;
+                            }
+                        """,
+                    ),
+                ),
+            )
+        val aliasItem = codebase.assertClass("test.pkg.MyAlias")
+        val fooItem = codebase.assertClass("test.pkg.Foo")
+        val annotation = aliasItem.modifiers.annotations.single()
+        val seenTargets = mutableListOf<String>()
+
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.typealias.dispatch"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Trigger")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            assertThat(target).isInstanceOf(ApiTypeAlias::class.java)
+                            assertThat(target).isNotInstanceOf(ApiClass::class.java)
+                            assertThat(context.resolveClass(aliasItem.type)).isNull()
+                            assertThat(context.resolveClass(fooItem.type)).isNotNull()
+
+                            // Verify requireActiveItem unwraps the ApiTypeAlias adapter.
+                            assertThat(context.linkToClass(target, "test.pkg.Foo") { "hidden" })
+                                .contains("Foo")
+                            seenTargets.add((target as ApiTypeAlias).qualifiedName)
+                        }
+
+                        override fun close() = Unit
+                    }
+            }
+
+        DocPluginRuntime.open(
+                codebase = codebase,
+                reporter = ThrowingReporter.INSTANCE,
+                pluginJars = emptyList(),
+                extraPlugins = listOf(plugin),
+                pluginOptions = emptyMap(),
+                cliOptionPluginIds = emptySet(),
+            )
+            .use { runtime -> runtime.process(annotation, aliasItem, ThrowingReporter.INSTANCE) }
+
+        assertThat(seenTargets).containsExactly("test.pkg.MyAlias")
+    }
+
+    private class TypeAliasTargetBindProxy(
+        val alias: ApiTypeAlias,
+        val item: ApiItem,
+        val field: ApiField?,
+        val validCls: ApiClass?,
+    )
+
+    private class TypeAliasApiClassAttrProxy(
+        val cls: ApiClass?,
+    )
+
+    @Test
+    fun `DocPluginRuntime bind adapts typealias target to ApiTypeAlias and filters ApiClass attrs`() {
+        val codebase =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "api.txt",
+                        """
+                            // Signature format: 5.0
+                            package test.pkg {
+                              public class Foo {
+                              }
+                              @test.pkg.Trigger(cls = test.pkg.MyAlias.class, validCls = test.pkg.Foo.class) public typealias MyAlias = String;
+                            }
+                        """,
+                    ),
+                ),
+            )
+        val aliasItem = codebase.assertClass("test.pkg.MyAlias")
+        val annotation = aliasItem.modifiers.annotations.single()
+        val boundNames = mutableListOf<String>()
+
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.typealias.bind"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Trigger")
+
+                override fun createSession(context: DocPluginInitContext) =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            val bound =
+                                context.bind(
+                                    annotation,
+                                    target,
+                                    TypeAliasTargetBindProxy::class.java
+                                )
+                            assertThat(bound).isNotNull()
+                            assertThat(bound!!.alias.qualifiedName).isEqualTo("test.pkg.MyAlias")
+                            assertThat(bound.item).isInstanceOf(ApiTypeAlias::class.java)
+                            assertThat(bound.item).isNotInstanceOf(ApiClass::class.java)
+                            assertThat(bound.field).isNull()
+                            assertThat(bound.validCls?.qualifiedName).isEqualTo("test.pkg.Foo")
+                            boundNames.add(bound.alias.qualifiedName)
+
+                            // A class-literal attribute referencing a typealias must not bind as
+                            // ApiClass.
+                            val attrBound =
+                                context.bind(
+                                    annotation,
+                                    target,
+                                    TypeAliasApiClassAttrProxy::class.java,
+                                )
+                            assertThat(attrBound).isNull()
+                        }
+
+                        override fun close() = Unit
+                    }
+            }
+
+        val recordingReporter = RecordingReporter()
+
+        DocPluginRuntime.open(
+                codebase = codebase,
+                reporter = recordingReporter,
+                pluginJars = emptyList(),
+                extraPlugins = listOf(plugin),
+                pluginOptions = emptyMap(),
+                cliOptionPluginIds = emptySet(),
+            )
+            .use { runtime -> runtime.process(annotation, aliasItem, recordingReporter) }
+
+        assertThat(boundNames).containsExactly("test.pkg.MyAlias")
+        assertThat(recordingReporter.issues).contains("Attribute 'cls' is invalid")
     }
 
     /** Compiles [sources] into a real test plugin JAR under [temporaryFolder]. */

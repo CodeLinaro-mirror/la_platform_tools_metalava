@@ -23,6 +23,7 @@ import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.binding.ApiBindingConstructor
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.Item
@@ -31,6 +32,7 @@ import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.kotlin
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -302,6 +304,67 @@ class CommonAnnotationBindingTest : BaseModelTest() {
                 assertTrue(
                     error.message.orEmpty().contains("unsupported element type"),
                     "Expected unsupported element type for ${proxyClass.simpleName}, got: ${error.message}",
+                )
+            }
+        }
+    }
+
+    data class TypeAliasTargetProxy(
+        val alias: ApiTypeAlias,
+        val item: ApiItem,
+        val field: ApiField?,
+        val rawItem: Item,
+    )
+
+    data class ApiClassAttrProxy(val cls: ApiClass?)
+
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.KOTLIN)
+    @Test
+    fun `Test binding typealias target adapts public ApiTypeAlias and ApiItem without leaking ApiClass`() {
+        runCodebaseTest(
+            signature(
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Foo {
+                      }
+                      @test.pkg.Trigger(cls = test.pkg.MyAlias.class) public typealias MyAlias = String;
+                    }
+                """
+            ),
+            kotlin(
+                """
+                    package test.pkg
+
+                    annotation class Trigger
+                    class Foo
+
+                    @Trigger
+                    typealias MyAlias = String
+                """
+            ),
+        ) {
+            val aliasItem = codebase.assertClass("test.pkg.MyAlias")
+            val annotation = aliasItem.modifiers.annotations.single()
+            val errors = mutableListOf<String>()
+
+            val bound =
+                assertNotNull(annotation.bindTo<TypeAliasTargetProxy>(aliasItem) { errors.add(it) })
+            assertEquals(emptyList(), errors)
+            assertEquals("test.pkg.MyAlias", bound.alias.qualifiedName)
+            assertTrue(bound.item is ApiTypeAlias)
+            assertTrue(bound.item !is ApiClass)
+            assertNull(bound.field)
+            assertSame(aliasItem, bound.rawItem)
+
+            if (inputFormat == InputFormat.SIGNATURE) {
+                val attrErrors = mutableListOf<String>()
+                val attrBound =
+                    annotation.bindTo<ApiClassAttrProxy>(aliasItem) { attrErrors.add(it) }
+                assertNull(attrBound)
+                assertTrue(
+                    attrErrors.single().contains("Attribute 'cls' is invalid"),
+                    "Unexpected errors: $attrErrors",
                 )
             }
         }

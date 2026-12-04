@@ -23,12 +23,14 @@ import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiValue
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassResolver
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.annotation.AnnotationDefaults
+import com.android.tools.metalava.model.asApiTypeAlias
 import com.android.tools.metalava.model.value.AnnotationValue
 import com.android.tools.metalava.model.value.ArrayElementValue
 import com.android.tools.metalava.model.value.ClassObjectValue
@@ -296,8 +298,18 @@ internal class AnnotationBinding<T : Any>(
             // matches and `null` only when a narrower subtype does not match.
             if (isTargetItem) {
                 if (current === UNSET) {
-                    if (rawClass.isInstance(context.item)) {
-                        args[index] = context.item
+                    val targetValue: Any =
+                        if (
+                            !Item::class.java.isAssignableFrom(rawClass) &&
+                                context.item is ClassItem &&
+                                context.item.classKind == ClassKind.TYPEALIAS
+                        ) {
+                            context.item.asApiTypeAlias()
+                        } else {
+                            context.item
+                        }
+                    if (rawClass.isInstance(targetValue)) {
+                        args[index] = targetValue
                     } else if (nullable) {
                         args[index] = null
                     } else {
@@ -455,7 +467,9 @@ internal class AnnotationBinding<T : Any>(
                 }
             }
             register(ClassItem::class.java, classItemConverter)
-            register(ApiClass::class.java, classItemConverter)
+            register(ApiClass::class.java) { value ->
+                classItemConverter(this, value)?.takeIf { it.classKind != ClassKind.TYPEALIAS }
+            }
 
             // Converter from a [Value] to an [Int].
             val intConverter: ValueConverter<Int> = { value -> value.asInt() }

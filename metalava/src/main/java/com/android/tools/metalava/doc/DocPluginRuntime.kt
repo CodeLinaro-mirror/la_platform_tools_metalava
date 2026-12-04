@@ -30,6 +30,7 @@ import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.doc.linkToClass as docLinkToClass
@@ -38,6 +39,8 @@ import com.android.tools.metalava.doc.linkToMethod as docLinkToMethod
 import com.android.tools.metalava.manifest.Manifest
 import com.android.tools.metalava.manifest.emptyManifest
 import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
@@ -48,6 +51,8 @@ import com.android.tools.metalava.model.ParameterItem
 import com.android.tools.metalava.model.RecordComponentItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.annotation.binding.bindTo
+import com.android.tools.metalava.model.asApiTypeAlias
+import com.android.tools.metalava.model.unwrapClassItem
 import com.android.tools.metalava.plugin.LoadedPlugins
 import com.android.tools.metalava.reporter.Reportable
 import com.android.tools.metalava.reporter.Reporter
@@ -83,10 +88,16 @@ private constructor(
      */
     fun process(annotation: AnnotationItem, item: Item, reporter: Reporter) {
         val matching = sessionsByAnnotation[annotation.qualifiedName] ?: return
+        val apiTarget: ApiItem =
+            if (item is ClassItem && item.classKind == ClassKind.TYPEALIAS) {
+                item.asApiTypeAlias()
+            } else {
+                item
+            }
         for (active in matching) {
             val sink = DocOutputSinkImpl(item, active.pluginId, reporter)
             active.lookupContext.withCurrentTarget(item) {
-                active.session.process(annotation, item, active.lookupContext, sink)
+                active.session.process(annotation, apiTarget, active.lookupContext, sink)
             }
         }
     }
@@ -294,7 +305,8 @@ private class DocLookupContextImpl(
     /** Verifies [apiItem] is an internal [Item] belonging to the active [codebase]. */
     private fun requireActiveItem(apiItem: ApiItem): Item {
         val item =
-            apiItem as? Item
+            (apiItem as? Item)
+                ?: (apiItem as? ApiTypeAlias)?.unwrapClassItem()
                 ?: throw IllegalArgumentException("ApiItem was not produced by Metalava: $apiItem")
         require(item.codebase === codebase) {
             "ApiItem does not belong to the active Metalava codebase: $item"
@@ -331,16 +343,19 @@ private class DocLookupContextImpl(
     }
 
     override fun findClass(qualifiedName: String): ApiClass? =
-        codebase.findClass(qualifiedName)?.takeIf { it.origin != ClassOrigin.CLASS_PATH }
+        codebase.findClass(qualifiedName)?.takeIf {
+            it.origin != ClassOrigin.CLASS_PATH && it.classKind != ClassKind.TYPEALIAS
+        }
 
-    override fun resolveClass(erasedName: String): ApiClass? = codebase.resolveClass(erasedName)
+    override fun resolveClass(erasedName: String): ApiClass? =
+        codebase.resolveClass(erasedName)?.takeIf { it.classKind != ClassKind.TYPEALIAS }
 
     override fun resolveClass(type: ApiType): ApiClass? =
         when (type) {
             is ClassTypeItem -> type.resolveClass(codebase)
             is ApiClassType -> codebase.resolveClass(type.qualifiedName)
             else -> null
-        }
+        }?.takeIf { it.classKind != ClassKind.TYPEALIAS }
 
     override fun <T : Any> bind(
         annotation: ApiAnnotation,
