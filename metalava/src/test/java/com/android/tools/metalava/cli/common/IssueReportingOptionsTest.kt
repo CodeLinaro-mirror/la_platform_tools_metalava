@@ -20,10 +20,17 @@ import com.android.tools.metalava.config.IssueConfig
 import com.android.tools.metalava.config.IssueConfig.SeverityConfig
 import com.android.tools.metalava.config.IssuesConfig
 import com.android.tools.metalava.reporter.IssueConfiguration
+import com.android.tools.metalava.reporter.IssueRegistry
+import com.android.tools.metalava.reporter.IssueSet
 import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.reporter.Issues.Category
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.Severity
+import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.parameters.groups.provideDelegate
+import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -368,6 +375,90 @@ class IssueReportingOptionsTest :
             val resetIssueConfiguration = options.compute().issueConfiguration
             resetIssueConfiguration.assertSeverity(
                 Issues.START_WITH_LOWER,
+                expectedSeverity = Severity.ERROR,
+            )
+        }
+    }
+
+    private object CustomOptionsIssues : IssueSet() {
+        val CUSTOM_DOC_ISSUE by issue(Severity.ERROR, Category.DOCUMENTATION)
+        val CUSTOM_LINT_ISSUE by issue(Severity.ERROR, Category.API_LINT)
+    }
+
+    @Test
+    fun `Test resolving custom issue and config against injected IssueRegistry`() {
+        val customRegistry = IssueRegistry.of(CustomOptionsIssues)
+        runTest(ARG_HIDE, "CustomDocIssue") {
+            assertEquals("", stderr)
+            val computed =
+                options.compute(
+                    issuesConfig =
+                        IssuesConfig(
+                            listOf(
+                                IssueConfig("CustomDocIssue", SeverityConfig.WARNING),
+                                IssueConfig("CustomLintIssue", SeverityConfig.WARNING),
+                            )
+                        ),
+                    issueRegistry = customRegistry,
+                )
+            assertSame(customRegistry, computed.issueRegistry)
+            // CLI flag takes precedence over XML config.
+            computed.issueConfiguration.assertSeverity(
+                CustomOptionsIssues.CUSTOM_DOC_ISSUE,
+                expectedSeverity = Severity.HIDDEN,
+            )
+            computed.issueConfiguration.assertSeverity(
+                CustomOptionsIssues.CUSTOM_LINT_ISSUE,
+                expectedSeverity = Severity.WARNING,
+            )
+
+            // Verify CommonBaselineOptions forwards the computed IssueRegistry into
+            // Baseline.Config.
+            val parsed =
+                object : CliktCommand() {
+                        val commonBaseline by CommonBaselineOptions()
+                        val source by SourceOptions()
+
+                        override fun run() {}
+                    }
+                    .apply { parse(emptyArray()) }
+            val baselineOptions =
+                parsed.commonBaseline.compute(
+                    sourceOptions = parsed.source,
+                    issueReportingOptions = computed,
+                    rootFolder = Path.of(""),
+                )
+            assertSame(customRegistry, baselineOptions.baselineConfig.issueRegistry)
+        }
+
+        // Counterfactual: core issue omitted from customRegistry fails fast.
+        runTest(ARG_HIDE, "ParseError") {
+            val exception =
+                assertThrows(MetalavaCliException::class.java) {
+                    options.compute(issueRegistry = customRegistry)
+                }
+            assertEquals("Unknown issue id: '--hide' 'ParseError'", exception.stderr)
+        }
+
+        // Counterfactual: custom issue fails fast against the default registry.
+        runTest(ARG_HIDE, "CustomDocIssue") {
+            val exception = assertThrows(MetalavaCliException::class.java) { options.compute() }
+            assertEquals("Unknown issue id: '--hide' 'CustomDocIssue'", exception.stderr)
+        }
+    }
+
+    @Test
+    fun `Test category expansion includes custom registry issues`() {
+        val customRegistry = IssueRegistry.of(CustomOptionsIssues)
+        runTest(ARG_HIDE_CATEGORY, "Documentation") {
+            val issueConfiguration =
+                options.compute(issueRegistry = customRegistry).issueConfiguration
+            issueConfiguration.assertSeverity(
+                CustomOptionsIssues.CUSTOM_DOC_ISSUE,
+                expectedSeverity = Severity.HIDDEN,
+            )
+            issueConfiguration.assertSeverity(
+                CustomOptionsIssues.CUSTOM_LINT_ISSUE,
                 expectedSeverity = Severity.ERROR,
             )
         }

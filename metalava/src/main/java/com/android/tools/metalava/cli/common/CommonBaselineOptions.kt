@@ -95,6 +95,7 @@ class ComputedCommonBaselineOptions(
                 deleteEmptyBaselines = deleteEmptyBaselines,
                 sourcePath = sourceOptions.sourcePath,
                 rootFolder = rootFolder,
+                issueRegistry = issueReportingOptions.issueRegistry,
             )
         }
 }

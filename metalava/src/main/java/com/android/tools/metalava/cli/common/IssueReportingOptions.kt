@@ -22,7 +22,7 @@ import com.android.tools.metalava.reporter.Baseline
 import com.android.tools.metalava.reporter.DefaultReporter
 import com.android.tools.metalava.reporter.ERROR_WHEN_NEW_SUFFIX
 import com.android.tools.metalava.reporter.IssueConfiguration
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.Severity
 import com.android.tools.metalava.trace
 import com.github.ajalt.clikt.core.CliktCommand
@@ -68,8 +68,8 @@ class IssueReportingOptions() :
     ) {
 
     /**
-     * Ordered severity directives buffered during Clikt option parsing and resolved when [compute]
-     * is called. Reset on every call to [compute].
+     * Ordered severity directives buffered during Clikt option parsing and resolved against an
+     * [IssueRegistry] when [compute] is called. Reset on every call to [compute].
      */
     private var pendingDirectives = mutableListOf<SeverityDirective>()
 
@@ -191,11 +191,12 @@ class IssueReportingOptions() :
 
     /**
      * Returns a [ComputedIssueReportingOptions] instance by resolving buffered severity directives
-     * and [issuesConfig].
+     * and [issuesConfig] against [issueRegistry].
      */
     fun compute(
         commonOptions: CommonOptions = CommonOptions(),
         issuesConfig: IssuesConfig? = null,
+        issueRegistry: IssueRegistry = IssueRegistry.default,
     ): ComputedIssueReportingOptions {
         // Snapshot and reset buffered state before resolving directives so a failed compute()
         // cannot leak stale options into a subsequent invocation.
@@ -206,13 +207,14 @@ class IssueReportingOptions() :
 
         val issueConfiguration = IssueConfiguration()
         for (directive in directives) {
-            directive.label.setAspectForId(issueConfiguration, directive.id)
+            directive.label.setAspectForId(issueConfiguration, issueRegistry, directive.id)
         }
         issueConfiguration.severityMap = severityMap
 
         return ComputedIssueReportingOptions(
             issuesConfig,
             issueConfiguration,
+            issueRegistry,
             { reportEvenIfSuppressedFile },
             commonOptions.terminal,
         )
@@ -220,18 +222,25 @@ class IssueReportingOptions() :
 }
 
 /**
- * Configure a [DefaultReporter] from [issueReportingOptions], optional [issuesConfig], and optional
- * [baselineOptionsMixin], run [action] with it, write saved reports in a `finally` block, and
- * repeat errors and throw a [MetalavaCliException] with exit code `-1` if any errors were reported.
+ * Configure a [DefaultReporter] from [issueReportingOptions], optional [issuesConfig], optional
+ * [baselineOptionsMixin], and [issueRegistry], run [action] with it, write saved reports in a
+ * `finally` block, and repeat errors and throw a [MetalavaCliException] with exit code `-1` if any
+ * errors were reported.
  */
 fun CliktCommand.runWithReporter(
     issueReportingOptions: IssueReportingOptions,
     issuesConfig: IssuesConfig? = null,
     baselineOptionsMixin: BaselineOptionsMixin? = null,
+    issueRegistry: IssueRegistry = IssueRegistry.default,
     action: (DefaultReporter) -> Unit,
 ) {
     // Configure the issue reporter from CLI options and any <issues> elements in config files.
-    val computedIssueReportingOptions = issueReportingOptions.compute(commonOptions, issuesConfig)
+    val computedIssueReportingOptions =
+        issueReportingOptions.compute(
+            commonOptions = commonOptions,
+            issuesConfig = issuesConfig,
+            issueRegistry = issueRegistry,
+        )
     val issueConfiguration = computedIssueReportingOptions.issueConfiguration
     val baseline =
         baselineOptionsMixin?.computeBaseline(
@@ -242,6 +251,7 @@ fun CliktCommand.runWithReporter(
                     deleteEmptyBaselines = false,
                     sourcePath = emptyList(),
                     rootFolder = executionEnvironment.reporterEnvironment.rootFolder,
+                    issueRegistry = issueRegistry,
                 ),
         )
 
@@ -307,6 +317,8 @@ internal constructor(
      * from [issuesConfig].
      */
     val issueConfiguration: IssueConfiguration,
+    /** The [IssueRegistry] used to resolve issue and category identifiers for these options. */
+    val issueRegistry: IssueRegistry,
     reportEvenIfSuppressedFile: () -> File?,
     terminal: Terminal,
 ) {
@@ -314,7 +326,7 @@ internal constructor(
         issuesConfig?.let { issuesConfig ->
             for (issueConfig in issuesConfig.issues) {
                 val issue =
-                    Issues.findIssueById(issueConfig.name)
+                    issueRegistry.findIssueById(issueConfig.name)
                         // Ignore unknown issues.
                         ?: continue
 
@@ -350,12 +362,13 @@ private enum class ConfigurableAspect {
     ISSUE {
         override fun setAspectSeverityForId(
             configuration: IssueConfiguration,
+            issueRegistry: IssueRegistry,
             optionName: String,
             severity: Severity,
-            id: String
+            id: String,
         ) {
             val issue =
-                Issues.findIssueById(id) ?: cliError("Unknown issue id: '$optionName' '$id'")
+                issueRegistry.findIssueById(id) ?: cliError("Unknown issue id: '$optionName' '$id'")
 
             configuration.setSeverity(issue, severity)
         }
@@ -364,12 +377,16 @@ private enum class ConfigurableAspect {
     CATEGORY {
         override fun setAspectSeverityForId(
             configuration: IssueConfiguration,
+            issueRegistry: IssueRegistry,
             optionName: String,
             severity: Severity,
-            id: String
+            id: String,
         ) {
             try {
-                val issues = Issues.findCategoryById(id).let { Issues.findIssuesByCategory(it) }
+                val issues =
+                    issueRegistry.findCategoryById(id).let {
+                        issueRegistry.findIssuesByCategory(it)
+                    }
 
                 issues.forEach { configuration.setSeverity(it, severity) }
             } catch (e: Exception) {
@@ -378,12 +395,13 @@ private enum class ConfigurableAspect {
         }
     };
 
-    /** Configure the [IssueConfiguration] appropriately. */
+    /** Configure the [IssueConfiguration] appropriately using [issueRegistry]. */
     abstract fun setAspectSeverityForId(
         configuration: IssueConfiguration,
+        issueRegistry: IssueRegistry,
         optionName: String,
         severity: Severity,
-        id: String
+        id: String,
     )
 }
 
@@ -449,8 +467,12 @@ private enum class ConfigLabel(
         "Hide/skip all issues in the given category.",
     );
 
-    /** Configure the aspect identified by [id] into the [configuration]. */
-    fun setAspectForId(configuration: IssueConfiguration, id: String) {
-        aspect.setAspectSeverityForId(configuration, optionName, severity, id)
+    /** Configure the aspect identified by [id] into [configuration] using [issueRegistry]. */
+    fun setAspectForId(
+        configuration: IssueConfiguration,
+        issueRegistry: IssueRegistry,
+        id: String,
+    ) {
+        aspect.setAspectSeverityForId(configuration, issueRegistry, optionName, severity, id)
     }
 }
