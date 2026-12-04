@@ -23,6 +23,9 @@ import com.android.tools.metalava.JAVA_LANG_RUNTIME_EXCEPTION
 import com.android.tools.metalava.KotlinInteropChecks
 import com.android.tools.metalava.MIN_DESSERT_SDK
 import com.android.tools.metalava.S_V2_SDK
+import com.android.tools.metalava.effectiveSdkExtensionFloor
+import com.android.tools.metalava.formatSdkExtensionFloor
+import com.android.tools.metalava.hasEffectiveFlaggedApi
 import com.android.tools.metalava.isValidSdkExtensionFloor
 import com.android.tools.metalava.lint.ApiLint.PackageRank.Companion.INVALID_RANK
 import com.android.tools.metalava.lint.ApiLintIssues.ABSTRACT_INNER
@@ -189,6 +192,7 @@ import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.PrimitiveTypeItem.Primitive
 import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.RecordComponentItem
+import com.android.tools.metalava.model.SDK_EXTENSION_API_FLAG_GUARDED
 import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.TargetLanguageSet
 import com.android.tools.metalava.model.TypeComparator
@@ -220,7 +224,7 @@ import java.util.Locale
 class ApiLint
 private constructor(
     private val codebase: Codebase,
-    oldCodebase: Codebase?,
+    private val oldCodebase: Codebase?,
     reporter: Reporter,
     apiSurface: ApiSurface,
     private val config: Config,
@@ -356,13 +360,16 @@ private constructor(
      * [INVALID_SDK_EXTENSION_API] if it is not.
      *
      * An `@SdkExtensionApi` annotation is valid if:
-     * 1. Its `value` references a symbolic constant, e.g. `Build.VERSION_CODES.TIRAMISU`, rather
-     *    than an integer literal. This is only checked in sources, i.e. when the codebase is not
-     *    pre-filtered, as signature files always contain the resolved integer value.
+     * 1. Its `value` references a symbolic constant, e.g. `Build.VERSION_CODES.TIRAMISU` or
+     *    `SdkExtensionApi.FLAG_GUARDED`, rather than an integer literal. This is only checked in
+     *    sources, i.e. when the codebase is not pre-filtered, as signature files always contain the
+     *    resolved integer value.
      * 2. Its `value` resolves to a valid SDK extension floor, see [isValidSdkExtensionFloor].
-     * 3. It does not contradict an `@SdkExtensionApi` annotation on an enclosing class, i.e. it
-     *    does not mix an [AD_SERVICES_EXTENSION_ID] floor with a dessert release floor, and is not
-     *    lower than the floor of the enclosing class.
+     * 3. If its `value` is [SDK_EXTENSION_API_FLAG_GUARDED], [item] or an enclosing class is
+     *    annotated with `@FlaggedApi`.
+     * 4. It does not contradict an `@SdkExtensionApi` annotation on an enclosing class, i.e. it
+     *    does not mix an [AD_SERVICES_EXTENSION_ID] floor with a dessert release floor (including
+     *    [SDK_EXTENSION_API_FLAG_GUARDED]), and is not lower than the floor of the enclosing class.
      */
     private fun checkSdkExtensionApi(item: Item) {
         // Only check items that are annotated with @SdkExtensionApi.
@@ -374,7 +381,7 @@ private constructor(
             report(
                 INVALID_SDK_EXTENSION_API,
                 item,
-                "@SdkExtensionApi must reference a symbolic constant from android.os.Build.VERSION_CODES or android.os.ext.SdkExtensions, not a literal",
+                "@SdkExtensionApi must reference a symbolic constant from android.os.Build.VERSION_CODES, android.os.ext.SdkExtensions, or android.annotation.SdkExtensionApi, not a literal",
                 location = annotation.fileLocation,
             )
         }
@@ -385,36 +392,69 @@ private constructor(
             report(
                 INVALID_SDK_EXTENSION_API,
                 item,
-                "Invalid @SdkExtensionApi value $floor: must be a major Android SDK level >= $MIN_DESSERT_SDK and < $CUR_DEVELOPMENT_SDK (excluding $S_V2_SDK), or SdkExtensions.AD_SERVICES",
+                "Invalid @SdkExtensionApi value $floor: must be a major Android SDK level >= $MIN_DESSERT_SDK and < $CUR_DEVELOPMENT_SDK (excluding $S_V2_SDK), SdkExtensions.AD_SERVICES, or SdkExtensionApi.FLAG_GUARDED",
                 location = annotation.fileLocation,
             )
         } else {
-            // 3. The floor must not contradict the floor of any enclosing class. Walk outwards
+            // 3. FLAG_GUARDED is only permitted while the API is still guarded by @FlaggedApi.
+            if (floor == SDK_EXTENSION_API_FLAG_GUARDED && !item.hasEffectiveFlaggedApi()) {
+                val previousFloor =
+                    Codebase.findPreviouslyReleased(oldCodebase, item, inherit = false)
+                        ?.effectiveSdkExtensionFloor()
+                        ?.takeIf { it != SDK_EXTENSION_API_FLAG_GUARDED }
+                val message =
+                    if (previousFloor != null) {
+                        val replacementHint =
+                            if (previousFloor == AD_SERVICES_EXTENSION_ID) {
+                                "SdkExtensions.AD_SERVICES"
+                            } else {
+                                "the corresponding android.os.Build.VERSION_CODES constant"
+                            }
+                        "@SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on ${item.describe()} requires @FlaggedApi on the item or an enclosing class; this API was previously released with @SdkExtensionApi($previousFloor), so replace SdkExtensionApi.FLAG_GUARDED with $replacementHint"
+                    } else {
+                        "@SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on ${item.describe()} requires @FlaggedApi on the item or an enclosing class"
+                    }
+                report(
+                    INVALID_SDK_EXTENSION_API,
+                    item,
+                    message,
+                    location = annotation.fileLocation,
+                )
+            }
+
+            // 4. The floor must not contradict the floor of any enclosing class. Walk outwards
             // through the enclosing classes, reporting at most one contradiction.
             var enclosingClass = item.containingClass
             while (enclosingClass != null) {
                 val outerFloor = enclosingClass.sdkExtensionFloor()
+
                 // Ignore enclosing classes that are unannotated or have an invalid floor, as an
                 // invalid floor is reported on the enclosing class itself.
                 if (outerFloor != null && isValidSdkExtensionFloor(outerFloor)) {
                     val innerIsAdServices = floor == AD_SERVICES_EXTENSION_ID
                     val outerIsAdServices = outerFloor == AD_SERVICES_EXTENSION_ID
+                    val isLowerThanOuter =
+                        when {
+                            floor == SDK_EXTENSION_API_FLAG_GUARDED -> false
+                            outerFloor == SDK_EXTENSION_API_FLAG_GUARDED -> true
+                            else -> floor < outerFloor
+                        }
                     if (innerIsAdServices != outerIsAdServices) {
                         // AD_SERVICES is independent of the dessert releases so cannot be mixed.
                         report(
                             INVALID_SDK_EXTENSION_API,
                             item,
-                            "@SdkExtensionApi($floor) on ${item.describe()} conflicts with @SdkExtensionApi($outerFloor) on enclosing ${enclosingClass.describe()}: cannot mix AD_SERVICES and dessert extension floors",
+                            "@SdkExtensionApi(${formatSdkExtensionFloor(floor)}) on ${item.describe()} conflicts with @SdkExtensionApi(${formatSdkExtensionFloor(outerFloor)}) on enclosing ${enclosingClass.describe()}: cannot mix AD_SERVICES and dessert extension floors",
                             location = annotation.fileLocation,
                         )
                         break
-                    } else if (floor < outerFloor) {
+                    } else if (isLowerThanOuter) {
                         // An item cannot be available in older SDK extensions than its enclosing
                         // class.
                         report(
                             INVALID_SDK_EXTENSION_API,
                             item,
-                            "@SdkExtensionApi($floor) on ${item.describe()} cannot be lower than @SdkExtensionApi($outerFloor) on enclosing ${enclosingClass.describe()}",
+                            "@SdkExtensionApi(${formatSdkExtensionFloor(floor)}) on ${item.describe()} cannot be lower than @SdkExtensionApi(${formatSdkExtensionFloor(outerFloor)}) on enclosing ${enclosingClass.describe()}",
                             location = annotation.fileLocation,
                         )
                         break

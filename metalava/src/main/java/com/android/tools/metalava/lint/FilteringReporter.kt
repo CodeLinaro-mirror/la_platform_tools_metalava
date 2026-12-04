@@ -71,7 +71,11 @@ class FilteringReporter(
 
             actualMaximumSeverity = minOf(actualMaximumSeverity, computedMaximumSeverity)
 
-            if (item.effectivelyDeprecated && previousItem?.effectivelyDeprecated != false) {
+            if (
+                id != ApiLintIssues.INVALID_SDK_EXTENSION_API &&
+                    item.effectivelyDeprecated &&
+                    previousItem?.effectivelyDeprecated != false
+            ) {
                 return false
             }
 

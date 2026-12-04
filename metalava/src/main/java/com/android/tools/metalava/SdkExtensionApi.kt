@@ -18,6 +18,8 @@ package com.android.tools.metalava
 
 import com.android.tools.metalava.model.ANDROID_SDK_EXTENSION_API
 import com.android.tools.metalava.model.Item
+import com.android.tools.metalava.model.SDK_EXTENSION_API_FLAG_GUARDED
+import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.findAnnotation
 
 /**
@@ -41,7 +43,8 @@ internal const val AD_SERVICES_EXTENSION_ID = 1000000
 /**
  * Check whether [floor] is a valid `@SdkExtensionApi` floor, i.e. a major Android SDK level at
  * least [MIN_DESSERT_SDK] and less than [CUR_DEVELOPMENT_SDK] (excluding [S_V2_SDK], i.e. API 32 /
- * Android 12L, which does not have its own SDK extension), or [AD_SERVICES_EXTENSION_ID].
+ * Android 12L, which does not have its own SDK extension), [AD_SERVICES_EXTENSION_ID], or
+ * [SDK_EXTENSION_API_FLAG_GUARDED].
  *
  * The exclusive upper bound [CUR_DEVELOPMENT_SDK] rejects `Build.VERSION_CODES.CUR_DEVELOPMENT` and
  * `Build.VERSION_CODES_FULL.*` minor version constants, which are not valid SDK extension
@@ -49,7 +52,16 @@ internal const val AD_SERVICES_EXTENSION_ID = 1000000
  */
 internal fun isValidSdkExtensionFloor(floor: Int): Boolean =
     (floor >= MIN_DESSERT_SDK && floor < CUR_DEVELOPMENT_SDK && floor != S_V2_SDK) ||
-        floor == AD_SERVICES_EXTENSION_ID
+        floor == AD_SERVICES_EXTENSION_ID ||
+        floor == SDK_EXTENSION_API_FLAG_GUARDED
+
+/** Format a `@SdkExtensionApi` [floor] for display in diagnostic messages. */
+internal fun formatSdkExtensionFloor(floor: Int): String =
+    if (floor == SDK_EXTENSION_API_FLAG_GUARDED) {
+        "SdkExtensionApi.FLAG_GUARDED"
+    } else {
+        floor.toString()
+    }
 
 /**
  * Get the floor from the `@SdkExtensionApi` annotation directly on this [Item], or `null` if it is
@@ -85,3 +97,10 @@ internal fun Item.effectiveSdkExtensionFloor(): Int? {
     }
     return null
 }
+
+/**
+ * Check whether this [Item] is guarded by a non-removal `@FlaggedApi` annotation, either directly
+ * on this [Item] or inherited from a compatible visible enclosing class.
+ */
+internal fun Item.hasEffectiveFlaggedApi(): Boolean =
+    this is SelectableItem && selectedApi.findEffectiveAdditionFlaggedApi(this) != null
