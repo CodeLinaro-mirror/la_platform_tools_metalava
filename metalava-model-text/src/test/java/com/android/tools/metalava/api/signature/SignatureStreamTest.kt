@@ -489,8 +489,35 @@ class SignatureStreamTest {
         assertTrue(emptyClasses.isEmpty())
     }
 
+    @Test
+    fun `explicit permitTypes match eager parse in sorted order`() {
+        val streamed =
+            assertParityWithEagerParse(
+                "permits.txt",
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public final class Alpha extends test.pkg.Shape {
+                        ctor public Alpha();
+                      }
+                      public sealed class Shape permits test.pkg.Zebra test.pkg.Alpha {
+                      }
+                      public final class Zebra extends test.pkg.Shape {
+                        ctor public Zebra();
+                      }
+                    }
+                """
+                    .trimIndent(),
+            )
+        val shape = streamed.single { it.qualifiedName == "test.pkg.Shape" }
+        assertEquals(
+            listOf("test.pkg.Alpha", "test.pkg.Zebra"),
+            shape.permitTypes.map { it.qualifiedName },
+        )
+    }
+
     /** Verifies streaming [text] matches eager [SignatureReader.parse] across all emitted items. */
-    private fun assertParityWithEagerParse(filename: String, text: String) {
+    private fun assertParityWithEagerParse(filename: String, text: String): List<ApiClass> {
         val input = SignatureInput.fromText(filename, text)
         val eagerClasses =
             SignatureReader.parse(input)
@@ -511,6 +538,7 @@ class SignatureStreamTest {
         for ((eager, streamed) in eagerClasses.zip(streamedClasses)) {
             assertClassParity(filename, eager, streamed)
         }
+        return streamedClasses
     }
 
     /** Asserts full structural parity between an eagerly parsed [ApiClass] and a streamed one. */
@@ -555,6 +583,19 @@ class SignatureStreamTest {
         )
         for ((ei, si) in eager.interfaceTypes.zip(streamed.interfaceTypes)) {
             assertTypeParity("$ctx interface", ei, si)
+        }
+
+        // Eager parsing synthesizes implicit permits when omitted; compare whenever explicit
+        // permits are present in the streamed class.
+        if (streamed.permitTypes.isNotEmpty()) {
+            assertEquals(
+                eager.permitTypes.size,
+                streamed.permitTypes.size,
+                "$ctx permitTypes count",
+            )
+            for ((ep, sp) in eager.permitTypes.zip(streamed.permitTypes)) {
+                assertTypeParity("$ctx permit", ep, sp)
+            }
         }
 
         assertEquals(eager.constructors.size, streamed.constructors.size, "$ctx constructors count")

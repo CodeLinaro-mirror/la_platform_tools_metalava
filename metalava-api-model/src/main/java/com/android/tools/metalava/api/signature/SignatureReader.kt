@@ -174,9 +174,10 @@ class SignatureReader private constructor() {
          * [com.android.tools.metalava.api.model.ApiNullability.UNDEFINED] otherwise, except
          * synthesized default types such as implicit `superClassType` and wildcard `extendsBound`,
          * which report [com.android.tools.metalava.api.model.ApiNullability.NONNULL] or
-         * [com.android.tools.metalava.api.model.ApiNullability.PLATFORM]), legacy synthetic enum
-         * methods (`values()`, `valueOf(String)`, and `getEntries()`) are skipped, and Kotlin
-         * `typealias` and `property` declarations are omitted.
+         * [com.android.tools.metalava.api.model.ApiNullability.PLATFORM]), [ApiClass.permitTypes]
+         * reflects explicit `permits` clauses only (without implicit sealed-subclass inference),
+         * legacy synthetic enum methods (`values()`, `valueOf(String)`, and `getEntries()`) are
+         * skipped, and Kotlin `typealias` and `property` declarations are omitted.
          *
          * Because [SignatureParseException] is a checked exception and iteration is lazy, an
          * invalid [SignatureStreamOptions.legacyFormatSpecifier] fails eagerly while I/O, syntax,

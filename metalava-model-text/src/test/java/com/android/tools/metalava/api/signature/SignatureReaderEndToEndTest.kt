@@ -348,6 +348,31 @@ class SignatureReaderEndToEndTest {
     }
 
     @Test
+    fun `permitTypes exposes sealed class permits clause`() {
+        val signature =
+            """
+                // Signature format: 5.0
+                package test.sealed {
+                  public sealed class Shape permits test.sealed.Circle test.sealed.Square {
+                  }
+                  public final class Circle extends test.sealed.Shape {
+                  }
+                  public final class Square extends test.sealed.Shape {
+                  }
+                }
+            """
+                .trimIndent()
+
+        val codebase = SignatureReader.parse(SignatureInput.fromText("sealed.txt", signature))
+        val shape = assertNotNull(codebase.findApiClass("test.sealed.Shape"))
+        assertEquals(
+            listOf("test.sealed.Circle", "test.sealed.Square"),
+            shape.permitTypes.map { it.qualifiedName },
+        )
+        assertTrue(assertNotNull(codebase.findApiClass("test.sealed.Circle")).permitTypes.isEmpty())
+    }
+
+    @Test
     fun `parse rejects empty input lists`() {
         assertFailsWith<IllegalArgumentException> { SignatureReader.parse(emptyList()) }
         assertFailsWith<IllegalArgumentException> {

@@ -254,6 +254,7 @@ internal class SingleClassCollector(
                 typeParameters = typeParameters,
                 explicitSuperClassTypeString = superClassTypeString?.type,
                 explicitInterfaceTypeStrings = interfaceTypeStrings.map { it.type },
+                explicitPermitTypeStrings = permitTypeStrings.map { it.type },
                 isForRemoval = currentItemHasRemovedAnnotation,
                 packageStub = stub,
             )

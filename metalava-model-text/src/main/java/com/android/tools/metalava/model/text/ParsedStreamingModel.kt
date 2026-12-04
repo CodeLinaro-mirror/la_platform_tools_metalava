@@ -115,6 +115,9 @@ internal class ParsedClassHeader(
     /** Raw `implements` (or interface `extends`) clause type strings. */
     val explicitInterfaceTypeStrings: List<String>,
 
+    /** Raw `permits` clause type strings for sealed classes/interfaces. */
+    val explicitPermitTypeStrings: List<String> = emptyList(),
+
     /** Whether this declaration carried the synthetic `@ForRemoval` marker. */
     val isForRemoval: Boolean,
 
@@ -140,6 +143,7 @@ internal class ParsedClassHeader(
         modifiers: MutableModifierList = this.modifiers,
         explicitSuperClassTypeString: String? = this.explicitSuperClassTypeString,
         explicitInterfaceTypeStrings: List<String> = this.explicitInterfaceTypeStrings,
+        explicitPermitTypeStrings: List<String> = this.explicitPermitTypeStrings,
         isForRemoval: Boolean = this.isForRemoval,
         packageStub: ParsedPackageStub = this.packageStub,
         selfTypeString: String? = this.selfTypeString,
@@ -154,6 +158,7 @@ internal class ParsedClassHeader(
             typeParameters = typeParameters,
             explicitSuperClassTypeString = explicitSuperClassTypeString,
             explicitInterfaceTypeStrings = explicitInterfaceTypeStrings,
+            explicitPermitTypeStrings = explicitPermitTypeStrings,
             isForRemoval = isForRemoval,
             packageStub = packageStub,
             selfTypeString = selfTypeString,
@@ -319,6 +324,12 @@ internal class ParsedClass(
     override val constructors: List<ParsedConstructor> = constructors
     override val methods: List<ParsedMethod> = methods
     override val fields: List<ParsedField> = fields
+    override val permitTypes: List<ApiClassType> by
+        lazy(LazyThreadSafetyMode.NONE) {
+            header.explicitPermitTypeStrings
+                .map { ParsedClassType(it, typeScope) }
+                .sortedBy { it.qualifiedName }
+        }
 
     init {
         for (ctor in constructors) {

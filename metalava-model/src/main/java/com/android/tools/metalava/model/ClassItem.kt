@@ -239,7 +239,7 @@ interface ClassItem :
         extends(qualifiedName) || implements(qualifiedName)
 
     /** The list of subclasses/subinterfaces permitted to extend this class. */
-    val permitTypes: List<ClassTypeItem>
+    override val permitTypes: List<ClassTypeItem>
 
     /**
      * All classes and interfaces implemented (by this class and its super classes and the

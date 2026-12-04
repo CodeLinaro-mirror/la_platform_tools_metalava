@@ -44,6 +44,7 @@ package com.android.tools.metalava.api.model {
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClassType> getInterfaceTypes();
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiMethod> getMethods();
     method @InaccessibleFromKotlin public default String getPackageName();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClassType> getPermitTypes();
     method @InaccessibleFromKotlin public String getSimpleName();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClass? getSuperClass();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClassType? getSuperClassType();
@@ -56,6 +57,7 @@ package com.android.tools.metalava.api.model {
     property public abstract com.android.tools.metalava.api.model.ApiClassKind kind;
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiMethod> methods;
     property public default String packageName;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> permitTypes;
     property public abstract String qualifiedName;
     property public abstract String simpleName;
     property public abstract com.android.tools.metalava.api.model.ApiClass? superClass;

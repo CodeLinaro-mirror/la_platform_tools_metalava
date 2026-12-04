@@ -59,6 +59,7 @@ public class ApiModelJavaCallerTest {
         assertThat(apiPkg.getAllClasses()).containsExactly(enumCls);
         ApiClass cdef = apiPkg.getAllClasses().get(0);
         assertThat(cdef.getKind()).isEqualTo(ApiClassKind.ENUM);
+        assertThat(cdef.getPermitTypes()).isEmpty();
         assertThat(cdef.getModifiers().getVisibility()).isEqualTo(ApiVisibility.PUBLIC);
         assertThat(cdef.getModifiers().hasModifier(ApiModifier.STATIC)).isTrue();
         assertThat(cdef.getModifiers().hasModifier(ApiModifier.SEALED)).isFalse();

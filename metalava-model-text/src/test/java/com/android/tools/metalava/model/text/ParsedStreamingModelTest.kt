@@ -371,6 +371,21 @@ class ParsedStreamingModelTest {
             setOf(ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE),
             restricted.methods.single().supportedTargetLanguages,
         )
+        assertTrue(box.permitTypes.isEmpty())
+
+        val sealedShape =
+            parseSingleClass(
+                """
+                    package test.pkg {
+                      public sealed class Shape permits test.pkg.Zebra test.pkg.Alpha {
+                      }
+                    }
+                """
+            )
+        assertEquals(
+            listOf("test.pkg.Alpha", "test.pkg.Zebra"),
+            sealedShape.permitTypes.map { it.qualifiedName },
+        )
 
         val anno =
             parseSingleClass(

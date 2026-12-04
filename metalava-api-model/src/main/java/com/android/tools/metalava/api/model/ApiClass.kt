@@ -52,6 +52,9 @@ interface ApiClass : ApiItem, ApiClassHeader, ApiTypeParameterOwner {
     /** Directly implemented or extended interface types. */
     val interfaceTypes: List<ApiClassType>
 
+    /** Subclasses or subinterfaces permitted to extend or implement this sealed type. */
+    val permitTypes: List<ApiClassType>
+
     /** Constructors declared on this class. */
     val constructors: List<ApiConstructor>
 
