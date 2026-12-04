@@ -60,6 +60,10 @@ public class ApiModelJavaCallerTest {
         assertThat(cdef.getKind()).isEqualTo(ApiClassKind.ENUM);
         assertThat(cdef.getModifiers().getVisibility()).isEqualTo(ApiVisibility.PUBLIC);
         assertThat(cdef.getModifiers().hasModifier(ApiModifier.STATIC)).isTrue();
+        assertThat(cdef.getModifiers().hasModifier(ApiModifier.SEALED)).isFalse();
+        assertThat(cdef.getModifiers().hasModifier(ApiModifier.NON_SEALED)).isFalse();
+        assertThat(ApiModifier.SEALED.getName()).isEqualTo("sealed");
+        assertThat(ApiModifier.NON_SEALED.getName()).isEqualTo("non-sealed");
 
         ApiField found = cdef.findField("FAST");
         assertThat(found).isNotNull();

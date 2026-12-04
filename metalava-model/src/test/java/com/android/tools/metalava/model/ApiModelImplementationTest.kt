@@ -97,6 +97,8 @@ class ApiModelImplementationTest {
                     setDefault(true)
                     setVarArg(true)
                     setDeprecated(true)
+                    setSealed(true)
+                    setNonSealed(true)
                 }
                 .toImmutable()
         val apiModifiers: ApiModifiers = modifierList
@@ -113,6 +115,8 @@ class ApiModelImplementationTest {
                 ApiModifier.DEFAULT,
                 ApiModifier.VARARG,
                 ApiModifier.DEPRECATED,
+                ApiModifier.SEALED,
+                ApiModifier.NON_SEALED,
             )
 
         assertSame(modifierList, apiModifiers)
@@ -195,6 +199,8 @@ class ApiModelImplementationTest {
                 ApiModifier.DEFAULT,
                 ApiModifier.VARARG,
                 ApiModifier.DEPRECATED,
+                ApiModifier.SEALED,
+                ApiModifier.NON_SEALED,
             )) {
             assertFalse(protectedModifiers.hasModifier(modifier), "Unexpected $modifier")
         }

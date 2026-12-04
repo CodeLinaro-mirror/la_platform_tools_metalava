@@ -49,6 +49,8 @@ interface BaseModifierList : ApiModifiers {
             if (isDefault) add(ApiModifier.DEFAULT)
             if (isVarArg) add(ApiModifier.VARARG)
             if (isDeprecated) add(ApiModifier.DEPRECATED)
+            if (isSealed) add(ApiModifier.SEALED)
+            if (isNonSealed) add(ApiModifier.NON_SEALED)
         }
 
     override fun hasModifier(modifier: ApiModifier): Boolean =
@@ -64,6 +66,8 @@ interface BaseModifierList : ApiModifiers {
             ApiModifier.DEFAULT -> isDefault
             ApiModifier.VARARG -> isVarArg
             ApiModifier.DEPRECATED -> isDeprecated
+            ApiModifier.SEALED -> isSealed
+            ApiModifier.NON_SEALED -> isNonSealed
             else -> false
         }
 

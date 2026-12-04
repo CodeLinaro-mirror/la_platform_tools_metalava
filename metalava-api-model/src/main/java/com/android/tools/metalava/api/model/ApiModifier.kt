@@ -20,7 +20,7 @@ package com.android.tools.metalava.api.model
  * Extensible constant class representing non-visibility declaration modifiers on an [ApiModifiers].
  *
  * Modeled as a closed-constructor constant class rather than an `enum class` so additional
- * modifiers (such as `sealed`, `suspend`, or `inline`) can be added without breaking callers.
+ * modifiers (such as `suspend`, `inline`, or `value`) can be added without breaking callers.
  */
 class ApiModifier
 private constructor(
@@ -62,5 +62,11 @@ private constructor(
 
         /** The `deprecated` modifier (also set when `@Deprecated` is present). */
         @JvmField val DEPRECATED = ApiModifier("deprecated")
+
+        /** The `sealed` modifier on Java or Kotlin classes and interfaces. */
+        @JvmField val SEALED = ApiModifier("sealed")
+
+        /** The `non-sealed` modifier on Java classes and interfaces. */
+        @JvmField val NON_SEALED = ApiModifier("non-sealed")
     }
 }

@@ -55,6 +55,19 @@ class ApiModelTest {
     }
 
     @Test
+    fun `ApiModifier sealed constants expose expected names`() {
+        val expected =
+            listOf(
+                ApiModifier.SEALED to "sealed",
+                ApiModifier.NON_SEALED to "non-sealed",
+            )
+        for ((modifier, name) in expected) {
+            assertThat(modifier.name).isEqualTo(name)
+            assertThat(modifier.toString()).isEqualTo(name)
+        }
+    }
+
+    @Test
     fun `ApiModifiers visibility, modifiers, and extensions`() {
         val anno = FakeApiAnnotation("test.Anno")
         val pubStatic =

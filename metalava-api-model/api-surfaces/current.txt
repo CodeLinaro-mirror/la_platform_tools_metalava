@@ -216,6 +216,8 @@ package com.android.tools.metalava.api.model {
     field public static final com.android.tools.metalava.api.model.ApiModifier DEPRECATED;
     field public static final com.android.tools.metalava.api.model.ApiModifier FINAL;
     field public static final com.android.tools.metalava.api.model.ApiModifier NATIVE;
+    field public static final com.android.tools.metalava.api.model.ApiModifier NON_SEALED;
+    field public static final com.android.tools.metalava.api.model.ApiModifier SEALED;
     field public static final com.android.tools.metalava.api.model.ApiModifier STATIC;
     field public static final com.android.tools.metalava.api.model.ApiModifier STRICTFP;
     field public static final com.android.tools.metalava.api.model.ApiModifier SYNCHRONIZED;
@@ -230,6 +232,8 @@ package com.android.tools.metalava.api.model {
     property public com.android.tools.metalava.api.model.ApiModifier DEPRECATED;
     property public com.android.tools.metalava.api.model.ApiModifier FINAL;
     property public com.android.tools.metalava.api.model.ApiModifier NATIVE;
+    property public com.android.tools.metalava.api.model.ApiModifier NON_SEALED;
+    property public com.android.tools.metalava.api.model.ApiModifier SEALED;
     property public com.android.tools.metalava.api.model.ApiModifier STATIC;
     property public com.android.tools.metalava.api.model.ApiModifier STRICTFP;
     property public com.android.tools.metalava.api.model.ApiModifier SYNCHRONIZED;
