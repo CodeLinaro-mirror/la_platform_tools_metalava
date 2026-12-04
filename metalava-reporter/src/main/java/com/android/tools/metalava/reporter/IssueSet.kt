@@ -37,7 +37,7 @@ val ISSUE_NAME_REGEX = Regex("([A-Z][a-z0-9]*)+")
  * Returning [PropertyDelegateProvider] ensures at compile time that properties use `by` rather than
  * `=`, and initializes [Issues.Issue.name] eagerly from the property name before registering it.
  */
-abstract class IssueSet {
+abstract class IssueSet : IssueProvider {
     private val mutableIssues = mutableListOf<Issues.Issue>()
     private val seenNames = mutableSetOf<String>()
 
@@ -47,7 +47,7 @@ abstract class IssueSet {
      * Exposed as a live view rather than a snapshot because subclass property delegates run after
      * this superclass initializer completes.
      */
-    val issues: List<Issues.Issue> = Collections.unmodifiableList(mutableIssues)
+    final override val issues: List<Issues.Issue> = Collections.unmodifiableList(mutableIssues)
 
     /**
      * Declares an [Issues.Issue] with an explicit [defaultLevel] (must not be [Severity.INHERIT])

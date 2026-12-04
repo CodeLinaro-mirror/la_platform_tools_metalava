@@ -1,0 +1,45 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.reporter
+
+/**
+ * Service provider interface discovered via [java.util.ServiceLoader] to register module-owned
+ * [Issues.Issue] definitions with [IssueRegistry].
+ *
+ * Implementations registered in
+ * `META-INF/services/com.android.tools.metalava.reporter.IssueProvider` must be concrete classes
+ * with a public (or Kotlin `internal`, which compiles to JVM `public`) zero-argument constructor.
+ * Do **not** register a Kotlin `object` directly, because its constructor is private and classpath
+ * [java.util.ServiceLoader] does not invoke `public static provider()`. Instead, declare a
+ * singleton [IssueSet] object and register a thin delegating class:
+ * ```kotlin
+ * object ExampleIssues : IssueSet() {
+ *     val EXAMPLE_ERROR by issue(Severity.ERROR)
+ * }
+ *
+ * internal class ExampleIssueProvider : IssueProvider by ExampleIssues
+ * ```
+ */
+interface IssueProvider {
+    /**
+     * All [Issues.Issue] definitions contributed by this provider.
+     *
+     * Every issue must have a unique [Issues.Issue.name] across all active providers. Accessing
+     * this property must be cheap and side-effect-free.
+     */
+    val issues: List<Issues.Issue>
+}
