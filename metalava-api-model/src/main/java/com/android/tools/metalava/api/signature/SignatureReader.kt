@@ -166,7 +166,8 @@ class SignatureReader private constructor() {
          * responsible for closing the supplied [java.io.InputStream]. Always close the returned
          * [Stream] (for example, via try-with-resources or Kotlin `use`) so a future sliding-window
          * I/O backend remains drop-in compatible. Streamed [ApiClass] instances are codebase-free,
-         * so [ApiClass.superClass], [ApiClass.containingClass], and
+         * so [ApiClass.superClass], [ApiClass.containingClass],
+         * [com.android.tools.metalava.api.model.ApiMethod.defaultValue], and
          * [com.android.tools.metalava.api.model.ApiFieldReferenceValue.resolve] return `null`,
          * [com.android.tools.metalava.api.model.ApiPackage.allClasses] is empty,
          * [com.android.tools.metalava.api.model.ApiType.nullability] reflects only syntactic `?` /

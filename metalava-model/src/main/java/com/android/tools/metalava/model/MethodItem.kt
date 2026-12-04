@@ -517,7 +517,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
      * 9.6.1 (what this model calls "attributes", the JSL calls "elements"). That includes constant
      * fields.
      */
-    val defaultValue: Value?
+    override val defaultValue: Value?
 
     /**
      * Whether this method is a getter/setter for an underlying Kotlin property (val/var).

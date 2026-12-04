@@ -126,5 +126,16 @@ public class ApiModelJavaCallerTest {
         ApiFieldReferenceValue fieldRef =
                 new FakeApiFieldReferenceValue("test.java.Mode", "FAST", found);
         assertThat(fieldRef.resolve()).isSameInstanceAs(found);
+
+        ApiMethod method =
+                new FakeApiMethod(
+                        "label",
+                        enumCls,
+                        new FakeApiClassType("java.lang.String", Collections.emptyList()),
+                        Collections.emptyList(),
+                        Collections.emptyList(),
+                        false,
+                        new FakeApiModifiers());
+        assertThat(method.getDefaultValue()).isNull();
     }
 }

@@ -171,7 +171,9 @@ package com.android.tools.metalava.api.model {
   }
 
   public interface ApiMethod extends com.android.tools.metalava.api.model.ApiCallable {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiValue? getDefaultValue();
     method @InaccessibleFromKotlin public boolean getHasTypeParameters();
+    property public abstract com.android.tools.metalava.api.model.ApiValue? defaultValue;
     property public abstract boolean hasTypeParameters;
   }
 

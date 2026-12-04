@@ -392,12 +392,14 @@ class ParsedStreamingModelTest {
                 """
                     package test.pkg {
                       public @interface MyAnno {
+                        method public abstract String label() default "abc";
                         method public abstract String value();
                       }
                     }
                 """
             )
         assertNull(anno.superClassType)
+        assertNull(anno.methods.single { it.name == "label" }.defaultValue)
         assertThat(anno.interfaceTypes.map { it.qualifiedName })
             .containsExactly("java.lang.annotation.Annotation")
 

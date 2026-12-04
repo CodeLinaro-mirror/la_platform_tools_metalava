@@ -549,6 +549,8 @@ internal class ParsedMethod(
     override val hasTypeParameters: Boolean
         get() = parsedTypeParameters.isNotEmpty()
 
+    override val defaultValue: ApiValue? = null
+
     override val typeParameters: List<ApiTypeParameter> by
         lazy(LazyThreadSafetyMode.NONE) {
             parsedTypeParameters.map { ParsedStreamingTypeParameter(it, typeScope) }

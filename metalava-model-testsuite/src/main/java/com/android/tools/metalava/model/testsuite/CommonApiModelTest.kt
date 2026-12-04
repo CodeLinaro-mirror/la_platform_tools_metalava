@@ -209,6 +209,14 @@ class CommonApiModelTest : BaseModelTest() {
             assertNull(policyAnno.explicitAttributeValue("level"))
             assertEquals(7, policyAnno.attributeValue("level")?.asInt())
             assertNull(policyAnno.attributeValue("nonExistent"))
+
+            val apiPolicy = assertNotNull(apiCodebase.findApiClass("test.pkg.MyPolicy"))
+            assertEquals(7, apiPolicy.methods.single { it.name == "level" }.defaultValue?.asInt())
+            assertEquals(
+                "java.lang.Object.class",
+                apiPolicy.methods.single { it.name == "intDef" }.defaultValue?.toValueString(),
+            )
+            assertNull(apiPolicy.methods.single { it.name == "value" }.defaultValue)
         }
     }
 

@@ -319,6 +319,7 @@ internal class FakeApiMethod(
         setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE)
     override val itemDescription: String = "method ${containingClass.qualifiedName}.$name()"
     override val typeParameters: List<ApiTypeParameter> = emptyList()
+    override val defaultValue: ApiValue? = null
 }
 
 internal class FakeApiConstructor(
