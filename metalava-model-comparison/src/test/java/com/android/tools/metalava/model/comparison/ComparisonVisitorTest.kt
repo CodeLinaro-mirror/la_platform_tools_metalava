@@ -1299,6 +1299,162 @@ class ComparisonVisitorTest : BaseTemporaryFolderOwner(), Assertions {
         )
     }
 
+    @Test
+    fun `separateTypeAliases orders typealiases last and splits class-to-typealias`() {
+        val old =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "old.txt",
+                        """
+                            // Signature format: 5.0
+                            package test.pkg {
+                              public class Foo {
+                              }
+                              public class Zzz {
+                              }
+                              public typealias Aaa = String;
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+        val new =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "new.txt",
+                        """
+                            // Signature format: 5.0
+                            package test.pkg {
+                              public class Zzz {
+                              }
+                              public typealias Aaa = String;
+                              public typealias Foo = String;
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+
+        val events = mutableListOf<String>()
+        CodebaseComparator.compare(
+            object : ComparisonVisitor() {
+                override fun compareClassItems(old: ClassItem, new: ClassItem) {
+                    events += "compare ${old.describe()} -> ${new.describe()}"
+                }
+
+                override fun addedClassItem(new: ClassItem) {
+                    events += "added ${new.describe()}"
+                }
+
+                override fun removedClassItem(old: ClassItem, from: SelectableItem) {
+                    events += "removed ${old.describe()}"
+                }
+            },
+            old = old,
+            new = new,
+            separateTypeAliases = true,
+        )
+
+        assertEquals(
+            """
+                removed class test.pkg.Foo
+                compare class test.pkg.Zzz -> class test.pkg.Zzz
+                compare typealias test.pkg.Aaa -> typealias test.pkg.Aaa
+                added typealias test.pkg.Foo
+            """
+                .trimIndent(),
+            events.joinToString("\n"),
+        )
+    }
+
+    @Test
+    fun `separateTypeAliases keeps same-named class and typealias distinct in MergedCodebase`() {
+        val classPart =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "class.txt",
+                        """
+                            // Signature format: 5.0
+                            package test.pkg {
+                              public class Foo {
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+        val aliasPart =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "alias.txt",
+                        """
+                            // Signature format: 5.0
+                            package test.pkg {
+                              public typealias Foo = String;
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+        val empty =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "empty.txt",
+                        """
+                            // Signature format: 5.0
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+
+        val events = mutableListOf<String>()
+        CodebaseComparator.compare(
+            object : ComparisonVisitor() {
+                override fun compareClassItems(old: ClassItem, new: ClassItem) {
+                    events += "compare ${old.describe()} -> ${new.describe()}"
+                }
+
+                override fun addedClassItem(new: ClassItem) {
+                    events += "added ${new.describe()}"
+                }
+            },
+            old = MergedCodebase(listOf(classPart, aliasPart)),
+            new = MergedCodebase(listOf(classPart, aliasPart)),
+            separateTypeAliases = true,
+        )
+        assertEquals(
+            """
+                compare class test.pkg.Foo -> class test.pkg.Foo
+                compare typealias test.pkg.Foo -> typealias test.pkg.Foo
+            """
+                .trimIndent(),
+            events.joinToString("\n"),
+        )
+
+        val addedEvents = mutableListOf<String>()
+        CodebaseComparator.compare(
+            object : ComparisonVisitor() {
+                override fun addedPackageItem(new: PackageItem) {
+                    addedEvents += "added pkg ${new.qualifiedName}"
+                }
+            },
+            old = MergedCodebase(listOf(empty)),
+            new = MergedCodebase(listOf(classPart, aliasPart)),
+            separateTypeAliases = true,
+        )
+        assertEquals("added pkg test.pkg", addedEvents.joinToString("\n"))
+    }
+
     private fun filterPredicate(predicate: (SelectableItem) -> Boolean): FilterPredicate =
         object : FilterPredicate() {
             override fun test(item: SelectableItem): Boolean = predicate(item)

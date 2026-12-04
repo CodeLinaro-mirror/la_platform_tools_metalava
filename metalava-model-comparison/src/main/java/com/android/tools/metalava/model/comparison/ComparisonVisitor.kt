@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.comparison
 
 import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.EmittedOnlyPredicate
@@ -138,6 +139,9 @@ object CodebaseComparator {
      * @param resolveInheritedMembers when `true` (default), members declared locally on only one
      *   side are matched against inherited superclass/interface members when present; when `false`,
      *   they are reported directly as added or removed.
+     * @param separateTypeAliases when `true`, orders [ClassKind.TYPEALIAS] items after regular
+     *   classes and avoids pairing a class with a same-named typealias; when `false` (default),
+     *   orders all [ClassItem]s solely by qualified name.
      */
     fun compare(
         visitor: ComparisonVisitor,
@@ -147,14 +151,16 @@ object CodebaseComparator {
         referenceFilter: FilterPredicate? = null,
         requiredTargetLanguage: TargetLanguage? = null,
         resolveInheritedMembers: Boolean = true,
+        separateTypeAliases: Boolean = false,
     ) {
         // Algorithm: build up two trees (by nesting level); then visit the two trees.
+        val itemComparator = createItemComparator(separateTypeAliases)
 
         // Use referenceFilter so that the trees contain all items in
         // the reference API surface hierarchy (e.g. including base surfaces), allowing items moved
         // between surfaces or inherited from superclasses in base surfaces to be matched.
-        val oldTree = createTree(old, referenceFilter, requiredTargetLanguage, comparator)
-        val newTree = createTree(new, referenceFilter, requiredTargetLanguage, comparator)
+        val oldTree = createTree(old, referenceFilter, requiredTargetLanguage, itemComparator)
+        val newTree = createTree(new, referenceFilter, requiredTargetLanguage, itemComparator)
 
         /* Debugging:
         println("Old:\n${ItemTree.prettyPrint(oldTree)}")
@@ -170,7 +176,7 @@ object CodebaseComparator {
             surfaceFilter,
             referenceFilter,
             requiredTargetLanguage,
-            comparator,
+            itemComparator,
             resolveInheritedMembers,
         )
     }
@@ -197,6 +203,9 @@ object CodebaseComparator {
      * @param resolveInheritedMembers when `true` (default), members declared locally on only one
      *   side are matched against inherited superclass/interface members when present; when `false`,
      *   they are reported directly as added or removed.
+     * @param separateTypeAliases when `true`, orders [ClassKind.TYPEALIAS] items after regular
+     *   classes and avoids pairing a class with a same-named typealias; when `false` (default),
+     *   orders all [ClassItem]s solely by qualified name.
      */
     fun compare(
         visitor: ComparisonVisitor,
@@ -206,14 +215,16 @@ object CodebaseComparator {
         referenceFilter: FilterPredicate? = null,
         requiredTargetLanguage: TargetLanguage? = null,
         resolveInheritedMembers: Boolean = true,
+        separateTypeAliases: Boolean = false,
     ) {
         // Algorithm: build up two trees (by nesting level); then visit the two trees.
+        val itemComparator = createItemComparator(separateTypeAliases)
 
         // Use referenceFilter so that the trees contain all items in
         // the reference API surface hierarchy (e.g. including base surfaces), allowing items moved
         // between surfaces or inherited from superclasses in base surfaces to be matched.
-        val oldTree = createTree(old, referenceFilter, requiredTargetLanguage, comparator)
-        val newTree = createTree(new, referenceFilter, requiredTargetLanguage, comparator)
+        val oldTree = createTree(old, referenceFilter, requiredTargetLanguage, itemComparator)
+        val newTree = createTree(new, referenceFilter, requiredTargetLanguage, itemComparator)
 
         /* Debugging:
         println("Old:\n${ItemTree.prettyPrint(oldTree)}")
@@ -229,7 +240,7 @@ object CodebaseComparator {
             surfaceFilter,
             referenceFilter,
             requiredTargetLanguage,
-            comparator,
+            itemComparator,
             resolveInheritedMembers,
         )
     }
@@ -854,6 +865,32 @@ object CodebaseComparator {
             else -> Unit
         }
     }
+
+    /** Cached comparator ordering [ClassKind.TYPEALIAS] items after regular classes by name. */
+    private val classNameSorterTypeAliasesLast: Comparator<in ClassItem> =
+        ClassItem.classNameSorterTypeAliasesLast()
+
+    /**
+     * Item comparator that delegates to [classNameSorterTypeAliasesLast] for [ClassItem] pairs
+     * before checking equality, so a class and a same-named typealias remain distinct.
+     */
+    private val comparatorWithTypeAliasesLast: Comparator<SelectableItem> =
+        Comparator { item1, item2 ->
+            val typeSort = typeRank(item1) - typeRank(item2)
+            when {
+                typeSort != 0 -> typeSort
+                item1 is ClassItem && item2 is ClassItem ->
+                    classNameSorterTypeAliasesLast.compare(item1, item2)
+                else -> comparator.compare(item1, item2)
+            }
+        }
+
+    /**
+     * Returns the item comparator to use for tree sorting and merging, optionally ordering
+     * [ClassKind.TYPEALIAS] items after regular classes before checking `ClassItem` equality.
+     */
+    private fun createItemComparator(separateTypeAliases: Boolean): Comparator<SelectableItem> =
+        if (separateTypeAliases) comparatorWithTypeAliasesLast else comparator
 
     /** Sorting rank for types */
     private fun typeRank(item: Item): Int {
