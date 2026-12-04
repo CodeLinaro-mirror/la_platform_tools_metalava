@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.source
 
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassOrigin
@@ -31,7 +32,6 @@ import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.TypeParameterList
 import com.android.tools.metalava.model.VisibilityLevel
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.ApiSurfaceSelector
 import com.android.tools.metalava.model.api.SelectedApi
 import com.android.tools.metalava.model.api.flags.ApiFlag
@@ -65,12 +65,13 @@ import org.junit.Test
 class AbstractItemDocumentationTest {
 
     /**
-     * Lightweight test context backed by a [DefaultCodebase], [DefaultAnnotationManager], and
+     * Lightweight test context backed by a [DefaultCodebase], [BaseAnnotationManager], and
      * [SelectedApi.sourceFactory] so [AbstractItemDocumentation] can be exercised directly.
      */
     private class TestContext(
         packageDocs: Map<String, String> = emptyMap(),
         apiFlags: ApiFlags? = null,
+        annotationNameMappings: Map<String, String> = emptyMap(),
     ) {
         private val apiSurfaceRules = TestableApiSurfaces.publicStandaloneRules
         private val codebaseReporter =
@@ -96,12 +97,14 @@ class AbstractItemDocumentationTest {
         private val codebaseConfig =
             Codebase.Config(
                 annotationManager =
-                    DefaultAnnotationManager(
-                        DefaultAnnotationManager.Config(
+                    object :
+                        BaseAnnotationManager(
                             apiSurfaceSelector = ApiSurfaceSelector(apiSurfaceRules),
                             apiFlags = apiFlags,
-                        )
-                    ),
+                        ) {
+                        override fun normalizeInputName(qualifiedName: String): String =
+                            annotationNameMappings[qualifiedName] ?: qualifiedName
+                    },
                 apiFlags = apiFlags,
                 apiSurfaces = apiSurfaceRules.apiSurfaces,
                 reporter = capturingReporter,
@@ -354,7 +357,16 @@ class AbstractItemDocumentationTest {
 
     @Test
     fun `Test checkReference on mapped annotations`() {
-        val context = TestContext()
+        val context =
+            TestContext(
+                annotationNameMappings =
+                    mapOf(
+                        "android.annotation.Nullable" to "androidx.annotation.Nullable",
+                        "android.annotation.IntDef" to "androidx.annotation.IntDef",
+                        "android.annotation.NonNull" to "androidx.annotation.NonNull",
+                        "android.annotation.IntRange" to "androidx.annotation.IntRange",
+                    ),
+            )
         val referencer = context.createClass("test.pkg.Referencer")
 
         // `@hide` annotation mapped to external `androidx.annotation.Nullable` (not in codebase).
@@ -575,7 +587,14 @@ class AbstractItemDocumentationTest {
 
     @Test
     fun `Test checkReference on mapped annotation methods`() {
-        val context = TestContext()
+        val context =
+            TestContext(
+                annotationNameMappings =
+                    mapOf(
+                        "android.annotation.IntDef" to "androidx.annotation.IntDef",
+                        "android.annotation.NonNull" to "androidx.annotation.NonNull",
+                    ),
+            )
         val referencer = context.createClass("test.pkg.Referencer")
 
         // `@hide` annotation mapped to external `androidx.annotation.IntDef` (not in codebase)
