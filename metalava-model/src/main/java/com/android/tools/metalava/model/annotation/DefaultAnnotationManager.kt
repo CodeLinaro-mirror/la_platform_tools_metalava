@@ -35,12 +35,9 @@ import com.android.tools.metalava.model.ANNOTATION_IN_ALL_STUBS
 import com.android.tools.metalava.model.ANNOTATION_SDK_STUBS_ONLY
 import com.android.tools.metalava.model.ANNOTATION_SIGNATURE_ONLY
 import com.android.tools.metalava.model.ANNOTATION_STUBS_ONLY
-import com.android.tools.metalava.model.AnnotationInfo
 import com.android.tools.metalava.model.AnnotationItem
-import com.android.tools.metalava.model.AnnotationRetention
 import com.android.tools.metalava.model.AnnotationTarget
 import com.android.tools.metalava.model.BaseAnnotationManager
-import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.JAVA_LANG_DEPRECATED
 import com.android.tools.metalava.model.JAVA_LANG_PREFIX
@@ -50,27 +47,28 @@ import com.android.tools.metalava.model.JVM_STATIC
 import com.android.tools.metalava.model.KOTLIN_DEPRECATED
 import com.android.tools.metalava.model.KOTLIN_METADATA
 import com.android.tools.metalava.model.MatchAllPredicate
-import com.android.tools.metalava.model.ModifierList
 import com.android.tools.metalava.model.NO_ANNOTATION_TARGETS
 import com.android.tools.metalava.model.RECENTLY_NONNULL
 import com.android.tools.metalava.model.RECENTLY_NULLABLE
-import com.android.tools.metalava.model.SUPPRESS_COMPATIBILITY_ANNOTATION_QUALIFIED
 import com.android.tools.metalava.model.TypedefMode
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager.Config
 import com.android.tools.metalava.model.api.ApiSurfaceSelector
 import com.android.tools.metalava.model.api.flags.ApiFlag
 import com.android.tools.metalava.model.api.flags.ApiFlags
-import com.android.tools.metalava.model.api.flags.optionalFlagName
-import com.android.tools.metalava.model.computeTypeNullability
-import com.android.tools.metalava.model.hasAnnotation
 import com.android.tools.metalava.model.isNonNullAnnotation
 import com.android.tools.metalava.model.isNullableAnnotation
-import kotlin.getValue
 
-/** The type of lambda that can construct a key from an [AnnotationItem] */
-typealias KeyFactory = (annotationItem: AnnotationItem) -> String
-
-class DefaultAnnotationManager(private val config: Config = Config()) : BaseAnnotationManager() {
+/**
+ * [BaseAnnotationManager] specialization applying Metalava's Android/AndroidX annotation
+ * normalization and target-selection policies.
+ */
+class DefaultAnnotationManager(private val config: Config = Config()) :
+    BaseAnnotationManager(
+        apiSurfaceSelector = config.apiSurfaceSelector,
+        apiFlags = config.apiFlags,
+        suppressCompatibilityMetaAnnotations = config.suppressCompatibilityMetaAnnotations,
+        typedefMode = config.typedefMode,
+        annotationClassPredicate = config.annotationClassPredicate,
+    ) {
 
     data class Config(
         val passThroughAnnotations: Set<String> = emptySet(),
@@ -100,8 +98,6 @@ class DefaultAnnotationManager(private val config: Config = Config()) : BaseAnno
         val annotationClassSettings: AnnotationClassSettings = AnnotationClassSettings.EMPTY,
     )
 
-    override val apiSurfaceSelector = config.apiSurfaceSelector
-
     /** The set of all annotation names that should be preserved during normalization. */
     private val annotationNamesToPreserveDuringNormalization = buildSet {
         // Add all the annotations specifically configured to be passed through.
@@ -109,70 +105,6 @@ class DefaultAnnotationManager(private val config: Config = Config()) : BaseAnno
 
         // Add all the annotations used for API surface selection.
         addAll(apiSurfaceSelector.annotationNames)
-    }
-
-    /**
-     * Map from annotation name to the [KeyFactory] to use to create a key.
-     *
-     * See [getKeyForAnnotationItem] to see how this is used.
-     */
-    private val annotationNameToKeyFactory: Map<String, KeyFactory>
-
-    init {
-        /** Use the complete source representation of the item as the key. */
-        fun useSourceAsKey(annotationItem: AnnotationItem): String {
-            val qualifiedName = annotationItem.qualifiedName
-            val attributes = annotationItem.attributes
-            if (attributes.isEmpty()) {
-                return qualifiedName
-            }
-            return buildString {
-                append(qualifiedName)
-                append("(")
-                attributes.forEachIndexed { index, attribute ->
-                    if (index > 0) {
-                        append(",")
-                    }
-                    append(attribute)
-                }
-                append(")")
-            }
-        }
-
-        // Build a list of the names of annotations whose AnnotationInfo could be dependent on an
-        // annotation attributes and not just its name.
-        val annotationNames = buildList {
-            // Add all the annotation names matched by all the API surface selection filters as they
-            // can match on attribute values as well as the annotation name.
-            addAll(apiSurfaceSelector.annotationNames)
-
-            // ApiFlags have been provided so the flag name specified on an
-            // `android.annotation.FlaggedApi` will affect the state of the associated
-            // AnnotationInfo so make sure to use the flag name in the cache key for `FlaggedApi`
-            // annotations.
-            if (config.apiFlags != null) add(ANDROID_FLAGGED_API)
-        }
-
-        // Use KeyFactory that uses the complete source representation as the key and not just the
-        // annotation name which is the default.
-        annotationNameToKeyFactory = annotationNames.associateWith { ::useSourceAsKey }
-    }
-
-    override fun getKeyForAnnotationItem(annotationItem: AnnotationItem): String {
-        val qualifiedName = annotationItem.qualifiedName
-
-        // Check to see if this requires a special [KeyFactory] and use it if it does.
-        val keyFactory = annotationNameToKeyFactory[qualifiedName]
-        if (keyFactory != null) {
-            return keyFactory(annotationItem)
-        }
-
-        // No special key factory is needed so just use the qualified name as the key.
-        return qualifiedName
-    }
-
-    override fun computeAnnotationInfo(annotationItem: AnnotationItem): AnnotationInfo {
-        return LazyAnnotationInfo(this, config, annotationItem)
     }
 
     override fun normalizeInputName(qualifiedName: String): String? {
@@ -391,14 +323,7 @@ class DefaultAnnotationManager(private val config: Config = Config()) : BaseAnno
             putAll(config.annotationClassSettings)
         }
 
-    /**
-     * The applicable targets for the [annotation].
-     *
-     * Care must be taken to ensure that this only accesses [AnnotationItem.qualifiedName] and
-     * [AnnotationItem.resolve]. In particular, it must NOT access the attributes. That is because
-     * the result must be identical for all [AnnotationItem] instances of an annotation class.
-     */
-    internal fun computeTargets(annotation: AnnotationItem): Set<AnnotationTarget> {
+    override fun computeTargets(annotation: AnnotationItem): Set<AnnotationTarget> {
         val qualifiedName = annotation.qualifiedName
         if (config.passThroughAnnotations.contains(qualifiedName)) {
             return ANNOTATION_IN_ALL_STUBS
@@ -435,41 +360,8 @@ class DefaultAnnotationManager(private val config: Config = Config()) : BaseAnno
             return ANNOTATION_EXTERNAL
         }
 
-        // See if the annotation is pointing to an annotation class that is part of the API; if
-        // not, skip it.
-        val cls = annotation.resolve() ?: return NO_ANNOTATION_TARGETS
-        if (!config.annotationClassPredicate.test(cls)) {
-            if (config.typedefMode != TypedefMode.NONE) {
-                if (cls.modifiers.hasAnnotation(AnnotationItem::isTypeDefAnnotation)) {
-                    return ANNOTATION_SIGNATURE_ONLY
-                }
-            }
-
-            return NO_ANNOTATION_TARGETS
-        }
-
-        if (cls.isAnnotationType) {
-            val retention = cls.annotationClass.retention
-            if (
-                retention == AnnotationRetention.RUNTIME ||
-                    retention == AnnotationRetention.CLASS ||
-                    retention == AnnotationRetention.BINARY
-            ) {
-                return ANNOTATION_IN_ALL_STUBS
-            }
-        }
-
-        return ANNOTATION_EXTERNAL
+        return super.computeTargets(annotation)
     }
-
-    override fun hasSuppressCompatibilityMetaAnnotations(modifiers: ModifierList): Boolean {
-        if (config.suppressCompatibilityMetaAnnotations.isEmpty()) {
-            return false
-        }
-        return modifiers.hasAnnotation(AnnotationItem::isSuppressCompatibilityAnnotation)
-    }
-
-    override val typedefMode: TypedefMode = config.typedefMode
 
     companion object {
         private val TYPEDEF_ANNOTATION_NAMES =
@@ -569,96 +461,4 @@ class DefaultAnnotationManager(private val config: Config = Config()) : BaseAnno
                 }
             }
     }
-}
-
-/**
- * Extension of [AnnotationInfo] that supports initializing properties based on the
- * [DefaultAnnotationManager.Config].
- *
- * The properties are initialized lazily to avoid doing more work than necessary.
- */
-private class LazyAnnotationInfo(
-    private val annotationManager: DefaultAnnotationManager,
-    private val config: Config,
-    private val annotationItem: AnnotationItem,
-) : AnnotationInfo {
-
-    private val qualifiedName = annotationItem.qualifiedName
-
-    override val targets by
-        lazy(LazyThreadSafetyMode.NONE) { annotationManager.computeTargets(annotationItem) }
-
-    override val typeNullability = computeTypeNullability(qualifiedName)
-
-    /** Compute lazily to avoid doing any more work than strictly necessary. */
-    override val surfaceData by
-        lazy(LazyThreadSafetyMode.NONE) {
-            config.apiSurfaceSelector.findSurfaceAnnotationData(annotationItem)
-        }
-
-    override val apiFlag by lazy(LazyThreadSafetyMode.NONE) { getFlagForAnnotation(annotationItem) }
-
-    private fun getFlagForAnnotation(annotationItem: AnnotationItem): ApiFlag? {
-        if (qualifiedName != ANDROID_FLAGGED_API) return null
-        val apiFlags = config.apiFlags ?: return ApiFlag.KEEP_ALL
-        val flagName = annotationItem.optionalFlagName ?: return ApiFlag.KEEP_ALL
-        return apiFlags[flagName]
-    }
-
-    override val annotationClass
-        get() = annotationClassItem?.annotationClass
-
-    /** Resolve the [AnnotationItem] to a [ClassItem] lazily. */
-    private val annotationClassItem by lazy(LazyThreadSafetyMode.NONE, annotationItem::resolve)
-
-    /** Flag to detect whether the [checkResolvedAnnotationClass] is in a cycle. */
-    private var isCheckingResolvedAnnotationClass = false
-
-    /**
-     * Check to see whether the resolved annotation class matches the supplied predicate.
-     *
-     * If the annotation class could not be resolved or the annotation is part of a cycle, e.g.
-     * `java.lang.annotation.Retention` is annotated with itself, then returns false, otherwise it
-     * returns the result of applying the supplied predicate to the resolved class.
-     */
-    private fun checkResolvedAnnotationClass(test: (ClassItem) -> Boolean): Boolean {
-        if (isCheckingResolvedAnnotationClass) {
-            return false
-        }
-
-        try {
-            isCheckingResolvedAnnotationClass = true
-
-            // Try and resolve this to the class to see if it has been annotated with hide meta
-            // annotations. If it could not be resolved then assume it has not been annotated.
-            val resolved = annotationClassItem ?: return false
-
-            // Return the result of applying the test to the resolved class.
-            return test(resolved)
-        } finally {
-            isCheckingResolvedAnnotationClass = false
-        }
-    }
-
-    private fun isDirectlyExperimental(qualifiedName: String): Boolean {
-        return qualifiedName == SUPPRESS_COMPATIBILITY_ANNOTATION_QUALIFIED ||
-            config.suppressCompatibilityMetaAnnotations.contains(qualifiedName)
-    }
-
-    /**
-     * If true then this annotation will suppress compatibility checking on annotated items.
-     *
-     * This is true if this annotation is directly annotated with a suppress annotation, or is
-     * annotated directly with an annotation that is annotated with a suppress annotation. It won't
-     * check more than 1 level up (see b/460835117).
-     */
-    override val suppressCompatibility by
-        lazy(LazyThreadSafetyMode.NONE) {
-            isDirectlyExperimental(qualifiedName) ||
-                checkResolvedAnnotationClass {
-                    it.modifiers.annotations.any { metaAnnotation ->
-                        isDirectlyExperimental(metaAnnotation.qualifiedName)
-                    }
-                }
-        }
 }

@@ -46,16 +46,16 @@ class DefaultAnnotationManagerTest {
         val manager = DefaultAnnotationManager()
 
         val suppressWarnings = createAnnotation(manager, "@java.lang.SuppressWarnings")
-        assertEquals(NO_ANNOTATION_TARGETS, manager.computeTargets(suppressWarnings))
+        assertEquals(NO_ANNOTATION_TARGETS, suppressWarnings.targets)
 
         val exportedProperty = createAnnotation(manager, "@android.view.ViewDebug.ExportedProperty")
-        assertEquals(ANNOTATION_STUBS_ONLY, manager.computeTargets(exportedProperty))
+        assertEquals(ANNOTATION_STUBS_ONLY, exportedProperty.targets)
 
         val target = createAnnotation(manager, "@kotlin.annotation.Target")
-        assertEquals(ANNOTATION_IN_ALL_STUBS, manager.computeTargets(target))
+        assertEquals(ANNOTATION_IN_ALL_STUBS, target.targets)
 
         val sdkExtensionApi = createAnnotation(manager, "@android.annotation.SdkExtensionApi(34)")
-        assertEquals(ANNOTATION_SIGNATURE_ONLY, manager.computeTargets(sdkExtensionApi))
+        assertEquals(ANNOTATION_SIGNATURE_ONLY, sdkExtensionApi.targets)
     }
 
     @Test
@@ -76,10 +76,10 @@ class DefaultAnnotationManagerTest {
             )
 
         val customExclude = createAnnotation(manager, "@test.pkg.CustomExclude")
-        assertEquals(NO_ANNOTATION_TARGETS, manager.computeTargets(customExclude))
+        assertEquals(NO_ANNOTATION_TARGETS, customExclude.targets)
 
         val customStubs = createAnnotation(manager, "@test.pkg.CustomStubs")
-        assertEquals(ANNOTATION_STUBS_ONLY, manager.computeTargets(customStubs))
+        assertEquals(ANNOTATION_STUBS_ONLY, customStubs.targets)
     }
 
     @Test
@@ -117,55 +117,51 @@ class DefaultAnnotationManagerTest {
         // Direct package and nested annotations match the configured prefix.
         assertEquals(
             ANNOTATION_STUBS_ONLY,
-            manager.computeTargets(createAnnotation(manager, "@test.pkg.MyAnno")),
+            createAnnotation(manager, "@test.pkg.MyAnno").targets,
         )
         assertEquals(
             ANNOTATION_STUBS_ONLY,
-            manager.computeTargets(createAnnotation(manager, "@test.pkg.Outer.Inner")),
+            createAnnotation(manager, "@test.pkg.Outer.Inner").targets,
         )
 
         // Longer prefix wins over shorter prefix regardless of insertion order.
         assertEquals(
             NO_ANNOTATION_TARGETS,
-            manager.computeTargets(createAnnotation(manager, "@test.pkg.sub.SubAnno")),
+            createAnnotation(manager, "@test.pkg.sub.SubAnno").targets,
         )
 
         // Prefix matching respects '.' segment boundaries and does not match an identical name.
         assertEquals(
             NO_ANNOTATION_TARGETS,
-            manager.computeTargets(createAnnotation(manager, "@test.pkg2.OtherAnno")),
+            createAnnotation(manager, "@test.pkg2.OtherAnno").targets,
         )
         assertEquals(
             NO_ANNOTATION_TARGETS,
-            manager.computeTargets(createAnnotation(manager, "@test.pkg")),
+            createAnnotation(manager, "@test.pkg").targets,
         )
 
         // Package prefix takes precedence over hardcoded androidx.annotation.* default.
         assertEquals(
             NO_ANNOTATION_TARGETS,
-            manager.computeTargets(
-                createAnnotation(manager, "@androidx.annotation.keep.UnconditionallyKeep")
-            ),
+            createAnnotation(manager, "@androidx.annotation.keep.UnconditionallyKeep").targets,
         )
         assertEquals(
             ANNOTATION_EXTERNAL,
-            manager.computeTargets(createAnnotation(manager, "@androidx.annotation.keep2.Other")),
+            createAnnotation(manager, "@androidx.annotation.keep2.Other").targets,
         )
 
         // Pass-through, exact configured class, and built-in default entries override package.
         assertEquals(
             ANNOTATION_IN_ALL_STUBS,
-            manager.computeTargets(createAnnotation(manager, "@test.pkg.PassThrough")),
+            createAnnotation(manager, "@test.pkg.PassThrough").targets,
         )
         assertEquals(
             ANNOTATION_SIGNATURE_ONLY,
-            manager.computeTargets(createAnnotation(manager, "@test.pkg.ExactSignature")),
+            createAnnotation(manager, "@test.pkg.ExactSignature").targets,
         )
         assertEquals(
             ANNOTATION_SIGNATURE_ONLY,
-            manager.computeTargets(
-                createAnnotation(manager, "@android.annotation.SdkExtensionApi")
-            ),
+            createAnnotation(manager, "@android.annotation.SdkExtensionApi").targets,
         )
     }
 }
