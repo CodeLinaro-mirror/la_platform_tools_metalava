@@ -1,0 +1,57 @@
+// Signature format: 6.0
+package com.android.tools.metalava.api.diff {
+
+  public interface ApiDiffContext {
+    method @InaccessibleFromKotlin public String getNewApiName();
+    method @InaccessibleFromKotlin public String getOldApiName();
+    property public abstract String newApiName;
+    property public abstract String oldApiName;
+  }
+
+  public interface ApiDiffListener {
+    method public default void onDiffEnd(com.android.tools.metalava.api.diff.ApiDiffSummary summary);
+    method public default void onDiffStart(com.android.tools.metalava.api.diff.ApiDiffContext context);
+  }
+
+  public final class ApiDiffOptions {
+    method public static com.android.tools.metalava.api.diff.ApiDiffOptions.Builder builder(String oldApiName, String newApiName);
+    method @InaccessibleFromKotlin public String getNewApiName();
+    method @InaccessibleFromKotlin public String getOldApiName();
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder toBuilder();
+    property public String newApiName;
+    property public String oldApiName;
+    field public static final com.android.tools.metalava.api.diff.ApiDiffOptions.Companion Companion;
+  }
+
+  public static final class ApiDiffOptions.Builder {
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions build();
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setNewApiName(String newApiName);
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setOldApiName(String oldApiName);
+  }
+
+  public static final class ApiDiffOptions.Companion {
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder builder(String oldApiName, String newApiName);
+  }
+
+  public interface ApiDiffSummary {
+    method @InaccessibleFromKotlin public String getNewApiName();
+    method @InaccessibleFromKotlin public String getOldApiName();
+    property public abstract String newApiName;
+    property public abstract String oldApiName;
+  }
+
+  public final class ApiDiffer {
+    method public static void diff(com.android.tools.metalava.api.model.ApiCodebase oldCodebase, com.android.tools.metalava.api.model.ApiCodebase newCodebase, com.android.tools.metalava.api.diff.ApiDiffOptions options, com.android.tools.metalava.api.diff.ApiDiffListener listener);
+    field public static final com.android.tools.metalava.api.diff.ApiDiffer.Companion Companion;
+  }
+
+  public static final class ApiDiffer.Companion {
+    method public void diff(com.android.tools.metalava.api.model.ApiCodebase oldCodebase, com.android.tools.metalava.api.model.ApiCodebase newCodebase, com.android.tools.metalava.api.diff.ApiDiffOptions options, com.android.tools.metalava.api.diff.ApiDiffListener listener);
+  }
+
+  public interface ApiDifferProvider {
+    method public void diff(com.android.tools.metalava.api.model.ApiCodebase oldCodebase, com.android.tools.metalava.api.model.ApiCodebase newCodebase, com.android.tools.metalava.api.diff.ApiDiffOptions options, com.android.tools.metalava.api.diff.ApiDiffListener listener);
+  }
+
+}
+
