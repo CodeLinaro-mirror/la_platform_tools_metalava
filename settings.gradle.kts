@@ -75,6 +75,7 @@ if (!System.getenv("INTEGRATION").isNullOrBlank()) {
 
 include(":metalava")
 include(":metalava-api-diff")
+include(":metalava-api-diff-impl")
 include(":metalava-api-model")
 include(":metalava-doc-plugin-api")
 include(":metalava-doc-plugin-testing")
