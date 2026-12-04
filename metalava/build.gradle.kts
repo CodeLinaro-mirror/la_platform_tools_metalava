@@ -33,6 +33,7 @@ application {
 
 dependencies {
     embedImplementation(project(":metalava-doc-plugin-api"))
+    embedImplementation(project(":metalava-model-comparison"))
     implementation(project(":metalava-model"))
     implementation(project(":metalava-model-source"))
     implementation(project(":metalava-model-text"))
