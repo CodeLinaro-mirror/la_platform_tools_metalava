@@ -21,7 +21,7 @@ import com.android.tools.metalava.cli.common.Terminal
 import com.android.tools.metalava.cli.common.TerminalColor
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.reporter.IssueRegistry
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.subcommands
@@ -30,7 +30,14 @@ import com.github.ajalt.clikt.output.Localization
 
 private const val NON_BREAKING_SPACE = "\u00A0"
 
-class IssuesCommand :
+/**
+ * Command providing help for all issues registered in [issueRegistry].
+ *
+ * @param issueRegistry the [IssueRegistry] whose issues are exposed as help subcommands.
+ */
+class IssuesCommand(
+    private val issueRegistry: IssueRegistry = IssueRegistry.default,
+) :
     CliktCommand(
         help = "Provides help related to issues and issue reporting",
         invokeWithoutSubcommand = true,
@@ -75,7 +82,7 @@ Available Issues                             $dataColumnHeaders
             // Help options make no sense on a help command.
             helpOptionNames = emptySet()
         }
-        subcommands(Issues.all.sortedBy { it.name }.map { IssueCommand(it) })
+        subcommands(issueRegistry.all.map { IssueCommand(it) })
     }
 
     override fun run() {
