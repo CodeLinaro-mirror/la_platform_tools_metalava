@@ -23,6 +23,7 @@ import com.android.tools.metalava.api.model.ApiConstructor;
 import com.android.tools.metalava.api.model.ApiField;
 import com.android.tools.metalava.api.model.ApiMethod;
 import com.android.tools.metalava.api.model.ApiPackage;
+import com.android.tools.metalava.api.model.ApiTargetLanguage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
@@ -40,6 +41,7 @@ public class ApiDiffJavaCallerTest {
                         .setAnnotationFilter(ApiDiffOptions.DEFAULT_ANNOTATION_FILTER)
                         .setPackageFilter(pkgFilter)
                         .setClassFilter(clsFilter)
+                        .setRequiredTargetLanguage(ApiTargetLanguage.JAVA)
                         .setShouldTrackAnnotations(true)
                         .setShouldTrackNullability(false)
                         .setShouldTrackImplementationModifiers(true)
@@ -54,6 +56,7 @@ public class ApiDiffJavaCallerTest {
                 .isSameInstanceAs(ApiDiffOptions.DEFAULT_ANNOTATION_FILTER);
         assertThat(options.getPackageFilter()).isSameInstanceAs(pkgFilter);
         assertThat(options.getClassFilter()).isSameInstanceAs(clsFilter);
+        assertThat(options.getRequiredTargetLanguage()).isEqualTo(ApiTargetLanguage.JAVA);
         assertThat(options.shouldTrackAnnotations()).isTrue();
         assertThat(options.shouldTrackNullability()).isFalse();
         assertThat(options.shouldTrackImplementationModifiers()).isTrue();

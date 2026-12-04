@@ -20,10 +20,12 @@ import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.metalava.model.Assertions
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.model.api.surface.ApiVariantType
@@ -799,6 +801,133 @@ class ComparisonVisitorTest : BaseTemporaryFolderOwner(), Assertions {
             """
                 .trimIndent(),
             events.joinToString("\n"),
+        )
+    }
+
+    @Test
+    fun `requiredTargetLanguage filters split overloads and inherited split superclass methods`() {
+        val old =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "old.txt",
+                        """
+                            // Signature format: 5.0
+                            package test.pkg {
+                              public class Base {
+                                method @InaccessibleFromKotlin public String inherited();
+                                method @KotlinOnly public String? inherited();
+                              }
+                              public class Sub extends test.pkg.Base {
+                                method public String inherited();
+                              }
+                              public class Split {
+                                ctor public Split(String);
+                                method public String splitMe(String);
+                                method @InaccessibleFromKotlin public void unifyMe(String);
+                                method @KotlinOnly public void unifyMe(String);
+                              }
+                            }
+                        """,
+                    )
+                )
+            )
+        val new =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "new.txt",
+                        """
+                            // Signature format: 5.0
+                            package test.pkg {
+                              public class Base {
+                                method @InaccessibleFromKotlin public String inherited();
+                                method @KotlinOnly public String? inherited();
+                              }
+                              public class Sub extends test.pkg.Base {
+                              }
+                              public class Split {
+                                ctor @InaccessibleFromKotlin public Split(String);
+                                ctor @KotlinOnly public Split(String);
+                                method @InaccessibleFromKotlin public String splitMe(String);
+                                method @KotlinOnly public String? splitMe(String);
+                                method public void unifyMe(String);
+                              }
+                            }
+                        """,
+                    )
+                )
+            )
+
+        fun collectEvents(language: TargetLanguage): List<String> {
+            val events = mutableListOf<String>()
+            CodebaseComparator.compare(
+                object : ComparisonVisitor() {
+                    override fun compareConstructorItems(
+                        old: ConstructorItem,
+                        new: ConstructorItem,
+                    ) {
+                        events +=
+                            "cmp ctor ${new.containingClass.simpleName} ${new.targetLanguages}"
+                    }
+
+                    override fun addedConstructorItem(new: ConstructorItem) {
+                        events +=
+                            "add ctor ${new.containingClass.simpleName} ${new.targetLanguages}"
+                    }
+
+                    override fun removedConstructorItem(old: ConstructorItem, from: ClassItem) {
+                        events += "rem ctor ${from.simpleName} ${old.targetLanguages}"
+                    }
+
+                    override fun compareMethodItems(old: MethodItem, new: MethodItem) {
+                        events +=
+                            "cmp method ${new.containingClass.simpleName}.${new.name} " +
+                                "${old.returnType.nullability}->${new.returnType.nullability} " +
+                                "inherited=${new.inheritedFrom?.simpleName}"
+                    }
+
+                    override fun addedMethodItem(new: MethodItem) {
+                        events += "add method ${new.containingClass.simpleName}.${new.name}"
+                    }
+
+                    override fun removedMethodItem(old: MethodItem, from: ClassItem) {
+                        events += "rem method ${from.simpleName}.${old.name}"
+                    }
+                },
+                old = old,
+                new = new,
+                requiredTargetLanguage = language,
+            )
+            return events
+        }
+
+        // Parsed signature codebases are preFiltered = true; requiredTargetLanguage must still
+        // filter members during tree construction.
+        assertEquals(true, old.preFiltered)
+        assertEquals(true, new.preFiltered)
+
+        assertEquals(
+            """
+                cmp method Base.inherited nullable->nullable inherited=null
+                cmp ctor Split [KOTLIN]
+                cmp method Split.splitMe nonnull->nullable inherited=null
+                cmp method Split.unifyMe nonnull->nonnull inherited=null
+                cmp method Sub.inherited nonnull->nullable inherited=Base
+            """
+                .trimIndent(),
+            collectEvents(TargetLanguage.KOTLIN).joinToString("\n"),
+        )
+        assertEquals(
+            """
+                cmp method Base.inherited nonnull->nonnull inherited=null
+                cmp ctor Split [JAVA, BYTECODE]
+                cmp method Split.splitMe nonnull->nonnull inherited=null
+                cmp method Split.unifyMe nonnull->nonnull inherited=null
+                cmp method Sub.inherited nonnull->nonnull inherited=Base
+            """
+                .trimIndent(),
+            collectEvents(TargetLanguage.JAVA).joinToString("\n"),
         )
     }
 

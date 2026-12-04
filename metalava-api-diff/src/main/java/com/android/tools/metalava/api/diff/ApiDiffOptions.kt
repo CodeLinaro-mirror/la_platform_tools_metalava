@@ -17,6 +17,7 @@
 package com.android.tools.metalava.api.diff
 
 import com.android.tools.metalava.api.model.ApiAnnotation
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 import java.util.Objects
 import java.util.function.Predicate
 
@@ -41,6 +42,9 @@ private constructor(
 
     /** Optional predicate over class qualified names; excluded classes omit diffs and counts. */
     val classFilter: Predicate<String>?,
+
+    /** Optional target language that classes and members must support to be included in diffs. */
+    val requiredTargetLanguage: ApiTargetLanguage?,
 
     /** When `true`, tracks annotation additions, removals, and attribute changes. */
     @get:JvmName("shouldTrackAnnotations") val shouldTrackAnnotations: Boolean,
@@ -74,6 +78,7 @@ private constructor(
             .setAnnotationFilter(annotationFilter)
             .setPackageFilter(packageFilter)
             .setClassFilter(classFilter)
+            .setRequiredTargetLanguage(requiredTargetLanguage)
             .setShouldTrackAnnotations(shouldTrackAnnotations)
             .setShouldTrackNullability(shouldTrackNullability)
             .setShouldTrackImplementationModifiers(shouldTrackImplementationModifiers)
@@ -89,6 +94,7 @@ private constructor(
                 annotationFilter == other.annotationFilter &&
                 packageFilter == other.packageFilter &&
                 classFilter == other.classFilter &&
+                requiredTargetLanguage == other.requiredTargetLanguage &&
                 shouldTrackAnnotations == other.shouldTrackAnnotations &&
                 shouldTrackNullability == other.shouldTrackNullability &&
                 shouldTrackImplementationModifiers == other.shouldTrackImplementationModifiers &&
@@ -103,6 +109,7 @@ private constructor(
             annotationFilter,
             packageFilter,
             classFilter,
+            requiredTargetLanguage,
             shouldTrackAnnotations,
             shouldTrackNullability,
             shouldTrackImplementationModifiers,
@@ -118,6 +125,7 @@ private constructor(
             "annotationFilter=$annotationFilter, " +
             "packageFilter=$packageFilter, " +
             "classFilter=$classFilter, " +
+            "requiredTargetLanguage=$requiredTargetLanguage, " +
             "shouldTrackAnnotations=$shouldTrackAnnotations, " +
             "shouldTrackNullability=$shouldTrackNullability, " +
             "shouldTrackImplementationModifiers=$shouldTrackImplementationModifiers, " +
@@ -134,6 +142,7 @@ private constructor(
         private var annotationFilter: Predicate<ApiAnnotation> = DEFAULT_ANNOTATION_FILTER
         private var packageFilter: Predicate<String>? = null
         private var classFilter: Predicate<String>? = null
+        private var requiredTargetLanguage: ApiTargetLanguage? = null
         private var shouldTrackAnnotations: Boolean = true
         private var shouldTrackNullability: Boolean = true
         private var shouldTrackImplementationModifiers: Boolean = false
@@ -169,6 +178,14 @@ private constructor(
          */
         fun setClassFilter(classFilter: Predicate<String>?): Builder = apply {
             this.classFilter = classFilter
+        }
+
+        /**
+         * Restricts diffing and counts to classes and members supporting [requiredTargetLanguage],
+         * or `null` to include all target languages (default: `null`).
+         */
+        fun setRequiredTargetLanguage(requiredTargetLanguage: ApiTargetLanguage?): Builder = apply {
+            this.requiredTargetLanguage = requiredTargetLanguage
         }
 
         /** Controls whether annotation changes are tracked (default: `true`). */
@@ -220,6 +237,7 @@ private constructor(
                 annotationFilter = annotationFilter,
                 packageFilter = packageFilter,
                 classFilter = classFilter,
+                requiredTargetLanguage = requiredTargetLanguage,
                 shouldTrackAnnotations = shouldTrackAnnotations,
                 shouldTrackNullability = shouldTrackNullability,
                 shouldTrackImplementationModifiers = shouldTrackImplementationModifiers,

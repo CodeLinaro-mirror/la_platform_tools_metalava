@@ -20,6 +20,7 @@ import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiValue
 import com.google.common.truth.Truth.assertThat
 import java.util.function.Predicate
@@ -38,6 +39,7 @@ class ApiDiffApiTest {
             .isSameInstanceAs(ApiDiffOptions.DEFAULT_ANNOTATION_FILTER)
         assertThat(defaults.packageFilter).isNull()
         assertThat(defaults.classFilter).isNull()
+        assertThat(defaults.requiredTargetLanguage).isNull()
         assertThat(defaults.shouldTrackAnnotations).isTrue()
         assertThat(defaults.shouldTrackNullability).isTrue()
         assertThat(defaults.shouldTrackImplementationModifiers).isFalse()
@@ -56,6 +58,7 @@ class ApiDiffApiTest {
                 .setAnnotationFilter(annFilter)
                 .setPackageFilter(pkgFilter)
                 .setClassFilter(clsFilter)
+                .setRequiredTargetLanguage(ApiTargetLanguage.JAVA)
                 .setShouldTrackAnnotations(false)
                 .setShouldTrackNullability(false)
                 .setShouldTrackImplementationModifiers(true)

@@ -24,6 +24,7 @@ import com.android.tools.metalava.model.EmittedOnlyPredicate
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.Item
+import com.android.tools.metalava.model.MemberItem
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.ParameterItem
@@ -131,6 +132,9 @@ object CodebaseComparator {
      *   item trees and to verify whether an item absent from [surfaceFilter] was moved into or
      *   inherited from a base surface (e.g. inherited methods, fields, properties, interfaces, and
      *   thrown types) rather than removed.
+     * @param requiredTargetLanguage optional [TargetLanguage] filter applied to [MemberItem]s
+     *   during item-tree construction (even when [Codebase.preFiltered] is `true`) and inherited
+     *   member lookups, so excluded-language overloads do not participate in matching.
      */
     fun compare(
         visitor: ComparisonVisitor,
@@ -138,21 +142,31 @@ object CodebaseComparator {
         new: Codebase,
         surfaceFilter: FilterPredicate? = null,
         referenceFilter: FilterPredicate? = null,
+        requiredTargetLanguage: TargetLanguage? = null,
     ) {
         // Algorithm: build up two trees (by nesting level); then visit the two trees.
 
         // Use referenceFilter so that the trees contain all items in
         // the reference API surface hierarchy (e.g. including base surfaces), allowing items moved
         // between surfaces or inherited from superclasses in base surfaces to be matched.
-        val oldTree = createTree(old, referenceFilter)
-        val newTree = createTree(new, referenceFilter)
+        val oldTree = createTree(old, referenceFilter, requiredTargetLanguage)
+        val newTree = createTree(new, referenceFilter, requiredTargetLanguage)
 
         /* Debugging:
         println("Old:\n${ItemTree.prettyPrint(oldTree)}")
         println("New:\n${ItemTree.prettyPrint(newTree)}")
         */
 
-        compare(visitor, oldTree, newTree, null, null, surfaceFilter, referenceFilter)
+        compare(
+            visitor,
+            oldTree,
+            newTree,
+            null,
+            null,
+            surfaceFilter,
+            referenceFilter,
+            requiredTargetLanguage,
+        )
     }
 
     /**
@@ -171,6 +185,9 @@ object CodebaseComparator {
      *   item trees and to verify whether an item absent from [surfaceFilter] was moved into or
      *   inherited from a base surface (e.g. inherited methods, fields, properties, interfaces, and
      *   thrown types) rather than removed.
+     * @param requiredTargetLanguage optional [TargetLanguage] filter applied to [MemberItem]s
+     *   during item-tree construction (even when [Codebase.preFiltered] is `true`) and inherited
+     *   member lookups, so excluded-language overloads do not participate in matching.
      */
     fun compare(
         visitor: ComparisonVisitor,
@@ -178,21 +195,31 @@ object CodebaseComparator {
         new: MergedCodebase,
         surfaceFilter: FilterPredicate? = null,
         referenceFilter: FilterPredicate? = null,
+        requiredTargetLanguage: TargetLanguage? = null,
     ) {
         // Algorithm: build up two trees (by nesting level); then visit the two trees.
 
         // Use referenceFilter so that the trees contain all items in
         // the reference API surface hierarchy (e.g. including base surfaces), allowing items moved
         // between surfaces or inherited from superclasses in base surfaces to be matched.
-        val oldTree = createTree(old, referenceFilter)
-        val newTree = createTree(new, referenceFilter)
+        val oldTree = createTree(old, referenceFilter, requiredTargetLanguage)
+        val newTree = createTree(new, referenceFilter, requiredTargetLanguage)
 
         /* Debugging:
         println("Old:\n${ItemTree.prettyPrint(oldTree)}")
         println("New:\n${ItemTree.prettyPrint(newTree)}")
         */
 
-        compare(visitor, oldTree, newTree, null, null, surfaceFilter, referenceFilter)
+        compare(
+            visitor,
+            oldTree,
+            newTree,
+            null,
+            null,
+            surfaceFilter,
+            referenceFilter,
+            requiredTargetLanguage,
+        )
     }
 
     /**
@@ -259,6 +286,7 @@ object CodebaseComparator {
         oldParent: SelectableItem?,
         surfaceFilter: FilterPredicate?,
         referenceFilter: FilterPredicate?,
+        requiredTargetLanguage: TargetLanguage?,
     ) {
         // Debugging tip: You can print out a tree like this: ItemTree.prettyPrint(list)
         var index1 = 0
@@ -286,6 +314,7 @@ object CodebaseComparator {
                                     new,
                                     oldParent,
                                     visitor,
+                                    requiredTargetLanguage,
                                 )
                             }
                         }
@@ -297,6 +326,7 @@ object CodebaseComparator {
                                     visitor,
                                     newParent,
                                     referenceFilter,
+                                    requiredTargetLanguage,
                                 )
                             }
                         }
@@ -312,6 +342,7 @@ object CodebaseComparator {
                                         new,
                                         oldParent,
                                         visitor,
+                                        requiredTargetLanguage,
                                     )
                                 }
                             } else if (oldMatches) {
@@ -327,6 +358,7 @@ object CodebaseComparator {
                                         visitor,
                                         newParent,
                                         referenceFilter,
+                                        requiredTargetLanguage,
                                     )
                                     compareChildren = false
                                 }
@@ -342,6 +374,7 @@ object CodebaseComparator {
                                     oldTree.item(),
                                     surfaceFilter,
                                     referenceFilter,
+                                    requiredTargetLanguage,
                                 )
                             }
 
@@ -364,6 +397,7 @@ object CodebaseComparator {
                                 visitor,
                                 newParent,
                                 referenceFilter,
+                                requiredTargetLanguage,
                             )
                         }
                     }
@@ -375,7 +409,12 @@ object CodebaseComparator {
                     val new = newTree.item()
 
                     if (surfaceFilter.testOrTrue(new)) {
-                        dispatchToAddedOrCompareIfItemWasMoved(new, oldParent, visitor)
+                        dispatchToAddedOrCompareIfItemWasMoved(
+                            new,
+                            oldParent,
+                            visitor,
+                            requiredTargetLanguage,
+                        )
                     }
                 }
             } else {
@@ -411,6 +450,7 @@ object CodebaseComparator {
         new: SelectableItem,
         oldParent: SelectableItem?,
         visitor: ComparisonVisitor,
+        requiredTargetLanguage: TargetLanguage?,
     ) {
         // If it's a method/property, we may not have added a new method/property,
         // we may simply have inherited it previously and overriding
@@ -418,17 +458,34 @@ object CodebaseComparator {
         // are not explicitly listed and therefore not added to the model)
         val inherited =
             if (new is MethodItem && oldParent is ClassItem) {
-                oldParent
-                    .findMethod(
-                        template = new,
-                        includeSuperClasses = true,
-                        includeInterfaces = true
-                    )
-                    ?.duplicate(oldParent)
+                val superMethod =
+                    if (requiredTargetLanguage == null) {
+                        oldParent.findMethod(
+                            template = new,
+                            includeSuperClasses = true,
+                            includeInterfaces = true,
+                        )
+                    } else {
+                        findMethodInHierarchy(
+                            oldParent,
+                            new,
+                            filter = null,
+                            requiredTargetLanguage = requiredTargetLanguage,
+                        )
+                    }
+                superMethod?.duplicate(oldParent)
             } else if (new is PropertyItem && oldParent is ClassItem) {
-                oldParent
-                    .findProperty(new, includeSuperClasses = true, includeInterfaces = true)
-                    ?.duplicate(oldParent)
+                val superProperty =
+                    if (requiredTargetLanguage == null) {
+                        oldParent.findProperty(
+                            new,
+                            includeSuperClasses = true,
+                            includeInterfaces = true,
+                        )
+                    } else {
+                        findPropertyInHierarchy(oldParent, new, requiredTargetLanguage)
+                    }
+                superProperty?.duplicate(oldParent)
             } else {
                 null
             }
@@ -468,6 +525,7 @@ object CodebaseComparator {
         visitor: ComparisonVisitor,
         newParent: SelectableItem?,
         referenceFilter: FilterPredicate?,
+        requiredTargetLanguage: TargetLanguage?,
     ) {
         // If it's a method, we may not have removed the method, we may have simply
         // removed an override and are now inheriting the method from a superclass.
@@ -484,7 +542,17 @@ object CodebaseComparator {
                 val methodFilter = referenceFilter?.or(RevertedPredicate)
 
                 // Find an element which matches the methodFilter
-                val superMethod = newParent.findPredicateMethodWithSuper(old, methodFilter)
+                val superMethod =
+                    if (requiredTargetLanguage == null) {
+                        newParent.findPredicateMethodWithSuper(old, methodFilter)
+                    } else {
+                        findMethodInHierarchy(
+                            newParent,
+                            old,
+                            methodFilter,
+                            requiredTargetLanguage,
+                        )
+                    }
                 superMethod?.duplicate(newParent)
             } else {
                 null
@@ -499,11 +567,15 @@ object CodebaseComparator {
         val inheritedField =
             if (old is FieldItem && newParent is ClassItem) {
                 val superField =
-                    newParent.findField(
-                        fieldName = old.name,
-                        includeSuperClasses = true,
-                        includeInterfaces = true
-                    )
+                    if (requiredTargetLanguage == null) {
+                        newParent.findField(
+                            fieldName = old.name,
+                            includeSuperClasses = true,
+                            includeInterfaces = true,
+                        )
+                    } else {
+                        findFieldInHierarchy(newParent, old.name, requiredTargetLanguage)
+                    }
 
                 if (superField != null && referenceFilter.testOrTrue(superField)) {
                     superField.duplicate(newParent)
@@ -522,7 +594,15 @@ object CodebaseComparator {
         // A property may have been moved to a superclass.
         if (old is PropertyItem && newParent is ClassItem) {
             val superProperty =
-                newParent.findProperty(old, includeSuperClasses = true, includeInterfaces = true)
+                if (requiredTargetLanguage == null) {
+                    newParent.findProperty(
+                        old,
+                        includeSuperClasses = true,
+                        includeInterfaces = true,
+                    )
+                } else {
+                    findPropertyInHierarchy(newParent, old, requiredTargetLanguage)
+                }
             if (superProperty != null && referenceFilter.testOrTrue(superProperty)) {
                 dispatchToCompare(visitor, old, superProperty.duplicate(newParent))
                 return
@@ -530,6 +610,132 @@ object CodebaseComparator {
         }
 
         dispatchToRemoved(visitor, old, newParent)
+    }
+
+    /**
+     * Cycle-safe hierarchy search for a [MethodItem] matching [template], [requiredTargetLanguage],
+     * and [filter] across [cls], its superclasses, and its interfaces.
+     */
+    private fun findMethodInHierarchy(
+        cls: ClassItem,
+        template: MethodItem,
+        filter: FilterPredicate?,
+        requiredTargetLanguage: TargetLanguage,
+        visited: MutableSet<ClassItem> = hashSetOf(cls),
+    ): MethodItem? {
+        cls.methods
+            .firstOrNull {
+                requiredTargetLanguage in it.targetLanguages &&
+                    it.matches(template) &&
+                    filter.testOrTrue(it)
+            }
+            ?.let {
+                return it
+            }
+
+        cls.superClass?.let { superCls ->
+            if (visited.add(superCls)) {
+                findMethodInHierarchy(
+                        superCls,
+                        template,
+                        filter,
+                        requiredTargetLanguage,
+                        visited,
+                    )
+                    ?.let {
+                        return it
+                    }
+            }
+        }
+
+        for (itf in cls.interfaceTypes) {
+            val itfCls = itf.resolveClass(cls.codebase) ?: continue
+            if (visited.add(itfCls)) {
+                findMethodInHierarchy(itfCls, template, filter, requiredTargetLanguage, visited)
+                    ?.let {
+                        return it
+                    }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Cycle-safe hierarchy search for a [FieldItem] named [fieldName] matching
+     * [requiredTargetLanguage] across [cls], its superclasses, and its interfaces.
+     */
+    private fun findFieldInHierarchy(
+        cls: ClassItem,
+        fieldName: String,
+        requiredTargetLanguage: TargetLanguage,
+        visited: MutableSet<ClassItem> = hashSetOf(cls),
+    ): FieldItem? {
+        cls.fields
+            .firstOrNull { it.name == fieldName && requiredTargetLanguage in it.targetLanguages }
+            ?.let {
+                return it
+            }
+
+        cls.superClass?.let { superCls ->
+            if (visited.add(superCls)) {
+                findFieldInHierarchy(superCls, fieldName, requiredTargetLanguage, visited)?.let {
+                    return it
+                }
+            }
+        }
+
+        for (itf in cls.interfaceTypes) {
+            val itfCls = itf.resolveClass(cls.codebase) ?: continue
+            if (visited.add(itfCls)) {
+                findFieldInHierarchy(itfCls, fieldName, requiredTargetLanguage, visited)?.let {
+                    return it
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Cycle-safe hierarchy search for a [PropertyItem] matching [template] and
+     * [requiredTargetLanguage] across [cls], its superclasses, and its interfaces.
+     */
+    private fun findPropertyInHierarchy(
+        cls: ClassItem,
+        template: PropertyItem,
+        requiredTargetLanguage: TargetLanguage,
+        visited: MutableSet<ClassItem> = hashSetOf(cls),
+    ): PropertyItem? {
+        cls.properties
+            .firstOrNull {
+                requiredTargetLanguage in it.targetLanguages &&
+                    it.name == template.name &&
+                    PropertyItem.equalReceivers(template.receiver, it.receiver) &&
+                    PropertyItem.equalContextParameters(
+                        template.contextParameters,
+                        it.contextParameters,
+                    )
+            }
+            ?.let {
+                return it
+            }
+
+        cls.superClass?.let { superCls ->
+            if (visited.add(superCls)) {
+                findPropertyInHierarchy(superCls, template, requiredTargetLanguage, visited)?.let {
+                    return it
+                }
+            }
+        }
+
+        for (itf in cls.interfaceTypes) {
+            val itfCls = itf.resolveClass(cls.codebase) ?: continue
+            if (visited.add(itfCls)) {
+                findPropertyInHierarchy(itfCls, template, requiredTargetLanguage, visited)?.let {
+                    return it
+                }
+            }
+        }
+        return null
     }
 
     /** Dispatch to the [Item] specific `removed(...)` method. */
@@ -794,33 +1000,45 @@ object CodebaseComparator {
     private fun createTree(
         codebase: MergedCodebase,
         referenceFilter: FilterPredicate?,
+        requiredTargetLanguage: TargetLanguage?,
     ): List<ItemTree> {
-        return createTree(codebase.children, referenceFilter)
+        return createTree(codebase.children, referenceFilter, requiredTargetLanguage)
     }
 
     private fun createTree(
         codebase: Codebase,
         referenceFilter: FilterPredicate?,
+        requiredTargetLanguage: TargetLanguage?,
     ): List<ItemTree> {
-        return createTree(listOf(codebase), referenceFilter)
+        return createTree(listOf(codebase), referenceFilter, requiredTargetLanguage)
     }
 
     private fun createTree(
         codebases: List<Codebase>,
         referenceFilter: FilterPredicate?,
+        requiredTargetLanguage: TargetLanguage?,
     ): List<ItemTree> {
         val stack = Stack<ItemTree>()
         val root = ItemTree(null)
         stack.push(root)
 
+        val targetLanguageFilter = requiredTargetLanguage?.let { TargetLanguageMemberPredicate(it) }
         for (codebase in codebases) {
             // For non-prefiltered codebases (e.g. source-based codebases), exclude external
             // classpath dependencies (which have emit == false) while filtering to the requested
-            // API surface.
-            val filterEmit =
+            // API surface. Always apply targetLanguageFilter when specified, even for preFiltered
+            // codebases (such as parsed signature files), so excluded-language members never
+            // participate in tree matching.
+            val baseFilterEmit =
                 if (codebase.preFiltered) null
                 else if (referenceFilter == null) EmittedOnlyPredicate
                 else EmittedOnlyPredicate.and(referenceFilter)
+            val filterEmit =
+                when {
+                    baseFilterEmit == null -> targetLanguageFilter
+                    targetLanguageFilter == null -> baseFilterEmit
+                    else -> baseFilterEmit.and(targetLanguageFilter)
+                }
             codebase.accept(
                 object :
                     ApiSurfaceVisitor(
@@ -920,4 +1138,14 @@ object CodebaseComparator {
  */
 private object RevertedPredicate : FilterPredicate() {
     override fun test(t: SelectableItem): Boolean = t.selectedApi.revert
+}
+
+/**
+ * [FilterPredicate] that keeps non-member items (packages and classes, preserving nested class
+ * traversal) and [MemberItem]s whose [SelectableItem.targetLanguages] include [language].
+ */
+private class TargetLanguageMemberPredicate(private val language: TargetLanguage) :
+    FilterPredicate() {
+    override fun test(t: SelectableItem): Boolean =
+        t !is MemberItem || language in t.targetLanguages
 }

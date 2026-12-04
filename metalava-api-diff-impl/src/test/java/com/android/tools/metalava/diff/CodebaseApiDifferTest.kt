@@ -38,6 +38,7 @@ import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.api.signature.SignatureInput
 import com.android.tools.metalava.api.signature.SignatureReader
@@ -3187,6 +3188,266 @@ class CodebaseApiDifferTest {
                 ApiDiffOptions.builder("1.0", "2.0").setShouldTrackNullability(false).build(),
             )
         assertThat(disabled.events).containsExactly("start:1.0->2.0", "end").inOrder()
+    }
+
+    @Test
+    fun `requiredTargetLanguage filters additions counts and language transitions`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Interop {
+                    ctor public Interop();
+                    method public void hiddenLater();
+                  }
+                }
+                package test.javaonly.removed {
+                  @InaccessibleFromKotlin public class OnlyOldJava {
+                    ctor public OnlyOldJava();
+                  }
+                }
+                package test.javaonly.matched {
+                  @InaccessibleFromKotlin public class AlwaysJava {
+                    ctor public AlwaysJava();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Interop {
+                    ctor public Interop();
+                    method @InaccessibleFromKotlin public void hiddenLater();
+                    method @InaccessibleFromKotlin public void javaOnly();
+                  }
+                }
+                package test.javaonly.added {
+                  @InaccessibleFromKotlin public class OnlyNewJava {
+                    ctor public OnlyNewJava();
+                  }
+                }
+                package test.javaonly.matched {
+                  @InaccessibleFromKotlin public class AlwaysJava {
+                    ctor public AlwaysJava();
+                  }
+                }
+            """
+        val javaResult =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setRequiredTargetLanguage(ApiTargetLanguage.JAVA)
+                    .build(),
+            )
+        assertThat(javaResult.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "addPkgStart:test.javaonly.added",
+                "addClass:OnlyNewJava",
+                "addPkgEnd:test.javaonly.added",
+                "remPkgStart:test.javaonly.removed",
+                "remClass:OnlyOldJava",
+                "remPkgEnd:test.javaonly.removed",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:Interop",
+                "addMethod:javaOnly",
+                "chgClassEnd:Interop",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+        assertThat(javaResult.classStats.getValue("Interop").newLocalMemberCount).isEqualTo(3)
+
+        val kotlinResult =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setRequiredTargetLanguage(ApiTargetLanguage.KOTLIN)
+                    .build(),
+            )
+        assertThat(kotlinResult.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:Interop",
+                "remMethod:hiddenLater",
+                "chgClassEnd:Interop",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+        assertThat(kotlinResult.classStats.getValue("Interop").oldLocalMemberCount).isEqualTo(2)
+        assertThat(kotlinResult.classStats.getValue("Interop").newLocalMemberCount).isEqualTo(1)
+
+        // Packages whose classes are all excluded by requiredTargetLanguage do not emit callbacks
+        // or inflate summary counts.
+        assertThat(kotlinResult.summary!!.oldPackageCount).isEqualTo(1)
+        assertThat(kotlinResult.summary!!.newPackageCount).isEqualTo(1)
+        assertThat(kotlinResult.summary!!.packagesRemoved).isEqualTo(0)
+        assertThat(kotlinResult.summary!!.packagesAdded).isEqualTo(0)
+    }
+
+    @Test
+    fun `requiredTargetLanguage handles split and unified overloads inherited lookups and transitions`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  @InaccessibleFromKotlin public class BecomesKotlin {
+                    ctor public BecomesKotlin();
+                  }
+                  public class LeavesKotlin {
+                    ctor public LeavesKotlin();
+                  }
+                  public class Base {
+                    method @InaccessibleFromKotlin public String inherited();
+                    method @KotlinOnly public String? inherited();
+                    method @InaccessibleFromKotlin public String overrideAdded();
+                    method @KotlinOnly public String overrideAdded();
+                  }
+                  public class Sub extends test.pkg.Base {
+                    method public String inherited();
+                  }
+                  public class CtorEntersKotlin {
+                    ctor public CtorEntersKotlin();
+                    ctor @InaccessibleFromKotlin public CtorEntersKotlin(long);
+                  }
+                  public class CtorLeavesKotlin {
+                    ctor public CtorLeavesKotlin();
+                    ctor public CtorLeavesKotlin(int);
+                  }
+                  public class Transitions {
+                    ctor public Transitions(String);
+                    ctor @InaccessibleFromKotlin public Transitions(boolean);
+                    ctor @KotlinOnly public Transitions(boolean);
+                    method public String splitUnchanged(String);
+                    method public String splitKotlinChanged(String);
+                    method @InaccessibleFromKotlin public void unifyMe(String);
+                    method @KotlinOnly public void unifyMe(String);
+                    field public int leavesKotlin;
+                    field @InaccessibleFromKotlin public int entersKotlin;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class BecomesKotlin {
+                    ctor public BecomesKotlin();
+                  }
+                  @InaccessibleFromKotlin public class LeavesKotlin {
+                    ctor public LeavesKotlin();
+                  }
+                  public class Base {
+                    method @InaccessibleFromKotlin public String inherited();
+                    method @KotlinOnly public String? inherited();
+                    method @InaccessibleFromKotlin public String overrideAdded();
+                    method @KotlinOnly public String overrideAdded();
+                  }
+                  public class Sub extends test.pkg.Base {
+                    method public String? overrideAdded();
+                  }
+                  public class CtorEntersKotlin {
+                    ctor public CtorEntersKotlin();
+                    ctor public CtorEntersKotlin(long);
+                  }
+                  public class CtorLeavesKotlin {
+                    ctor public CtorLeavesKotlin();
+                    ctor @InaccessibleFromKotlin public CtorLeavesKotlin(int);
+                  }
+                  public class Transitions {
+                    ctor @InaccessibleFromKotlin public Transitions(String);
+                    ctor @KotlinOnly public Transitions(String);
+                    ctor public Transitions(boolean);
+                    method @InaccessibleFromKotlin public String splitUnchanged(String);
+                    method @KotlinOnly public String splitUnchanged(String);
+                    method @InaccessibleFromKotlin public String splitKotlinChanged(String);
+                    method @KotlinOnly public String? splitKotlinChanged(String);
+                    method public void unifyMe(String);
+                    field @InaccessibleFromKotlin public int leavesKotlin;
+                    field public int entersKotlin;
+                  }
+                }
+            """
+
+        val kotlinResult =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setRequiredTargetLanguage(ApiTargetLanguage.KOTLIN)
+                    .build(),
+            )
+        assertThat(kotlinResult.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "addClass:BecomesKotlin",
+                "chgClassStart:CtorEntersKotlin",
+                "addCtor:long",
+                "chgClassEnd:CtorEntersKotlin",
+                "chgClassStart:CtorLeavesKotlin",
+                "remCtor:int",
+                "chgClassEnd:CtorLeavesKotlin",
+                "remClass:LeavesKotlin",
+                "chgClassStart:Sub",
+                "chgMethod:inherited",
+                "chgMethod:overrideAdded",
+                "chgClassEnd:Sub",
+                "chgClassStart:Transitions",
+                "chgMethod:splitKotlinChanged",
+                "remField:leavesKotlin",
+                "addField:entersKotlin",
+                "chgClassEnd:Transitions",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+        assertThat(
+                kotlinResult.methodChanges.getValue("Sub.inherited").hasReturnNullabilityChanged()
+            )
+            .isTrue()
+        assertThat(
+                kotlinResult.methodChanges
+                    .getValue("Sub.overrideAdded")
+                    .hasReturnNullabilityChanged()
+            )
+            .isTrue()
+        assertThat(
+                kotlinResult.methodChanges
+                    .getValue("Transitions.splitKotlinChanged")
+                    .hasReturnNullabilityChanged()
+            )
+            .isTrue()
+        assertThat(kotlinResult.constructorChanges).isEmpty()
+
+        val javaResult =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setRequiredTargetLanguage(ApiTargetLanguage.JAVA)
+                    .build(),
+            )
+        assertThat(javaResult.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:Sub",
+                "chgMethod:overrideAdded",
+                "chgClassEnd:Sub",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+        assertThat(
+                javaResult.methodChanges.getValue("Sub.overrideAdded").hasReturnNullabilityChanged()
+            )
+            .isTrue()
     }
 
     private class RecordingListener : ApiDiffListener {

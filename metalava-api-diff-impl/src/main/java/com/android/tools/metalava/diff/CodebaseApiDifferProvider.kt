@@ -46,6 +46,7 @@ import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiParameter
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.model.ArrayTypeItem
@@ -70,6 +71,7 @@ import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.WildcardTypeItem
 import com.android.tools.metalava.model.comparison.CodebaseComparator
 import com.android.tools.metalava.model.comparison.ComparisonVisitor
+import com.android.tools.metalava.model.toTargetLanguage
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.util.Collections
@@ -102,7 +104,12 @@ class CodebaseApiDifferProvider : ApiDifferProvider {
         listener.onDiffStart(context)
 
         val engine = DiffEngine(options, context, listener)
-        CodebaseComparator.compare(engine, old, new)
+        CodebaseComparator.compare(
+            engine,
+            old,
+            new,
+            requiredTargetLanguage = options.requiredTargetLanguage?.toTargetLanguage(),
+        )
 
         listener.onDiffEnd(engine.buildSummary())
     }
@@ -390,8 +397,8 @@ private class DiffEngine(
             classStack.addLast(null)
             return
         }
-        // Emit only the outer class itself when transitioning across excluded entries (fabricated
-        // emit == false stubs or typealiases) so CodebaseComparator's recursion still diffs nested
+        // Emit only the outer class itself when transitioning across excluded entries (emit state,
+        // typealiases, or target language) so CodebaseComparator's recursion still diffs nested
         // classes once.
         val oldIncluded = isIncludedClass(old)
         val newIncluded = isIncludedClass(new)
@@ -695,12 +702,21 @@ private class DiffEngine(
         options.packageFilter?.test(pkg.qualifiedName) ?: true
 
     /** Returns `true` when [cls] passes [ApiDiffOptions.classFilter]. */
-    private fun matchesClass(cls: ClassItem): Boolean =
+    private fun matchesClassName(cls: ClassItem): Boolean =
         options.classFilter?.test(cls.qualifiedName) ?: true
+
+    /** Returns `true` when [languages] includes [ApiDiffOptions.requiredTargetLanguage], if set. */
+    private fun matchesTargetLanguage(languages: Set<ApiTargetLanguage>): Boolean {
+        val required = options.requiredTargetLanguage ?: return true
+        return required in languages
+    }
 
     /** Returns `true` when [cls] is an emitted non-typealias class included in diff output. */
     private fun isIncludedClass(cls: ClassItem): Boolean =
-        cls.emit && cls.classKind != ClassKind.TYPEALIAS && matchesClass(cls)
+        cls.emit &&
+            cls.classKind != ClassKind.TYPEALIAS &&
+            matchesClassName(cls) &&
+            matchesTargetLanguage(cls.supportedTargetLanguages)
 
     /** Returns `true` when [pkg] contains at least one included class. */
     private fun hasIncludedClasses(pkg: PackageItem): Boolean =
