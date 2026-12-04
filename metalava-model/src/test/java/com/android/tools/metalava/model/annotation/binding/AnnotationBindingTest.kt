@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.annotation.binding
 
+import com.android.tools.metalava.api.model.binding.ApiBindingConstructor
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.Assert.assertThrows
@@ -48,14 +49,14 @@ class AnnotationBindingTest {
             }
 
         assertEquals(
-            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleConstructors; please annotate one with @BindingConstructor or @ApiBindingConstructor",
+            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleConstructors; please annotate one with @ApiBindingConstructor",
             exception.message
         )
     }
 
     @Suppress("unused")
-    class MultipleAnnotatedConstructors @BindingConstructor constructor(s: String) {
-        @BindingConstructor constructor() : this("")
+    class MultipleAnnotatedConstructors @ApiBindingConstructor constructor(s: String) {
+        @ApiBindingConstructor constructor() : this("")
     }
 
     @Test
@@ -66,14 +67,14 @@ class AnnotationBindingTest {
             }
 
         assertEquals(
-            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleAnnotatedConstructors that are annotated with @BindingConstructor or @ApiBindingConstructor, please annotate only one",
+            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleAnnotatedConstructors that are annotated with @ApiBindingConstructor, please annotate only one",
             exception.message
         )
     }
 
     @Suppress("unused")
     class OneAnnotatedConstructors(s: String) {
-        @BindingConstructor constructor() : this("")
+        @ApiBindingConstructor constructor() : this("")
     }
 
     @Test

@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.annotation.binding
 
+import com.android.tools.metalava.api.model.binding.ApiBindingConstructor
 import com.android.tools.metalava.model.AnnotationAttribute
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ClassItem
@@ -50,8 +51,8 @@ interface AnnotationBindingFactory<T : Any> {
  *
  * Type [T] must be a concrete, instantiable class (not a `@JvmInline value class`) with at least
  * one non-`private` constructor without `@JvmInline value class` parameters. If it has more than
- * one constructor then the constructor to use must be annotated with [BindingConstructor]. It could
- * be a `data class` but does not have to be.
+ * one constructor then the constructor to use must be annotated with [ApiBindingConstructor]. It
+ * could be a `data class` but does not have to be.
  *
  * Kotlin nullable (`T?`) parameter types are recognized on non-local, non-anonymous classes; local
  * and anonymous classes only recognize runtime-retained `@Nullable` annotations.
