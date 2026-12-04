@@ -36,7 +36,7 @@ class DocPluginLoaderTest {
     @get:Rule val tempFolder = TemporaryFolder()
 
     @Test
-    fun `empty jar list returns empty LoadedDocPlugins`() {
+    fun `empty jar list returns empty LoadedPlugins`() {
         DocPluginLoader.load(emptyList()).use { loaded -> assertThat(loaded.plugins).isEmpty() }
     }
 

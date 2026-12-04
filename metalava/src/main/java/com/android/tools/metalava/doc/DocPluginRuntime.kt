@@ -45,6 +45,7 @@ import com.android.tools.metalava.model.ParameterItem
 import com.android.tools.metalava.model.RecordComponentItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.annotation.binding.bindTo
+import com.android.tools.metalava.plugin.LoadedPlugins
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reportable
 import com.android.tools.metalava.reporter.Reporter
@@ -55,11 +56,11 @@ import java.io.File
  * [AnnotationDocSession]s during a [DocAnalyzer] run.
  *
  * Closing this runtime deterministically closes every active session in reverse creation order
- * before closing the isolated plugin [java.net.URLClassLoader]s.
+ * before closing the backing [LoadedPlugins] resources.
  */
 internal class DocPluginRuntime
 private constructor(
-    private val loadedPlugins: LoadedDocPlugins,
+    private val loadedPlugins: LoadedPlugins<AnnotationDocPlugin>,
     private val sessions: List<ActivePluginSession>,
     private val sessionsByAnnotation: Map<String, List<ActivePluginSession>>,
 ) : AutoCloseable {
@@ -112,7 +113,7 @@ private constructor(
     companion object {
         private val EMPTY =
             DocPluginRuntime(
-                loadedPlugins = LoadedDocPlugins(emptyList(), emptyList()),
+                loadedPlugins = LoadedPlugins.empty(),
                 sessions = emptyList(),
                 sessionsByAnnotation = emptyMap(),
             )
