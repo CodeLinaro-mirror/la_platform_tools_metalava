@@ -166,6 +166,7 @@ public class ApiDiffJavaCallerTest {
                         changes.getParameterChanges();
                         changes.getRemovedThrowsTypes();
                         changes.getAddedThrowsTypes();
+                        changes.hasDefaultValueChanged();
                         changes.getModifierChanges();
                         changes.getAnnotationChanges();
                         changes.getDocChange();

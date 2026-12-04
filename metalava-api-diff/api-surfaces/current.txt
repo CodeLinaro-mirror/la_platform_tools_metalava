@@ -260,6 +260,7 @@ package com.android.tools.metalava.api.diff {
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.diff.ApiModifierChanges getModifierChanges();
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.diff.ApiParameterChange> getParameterChanges();
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiType> getRemovedThrowsTypes();
+    method public boolean hasDefaultValueChanged();
     method public boolean hasParameterTypesChanged();
     method public boolean hasReturnNullabilityChanged();
     method public boolean hasReturnTypeChanged();

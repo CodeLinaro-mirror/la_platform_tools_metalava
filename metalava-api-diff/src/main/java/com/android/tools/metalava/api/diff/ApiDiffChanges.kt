@@ -267,6 +267,12 @@ interface ApiMethodChange {
     /** Exception types added to the `throws` clause. */
     val addedThrowsTypes: List<ApiType>
 
+    /**
+     * Returns `true` when an annotation element's default value changed (including `null` <->
+     * non-null).
+     */
+    fun hasDefaultValueChanged(): Boolean
+
     /** Visibility, modifier, and `forRemoval` changes on the method. */
     val modifierChanges: ApiModifierChanges
 

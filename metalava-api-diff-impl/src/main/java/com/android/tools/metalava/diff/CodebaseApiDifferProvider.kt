@@ -835,6 +835,8 @@ private class DiffEngine(
                 typeNullabilityDiffers(old.returnType, new.returnType, returnTypeChanged)
         val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
+        val defaultValueChanged =
+            old.defaultValue?.toValueString() != new.defaultValue?.toValueString()
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
         val annotationChanges =
             if (options.shouldTrackAnnotations) {
@@ -851,6 +853,7 @@ private class DiffEngine(
                 parameterChanges.isNotEmpty() ||
                 removedThrows.isNotEmpty() ||
                 addedThrows.isNotEmpty() ||
+                defaultValueChanged ||
                 !modifierChanges.isEmpty ||
                 !annotationChanges.isEmpty ||
                 docChange != null
@@ -863,6 +866,7 @@ private class DiffEngine(
             parameterChanges = parameterChanges,
             removedThrowsTypes = removedThrows,
             addedThrowsTypes = addedThrows,
+            defaultValueChanged = defaultValueChanged,
             modifierChanges = modifierChanges,
             annotationChanges = annotationChanges,
             docChange = docChange,
@@ -1508,6 +1512,7 @@ private class SimpleApiMethodChange(
     override val parameterChanges: List<ApiParameterChange>,
     override val removedThrowsTypes: List<ApiType>,
     override val addedThrowsTypes: List<ApiType>,
+    private val defaultValueChanged: Boolean,
     override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
     override val docChange: ApiDocChange?,
@@ -1519,6 +1524,8 @@ private class SimpleApiMethodChange(
     override fun hasReturnNullabilityChanged(): Boolean = returnNullabilityChanged
 
     override fun hasParameterTypesChanged(): Boolean = parameterTypesChanged
+
+    override fun hasDefaultValueChanged(): Boolean = defaultValueChanged
 }
 
 /** Concrete [ApiFieldChange] implementation produced by [CodebaseApiDifferProvider]. */

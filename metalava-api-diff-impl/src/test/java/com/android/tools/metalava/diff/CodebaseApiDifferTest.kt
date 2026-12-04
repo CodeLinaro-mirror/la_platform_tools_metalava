@@ -3517,6 +3517,42 @@ class CodebaseApiDifferTest {
         assertThat(uppercasePkgResult.classChanges).isEmpty()
     }
 
+    @Test
+    fun `annotation default value changes are tracked`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Config {
+                    method public abstract String label() default "a";
+                    method public abstract int retries();
+                    method public abstract boolean enabled() default true;
+                    method public abstract int unchanged() default 7;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Config {
+                    method public abstract String label() default "b";
+                    method public abstract int retries() default 1;
+                    method public abstract boolean enabled();
+                    method public abstract int unchanged() default 7;
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.methodChanges.getValue("Config.label").hasDefaultValueChanged()).isTrue()
+        assertThat(result.methodChanges.getValue("Config.retries").hasDefaultValueChanged())
+            .isTrue()
+        assertThat(result.methodChanges.getValue("Config.enabled").hasDefaultValueChanged())
+            .isTrue()
+        assertThat(result.methodChanges).doesNotContainKey("Config.unchanged")
+    }
+
     private class RecordingListener : ApiDiffListener {
         val events = mutableListOf<String>()
         val packageChanges = mutableMapOf<String, ApiPackageChange>()
