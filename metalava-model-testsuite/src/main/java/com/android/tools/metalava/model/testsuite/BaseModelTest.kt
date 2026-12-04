@@ -20,10 +20,10 @@ import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.lint.checks.infrastructure.TestFiles
 import com.android.tools.metalava.model.AnnotationManager
 import com.android.tools.metalava.model.Assertions
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.TypeParameterItem
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.ApiSurfaceSelector
 import com.android.tools.metalava.model.api.flags.ApiFlags
@@ -208,7 +208,7 @@ abstract class BaseModelTest :
 
         /**
          * The [AnnotationManager] factory to use when creating a [Codebase], if `null` then will
-         * create a [DefaultAnnotationManager].
+         * create a [BaseAnnotationManager].
          */
         val annotationManagerFactory: (TestFixture.() -> AnnotationManager)? = null,
 
@@ -272,16 +272,14 @@ abstract class BaseModelTest :
                         annotationManager
                             // Otherwise, use the factory, if available.
                             ?: annotationManagerFactory?.invoke(this)
-                            // Finally, create a default manager.
-                            ?: DefaultAnnotationManager(
-                                DefaultAnnotationManager.Config(
-                                    apiSurfaceSelector =
-                                        ApiSurfaceSelector(
-                                            apiSurfaceRules,
-                                            addAdditionalOverrides = addAdditionalOverrides,
-                                        ),
-                                    apiFlags = apiFlags,
-                                )
+                            // Finally, create a base manager.
+                            ?: BaseAnnotationManager(
+                                apiSurfaceSelector =
+                                    ApiSurfaceSelector(
+                                        apiSurfaceRules,
+                                        addAdditionalOverrides = addAdditionalOverrides,
+                                    ),
+                                apiFlags = apiFlags,
                             ),
                     apiFlags = apiFlags,
                     apiSurfaces = apiSurfaceRules.apiSurfaces,
