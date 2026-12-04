@@ -39,6 +39,8 @@ import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiValue
+import com.android.tools.metalava.plugin.PluginLoader
+import com.android.tools.metalava.plugin.requirePluginLoadingSupported
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.xml
@@ -46,6 +48,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertThrows
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 
 /**
@@ -56,6 +59,7 @@ class DocPluginIntegrationTest : DriverTest() {
 
     @Test
     fun `compiled JAR plugin runs via --doc-plugin with XML and CLI option merge`() {
+        requirePluginLoadingSupported()
         val dataFile =
             temporaryFolder.newFile("plugin-data.txt").apply { writeText("from-data-file") }
         val pluginJar =
@@ -201,6 +205,42 @@ class DocPluginIntegrationTest : DriverTest() {
                             /** cli-label/kept-from-xml/from-data-file: custom */
                             public void bar() { throw new RuntimeException("Stub!"); }
                             }
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `fails fast when --doc-plugin is passed without a PluginLoader provider`() {
+        assumeFalse(
+            "External plugin loading is enabled in this build",
+            PluginLoader.isSupported,
+        )
+
+        // Use an existing empty file so CLI option parsing (.existingFile()) succeeds and
+        // DocPluginLoader fails fast before attempting to open the file as a JAR.
+        val dummyJar = temporaryFolder.newFile("unused-plugin.jar")
+        check(
+            docStubs = true,
+
+            // Required because DriverTest.check omits --doc-stubs when expectedStubFiles is empty.
+            extraArguments =
+                arrayOf(
+                    ARG_ENHANCE_DOCUMENTATION,
+                    ARG_DOC_PLUGIN,
+                    dummyJar.path,
+                ),
+            expectedFail =
+                "Aborting: Loading external doc plugin JARs is not supported in this build of " +
+                    "Metalava.",
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {}
                         """,
                     ),
                 ),
@@ -1580,6 +1620,7 @@ class DocPluginIntegrationTest : DriverTest() {
 
     @Test
     fun `compiled JAR plugin binds proxy with ApiBindingConstructor, loads resource, and links cross-class`() {
+        requirePluginLoadingSupported()
         val pluginJar =
             compilePluginJar(
                 jarName = "external-bind-plugin.jar",

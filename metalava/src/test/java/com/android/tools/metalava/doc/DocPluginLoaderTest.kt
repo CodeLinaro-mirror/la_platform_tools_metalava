@@ -19,6 +19,7 @@ package com.android.tools.metalava.doc
 import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
 import com.android.tools.metalava.api.docplugin.DocPluginInitContext
 import com.android.tools.metalava.cli.common.MetalavaCliException
+import com.android.tools.metalava.plugin.requirePluginLoadingSupported
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.util.ServiceConfigurationError
@@ -42,6 +43,7 @@ class DocPluginLoaderTest {
 
     @Test
     fun `loads multiple plugin JARs in declared order`() {
+        requirePluginLoadingSupported()
         val jarA =
             compilePluginJar(
                 jarName = "plugin-a.jar",
@@ -81,6 +83,7 @@ class DocPluginLoaderTest {
 
     @Test
     fun `loads multiple service providers from a single JAR in declared order`() {
+        requirePluginLoadingSupported()
         val multiJar =
             compilePluginJar(
                 jarName = "multi-provider.jar",
@@ -118,6 +121,7 @@ class DocPluginLoaderTest {
 
     @Test
     fun `isolates plugins from internal Metalava classes and host third-party dependencies`() {
+        requirePluginLoadingSupported()
         val isolationPluginJar =
             compilePluginJar(
                 jarName = "isolation-plugin.jar",
@@ -209,6 +213,7 @@ class DocPluginLoaderTest {
 
     @Test
     fun `isolates bundled dependencies between separate plugin JARs`() {
+        requirePluginLoadingSupported()
         val jar1 =
             compilePluginJar(
                 jarName = "bundled-v1.jar",
@@ -276,6 +281,7 @@ class DocPluginLoaderTest {
 
     @Test
     fun `fails fast on missing JAR`() {
+        requirePluginLoadingSupported()
         val missingJar = File(tempFolder.root, "does-not-exist.jar")
         val exception =
             assertThrows(MetalavaCliException::class.java) {
@@ -286,6 +292,7 @@ class DocPluginLoaderTest {
 
     @Test
     fun `fails fast when JAR declares no service providers`() {
+        requirePluginLoadingSupported()
         val emptyJar =
             compilePluginJar(
                 jarName = "no-service.jar",
@@ -311,6 +318,7 @@ class DocPluginLoaderTest {
 
     @Test
     fun `fails fast on duplicate plugin ID`() {
+        requirePluginLoadingSupported()
         val jar1 =
             compilePluginJar(
                 jarName = "dup1.jar",
@@ -349,6 +357,7 @@ class DocPluginLoaderTest {
 
     @Test
     fun `fails fast on invalid plugin ID`() {
+        requirePluginLoadingSupported()
         val badIdJar =
             compilePluginJar(
                 jarName = "bad-id.jar",
@@ -373,6 +382,7 @@ class DocPluginLoaderTest {
 
     @Test
     fun `fails fast on incompatible SPI version`() {
+        requirePluginLoadingSupported()
         val futureSpiJar =
             compilePluginJar(
                 jarName = "future-spi.jar",
@@ -436,6 +446,7 @@ class DocPluginLoaderTest {
 
     @Test
     fun `fails fast on broken META-INF services entry`() {
+        requirePluginLoadingSupported()
         val brokenJar =
             compilePluginJar(
                 jarName = "broken-service.jar",
@@ -457,6 +468,7 @@ class DocPluginLoaderTest {
 
     @Test
     fun `fails fast when Java plugin returns null id`() {
+        requirePluginLoadingSupported()
         val nullIdJar =
             compilePluginJar(
                 jarName = "null-id.jar",
