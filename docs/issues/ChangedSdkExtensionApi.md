@@ -25,6 +25,17 @@ previously unannotated item is allowed, and changes inherited solely from an
 enclosing class are reported once on that class rather than repeated on each
 member.
 
+To support the post-finalization drift window before flag cleanup, changing a
+previously released dessert-release floor (excluding
+`SdkExtensions.AD_SERVICES` / `1000000`) to
+`@SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED)` is not reported when the
+annotation is declared directly on an item guarded by a non-removal
+`@FlaggedApi` (directly or via an enclosing class), or when inherited onto a
+nested class that carries its own direct non-removal `@FlaggedApi` from an
+enclosing class guarded by `@FlaggedApi`. Unflagged `FLAG_GUARDED` annotations,
+dropped overriding member floors, transitions from `SdkExtensions.AD_SERVICES`,
+and flagged changes to or removals of concrete floors are still reported.
+
 ## Example
 
 ```java

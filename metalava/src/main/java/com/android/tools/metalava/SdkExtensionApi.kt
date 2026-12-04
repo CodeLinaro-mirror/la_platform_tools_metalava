@@ -77,26 +77,30 @@ internal fun Item.sdkExtensionFloor(): Int? {
 }
 
 /**
- * Get the effective `@SdkExtensionApi` floor of this [Item], i.e. the floor from its own
- * `@SdkExtensionApi` annotation, or, if it does not have one, from the closest enclosing class that
- * does. Returns `null` if neither this nor any enclosing class is annotated.
+ * Find the [Item] supplying the effective `@SdkExtensionApi` floor of this [Item], i.e. this [Item]
+ * itself if it carries `@SdkExtensionApi`, or the closest enclosing class that does. Returns `null`
+ * if neither this nor any enclosing class is annotated.
  */
-internal fun Item.effectiveSdkExtensionFloor(): Int? {
-    // Use the floor from this item's own annotation, if any.
-    sdkExtensionFloor()?.let {
-        return it
-    }
+internal fun Item.effectiveSdkExtensionFloorOwner(): Item? {
+    // Use this item if it carries its own annotation.
+    if (sdkExtensionFloor() != null) return this
 
-    // Otherwise, inherit the floor from the closest annotated enclosing class.
+    // Otherwise, walk outwards to the closest annotated enclosing class.
     var cls = containingClass
     while (cls != null) {
-        cls.sdkExtensionFloor()?.let {
-            return it
-        }
+        if (cls.sdkExtensionFloor() != null) return cls
         cls = cls.containingClass
     }
     return null
 }
+
+/**
+ * Get the effective `@SdkExtensionApi` floor of this [Item], i.e. the floor from its own
+ * `@SdkExtensionApi` annotation, or, if it does not have one, from the closest enclosing class that
+ * does. Returns `null` if neither this nor any enclosing class is annotated.
+ */
+internal fun Item.effectiveSdkExtensionFloor(): Int? =
+    effectiveSdkExtensionFloorOwner()?.sdkExtensionFloor()
 
 /**
  * Check whether this [Item] is guarded by a non-removal `@FlaggedApi` annotation, either directly

@@ -1369,26 +1369,15 @@ class SdkExtensionApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/507875039): Ignore ChangedSdkExtensionApi warnings for dessert-release items
-            //  with a direct flagged @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) (or nested
-            //  classes with a direct non-removal @FlaggedApi inheriting FLAG_GUARDED from a
-            //  flagged enclosing class), while continuing to warn on unflagged FLAG_GUARDED,
-            //  dropped overriding member floors, AD_SERVICES transitions, and flagged concrete
-            //  floor changes or removals.
             expectedIssues =
                 """
-                    src/test/pkg/DriftClass.java:7: warning: Class test.pkg.DriftClass has changed @SdkExtensionApi floor from 34 to 1000000000 [ChangedSdkExtensionApi]
-                    src/test/pkg/DriftClass.java:11: warning: Method test.pkg.DriftClass.droppedOverrideMethod() has changed @SdkExtensionApi floor from 35 to 1000000000 [ChangedSdkExtensionApi]
-                    src/test/pkg/DriftClass.java:13: warning: Method test.pkg.DriftClass.explicitFlagGuardedMethod() has changed @SdkExtensionApi floor from 34 to 1000000000 [ChangedSdkExtensionApi]
-                    src/test/pkg/DriftClass.java:21: warning: Class test.pkg.DriftClass.SeparatelyFlaggedNested has changed @SdkExtensionApi floor from 35 to 1000000000 [ChangedSdkExtensionApi]
-                    src/test/pkg/DriftMembers.java:11: warning: Method test.pkg.DriftMembers.flagGuardedMethod() has changed @SdkExtensionApi floor from 34 to 1000000000 [ChangedSdkExtensionApi]
-                    src/test/pkg/DriftMembers.java:15: warning: Field test.pkg.DriftMembers.FLAG_GUARDED_FIELD has changed @SdkExtensionApi floor from 34 to 1000000000 [ChangedSdkExtensionApi]
-                    src/test/pkg/DriftMembers.java:18: warning: Method test.pkg.DriftMembers.unflagGuardedMethod() has changed @SdkExtensionApi floor from 34 to 1000000000 [ChangedSdkExtensionApi]
+                    src/test/pkg/DriftClass.java:11: warning: Method test.pkg.DriftClass.droppedOverrideMethod() has changed @SdkExtensionApi floor from 35 to SdkExtensionApi.FLAG_GUARDED [ChangedSdkExtensionApi]
+                    src/test/pkg/DriftMembers.java:18: warning: Method test.pkg.DriftMembers.unflagGuardedMethod() has changed @SdkExtensionApi floor from 34 to SdkExtensionApi.FLAG_GUARDED [ChangedSdkExtensionApi]
                     src/test/pkg/DriftMembers.java:25: warning: Method test.pkg.DriftMembers.changedConcreteFloorFlaggedMethod() has changed @SdkExtensionApi floor from 34 to 33 [ChangedSdkExtensionApi]
                     src/test/pkg/DriftMembers.java:29: warning: Method test.pkg.DriftMembers.removedFloorFlaggedMethod() has removed @SdkExtensionApi(34) [ChangedSdkExtensionApi]
-                    src/test/pkg/DriftMembers.java:32: warning: Method test.pkg.DriftMembers.adServicesToFlagGuardedMethod() has changed @SdkExtensionApi floor from 1000000 to 1000000000 [ChangedSdkExtensionApi]
-                    src/test/pkg/UnflaggedDriftClass.java:6: warning: Class test.pkg.UnflaggedDriftClass has changed @SdkExtensionApi floor from 34 to 1000000000 [ChangedSdkExtensionApi]
-                    src/test/pkg/UnflaggedDriftClass.java:11: warning: Method test.pkg.UnflaggedDriftClass.flaggedDroppedOverrideMethod() has changed @SdkExtensionApi floor from 35 to 1000000000 [ChangedSdkExtensionApi]
+                    src/test/pkg/DriftMembers.java:32: warning: Method test.pkg.DriftMembers.adServicesToFlagGuardedMethod() has changed @SdkExtensionApi floor from 1000000 to SdkExtensionApi.FLAG_GUARDED [ChangedSdkExtensionApi]
+                    src/test/pkg/UnflaggedDriftClass.java:6: warning: Class test.pkg.UnflaggedDriftClass has changed @SdkExtensionApi floor from 34 to SdkExtensionApi.FLAG_GUARDED [ChangedSdkExtensionApi]
+                    src/test/pkg/UnflaggedDriftClass.java:11: warning: Method test.pkg.UnflaggedDriftClass.flaggedDroppedOverrideMethod() has changed @SdkExtensionApi floor from 35 to SdkExtensionApi.FLAG_GUARDED [ChangedSdkExtensionApi]
                 """,
             sourceFiles =
                 arrayOf(

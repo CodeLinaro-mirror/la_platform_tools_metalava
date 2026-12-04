@@ -16,12 +16,16 @@
 
 package com.android.tools.metalava.compatibility
 
+import com.android.tools.metalava.AD_SERVICES_EXTENSION_ID
 import com.android.tools.metalava.JAVA_LANG_ERROR
 import com.android.tools.metalava.JAVA_LANG_RUNTIME_EXCEPTION
 import com.android.tools.metalava.JVM_DEFAULT_WITH_COMPATIBILITY
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.cli.compatibility.CheckRequest.CheckType
 import com.android.tools.metalava.effectiveSdkExtensionFloor
+import com.android.tools.metalava.effectiveSdkExtensionFloorOwner
+import com.android.tools.metalava.formatSdkExtensionFloor
+import com.android.tools.metalava.hasEffectiveFlaggedApi
 import com.android.tools.metalava.model.ANDROID_SDK_EXTENSION_API
 import com.android.tools.metalava.model.ArrayTypeItem
 import com.android.tools.metalava.model.CallableItem
@@ -43,6 +47,7 @@ import com.android.tools.metalava.model.ParameterItem
 import com.android.tools.metalava.model.ParameterKind
 import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.RecordComponentItem
+import com.android.tools.metalava.model.SDK_EXTENSION_API_FLAG_GUARDED
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.StripJavaLangPrefix
@@ -293,7 +298,12 @@ private constructor(
      *
      * Adding a floor to a previously unannotated item is allowed and not reported. A change that is
      * only inherited from a containing class is not reported on the item, as it is reported on the
-     * containing class instead.
+     * containing class instead. For previously released dessert-release floors (i.e. not
+     * [AD_SERVICES_EXTENSION_ID]), a direct [SDK_EXTENSION_API_FLAG_GUARDED] floor on an item
+     * guarded by a non-removal `@FlaggedApi` (directly or via an enclosing class)—or inherited onto
+     * a nested [ClassItem] with its own direct non-removal `@FlaggedApi` from an enclosing class
+     * guarded by `@FlaggedApi`—is treated as matching the previously released floor to allow the
+     * post-finalization drift window before flag cleanup.
      */
     private fun compareSdkExtensionApi(old: Item, new: Item) {
         // Only classes, callables and fields can be annotated with @SdkExtensionApi.
@@ -317,13 +327,32 @@ private constructor(
                 oldParentFloor != newParentFloor
         if (changeInheritedFromContainingClass) return
 
+        // During the drift window after release finalization (while the source still carries
+        // @FlaggedApi and @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) before cleanup), treat
+        // flagged FLAG_GUARDED as matching a previously released dessert-release floor. Requiring a
+        // direct annotation (except for separately flagged nested classes, which inherit
+        // @SdkExtensionApi in signature output) ensures dropped overriding floors on members are
+        // still reported.
+        val isFlaggedDirectFlagGuarded = newAnnotation != null && new.hasEffectiveFlaggedApi()
+        val isFlaggedInheritedNestedClassFlagGuarded =
+            new is ClassItem &&
+                new.selectedApi.findDirectAdditionFlaggedApi(new) != null &&
+                new.effectiveSdkExtensionFloorOwner()?.hasEffectiveFlaggedApi() == true
+        if (
+            oldFloor != AD_SERVICES_EXTENSION_ID &&
+                newFloor == SDK_EXTENSION_API_FLAG_GUARDED &&
+                (isFlaggedDirectFlagGuarded || isFlaggedInheritedNestedClassFlagGuarded)
+        ) {
+            return
+        }
+
         when {
             // The item, and any enclosing class, no longer has a floor.
             newFloor == null ->
                 report(
                     CompatibilityIssues.CHANGED_SDK_EXTENSION_API,
                     new,
-                    "${old.describe(capitalize = true)} has removed @SdkExtensionApi($oldFloor)",
+                    "${old.describe(capitalize = true)} has removed @SdkExtensionApi(${formatSdkExtensionFloor(oldFloor)})",
                     oldItem = old,
                 )
             // The item has a different floor, either from its own annotation or a newly annotated
@@ -332,7 +361,7 @@ private constructor(
                 report(
                     CompatibilityIssues.CHANGED_SDK_EXTENSION_API,
                     new,
-                    "${old.describe(capitalize = true)} has changed @SdkExtensionApi floor from $oldFloor to $newFloor",
+                    "${old.describe(capitalize = true)} has changed @SdkExtensionApi floor from ${formatSdkExtensionFloor(oldFloor)} to ${formatSdkExtensionFloor(newFloor)}",
                     newAnnotation?.fileLocation ?: FileLocation.UNKNOWN,
                     oldItem = old,
                 )
