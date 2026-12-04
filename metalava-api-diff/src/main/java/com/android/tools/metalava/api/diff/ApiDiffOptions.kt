@@ -46,8 +46,8 @@ private constructor(
     @get:JvmName("shouldTrackAnnotations") val shouldTrackAnnotations: Boolean,
 
     /**
-     * When `true`, tracks type nullability changes on return types, parameters, fields, and
-     * supertype/interface type arguments.
+     * When `true`, tracks type nullability changes on return types, parameters, fields, type
+     * parameter bounds, and supertype/interface type arguments.
      */
     @get:JvmName("shouldTrackNullability") val shouldTrackNullability: Boolean,
 

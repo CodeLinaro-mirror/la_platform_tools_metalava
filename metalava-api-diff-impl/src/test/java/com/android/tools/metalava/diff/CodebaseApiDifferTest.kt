@@ -3063,6 +3063,132 @@ class CodebaseApiDifferTest {
         assertThat(fieldTypeOnly.hasNullabilityChanged()).isFalse()
     }
 
+    @Test
+    fun `type parameter changes are tracked on classes constructors and methods`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Container<T extends java.lang.CharSequence> {
+                    ctor public <C> Container();
+                    method public <M> void rename();
+                    method public <A> void addParam();
+                    method public inline <T> void toggleReified();
+                    method public <T extends java.lang.Runnable & java.lang.Comparable<T>> void reorderBounds();
+                    method public <B extends java.lang.Number> void boundNullability();
+                    method public <B extends java.util.List<String>> void nestedBoundNullability();
+                  }
+                  public class Unchanged<T> {
+                    ctor public Unchanged();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Container<T extends java.lang.Number> {
+                    ctor public <C extends java.lang.Comparable<C>> Container();
+                    method public <N> void rename();
+                    method public <A, B> void addParam();
+                    method public inline <reified T> void toggleReified();
+                    method public <T extends java.lang.Comparable<T> & java.lang.Runnable> void reorderBounds();
+                    method public <B extends java.lang.Number?> void boundNullability();
+                    method public <B extends java.util.List<String?>> void nestedBoundNullability();
+                  }
+                  public class Unchanged<T> {
+                    ctor public Unchanged();
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.classChanges).doesNotContainKey("Unchanged")
+        assertThat(result.classChanges.getValue("Container").hasTypeParametersChanged()).isTrue()
+        assertThat(result.classChanges.getValue("Container").hasDeclarationChanges()).isTrue()
+        assertThat(result.constructorChanges.getValue("Container()").hasTypeParametersChanged())
+            .isTrue()
+        assertThat(result.methodChanges.getValue("Container.rename").hasTypeParametersChanged())
+            .isTrue()
+        assertThat(result.methodChanges.getValue("Container.addParam").hasTypeParametersChanged())
+            .isTrue()
+        assertThat(
+                result.methodChanges.getValue("Container.toggleReified").hasTypeParametersChanged()
+            )
+            .isTrue()
+        assertThat(
+                result.methodChanges.getValue("Container.reorderBounds").hasTypeParametersChanged()
+            )
+            .isTrue()
+        assertThat(
+                result.methodChanges
+                    .getValue("Container.boundNullability")
+                    .hasTypeParametersChanged()
+            )
+            .isTrue()
+        assertThat(
+                result.methodChanges
+                    .getValue("Container.nestedBoundNullability")
+                    .hasTypeParametersChanged()
+            )
+            .isTrue()
+
+        val withoutNullability =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0").setShouldTrackNullability(false).build(),
+            )
+        assertThat(withoutNullability.methodChanges).doesNotContainKey("Container.boundNullability")
+        assertThat(withoutNullability.methodChanges)
+            .doesNotContainKey("Container.nestedBoundNullability")
+        assertThat(
+                withoutNullability.methodChanges
+                    .getValue("Container.toggleReified")
+                    .hasTypeParametersChanged()
+            )
+            .isTrue()
+        assertThat(
+                withoutNullability.methodChanges
+                    .getValue("Container.reorderBounds")
+                    .hasTypeParametersChanged()
+            )
+            .isTrue()
+    }
+
+    @Test
+    fun `type parameter nested undefined to nonnull bound nullability changes are tracked`() {
+        val oldApi =
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  public class Bounds {
+                    method public <T, U extends java.util.List<T>> void nestedBound();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  public class Bounds {
+                    method public <T, U extends java.util.List<@androidx.annotation.NonNull T>> void nestedBound();
+                  }
+                }
+            """
+        val tracked = runDiff(oldApi, newApi)
+        assertThat(tracked.methodChanges.getValue("Bounds.nestedBound").hasTypeParametersChanged())
+            .isTrue()
+
+        val disabled =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0").setShouldTrackNullability(false).build(),
+            )
+        assertThat(disabled.events).containsExactly("start:1.0->2.0", "end").inOrder()
+    }
+
     private class RecordingListener : ApiDiffListener {
         val events = mutableListOf<String>()
         val packageChanges = mutableMapOf<String, ApiPackageChange>()

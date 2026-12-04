@@ -110,6 +110,7 @@ public class ApiDiffJavaCallerTest {
                     public void onChangedClassStart(
                             ApiClass oldClass, ApiClass newClass, ApiClassChange changes) {
                         changes.hasKindChanged();
+                        changes.hasTypeParametersChanged();
                         changes.hasSuperClassChanged();
                         changes.getRemovedInterfaces();
                         changes.getAddedInterfaces();
@@ -132,6 +133,7 @@ public class ApiDiffJavaCallerTest {
                             ApiConstructor oldConstructor,
                             ApiConstructor newConstructor,
                             ApiConstructorChange changes) {
+                        changes.hasTypeParametersChanged();
                         changes.hasParameterTypesChanged();
                         for (ApiParameterChange param : changes.getParameterChanges()) {
                             param.getIndex();
@@ -152,6 +154,7 @@ public class ApiDiffJavaCallerTest {
                     @Override
                     public void onChangedMethod(
                             ApiMethod oldMethod, ApiMethod newMethod, ApiMethodChange changes) {
+                        changes.hasTypeParametersChanged();
                         changes.hasReturnTypeChanged();
                         changes.hasReturnNullabilityChanged();
                         changes.hasParameterTypesChanged();

@@ -28,6 +28,7 @@ package com.android.tools.metalava.api.diff {
     method public boolean hasDeclarationChanges();
     method public boolean hasKindChanged();
     method public boolean hasSuperClassChanged();
+    method public boolean hasTypeParametersChanged();
     method @InaccessibleFromKotlin public boolean isNewlyDeprecated();
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> addedInterfaces;
     property public abstract com.android.tools.metalava.api.diff.ApiAnnotationChanges annotationChanges;
@@ -74,6 +75,7 @@ package com.android.tools.metalava.api.diff {
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.diff.ApiParameterChange> getParameterChanges();
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiType> getRemovedThrowsTypes();
     method public boolean hasParameterTypesChanged();
+    method public boolean hasTypeParametersChanged();
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiType> addedThrowsTypes;
     property public abstract com.android.tools.metalava.api.diff.ApiAnnotationChanges annotationChanges;
     property public abstract com.android.tools.metalava.api.diff.ApiDocChange? docChange;
@@ -254,6 +256,7 @@ package com.android.tools.metalava.api.diff {
     method public boolean hasParameterTypesChanged();
     method public boolean hasReturnNullabilityChanged();
     method public boolean hasReturnTypeChanged();
+    method public boolean hasTypeParametersChanged();
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiType> addedThrowsTypes;
     property public abstract com.android.tools.metalava.api.diff.ApiAnnotationChanges annotationChanges;
     property public abstract com.android.tools.metalava.api.diff.ApiDocChange? docChange;

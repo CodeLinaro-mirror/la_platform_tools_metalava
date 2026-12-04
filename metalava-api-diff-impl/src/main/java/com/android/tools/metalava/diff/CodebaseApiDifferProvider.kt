@@ -65,6 +65,7 @@ import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TypeItem
+import com.android.tools.metalava.model.TypeParameterItem
 import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.WildcardTypeItem
 import com.android.tools.metalava.model.comparison.CodebaseComparator
@@ -725,6 +726,12 @@ private class DiffEngine(
     /** Computes declaration-level differences between matched classes [old] and [new]. */
     private fun diffClass(old: ClassItem, new: ClassItem): ApiClassChange {
         val kindChanged = old.kind != new.kind
+        val typeParametersChanged =
+            typeParametersDiffer(
+                old.typeParameterList,
+                new.typeParameterList,
+                options.shouldTrackNullability,
+            )
         val superClassChanged =
             effectiveSuperClassType(old, options.shouldTrackNullability) !=
                 effectiveSuperClassType(new, options.shouldTrackNullability)
@@ -743,6 +750,7 @@ private class DiffEngine(
         val isNewlyDeprecated = !old.modifiers.isDeprecated && new.modifiers.isDeprecated
         return SimpleApiClassChange(
             kindChanged = kindChanged,
+            typeParametersChanged = typeParametersChanged,
             superClassChanged = superClassChanged,
             removedInterfaces = removedInterfaces,
             addedInterfaces = addedInterfaces,
@@ -755,6 +763,12 @@ private class DiffEngine(
 
     /** Computes declaration differences between matched constructors [old] and [new]. */
     private fun diffConstructor(old: ConstructorItem, new: ConstructorItem): ApiConstructorChange? {
+        val typeParametersChanged =
+            typeParametersDiffer(
+                old.typeParameterList,
+                new.typeParameterList,
+                options.shouldTrackNullability,
+            )
         val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
@@ -766,7 +780,8 @@ private class DiffEngine(
             }
         val docChange = diffDocumentation(old, new)
         val changed =
-            parameterTypesChanged ||
+            typeParametersChanged ||
+                parameterTypesChanged ||
                 parameterChanges.isNotEmpty() ||
                 removedThrows.isNotEmpty() ||
                 addedThrows.isNotEmpty() ||
@@ -775,6 +790,7 @@ private class DiffEngine(
                 docChange != null
         if (!changed) return null
         return SimpleApiConstructorChange(
+            typeParametersChanged = typeParametersChanged,
             parameterTypesChanged = parameterTypesChanged,
             parameterChanges = parameterChanges,
             removedThrowsTypes = removedThrows,
@@ -787,6 +803,12 @@ private class DiffEngine(
 
     /** Computes declaration differences between matched methods [old] and [new]. */
     private fun diffMethod(old: MethodItem, new: MethodItem): ApiMethodChange? {
+        val typeParametersChanged =
+            typeParametersDiffer(
+                old.typeParameterList,
+                new.typeParameterList,
+                options.shouldTrackNullability,
+            )
         val returnTypeChanged = old.returnType.toTypeString() != new.returnType.toTypeString()
         val returnNullabilityChanged =
             options.shouldTrackNullability &&
@@ -802,7 +824,8 @@ private class DiffEngine(
             }
         val docChange = diffDocumentation(old, new)
         val changed =
-            returnTypeChanged ||
+            typeParametersChanged ||
+                returnTypeChanged ||
                 returnNullabilityChanged ||
                 parameterTypesChanged ||
                 parameterChanges.isNotEmpty() ||
@@ -813,6 +836,7 @@ private class DiffEngine(
                 docChange != null
         if (!changed) return null
         return SimpleApiMethodChange(
+            typeParametersChanged = typeParametersChanged,
             returnTypeChanged = returnTypeChanged,
             returnNullabilityChanged = returnNullabilityChanged,
             parameterTypesChanged = parameterTypesChanged,
@@ -1121,6 +1145,41 @@ private fun optionalTypeNullabilityDiffers(old: TypeItem?, new: TypeItem?): Bool
     old != null && new != null && typeNullabilityDiffers(old, new, baseTypeChanged = false)
 
 /**
+ * Returns `true` when [oldParams] and [newParams] differ in count, names, `reified` modifiers, or
+ * upper bounds (including top-level and nested nullability when [trackNullability] is `true`).
+ */
+private fun typeParametersDiffer(
+    oldParams: List<TypeParameterItem>,
+    newParams: List<TypeParameterItem>,
+    trackNullability: Boolean,
+): Boolean {
+    if (oldParams.size != newParams.size) return true
+    for (index in oldParams.indices) {
+        val oldParam = oldParams[index]
+        val newParam = newParams[index]
+        if (oldParam.name != newParam.name || oldParam.isReified != newParam.isReified) {
+            return true
+        }
+        val oldBounds = oldParam.typeBounds
+        val newBounds = newParam.typeBounds
+        if (oldBounds.size != newBounds.size) return true
+        for (boundIndex in oldBounds.indices) {
+            val oldBound = oldBounds[boundIndex]
+            val newBound = newBounds[boundIndex]
+            val baseTypeChanged = oldBound.toTypeString() != newBound.toTypeString()
+            if (
+                baseTypeChanged ||
+                    (trackNullability &&
+                        typeNullabilityDiffers(oldBound, newBound, baseTypeChanged = false))
+            ) {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+/**
  * Returns a comparison key for [type], encoding all four [ApiNullability] states on the type and
  * its nested components when [trackNullability] is `true`.
  */
@@ -1374,6 +1433,7 @@ private class SimpleApiPackageChange(
 /** Concrete [ApiClassChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiClassChange(
     private val kindChanged: Boolean,
+    private val typeParametersChanged: Boolean,
     private val superClassChanged: Boolean,
     override val removedInterfaces: List<ApiClassType>,
     override val addedInterfaces: List<ApiClassType>,
@@ -1384,10 +1444,13 @@ private class SimpleApiClassChange(
 ) : ApiClassChange {
     override fun hasKindChanged(): Boolean = kindChanged
 
+    override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
+
     override fun hasSuperClassChanged(): Boolean = superClassChanged
 
     override fun hasDeclarationChanges(): Boolean =
         kindChanged ||
+            typeParametersChanged ||
             superClassChanged ||
             removedInterfaces.isNotEmpty() ||
             addedInterfaces.isNotEmpty() ||
@@ -1398,6 +1461,7 @@ private class SimpleApiClassChange(
 
 /** Concrete [ApiConstructorChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiConstructorChange(
+    private val typeParametersChanged: Boolean,
     private val parameterTypesChanged: Boolean,
     override val parameterChanges: List<ApiParameterChange>,
     override val removedThrowsTypes: List<ApiType>,
@@ -1406,11 +1470,14 @@ private class SimpleApiConstructorChange(
     override val annotationChanges: ApiAnnotationChanges,
     override val docChange: ApiDocChange?,
 ) : ApiConstructorChange {
+    override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
+
     override fun hasParameterTypesChanged(): Boolean = parameterTypesChanged
 }
 
 /** Concrete [ApiMethodChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiMethodChange(
+    private val typeParametersChanged: Boolean,
     private val returnTypeChanged: Boolean,
     private val returnNullabilityChanged: Boolean,
     private val parameterTypesChanged: Boolean,
@@ -1421,6 +1488,8 @@ private class SimpleApiMethodChange(
     override val annotationChanges: ApiAnnotationChanges,
     override val docChange: ApiDocChange?,
 ) : ApiMethodChange {
+    override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
+
     override fun hasReturnTypeChanged(): Boolean = returnTypeChanged
 
     override fun hasReturnNullabilityChanged(): Boolean = returnNullabilityChanged

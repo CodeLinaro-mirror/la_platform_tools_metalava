@@ -150,6 +150,9 @@ interface ApiClassChange {
     /** Returns `true` when [com.android.tools.metalava.api.model.ApiClass.kind] changed. */
     fun hasKindChanged(): Boolean
 
+    /** Returns `true` when the declared generic type parameters changed. */
+    fun hasTypeParametersChanged(): Boolean
+
     /**
      * Returns `true` when effective superclass changed (treating `null` and `java.lang.Object`
      * equal).
@@ -188,6 +191,9 @@ interface ApiClassChange {
 
 /** Differences recorded for a matched constructor. */
 interface ApiConstructorChange {
+    /** Returns `true` when the declared generic type parameters changed. */
+    fun hasTypeParametersChanged(): Boolean
+
     /**
      * Returns `true` when the parameter list count or types changed (e.g. merged signature change).
      */
@@ -220,6 +226,9 @@ interface ApiConstructorChange {
 
 /** Differences recorded for a matched method. */
 interface ApiMethodChange {
+    /** Returns `true` when the declared generic type parameters changed. */
+    fun hasTypeParametersChanged(): Boolean
+
     /** Returns `true` when the return type changed. */
     fun hasReturnTypeChanged(): Boolean
 
