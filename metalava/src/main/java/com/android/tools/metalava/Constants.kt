@@ -52,5 +52,9 @@ const val ATTR_NAME = "name"
  * - [com.android.tools.metalava.doc.DocPluginRuntime] as the placeholder
  *   [com.android.tools.metalava.apilevels.ApiVersion] passed when resolving the display label for
  *   unfinalized APIs (matching the `"10000"` default documented on `DocLookupContext`).
+ * - `@SdkExtensionApi` floor validation in [com.android.tools.metalava.lint.ApiLint] as the
+ *   exclusive upper bound on valid major Android dessert SDK levels, rejecting
+ *   `Build.VERSION_CODES.CUR_DEVELOPMENT` and `Build.VERSION_CODES_FULL.*` minor version
+ *   constants.
  */
 const val CUR_DEVELOPMENT_SDK = 10000

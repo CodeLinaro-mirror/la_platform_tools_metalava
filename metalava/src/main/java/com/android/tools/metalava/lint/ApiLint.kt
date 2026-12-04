@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.lint
 
+import com.android.tools.metalava.CUR_DEVELOPMENT_SDK
 import com.android.tools.metalava.JAVA_LANG_ERROR
 import com.android.tools.metalava.JAVA_LANG_RUNTIME_EXCEPTION
 import com.android.tools.metalava.KotlinInteropChecks
@@ -379,7 +380,7 @@ private constructor(
             report(
                 INVALID_SDK_EXTENSION_API,
                 item,
-                "Invalid @SdkExtensionApi value $floor: must be >= $MIN_DESSERT_SDK (excluding $S_V2_SDK)",
+                "Invalid @SdkExtensionApi value $floor: must be a major Android SDK level >= $MIN_DESSERT_SDK and < $CUR_DEVELOPMENT_SDK (excluding $S_V2_SDK), or SdkExtensions.AD_SERVICES",
                 location = annotation.fileLocation,
             )
         } else {
@@ -3870,14 +3871,17 @@ private const val S_V2_SDK = 32
 private const val AD_SERVICES_EXTENSION_ID = 1000000
 
 /**
- * Check whether [floor] is a valid `@SdkExtensionApi` floor, i.e. it is at least [MIN_DESSERT_SDK]
- * and is not [S_V2_SDK].
+ * Check whether [floor] is a valid `@SdkExtensionApi` floor, i.e. a major Android SDK level at
+ * least [MIN_DESSERT_SDK] and less than [CUR_DEVELOPMENT_SDK] (excluding [S_V2_SDK], i.e. API 32 /
+ * Android 12L, which does not have its own SDK extension), or [AD_SERVICES_EXTENSION_ID].
  *
- * Dessert release independent SDK extensions, e.g. [AD_SERVICES_EXTENSION_ID], are valid as they
- * are greater than [MIN_DESSERT_SDK].
+ * The exclusive upper bound [CUR_DEVELOPMENT_SDK] rejects `Build.VERSION_CODES.CUR_DEVELOPMENT` and
+ * `Build.VERSION_CODES_FULL.*` minor version constants, which are not valid SDK extension
+ * identifiers.
  */
 private fun isValidSdkExtensionFloor(floor: Int): Boolean =
-    floor >= MIN_DESSERT_SDK && floor != S_V2_SDK
+    (floor >= MIN_DESSERT_SDK && floor < CUR_DEVELOPMENT_SDK && floor != S_V2_SDK) ||
+        floor == AD_SERVICES_EXTENSION_ID
 
 /**
  * Get the floor from the `@SdkExtensionApi` annotation directly on this [Item], or `null` if it is

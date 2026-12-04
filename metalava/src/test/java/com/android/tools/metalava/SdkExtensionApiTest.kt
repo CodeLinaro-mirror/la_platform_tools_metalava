@@ -457,9 +457,9 @@ class SdkExtensionApiTest : DriverTest() {
                 """,
             expectedIssues =
                 """
-                    src/test/pkg/Foo.java:9: error: Invalid @SdkExtensionApi value 32: must be >= 30 (excluding 32) [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:9: error: Invalid @SdkExtensionApi value 32: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
                     src/test/pkg/Foo.java:12: error: @SdkExtensionApi must reference a symbolic constant from android.os.Build.VERSION_CODES or android.os.ext.SdkExtensions, not a literal [InvalidSdkExtensionApi]
-                    src/test/pkg/Foo.java:15: error: Invalid @SdkExtensionApi value 29: must be >= 30 (excluding 32) [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:15: error: Invalid @SdkExtensionApi value 29: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
                 """,
             sourceFiles =
                 arrayOf(
@@ -495,9 +495,11 @@ class SdkExtensionApiTest : DriverTest() {
         check(
             extraArguments = arrayOf(ARG_STUB_PACKAGES, "test.pkg*"),
             apiLint = "",
-            // TODO(b/507875039): Reject CUR_DEVELOPMENT (10000) and VERSION_CODES_FULL minor
-            //  version constants as @SdkExtensionApi floors.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Foo.java:9: error: Invalid @SdkExtensionApi value 10000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:12: error: Invalid @SdkExtensionApi value 3600001: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
+                """,
             sourceFiles =
                 arrayOf(
                     java(
