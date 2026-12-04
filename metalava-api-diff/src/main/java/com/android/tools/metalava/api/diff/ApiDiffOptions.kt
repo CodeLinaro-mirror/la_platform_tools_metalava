@@ -45,6 +45,12 @@ private constructor(
     /** When `true`, tracks annotation additions, removals, and attribute changes. */
     @get:JvmName("shouldTrackAnnotations") val shouldTrackAnnotations: Boolean,
 
+    /**
+     * When `true`, tracks type nullability changes on return types, parameters, fields, and
+     * supertype/interface type arguments.
+     */
+    @get:JvmName("shouldTrackNullability") val shouldTrackNullability: Boolean,
+
     /** When `true`, tracks `native` and `synchronized` modifier changes. */
     @get:JvmName("shouldTrackImplementationModifiers")
     val shouldTrackImplementationModifiers: Boolean,
@@ -69,6 +75,7 @@ private constructor(
             .setPackageFilter(packageFilter)
             .setClassFilter(classFilter)
             .setShouldTrackAnnotations(shouldTrackAnnotations)
+            .setShouldTrackNullability(shouldTrackNullability)
             .setShouldTrackImplementationModifiers(shouldTrackImplementationModifiers)
             .setShouldMergeSingleSignatureChanges(shouldMergeSingleSignatureChanges)
             .setShouldTrackPackageAnnotations(shouldTrackPackageAnnotations)
@@ -83,6 +90,7 @@ private constructor(
                 packageFilter == other.packageFilter &&
                 classFilter == other.classFilter &&
                 shouldTrackAnnotations == other.shouldTrackAnnotations &&
+                shouldTrackNullability == other.shouldTrackNullability &&
                 shouldTrackImplementationModifiers == other.shouldTrackImplementationModifiers &&
                 shouldMergeSingleSignatureChanges == other.shouldMergeSingleSignatureChanges &&
                 shouldTrackPackageAnnotations == other.shouldTrackPackageAnnotations &&
@@ -96,6 +104,7 @@ private constructor(
             packageFilter,
             classFilter,
             shouldTrackAnnotations,
+            shouldTrackNullability,
             shouldTrackImplementationModifiers,
             shouldMergeSingleSignatureChanges,
             shouldTrackPackageAnnotations,
@@ -110,6 +119,7 @@ private constructor(
             "packageFilter=$packageFilter, " +
             "classFilter=$classFilter, " +
             "shouldTrackAnnotations=$shouldTrackAnnotations, " +
+            "shouldTrackNullability=$shouldTrackNullability, " +
             "shouldTrackImplementationModifiers=$shouldTrackImplementationModifiers, " +
             "shouldMergeSingleSignatureChanges=$shouldMergeSingleSignatureChanges, " +
             "shouldTrackPackageAnnotations=$shouldTrackPackageAnnotations, " +
@@ -125,6 +135,7 @@ private constructor(
         private var packageFilter: Predicate<String>? = null
         private var classFilter: Predicate<String>? = null
         private var shouldTrackAnnotations: Boolean = true
+        private var shouldTrackNullability: Boolean = true
         private var shouldTrackImplementationModifiers: Boolean = false
         private var shouldMergeSingleSignatureChanges: Boolean = true
         private var shouldTrackPackageAnnotations: Boolean = true
@@ -163,6 +174,11 @@ private constructor(
         /** Controls whether annotation changes are tracked (default: `true`). */
         fun setShouldTrackAnnotations(shouldTrackAnnotations: Boolean): Builder = apply {
             this.shouldTrackAnnotations = shouldTrackAnnotations
+        }
+
+        /** Controls whether type nullability changes are tracked (default: `true`). */
+        fun setShouldTrackNullability(shouldTrackNullability: Boolean): Builder = apply {
+            this.shouldTrackNullability = shouldTrackNullability
         }
 
         /**
@@ -205,6 +221,7 @@ private constructor(
                 packageFilter = packageFilter,
                 classFilter = classFilter,
                 shouldTrackAnnotations = shouldTrackAnnotations,
+                shouldTrackNullability = shouldTrackNullability,
                 shouldTrackImplementationModifiers = shouldTrackImplementationModifiers,
                 shouldMergeSingleSignatureChanges = shouldMergeSingleSignatureChanges,
                 shouldTrackPackageAnnotations = shouldTrackPackageAnnotations,

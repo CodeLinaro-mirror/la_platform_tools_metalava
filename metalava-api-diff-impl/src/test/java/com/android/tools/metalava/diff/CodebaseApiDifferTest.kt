@@ -28,12 +28,15 @@ import com.android.tools.metalava.api.diff.ApiFieldChange
 import com.android.tools.metalava.api.diff.ApiMethodChange
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
+import com.android.tools.metalava.api.model.ApiArrayType
 import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiConstructor
 import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.api.signature.SignatureInput
@@ -2715,6 +2718,349 @@ class CodebaseApiDifferTest {
             .containsExactly(ApiModifier.SEALED)
         assertThat(result.classChanges.getValue("BecomesNonSealed").modifierChanges.addedModifiers)
             .containsExactly(ApiModifier.NON_SEALED)
+    }
+
+    @Test
+    fun `superclass and interface generic type-argument nullability respects shouldTrackNullability`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Base<T> {
+                  }
+                  public interface Fn<A, B> {
+                  }
+                  public class SubClass extends test.pkg.Base<java.lang.String> implements test.pkg.Fn<java.lang.Integer, java.lang.Object> {
+                  }
+                  public interface SubInterface extends test.pkg.Fn<java.lang.Integer, java.lang.Object> {
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Base<T> {
+                  }
+                  public interface Fn<A, B> {
+                  }
+                  public class SubClass extends test.pkg.Base<java.lang.String?> implements test.pkg.Fn<java.lang.Integer, java.lang.Object!> {
+                  }
+                  public interface SubInterface extends test.pkg.Fn<java.lang.Integer, java.lang.Object?> {
+                  }
+                }
+            """
+
+        val tracked = runDiff(oldApi, newApi)
+        val subClassChange = tracked.classChanges.getValue("SubClass")
+        assertThat(subClassChange.hasSuperClassChanged()).isTrue()
+        assertThat(subClassChange.removedInterfaces).hasSize(1)
+        assertThat(subClassChange.addedInterfaces).hasSize(1)
+        assertThat(subClassChange.removedInterfaces.single().arguments[1].nullability.name)
+            .isEqualTo("nonnull")
+        assertThat(subClassChange.addedInterfaces.single().arguments[1].nullability.name)
+            .isEqualTo("platform")
+
+        val subInterfaceChange = tracked.classChanges.getValue("SubInterface")
+        assertThat(subInterfaceChange.hasSuperClassChanged()).isFalse()
+        assertThat(subInterfaceChange.removedInterfaces).hasSize(1)
+        assertThat(subInterfaceChange.addedInterfaces).hasSize(1)
+        assertThat(subInterfaceChange.removedInterfaces.single().arguments[1].nullability.name)
+            .isEqualTo("nonnull")
+        assertThat(subInterfaceChange.addedInterfaces.single().arguments[1].nullability.name)
+            .isEqualTo("nullable")
+
+        val untracked =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0").setShouldTrackNullability(false).build(),
+            )
+        assertThat(untracked.classChanges).isEmpty()
+        assertThat(untracked.events).containsExactly("start:1.0->2.0", "end").inOrder()
+    }
+
+    @Test
+    fun `nullability changes are tracked separately and can be disabled`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Nulls {
+                    ctor public Nulls(String);
+                    method public String getName();
+                    method public void setName(String!);
+                    method public java.util.List<String> getItems();
+                    method public void setWildcard(java.util.List<? extends String>);
+                    field public String! label;
+                    field public String[] tags;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Nulls {
+                    ctor public Nulls(String?);
+                    method public String? getName();
+                    method public void setName(String);
+                    method public java.util.List<String?> getItems();
+                    method public void setWildcard(java.util.List<? extends String?>);
+                    field public String label;
+                    field public String?[] tags;
+                  }
+                }
+            """
+        val tracked = runDiff(oldApi, newApi)
+
+        val ctorChange = tracked.constructorChanges.getValue("Nulls(java.lang.String)")
+        assertThat(ctorChange.hasParameterTypesChanged()).isFalse()
+        assertThat(ctorChange.parameterChanges).hasSize(1)
+        assertThat(ctorChange.parameterChanges[0].hasTypeChanged()).isFalse()
+        assertThat(ctorChange.parameterChanges[0].hasNullabilityChanged()).isTrue()
+
+        val getName = tracked.methodChanges.getValue("Nulls.getName")
+        assertThat(getName.hasReturnTypeChanged()).isFalse()
+        assertThat(getName.hasReturnNullabilityChanged()).isTrue()
+
+        val setName = tracked.methodChanges.getValue("Nulls.setName")
+        assertThat(setName.hasParameterTypesChanged()).isFalse()
+        assertThat(setName.parameterChanges).hasSize(1)
+        assertThat(setName.parameterChanges[0].hasTypeChanged()).isFalse()
+        assertThat(setName.parameterChanges[0].hasNullabilityChanged()).isTrue()
+
+        val getItems = tracked.methodChanges.getValue("Nulls.getItems")
+        assertThat(getItems.hasReturnTypeChanged()).isFalse()
+        assertThat(getItems.hasReturnNullabilityChanged()).isTrue()
+
+        val setWildcard = tracked.methodChanges.getValue("Nulls.setWildcard")
+        assertThat(setWildcard.hasParameterTypesChanged()).isFalse()
+        assertThat(setWildcard.parameterChanges).hasSize(1)
+        assertThat(setWildcard.parameterChanges[0].hasTypeChanged()).isFalse()
+        assertThat(setWildcard.parameterChanges[0].hasNullabilityChanged()).isTrue()
+
+        val label = tracked.fieldChanges.getValue("Nulls.label")
+        assertThat(label.hasTypeChanged()).isFalse()
+        assertThat(label.hasNullabilityChanged()).isTrue()
+
+        val tags = tracked.fieldChanges.getValue("Nulls.tags")
+        assertThat(tags.hasTypeChanged()).isFalse()
+        assertThat(tags.hasNullabilityChanged()).isTrue()
+
+        val disabled =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0").setShouldTrackNullability(false).build(),
+            )
+        assertThat(disabled.events).containsExactly("start:1.0->2.0", "end").inOrder()
+    }
+
+    @Test
+    fun `nested undefined to nonnull type variable nullability changes are tracked`() {
+        val oldApi =
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  public class Base<T> {
+                    ctor public Base();
+                  }
+                  public interface Iface<T> {
+                  }
+                  public class Sub<T> extends test.pkg.Base<T> implements test.pkg.Iface<T> {
+                    ctor public Sub();
+                    method public java.util.List<T> getList();
+                    method public void setWildcard(java.util.List<? extends T>);
+                    field public T[] items;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  public class Base<T> {
+                    ctor public Base();
+                  }
+                  public interface Iface<T> {
+                  }
+                  public class Sub<T> extends test.pkg.Base<@androidx.annotation.NonNull T> implements test.pkg.Iface<@androidx.annotation.NonNull T> {
+                    ctor public Sub();
+                    method public java.util.List<@androidx.annotation.NonNull T> getList();
+                    method public void setWildcard(java.util.List<? extends @androidx.annotation.NonNull T>);
+                    field public @androidx.annotation.NonNull T[] items;
+                  }
+                }
+            """
+        // Verify the fixture isolates nested UNDEFINED -> NONNULL transitions (identical outer
+        // PLATFORM nullability on both sides).
+        val oldSub = parse(oldApi, "old.txt").findApiClass("test.pkg.Sub")!!
+        val newSub = parse(newApi, "new.txt").findApiClass("test.pkg.Sub")!!
+        val oldListType = oldSub.methods.single { it.name == "getList" }.returnType as ApiClassType
+        val newListType = newSub.methods.single { it.name == "getList" }.returnType as ApiClassType
+        assertThat(oldListType.nullability).isEqualTo(ApiNullability.PLATFORM)
+        assertThat(newListType.nullability).isEqualTo(ApiNullability.PLATFORM)
+        assertThat(oldListType.arguments.single().nullability).isEqualTo(ApiNullability.UNDEFINED)
+        assertThat(newListType.arguments.single().nullability).isEqualTo(ApiNullability.NONNULL)
+        val oldArrayType = oldSub.findField("items")!!.type as ApiArrayType
+        val newArrayType = newSub.findField("items")!!.type as ApiArrayType
+        assertThat(oldArrayType.nullability).isEqualTo(ApiNullability.PLATFORM)
+        assertThat(newArrayType.nullability).isEqualTo(ApiNullability.PLATFORM)
+        assertThat(oldArrayType.componentType.nullability).isEqualTo(ApiNullability.UNDEFINED)
+        assertThat(newArrayType.componentType.nullability).isEqualTo(ApiNullability.NONNULL)
+
+        val tracked = runDiff(oldApi, newApi)
+
+        val subChange = tracked.classChanges.getValue("Sub")
+        assertThat(subChange.hasSuperClassChanged()).isTrue()
+        assertThat(subChange.removedInterfaces.map { it.qualifiedName })
+            .containsExactly("test.pkg.Iface")
+        assertThat(subChange.addedInterfaces.map { it.qualifiedName })
+            .containsExactly("test.pkg.Iface")
+
+        val getList = tracked.methodChanges.getValue("Sub.getList")
+        assertThat(getList.hasReturnTypeChanged()).isFalse()
+        assertThat(getList.hasReturnNullabilityChanged()).isTrue()
+
+        val setWildcard = tracked.methodChanges.getValue("Sub.setWildcard")
+        assertThat(setWildcard.hasParameterTypesChanged()).isFalse()
+        assertThat(setWildcard.parameterChanges).hasSize(1)
+        assertThat(setWildcard.parameterChanges[0].hasTypeChanged()).isFalse()
+        assertThat(setWildcard.parameterChanges[0].hasNullabilityChanged()).isTrue()
+
+        val items = tracked.fieldChanges.getValue("Sub.items")
+        assertThat(items.hasTypeChanged()).isFalse()
+        assertThat(items.hasNullabilityChanged()).isTrue()
+
+        val disabled =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0").setShouldTrackNullability(false).build(),
+            )
+        assertThat(disabled.events).containsExactly("start:1.0->2.0", "end").inOrder()
+    }
+
+    @Test
+    fun `java nullability annotations report nullability change without annotation diff`() {
+        val oldApi =
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  public class Annotated {
+                    ctor public Annotated(String);
+                    method public String getName();
+                    method public void setName(@androidx.annotation.Nullable String);
+                    field public String label;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  public class Annotated {
+                    ctor public Annotated(@androidx.annotation.NonNull String);
+                    method @androidx.annotation.Nullable public String getName();
+                    method public void setName(@androidx.annotation.NonNull String);
+                    field @androidx.annotation.NonNull public String label;
+                  }
+                }
+            """
+        val tracked = runDiff(oldApi, newApi)
+
+        val ctorChange = tracked.constructorChanges.getValue("Annotated(java.lang.String)")
+        assertThat(ctorChange.annotationChanges.isEmpty).isTrue()
+        assertThat(ctorChange.parameterChanges).hasSize(1)
+        assertThat(ctorChange.parameterChanges[0].hasTypeChanged()).isFalse()
+        assertThat(ctorChange.parameterChanges[0].hasNullabilityChanged()).isTrue()
+        assertThat(ctorChange.parameterChanges[0].annotationChanges.isEmpty).isTrue()
+
+        val getName = tracked.methodChanges.getValue("Annotated.getName")
+        assertThat(getName.hasReturnTypeChanged()).isFalse()
+        assertThat(getName.hasReturnNullabilityChanged()).isTrue()
+        assertThat(getName.annotationChanges.isEmpty).isTrue()
+
+        val setName = tracked.methodChanges.getValue("Annotated.setName")
+        assertThat(setName.parameterChanges).hasSize(1)
+        assertThat(setName.parameterChanges[0].hasTypeChanged()).isFalse()
+        assertThat(setName.parameterChanges[0].hasNullabilityChanged()).isTrue()
+        assertThat(setName.parameterChanges[0].annotationChanges.isEmpty).isTrue()
+
+        val label = tracked.fieldChanges.getValue("Annotated.label")
+        assertThat(label.hasTypeChanged()).isFalse()
+        assertThat(label.hasNullabilityChanged()).isTrue()
+        assertThat(label.annotationChanges.isEmpty).isTrue()
+
+        val disabled =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0").setShouldTrackNullability(false).build(),
+            )
+        assertThat(disabled.events).containsExactly("start:1.0->2.0", "end").inOrder()
+    }
+
+    @Test
+    fun `simultaneous type and nullability changes are reported independently`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Combined {
+                    method public String returnBoth();
+                    method public String returnTypeOnly();
+                    method public void paramBoth(String);
+                    method public void paramTypeOnly(String);
+                    field public String fieldBoth;
+                    field public String fieldTypeOnly;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Combined {
+                    method public CharSequence? returnBoth();
+                    method public CharSequence returnTypeOnly();
+                    method public void paramBoth(CharSequence?);
+                    method public void paramTypeOnly(CharSequence);
+                    field public CharSequence? fieldBoth;
+                    field public CharSequence fieldTypeOnly;
+                  }
+                }
+            """
+        val tracked = runDiff(oldApi, newApi)
+
+        val returnBoth = tracked.methodChanges.getValue("Combined.returnBoth")
+        assertThat(returnBoth.hasReturnTypeChanged()).isTrue()
+        assertThat(returnBoth.hasReturnNullabilityChanged()).isTrue()
+
+        val returnTypeOnly = tracked.methodChanges.getValue("Combined.returnTypeOnly")
+        assertThat(returnTypeOnly.hasReturnTypeChanged()).isTrue()
+        assertThat(returnTypeOnly.hasReturnNullabilityChanged()).isFalse()
+
+        val paramBoth = tracked.methodChanges.getValue("Combined.paramBoth")
+        assertThat(paramBoth.hasParameterTypesChanged()).isTrue()
+        assertThat(paramBoth.parameterChanges).hasSize(1)
+        assertThat(paramBoth.parameterChanges[0].hasTypeChanged()).isTrue()
+        assertThat(paramBoth.parameterChanges[0].hasNullabilityChanged()).isTrue()
+
+        val paramTypeOnly = tracked.methodChanges.getValue("Combined.paramTypeOnly")
+        assertThat(paramTypeOnly.hasParameterTypesChanged()).isTrue()
+        assertThat(paramTypeOnly.parameterChanges).hasSize(1)
+        assertThat(paramTypeOnly.parameterChanges[0].hasTypeChanged()).isTrue()
+        assertThat(paramTypeOnly.parameterChanges[0].hasNullabilityChanged()).isFalse()
+
+        val fieldBoth = tracked.fieldChanges.getValue("Combined.fieldBoth")
+        assertThat(fieldBoth.hasTypeChanged()).isTrue()
+        assertThat(fieldBoth.hasNullabilityChanged()).isTrue()
+
+        val fieldTypeOnly = tracked.fieldChanges.getValue("Combined.fieldTypeOnly")
+        assertThat(fieldTypeOnly.hasTypeChanged()).isTrue()
+        assertThat(fieldTypeOnly.hasNullabilityChanged()).isFalse()
     }
 
     private class RecordingListener : ApiDiffListener {

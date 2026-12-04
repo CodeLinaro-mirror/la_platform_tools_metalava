@@ -100,6 +100,9 @@ interface ApiParameterChange {
     /** Returns `true` when the parameter type changed. */
     fun hasTypeChanged(): Boolean
 
+    /** Returns `true` when the parameter type nullability changed. */
+    fun hasNullabilityChanged(): Boolean
+
     /** Modifier and deprecation changes on this parameter. */
     val modifierChanges: ApiModifierChanges
 
@@ -220,6 +223,9 @@ interface ApiMethodChange {
     /** Returns `true` when the return type changed. */
     fun hasReturnTypeChanged(): Boolean
 
+    /** Returns `true` when the return type nullability changed. */
+    fun hasReturnNullabilityChanged(): Boolean
+
     /**
      * Returns `true` when the parameter list count or types changed (e.g. merged signature change).
      */
@@ -252,6 +258,9 @@ interface ApiMethodChange {
 interface ApiFieldChange {
     /** Returns `true` when the field type changed. */
     fun hasTypeChanged(): Boolean
+
+    /** Returns `true` when the field type nullability changed. */
+    fun hasNullabilityChanged(): Boolean
 
     /**
      * Returns `true` when the compile-time constant value changed (including `null` <-> non-null).

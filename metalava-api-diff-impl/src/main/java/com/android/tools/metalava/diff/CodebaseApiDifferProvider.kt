@@ -36,7 +36,6 @@ import com.android.tools.metalava.api.diff.ApiPackageDiffStats
 import com.android.tools.metalava.api.diff.ApiParameterChange
 import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiCallable
-import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiConstructor
@@ -45,20 +44,29 @@ import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiModifiers
+import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiParameter
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiVisibility
+import com.android.tools.metalava.model.ArrayTypeItem
+import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
+import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.JAVA_LANG_DEPRECATED
 import com.android.tools.metalava.model.JAVA_LANG_OBJECT
+import com.android.tools.metalava.model.LambdaTypeItem
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
+import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.TypeItem
+import com.android.tools.metalava.model.VariableTypeItem
+import com.android.tools.metalava.model.WildcardTypeItem
 import com.android.tools.metalava.model.comparison.CodebaseComparator
 import com.android.tools.metalava.model.comparison.ComparisonVisitor
 import java.io.PrintWriter
@@ -717,9 +725,13 @@ private class DiffEngine(
     /** Computes declaration-level differences between matched classes [old] and [new]. */
     private fun diffClass(old: ClassItem, new: ClassItem): ApiClassChange {
         val kindChanged = old.kind != new.kind
-        val superClassChanged = effectiveSuperClassType(old) != effectiveSuperClassType(new)
+        val superClassChanged =
+            effectiveSuperClassType(old, options.shouldTrackNullability) !=
+                effectiveSuperClassType(new, options.shouldTrackNullability)
         val (removedInterfaces, addedInterfaces) =
-            diffTypeLists(old.interfaceTypes, new.interfaceTypes)
+            diffTypeLists(old.interfaceTypes, new.interfaceTypes) {
+                classTypeComparisonKey(it, options.shouldTrackNullability)
+            }
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
         val annotationChanges =
             if (options.shouldTrackAnnotations) {
@@ -776,6 +788,9 @@ private class DiffEngine(
     /** Computes declaration differences between matched methods [old] and [new]. */
     private fun diffMethod(old: MethodItem, new: MethodItem): ApiMethodChange? {
         val returnTypeChanged = old.returnType.toTypeString() != new.returnType.toTypeString()
+        val returnNullabilityChanged =
+            options.shouldTrackNullability &&
+                typeNullabilityDiffers(old.returnType, new.returnType, returnTypeChanged)
         val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
@@ -788,6 +803,7 @@ private class DiffEngine(
         val docChange = diffDocumentation(old, new)
         val changed =
             returnTypeChanged ||
+                returnNullabilityChanged ||
                 parameterTypesChanged ||
                 parameterChanges.isNotEmpty() ||
                 removedThrows.isNotEmpty() ||
@@ -798,6 +814,7 @@ private class DiffEngine(
         if (!changed) return null
         return SimpleApiMethodChange(
             returnTypeChanged = returnTypeChanged,
+            returnNullabilityChanged = returnNullabilityChanged,
             parameterTypesChanged = parameterTypesChanged,
             parameterChanges = parameterChanges,
             removedThrowsTypes = removedThrows,
@@ -811,6 +828,9 @@ private class DiffEngine(
     /** Computes declaration differences between matched fields [old] and [new]. */
     private fun diffField(old: FieldItem, new: FieldItem): ApiFieldChange? {
         val typeChanged = old.type.toTypeString() != new.type.toTypeString()
+        val nullabilityChanged =
+            options.shouldTrackNullability &&
+                typeNullabilityDiffers(old.type, new.type, typeChanged)
         val constantValueChanged = old.constantValue != new.constantValue
         val enumConstantChanged = old.isEnumConstant != new.isEnumConstant
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
@@ -823,6 +843,7 @@ private class DiffEngine(
         val docChange = diffDocumentation(old, new)
         val changed =
             typeChanged ||
+                nullabilityChanged ||
                 constantValueChanged ||
                 enumConstantChanged ||
                 !modifierChanges.isEmpty ||
@@ -831,6 +852,7 @@ private class DiffEngine(
         if (!changed) return null
         return SimpleApiFieldChange(
             typeChanged = typeChanged,
+            nullabilityChanged = nullabilityChanged,
             constantValueChanged = constantValueChanged,
             enumConstantChanged = enumConstantChanged,
             modifierChanges = modifierChanges,
@@ -841,8 +863,8 @@ private class DiffEngine(
 
     /** Computes parameter type changes and per-position diffs between [old] and [new]. */
     private fun diffParameters(
-        old: ApiCallable,
-        new: ApiCallable,
+        old: CallableItem,
+        new: CallableItem,
     ): Pair<Boolean, List<ApiParameterChange>> {
         val oldParams = old.parameters
         val newParams = new.parameters
@@ -855,6 +877,9 @@ private class DiffEngine(
             val oldParam = oldParams[index]
             val newParam = newParams[index]
             val typeChanged = oldParam.type.toTypeString() != newParam.type.toTypeString()
+            val nullabilityChanged =
+                options.shouldTrackNullability &&
+                    typeNullabilityDiffers(oldParam.type, newParam.type, typeChanged)
             if (typeChanged) {
                 anyTypeChanged = true
             }
@@ -865,13 +890,19 @@ private class DiffEngine(
                 } else {
                     EMPTY_ANNOTATION_CHANGES
                 }
-            if (typeChanged || !modifierChanges.isEmpty || !annotationChanges.isEmpty) {
+            if (
+                typeChanged ||
+                    nullabilityChanged ||
+                    !modifierChanges.isEmpty ||
+                    !annotationChanges.isEmpty
+            ) {
                 changes.add(
                     SimpleApiParameterChange(
                         index = index,
                         oldParameter = oldParam,
                         newParameter = newParam,
                         typeChanged = typeChanged,
+                        nullabilityChanged = nullabilityChanged,
                         modifierChanges = modifierChanges,
                         annotationChanges = annotationChanges,
                     )
@@ -1029,33 +1060,170 @@ private val CALLABLE_SIGNATURE_COMPARATOR: Comparator<ApiCallable> = Comparator 
 private val METHOD_COMPARATOR: Comparator<ApiMethod> =
     compareBy<ApiMethod> { it.name }.then(CALLABLE_SIGNATURE_COMPARATOR)
 
-/** Returns [cls]'s superclass type string, treating `java.lang.Object` as `null`. */
-private fun effectiveSuperClassType(cls: ApiClass): String? {
-    val superType = cls.superClassType ?: return null
-    return if (superType.qualifiedName == JAVA_LANG_OBJECT) null else superType.toTypeString()
+/**
+ * Returns `true` when [old] and [new] differ in top-level [TypeItem.nullability], or when their
+ * base types match and any nested/component nullability differs (such as `List<String>` vs.
+ * `List<String?>`, `List<T>` vs. `List<@NonNull T>`, `String[]` vs. `String?[]`, or wildcard
+ * bounds).
+ */
+private fun typeNullabilityDiffers(
+    old: TypeItem,
+    new: TypeItem,
+    baseTypeChanged: Boolean,
+): Boolean =
+    old.nullability != new.nullability || (!baseTypeChanged && nestedNullabilityDiffers(old, new))
+
+/**
+ * Recursively compares nested [TypeItem.nullability] across structurally matching types so all four
+ * [ApiNullability] states (including [ApiNullability.UNDEFINED] vs. [ApiNullability.NONNULL]) are
+ * distinguished at every nesting level.
+ */
+private fun nestedNullabilityDiffers(old: TypeItem, new: TypeItem): Boolean {
+    if (old is LambdaTypeItem && new is LambdaTypeItem) {
+        val oldInputs = listOfNotNull(old.receiverType) + old.parameterTypes
+        val newInputs = listOfNotNull(new.receiverType) + new.parameterTypes
+        return (oldInputs.size == newInputs.size &&
+            oldInputs.indices.any { i ->
+                typeNullabilityDiffers(oldInputs[i], newInputs[i], baseTypeChanged = false)
+            }) || typeNullabilityDiffers(old.returnType, new.returnType, baseTypeChanged = false)
+    }
+    val oldNorm = if (old is LambdaTypeItem) old.asJvmClassType() else old
+    val newNorm = if (new is LambdaTypeItem) new.asJvmClassType() else new
+    return when {
+        oldNorm is ClassTypeItem && newNorm is ClassTypeItem -> {
+            optionalTypeNullabilityDiffers(oldNorm.outerClassType, newNorm.outerClassType) ||
+                (oldNorm.arguments.size == newNorm.arguments.size &&
+                    oldNorm.arguments.indices.any { i ->
+                        typeNullabilityDiffers(
+                            oldNorm.arguments[i],
+                            newNorm.arguments[i],
+                            baseTypeChanged = false,
+                        )
+                    })
+        }
+        oldNorm is ArrayTypeItem && newNorm is ArrayTypeItem ->
+            typeNullabilityDiffers(
+                oldNorm.componentType,
+                newNorm.componentType,
+                baseTypeChanged = false,
+            )
+        oldNorm is WildcardTypeItem && newNorm is WildcardTypeItem ->
+            if (oldNorm.superBound != null || newNorm.superBound != null) {
+                optionalTypeNullabilityDiffers(oldNorm.superBound, newNorm.superBound)
+            } else {
+                optionalTypeNullabilityDiffers(oldNorm.extendsBound, newNorm.extendsBound)
+            }
+        else -> false
+    }
+}
+
+private fun optionalTypeNullabilityDiffers(old: TypeItem?, new: TypeItem?): Boolean =
+    old != null && new != null && typeNullabilityDiffers(old, new, baseTypeChanged = false)
+
+/**
+ * Returns a comparison key for [type], encoding all four [ApiNullability] states on the type and
+ * its nested components when [trackNullability] is `true`.
+ */
+private fun classTypeComparisonKey(type: ClassTypeItem, trackNullability: Boolean): String =
+    if (trackNullability) {
+        buildString { appendTypeKeyWithNullability(type) }
+    } else {
+        type.toTypeString()
+    }
+
+/**
+ * Appends a canonical key for [type] that encodes every node's [ApiNullability] explicitly so
+ * [ApiNullability.UNDEFINED] and [ApiNullability.NONNULL] never collide.
+ */
+private fun StringBuilder.appendTypeKeyWithNullability(type: TypeItem) {
+    when (type) {
+        is LambdaTypeItem -> appendTypeKeyWithNullability(type.asJvmClassType())
+        is ClassTypeItem -> {
+            val outer = type.outerClassType
+            if (outer != null) {
+                appendTypeKeyWithNullability(outer)
+                append('.')
+                append(type.className)
+            } else {
+                append(type.qualifiedName)
+            }
+            if (type.arguments.isNotEmpty()) {
+                append('<')
+                type.arguments.forEachIndexed { index, arg ->
+                    if (index > 0) append(',')
+                    appendTypeKeyWithNullability(arg)
+                }
+                append('>')
+            }
+            appendNullabilityTag(type.nullability)
+        }
+        is ArrayTypeItem -> {
+            appendTypeKeyWithNullability(type.componentType)
+            append(if (type.isVarargs) "..." else "[]")
+            appendNullabilityTag(type.nullability)
+        }
+        is WildcardTypeItem -> {
+            append('?')
+            val superBound = type.superBound
+            if (superBound != null) {
+                append(" super ")
+                appendTypeKeyWithNullability(superBound)
+            } else {
+                val extendsBound = type.extendsBound
+                if (extendsBound != null) {
+                    append(" extends ")
+                    appendTypeKeyWithNullability(extendsBound)
+                }
+            }
+            appendNullabilityTag(type.nullability)
+        }
+        is VariableTypeItem -> {
+            append(type.name)
+            appendNullabilityTag(type.nullability)
+        }
+        is PrimitiveTypeItem -> {
+            append(type.kind.primitiveName)
+            appendNullabilityTag(type.nullability)
+        }
+        else -> {
+            append(type.toTypeString())
+            appendNullabilityTag(type.nullability)
+        }
+    }
+}
+
+private fun StringBuilder.appendNullabilityTag(nullability: ApiNullability) {
+    append('#')
+    append(nullability.name)
 }
 
 /**
- * Computes removed and added [ApiType] entries between [oldTypes] and [newTypes], keyed by full
- * type string (preserving generic type arguments and distinguishing type variables with the same
- * erasure) and sorted ascending.
+ * Returns [cls]'s superclass type comparison key, treating `java.lang.Object` as `null` and
+ * including generic type-argument nullability when [trackNullability] is `true`.
+ */
+private fun effectiveSuperClassType(cls: ClassItem, trackNullability: Boolean): String? {
+    val superType = cls.superClassType ?: return null
+    return if (superType.qualifiedName == JAVA_LANG_OBJECT) {
+        null
+    } else {
+        classTypeComparisonKey(superType, trackNullability)
+    }
+}
+
+/**
+ * Computes removed and added [ApiType] entries between [oldTypes] and [newTypes], keyed by
+ * [keySelector] (defaulting to [ApiType.toTypeString]) and sorted ascending.
  */
 private fun <T : ApiType> diffTypeLists(
     oldTypes: List<T>,
     newTypes: List<T>,
+    keySelector: (T) -> String = { it.toTypeString() },
 ): Pair<List<T>, List<T>> {
-    val oldKeys = oldTypes.mapTo(mutableSetOf()) { it.toTypeString() }
-    val newKeys = newTypes.mapTo(mutableSetOf()) { it.toTypeString() }
+    val oldKeys = oldTypes.mapTo(mutableSetOf(), keySelector)
+    val newKeys = newTypes.mapTo(mutableSetOf(), keySelector)
     val removed =
-        oldTypes
-            .filter { it.toTypeString() !in newKeys }
-            .sortedBy { it.toTypeString() }
-            .unmodifiable()
-    val added =
-        newTypes
-            .filter { it.toTypeString() !in oldKeys }
-            .sortedBy { it.toTypeString() }
-            .unmodifiable()
+        oldTypes.filter { keySelector(it) !in newKeys }.sortedBy(keySelector).unmodifiable()
+    val added = newTypes.filter { keySelector(it) !in oldKeys }.sortedBy(keySelector).unmodifiable()
     return Pair(removed, added)
 }
 
@@ -1178,10 +1346,13 @@ private class SimpleApiParameterChange(
     override val oldParameter: ApiParameter,
     override val newParameter: ApiParameter,
     private val typeChanged: Boolean,
+    private val nullabilityChanged: Boolean,
     override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
 ) : ApiParameterChange {
     override fun hasTypeChanged(): Boolean = typeChanged
+
+    override fun hasNullabilityChanged(): Boolean = nullabilityChanged
 }
 
 /** Concrete [ApiDocChange] implementation produced by [CodebaseApiDifferProvider]. */
@@ -1241,6 +1412,7 @@ private class SimpleApiConstructorChange(
 /** Concrete [ApiMethodChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiMethodChange(
     private val returnTypeChanged: Boolean,
+    private val returnNullabilityChanged: Boolean,
     private val parameterTypesChanged: Boolean,
     override val parameterChanges: List<ApiParameterChange>,
     override val removedThrowsTypes: List<ApiType>,
@@ -1251,12 +1423,15 @@ private class SimpleApiMethodChange(
 ) : ApiMethodChange {
     override fun hasReturnTypeChanged(): Boolean = returnTypeChanged
 
+    override fun hasReturnNullabilityChanged(): Boolean = returnNullabilityChanged
+
     override fun hasParameterTypesChanged(): Boolean = parameterTypesChanged
 }
 
 /** Concrete [ApiFieldChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiFieldChange(
     private val typeChanged: Boolean,
+    private val nullabilityChanged: Boolean,
     private val constantValueChanged: Boolean,
     private val enumConstantChanged: Boolean,
     override val modifierChanges: ApiModifierChanges,
@@ -1264,6 +1439,8 @@ private class SimpleApiFieldChange(
     override val docChange: ApiDocChange?,
 ) : ApiFieldChange {
     override fun hasTypeChanged(): Boolean = typeChanged
+
+    override fun hasNullabilityChanged(): Boolean = nullabilityChanged
 
     override fun hasConstantValueChanged(): Boolean = constantValueChanged
 

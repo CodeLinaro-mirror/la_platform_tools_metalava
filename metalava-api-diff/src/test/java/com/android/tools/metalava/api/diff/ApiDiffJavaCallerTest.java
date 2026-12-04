@@ -41,6 +41,7 @@ public class ApiDiffJavaCallerTest {
                         .setPackageFilter(pkgFilter)
                         .setClassFilter(clsFilter)
                         .setShouldTrackAnnotations(true)
+                        .setShouldTrackNullability(false)
                         .setShouldTrackImplementationModifiers(true)
                         .setShouldMergeSingleSignatureChanges(false)
                         .setShouldTrackPackageAnnotations(false)
@@ -54,6 +55,7 @@ public class ApiDiffJavaCallerTest {
         assertThat(options.getPackageFilter()).isSameInstanceAs(pkgFilter);
         assertThat(options.getClassFilter()).isSameInstanceAs(clsFilter);
         assertThat(options.shouldTrackAnnotations()).isTrue();
+        assertThat(options.shouldTrackNullability()).isFalse();
         assertThat(options.shouldTrackImplementationModifiers()).isTrue();
         assertThat(options.shouldMergeSingleSignatureChanges()).isFalse();
         assertThat(options.shouldTrackPackageAnnotations()).isFalse();
@@ -136,6 +138,7 @@ public class ApiDiffJavaCallerTest {
                             param.getOldParameter();
                             param.getNewParameter();
                             param.hasTypeChanged();
+                            param.hasNullabilityChanged();
                             param.getModifierChanges();
                             param.getAnnotationChanges();
                         }
@@ -150,6 +153,7 @@ public class ApiDiffJavaCallerTest {
                     public void onChangedMethod(
                             ApiMethod oldMethod, ApiMethod newMethod, ApiMethodChange changes) {
                         changes.hasReturnTypeChanged();
+                        changes.hasReturnNullabilityChanged();
                         changes.hasParameterTypesChanged();
                         changes.getParameterChanges();
                         changes.getRemovedThrowsTypes();
@@ -163,6 +167,7 @@ public class ApiDiffJavaCallerTest {
                     public void onChangedField(
                             ApiField oldField, ApiField newField, ApiFieldChange changes) {
                         changes.hasTypeChanged();
+                        changes.hasNullabilityChanged();
                         changes.hasConstantValueChanged();
                         changes.hasEnumConstantChanged();
                         changes.getModifierChanges();
