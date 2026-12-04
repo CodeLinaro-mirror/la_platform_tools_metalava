@@ -21,5 +21,14 @@ interface ApiMember : ApiItem {
     /** Simple name of this member. */
     val name: String
 
+    /**
+     * Target languages in which this member is visible (defaults to all three [ApiTargetLanguage]
+     * values when no target-language modifier is written).
+     *
+     * Named `supportedTargetLanguages` to avoid a JVM getter clash with internal
+     * `Item.targetLanguages`.
+     */
+    val supportedTargetLanguages: Set<ApiTargetLanguage>
+
     override val containingClass: ApiClass
 }

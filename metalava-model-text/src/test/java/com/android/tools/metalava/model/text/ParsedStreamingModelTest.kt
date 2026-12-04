@@ -353,6 +353,24 @@ class ParsedStreamingModelTest {
         val castParam = box.methods.single().typeParameters.single()
         assertEquals("R", castParam.name)
         assertTrue(castParam.isReified)
+        assertEquals(
+            setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE),
+            box.methods.single().supportedTargetLanguages,
+        )
+        val restricted =
+            parseSingleClass(
+                """
+                    package test.pkg {
+                      public class Restricted {
+                        method @InaccessibleFromKotlin public void javaOnly();
+                      }
+                    }
+                """
+            )
+        assertEquals(
+            setOf(ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE),
+            restricted.methods.single().supportedTargetLanguages,
+        )
 
         val anno =
             parseSingleClass(

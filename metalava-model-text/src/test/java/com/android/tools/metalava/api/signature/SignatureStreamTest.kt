@@ -573,6 +573,11 @@ class SignatureStreamTest {
         for ((ef, sf) in eager.fields.zip(streamed.fields)) {
             val fctx = "$ctx.${ef.name}"
             assertEquals(ef.name, sf.name, "$fctx name")
+            assertEquals(
+                ef.supportedTargetLanguages,
+                sf.supportedTargetLanguages,
+                "$fctx targetLanguages",
+            )
             assertEquals(ef.isEnumConstant, sf.isEnumConstant, "$fctx isEnumConstant")
             assertEquals(ef.modifiers.visibility, sf.modifiers.visibility, "$fctx visibility")
             assertEquals(ef.modifiers.modifiers, sf.modifiers.modifiers, "$fctx modifiers")
@@ -644,6 +649,11 @@ class SignatureStreamTest {
         syntheticNullability: Set<String>,
     ) {
         assertEquals(eager.name, streamed.name, "$ctx name")
+        assertEquals(
+            eager.supportedTargetLanguages,
+            streamed.supportedTargetLanguages,
+            "$ctx targetLanguages",
+        )
         assertTypeParametersParity(ctx, eager.typeParameters, streamed.typeParameters)
         assertEquals(eager.modifiers.visibility, streamed.modifiers.visibility, "$ctx visibility")
         assertEquals(eager.modifiers.modifiers, streamed.modifiers.modifiers, "$ctx modifiers")

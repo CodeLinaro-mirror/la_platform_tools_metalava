@@ -162,8 +162,10 @@ package com.android.tools.metalava.api.model {
 
   public interface ApiMember extends com.android.tools.metalava.api.model.ApiItem {
     method @InaccessibleFromKotlin public String getName();
+    method @InaccessibleFromKotlin public java.util.Set<com.android.tools.metalava.api.model.ApiTargetLanguage> getSupportedTargetLanguages();
     property public abstract com.android.tools.metalava.api.model.ApiClass containingClass;
     property public abstract String name;
+    property public abstract java.util.Set<com.android.tools.metalava.api.model.ApiTargetLanguage> supportedTargetLanguages;
   }
 
   public interface ApiMethod extends com.android.tools.metalava.api.model.ApiCallable {

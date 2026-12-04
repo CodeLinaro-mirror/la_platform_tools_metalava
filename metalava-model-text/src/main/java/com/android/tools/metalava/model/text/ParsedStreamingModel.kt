@@ -451,6 +451,9 @@ internal class ParsedConstructor(
     override val containingClass: ApiClass
         get() = owner
 
+    override val supportedTargetLanguages: Set<ApiTargetLanguage> =
+        targetLanguages.toApiTargetLanguages()
+
     override val containingPackage: ApiPackage
         get() = owner.containingPackage
 
@@ -523,6 +526,9 @@ internal class ParsedMethod(
     override val containingClass: ApiClass
         get() = owner
 
+    override val supportedTargetLanguages: Set<ApiTargetLanguage> =
+        targetLanguages.toApiTargetLanguages()
+
     override val containingPackage: ApiPackage
         get() = owner.containingPackage
 
@@ -585,6 +591,9 @@ internal class ParsedField(
 
     override val containingClass: ApiClass
         get() = owner
+
+    override val supportedTargetLanguages: Set<ApiTargetLanguage> =
+        targetLanguages.toApiTargetLanguages()
 
     override val containingPackage: ApiPackage
         get() = owner.containingPackage

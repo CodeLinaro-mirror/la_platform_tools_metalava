@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiMember
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 
 interface MemberItem : ClassContentItem, SelectableItem, ApiMember {
     /**
@@ -24,6 +25,9 @@ interface MemberItem : ClassContentItem, SelectableItem, ApiMember {
      * simple name
      */
     override val name: String
+
+    override val supportedTargetLanguages: Set<ApiTargetLanguage>
+        get() = targetLanguages.toApiTargetLanguages()
 
     /** Returns the internal name of the method, as seen in bytecode */
     fun internalName(): String = name

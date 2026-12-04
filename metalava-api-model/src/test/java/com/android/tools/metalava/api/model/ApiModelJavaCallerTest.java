@@ -98,6 +98,12 @@ public class ApiModelJavaCallerTest {
 
         ApiField found = cdef.findField("FAST");
         assertThat(found).isNotNull();
+        ApiMember member = found;
+        assertThat(member.getSupportedTargetLanguages())
+                .containsExactly(
+                        ApiTargetLanguage.KOTLIN,
+                        ApiTargetLanguage.JAVA,
+                        ApiTargetLanguage.BYTECODE);
         assertThat(found.isEnumConstant()).isTrue();
         assertThat(found.getConstantValue().asString()).isEqualTo("fast");
         assertThat(found.getConstantValue().toValueString()).isEqualTo("\"fast\"");

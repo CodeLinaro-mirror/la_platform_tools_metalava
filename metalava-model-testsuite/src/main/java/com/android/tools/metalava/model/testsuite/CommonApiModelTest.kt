@@ -25,6 +25,7 @@ import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.api.model.ApiWildcardType
 import com.android.tools.metalava.api.model.isFinal
@@ -188,6 +189,10 @@ class CommonApiModelTest : BaseModelTest() {
 
             val flagField = assertNotNull(apiOuter.findField("FLAG_NAME"))
             assertFalse(flagField.isEnumConstant)
+            assertEquals(
+                setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE),
+                flagField.supportedTargetLanguages,
+            )
             assertEquals("flag_value", flagField.constantValue?.asString())
             assertTrue(flagField.modifiers.isPublic)
             assertTrue(flagField.modifiers.isStatic)
@@ -241,6 +246,36 @@ class CommonApiModelTest : BaseModelTest() {
             assertEquals("CONST", refVal.fieldName)
             assertSame(constField, refVal.resolve())
             assertIs<ApiItem>(constField)
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE)
+    @Test
+    fun `Test restricted member supportedTargetLanguages`() {
+        runCodebaseTest(
+            signature(
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Foo {
+                        method @InaccessibleFromKotlin public void javaOnly();
+                        method public void allTargets();
+                      }
+                    }
+                """
+            ),
+        ) {
+            val foo = assertNotNull((codebase as ApiCodebase).findApiClass("test.pkg.Foo"))
+            val javaOnly = foo.methods.single { it.name == "javaOnly" }
+            assertEquals(
+                setOf(ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE),
+                javaOnly.supportedTargetLanguages,
+            )
+            val allTargets = foo.methods.single { it.name == "allTargets" }
+            assertEquals(
+                setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE),
+                allTargets.supportedTargetLanguages,
+            )
         }
     }
 }
