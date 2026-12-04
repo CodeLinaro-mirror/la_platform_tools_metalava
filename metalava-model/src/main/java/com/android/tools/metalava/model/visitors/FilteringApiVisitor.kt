@@ -304,6 +304,9 @@ class FilteringApiVisitor(
         override val containingClass: ClassItem
             get() = FilteringClassItem(delegate.containingClass)
 
+        override val type: ClassTypeItem
+            get() = returnType
+
         override val returnType: ClassTypeItem
             get() = filteredReturnType(delegate) as ClassTypeItem
 
