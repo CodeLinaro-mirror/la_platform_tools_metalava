@@ -16,10 +16,14 @@
 
 package com.android.tools.metalava.lint
 
+import com.android.tools.metalava.AD_SERVICES_EXTENSION_ID
 import com.android.tools.metalava.CUR_DEVELOPMENT_SDK
 import com.android.tools.metalava.JAVA_LANG_ERROR
 import com.android.tools.metalava.JAVA_LANG_RUNTIME_EXCEPTION
 import com.android.tools.metalava.KotlinInteropChecks
+import com.android.tools.metalava.MIN_DESSERT_SDK
+import com.android.tools.metalava.S_V2_SDK
+import com.android.tools.metalava.isValidSdkExtensionFloor
 import com.android.tools.metalava.lint.ApiLint.PackageRank.Companion.INVALID_RANK
 import com.android.tools.metalava.lint.ApiLintIssues.ABSTRACT_INNER
 import com.android.tools.metalava.lint.ApiLintIssues.ACRONYM_NAME
@@ -206,6 +210,7 @@ import com.android.tools.metalava.reporter.FileLocation
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.Reporter
 import com.android.tools.metalava.reporter.Severity
+import com.android.tools.metalava.sdkExtensionFloor
 import java.util.Locale
 
 /**
@@ -3850,50 +3855,6 @@ private constructor(
                 "android.util.ArrayMap",
             )
     }
-}
-
-/**
- * The minimum valid `@SdkExtensionApi` floor for a dessert release based SDK extension, i.e.
- * `android.os.Build.VERSION_CODES.R`, the first release with SDK extensions.
- */
-private const val MIN_DESSERT_SDK = 30
-
-/**
- * The `android.os.Build.VERSION_CODES.S_V2` SDK version, i.e. Android 12L, which is not a valid
- * `@SdkExtensionApi` floor as it does not have its own SDK extension.
- */
-private const val S_V2_SDK = 32
-
-/**
- * The `android.os.ext.SdkExtensions.AD_SERVICES` SDK extension id, which is independent of the
- * dessert releases and so cannot be mixed with dessert release floors on enclosing classes.
- */
-private const val AD_SERVICES_EXTENSION_ID = 1000000
-
-/**
- * Check whether [floor] is a valid `@SdkExtensionApi` floor, i.e. a major Android SDK level at
- * least [MIN_DESSERT_SDK] and less than [CUR_DEVELOPMENT_SDK] (excluding [S_V2_SDK], i.e. API 32 /
- * Android 12L, which does not have its own SDK extension), or [AD_SERVICES_EXTENSION_ID].
- *
- * The exclusive upper bound [CUR_DEVELOPMENT_SDK] rejects `Build.VERSION_CODES.CUR_DEVELOPMENT` and
- * `Build.VERSION_CODES_FULL.*` minor version constants, which are not valid SDK extension
- * identifiers.
- */
-private fun isValidSdkExtensionFloor(floor: Int): Boolean =
-    (floor >= MIN_DESSERT_SDK && floor < CUR_DEVELOPMENT_SDK && floor != S_V2_SDK) ||
-        floor == AD_SERVICES_EXTENSION_ID
-
-/**
- * Get the floor from the `@SdkExtensionApi` annotation directly on this [Item], or `null` if it is
- * not annotated or its `value` is not an `int`.
- *
- * This does not take into account any `@SdkExtensionApi` annotation on enclosing classes.
- */
-internal fun Item.sdkExtensionFloor(): Int? {
-    // Find the @SdkExtensionApi annotation, if any.
-    val annotation = modifiers.findAnnotation(ANDROID_SDK_EXTENSION_API) ?: return null
-    // Resolve its `value` attribute to an int, e.g. resolving a constant field reference.
-    return annotation.findAttribute("value")?.value?.asInt()
 }
 
 internal const val DefaultLintErrorMessage =

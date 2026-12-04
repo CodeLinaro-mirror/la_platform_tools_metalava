@@ -21,7 +21,7 @@ import com.android.tools.metalava.JAVA_LANG_RUNTIME_EXCEPTION
 import com.android.tools.metalava.JVM_DEFAULT_WITH_COMPATIBILITY
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.cli.compatibility.CheckRequest.CheckType
-import com.android.tools.metalava.lint.sdkExtensionFloor
+import com.android.tools.metalava.effectiveSdkExtensionFloor
 import com.android.tools.metalava.model.ANDROID_SDK_EXTENSION_API
 import com.android.tools.metalava.model.ArrayTypeItem
 import com.android.tools.metalava.model.CallableItem
@@ -284,27 +284,6 @@ private constructor(
 
         compareSdkExtensionApi(old, new)
         compareItemNullability(old, new)
-    }
-
-    /**
-     * Get the effective `@SdkExtensionApi` floor of this [Item], i.e. the floor from its own
-     * `@SdkExtensionApi` annotation, or, if it does not have one, from the closest enclosing class
-     * that does. Returns `null` if neither this nor any enclosing class is annotated.
-     */
-    private fun Item.effectiveSdkExtensionFloor(): Int? {
-        // Use the floor from this item's own annotation, if any.
-        sdkExtensionFloor()?.let {
-            return it
-        }
-        // Otherwise, inherit the floor from the closest annotated enclosing class.
-        var cls = containingClass
-        while (cls != null) {
-            cls.sdkExtensionFloor()?.let {
-                return it
-            }
-            cls = cls.containingClass
-        }
-        return null
     }
 
     /**
