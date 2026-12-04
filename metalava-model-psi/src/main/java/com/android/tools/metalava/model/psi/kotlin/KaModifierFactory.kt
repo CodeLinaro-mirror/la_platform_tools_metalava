@@ -29,6 +29,7 @@ import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.createMutableModifiers
 import com.android.tools.metalava.model.hasAnnotation
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
+import org.jetbrains.kotlin.analysis.api.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassKind
 import org.jetbrains.kotlin.analysis.api.symbols.KaContextParameterSymbol
@@ -45,7 +46,10 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.isTopLevel
 
 /** Creates modifiers for ka symbols. */
-internal class KaModifierFactory(private val processor: KaModuleProcessor) {
+internal class KaModifierFactory(
+    private val processor: KaModuleProcessor,
+    private val propagateFileAnnotations: Boolean
+) {
     /** Creates modifiers for the [propertySymbol]. */
     fun createForProperty(
         propertySymbol: KaPropertySymbol,
@@ -73,7 +77,7 @@ internal class KaModifierFactory(private val processor: KaModuleProcessor) {
         // happen in the getter has deprecation level hidden, because in that case there will be no
         // method item for the getter.
         if (
-            !modifiers.isDeprecated() &&
+            !modifiers.isDeprecated &&
                 propertySymbol.getter?.annotations?.any {
                     it.classId?.asFqNameString() == KOTLIN_DEPRECATED
                 } == true
@@ -85,12 +89,38 @@ internal class KaModifierFactory(private val processor: KaModuleProcessor) {
         // supports things like hiding properties through an annotation on the getter.
         for (kaAnnotation in propertySymbol.getter?.annotations ?: emptyList()) {
             val annotationItem = processor.createAnnotation(kaAnnotation)
-            if (annotationItem !in modifiers.annotations()) {
+            if (annotationItem !in modifiers.annotations) {
                 modifiers.addAnnotation(annotationItem)
             }
         }
 
+        propagateFileAnnotations(propertySymbol, modifiers)
+
         return modifiers
+    }
+
+    /**
+     * When [propagateFileAnnotations] is true and [callable] is top-level, propagates file-level
+     * showability and suppress compatibility annotations from the containing file to the
+     * [modifiers].
+     */
+    private fun propagateFileAnnotations(
+        callable: KaCallableSymbol,
+        modifiers: MutableModifierList
+    ) {
+        if (callable.isTopLevel && propagateFileAnnotations && modifiers.hasApiVisibility()) {
+            analyze(processor.kaModule) {
+                callable.containingFile?.annotations?.forEach { kaAnnotation ->
+                    val annotationItem = processor.createAnnotation(kaAnnotation) ?: return@forEach
+                    if (
+                        annotationItem.isShowabilityAnnotation() ||
+                            annotationItem.isSuppressCompatibilityAnnotation()
+                    ) {
+                        modifiers.addAnnotation(annotationItem)
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -109,18 +139,18 @@ internal class KaModifierFactory(private val processor: KaModuleProcessor) {
         // Correct visibility of accessors (work around bugs with value class type properties)
         // https://youtrack.jetbrains.com/issue/KT-74205
         // The getter must have the same visibility as the property
-        val propertyVisibility = modifiers.getVisibilityLevel()
-        if (getter != null && getter.modifiers.getVisibilityLevel() != propertyVisibility) {
-            getter.mutateModifiers { setVisibilityLevel(modifiers.getVisibilityLevel()) }
+        val propertyVisibility = modifiers.visibilityLevel
+        if (getter != null && getter.modifiers.visibilityLevel != propertyVisibility) {
+            getter.mutateModifiers { setVisibilityLevel(modifiers.visibilityLevel) }
         }
         // The setter cannot be more visible than the property
-        if (setter != null && setter.modifiers.getVisibilityLevel() > propertyVisibility) {
-            setter.mutateModifiers { setVisibilityLevel(modifiers.getVisibilityLevel()) }
+        if (setter != null && setter.modifiers.visibilityLevel > propertyVisibility) {
+            setter.mutateModifiers { setVisibilityLevel(modifiers.visibilityLevel) }
         }
 
         // Whether the backing field is used instead of accessors in the API surface.
         val backingFieldIsApi =
-            modifiers.isConst() ||
+            modifiers.isConst ||
                 backingField?.modifiers?.hasAnnotation { it.qualifiedName == JVM_FIELD } == true
 
         // Special case for RequiresOptIn-annotated annotations: when these are applied
@@ -135,7 +165,7 @@ internal class KaModifierFactory(private val processor: KaModuleProcessor) {
         // visibility of accessors when applied to properties.
         // @PublishedApi also means that APIs can only be used from bytecode, so update the
         // target languages as well.
-        for (annotationItem in modifiers.annotations()) {
+        for (annotationItem in modifiers.annotations) {
             // Manually setting a RequiresOptIn annotation on a getter causes a
             // compiler warning, but this can be suppressed with
             // @Suppress("OPT_IN_MARKER_ON_WRONG_TARGET"). Safely handle
@@ -149,13 +179,13 @@ internal class KaModifierFactory(private val processor: KaModuleProcessor) {
                     annotationItem.isShowabilityAnnotation() ||
                     isPublishedApi
             ) {
-                if (getter != null && annotationItem !in getter.modifiers.annotations()) {
+                if (getter != null && annotationItem !in getter.modifiers.annotations) {
                     getter.mutateModifiers { addAnnotation(annotationItem) }
                     if (isPublishedApi) {
                         getter.targetLanguages = TargetLanguageSet.BYTECODE_ONLY
                     }
                 }
-                if (setter != null && annotationItem !in setter.modifiers.annotations()) {
+                if (setter != null && annotationItem !in setter.modifiers.annotations) {
                     setter.mutateModifiers { addAnnotation(annotationItem) }
                     if (isPublishedApi) {
                         setter.targetLanguages = TargetLanguageSet.BYTECODE_ONLY
@@ -164,7 +194,7 @@ internal class KaModifierFactory(private val processor: KaModuleProcessor) {
                 if (
                     backingFieldIsApi &&
                         backingField != null &&
-                        annotationItem !in backingField.modifiers.annotations()
+                        annotationItem !in backingField.modifiers.annotations
                 ) {
                     backingField.mutateModifiers { addAnnotation(annotationItem) }
                     if (isPublishedApi) {
@@ -197,6 +227,8 @@ internal class KaModifierFactory(private val processor: KaModuleProcessor) {
         if (functionSymbol.isSuspend) {
             modifiers.setSuspend(true)
         }
+        propagateFileAnnotations(functionSymbol, modifiers)
+
         return modifiers
     }
 
@@ -218,16 +250,16 @@ internal class KaModifierFactory(private val processor: KaModuleProcessor) {
 
         // Since properties and methods in final classes must be final, the modifiers aren't marked
         // as final to avoid printing it redundantly
-        if (containingClass.modifiers.isFinal()) {
+        if (containingClass.modifiers.isFinal) {
             setFinal(false)
-        } else if (containingClass.isAnnotationType()) {
+        } else if (containingClass.isAnnotationType) {
             // Annotation class properties and functions are non-final and abstract
             setFinal(false)
             setAbstract(true)
         }
 
         // If a property or function in an interface isn't abstract, it has a default implementation
-        if (containingClass.isInterface() && !isAbstract()) {
+        if (containingClass.isInterface && !isAbstract) {
             setDefault(true)
         }
     }

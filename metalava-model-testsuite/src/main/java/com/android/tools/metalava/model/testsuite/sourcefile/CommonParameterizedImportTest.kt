@@ -252,7 +252,7 @@ class CommonParameterizedImportTest : BaseModelTest() {
             ),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            val sourceFile = classItem.sourceFile()!!
+            val sourceFile = classItem.sourceFile!!
 
             checkJavaImports(sourceFile)
         }

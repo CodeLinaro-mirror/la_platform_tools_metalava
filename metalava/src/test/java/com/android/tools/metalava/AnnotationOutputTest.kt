@@ -104,6 +104,138 @@ class AnnotationOutputTest : DriverTest() {
     }
 
     @Test
+    fun `Annotation excluded via annotation-package config`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            format = FileFormat.V2,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "annotation-classes-config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <annotation-classes>
+                                <annotation-package prefix="test.excluded" targets="none"/>
+                              </annotation-classes>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.excluded;
+                            import java.lang.annotation.Retention;
+                            import java.lang.annotation.RetentionPolicy;
+
+                            @Retention(RetentionPolicy.RUNTIME)
+                            public @interface ExcludedAnno {
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.excluded.sub;
+                            import java.lang.annotation.Retention;
+                            import java.lang.annotation.RetentionPolicy;
+
+                            @Retention(RetentionPolicy.CLASS)
+                            public @interface SubExcludedAnno {
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.excluded2;
+                            import java.lang.annotation.Retention;
+                            import java.lang.annotation.RetentionPolicy;
+
+                            @Retention(RetentionPolicy.RUNTIME)
+                            public @interface KeptAnno {
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import test.excluded.ExcludedAnno;
+                            import test.excluded.sub.SubExcludedAnno;
+                            import test.excluded2.KeptAnno;
+
+                            @ExcludedAnno
+                            @SubExcludedAnno
+                            @KeptAnno
+                            public class TestClass {
+                            }
+                        """
+                    ),
+                ),
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.excluded {
+                      @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface ExcludedAnno {
+                      }
+                    }
+                    package test.excluded.sub {
+                      @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS) public @interface SubExcludedAnno {
+                      }
+                    }
+                    package test.excluded2 {
+                      @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface KeptAnno {
+                      }
+                    }
+                    package test.pkg {
+                      @test.excluded2.KeptAnno public class TestClass {
+                        ctor public TestClass();
+                      }
+                    }
+                """,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.excluded;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+                            public @interface ExcludedAnno {
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.excluded.sub;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+                            public @interface SubExcludedAnno {
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.excluded2;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+                            public @interface KeptAnno {
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            @test.excluded2.KeptAnno
+                            public class TestClass {
+                            public TestClass() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+        )
+    }
+
+    @Test
     fun `Annotation referencing @DocOnly field`() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,

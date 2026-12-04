@@ -87,6 +87,21 @@ internal class StubGenerator(
          * name.
          */
         val apiVersionLabelProvider: ApiVersionLabelProvider = ApiVersion::toString,
+
+        /** External documentation plugin JARs supplied via `--doc-plugin`. */
+        val docPluginJars: List<File> = emptyList(),
+
+        /**
+         * Merged documentation plugin options keyed by plugin ID and option name (combining XML
+         * `<documentation><plugin>` configuration with CLI `--doc-plugin-option` overrides).
+         */
+        val docPluginOptions: Map<String, Map<String, String>> = emptyMap(),
+
+        /**
+         * Plugin IDs explicitly referenced via `--doc-plugin-option` on the CLI, validated against
+         * loaded plugins so typos fail fast.
+         */
+        val docPluginCliOptionIds: Set<String> = emptySet(),
     )
 
     /** Generate the stubs. */
@@ -116,7 +131,7 @@ internal class StubGenerator(
 
     /** Depending on option flags, enhance codebase documentation */
     private fun enhanceCodebaseDocumentationFromOptions() {
-        if (!codebase.supportsDocumentation()) {
+        if (!codebase.supportsDocumentation) {
             error("Codebase does not support documentation, so it cannot be enhanced.")
         }
 
@@ -127,6 +142,9 @@ internal class StubGenerator(
                 reporter,
                 config.apiVersionLabelProvider,
                 codebase.apiSurfaces.main,
+                docPluginJars = config.docPluginJars,
+                docPluginOptions = config.docPluginOptions,
+                docPluginCliOptionIds = config.docPluginCliOptionIds,
             )
         tracer.trace("DocAnalyzer.enhance") { docAnalyzer.enhance() }
 
@@ -188,6 +206,10 @@ internal class StubGenerator(
                     },
                     // Include documentation if required for writing the stubs.
                     includeDocumentation = config.stubWriterConfig.includeDocumentationInStubs,
+                    previouslyReleasedCodebase =
+                        codebase.config.previouslyReleasedCodebaseProvider(),
+                    memberReferenceFilter = filterReference,
+                    addAdditionalOverrides = true,
                 )
         }
 

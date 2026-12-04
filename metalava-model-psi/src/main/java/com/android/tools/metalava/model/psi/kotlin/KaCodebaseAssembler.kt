@@ -297,7 +297,13 @@ private constructor(
             addingToPsiCodebase,
         )
     private val kaValueFactory = KaValueFactory(this, kaTypeItemFactory)
-    private val kaModifierFactory = KaModifierFactory(this)
+    private val kaModifierFactory =
+        KaModifierFactory(
+            this,
+            // Propagate file-level annotations to top-level callables for a multiplatform codebase,
+            // where the callables are not contained in a class.
+            propagateFileAnnotations = !addingToPsiCodebase
+        )
 
     override val itemFactory =
         DefaultItemFactory(
@@ -348,8 +354,8 @@ private constructor(
         val possibleContainingClassName = qualifiedName.substringBeforeLast('.')
         val possibleContainingClass =
             createClassFromUnderlyingModel(possibleContainingClassName) ?: return null
-        return possibleContainingClass.nestedClasses().firstOrNull {
-            it.qualifiedName() == qualifiedName
+        return possibleContainingClass.nestedClasses.firstOrNull {
+            it.qualifiedName == qualifiedName
         }
     }
 
@@ -504,7 +510,7 @@ private constructor(
             memberScope.classifiers.filterIsInstance<KaNamedClassSymbol>()) {
             processNamedClass(
                 nestedClassifierSymbol,
-                classItem.containingPackage(),
+                classItem.containingPackage,
                 classItem,
                 processIfClasspath = processIfClasspath
             )
@@ -631,7 +637,7 @@ private constructor(
     private fun findOrCreateFacadeClass(containingPackage: PackageItem): SkeletonClassItem {
         // Create a fake class name to contain the top level items.
         val qualifiedName =
-            containingPackage.qualifiedName() + ".${ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME}"
+            containingPackage.qualifiedName + ".${ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME}"
         codebase.findClassInCodebase(qualifiedName)?.let {
             return it
         }
@@ -709,7 +715,7 @@ private constructor(
         val typeParameterListAndFactory =
             typeParameterListAndFactory(
                 enclosingTypeItemFactory,
-                "for constructor ${containingClass.simpleName()}",
+                "for constructor ${containingClass.simpleName}",
                 constructorSymbol.typeParameters
             )
 
@@ -727,7 +733,7 @@ private constructor(
         val modifiers = kaModifierFactory.createForDeclaration(constructorSymbol)
         // Sealed abstract classes cannot be externally instantiated so treat the constructors as
         // private. This mirrors [PsiClassBuilder.treatConstructorAsPrivate].
-        if (containingClass.modifiers.isSealed()) {
+        if (containingClass.modifiers.isSealed) {
             modifiers.setVisibilityLevel(VisibilityLevel.PRIVATE)
         }
 
@@ -737,10 +743,10 @@ private constructor(
                 targetLanguages = TargetLanguageSet.KOTLIN_ONLY,
                 modifiers = modifiers,
                 documentationFactory = constructorSymbol.getDocumentation(),
-                name = containingClass.simpleName(),
+                name = containingClass.simpleName,
                 containingClass = containingClass,
                 typeParameterList = typeParameterListAndFactory.typeParameterList,
-                returnType = containingClass.type(),
+                returnType = containingClass.type,
                 parameterItemsFactory = { callableItem ->
                     @OptIn(KaExperimentalApi::class) // for context parameters
                     parameterList(
@@ -750,10 +756,10 @@ private constructor(
                         kaContextParameters = emptyList(), // Constructors can't have context params
                         kaReceiverParameter = null, // Constructors can't have receivers
                         isSuspend = false, // Constructors can't be suspend
-                        returnType = containingClass.type(),
+                        returnType = containingClass.type,
                         fingerprint =
                             MethodFingerprint(
-                                containingClass.simpleName(),
+                                containingClass.simpleName,
                                 constructorSymbol.valueParameters.count()
                             ),
                         expectParameters = expectConstructorParameters,
@@ -861,7 +867,7 @@ private constructor(
                 functionSymbol.returnType,
                 emptyList(),
                 fingerprint,
-                containingClass.isAnnotationType()
+                containingClass.isAnnotationType
             )
         // For suspend functions, the jvm signature (which is used when adding to a psi codebase)
         // will have a nullable object return type (the source return type is used for the generated
@@ -908,8 +914,8 @@ private constructor(
         // check that there isn't already a method with a matching signature. If there is, make sure
         // it is marked as usable from Kotlin, and don't add the duplicate method.
         val jvmName = methodItem.findJvmNameFromAnnotation()
-        if (jvmName != null && jvmName == methodItem.name()) {
-            val existingMethod = methodItem.containingClass().findMatchingMethod(methodItem)
+        if (jvmName != null && jvmName == methodItem.name) {
+            val existingMethod = methodItem.containingClass.findMatchingMethod(methodItem)
             if (existingMethod != null) {
                 existingMethod.targetLanguages += TargetLanguage.KOTLIN
                 return
@@ -940,12 +946,12 @@ private constructor(
 
     /** Finds a method in the [ClassItem] with the same erased signature as [methodItem]. */
     private fun ClassItem.findMatchingMethod(methodItem: MethodItem): MethodItem? {
-        return methods().firstOrNull {
-            it.name() == methodItem.name() &&
-                TypeComparator.ERASED.compare(it.returnType(), methodItem.returnType()) &&
-                it.parameters().size == methodItem.parameters().size &&
-                it.parameters().zip(methodItem.parameters()).all { (p1, p2) ->
-                    TypeComparator.ERASED.compare(p1.type(), p2.type())
+        return methods.firstOrNull {
+            it.name == methodItem.name &&
+                TypeComparator.ERASED.compare(it.returnType, methodItem.returnType) &&
+                it.parameters.size == methodItem.parameters.size &&
+                it.parameters.zip(methodItem.parameters).all { (p1, p2) ->
+                    TypeComparator.ERASED.compare(p1.type, p2.type)
                 }
         }
     }
@@ -958,9 +964,9 @@ private constructor(
         analyze(kaModule) {
             // The ClassId format is to have package names separated by slashes instead of dots.
             val classIdString =
-                classItem.containingPackage().qualifiedName().replace(".", "/") +
+                classItem.containingPackage.qualifiedName.replace(".", "/") +
                     "/" +
-                    classItem.fullName()
+                    classItem.fullName
             (findClassLike(ClassId.fromString(classIdString)) as? KaNamedClassSymbol)?.let { symbol
                 ->
                 val properties = symbol.memberScope.callables.filterIsInstance<KaPropertySymbol>()
@@ -977,7 +983,7 @@ private constructor(
                     val callableId = property.callableId ?: continue
                     val containingClassForProperty =
                         callableId.packageName.asString() + "." + callableId.className?.asString()
-                    if (containingClassForProperty != classItem.qualifiedName()) continue
+                    if (containingClassForProperty != classItem.qualifiedName) continue
                     processProperty(property, classItem, typeItemFactory)
                 }
             }
@@ -992,7 +998,7 @@ private constructor(
     ) {
         // Skip creating enum entry properties, which exist for all enums.
         if (
-            containingClass.isEnum() &&
+            containingClass.isEnum &&
                 propertySymbol.name.identifier == "entries" &&
                 propertySymbol.receiverType == null
         )
@@ -1027,7 +1033,7 @@ private constructor(
                 // javaGetterName does not work for annotation property accessors, which should have
                 // the same name as the property
                 val getterName =
-                    if (containingClass.isAnnotationType()) {
+                    if (containingClass.isAnnotationType) {
                         propertySymbol.name.identifier
                     } else {
                         @OptIn(KaExperimentalApi::class) propertySymbol.javaGetterName.identifier
@@ -1066,8 +1072,8 @@ private constructor(
         val backingField =
             if (propertySymbol.hasBackingField) {
                 val classWithField =
-                    if (containingClass.modifiers.isCompanion()) {
-                        containingClass.containingClass()!!
+                    if (containingClass.modifiers.isCompanion) {
+                        containingClass.containingClass!!
                     } else {
                         containingClass
                     }
@@ -1092,15 +1098,14 @@ private constructor(
 
         val constructorParameter =
             if (propertySymbol.isFromPrimaryConstructor) {
-                containingClass
-                    .constructors()
+                containingClass.constructors
                     .filter { it.isPrimary }
                     // For a source constructor with @JvmOverloads, there may be multiple
                     // constructor items labeled as primary. Find the overload with all parameters,
                     // so that it is guaranteed to include the property parameter.
-                    .maxByOrNull { it.parameters().size }
-                    ?.parameters()
-                    ?.firstOrNull { it.name() == propertySymbol.name.identifier }
+                    .maxByOrNull { it.parameters.size }
+                    ?.parameters
+                    ?.firstOrNull { it.name == propertySymbol.name.identifier }
             } else {
                 null
             }
@@ -1169,7 +1174,7 @@ private constructor(
                 val type =
                     enclosingTypeItemFactory.getMethodParameterType(
                         underlyingParameterType = parameterSymbol.returnType,
-                        itemAnnotations = containingCallable.modifiers.annotations(),
+                        itemAnnotations = containingCallable.modifiers.annotations,
                         fingerprint = fingerprint,
                         parameterIndex = sourceIndex,
                         isVarArg = false,
@@ -1196,7 +1201,7 @@ private constructor(
                 val type =
                     enclosingTypeItemFactory.getMethodParameterType(
                         underlyingParameterType = it.returnType,
-                        itemAnnotations = containingCallable.modifiers.annotations(),
+                        itemAnnotations = containingCallable.modifiers.annotations,
                         fingerprint = fingerprint,
                         parameterIndex = index,
                         isVarArg = false,
@@ -1224,7 +1229,7 @@ private constructor(
                 val type =
                     enclosingTypeItemFactory.getMethodParameterType(
                         underlyingParameterType = parameterSymbol.returnType,
-                        itemAnnotations = containingCallable.modifiers.annotations(),
+                        itemAnnotations = containingCallable.modifiers.annotations,
                         fingerprint = fingerprint,
                         parameterIndex = index,
                         isVarArg = parameterSymbol.isVararg,
@@ -1277,8 +1282,7 @@ private constructor(
 
     /** Finds any exception types listed with the @Throws annotation. */
     private fun throwsTypesFromModifiers(modifiers: MutableModifierList): List<ExceptionTypeItem> {
-        return modifiers
-            .annotations()
+        return modifiers.annotations
             .filter { annotationItem ->
                 annotationItem.qualifiedName == "kotlin.Throws" ||
                     annotationItem.qualifiedName == "kotlin.jvm.Throws"
@@ -1387,19 +1391,19 @@ private constructor(
             }
         }
 
-        return containingClass.methods().firstOrNull { methodItem ->
+        return containingClass.methods.firstOrNull { methodItem ->
             // Find a method with the right name, but if the property is internal, the accessor name
             // will be mangled with a `$`
-            (methodItem.name() == name ||
+            (methodItem.name == name ||
                 (visibility == KaSymbolVisibility.INTERNAL &&
-                    methodItem.name().startsWith("$name\$"))) &&
+                    methodItem.name.startsWith("$name\$"))) &&
                 methodItem.isKotlinProperty &&
-                methodItem.parameters().size == parameters.size &&
+                methodItem.parameters.size == parameters.size &&
                 // Compare types using TypeComparator.ERASED to work around differences like
                 // `List<String>` vs `List<? extends String>` that can exist in the two
                 // representations.
-                methodItem.parameters().zip(parameters).all { (param, expected) ->
-                    TypeComparator.ERASED.compare(param.type(), expected)
+                methodItem.parameters.zip(parameters).all { (param, expected) ->
+                    TypeComparator.ERASED.compare(param.type, expected)
                 }
         }
     }

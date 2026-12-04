@@ -41,7 +41,7 @@ internal class SourceItemDocumentation(
     override fun fileLocation(charOffset: Int): FileLocation {
         val startOffset = sourceComment.startOffset
         if (startOffset < 0) return fileLocation
-        val sourceFile = item.sourceFile() ?: return fileLocation
+        val sourceFile = item.sourceFile ?: return fileLocation
         return sourceFile.fileLocation(
             SourcePosition(startOffset + charOffset),
             includeCharacterPosition = true,

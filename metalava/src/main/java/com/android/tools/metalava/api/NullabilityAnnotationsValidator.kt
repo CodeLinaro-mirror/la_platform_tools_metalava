@@ -110,15 +110,15 @@ class NullabilityAnnotationsValidator(
                     ) {
 
                     override fun visitMethod(method: MethodItem) {
-                        checkItem(method, RETURN_LABEL, method.returnType(), method)
+                        checkItem(method, RETURN_LABEL, method.returnType, method)
                     }
 
                     override fun visitParameter(parameter: ParameterItem) {
-                        parameter.containingCallable()?.let { containingCallable ->
+                        parameter.containingCallable?.let { containingCallable ->
                             checkItem(
                                 containingCallable,
                                 parameter.toString(),
-                                parameter.type(),
+                                parameter.type,
                                 parameter
                             )
                         }
@@ -149,7 +149,7 @@ class NullabilityAnnotationsValidator(
         if (type == null) {
             cliError("Missing type on $callable item $label")
         }
-        val annotations = item.modifiers.annotations()
+        val annotations = item.modifiers.annotations
         val nullabilityAnnotations = annotations.filter(this::isAnyNullabilityAnnotation)
         if (nullabilityAnnotations.size > 1) {
             errors.add(Error(callable, label, ErrorType.MULTIPLE))

@@ -97,6 +97,8 @@ Available Issues                             |  Category                        
   Deprecated                                 |  documentation                        |   hidden
   DeprecatedSurfaceDocTag                    |  unknown                              |   hidden
   DeprecationMismatch                        |  documentation                        |   error
+  DocPluginError                             |  documentation                        |   error
+  DocPluginWarning                           |  documentation                        |   warning
   DuplicateSourceClass                       |  unknown                              |   warning
   EmptyBuilder                               |  api_lint                             |   warning
   EndsWithImpl                               |  api_lint                             |   error
@@ -121,6 +123,7 @@ Available Issues                             |  Category                        
   HeavyBitSet                                |  api_lint                             |   error
   HiddenAbstractMethod                       |  api_lint                             |   error
   HiddenAbstractMethodInInterface            |  api_lint                             |   hidden
+  HiddenDocReference                         |  documentation                        |   warning_error_when_new
   HiddenShowAnnotation                       |  api_lint                             |   warning_error_when_new
   HiddenSuperclass                           |  documentation                        |   warning
   HiddenTypedefConstant                      |  unknown                              |   error
@@ -141,7 +144,6 @@ Available Issues                             |  Category                        
   InternalField                              |  api_lint                             |   error
   InvalidAnnotationBinding                   |  api_lint                             |   error
   InvalidBlockTagUse                         |  documentation                        |   error
-  InvalidDevicePolicyAnnotation              |  documentation                        |   error
   InvalidDocThrowsType                       |  documentation                        |   error
   InvalidFeatureEnforcement                  |  documentation                        |   error
   InvalidFlagNesting                         |  api_lint                             |   error

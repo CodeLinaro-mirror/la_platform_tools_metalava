@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.source.javadoc
 
+import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.parser.Token
 import com.android.tools.metalava.model.parser.TokenStream
 import com.android.tools.metalava.model.parser.TokenType
@@ -70,6 +71,12 @@ private constructor(
     private val context: DocCommentContext,
     reporter: DocumentationIssueReporter,
 ) {
+    /**
+     * Active [DocCommentContext] at the current parse position, updated inside active `{@if}`
+     * branches via [withScopedContext].
+     */
+    private var currentContext: DocCommentContext = context
+
     /** A [TokenIssueReporter] that can be used to report issues with a [Token]. */
     private val tokenIssueReporter = TokenIssueReporter(reporter)
 
@@ -115,6 +122,18 @@ private constructor(
 
     /** [StringBuilder] into which consecutive blocks of text from the Javadoc are accumulated. */
     private val textBuffer = StringBuilder()
+
+    /**
+     * [FlagState] accumulated from active `{@if}` branches within this parser invocation, recorded
+     * on substrings appended to [textBuffer] via [textFlagStateSpans].
+     */
+    private var activeTextFlagState: FlagState = FlagState.NONE
+
+    /**
+     * Optional [FlagStateSpan]s recorded for characters currently buffered in [textBuffer]; `null`
+     * until text is emitted inside an active `{@if (flag(...))}` branch.
+     */
+    private var textFlagStateSpans: MutableList<FlagStateSpan>? = null
 
     companion object {
         /**
@@ -186,21 +205,8 @@ private constructor(
      * reports an [Issues.INVALID_JAVADOC] issue with [errorMessage] at the token's location and
      * returns [Token.NONE].
      */
-    private fun expect(type: TokenType, errorMessage: String): Token {
-        // If the current token matches the expected type, consume and return it.
-        if (peekType() == type) {
-            return consume()
-        }
-
-        // Otherwise, report an issue at the current token's location and return Token.NONE.
-        val token = peek()
-        tokenIssueReporter.report(
-            token,
-            Issues.INVALID_JAVADOC,
-            errorMessage,
-        )
-        return Token.NONE
-    }
+    private fun expect(type: TokenType, errorMessage: String): Token =
+        tokenIssueReporter.expect(tokens, type, errorMessage)
 
     /**
      * Parse the full token stream into [JavadocContent].
@@ -343,7 +349,7 @@ private constructor(
                 val tokenForReport =
                     if (firstContentToken != Token.NONE) firstContentToken else startToken
                 tokenIssueReporter.reportAtToken(tokenForReport) {
-                    tagContent.extractTagDataForTagType(context, tagType, tokenIssueReporter)
+                    tagContent.extractTagDataForTagType(currentContext, tagType, tokenIssueReporter)
                 }
             }
 
@@ -441,10 +447,28 @@ private constructor(
     }
 
     /**
+     * Execute [body] with [currentContext] temporarily updated via
+     * [DocCommentContext.withConditionFlagState] for [branchFlagState].
+     */
+    private inline fun <T> withScopedContext(branchFlagState: FlagState, body: () -> T): T {
+        if (branchFlagState === FlagState.NONE) return body()
+        val previousContext = currentContext
+        val previousTextFlagState = activeTextFlagState
+        currentContext = previousContext.withConditionFlagState(branchFlagState)
+        activeTextFlagState = previousTextFlagState combineWith branchFlagState
+        return try {
+            body()
+        } finally {
+            currentContext = previousContext
+            activeTextFlagState = previousTextFlagState
+        }
+    }
+
+    /**
      * Parse an `{@if (expr) {trueBranch} (else {falseBranch})?}` conditional tag.
      *
-     * Parses and evaluates the conditional [Expr] against [context]. Emits the true branch content
-     * if the condition evaluates to `true`, or the optional false branch if it evaluates to
+     * Parses and evaluates the conditional [Expr] against [currentContext]. Emits the true branch
+     * content if the condition evaluates to `true`, or the optional false branch if it evaluates to
      * `false`. The unused branch is skipped without emitting content.
      */
     private fun parseInlineIfTag() {
@@ -492,8 +516,9 @@ private constructor(
             )
         }
 
-        // Evaluate the expression to get a boolean result.
-        val result = expr?.evaluate(context) ?: false
+        // Evaluate the expression to get a boolean result and its active branch flag state.
+        val result = expr?.evaluate(currentContext) ?: false
+        val branchFlagState = expr?.branchFlagState(currentContext, result) ?: FlagState.NONE
 
         // Expect opening brace '{' to begin the true branch.
         if (peekType() != JavadocTokenType.BRACE_OPEN) {
@@ -515,10 +540,12 @@ private constructor(
         // Process the true branch.
         if (result) {
             // Condition evaluated to true: parse and emit the true branch content.
-            while (
-                peekType() != JavadocTokenType.EOF && peekType() != JavadocTokenType.BRACE_CLOSE
-            ) {
-                parseInlineTagContentElement()
+            withScopedContext(branchFlagState) {
+                while (
+                    peekType() != JavadocTokenType.EOF && peekType() != JavadocTokenType.BRACE_CLOSE
+                ) {
+                    parseInlineTagContentElement()
+                }
             }
             expect(JavadocTokenType.BRACE_CLOSE, "expected '}' to close true branch")
         } else {
@@ -546,10 +573,13 @@ private constructor(
             consume() // consume BRACE_OPEN
             if (!result) {
                 // Condition evaluated to false: parse and emit the else branch content.
-                while (
-                    peekType() != JavadocTokenType.EOF && peekType() != JavadocTokenType.BRACE_CLOSE
-                ) {
-                    parseInlineTagContentElement()
+                withScopedContext(branchFlagState) {
+                    while (
+                        peekType() != JavadocTokenType.EOF &&
+                            peekType() != JavadocTokenType.BRACE_CLOSE
+                    ) {
+                        parseInlineTagContentElement()
+                    }
                 }
                 expect(JavadocTokenType.BRACE_CLOSE, "expected '}' to close else branch")
             } else {
@@ -567,59 +597,7 @@ private constructor(
      *
      * @return the parsed [Expr], or `null` if expression parsing failed.
      */
-    private fun parseExpr(): Expr? {
-        // Expect the function name identifier (e.g. "flag").
-        val functionNameToken = expect(JavadocTokenType.IDENTIFIER, "expected function name")
-        if (functionNameToken == Token.NONE) {
-            // If the function name is missing, skip tokens until closing parenthesis to recover.
-            skipUntilParenClose()
-            return null
-        }
-
-        return parseFunctionCall(functionNameToken)
-    }
-
-    /**
-     * Parse a function call expression, e.g. `flag(pkg.Flags.FLAG)`.
-     *
-     * @param functionNameToken the token for the function name (e.g. `flag`).
-     * @return the [Expr] representing the function call.
-     */
-    private fun parseFunctionCall(functionNameToken: Token): Expr {
-        // Expect opening parenthesis '(' for the function call arguments.
-        val parenOpen = expect(JavadocTokenType.PAREN_OPEN, "expected '(' after function name")
-        if (parenOpen == Token.NONE) {
-            // Missing '('; return an empty function call representation.
-            return FlagFunctionCall(null)
-        }
-
-        // Parse the qualified field reference argument: (IDENTIFIER DOT)* IDENTIFIER
-        val fieldReferenceTokens = mutableListOf<Token>()
-        if (peekType() == JavadocTokenType.IDENTIFIER) {
-            // Field reference starts with an identifier.
-            fieldReferenceTokens.add(consume())
-
-            // Parse any dot-separated qualification segments (e.g. '.Flags.FLAG').
-            while (peekType() == JavadocTokenType.DOT) {
-                fieldReferenceTokens.add(consume()) // add DOT
-                val nextIdent = expect(JavadocTokenType.IDENTIFIER, "expected identifier after '.'")
-                if (nextIdent != Token.NONE) {
-                    fieldReferenceTokens.add(nextIdent)
-                }
-            }
-        } else {
-            // Missing initial identifier: report invalid Javadoc.
-            val token = peek()
-            tokenIssueReporter.report(
-                token,
-                Issues.INVALID_JAVADOC,
-                "expected field reference, found '${text(token)}'",
-            )
-        }
-
-        expect(JavadocTokenType.PAREN_CLOSE, "expected ')' after field reference")
-        return exprBuilder.buildFunctionCall(functionNameToken, fieldReferenceTokens)
-    }
+    private fun parseExpr(): Expr? = exprBuilder.parseExpr(tokens)
 
     /**
      * Error recovery helper: skips tokens until a matching closing parenthesis `)` is found or a
@@ -639,9 +617,11 @@ private constructor(
                     parenDepth--
                 }
                 JavadocTokenType.BRACE_OPEN,
+                JavadocTokenType.BRACE_CLOSE,
                 JavadocTokenType.EOF -> {
-                    // Opening brace or EOF encountered: expression was likely unclosed before body
-                    // block. Stop before consuming so the parser can handle it.
+                    // Opening/closing brace or EOF encountered: expression was likely unclosed
+                    // before the body block or enclosing closing brace. Stop before consuming so
+                    // the parser can handle it.
                     break
                 }
             }
@@ -695,7 +675,7 @@ private constructor(
             }
             JavadocTokenType.INLINE_IF_TAG_START -> {
                 consume()
-                if (peekType() == JavadocTokenType.PAREN_OPEN) {
+                if (match(JavadocTokenType.PAREN_OPEN)) {
                     skipUntilParenClose()
                 }
                 if (peekType() == JavadocTokenType.BRACE_OPEN) {
@@ -751,23 +731,74 @@ private constructor(
     ) {
         // If this could be the start of the whole description block then check to see if there are
         // any leading newlines that can be skipped.
-        if (trimLeadingWhitespace) {
-            // Trimming leading whitespace is active.
-            // Find the first non-newline character in the text to be appended.
-            val start = source.skipForwardsOverLeadingWhitespace(startInclusive, endExclusive)
+        val actualStart =
+            if (trimLeadingWhitespace) {
+                // Trimming leading whitespace is active.
+                // Find the first non-newline character in the text to be appended.
+                val start = source.skipForwardsOverLeadingWhitespace(startInclusive, endExclusive)
 
-            // If the text only consists of a newline character then do nothing.
-            if (start == endExclusive) return
+                // If the text only consists of a newline character then do nothing.
+                if (start == endExclusive) return
 
-            // Append the text from the first non-newline character.
-            textBuffer.append(source, start, endExclusive)
+                // As a non-newline character was seen any newline characters found from now onwards
+                // cannot be a leading newline.
+                trimLeadingWhitespace = false
+                start
+            } else {
+                startInclusive
+            }
 
-            // As a non-newline character was seen any newline characters found from now onwards
-            // cannot be a leading newline.
-            trimLeadingWhitespace = false
-        } else {
-            // Leading whitespace has already been handled; append text as-is.
-            textBuffer.append(source, startInclusive, endExclusive)
+        if (actualStart == endExclusive) return
+
+        val spanStart = textBuffer.length
+        textBuffer.append(source, actualStart, endExclusive)
+        recordTextFlagStateSpan(spanStart, textBuffer.length)
+    }
+
+    /**
+     * Record [activeTextFlagState] for `[startInclusive, endExclusive)` in [textFlagStateSpans]
+     * when non-empty, coalescing adjacent spans that share the same [FlagState].
+     */
+    private fun recordTextFlagStateSpan(startInclusive: Int, endExclusive: Int) {
+        val flagState = activeTextFlagState
+        if (flagState === FlagState.NONE || startInclusive >= endExclusive) return
+
+        val spans =
+            textFlagStateSpans ?: mutableListOf<FlagStateSpan>().also { textFlagStateSpans = it }
+        val lastIndex = spans.lastIndex
+        if (lastIndex >= 0) {
+            val last = spans[lastIndex]
+            if (last.endExclusive == startInclusive && last.flagState == flagState) {
+                spans[lastIndex] = last.copy(endExclusive = endExclusive)
+                return
+            }
+        }
+        spans.add(FlagStateSpan(startInclusive, endExclusive, flagState))
+    }
+
+    /**
+     * Truncate [textBuffer] to [newLength] and prune or clamp any trailing [textFlagStateSpans]
+     * past [newLength].
+     */
+    private fun truncateTextBuffer(newLength: Int) {
+        if (newLength >= textBuffer.length) return
+        textBuffer.setLength(newLength)
+
+        val spans = textFlagStateSpans ?: return
+        while (spans.isNotEmpty()) {
+            val lastIndex = spans.lastIndex
+            val last = spans[lastIndex]
+            if (last.startInclusive >= newLength) {
+                spans.removeAt(lastIndex)
+            } else {
+                if (last.endExclusive > newLength) {
+                    spans[lastIndex] = last.copy(endExclusive = newLength)
+                }
+                break
+            }
+        }
+        if (spans.isEmpty()) {
+            textFlagStateSpans = null
         }
     }
 
@@ -780,7 +811,7 @@ private constructor(
     private fun trimTrailingWhitespaceFromTextBuffer() {
         val length = textBuffer.length
         val trimmedEnd = textBuffer.skipBackwardsOverTrailingWhitespace(length - 1) + 1
-        textBuffer.setLength(trimmedEnd)
+        truncateTextBuffer(trimmedEnd)
     }
 
     /**
@@ -798,7 +829,7 @@ private constructor(
             if (c == '\n' || !c.isWhitespace()) break
             end -= 1
         }
-        textBuffer.setLength(end + 1)
+        truncateTextBuffer(end + 1)
     }
 
     /**
@@ -826,12 +857,17 @@ private constructor(
                 trimTrailingWhitespaceFromTextBuffer()
 
                 // If trimming trailing whitespace resulted in an empty buffer, nothing to emit.
-                if (textBuffer.isEmpty()) return
+                if (textBuffer.isEmpty()) {
+                    textFlagStateSpans = null
+                    return
+                }
             }
 
             val text = textBuffer.toString()
+            val spans = textFlagStateSpans?.toList()
             textBuffer.clear()
-            contentList.add(JavadocText(text))
+            textFlagStateSpans = null
+            contentList.add(JavadocText(text, spans))
         }
     }
 

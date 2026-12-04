@@ -270,8 +270,8 @@ class CommonParameterizedTypeVariableNullabilityTest : BaseModelTest() {
             inputSet,
             testFixture = testFixture,
         ) {
-            val methodItem = codebase.assertClass("test.pkg.Test").methods().single()
-            val typeItem = unwrapper(methodItem.returnType())
+            val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
+            val typeItem = unwrapper(methodItem.returnType)
 
             // Check the nullability directly.
             assertEquals(params.expectedNullability, typeItem.modifiers.nullability)

@@ -89,10 +89,10 @@ sealed class TypeParameterScope private constructor() {
             return if (classItem == null) empty
             else {
                 // Construct a scope from the owner.
-                from(classItem.containingClass())
+                from(classItem.containingClass)
                     // Nest this inside it.
                     .nestedScope(
-                        description = "class ${classItem.qualifiedName()}",
+                        description = "class ${classItem.qualifiedName}",
                         classItem.typeParameterList,
                     )
             }
@@ -104,10 +104,10 @@ sealed class TypeParameterScope private constructor() {
          */
         fun from(callableItem: CallableItem): TypeParameterScope {
             // Construct a scope from the owner.
-            return from(callableItem.containingClass())
+            return from(callableItem.containingClass)
                 // Nest this inside it.
                 .nestedScope(
-                    description = "method/constructor ${callableItem.name()}",
+                    description = "method/constructor ${callableItem.name}",
                     callableItem.typeParameterList,
                 )
         }
@@ -139,7 +139,7 @@ sealed class TypeParameterScope private constructor() {
          * The set of type parameter names added by this scope; does not include names from
          * enclosing scopes but does include any shadows of those names added in this scope.
          */
-        private val namesAddedInThisScope = list.map { it.name() }.toSet()
+        private val namesAddedInThisScope = list.map { it.name }.toSet()
 
         /** Cached hash code to avoid recomputing and to speed up [equals]. */
         private val cachedHashCode: Int
@@ -153,7 +153,7 @@ sealed class TypeParameterScope private constructor() {
                 if (enclosingScope is MapWrapper)
                     enclosingScope.nameToTypeParameterItem.toMutableMap()
                 else mutableMapOf()
-            list.associateByTo(mutableMap) { it.name() }
+            list.associateByTo(mutableMap) { it.name }
             nameToTypeParameterItem = mutableMap.toMap()
 
             // Pre-compute the hash code to improve equals/hashCode performance.

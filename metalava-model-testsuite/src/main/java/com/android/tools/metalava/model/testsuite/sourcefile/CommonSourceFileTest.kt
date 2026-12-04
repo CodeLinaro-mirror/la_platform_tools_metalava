@@ -43,7 +43,7 @@ class CommonSourceFileTest : BaseModelTest() {
             ),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            val sourceFile = classItem.sourceFile()!!
+            val sourceFile = classItem.sourceFile!!
 
             assertEquals(
                 "MAIN_SRC/src/test/pkg/Test.java",
@@ -65,7 +65,7 @@ class CommonSourceFileTest : BaseModelTest() {
             ),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            val sourceFile = classItem.sourceFile()!!
+            val sourceFile = classItem.sourceFile!!
 
             assertEquals(
                 "MAIN_SRC/src/test/pkg/Test.kt",
@@ -140,7 +140,7 @@ class CommonSourceFileTest : BaseModelTest() {
             ),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            val sourceFile = classItem.sourceFile()!!
+            val sourceFile = classItem.sourceFile!!
 
             assertEquals(
                 """
@@ -195,7 +195,7 @@ class CommonSourceFileTest : BaseModelTest() {
             ),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            val sourceFile = classItem.sourceFile()!!
+            val sourceFile = classItem.sourceFile!!
 
             assertEquals(
                 """
@@ -227,7 +227,7 @@ class CommonSourceFileTest : BaseModelTest() {
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
             val outerClassItem = codebase.assertClass("test.pkg.Outer")
-            val sourceFile = classItem.sourceFile()!!
+            val sourceFile = classItem.sourceFile!!
 
             assertEquals(listOf(classItem, outerClassItem), sourceFile.classes().toList())
         }
@@ -246,11 +246,11 @@ class CommonSourceFileTest : BaseModelTest() {
             ),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            val sourceFile = classItem.sourceFile()!!
+            val sourceFile = classItem.sourceFile!!
 
             assertSame(classItem.codebase, sourceFile.codebase, message = "codebase")
             assertSame(
-                classItem.containingPackage(),
+                classItem.containingPackage,
                 sourceFile.containingPackage,
                 message = "containingPackage"
             )
@@ -285,7 +285,7 @@ class CommonSourceFileTest : BaseModelTest() {
             kotlin(kotlinSource),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            val sourceFile = classItem.sourceFile()!!
+            val sourceFile = classItem.sourceFile!!
             val lineMap = sourceFile.lineMap
             assertSame(lineMap, sourceFile.lineMap, message = "lineMap should be cached")
 

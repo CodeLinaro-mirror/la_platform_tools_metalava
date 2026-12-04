@@ -27,7 +27,7 @@ import com.android.tools.metalava.reporter.LocationSpecificReporter
  * Uses [tagType] to extract [TagData] from [JavadocContent] using [context].
  *
  * Finds the [JavadocText], if any, at the beginning of the [JavadocContent] and calls
- * [TagType.extractData] on its [JavadocText.contents] property.
+ * [TagType.extractData] on it.
  *
  * @see [extractTagData].
  */
@@ -45,13 +45,15 @@ internal class TagDataExtractor(
     }
 
     /**
-     * Extract the [TagData], if any, from [JavadocContent].
+     * Extract the [TagData], if any, from [JavadocContent] and validate it against the unconsumed
+     * remainder via [TagData.checkExtractedContent].
      *
      * @return the [TagData] or `null` if it could not be found, e.g. because [TagType.extractData]
      *   returned `null` or [JavadocContent] did not start with [JavadocText].
      */
     fun extractTagData(content: JavadocContent): ExtractorResult {
         val remainder = content.accept(this)
+        tagData?.checkExtractedContent(reporter = this, remainder)
         return ExtractorResult(tagData, remainder)
     }
 
@@ -101,15 +103,14 @@ internal class TagDataExtractor(
      * passed into [extractTagData].
      */
     override fun visit(text: JavadocText): JavadocContent? {
-        val contents = text.contents
-        var result = tagType.extractData(context, reporter = this, contents)
+        val result = tagType.extractData(context, reporter = this, text)
         tagData = result?.tagData
 
         val consumedContent = result?.consumedContent ?: 0
         return if (consumedContent == 0) {
             text
         } else {
-            contents.substring(consumedContent).toOptionalJavadocContent()
+            text.subSequenceFrom(consumedContent)
         }
     }
 }

@@ -20,7 +20,6 @@ import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.ClassPathResolver
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.Item
-import com.android.tools.metalava.model.MetalavaApi
 import com.android.tools.metalava.model.MutableModifierList
 import com.android.tools.metalava.model.ParameterKind
 import com.android.tools.metalava.model.SourcePosition
@@ -189,7 +188,6 @@ sealed class SignatureFile {
     }
 }
 
-@MetalavaApi
 class ApiFile
 private constructor(
     /** Location to use for the created [Codebase]. */
@@ -221,7 +219,6 @@ private constructor(
          *
          * Used by non-Metalava Kotlin code.
          */
-        @MetalavaApi
         fun parseApi(
             files: List<File>,
         ) = parseApi(SignatureFile.fromFiles(files))
@@ -344,7 +341,6 @@ private constructor(
          * responsibility to close it.
          */
         @JvmStatic
-        @MetalavaApi
         @Throws(ApiParseException::class)
         fun parseApi(filename: String, inputStream: InputStream): Codebase {
             val signatureFile = SignatureFile.fromStream(filename, inputStream)
@@ -360,7 +356,6 @@ private constructor(
          * @param formatForLegacyFiles optional [FileFormat] to use when parsing legacy signature
          *   files without a format header.
          */
-        @MetalavaApi
         fun consumeApi(
             signatureFiles: List<SignatureFile>,
             consumer: SignatureFileConsumer,
@@ -439,7 +434,30 @@ private constructor(
     }
 }
 
-/** Parser for a single signature file. */
+/** Sort key matching canonical Metalava signature-file declaration ordering. */
+internal data class DeclarationKey(
+    /** Enclosing package name, or `""` for the root package. */
+    val packageName: String,
+
+    /** `true` for Kotlin `typealias` declarations, which sort after classes in a package. */
+    val isTypeAlias: Boolean,
+
+    /** Package-relative class or typealias name (`.`-separated for nested classes). */
+    val fullName: String,
+) : Comparable<DeclarationKey> {
+    override fun compareTo(other: DeclarationKey): Int {
+        packageName.compareTo(other.packageName).let { if (it != 0) return it }
+        isTypeAlias.compareTo(other.isTypeAlias).let { if (it != 0) return it }
+        return fullName.compareTo(other.fullName)
+    }
+
+    override fun toString(): String {
+        val qualifiedName = if (packageName.isEmpty()) fullName else "$packageName.$fullName"
+        return if (isTypeAlias) "typealias $qualifiedName" else qualifiedName
+    }
+}
+
+/** Parser for a single signature file supporting both push ([parse]) and pull iteration. */
 internal class SingleSignatureFileParser(
     /** The [SignatureFileConsumer] notified of parsed declarations in this file. */
     private val consumer: SignatureFileConsumer,
@@ -460,6 +478,19 @@ internal class SingleSignatureFileParser(
 
     /** The [TokenStream] of tokens from [apiText]. */
     private val tokenStream: TokenStream = SignatureFileLexer(apiText).tokenize()
+
+    /** Whether the parser is currently positioned inside an open `package { ... }` block. */
+    private var inPackage: Boolean = false
+
+    /** The qualified name of the active `package` block when [inPackage] is `true`. */
+    private var currentPackageName: String = ""
+
+    /**
+     * Whether [parseNextHeader] left an unconsumed class body waiting for [parseClassBody] or
+     * [skipClassBody]. Always `false` for `typealias` declarations and at EOF.
+     */
+    var hasPendingBody: Boolean = false
+        private set
 
     /** Get the [FileLocation] at the 0-based [charOffset]. */
     fun fileLocation(charOffset: Int): FileLocation = lineMap.fileLocation(path, charOffset)
@@ -541,39 +572,63 @@ internal class SingleSignatureFileParser(
 
     /** Parse the signature file from [tokenStream], notifying [consumer] of each declaration. */
     fun parse() {
-        // Consume each top-level `package` block until the end of the file is reached.
-        while (peekType() != SharedTokenType.EOF) {
-            val token = consume()
-            // TODO: Accept annotations on packages.
-            if (token.type == SignatureTokenType.PACKAGE) {
-                parsePackage(token)
-            } else {
-                throw parseException("expected package got ${text(token)}", token)
+        while (parseNextHeader() != null) {
+            if (hasPendingBody) {
+                parseClassBody()
             }
         }
     }
 
-    private fun parsePackage(packageToken: Token) {
-        // Metalava: including annotations in file now
-        val modifiers = parseModifierAnnotations(VisibilityLevel.PACKAGE_PRIVATE)
-        val name: String = parseQualifiedName()
-
-        consumer.startPackage(sourcePositionForToken(packageToken), modifiers, name)
-
-        // Consume the `{` opening the package body, then parse each class/typealias until `}`.
-        val openBrace = requireNonEofToken()
-        if (openBrace.type != SharedTokenType.BRACE_OPEN) {
-            throw parseException("expected '{' got ${text(openBrace)}", openBrace)
+    /**
+     * Advances to and parses the next class or `typealias` header, notifying [consumer] of package
+     * transitions (`startPackage` / `endPackage`) and either `startClass` (setting [hasPendingBody]
+     * to `true`) or `consumeTypeAlias` (leaving [hasPendingBody] `false`).
+     *
+     * Any pending class body from a prior call must first be consumed via [parseClassBody] or
+     * [skipClassBody].
+     *
+     * @return the [DeclarationKey] of the parsed declaration, or `null` at EOF.
+     */
+    fun parseNextHeader(): DeclarationKey? {
+        check(!hasPendingBody) {
+            "Previous class body must be parsed or skipped before calling parseNextHeader()"
         }
-        while (!match(SharedTokenType.BRACE_CLOSE)) {
-            parseClass()
-        }
+        while (true) {
+            if (!inPackage) {
+                if (peekType() == SharedTokenType.EOF) {
+                    return null
+                }
+                val token = consume()
+                // TODO: Accept annotations on packages.
+                if (token.type != SignatureTokenType.PACKAGE) {
+                    throw parseException("expected package got ${text(token)}", token)
+                }
+                val modifiers = parseModifierAnnotations(VisibilityLevel.PACKAGE_PRIVATE)
+                val name = parseQualifiedName()
 
-        consumer.endPackage()
+                consumer.startPackage(sourcePositionForToken(token), modifiers, name)
+
+                val openBrace = requireNonEofToken()
+                if (openBrace.type != SharedTokenType.BRACE_OPEN) {
+                    throw parseException("expected '{' got ${text(openBrace)}", openBrace)
+                }
+                currentPackageName = name
+                inPackage = true
+            }
+
+            if (match(SharedTokenType.BRACE_CLOSE)) {
+                inPackage = false
+                consumer.endPackage()
+                continue
+            }
+
+            return parseClassHeader()
+        }
     }
 
     /**
-     * Parses a `typealias` declaration with [modifiers] at [sourcePosition].
+     * Parses a `typealias` declaration with [modifiers] at [sourcePosition], returning its
+     * package-relative name.
      *
      * Before calling, the `typealias` keyword should have been consumed from [tokenStream], and the
      * next token will be the name and optional type parameter list.
@@ -584,7 +639,7 @@ internal class SingleSignatureFileParser(
     private fun parseTypeAlias(
         modifiers: MutableModifierList,
         sourcePosition: SourcePosition,
-    ) {
+    ): String {
         // Parse the typealias name and optional `<...>` type parameter list.
         val name = parseQualifiedName()
         val parsedTypeParameters = parseTypeParameterList()
@@ -608,10 +663,11 @@ internal class SingleSignatureFileParser(
             typeParameters = parsedTypeParameters,
             aliasedTypeString = typeString,
         )
+        return name
     }
 
-    /** Parse a class or typealias in the current package. */
-    private fun parseClass() {
+    /** Parses the header of a class or full `typealias` declaration in the current package. */
+    private fun parseClassHeader(): DeclarationKey {
         // Notify the consumer before parsing the class or typealias's modifiers and annotations.
         consumer.beforeClass()
         val (modifiers, targetLanguages) = parseModifiersAndTargetLanguages()
@@ -637,9 +693,8 @@ internal class SingleSignatureFileParser(
 
         if (classKind == ClassKind.TYPEALIAS) {
             // Type aliases aren't classes, but they are defined at the same level as classes
-            parseTypeAlias(modifiers, classPosition)
-            // Don't continue creating a class item
-            return
+            val name = parseTypeAlias(modifiers, classPosition)
+            return DeclarationKey(currentPackageName, isTypeAlias = true, fullName = name)
         }
 
         classKind.setImplicitModifiers(modifiers)
@@ -683,18 +738,19 @@ internal class SingleSignatureFileParser(
             recordComponents = recordComponents,
         )
 
-        // Parse the class body adding each member created to the class item being populated.
-        parseClassBody()
-
-        consumer.endClass()
+        hasPendingBody = true
+        return DeclarationKey(currentPackageName, isTypeAlias = false, fullName = fullName)
     }
 
     /**
-     * Parse the class body, notifying [consumer] of each member declaration.
+     * Parses the pending class body, notifying [consumer] of each member declaration and finishing
+     * with [SignatureFileConsumer.endClass].
      *
-     * When the method returns, [tokenStream] will have consumed the closing `}` of the class body.
+     * When the method returns, [tokenStream] will have consumed the closing `}` of the class body
+     * and [hasPendingBody] will be `false`.
      */
-    private fun parseClassBody() {
+    fun parseClassBody() {
+        check(hasPendingBody) { "No pending class body to parse" }
         // Dispatch each member declaration by its leading keyword token type until the closing `}`
         // is consumed.
         while (!match(SharedTokenType.BRACE_CLOSE)) {
@@ -724,6 +780,28 @@ internal class SingleSignatureFileParser(
                     )
             }
         }
+        hasPendingBody = false
+        consumer.endClass()
+    }
+
+    /**
+     * Consumes tokens until the matching closing `}` of the pending class body without parsing
+     * members or calling [SignatureFileConsumer.endClass].
+     *
+     * Because [SignatureFileLexer] scans string literals, character literals, and `//` line
+     * comments as single tokens or whitespace, braces inside them do not affect brace depth.
+     */
+    fun skipClassBody() {
+        check(hasPendingBody) { "No pending class body to skip" }
+        var braceDepth = 1
+        while (braceDepth > 0) {
+            val token = requireNonEofToken()
+            when (token.type) {
+                SharedTokenType.BRACE_OPEN -> braceDepth++
+                SharedTokenType.BRACE_CLOSE -> braceDepth--
+            }
+        }
+        hasPendingBody = false
     }
 
     /**

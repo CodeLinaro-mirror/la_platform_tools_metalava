@@ -17,23 +17,30 @@
 package com.android.tools.metalava.model.source.doc
 
 import com.android.tools.metalava.model.BaseTypeTransformer
+import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.ExternalReferencableItem
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.InvalidReferencableItem
+import com.android.tools.metalava.model.JAVA_LANG_OBJECT
+import com.android.tools.metalava.model.MemberItem
+import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.ReferencableMethodSet
 import com.android.tools.metalava.model.TypeComparator
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeParameterItem
 import com.android.tools.metalava.model.TypeStringConfiguration
+import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
 import com.android.tools.metalava.model.parser.SharedTokenType
 import com.android.tools.metalava.model.parser.TokenStream
 import com.android.tools.metalava.model.scope.NameClassification
 import com.android.tools.metalava.model.scope.ReferencableNameScope
 import com.android.tools.metalava.model.source.doc.CallableSourceReference.SourceParameter
 import com.android.tools.metalava.model.source.javadoc.JavadocContent
+import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.LocationSpecificReporter
 
@@ -51,8 +58,8 @@ internal open class LabeledRefTagType(name: String, form: TagTypeForm) :
         text: CharSequence
     ): ExtractDataResult<LabeledRefTagData>? {
         val referenceStart = text.skipForwardsOverLeadingWhitespace(0)
+        if (referenceStart >= text.length) return null
         val referenceEndExclusive = text.findEndOfReference(referenceStart)
-        if (referenceEndExclusive == 0) return null
 
         // Find the start of the label.
         val labelStart = text.skipForwardsOverLeadingWhitespace(referenceEndExclusive)
@@ -65,78 +72,147 @@ internal open class LabeledRefTagType(name: String, form: TagTypeForm) :
                 // Ensures consistent formatting irrespective of how it was formatted in the source.
                 .collapseSpaces()
 
-        // Parse the source reference, reporting an error if it could not be done.
-        val parsedReference = parseReference(sourceReference, context.docTypeParser)
-        if (parsedReference == null) {
-            reporter.report(
-                Issues.MALFORMED_DOC_REFERENCE,
-                "Malformed reference `$sourceReference`"
+        // KDoc uses `[...]` links rather than Javadoc reference tags, and Kotlin stubs are not
+        // supported, so leave labeled reference tags in Kotlin comments unresolved.
+        if (context.isKotlin) {
+            return ExtractDataResult(
+                LabeledRefTagData(name, sourceReference, null),
+                consumedContent = labelStart,
             )
         }
 
-        // Resolve the parsed source reference, if available.
-        val resolved =
-            // Resolve the reference.
-            parsedReference?.resolveReference(context, reporter)?.also {
-                checkSourceReferenceValidForResolvedReference(
-                    reporter,
-                    sourceReference,
-                    it.resolvedReference,
+        // Parse the source reference, reporting an error if it could not be done.
+        val parsedReference = parseReference(sourceReference, context.docTypeParser)
+        val referenceContext = context.forTextRange(text, referenceStart, referenceEndExclusive)
+        val tagData =
+            if (parsedReference == null) {
+                reporter.report(
+                    Issues.MALFORMED_DOC_REFERENCE,
+                    malformedReferenceMessage(sourceReference),
+                )
+                LabeledRefTagData(name, sourceReference, null)
+            } else {
+                resolveCodeReference(
+                    context = referenceContext,
+                    reporter = reporter,
+                    parsedReference = parsedReference,
+                    rawSourceReference = sourceReference,
+                    tagName = name,
                 )
             }
 
-        // Get a normalized form of the source reference for use as the label if the resolved
-        // reference is different.
-        val normalizedSourceReference =
-            resolved?.normalizedSourceReference
-                ?: parsedReference?.normalizedForm
-                ?: sourceReference
-
         return ExtractDataResult(
-            LabeledRefTagData(name, normalizedSourceReference, resolved?.resolvedReference),
+            tagData,
+
             // The source reference and any following whitespace must be removed from the content as
             // they are part of [LinkTagData].
-            consumedContent = labelStart
+            consumedContent = labelStart,
         )
     }
 
     /**
-     * Check to make sure that the [sourceReference] is valid for [resolved].
-     *
-     * Resolving can handle references which are not valid, e.g. a qualified field reference without
-     * a #. Make sure that the source reference is a valid form for the resolved item.
+     * Build the [Issues.MALFORMED_DOC_REFERENCE] message for an unparseable [sourceReference],
+     * providing a `<a href="...">` hint when [sourceReference] is a URL.
      */
-    private fun checkSourceReferenceValidForResolvedReference(
-        reporter: LocationSpecificReporter,
-        sourceReference: String,
-        resolved: ResolvedReference
-    ) {
-        when (resolved) {
-            is FieldReference -> {
-                // Check if the source reference was qualified.
-                val lastDotIndex = sourceReference.lastIndexOf('.')
-                if (lastDotIndex > -1) {
-                    // The source reference was qualified so must have a '#'
-                    val hashIndex = sourceReference.indexOf('#', lastDotIndex)
-                    if (hashIndex == -1) {
-                        reporter.report(
-                            Issues.MALFORMED_DOC_REFERENCE,
-                            "Malformed reference `$sourceReference`, missing '#', should be '${
-                                sourceReference.replaceRange(
-                                    lastDotIndex,
-                                    lastDotIndex + 1,
-                                    "#"
-                                )
-                            }"
-                        )
-                    }
-                }
-            }
-            else -> {}
+    private fun malformedReferenceMessage(sourceReference: String): String {
+        if (!sourceReference.isUrlReference()) {
+            return "Malformed reference `$sourceReference`"
         }
+        val replacement =
+            if (form == TagTypeForm.BLOCK) {
+                "`@$name <a href=\"$sourceReference\">...</a>`"
+            } else {
+                "`<a href=\"$sourceReference\">...</a>`"
+            }
+        return "Malformed reference `$sourceReference`, URLs are not valid in `@$name`, use $replacement instead"
     }
 
     companion object {
+        /**
+         * Resolve an already-parsed [parsedReference] within [context], validate source syntax
+         * (such as `#` on qualified field references), and return the resulting
+         * [LabeledRefTagData].
+         *
+         * Shared by traditional Javadoc `{@link}` / `{@linkplain}` / `@see` tags and JEP 467
+         * Markdown `[ref]` program-element reference links.
+         */
+        internal fun resolveCodeReference(
+            context: DocCommentContext,
+            reporter: LocationSpecificReporter,
+            parsedReference: ParsedReference,
+            rawSourceReference: String,
+            tagName: String,
+        ): LabeledRefTagData {
+            val resolved =
+                parsedReference.resolveReference(context, reporter)?.also {
+                    checkSourceReferenceValidForResolvedReference(
+                        reporter,
+                        rawSourceReference,
+                        it.resolvedReference,
+                    )
+                }
+
+            val normalizedSourceReference =
+                resolved?.normalizedSourceReference ?: parsedReference.normalizedForm
+
+            return LabeledRefTagData(
+                tagName,
+                normalizedSourceReference,
+                resolved?.resolvedReference,
+                rawSourceReference = rawSourceReference,
+            )
+        }
+
+        /**
+         * Check to make sure that the [sourceReference] is valid for [resolved].
+         *
+         * Resolving can handle references which are not valid, e.g. a qualified field reference
+         * without a `#`. Make sure that the source reference is a valid form for the resolved item.
+         */
+        private fun checkSourceReferenceValidForResolvedReference(
+            reporter: LocationSpecificReporter,
+            sourceReference: String,
+            resolved: ResolvedReference,
+        ) {
+            when (resolved) {
+                is FieldReference -> {
+                    // Check if the source reference was qualified.
+                    val lastDotIndex = sourceReference.lastIndexOf('.')
+                    if (lastDotIndex > -1) {
+                        // The source reference was qualified so must have a '#'
+                        val hashIndex = sourceReference.indexOf('#', lastDotIndex)
+                        if (hashIndex == -1) {
+                            reporter.report(
+                                Issues.MALFORMED_DOC_REFERENCE,
+                                "Malformed reference `$sourceReference`, missing '#', should be '${
+                                    sourceReference.replaceRange(
+                                        lastDotIndex,
+                                        lastDotIndex + 1,
+                                        "#",
+                                    )
+                                }",
+                            )
+                        }
+                    }
+                }
+                else -> {}
+            }
+        }
+
+        /**
+         * Return `true` if this [String] starts with an RFC 3986 URI scheme followed by `://` (such
+         * as `http://` or `https://`).
+         */
+        private fun String.isUrlReference(): Boolean {
+            val schemeEnd = indexOf("://")
+            if (schemeEnd <= 0 || !this[0].isLetter()) return false
+            for (i in 1 until schemeEnd) {
+                val c = this[i]
+                if (!c.isLetterOrDigit() && c != '+' && c != '-' && c != '.') return false
+            }
+            return true
+        }
+
         /**
          * Parse [sourceReference] into a [ParsedReference], or `null` if it was not valid.
          *
@@ -357,7 +433,174 @@ private fun rewriteMappedSourceClassName(
     sourceClassName: String,
     classItem: ClassItem,
     resolvedClassName: String,
-): String = if (sourceClassName == classItem.qualifiedName()) resolvedClassName else sourceClassName
+): String = if (sourceClassName == classItem.qualifiedName) resolvedClassName else sourceClassName
+
+/**
+ * Rewrite [sourceCallableName] from `<unmappedClass>.[callableName]` to
+ * `[resolvedClassName].[callableName]` when the author wrote the full original qualified name of
+ * [containingClass] (e.g. `android.annotation.IntDef.flag` -> `androidx.annotation.IntDef.flag`),
+ * so mapped annotations do not synthesize a fallback label containing the unmapped name.
+ */
+private fun rewriteMappedSourceCallableName(
+    sourceCallableName: String,
+    containingClass: ClassItem,
+    callableName: String,
+    resolvedClassName: String,
+): String {
+    val unmappedQualifiedCallable = "${containingClass.qualifiedName}.$callableName"
+    return if (sourceCallableName == unmappedQualifiedCallable) {
+        "$resolvedClassName.$callableName"
+    } else {
+        sourceCallableName
+    }
+}
+
+/**
+ * A no-op [LocationSpecificReporter] used to probe candidate callable overloads via
+ * [DocCommentContext.checkReference] without emitting duplicate diagnostics.
+ */
+private val NOOP_LOCATION_REPORTER =
+    object : LocationSpecificReporter {
+        override fun report(issue: Issues.Issue, message: String) {}
+    }
+
+/**
+ * Collect implicit `java.lang.Object` methods named [methodName] for types whose
+ * [ClassItem.superClass] is `null` (such as interfaces and annotation types), excluding
+ * [ClassItem.isJavaLangObject], [ClassKind.TYPEALIAS], and [ClassItem.isFileFacade].
+ *
+ * Per JLS 9.2, interfaces and annotation types only implicitly declare `public` non-`static`
+ * methods of `java.lang.Object`.
+ */
+private fun ClassItem.findImplicitObjectMethodsByName(methodName: String): List<MethodItem> {
+    if (
+        superClass != null || isJavaLangObject() || classKind == ClassKind.TYPEALIAS || isFileFacade
+    ) {
+        return emptyList()
+    }
+    val publicInstanceOnly = isInterface || isAnnotationType
+    val objectClass = codebase.resolveClass(JAVA_LANG_OBJECT) ?: return emptyList()
+    return objectClass.methods.filter { method ->
+        method.name == methodName &&
+            (!publicInstanceOnly || (method.modifiers.isPublic && !method.modifiers.isStatic))
+    }
+}
+
+/**
+ * Collect all methods named [methodName] declared on this [ClassItem] or inherited from its
+ * superclasses, superinterfaces (excluding `static` methods on strict superinterfaces per JLS 8.4.8
+ * / 9.4.1), or `java.lang.Object` (for interfaces and annotation types, whose
+ * [ClassItem.superClass] is `null`).
+ */
+private fun ClassItem.findAllMethodsByName(methodName: String): List<MethodItem> = buildList {
+    val visited = HashSet<ClassItem>()
+    fun collectFrom(cls: ClassItem, includeStatic: Boolean = true) {
+        if (!visited.add(cls)) return
+        for (method in cls.methods) {
+            if (method.name == methodName && (includeStatic || !method.modifiers.isStatic)) {
+                add(method)
+            }
+        }
+    }
+
+    collectFrom(this@findAllMethodsByName)
+    for (superClass in allSuperClasses()) {
+        collectFrom(superClass)
+    }
+    for (superInterface in allInterfaces()) {
+        collectFrom(superInterface, includeStatic = false)
+    }
+    addAll(findImplicitObjectMethodsByName(methodName))
+}
+
+/**
+ * Find the nearest field or non-constructor method named [memberName] on this [ClassItem] or its
+ * supertypes, checking direct fields before direct methods at each level of the inheritance
+ * hierarchy (this class -> superclass -> superinterfaces) while skipping `static` methods on strict
+ * superinterfaces (which are not inherited per JLS 8.4.8 / 9.4.1).
+ *
+ * Returns the matched [FieldItem] when a field wins, a representative [MethodItem] when a method
+ * wins, or `null` if no field or method named [memberName] exists in the hierarchy.
+ */
+private fun ClassItem.findNearestFieldOrMethod(
+    memberName: String,
+    isSuperInterface: Boolean = false,
+    visited: MutableSet<ClassItem> = HashSet(),
+): MemberItem? {
+    if (!visited.add(this)) return null
+
+    findField(memberName)?.let {
+        return it
+    }
+
+    methods
+        .firstOrNull { it.name == memberName && (!isSuperInterface || !it.modifiers.isStatic) }
+        ?.let {
+            return it
+        }
+
+    superClass?.findNearestFieldOrMethod(memberName, isSuperInterface = false, visited)?.let {
+        return it
+    }
+
+    for (interfaceType in interfaceTypes) {
+        val superInterface = interfaceType.resolveClass(codebase) ?: continue
+        superInterface.findNearestFieldOrMethod(memberName, isSuperInterface = true, visited)?.let {
+            return it
+        }
+    }
+
+    return null
+}
+
+/**
+ * Validate an unparameterized callable reference against [containingClass] and [candidates].
+ *
+ * First checks that [containingClass] itself is accessible (so references to members of a hidden
+ * class report the hidden class rather than an arbitrary member). When [candidates] is non-empty,
+ * the reference is valid if at least one candidate overload is accessible via
+ * [DocCommentContext.checkReference]; otherwise, the most informative invalid candidate is
+ * re-checked with [reporter] to emit a single diagnostic.
+ */
+private fun checkCallableCandidates(
+    context: DocCommentContext,
+    reporter: LocationSpecificReporter,
+    containingClass: ClassItem,
+    candidates: List<CallableItem>,
+): ReferenceCheckResult {
+    val classCheck = context.checkReference(containingClass, reporter)
+    if (!classCheck.isValid || candidates.isEmpty()) return classCheck
+
+    var bestCandidate: CallableItem? = null
+    var bestRank = Int.MAX_VALUE
+    for (candidate in candidates) {
+        val result = context.checkReference(candidate, NOOP_LOCATION_REPORTER)
+        if (result.isValid) {
+            return ReferenceCheckResult.Valid
+        }
+        val rank = invalidResultRank(result as ReferenceCheckResult.Invalid)
+        if (rank < bestRank) {
+            bestRank = rank
+            bestCandidate = candidate
+        }
+    }
+
+    return context.checkReference(bestCandidate!!, reporter)
+}
+
+/**
+ * Rank [ReferenceCheckResult.Invalid] reasons from most informative (lowest number) to least
+ * informative when all candidate overloads of an unparameterized callable reference are invalid.
+ */
+private fun invalidResultRank(result: ReferenceCheckResult.Invalid): Int =
+    when (result) {
+        is ReferenceCheckResult.WiderSurface -> 1
+        is ReferenceCheckResult.UnguardedFlaggedApi -> 2
+        is ReferenceCheckResult.FlaggedForRemoval -> 3
+        is ReferenceCheckResult.DocOnly -> 4
+        is ReferenceCheckResult.Removed -> 5
+        is ReferenceCheckResult.Hidden -> if (result.isPublicOrProtected) 6 else 7
+    }
 
 /** An ambiguous reference to something by [name]. */
 internal data class AmbiguousSourceReference(val name: String) : ParsedReference {
@@ -371,15 +614,70 @@ internal data class AmbiguousSourceReference(val name: String) : ParsedReference
         // Resolve the reference.
         when (val resolved = context.resolveItemReference(name, NameClassification.AMBIGUOUS)) {
             is ClassItem -> {
-                val resolvedRef = resolved.toResolvedReference(context)
+                val resolvedRef = resolved.toResolvedReference(context, reporter)
                 val sourceName =
                     rewriteMappedSourceClassName(name, resolved, resolvedRef.fullyQualifiedForm)
                 ResolvedSourceReference(sourceName, resolvedRef)
             }
-            is PackageItem -> ResolvedSourceReference(name, resolved.toResolvedReference())
+            is PackageItem ->
+                ResolvedSourceReference(name, resolved.toResolvedReference(context, reporter))
+            // Type parameters are scoped to the declaring item/class and cannot be hidden
+            // independently, so they do not need reference visibility checking.
             is TypeParameterItem -> ResolvedSourceReference(name, resolved.toResolvedReference())
-            is FieldItem -> ResolvedSourceReference(name, resolved.toResolvedReference(context))
-            else -> null
+            is FieldItem ->
+                ResolvedSourceReference(name, resolved.toResolvedReference(context, reporter))
+            is ReferencableMethodSet -> {
+                // When `name` is dot-qualified (`<Qualifier>.<method>`), preserve and validate the
+                // explicit qualifying class. When `name` is unqualified and inherited, target the
+                // innermost enclosing class inheriting `resolved.containingClass` so overloads
+                // across all supertypes participate and hidden intermediate supertypes do not
+                // shadow public inherited overloads, while leaving static imports and implicit
+                // `java.lang.Object` methods on interfaces/annotations on
+                // `resolved.containingClass`.
+                val qualifierClass =
+                    name
+                        .lastIndexOf('.')
+                        .takeIf { it != -1 }
+                        ?.let { lastDot ->
+                            context.resolveItemReference(
+                                name.substring(0, lastDot),
+                                NameClassification.CLASS,
+                            ) as? ClassItem
+                        }
+                val targetClass =
+                    qualifierClass
+                        ?: generateSequence(context.containingClassItem) { it.containingClass }
+                            .firstOrNull { scopeClass ->
+                                scopeClass == resolved.containingClass ||
+                                    resolved.containingClass in scopeClass.allSuperClasses() ||
+                                    resolved.containingClass in scopeClass.allInterfaces()
+                            }
+                        ?: resolved.containingClass
+                val candidates = targetClass.findAllMethodsByName(resolved.name)
+                val checkResult =
+                    checkCallableCandidates(context, reporter, targetClass, candidates)
+                val resolvedClassName = context.resolveClassReferenceName(targetClass)
+                val sourceCallableName =
+                    rewriteMappedSourceCallableName(
+                        name,
+                        targetClass,
+                        resolved.name,
+                        resolvedClassName,
+                    )
+                ResolvedSourceReference(
+                    sourceCallableName,
+                    CallableReference(
+                        resolvedClassName,
+                        resolved.name,
+                        checkResult = checkResult,
+                    ),
+                )
+            }
+            is ExternalReferencableItem -> null
+            is InvalidReferencableItem -> {
+                resolved.reportIssue(reporter)
+                null
+            }
         }
 }
 
@@ -438,9 +736,13 @@ internal data class CurrentClassSourceReference(val member: ClassMemberSourceRef
         context: DocCommentContext,
         reporter: LocationSpecificReporter
     ): ResolvedSourceReference? {
-        // TODO(b/447588621): Report issue when no class is available, member references are not
-        //  allowed in packages.
         val classItem = context.containingClassItem
+        if (classItem == null && member !is UriFragmentSourceReference) {
+            reporter.report(
+                Issues.UNRESOLVED_LINK,
+                "Could not resolve '$normalizedForm' as there is no containing class",
+            )
+        }
         val resolvedClassName = classItem?.let { context.resolveClassReferenceName(it) } ?: ""
         val resolvedReference = member.findIn(context, reporter, classItem, resolvedClassName)
         return ResolvedSourceReference(normalizedForm, resolvedReference)
@@ -492,13 +794,162 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
         reporter: LocationSpecificReporter,
         classItem: ClassItem?,
         className: String,
-    ) =
-        // TODO(b/447588621): Check for methods and constructors not just fields.
-        classItem?.findField(name)?.toResolvedReference(context)
-            // TODO(b/447588621): Report that the field could not be found.
-            // If the field could not be found then fallback to a field reference so that at least
-            // the resolved class will be fully qualified.
-            ?: FieldReference(className, name)
+    ): ResolvedReference {
+        if (classItem == null) {
+            return FieldReference(className, name, checkResult = ReferenceCheckResult.Valid)
+        }
+
+        // Walk `classItem` and its enclosing classes (matching `javadoc` and Doclava member
+        // lookup). Keep `className` when resolved on `classItem` (so `SubClass#superMember`
+        // preserves its source qualification), and rewrite to `scopeClass` when resolved on an
+        // enclosing class so generated stubs target the enclosing class rather than a non-existent
+        // member on the nested class.
+        for (scopeClass in generateSequence(classItem) { it.containingClass }) {
+            val targetClassName =
+                if (scopeClass == classItem) {
+                    className
+                } else {
+                    context.resolveClassReferenceName(scopeClass)
+                }
+
+            // On `classItem` itself, declared fields take precedence over same-class constructors,
+            // which in turn take precedence over methods and inherited members (matching `javadoc`
+            // and avoiding falling back to same-named methods when all constructors are hidden).
+            if (scopeClass == classItem && name == classItem.simpleName) {
+                classItem.findField(name)?.let { field ->
+                    val checkResult = context.checkReference(field, reporter)
+                    return FieldReference(className, field.name, checkResult = checkResult)
+                }
+                val constructors = classItem.constructors
+                if (constructors.isNotEmpty()) {
+                    val checkResult =
+                        checkCallableCandidates(context, reporter, classItem, constructors)
+                    return CallableReference(className, name, checkResult = checkResult)
+                }
+            }
+
+            val member = scopeClass.findNearestFieldOrMethod(name)
+            if (member is FieldItem) {
+                val classCheck =
+                    if (member.containingClass != classItem) {
+                        context.checkReference(classItem, reporter)
+                    } else {
+                        ReferenceCheckResult.Valid
+                    }
+                val checkResult =
+                    if (classCheck.isValid) {
+                        context.checkReference(member, reporter)
+                    } else {
+                        classCheck
+                    }
+                return FieldReference(targetClassName, member.name, checkResult = checkResult)
+            }
+
+            val methods =
+                if (member is MethodItem) {
+                    scopeClass.findAllMethodsByName(name)
+                } else {
+                    scopeClass.findImplicitObjectMethodsByName(name)
+                }
+            if (methods.isNotEmpty()) {
+                val classCheck =
+                    if (scopeClass != classItem) {
+                        context.checkReference(classItem, reporter)
+                    } else {
+                        ReferenceCheckResult.Valid
+                    }
+                val checkResult =
+                    if (classCheck.isValid) {
+                        checkCallableCandidates(context, reporter, scopeClass, methods)
+                    } else {
+                        classCheck
+                    }
+                return CallableReference(targetClassName, name, checkResult = checkResult)
+            }
+        }
+
+        // When no matching member is found, still validate that the qualifying class itself is
+        // accessible.
+        val checkResult = context.checkReference(classItem, reporter)
+
+        val nestedClassOwner = findAccessibleNestedClassOwner(context, classItem)
+        val hint =
+            if (nestedClassOwner != null) {
+                val ownerName =
+                    if (
+                        nestedClassOwner.containingPackage ==
+                            context.containingClassItem?.containingPackage
+                    ) {
+                        nestedClassOwner.fullName
+                    } else {
+                        context.resolveClassReferenceName(nestedClassOwner)
+                    }
+                "; did you mean nested class '$ownerName.$name'?"
+            } else {
+                ""
+            }
+        reporter.report(Issues.UNRESOLVED_LINK, "Could not resolve '$name' in '$classItem'$hint")
+
+        // If the member could not be found then fallback to a field reference so that at least
+        // the resolved class will be fully qualified.
+        return FieldReference(className, name, checkResult = checkResult)
+    }
+
+    /**
+     * Find the innermost enclosing class of [classItem] that directly declares or inherits an
+     * accessible nested class named [name], or `null` if none exists.
+     *
+     * Restricts supertype nested classes to inheritable declarations (per JLS 8.2 / 8.5: `public`,
+     * `protected`, or package-private when every class from `scope` up to the declaring superclass
+     * is in the same package) and requires both the owner scope and matched nested class to pass
+     * [DocCommentContext.checkReference] so inaccessible or hidden nested classes never produce
+     * unusable hints or shadow valid enclosing-class matches.
+     */
+    private fun findAccessibleNestedClassOwner(
+        context: DocCommentContext,
+        classItem: ClassItem,
+    ): ClassItem? =
+        generateSequence(classItem) { it.containingClass }
+            .firstOrNull { scope ->
+                if (!context.checkReference(scope, NOOP_LOCATION_REPORTER).isValid) {
+                    return@firstOrNull false
+                }
+                if (
+                    scope.nestedClasses.any { nested ->
+                        nested.simpleName == name &&
+                            context.checkReference(nested, NOOP_LOCATION_REPORTER).isValid
+                    }
+                ) {
+                    return@firstOrNull true
+                }
+
+                // Walk superclasses while tracking whether every class in the chain stays in
+                // `scope`'s package (required for inheriting package-private nested classes).
+                var samePackageChain = true
+                for (superClass in scope.allSuperClasses()) {
+                    samePackageChain =
+                        samePackageChain && superClass.containingPackage == scope.containingPackage
+                    if (
+                        superClass.nestedClasses.any { nested ->
+                            nested.simpleName == name &&
+                                (nested.modifiers.isPublic ||
+                                    nested.modifiers.isProtected ||
+                                    (samePackageChain && nested.modifiers.isPackagePrivate)) &&
+                                context.checkReference(nested, NOOP_LOCATION_REPORTER).isValid
+                        }
+                    ) {
+                        return@firstOrNull true
+                    }
+                }
+
+                scope.allInterfaces().any { superInterface ->
+                    superInterface.nestedClasses.any { nested ->
+                        nested.simpleName == name &&
+                            nested.modifiers.isPublic &&
+                            context.checkReference(nested, NOOP_LOCATION_REPORTER).isValid
+                    }
+                }
+            }
 }
 
 /**
@@ -558,16 +1009,19 @@ internal data class CallableSourceReference(
             is ReferencableMethodSet -> {
                 // TODO(b/447588621): Try and find a callable that matches the resolved
                 //  [parameters].
+                // Callable overloads are not yet resolved to a single CallableItem, so at least
+                // validate that their containing class is accessible.
                 val containingClass = resolved.containingClass
+                val classCheckResult = context.checkReference(containingClass, reporter)
+
                 val resolvedClassName = context.resolveClassReferenceName(containingClass)
-                val unmappedQualifiedCallable =
-                    "${containingClass.qualifiedName()}.${resolved.name}"
                 val sourceCallableName =
-                    if (name == unmappedQualifiedCallable) {
-                        "$resolvedClassName.${resolved.name}"
-                    } else {
-                        name
-                    }
+                    rewriteMappedSourceCallableName(
+                        name,
+                        containingClass,
+                        resolved.name,
+                        resolvedClassName,
+                    )
                 ResolvedSourceReference(
                     formatSignature(sourceCallableName, parameters, eraseGenericArguments = false),
                     createCallableReference(
@@ -576,12 +1030,16 @@ internal data class CallableSourceReference(
                         resolvedClassName,
                         // Use the resolved name as the source name may be qualified.
                         resolved.name,
+                        classCheckResult,
                     ),
                 )
             }
             is ClassItem -> {
                 // Resolving a callable can return the class in lieu of a set of constructor so
-                // treat it as one and create a reference to the constructor.
+                // treat it as one, validate that the class is accessible, and create a reference
+                // to the constructor.
+                val classCheckResult = context.checkReference(resolved, reporter)
+
                 val resolvedClassName = context.resolveClassReferenceName(resolved)
                 val sourceCallableName =
                     rewriteMappedSourceClassName(name, resolved, resolvedClassName)
@@ -592,7 +1050,8 @@ internal data class CallableSourceReference(
                         reporter,
                         resolvedClassName,
                         // Use the class's simple name as the constructor name.
-                        resolved.simpleName(),
+                        resolved.simpleName,
+                        classCheckResult,
                     ),
                 )
             }
@@ -614,15 +1073,22 @@ internal data class CallableSourceReference(
         reporter: LocationSpecificReporter,
         classItem: ClassItem?,
         className: String,
-    ) =
-        createCallableReference(
+    ): CallableReference {
+        // Validate that the qualifying class of the callable reference is accessible.
+        val classCheckResult =
+            if (classItem == null) ReferenceCheckResult.Valid
+            else context.checkReference(classItem, reporter)
+
+        return createCallableReference(
             context,
             reporter,
             className,
             // The source name will always be the simple callable name in this case, it will never
             // be qualified so it is safe to use in the callable reference.
             name,
+            classCheckResult,
         )
+    }
 
     /**
      * Return a [CallableReference] that uses the fully qualified name of the containing class and
@@ -633,19 +1099,28 @@ internal data class CallableSourceReference(
         reporter: LocationSpecificReporter,
         className: String,
         name: String,
-    ) =
-        CallableReference(
+        classCheckResult: ReferenceCheckResult,
+    ): CallableReference {
+        var checkResult = classCheckResult
+        val qualifiedParameters =
+            parameters.map { sourceParameter ->
+                val (fullyQualifiedType, parameterCheckResult) =
+                    sourceParameter.type.fullyQualify(context, reporter)
+                checkResult = checkResult.combineWith(parameterCheckResult)
+                SourceParameter(fullyQualifiedType, sourceParameter.name)
+            }
+        return CallableReference(
             className,
             formatSignature(
                 name,
-                parameters.map { sourceParameter ->
-                    val fullyQualifiedType = sourceParameter.type.fullyQualify(context, reporter)
-                    SourceParameter(fullyQualifiedType, sourceParameter.name)
-                },
+                qualifiedParameters,
+
                 // Erase generic arguments from the reference part of this.
                 eraseGenericArguments = true,
-            )
+            ),
+            checkResult = checkResult,
         )
+    }
 
     data class SourceParameter(
         val type: TypeItem,
@@ -673,41 +1148,70 @@ internal data class CallableSourceReference(
     }
 }
 
-/** Fully qualify this [TypeItem] within [context], reporting any issues to [reporter]. */
-private fun TypeItem.fullyQualify(context: DocCommentContext, reporter: LocationSpecificReporter) =
-    transform(
-        object : BaseTypeTransformer() {
-            override fun transform(typeItem: ClassTypeItem): ClassTypeItem {
-                // Resolve the qualified name (which may in fact be a simple name, or a partially
-                // qualified name) as a class.
-                val resolved =
-                    context.resolveItemReference(typeItem.qualifiedName, NameClassification.CLASS)
+/**
+ * Combine two [ReferenceCheckResult]s, retaining the first [ReferenceCheckResult.Invalid] if either
+ * result is invalid.
+ */
+private fun ReferenceCheckResult.combineWith(other: ReferenceCheckResult): ReferenceCheckResult =
+    if (isValid) other else this
 
-                val resolvedType =
-                    when (resolved) {
-                        is ClassItem ->
-                            // Use the resolved class's type.
-                            resolved.type()
-                        else -> {
-                            // Report any issues with resolving the class.
-                            if (resolved is InvalidReferencableItem) {
-                                resolved.reportIssue(reporter)
+/**
+ * Fully qualify this [TypeItem] within [context], reporting any issues to [reporter], and return
+ * the qualified [TypeItem] paired with the combined [ReferenceCheckResult] of all resolved classes
+ * in the type.
+ */
+private fun TypeItem.fullyQualify(
+    context: DocCommentContext,
+    reporter: LocationSpecificReporter,
+): Pair<TypeItem, ReferenceCheckResult> {
+    var checkResult: ReferenceCheckResult = ReferenceCheckResult.Valid
+    val qualifiedType =
+        transform(
+            object : BaseTypeTransformer() {
+                override fun transform(typeItem: ClassTypeItem): ClassTypeItem {
+                    // Resolve the qualified name (which may in fact be a simple name, or a
+                    // partially qualified name) as a class.
+                    val resolved =
+                        context.resolveItemReference(
+                            typeItem.qualifiedName,
+                            NameClassification.CLASS,
+                        )
+
+                    val resolvedType =
+                        when (resolved) {
+                            is ClassItem -> {
+                                // Validate each parameter class referenced in the callable
+                                // signature.
+                                checkResult =
+                                    checkResult.combineWith(
+                                        context.checkReference(resolved, reporter)
+                                    )
+
+                                // Use the resolved class's type.
+                                resolved.type
                             }
+                            else -> {
+                                // Report any issues with resolving the class.
+                                if (resolved is InvalidReferencableItem) {
+                                    resolved.reportIssue(reporter)
+                                }
 
-                            // Default to just using this type
-                            typeItem
+                                // Default to just using this type
+                                typeItem
+                            }
                         }
-                    }
 
-                // Fully qualify the type arguments, reporting any issues with class references.
-                val fullyQualifiedTypeArguments = typeItem.arguments.map { it.transform(this) }
+                    // Fully qualify the type arguments, reporting any issues with class references.
+                    val fullyQualifiedTypeArguments = typeItem.arguments.map { it.transform(this) }
 
-                // Use the resolved type with the fully qualified type arguments provided in the
-                // source.
-                return resolvedType.substitute(arguments = fullyQualifiedTypeArguments)
+                    // Use the resolved type with the fully qualified type arguments provided in the
+                    // source.
+                    return resolvedType.substitute(arguments = fullyQualifiedTypeArguments)
+                }
             }
-        }
-    )
+        )
+    return qualifiedType to checkResult
+}
 
 /** A reference to a [uriFragment]. */
 internal data class UriFragmentSourceReference(val uriFragment: String) :
@@ -725,10 +1229,16 @@ internal data class UriFragmentSourceReference(val uriFragment: String) :
         reporter: LocationSpecificReporter,
         classItem: ClassItem?,
         className: String,
-    ) =
+    ): UriFragmentReference {
+        // Validate that the qualifying class of `Class##uri-fragment` is accessible.
+        val checkResult =
+            if (classItem == null) ReferenceCheckResult.Valid
+            else context.checkReference(classItem, reporter)
+
         // TODO(b/447588621): If the source for classItem is available then check it for an
         //  id="<uriFragment>" attribute.
-        UriFragmentReference(className, uriFragment)
+        return UriFragmentReference(className, uriFragment, checkResult = checkResult)
+    }
 }
 
 /**
@@ -783,7 +1293,79 @@ internal data class LabeledRefTagData(
     private val sourceReference: String,
     /** The resolved reference, subclasses identify the specific part of the API it references. */
     private val resolvedReference: ResolvedReference?,
+
+    /**
+     * The original reference written in the source comment (prior to any mapped annotation
+     * rewriting), used when reporting diagnostics on the source comment.
+     */
+    private val rawSourceReference: String = sourceReference,
 ) : TagData {
+    /**
+     * Report [Issues.MALFORMED_DOC_REFERENCE] if this references a [UriFragmentReference] without a
+     * label ([remainder] is `null`).
+     */
+    override fun checkExtractedContent(
+        reporter: LocationSpecificReporter,
+        remainder: JavadocContent?,
+    ) {
+        if (resolvedReference is UriFragmentReference && remainder == null) {
+            reporter.report(
+                Issues.MALFORMED_DOC_REFERENCE,
+                "Malformed reference `$rawSourceReference`, URI fragment reference requires a label",
+            )
+        }
+    }
+
+    /**
+     * Print [inlineTag] to [contentPrinter], replacing the tag with `ERROR[<reason>: <link>]` or
+     * `ERROR[<reason>: <link> <label>]` when [resolvedReference] failed
+     * [DocCommentContext.checkReference] ([ReferenceCheckResult.Invalid]).
+     */
+    override fun printInlineTag(
+        inlineTag: JavadocInlineTag,
+        contentPrinter: JavadocContentPrinter,
+    ) {
+        val checkResult = resolvedReference?.checkResult
+        if (checkResult !is ReferenceCheckResult.Invalid) {
+            super.printInlineTag(inlineTag, contentPrinter)
+            return
+        }
+
+        printErrorReference(contentPrinter, checkResult, inlineTag.content)
+    }
+
+    /** The invalid [ReferenceCheckResult.Invalid] if reference checking failed, or `null`. */
+    val invalidCheckResult: ReferenceCheckResult.Invalid?
+        get() = resolvedReference?.checkResult as? ReferenceCheckResult.Invalid
+
+    /** The normalized source reference (with mapped annotations rewritten). */
+    val effectiveSourceReference: String
+        get() = sourceReference
+
+    /** Format the resolved reference target relative to [containingClassName]. */
+    fun formatTargetReference(containingClassName: String?): String =
+        resolvedReference?.formatForTagReference(containingClassName) ?: sourceReference
+
+    /**
+     * Return the synthesized fallback label to preserve the author's original display text when
+     * qualifying the reference changes its rendered display, or `null` if no extra label is needed.
+     */
+    fun defaultLabelForReference(containingClassName: String?): String? {
+        val formattedReference = formatTargetReference(containingClassName)
+        if (formattedReference == sourceReference || resolvedReference == null) {
+            return null
+        }
+        if (resolvedReference.fullyQualifiedForm == sourceReference) {
+            return null
+        }
+        val sourceReferenceAsLabel = sourceReference.referenceAsLabel()
+        val formattedReferenceAsLabel = formattedReference.referenceAsLabel()
+        if (formattedReferenceAsLabel == sourceReferenceAsLabel) {
+            return null
+        }
+        return sourceReferenceAsLabel
+    }
+
     /**
      * Print the tag contents which consists of the [sourceReference] and the [content] which is the
      * optional label.
@@ -793,10 +1375,17 @@ internal data class LabeledRefTagData(
      */
     override fun printTagContents(contentPrinter: JavadocContentPrinter, content: JavadocContent?) {
         val writer = contentPrinter.writer
+        val checkResult = invalidCheckResult
+        if (checkResult != null) {
+            writer.print(" \"")
+            printErrorReference(contentPrinter, checkResult, content)
+            writer.print("\"")
+            return
+        }
+
         writer.print(" ")
-        val formattedReference =
-            resolvedReference?.formatForTagReference(contentPrinter.containingClassName)
-                ?: sourceReference
+        val containingClassName = contentPrinter.containingClassName
+        val formattedReference = formatTargetReference(containingClassName)
 
         writer.print(formattedReference)
 
@@ -812,45 +1401,30 @@ internal data class LabeledRefTagData(
 
         // Check to see whether it is necessary to add a label to try and preserve the developer's
         // original intent.
-
-        // If the formatted reference is the same as the source reference then there is no point in
-        // duplicating the source reference as the label. This will also be the case if resolved
-        // reference is `null`. It is explicitly checked here to allow the remaining code to take
-        // advantage of smart casting.
-        if (formattedReference == sourceReference || resolvedReference == null) {
-            return
-        }
-
-        // If the fully qualified reference is the same as the source reference then there is no
-        // point in duplicating the source reference as the label. That is because if the formatted
-        // version is not the same as the source reference (checked above) but the fully qualified
-        // form is the same as the source reference then the formatted reference must be a shortened
-        // form of the source reference. The shortening rules implemented here are those mandated by
-        // Javadoc when determining how to display absolute references so the shortened form and the
-        // fully qualified form will have identical representation in the final documentation.
-        // e.g. if the source reference is `test.pkg.Class#FIELD` and it is in the `test.pkg.Class`
-        // then `{@link test.pkg.Class#FIELD}` and `{@link #FIELD}` are identical and will behave as
-        // `{@link test.pkg.Class#FIELD FIELD}`. Using the shorter version saves space and matches
-        // the legacy behavior of the Psi specific qualification process so reduces insignificant
-        // differences in the generated documentation making it easier to see any significant
-        // differences.
-        if (resolvedReference.fullyQualifiedForm == sourceReference) {
-            return
-        }
-
-        // If the source reference and formatted reference would evaluate to the same label then
-        // there is no point in using source reference as the label. This is needed as multiple
-        // references can map to the same label, e.g. `#field` and `field` both map to a label of
-        // `field`.
-        val sourceReferenceAsLabel = sourceReference.referenceAsLabel()
-        val formattedReferenceAsLabel = formattedReference.referenceAsLabel()
-        if (formattedReferenceAsLabel == sourceReferenceAsLabel) {
-            return
-        }
+        val defaultLabel = defaultLabelForReference(containingClassName) ?: return
 
         // Use the source reference as the label.
         writer.print(" ")
-        writer.print(sourceReferenceAsLabel)
+        writer.print(defaultLabel)
+    }
+
+    /**
+     * Print `ERROR[<reason>: <link>]` or `ERROR[<reason>: <link> <label>]` to [contentPrinter],
+     * using [invalidResult]'s [ReferenceCheckResult.Invalid.reasonLabel] as `<reason>`,
+     * [sourceReference] as `<link>`, and [content] (if present) as `<label>`.
+     */
+    private fun printErrorReference(
+        contentPrinter: JavadocContentPrinter,
+        invalidResult: ReferenceCheckResult.Invalid,
+        content: JavadocContent?,
+    ) {
+        val writer = contentPrinter.writer
+        writer.print("ERROR[")
+        writer.print(invalidResult.reasonLabel)
+        writer.print(": ")
+        writer.print(sourceReference)
+        content?.printWithLeadingSpaceTo(contentPrinter)
+        writer.print("]")
     }
 
     /**

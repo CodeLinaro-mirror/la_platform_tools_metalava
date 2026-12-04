@@ -19,6 +19,7 @@ package com.android.tools.metalava.model.type
 import com.android.tools.metalava.model.ClassResolver
 import com.android.tools.metalava.model.JAVA_LANG_PACKAGE
 import com.android.tools.metalava.model.JAVA_LANG_PREFIX
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Encapsulates information about the contents of the `java.lang` package obtained from a number of
@@ -26,8 +27,8 @@ import com.android.tools.metalava.model.JAVA_LANG_PREFIX
  * available.
  */
 abstract class JavaLangPackage {
-    /** Cache for the result of [check]. */
-    private val nameToBoolean = mutableMapOf<String, Boolean>()
+    /** Thread-safe cache for the result of [check]. */
+    private val nameToBoolean = ConcurrentHashMap<String, Boolean>()
 
     /**
      * Check to see if [name] exists.
@@ -57,13 +58,12 @@ abstract class JavaLangPackage {
     }
 
     private class JavaLangPackageViaReflection : JavaLangPackage() {
-        private val platformClassLoader = ClassLoader.getPlatformClassLoader()
-
         override fun check(name: String) =
             try {
-                // Try and load the class.
-                platformClassLoader.loadClass(name)
-                // The class was loaded so it
+                // Load via the bootstrap classloader without running class initializers so this
+                // works on both desktop JVMs and Android ART (which lacks
+                // ClassLoader.getPlatformClassLoader()).
+                Class.forName(name, false, null)
                 true
             } catch (_: ClassNotFoundException) {
                 // The class could not be found so it does not exist.

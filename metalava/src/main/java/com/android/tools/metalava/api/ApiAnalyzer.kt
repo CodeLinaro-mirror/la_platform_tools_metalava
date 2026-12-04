@@ -46,7 +46,6 @@ import com.android.tools.metalava.model.doc.DocContentPredicate
 import com.android.tools.metalava.model.hasAnnotation
 import com.android.tools.metalava.model.source.SourceParser
 import com.android.tools.metalava.model.source.doc.DocContentPredicates
-import com.android.tools.metalava.model.value.asString
 import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
 import com.android.tools.metalava.permission.getRequiresPermissionProxy
@@ -108,7 +107,7 @@ class ApiAnalyzer(
     private val packages: PackageList = codebase.getPackages()
 
     fun computeApi() {
-        if (codebase.trustedApi()) {
+        if (codebase.trustedApi) {
             // The codebase is already an API; no consistency checks to be performed
             return
         }
@@ -136,7 +135,7 @@ class ApiAnalyzer(
         // packages are processed first, which allows processing packages from bottom-up
         // and prevents the need for recursion and more complicated logic
         packages.packages
-            .sortedByDescending { it.qualifiedName().length }
+            .sortedByDescending { it.qualifiedName.length }
             .forEach { pkg ->
                 if (packageContainsOnlyExperimentalItems(pkg, filterEmit)) {
                     val newSuppressCompatibilityAnnotation =
@@ -157,7 +156,7 @@ class ApiAnalyzer(
         pkg: PackageItem,
         filterEmit: FilterPredicate,
     ): Boolean {
-        val classesToExamine = pkg.topLevelClasses().filter { filterEmit.test(it) }
+        val classesToExamine = pkg.topLevelClasses.filter { filterEmit.test(it) }
         val areAllClassesExperimental =
             classesToExamine.all { topLevelClass -> topLevelClass.isCompatibilitySuppressed() }
 
@@ -175,14 +174,14 @@ class ApiAnalyzer(
         // make sure that all the methods, properties, and fields in a class are marked with a
         // suppress compatibility annotation, and that the class itself doesn't have any suppress
         // compatibility annotations
-        codebase.getTopLevelClassesFromSource().forEach { cls ->
+        codebase.topLevelClassesFromSource.forEach { cls ->
             if (
                 cls.isFileFacade &&
-                    cls.modifiers.annotations().none { it.isSuppressCompatibilityAnnotation() } &&
+                    cls.modifiers.annotations.none { it.isSuppressCompatibilityAnnotation() } &&
                     cls.emit &&
-                    allEmittableItemsHaveExperimentalAnnotations(cls.methods(), filterEmit) &&
-                    allEmittableItemsHaveExperimentalAnnotations(cls.fields(), filterEmit) &&
-                    allEmittableItemsHaveExperimentalAnnotations(cls.properties(), filterEmit)
+                    allEmittableItemsHaveExperimentalAnnotations(cls.methods, filterEmit) &&
+                    allEmittableItemsHaveExperimentalAnnotations(cls.fields, filterEmit) &&
+                    allEmittableItemsHaveExperimentalAnnotations(cls.properties, filterEmit)
             ) {
                 // add a suppress compatibility annotation to the class
 
@@ -203,7 +202,7 @@ class ApiAnalyzer(
         return items
             .filter { filterEmit.test(it) }
             .all { item ->
-                item.modifiers.annotations().any { it.isSuppressCompatibilityAnnotation() }
+                item.modifiers.annotations.any { it.isSuppressCompatibilityAnnotation() }
             }
     }
 
@@ -363,7 +362,7 @@ class ApiAnalyzer(
                     Issues.REQUIRES_SYSTEM_PERMISSION,
                     method,
                     "Method '" +
-                        method.name() +
+                        method.name +
                         "' must be protected with a system permission; it currently" +
                         " allows non-system callers holding " +
                         nonSystem.toString()
@@ -375,13 +374,13 @@ class ApiAnalyzer(
             reporter.report(
                 Issues.REQUIRES_SYSTEM_PERMISSION,
                 method,
-                "Method '" + method.name() + "' must be protected with a system permission."
+                "Method '" + method.name + "' must be protected with a system permission."
             )
         }
     }
 
     fun performChecks() {
-        if (codebase.trustedApi()) {
+        if (codebase.trustedApi) {
             // The codebase is already an API; no consistency checks to be performed
             return
         }
@@ -425,7 +424,7 @@ class ApiAnalyzer(
                             // nested classes are effectively deprecated too and the reason is
                             // documented on the containing class, so do not require a redundant
                             // @deprecated doc tag on each of them.
-                            item.containingClass()?.effectivelyDeprecated != true &&
+                            item.containingClass?.effectivelyDeprecated != true &&
 
                             // Check whether the item's documentation (or inherited documentation
                             // for an overriding method) contains a @deprecated doc tag.
@@ -456,7 +455,7 @@ class ApiAnalyzer(
                         // or if it's android.content.pm.PackageManager
                         if (
                             cls.modifiers.isAnnotatedWith("android.annotation.SystemService") ||
-                                cls.qualifiedName() == "android.content.pm.PackageManager"
+                                cls.qualifiedName == "android.content.pm.PackageManager"
                         ) {
                             // Check permissions on system services
                             for (method in cls.filteredMethods(filterEmit)) {
@@ -470,7 +469,7 @@ class ApiAnalyzer(
     }
 
     fun handleStripping() {
-        if (codebase.trustedApi()) {
+        if (codebase.trustedApi) {
             // The codebase is already an API; no consistency checks to be performed
             return
         }
@@ -484,78 +483,112 @@ class ApiAnalyzer(
         // otherwise unavailable abstract methods that would prevent third-party subclasses or
         // implementations from compiling.
         for (cl in notStrippable) {
+            val effectiveCl = cl.effectiveClassForStripping()
             if (referenceStrategy.isValidReference(null, cl, ReferenceKind.CODE)) {
                 val publiclyConstructable =
-                    !cl.modifiers.isSealed() && cl.constructors().any { it.isApiCandidate() }
+                    !effectiveCl.modifiers.isSealed && cl.constructors.any { it.isApiCandidate() }
                 for (m in
                 // Don't run checks on elements that only exist in bytecode.
-                cl.methods().filter { it.targetLanguages != TargetLanguageSet.BYTECODE_ONLY }) {
+                cl.methods.filter { it.targetLanguages != TargetLanguageSet.BYTECODE_ONLY }) {
+                    val effectiveM = (m.selectedApi.revertItem as? MethodItem) ?: m
                     if (!m.isApiCandidate()) {
-                        if (publiclyConstructable && m.modifiers.isAbstract()) {
+                        if (publiclyConstructable && effectiveM.modifiers.isAbstract) {
                             reporter.report(
                                 Issues.HIDDEN_ABSTRACT_METHOD,
                                 m,
-                                "${m.name()} cannot be hidden and abstract when " +
-                                    "${cl.simpleName()} has a visible constructor, in case a " +
+                                "${m.name} cannot be hidden and abstract when " +
+                                    "${cl.simpleName} has a visible constructor, in case a " +
                                     "third-party attempts to subclass it."
                             )
                         } else if (
-                            cl.classKind == ClassKind.INTERFACE &&
-                                !cl.modifiers.isSealed() &&
-                                m.modifiers.isAbstract()
+                            effectiveCl.classKind == ClassKind.INTERFACE &&
+                                !effectiveCl.modifiers.isSealed &&
+                                effectiveM.modifiers.isAbstract
                         ) {
                             reporter.report(
                                 Issues.HIDDEN_ABSTRACT_METHOD_IN_INTERFACE,
                                 m,
-                                "${m.name()} cannot be hidden and abstract when " +
-                                    "${cl.simpleName()} is a non-sealed interface, in case a " +
+                                "${m.name} cannot be hidden and abstract when " +
+                                    "${cl.simpleName} is a non-sealed interface, in case a " +
                                     "third-party attempts to subclass it."
                             )
                         }
                         continue
                     }
-                    if (m.originallyDeprecated) {
+                    if (effectiveM.originallyDeprecated) {
                         // don't bother reporting deprecated methods unless they are public and
                         // explicitly marked as deprecated.
                         reporter.report(
                             Issues.DEPRECATED,
                             m,
-                            "Method " + cl.qualifiedName() + "." + m.name() + " is deprecated"
+                            "Method " + cl.qualifiedName + "." + m.name + " is deprecated"
                         )
                     }
 
-                    checkTypeReferencesDeprecated(m.returnType(), m, cl, "Return type")
-                    for (p in m.parameters()) {
-                        checkTypeReferencesDeprecated(p.type(), m, cl, "Parameter")
+                    checkTypeReferencesDeprecated(effectiveM.returnType, m, cl, "Return type")
+                    for (p in effectiveM.parameters) {
+                        checkTypeReferencesDeprecated(p.type, m, cl, "Parameter")
                     }
                 }
 
-                if (!cl.effectivelyDeprecated) {
-                    val s = cl.superClass()
-                    if (s?.effectivelyDeprecated == true) {
+                if (!cl.isEffectivelyDeprecatedForStripping()) {
+                    val s = cl.effectiveSuperClass()
+                    if (s?.isEffectivelyDeprecatedForStripping() == true) {
                         reporter.report(
                             Issues.EXTENDS_DEPRECATED,
                             cl,
-                            "Extending deprecated super class $s from ${cl.qualifiedName()}: this class should also be deprecated"
+                            "Extending deprecated super class $s from ${cl.qualifiedName}: this class should also be deprecated"
                         )
                     }
 
-                    for (t in cl.interfaceTypes()) {
-                        if (t.resolveClass(codebase)?.effectivelyDeprecated == true) {
+                    for (t in cl.effectiveInterfaceTypes()) {
+                        if (
+                            t.resolveClass(codebase)?.isEffectivelyDeprecatedForStripping() == true
+                        ) {
                             reporter.report(
                                 Issues.EXTENDS_DEPRECATED,
                                 cl,
-                                "Implementing interface of deprecated type $t in ${cl.qualifiedName()}: this class should also be deprecated"
+                                "Implementing interface of deprecated type $t in ${cl.qualifiedName}: this class should also be deprecated"
                             )
                         }
                     }
                 }
-            } else if (cl.originallyDeprecated) {
+            } else if (effectiveCl.originallyDeprecated) {
                 // not hidden, but deprecated
-                reporter.report(Issues.DEPRECATED, cl, "Class ${cl.qualifiedName()} is deprecated")
+                reporter.report(Issues.DEPRECATED, cl, "Class ${cl.qualifiedName} is deprecated")
             }
         }
     }
+
+    /** Resolve the effective post-revert [ClassItem] for stripping checks on this class. */
+    private fun ClassItem.effectiveClassForStripping(): ClassItem =
+        (selectedApi.revertItem as? ClassItem) ?: this
+
+    /**
+     * Compute whether this item is effectively deprecated after accounting for any `@FlaggedApi`
+     * reversion on itself or its enclosing classes/properties.
+     */
+    private fun SelectableItem.isEffectivelyDeprecatedForStripping(): Boolean =
+        when (this) {
+            is ClassItem -> {
+                val effective = effectiveClassForStripping()
+                effective.originallyDeprecated ||
+                    containingClass?.isEffectivelyDeprecatedForStripping() == true
+            }
+            is MethodItem -> {
+                val effective = (selectedApi.revertItem as? MethodItem) ?: this
+                effective.originallyDeprecated ||
+                    containingClass.isEffectivelyDeprecatedForStripping() ||
+                    property
+                        ?.takeIf { !it.selectedApi.revert || it.selectedApi.revertItem != null }
+                        ?.isEffectivelyDeprecatedForStripping() == true
+            }
+            else -> {
+                val effective = selectedApi.revertItem ?: this
+                effective.originallyDeprecated ||
+                    containingClass?.isEffectivelyDeprecatedForStripping() == true
+            }
+        }
 
     /** Checks if the type (method parameter or return type) references a deprecated class. */
     private fun checkTypeReferencesDeprecated(
@@ -564,15 +597,19 @@ class ApiAnalyzer(
         containingClass: ClassItem,
         usage: String
     ) {
-        if (!containingMethod.effectivelyDeprecated) {
+        if (!containingMethod.isEffectivelyDeprecatedForStripping()) {
             type.accept(
                 object : BaseTypeVisitor() {
                     override fun visitClassType(classType: ClassTypeItem) {
-                        if (classType.resolveClass(codebase)?.effectivelyDeprecated == true) {
+                        if (
+                            classType
+                                .resolveClass(codebase)
+                                ?.isEffectivelyDeprecatedForStripping() == true
+                        ) {
                             reporter.report(
                                 Issues.REFERENCES_DEPRECATED,
                                 containingMethod,
-                                "$usage references deprecated type $classType in ${containingClass.qualifiedName()}.${containingMethod.name()}(): this method should also be deprecated"
+                                "$usage references deprecated type $classType in ${containingClass.qualifiedName}.${containingMethod.name}(): this method should also be deprecated"
                             )
                         }
                     }

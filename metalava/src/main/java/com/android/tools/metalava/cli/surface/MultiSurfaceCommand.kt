@@ -24,7 +24,6 @@ import com.android.tools.metalava.cli.common.registerPostCommandAction
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.model.source.Environment
 import com.android.tools.metalava.model.source.EnvironmentManager
-import com.android.tools.metalava.model.source.SourceModelProvider
 import com.github.ajalt.clikt.core.findOrSetObject
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
 
@@ -48,50 +47,57 @@ class MultiSurfaceCommand :
     private val sourceOptions: SourceOptions by SourceOptions()
 
     /** Adds shared state to the context to be reused by [SingleSurfaceCommand]. */
-    private val sharedOptions by findOrSetObject { SharedOptions(configFileOptions, sourceOptions) }
+    private val sharedOptions by findOrSetObject {
+        SharedOptions(
+            configFileOptions = configFileOptions,
+            sourceOptions = sourceOptions,
+            disableStderrDumping = executionEnvironment.disableStderrDumping(),
+        )
+    }
 
     override fun run() {
         stdout.println("The multi-surface command is currently experimental")
 
-        // Initialize the environment manager for the SingleSurfaceCommands.
-        sharedOptions.createEnvironmentManager(
-            sourceOptions.sourceModelProvider,
-            executionEnvironment.disableStderrDumping()
-        )
-
-        // Set the environment manager to be closed after all commands have run.
-        registerPostCommandAction { sharedOptions.environmentManager.close() }
+        // Ensure sharedOptions is registered in the context for SingleSurfaceCommands and close
+        // its EnvironmentManager after all commands have run if it was initialized.
+        val options = sharedOptions
+        registerPostCommandAction { options.close() }
     }
 
     /** Holds state created by [MultiSurfaceCommand] which is reused by [SingleSurfaceCommand]. */
     internal class SharedOptions(
         val configFileOptions: ConfigFileOptions,
         val sourceOptions: SourceOptions,
+        private val disableStderrDumping: Boolean,
     ) {
         /**
-         * [EnvironmentManager] to be used by [SingleSurfaceCommand]s. The [MultiSurfaceCommand]
-         * must call [createEnvironmentManager] to initialize it.
+         * Lazily initialized [EnvironmentManager] to be used by [SingleSurfaceCommand]s.
+         *
+         * Created on first use via [getOrCreateEnvironment] so invocations that never execute a
+         * [SingleSurfaceCommand] (such as `multi-surface single-surface --help`) do not resolve a
+         * `SourceModelProvider` or allocate an [EnvironmentManager].
          */
-        lateinit var environmentManager: EnvironmentManager
+        internal var environmentManager: EnvironmentManager? = null
+            private set
 
         private var environment: Environment? = null
 
-        /** Initializes [environmentManager]. */
-        fun createEnvironmentManager(
-            sourceModelProvider: SourceModelProvider,
-            disableStderrDumping: Boolean
-        ) {
-            environmentManager =
-                sourceModelProvider.createEnvironmentManager(
-                    disableStderrDumping = disableStderrDumping,
-                )
-        }
-
         /**
          * Returns the cached [Environment], or creates and caches one using [factory] if not yet
-         * initialized.
+         * initialized, lazily creating [environmentManager] first if needed.
          */
-        fun getOrCreateEnvironment(factory: () -> Environment): Environment =
-            environment ?: factory().also { environment = it }
+        fun getOrCreateEnvironment(factory: (EnvironmentManager) -> Environment): Environment {
+            val manager =
+                environmentManager
+                    ?: sourceOptions.sourceModelProvider
+                        .createEnvironmentManager(disableStderrDumping = disableStderrDumping)
+                        .also { environmentManager = it }
+            return environment ?: factory(manager).also { environment = it }
+        }
+
+        /** Closes [environmentManager] if it was initialized. */
+        fun close() {
+            environmentManager?.close()
+        }
     }
 }

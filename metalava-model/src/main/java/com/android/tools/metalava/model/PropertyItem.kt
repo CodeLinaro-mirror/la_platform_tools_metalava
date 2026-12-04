@@ -33,7 +33,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
     val constructorParameter: ParameterItem?
 
     /** The type of this property */
-    override fun type(): TypeItem
+    override val type: TypeItem
 
     /** The receiver type of this property, if one exists. */
     val receiver: TypeItem?
@@ -58,8 +58,8 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
         superMethods: Boolean,
         duplicate: Boolean,
     ) =
-        containingClass().findCorrespondingItemIn(codebase)?.properties()?.find {
-            it.name() == name() &&
+        containingClass.findCorrespondingItemIn(codebase)?.properties?.find {
+            it.name == name &&
                 equalReceivers(receiver, it.receiver) &&
                 equalContextParameters(contextParameters, it.contextParameters)
         }
@@ -70,7 +70,7 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
     private fun contextString(): String {
         return if (contextParameters.isNotEmpty()) {
             "(${contextParameters.joinToString(", ") {
-                "context " + it.type().toTypeString(TypeStringConfiguration.DEFAULT_KOTLIN_NULLS)
+                "context " + it.type.toTypeString(TypeStringConfiguration.DEFAULT_KOTLIN_NULLS)
             }})"
         } else {
             ""
@@ -78,16 +78,22 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
     }
 
     override fun baselineElementId() = buildString {
-        if (containingClass().simpleName() != ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) {
-            append(containingClass().qualifiedName())
+        if (containingClass.simpleName != ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) {
+            append(containingClass.qualifiedName)
         } else {
-            append(containingPackage().qualifiedName())
+            append(containingPackage.qualifiedName)
         }
         append("#")
         append(receiverString())
-        append(name())
+        append(name)
         append(contextString())
     }
+
+    /**
+     * If this property is inherited from a super class (typically via [duplicate]) this property
+     * points to the original [PropertyItem] it was duplicated from.
+     */
+    override val inheritedFromItem: PropertyItem?
 
     /**
      * Duplicates this property item.
@@ -104,19 +110,19 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
         if (this === other) return true
         if (other !is PropertyItem) return false
 
-        return name() == other.name() &&
-            containingClass() == other.containingClass() &&
+        return name == other.name &&
+            containingClass == other.containingClass &&
             equalReceivers(receiver, other.receiver) &&
             equalContextParameters(contextParameters, other.contextParameters)
     }
 
     override fun hashCodeForItem(): Int {
-        var result = name().hashCode()
+        var result = name.hashCode()
         result = 31 * result + TypeComparator.NULLABILITY_AWARE.hash(receiver)
         result =
             31 * result +
                 contextParameters.fold(1) { acc, param ->
-                    31 * acc + TypeComparator.NULLABILITY_AWARE.hash(param.type())
+                    31 * acc + TypeComparator.NULLABILITY_AWARE.hash(param.type)
                 }
         return result
     }
@@ -124,10 +130,10 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
     override fun describe(capitalize: Boolean) = buildString {
         append(if (capitalize) "Property" else "property")
         append(" ")
-        append(containingClass().qualifiedName())
+        append(containingClass.qualifiedName)
         append("#")
         append(receiverString())
-        append(name())
+        append(name)
         append(contextString())
     }
 
@@ -136,14 +142,14 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
         get() =
             originallyDeprecated ||
                 if (getter == null) {
-                    containingClass().effectivelyDeprecated
+                    containingClass.effectivelyDeprecated
                 } else {
                     getter!!.effectivelyDeprecated
                 }
 
     companion object {
         /** Orders [PropertyItem]s by their [PropertyItem.name]. */
-        val comparator: Comparator<PropertyItem> = Comparator.comparing { it.name() }
+        val comparator: Comparator<PropertyItem> = Comparator.comparing { it.name }
 
         /** Returns whether the two types should be considered equal property receivers. */
         fun equalReceivers(receiver1: TypeItem?, receiver2: TypeItem?): Boolean {
@@ -158,8 +164,8 @@ interface PropertyItem : MemberItem, TypeParameterListOwner, InheritableItem {
             contextParameters2: List<ParameterItem>
         ): Boolean {
             return equalContextParameterTypes(
-                contextParameters1.map { it.type() },
-                contextParameters2.map { it.type() }
+                contextParameters1.map { it.type },
+                contextParameters2.map { it.type }
             )
         }
 

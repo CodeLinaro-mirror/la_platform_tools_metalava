@@ -54,15 +54,20 @@ Options:
   --previously-released-removed-api <files>  One or more signature files (separated by `${File.pathSeparator}`) defining the previously
                                              released removed API from narrowest to widest API surface, used when
                                              reverting flagged changes to previously released removed APIs.
-  --output-file <file>                       The output file into which the filtered signature file will be written.
-                                             (required)
+  --output-file <file>                       The output file into which the filtered signature file will be written. If
+                                             neither `--format` nor `--use-same-format-as` is specified, preserves the
+                                             format of the last file in `--api-files` (or `2.0` if empty). (required)
   --output-removed-file <file>               The output file into which the filtered removed signature file will be
-                                             written.
+                                             written. If neither `--format` nor `--use-same-format-as` is specified,
+                                             preserves the format of the last file in `--removed-api-files` (falling
+                                             back to the format used for `--output-file` if empty or omitted).
   -h, -?, --help                             Show this message and exit
 
 $CONFIG_FILE_OPTIONS_HELP
 
 $ISSUE_REPORTING_OPTIONS_HELP
+
+${signatureFormatOptionsHelp(defaultFileFormat = null)}
     """
         .trimIndent()
 
@@ -1188,6 +1193,845 @@ class FilterSignatureCommandTest :
                           }
                           public static final class Outer.Nested implements test.pkg.Outer.UndefinedInterface {
                             method public void foo();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `Test overriding output format from 6_0 style=java to 2_0 with header-only removed file`() {
+        commandTest {
+            args += "filter-signature"
+
+            args += ARG_FORMAT to "2.0:overloaded-method-order=source,add-additional-overrides=yes"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags>
+                                <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                <api-flag package="test.pkg" name="finalized_flag" mutability="immutable" status="enabled"/>
+                                <api-flag package="test.pkg" name="disabled_flag" mutability="immutable" status="disabled"/>
+                              </api-flags>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "current.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            package test.pkg {
+                              public record DataRecord {
+                                record_component #0 name: String;
+                                record_component #1 count: int;
+                                ctor public DataRecord(String, int);
+                                method public int count();
+                                method public String name();
+                              }
+                              public class Foo {
+                                ctor public Foo();
+                                method @FlaggedApi("test.pkg.disabled_flag") public void disabledMethod();
+                                method @FlaggedApi("test.pkg.finalized_flag") public java.util.Map<String, Integer> finalizedMethod(String);
+                                method @FlaggedApi("test.pkg.kept_flag") public void keptMethod();
+                              }
+                            }
+                        """,
+                    )
+
+            args +=
+                ARG_REMOVED_API_FILES to
+                    signature(
+                        "removed.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                        """,
+                    )
+
+            val outputCurrent = outputFile("filtered-current.txt")
+            val outputRemoved = outputFile("filtered-removed.txt")
+            args += ARG_OUTPUT_FILE to outputCurrent
+            args += ARG_OUTPUT_REMOVED_FILE to outputRemoved
+
+            verify {
+                outputCurrent.assertSignatureContents(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public final class DataRecord {
+                            ctor public DataRecord(String, int);
+                            method public int count();
+                            method public String name();
+                          }
+                          public class Foo {
+                            ctor public Foo();
+                            method public java.util.Map<java.lang.String,java.lang.Integer> finalizedMethod(String);
+                            method @FlaggedApi("test.pkg.kept_flag") public void keptMethod();
+                          }
+                        }
+                    """
+                )
+                outputRemoved.assertSignatureContents(
+                    """
+                        // Signature format: 2.0
+                    """
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `Test overriding output format from 6_0 style=java to 2_0 with non-empty removed file`() {
+        commandTest {
+            args += "filter-signature"
+
+            args += ARG_FORMAT to "2.0:overloaded-method-order=source,add-additional-overrides=yes"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags>
+                                <api-flag package="test.pkg" name="finalized_flag" mutability="immutable" status="enabled"/>
+                              </api-flags>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "current.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            package test.pkg {
+                              public class Foo {
+                                ctor public Foo();
+                                method @ForRemoval @FlaggedApi("test.pkg.finalized_flag") public java.util.List<String> finalizedRemovedMethod();
+                                method public void keptCoreMethod();
+                              }
+                            }
+                        """,
+                    )
+
+            args +=
+                ARG_REMOVED_API_FILES to
+                    signature(
+                        "removed.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            package test.pkg {
+                              public class Foo {
+                                method public java.util.Map<String, Integer> alreadyRemovedMethod();
+                              }
+                            }
+                        """,
+                    )
+
+            val outputCurrent = outputFile("filtered-current.txt")
+            val outputRemoved = outputFile("filtered-removed.txt")
+            args += ARG_OUTPUT_FILE to outputCurrent
+            args += ARG_OUTPUT_REMOVED_FILE to outputRemoved
+
+            verify {
+                outputCurrent.assertSignatureContents(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Foo {
+                            ctor public Foo();
+                            method public void keptCoreMethod();
+                          }
+                        }
+                    """
+                )
+                outputRemoved.assertSignatureContents(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Foo {
+                            method public java.util.Map<java.lang.String,java.lang.Integer> alreadyRemovedMethod();
+                            method public java.util.List<java.lang.String> finalizedRemovedMethod();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `Test --use-same-format-as overrides input signature format`() {
+        commandTest {
+            args += "filter-signature"
+
+            args +=
+                ARG_USE_SAME_FORMAT_AS to
+                    signature(
+                        "reference-format.txt",
+                        """
+                            // Signature format: 2.0
+                        """,
+                    )
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags/>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "current.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            package test.pkg {
+                              public class Foo {
+                                ctor public Foo();
+                              }
+                            }
+                        """,
+                    )
+
+            val output = outputFile("filtered.txt")
+            args += ARG_OUTPUT_FILE to output
+
+            verify {
+                output.assertSignatureContents(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Foo {
+                            ctor public Foo();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    /**
+     * Verifies that `filter-signature` restores previously released methods and constant fields on
+     * a subclass when they were pulled up into a superclass or elided behind an interface added to
+     * a superclass under a reverted `@FlaggedApi`.
+     */
+    @Test
+    fun `Test restoring pulled-up and elided members when supertypes or super members are reverted`() {
+        commandTest {
+            args += "filter-signature"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags/>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_PREVIOUSLY_RELEASED_API to
+                    signature(
+                        "prev-api.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Base {
+                                ctor public Base();
+                              }
+                              public interface HelperInterface {
+                                method public default void defaultMethod();
+                              }
+                              public class Sub extends test.pkg.Base {
+                                ctor public Sub();
+                                method public void defaultMethod();
+                                method public void pulledUpMethod();
+                                field public static final int PULLED_UP_CONST = 1; // 0x1
+                              }
+                            }
+                        """,
+                    )
+
+            val output = outputFile("filtered.txt")
+            args += ARG_OUTPUT_FILE to output
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "current-api.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              @FlaggedApi("test.pkg.disabled_flag") public class Base implements test.pkg.HelperInterface {
+                                ctor public Base();
+                                method public void pulledUpMethod();
+                                field public static final int PULLED_UP_CONST = 1; // 0x1
+                              }
+                              public interface HelperInterface {
+                                method public default void defaultMethod();
+                              }
+                              public class Sub extends test.pkg.Base {
+                                ctor public Sub();
+                              }
+                            }
+                        """,
+                    )
+
+            verify {
+                output.assertSignatureContents(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Base {
+                            ctor public Base();
+                          }
+                          public interface HelperInterface {
+                            method public default void defaultMethod();
+                          }
+                          public class Sub extends test.pkg.Base {
+                            ctor public Sub();
+                            method public void defaultMethod();
+                            method public void pulledUpMethod();
+                            field public static final int PULLED_UP_CONST = 1; // 0x1
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    /**
+     * Verifies that `filter-signature` does not resurrect previously released methods or fields
+     * that were intentionally deleted from a class carrying a lingering `@FlaggedApi` annotation
+     * whose supertypes and `abstract` modifier did not change.
+     */
+    @Test
+    fun `Test reverting lingering class FlaggedApi does not resurrect deleted members`() {
+        commandTest {
+            args += "filter-signature"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags/>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_PREVIOUSLY_RELEASED_API to
+                    signature(
+                        "prev-api.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class DeletedException extends java.lang.Exception {
+                                ctor public DeletedException();
+                              }
+                              public class Manager {
+                                ctor public Manager();
+                                ctor public Manager(int);
+                                method public void deletedMethod() throws test.pkg.DeletedException;
+                                method public void existingMethod();
+                                field public static final int DELETED_CONST = 1; // 0x1
+                              }
+                            }
+                        """,
+                    )
+
+            val output = outputFile("filtered.txt")
+            args += ARG_OUTPUT_FILE to output
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "current-api.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              @FlaggedApi("test.pkg.disabled_flag") public class Manager {
+                                ctor public Manager();
+                                method public void existingMethod();
+                              }
+                            }
+                        """,
+                    )
+
+            verify {
+                output.assertSignatureContents(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Manager {
+                            ctor public Manager();
+                            method public void existingMethod();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    /**
+     * Verifies that `filter-signature` does not recompute override elision on a parsed signature
+     * codebase even when ancestor supertypes are reverted against `prev-api.txt`, preserving:
+     * - overrides on `@Deprecated` classes of `@Deprecated` superclass methods, and
+     * - diamond interface methods whose intermediate interface overrides were already elided under
+     *   `add-additional-overrides=yes`.
+     */
+    @Test
+    fun `Test filtering signature file preserves deprecated overrides and diamond interface methods`() {
+        commandTest {
+            args += "filter-signature"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags/>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_PREVIOUSLY_RELEASED_API to
+                    signature(
+                        "prev-api.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            package test.pkg {
+                              @Deprecated public class DeprecatedBase {
+                                ctor @Deprecated public DeprecatedBase();
+                                method @Deprecated public void onStart();
+                              }
+                              @Deprecated public class DeprecatedSub extends test.pkg.DeprecatedBase {
+                                ctor @Deprecated public DeprecatedSub();
+                                method @Deprecated public void onStart();
+                              }
+                              public interface Diamond extends test.pkg.Left test.pkg.Right {
+                                method public void op();
+                              }
+                              public interface ExtraInterface {
+                              }
+                              public interface Left extends test.pkg.Root {
+                              }
+                              public interface Right extends test.pkg.Root {
+                              }
+                              public interface Root {
+                                method public void op();
+                              }
+                            }
+                        """,
+                    )
+
+            val output = outputFile("filtered.txt")
+            args += ARG_OUTPUT_FILE to output
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "current-api.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            package test.pkg {
+                              @Deprecated @FlaggedApi("test.pkg.disabled_flag") public class DeprecatedBase implements test.pkg.ExtraInterface {
+                                ctor @Deprecated public DeprecatedBase();
+                                method @Deprecated public void onStart();
+                              }
+                              @Deprecated public class DeprecatedSub extends test.pkg.DeprecatedBase {
+                                ctor @Deprecated public DeprecatedSub();
+                                method @Deprecated public void onStart();
+                              }
+                              public interface Diamond extends test.pkg.Left test.pkg.Right {
+                                method public void op();
+                              }
+                              public interface ExtraInterface {
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public interface Left extends test.pkg.ExtraInterface test.pkg.Root {
+                              }
+                              public interface Right extends test.pkg.Root {
+                              }
+                              public interface Root {
+                                method public void op();
+                              }
+                            }
+                        """,
+                    )
+
+            verify {
+                output.assertSignatureContents(
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        package test.pkg {
+                          @Deprecated public class DeprecatedBase {
+                            ctor @Deprecated public DeprecatedBase();
+                            method @Deprecated public void onStart();
+                          }
+                          @Deprecated public class DeprecatedSub extends test.pkg.DeprecatedBase {
+                            ctor @Deprecated public DeprecatedSub();
+                            method @Deprecated public void onStart();
+                          }
+                          public interface Diamond extends test.pkg.Left test.pkg.Right {
+                            method public void op();
+                          }
+                          public interface ExtraInterface {
+                          }
+                          public interface Left extends test.pkg.Root {
+                          }
+                          public interface Right extends test.pkg.Root {
+                          }
+                          public interface Root {
+                            method public void op();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    /**
+     * Verifies that `filter-signature` with `add-additional-overrides=yes` restores a previously
+     * released concrete override of an interface `default` method when the intermediate superclass
+     * that covered it in the current API is reverted.
+     */
+    @Test
+    fun `Test restoring concrete override of interface default method with add-additional-overrides`() {
+        commandTest {
+            args += "filter-signature"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags/>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_PREVIOUSLY_RELEASED_API to
+                    signature(
+                        "prev-api.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            package test.pkg {
+                              public interface ExistingDefaultInterface {
+                                method public default void action();
+                              }
+                              public class Sub implements test.pkg.ExistingDefaultInterface {
+                                ctor public Sub();
+                                method public void action();
+                              }
+                            }
+                        """,
+                    )
+
+            val output = outputFile("filtered.txt")
+            args += ARG_OUTPUT_FILE to output
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "current-api.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            package test.pkg {
+                              public interface ExistingDefaultInterface {
+                                method public default void action();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public class RevertedMid implements test.pkg.ExistingDefaultInterface {
+                                ctor public RevertedMid();
+                                method public void action();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public class Sub extends test.pkg.RevertedMid implements test.pkg.ExistingDefaultInterface {
+                                ctor public Sub();
+                              }
+                            }
+                        """,
+                    )
+
+            verify {
+                output.assertSignatureContents(
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        package test.pkg {
+                          public interface ExistingDefaultInterface {
+                            method public default void action();
+                          }
+                          public class Sub implements test.pkg.ExistingDefaultInterface {
+                            ctor public Sub();
+                            method public void action();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    /**
+     * Verifies that two-surface (`public` + `system`) `filter-signature` restores a previously
+     * released `@SystemApi` method onto a subclass in the `system` delta signature file when the
+     * method was pulled up into a superclass under a reverted `@FlaggedApi`.
+     */
+    @Test
+    fun `Test delta signature file filtering restores pulled-up system method`() {
+        commandTest {
+            args += "filter-signature"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags/>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_PREVIOUSLY_RELEASED_API to
+                    signature(
+                        "prev-public.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Bar {
+                                ctor public Bar();
+                              }
+                              public class Foo extends test.pkg.Bar {
+                                ctor public Foo();
+                              }
+                            }
+                        """,
+                    )
+            args +=
+                ARG_PREVIOUSLY_RELEASED_API to
+                    signature(
+                        "prev-system.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Foo extends test.pkg.Bar {
+                                method public void systemMethod();
+                              }
+                            }
+                        """,
+                    )
+
+            val output = outputFile("filtered-system.txt")
+            args += ARG_OUTPUT_FILE to output
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "public.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Bar {
+                                ctor public Bar();
+                              }
+                              public class Foo extends test.pkg.Bar {
+                                ctor public Foo();
+                              }
+                            }
+                        """,
+                    )
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "system.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Bar {
+                                method @FlaggedApi("test.pkg.disabled_flag") public void systemMethod();
+                              }
+                            }
+                        """,
+                    )
+
+            verify {
+                output.assertSignatureContents(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Foo extends test.pkg.Bar {
+                            method public void systemMethod();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `Test delta signature file filtering with ForRemoval class split across surfaces`() {
+        commandTest {
+            args += "filter-signature"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags>
+                                <api-flag package="test.pkg" name="kept_flag" mutability="mutable" status="enabled"/>
+                                <api-flag package="test.pkg" name="finalized_flag" mutability="immutable" status="enabled"/>
+                                <api-flag package="test.pkg" name="reverted_flag" mutability="immutable" status="disabled"/>
+                              </api-flags>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "public.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.finalized_flag") public class FinalizedClass {
+                                ctor @Deprecated public FinalizedClass();
+                                method @Deprecated public void publicMethod();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.kept_flag") public class KeptClass {
+                                ctor @Deprecated public KeptClass();
+                                method @Deprecated public void publicMethod();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.reverted_flag") public class RevertedClass {
+                                ctor @Deprecated public RevertedClass();
+                                method @Deprecated public void publicMethod();
+                              }
+                            }
+                        """,
+                    )
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "module-lib.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.finalized_flag") public class FinalizedClass {
+                                method @Deprecated public void moduleLibMethod();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.finalized_flag") public static interface FinalizedClass.Callback {
+                                method @Deprecated public void onEvent();
+                              }
+                              @Deprecated public static interface FinalizedClass.UnannotatedCallback {
+                                method @Deprecated public void onUnannotatedEvent();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.kept_flag") public class KeptClass {
+                                method @Deprecated public void moduleLibMethod();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.kept_flag") public static interface KeptClass.Callback {
+                                method @Deprecated public void onEvent();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.reverted_flag") public class RevertedClass {
+                                method @Deprecated public void moduleLibMethod();
+                              }
+                              @ForRemoval @Deprecated @FlaggedApi("test.pkg.reverted_flag") public static interface RevertedClass.Callback {
+                                method @Deprecated public void onEvent();
+                              }
+                            }
+                        """,
+                    )
+
+            args +=
+                ARG_REMOVED_API_FILES to
+                    signature(
+                        "public-removed.txt",
+                        "",
+                    )
+            args +=
+                ARG_REMOVED_API_FILES to
+                    signature(
+                        "module-lib-removed.txt",
+                        "",
+                    )
+
+            val outputModuleLib = outputFile("filtered-module-lib.txt")
+            val outputModuleLibRemoved = outputFile("filtered-module-lib-removed.txt")
+            args += ARG_OUTPUT_FILE to outputModuleLib
+            args += ARG_OUTPUT_REMOVED_FILE to outputModuleLibRemoved
+
+            verify {
+                outputModuleLib.assertSignatureContents(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          @ForRemoval @Deprecated @FlaggedApi("test.pkg.kept_flag") public class KeptClass {
+                            method @Deprecated public void moduleLibMethod();
+                          }
+                          @ForRemoval @Deprecated @FlaggedApi("test.pkg.kept_flag") public static interface KeptClass.Callback {
+                            method @Deprecated public void onEvent();
+                          }
+                          @Deprecated public class RevertedClass {
+                            method @Deprecated public void moduleLibMethod();
+                          }
+                          @Deprecated public static interface RevertedClass.Callback {
+                            method @Deprecated public void onEvent();
+                          }
+                        }
+                    """
+                )
+                outputModuleLibRemoved.assertSignatureContents(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          @Deprecated public class FinalizedClass {
+                            method @Deprecated public void moduleLibMethod();
+                          }
+                          @Deprecated public static interface FinalizedClass.Callback {
+                            method @Deprecated public void onEvent();
+                          }
+                          @Deprecated public static interface FinalizedClass.UnannotatedCallback {
+                            method @Deprecated public void onUnannotatedEvent();
                           }
                         }
                     """

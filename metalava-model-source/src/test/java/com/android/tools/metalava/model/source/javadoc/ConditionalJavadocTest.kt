@@ -16,18 +16,23 @@
 
 package com.android.tools.metalava.model.source.javadoc
 
+import com.android.tools.metalava.model.api.flags.ApiFlagAction
+import com.android.tools.metalava.model.api.flags.FlagState
+import kotlin.test.assertEquals
 import org.junit.Test
 
 class ConditionalJavadocTest : BaseJavadocTest() {
     fun checkConditionalParse(
         text: String,
         flags: Map<String, Boolean> = emptyMap(),
+        surfaces: Set<String> = emptySet(),
         expectedJavadocIssues: String = "",
         expectedStructure: String,
     ) {
         checkParse(
             text,
             flagToEnabledStatus = flags,
+            includedSurfaces = surfaces,
             expectedJavadocIssues = expectedJavadocIssues,
             expectedStructure = expectedStructure,
         )
@@ -82,8 +87,7 @@ class ConditionalJavadocTest : BaseJavadocTest() {
             """,
             expectedJavadocIssues =
                 """
-                    2:17: unknown function 'blah', expected 'flag' [InvalidJavadocExpr]
-                    2:22: expected field reference, found ')' [InvalidJavadoc]
+                    2:17: unknown function 'blah', expected 'flag' or 'surface' [InvalidJavadocExpr]
                 """,
             expectedStructure =
                 """
@@ -393,6 +397,967 @@ class ConditionalJavadocTest : BaseJavadocTest() {
                 """
                     text: 'Before  after.'
                 """,
+        )
+    }
+
+    @Test
+    fun `Test if surface - matching surface`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (surface("module-lib"))
+                 *   {true }
+                 * else
+                 *   {false }
+                 * }after.
+                 */
+            """,
+            surfaces = setOf("public", "system", "module-lib"),
+            expectedStructure =
+                """
+                    text: 'Before true after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if surface - non-matching surface`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (surface("test"))
+                 *   {true }
+                 * else
+                 *   {false }
+                 * }after.
+                 */
+            """,
+            surfaces = setOf("public", "system", "module-lib"),
+            expectedStructure =
+                """
+                    text: 'Before false after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if surface - missing argument`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (surface()) {true }}after.
+                 */
+            """,
+            expectedJavadocIssues =
+                """
+                    2:25: expected string literal, found ')' [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if surface - non-string argument`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (surface(public)) {true }}after.
+                 */
+            """,
+            expectedJavadocIssues =
+                """
+                    2:25: expected string literal, found 'public' [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if surface - unclosed string literal`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (surface("public
+                 * )) {true }}after.
+                 */
+            """,
+            expectedJavadocIssues =
+                """
+                    2:25: unclosed string literal [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if surface - unclosed string literal ending with escaped quote`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (surface("public\"
+                 * )) {true }}after.
+                 */
+            """,
+            expectedJavadocIssues =
+                """
+                    2:25: unclosed string literal [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if surface - invalid escape sequence`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (surface("a\xb")) {true }}after.
+                 */
+            """,
+            expectedJavadocIssues =
+                """
+                    2:25: invalid escape sequence '\x' in string literal [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if surface - unicode escape in surface name`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (surface("pub${'\\'}u006cic")) {true }}after.
+                 */
+            """,
+            surfaces = setOf("public"),
+            expectedStructure =
+                """
+                    text: 'Before true after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if surface - empty surface name`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (surface("")) {true }}after.
+                 */
+            """,
+            surfaces = setOf(""),
+            expectedJavadocIssues =
+                """
+                    2:25: invalid surface name '', must match '[a-z-]+' [InvalidJavadocExpr]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if surface - invalid surface name characters`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (surface("Public_2")) {true }}after.
+                 */
+            """,
+            surfaces = setOf("Public_2"),
+            expectedJavadocIssues =
+                """
+                    2:25: invalid surface name 'Public_2', must match '[a-z-]+' [InvalidJavadocExpr]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if surface - extra token before closing paren`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (surface("public" "extra")) {true }}after.
+                 */
+            """,
+            surfaces = setOf("public"),
+            expectedJavadocIssues =
+                """
+                    2:34: expected ')' after surface name [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before true after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if flag - conditionFlagState passed to checkReference`() {
+        val (_, context) =
+            createTestDocCommentAndContext(
+                input =
+                    """
+                        /**
+                         * {@if (flag(Flags.KEPT_FLAG)) {{@link KeptTarget}}}
+                         * {@if (flag(Flags.REVERTED_FLAG)) {{@link SkippedTarget}} else {{@link ElseTarget}}}
+                         * {@if (flag(Flags.FINALIZED_FLAG)) {{@link FinalizedTarget}}}
+                         * {@if (flag(Flags.KEPT_FLAG)) {{@if (flag(Flags.OTHER_KEPT_FLAG)) {{@link NestedTarget}}}}}
+                         * {@if (surface("public")) {{@link SurfaceTarget}}}
+                         * {@link OutsideTarget}
+                         */
+                    """,
+                includedSurfaces = setOf("public"),
+                flagActions =
+                    mapOf(
+                        "Flags.KEPT_FLAG" to ApiFlagAction.KEEP,
+                        "Flags.OTHER_KEPT_FLAG" to ApiFlagAction.KEEP,
+                        "Flags.REVERTED_FLAG" to ApiFlagAction.REVERT,
+                        "Flags.FINALIZED_FLAG" to ApiFlagAction.FINALIZE,
+                    ),
+            )
+
+        val keptState = FlagState.additionFlag("Flags.KEPT_FLAG", ApiFlagAction.KEEP)
+        val otherKeptState = FlagState.additionFlag("Flags.OTHER_KEPT_FLAG", ApiFlagAction.KEEP)
+        assertEquals(
+            listOf(
+                "resolved.KeptTarget" to keptState,
+                "resolved.ElseTarget" to FlagState.NONE,
+                "resolved.FinalizedTarget" to FlagState.NONE,
+                "resolved.NestedTarget" to (keptState combineWith otherKeptState),
+                "resolved.SurfaceTarget" to FlagState.NONE,
+                "resolved.OutsideTarget" to FlagState.NONE,
+            ),
+            context.checkedReferences,
+        )
+    }
+
+    @Test
+    fun `Test if flag - inside reference tag target conditionFlagState`() {
+        val (_, context) =
+            createTestDocCommentAndContext(
+                input =
+                    """
+                        /**
+                         * {@link {@if (flag(Flags.KEPT_FLAG)) {InlineIfLinkTarget} else {SkippedLinkTarget}} label}
+                         * {@link {@if (flag(Flags.REVERTED_FLAG)) {SkippedElseLinkTarget} else {ElseLinkTarget}} label}
+                         * {@link Partial.{@if (flag(Flags.KEPT_FLAG)) {Target} else {Other}} label}
+                         * {@link LabelOnlyTarget {@if (flag(Flags.KEPT_FLAG)) {flagged label}}}
+                         * {@if (flag(Flags.OTHER_KEPT_FLAG)) {{@link {@if (flag(Flags.KEPT_FLAG)) {CombinedLinkTarget} else {FallbackTarget}}}}}
+                         */
+                    """,
+                flagActions =
+                    mapOf(
+                        "Flags.KEPT_FLAG" to ApiFlagAction.KEEP,
+                        "Flags.OTHER_KEPT_FLAG" to ApiFlagAction.KEEP,
+                        "Flags.REVERTED_FLAG" to ApiFlagAction.REVERT,
+                    ),
+            )
+
+        val keptState = FlagState.additionFlag("Flags.KEPT_FLAG", ApiFlagAction.KEEP)
+        val otherKeptState = FlagState.additionFlag("Flags.OTHER_KEPT_FLAG", ApiFlagAction.KEEP)
+        assertEquals(
+            listOf(
+                "resolved.InlineIfLinkTarget" to keptState,
+                "resolved.ElseLinkTarget" to FlagState.NONE,
+                "Partial.Target" to FlagState.NONE,
+                "resolved.LabelOnlyTarget" to FlagState.NONE,
+                "resolved.CombinedLinkTarget" to (otherKeptState combineWith keptState),
+            ),
+            context.checkedReferences,
+        )
+    }
+
+    @Test
+    fun `Test if - GJF-flattened whitespace around prose and punctuation`() {
+        val prose =
+            """
+                /**
+                 * foo {@if (flag(Flags.TEST_FLAG)) { bar } else { baz }} qux
+                 */
+            """
+        checkConditionalParse(
+            prose,
+            flags = mapOf("Flags.TEST_FLAG" to true),
+            expectedStructure =
+                """
+                    text: 'foo  bar  qux'
+                """,
+        )
+        checkConditionalParse(
+            prose,
+            flags = mapOf("Flags.TEST_FLAG" to false),
+            expectedStructure =
+                """
+                    text: 'foo  baz  qux'
+                """,
+        )
+
+        val punctuation =
+            """
+                /**
+                 * foo {@if (flag(Flags.TEST_FLAG)) { bar }}. Also {@if (flag(Flags.TEST_FLAG)) { baz }}, end.
+                 */
+            """
+        checkConditionalParse(
+            punctuation,
+            flags = mapOf("Flags.TEST_FLAG" to true),
+            expectedStructure =
+                """
+                    text: 'foo  bar . Also  baz , end.'
+                """,
+        )
+        checkConditionalParse(
+            punctuation,
+            flags = mapOf("Flags.TEST_FLAG" to false),
+            expectedStructure =
+                """
+                    text: 'foo . Also , end.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - GJF-wrapped condition expressions`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Returns info. {@if
+                 * (
+                 *     flag(
+                 *         pkg
+                 *             .Flags
+                 *             .TEST_FLAG
+                 *     )
+                 * ) { See {@link
+                 * Target} for details. }}
+                 */
+            """,
+            flags = mapOf("pkg.Flags.TEST_FLAG" to true),
+            expectedStructure =
+                """
+                    text: 'Returns info.  See '
+                    inlineTag: link LabeledRefTagData(sourceReference=Target, resolvedReference=ClassReference(qualifiedName=resolved.Target))
+                    text: ' for details.'
+                """,
+        )
+
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if
+                 * (surface(
+                 *     "system"
+                 * )) { system }} after.
+                 */
+            """,
+            surfaces = setOf("public", "system"),
+            expectedStructure =
+                """
+                    text: 'Before  system  after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - nested wrapped if skipped when outer flag is false`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if
+                 * (flag(Flags.OUTER_FLAG)) {
+                 *     {@if
+                 *     (flag(
+                 *         pkg.Flags.INNER_FLAG
+                 *     )) { inner true } else { inner false }}
+                 * } else { outer false }} after.
+                 */
+            """,
+            flags = mapOf("Flags.OUTER_FLAG" to false, "pkg.Flags.INNER_FLAG" to true),
+            expectedStructure =
+                """
+                    text: 'Before  outer false  after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - malformed nested if missing brace skipped without swallowing outer else`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (flag(Flags.OUTER_FLAG)) { {@if (flag(Flags.INNER_FLAG))} } else { outer false }} after.
+                 */
+            """,
+            flags = mapOf("Flags.OUTER_FLAG" to false),
+            expectedStructure =
+                """
+                    text: 'Before  outer false  after.'
+                """,
+        )
+
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (flag(Flags.OUTER_FLAG)) { {@if (flag(Flags.INNER_FLAG) } } else { outer false }} after.
+                 */
+            """,
+            flags = mapOf("Flags.OUTER_FLAG" to false),
+            expectedStructure =
+                """
+                    text: 'Before  outer false  after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - consecutive tags and wrapped li items`() {
+        val listComment =
+            """
+                /**
+                 * <ul>
+                 *   {@if (flag(Flags.FIRST)) { <li>{@link
+                 *   First}: one. }}
+                 *   <li>{@link Second}: two. {@if
+                 *       (flag(Flags.FIRST)) { <li>{@link
+                 *       Third}: three. }} {@if
+                 *       (flag(Flags.SECOND)) { <li>{@link
+                 *       Fourth}: four. }}
+                 * </ul>
+                 */
+            """
+        checkConditionalParse(
+            listComment,
+            flags = mapOf("Flags.FIRST" to true, "Flags.SECOND" to true),
+            expectedStructure =
+                """
+                    text: '<ul>\n    <li>'
+                    inlineTag: link LabeledRefTagData(sourceReference=First, resolvedReference=ClassReference(qualifiedName=resolved.First))
+                    text: ': one.\n   <li>'
+                    inlineTag: link LabeledRefTagData(sourceReference=Second, resolvedReference=ClassReference(qualifiedName=resolved.Second))
+                    text: ': two.  <li>'
+                    inlineTag: link LabeledRefTagData(sourceReference=Third, resolvedReference=ClassReference(qualifiedName=resolved.Third))
+                    text: ': three.   <li>'
+                    inlineTag: link LabeledRefTagData(sourceReference=Fourth, resolvedReference=ClassReference(qualifiedName=resolved.Fourth))
+                    text: ': four.\n </ul>'
+                """,
+        )
+        checkConditionalParse(
+            listComment,
+            flags = mapOf("Flags.FIRST" to false, "Flags.SECOND" to false),
+            expectedStructure =
+                """
+                    text: '<ul>\n\n   <li>'
+                    inlineTag: link LabeledRefTagData(sourceReference=Second, resolvedReference=ClassReference(qualifiedName=resolved.Second))
+                    text: ': two.\n </ul>'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - and operator`() {
+        val twoFlags =
+            """
+                /**
+                 * Before {@if (flag(Flags.A) and flag(Flags.B)) {both} else {not both}}after.
+                 */
+            """
+        for ((a, b, expected) in
+            listOf(
+                Triple(true, true, "Before bothafter."),
+                Triple(true, false, "Before not bothafter."),
+                Triple(false, true, "Before not bothafter."),
+                Triple(false, false, "Before not bothafter."),
+            )) {
+            checkConditionalParse(
+                twoFlags,
+                flags = mapOf("Flags.A" to a, "Flags.B" to b),
+                expectedStructure =
+                    """
+                        text: '$expected'
+                    """,
+            )
+        }
+
+        // Chained `and` combining `surface(...)` and `flag(...)`, wrapped across lines.
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (surface("system")
+                 *     and flag(Flags.A)
+                 *     and flag(Flags.B)) {all}}after.
+                 */
+            """,
+            flags = mapOf("Flags.A" to true, "Flags.B" to true),
+            surfaces = setOf("public", "system"),
+            expectedStructure =
+                """
+                    text: 'Before allafter.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - contextual and inside flag reference`() {
+        checkConditionalParse(
+            """
+                /**
+                 * {@if (flag(pkg.and.Flags.and)) {ok}}
+                 */
+            """,
+            flags = mapOf("pkg.and.Flags.and" to true),
+            expectedStructure =
+                """
+                    text: 'ok'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - double ampersand reports helpful error and recovers`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (flag(Flags.A) && flag(Flags.B)) {both} else {not both}}after.
+                 */
+            """,
+            flags = mapOf("Flags.A" to true, "Flags.B" to false),
+            expectedJavadocIssues =
+                """
+                    2:31: unexpected '&&' in expression, use 'and' instead [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before not bothafter.'
+                """,
+        )
+
+        // Inside `flag(...)`, `&&` should report a paren error rather than an operator hint.
+        checkConditionalParse(
+            """
+                /**
+                 * {@if (flag(Flags.A && Flags.B)) {y}}
+                 */
+            """,
+            flags = mapOf("Flags.A" to true),
+            expectedJavadocIssues =
+                """
+                    2:23: expected ')' after field reference [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'y'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - and expression error recovery fails closed`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (bad() and flag(Flags.TRUE)) {yes} else {no}}after.
+                 */
+            """,
+            flags = mapOf("Flags.TRUE" to true),
+            expectedJavadocIssues =
+                """
+                    2:17: unknown function 'bad', expected 'flag' or 'surface' [InvalidJavadocExpr]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before noafter.'
+                """,
+        )
+
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (flag(Flags.FALSE) and bad()) {yes} else {no}}after.
+                 */
+            """,
+            flags = mapOf("Flags.FALSE" to false),
+            expectedJavadocIssues =
+                """
+                    2:39: unknown function 'bad', expected 'flag' or 'surface' [InvalidJavadocExpr]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before noafter.'
+                """,
+        )
+
+        // common_typos_disable
+        checkConditionalParse(
+            """
+                /**
+                 * {@if (flag(Flags.TRUE) and) {b}}{@if (flag(Flags.TRUE) and and flag(Flags.TRUE)) {e}}{@if (&& flag(Flags.TRUE)) {a}}{@if (flag(Flags.TRUE) &&) {c}}end
+                 */
+            """,
+            flags = mapOf("Flags.TRUE" to true),
+            expectedJavadocIssues =
+                """
+                    2:30: expected expression, found ')' [InvalidJavadoc]
+                    2:63: expected expression, found 'and' [InvalidJavadoc]
+                    2:95: expected expression, found '&&' [InvalidJavadoc]
+                    2:95: unexpected '&&' in expression, use 'and' instead [InvalidJavadoc]
+                    2:143: unexpected '&&' in expression, use 'and' instead [InvalidJavadoc]
+                    2:145: expected expression, found ')' [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'end'
+                """,
+        )
+        // common_typos_enable
+    }
+
+    @Test
+    fun `Test if - and branchFlagState passed to checkReference`() {
+        val (_, context) =
+            createTestDocCommentAndContext(
+                input =
+                    """
+                        /**
+                         * {@if (flag(Flags.KEPT_A) and flag(Flags.KEPT_B)) {{@link BothKept}}}
+                         * {@if (flag(Flags.KEPT_A) and flag(Flags.FINALIZED) and surface("public")) {{@link KeptFinalizedSurface}}}
+                         * {@link {@if (flag(Flags.KEPT_A) and flag(Flags.KEPT_B)) {LinkTargetBothKept}} label}
+                         */
+                    """,
+                includedSurfaces = setOf("public"),
+                flagActions =
+                    mapOf(
+                        "Flags.KEPT_A" to ApiFlagAction.KEEP,
+                        "Flags.KEPT_B" to ApiFlagAction.KEEP,
+                        "Flags.FINALIZED" to ApiFlagAction.FINALIZE,
+                    ),
+            )
+
+        val keptA = FlagState.additionFlag("Flags.KEPT_A", ApiFlagAction.KEEP)
+        val keptB = FlagState.additionFlag("Flags.KEPT_B", ApiFlagAction.KEEP)
+        val both = keptA combineWith keptB
+        assertEquals(
+            listOf(
+                "resolved.BothKept" to both,
+                "resolved.KeptFinalizedSurface" to keptA,
+                "resolved.LinkTargetBothKept" to both,
+            ),
+            context.checkedReferences,
+        )
+    }
+
+    @Test
+    fun `Test if - parenthesized expressions`() {
+        checkConditionalParse(
+            """
+                /**
+                 * {@if ((
+                 *     (flag(Flags.A))and(flag(Flags.B))
+                 * )) {yes}}
+                 * {@if (flag(Flags.C)) { {@if ((flag(Flags.A) and flag(Flags.B))) {skipped}} } else {kept}}
+                 */
+            """,
+            flags = mapOf("Flags.A" to true, "Flags.B" to true, "Flags.C" to false),
+            expectedStructure =
+                """
+                    text: 'yes\n kept'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - parenthesized expression error recovery`() {
+        checkConditionalParse(
+            """
+                /**
+                 * {@if (()) {a}}{@if ((flag(Flags.TRUE) and) and bad()) {d}}{@if ((flag(Flags.TRUE) flag(Flags.TRUE))) {f}}end
+                 */
+            """,
+            flags = mapOf("Flags.TRUE" to true),
+            expectedJavadocIssues =
+                """
+                    2:11: expected expression, found ')' [InvalidJavadoc]
+                    2:45: expected expression, found ')' [InvalidJavadoc]
+                    2:51: unknown function 'bad', expected 'flag' or 'surface' [InvalidJavadocExpr]
+                    2:86: expected ')', found 'flag' [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'end'
+                """,
+        )
+
+        // Unclosed outer paren with inner paren, and extra closing paren.
+        checkConditionalParse(
+            """
+                /**
+                 * {@if ((flag(Flags.TRUE)) {ok}} {@if (flag(Flags.TRUE))) {extra}}
+                 */
+            """,
+            flags = mapOf("Flags.TRUE" to true),
+            expectedJavadocIssues =
+                """
+                    2:29: expected ')', found '{' [InvalidJavadoc]
+                    2:58: unexpected ')' in '@if' tag [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'ok extra'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - not operator and precedence`() {
+        val negated =
+            """
+                /**
+                 * Before {@if (not flag(Flags.A)) {disabled} else {enabled}}after.
+                 */
+            """
+        checkConditionalParse(
+            negated,
+            flags = mapOf("Flags.A" to false),
+            expectedStructure =
+                """
+                    text: 'Before disabledafter.'
+                """,
+        )
+        checkConditionalParse(
+            negated,
+            flags = mapOf("Flags.A" to true),
+            expectedStructure =
+                """
+                    text: 'Before enabledafter.'
+                """,
+        )
+
+        val grouped =
+            """
+                /**
+                 * Before {@if (not (flag(Flags.A) and flag(Flags.B))) {nand} else {both}}after.
+                 */
+            """
+        for ((a, b, expected) in
+            listOf(
+                Triple(true, true, "Before bothafter."),
+                Triple(true, false, "Before nandafter."),
+                Triple(false, true, "Before nandafter."),
+                Triple(false, false, "Before nandafter."),
+            )) {
+            checkConditionalParse(
+                grouped,
+                flags = mapOf("Flags.A" to a, "Flags.B" to b),
+                expectedStructure =
+                    """
+                        text: '$expected'
+                    """,
+            )
+        }
+
+        // Double negation, `not(...)`, `not surface(...)`, wrapped across lines, and `not` binding
+        // tighter than `and` (`not false and false` == `(not false) and false` == false).
+        checkConditionalParse(
+            // common_typos_disable
+            """
+                /**
+                 * {@if (not not flag(Flags.A)) {a}}{@if (not(flag(Flags.B))) {b}}{@if (not
+                 *     surface("system")) {p}}{@if (not flag(Flags.B) and flag(Flags.B)) {bad} else {ok}}
+                 */
+            """,
+            // common_typos_enable
+            flags = mapOf("Flags.A" to true, "Flags.B" to false),
+            surfaces = setOf("public"),
+            expectedStructure =
+                """
+                    text: 'abpok'
+                """,
+        )
+
+        // Identifiers merely starting with `not` remain function names.
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (notFlag()) {x}}after.
+                 */
+            """,
+            expectedJavadocIssues =
+                """
+                    2:17: unknown function 'notFlag', expected 'flag' or 'surface' [InvalidJavadocExpr]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - contextual not inside flag reference`() {
+        checkConditionalParse(
+            """
+                /**
+                 * {@if (flag(pkg.and.Flags.not) and not flag(not.and)) {ok}}
+                 */
+            """,
+            flags = mapOf("pkg.and.Flags.not" to true, "not.and" to false),
+            expectedStructure =
+                """
+                    text: 'ok'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - exclamation reports helpful error and recovers`() {
+        checkConditionalParse(
+            """
+                /**
+                 * {@if (!flag(Flags.A)) {disabled} else {enabled}}
+                 */
+            """,
+            flags = mapOf("Flags.A" to false),
+            expectedJavadocIssues =
+                """
+                    2:10: unexpected '!' in expression, use 'not' instead [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'disabled'
+                """,
+        )
+
+        checkConditionalParse(
+            """
+                /**
+                 * {@if (!(flag(Flags.A) && !flag(Flags.B))) {true} else {false}}
+                 */
+            """,
+            flags = mapOf("Flags.A" to true, "Flags.B" to false),
+            expectedJavadocIssues =
+                """
+                    2:10: unexpected '!' in expression, use 'not' instead [InvalidJavadoc]
+                    2:26: unexpected '&&' in expression, use 'and' instead [InvalidJavadoc]
+                    2:29: unexpected '!' in expression, use 'not' instead [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'false'
+                """,
+        )
+
+        // Inside `flag(...)`, `!` should report a field-reference error rather than a `not` hint.
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (flag(!Flags.A)) {x}}after.
+                 */
+            """,
+            flags = mapOf("Flags.A" to true),
+            expectedJavadocIssues =
+                """
+                    2:22: expected field reference, found '!' [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before after.'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - not error recovery fails closed`() {
+        checkConditionalParse(
+            """
+                /**
+                 * Before {@if (not bad()) {yes} else {no}}after.
+                 */
+            """,
+            expectedJavadocIssues =
+                """
+                    2:21: unknown function 'bad', expected 'flag' or 'surface' [InvalidJavadocExpr]
+                """,
+            expectedStructure =
+                """
+                    text: 'Before noafter.'
+                """,
+        )
+
+        checkConditionalParse(
+            """
+                /**
+                 * {@if (not) {c}}end
+                 */
+            """,
+            expectedJavadocIssues =
+                """
+                    2:13: expected expression, found ')' [InvalidJavadoc]
+                """,
+            expectedStructure =
+                """
+                    text: 'end'
+                """,
+        )
+    }
+
+    @Test
+    fun `Test if - not branchFlagState passed to checkReference`() {
+        val (_, context) =
+            createTestDocCommentAndContext(
+                // common_typos_disable
+                input =
+                    """
+                        /**
+                         * {@if (not flag(Flags.KEPT_A)) {{@link SkippedNotKept}} else {{@link ElseOfNotKept}}}
+                         * {@if (not flag(Flags.REVERTED)) {{@link TrueOfNotReverted}}}
+                         * {@if (not not flag(Flags.KEPT_A)) {{@link DoubleNotKept}}}
+                         * {@if (not (flag(Flags.KEPT_A) and flag(Flags.KEPT_B))) {{@link SkippedNand}} else {{@link ElseOfNand}}}
+                         * {@if (not (flag(Flags.KEPT_A) and flag(Flags.REVERTED))) {{@link TrueOfNandReverted}}}
+                         * {@if (flag(Flags.KEPT_A) and not flag(Flags.REVERTED)) {{@link KeptAndNotReverted}}}
+                         */
+                    """,
+                // common_typos_enable
+                flagActions =
+                    mapOf(
+                        "Flags.KEPT_A" to ApiFlagAction.KEEP,
+                        "Flags.KEPT_B" to ApiFlagAction.KEEP,
+                        "Flags.REVERTED" to ApiFlagAction.REVERT,
+                    ),
+            )
+
+        val keptA = FlagState.additionFlag("Flags.KEPT_A", ApiFlagAction.KEEP)
+        val keptB = FlagState.additionFlag("Flags.KEPT_B", ApiFlagAction.KEEP)
+        assertEquals(
+            listOf(
+                "resolved.ElseOfNotKept" to keptA,
+                "resolved.TrueOfNotReverted" to FlagState.NONE,
+                "resolved.DoubleNotKept" to keptA,
+                "resolved.ElseOfNand" to (keptA combineWith keptB),
+                "resolved.TrueOfNandReverted" to FlagState.NONE,
+                "resolved.KeptAndNotReverted" to keptA,
+            ),
+            context.checkedReferences,
         )
     }
 }

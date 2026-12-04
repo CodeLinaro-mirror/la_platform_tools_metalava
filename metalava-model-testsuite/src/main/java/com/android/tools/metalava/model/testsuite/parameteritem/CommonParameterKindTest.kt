@@ -59,8 +59,8 @@ class CommonParameterKindTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fooMethod = fooClass.assertMethod("foo", listOf("java.lang.String", "int"))
-            assertThat(fooMethod.parameters()[0].kind).isEqualTo(ParameterKind.VALUE)
-            assertThat(fooMethod.parameters()[1].kind).isEqualTo(ParameterKind.VALUE)
+            assertThat(fooMethod.parameters[0].kind).isEqualTo(ParameterKind.VALUE)
+            assertThat(fooMethod.parameters[1].kind).isEqualTo(ParameterKind.VALUE)
         }
     }
 
@@ -94,8 +94,8 @@ class CommonParameterKindTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fooCtor = fooClass.assertConstructor(listOf("java.lang.String", "int"))
-            assertThat(fooCtor.parameters()[0].kind).isEqualTo(ParameterKind.VALUE)
-            assertThat(fooCtor.parameters()[1].kind).isEqualTo(ParameterKind.VALUE)
+            assertThat(fooCtor.parameters[0].kind).isEqualTo(ParameterKind.VALUE)
+            assertThat(fooCtor.parameters[1].kind).isEqualTo(ParameterKind.VALUE)
         }
     }
 
@@ -123,7 +123,7 @@ class CommonParameterKindTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fooMethod = fooClass.assertMethod("foo", listOf("java.lang.String"))
-            assertThat(fooMethod.parameters()[0].kind).isEqualTo(ParameterKind.RECEIVER)
+            assertThat(fooMethod.parameters[0].kind).isEqualTo(ParameterKind.RECEIVER)
         }
     }
 
@@ -143,7 +143,7 @@ class CommonParameterKindTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fooMethod = fooClass.assertMethod("foo", listOf("test.pkg.IntValue"))
-            assertThat(fooMethod.parameters()[0].kind).isEqualTo(ParameterKind.RECEIVER)
+            assertThat(fooMethod.parameters[0].kind).isEqualTo(ParameterKind.RECEIVER)
         }
     }
 
@@ -176,7 +176,7 @@ class CommonParameterKindTest : BaseModelTest() {
                     "foo",
                     listOf("kotlin.coroutines.Continuation<? super kotlin.Unit>")
                 )
-            assertThat(fooMethod.parameters()[0].kind).isEqualTo(ParameterKind.CONTINUATION)
+            assertThat(fooMethod.parameters[0].kind).isEqualTo(ParameterKind.CONTINUATION)
         }
     }
 
@@ -200,7 +200,7 @@ class CommonParameterKindTest : BaseModelTest() {
                     "foo",
                     listOf("kotlin.coroutines.Continuation<? super java.lang.Void>")
                 )
-            assertThat(fooMethod.parameters()[0].kind).isEqualTo(ParameterKind.CONTINUATION)
+            assertThat(fooMethod.parameters[0].kind).isEqualTo(ParameterKind.CONTINUATION)
         }
     }
 
@@ -230,7 +230,7 @@ class CommonParameterKindTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fooMethod = fooClass.assertMethod("foo", listOf("java.lang.String"))
-            assertThat(fooMethod.parameters()[0].kind).isEqualTo(ParameterKind.CONTEXT)
+            assertThat(fooMethod.parameters[0].kind).isEqualTo(ParameterKind.CONTEXT)
         }
     }
 
@@ -272,7 +272,7 @@ class CommonParameterKindTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fooMethod = fooClass.assertMethod("foo", listOf("test.pkg.IntValue"))
-            assertThat(fooMethod.parameters()[0].kind).isEqualTo(ParameterKind.CONTEXT)
+            assertThat(fooMethod.parameters[0].kind).isEqualTo(ParameterKind.CONTEXT)
         }
     }
 
@@ -309,10 +309,10 @@ class CommonParameterKindTest : BaseModelTest() {
                         "kotlin.coroutines.Continuation<? super kotlin.Unit>"
                     )
                 )
-            assertThat(fooMethod.parameters()[0].kind).isEqualTo(ParameterKind.CONTEXT)
-            assertThat(fooMethod.parameters()[1].kind).isEqualTo(ParameterKind.RECEIVER)
-            assertThat(fooMethod.parameters()[2].kind).isEqualTo(ParameterKind.VALUE)
-            assertThat(fooMethod.parameters()[3].kind).isEqualTo(ParameterKind.CONTINUATION)
+            assertThat(fooMethod.parameters[0].kind).isEqualTo(ParameterKind.CONTEXT)
+            assertThat(fooMethod.parameters[1].kind).isEqualTo(ParameterKind.RECEIVER)
+            assertThat(fooMethod.parameters[2].kind).isEqualTo(ParameterKind.VALUE)
+            assertThat(fooMethod.parameters[3].kind).isEqualTo(ParameterKind.CONTINUATION)
         }
     }
 

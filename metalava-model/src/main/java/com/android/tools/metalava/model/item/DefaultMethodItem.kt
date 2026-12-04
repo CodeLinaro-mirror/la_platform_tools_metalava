@@ -17,8 +17,12 @@
 package com.android.tools.metalava.model.item
 
 import com.android.tools.metalava.model.BaseModifierList
+import com.android.tools.metalava.model.BaseTypeTransformer
+import com.android.tools.metalava.model.BoundsTypeItem
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassOrVariableTypeItem
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.DefaultTypeParameterList
 import com.android.tools.metalava.model.ExceptionTypeItem
 import com.android.tools.metalava.model.ItemDocumentationFactory
 import com.android.tools.metalava.model.MethodItem
@@ -27,7 +31,9 @@ import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.SourcePosition
 import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.TypeItem
+import com.android.tools.metalava.model.TypeItemConverter
 import com.android.tools.metalava.model.TypeParameterList
+import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.duplicatingFactory
 import com.android.tools.metalava.model.value.OptionalValueProvider
 
@@ -46,7 +52,7 @@ internal class DefaultMethodItem(
     parameterItemsFactory: ParameterItemsFactory,
     throwsTypes: List<ExceptionTypeItem>,
     private val defaultValueProvider: OptionalValueProvider?,
-    private val isExtensionMethod: Boolean,
+    override val isExtensionMethod: Boolean,
     override val isKotlinProperty: Boolean = false,
 ) :
     DefaultCallableItem(
@@ -66,9 +72,7 @@ internal class DefaultMethodItem(
     ),
     MethodItem {
 
-    override var inheritedFrom: ClassItem? = null
-
-    override fun isExtensionMethod(): Boolean = isExtensionMethod
+    override var inheritedFromItem: MethodItem? = null
 
     override val defaultValue
         get() = defaultValueProvider?.optionalValue
@@ -93,7 +97,7 @@ internal class DefaultMethodItem(
      * are not matched
      */
     override fun superMethods(): List<MethodItem> {
-        return if (containingClass().frozen) {
+        return if (containingClass.frozen) {
             if (!::superMethodList.isInitialized) {
                 superMethodList = computeSuperMethods()
             }
@@ -107,10 +111,94 @@ internal class DefaultMethodItem(
     override var _requiresOverride: Boolean? = null
 
     override fun duplicate(targetContainingClass: ClassItem): MethodItem {
-        val typeVariableMap = targetContainingClass.mapTypeVariables(containingClass())
+        val typeVariableMap =
+            if (!containingClass.hasTypeVariablesInScope()) {
+                emptyMap()
+            } else if (targetContainingClass.codebase.containsRevertedItem) {
+                targetContainingClass.effectiveMapTypeVariables(containingClass).ifEmpty {
+                    targetContainingClass.mapTypeVariables(containingClass)
+                }
+            } else {
+                targetContainingClass.mapTypeVariables(containingClass)
+            }
 
-        // Create a [TypeItemConverter] wrapper around `typeVariableMap`.
-        val typeConverter = typeVariableMap.toTypeConverter()
+        val duplicatedTypeParameterList: TypeParameterList
+        val methodTypeParamRebinder: BaseTypeTransformer?
+        val hasMappedTypeParameterBounds =
+            typeVariableMap.isNotEmpty() &&
+                typeParameterList.any { oldParam ->
+                    oldParam.typeBounds.any { bound -> bound.convertType(typeVariableMap) != bound }
+                }
+        if (hasMappedTypeParameterBounds) {
+            val duplicatedTypeParameters =
+                typeParameterList.map { oldParam ->
+                    oldParam to
+                        DefaultTypeParameterItem(
+                            modifiers = oldParam.modifiers,
+                            name = oldParam.name,
+                            isReified = oldParam.isReified,
+                        )
+                }
+            val reboundTypeParameters = duplicatedTypeParameters.toMap()
+
+            // Rebind method type parameters via a TypeTransformer rather than inserting them into
+            // `typeVariableMap` so type-use annotations and flexible nullability on variable
+            // references are preserved.
+            methodTypeParamRebinder =
+                object : BaseTypeTransformer() {
+                    override fun transform(typeItem: VariableTypeItem): VariableTypeItem {
+                        val newParam =
+                            reboundTypeParameters[typeItem.asTypeParameter] ?: return typeItem
+                        return TypeItem.createVariableType(
+                            typeItem.modifiers,
+                            newParam,
+                            typeItem.isValueClassType,
+                        )
+                    }
+                }
+            for ((oldParam, newParam) in duplicatedTypeParameters) {
+                newParam.bounds =
+                    oldParam.typeBounds.map { bound ->
+                        // Fall back to the erased bound (e.g. when a class type parameter is
+                        // substituted with an array type, which is not a valid BoundsTypeItem) so
+                        // out-of-scope class type variables never leak into the duplicated method.
+                        val converted =
+                            bound.convertType(typeVariableMap).transform(methodTypeParamRebinder)
+                        (converted as? BoundsTypeItem) ?: bound.asErasedType()
+                    }
+            }
+            duplicatedTypeParameterList =
+                DefaultTypeParameterList(duplicatedTypeParameters.map { it.second })
+        } else {
+            duplicatedTypeParameterList = typeParameterList
+            methodTypeParamRebinder = null
+        }
+
+        val baseTypeConverter = typeVariableMap.toTypeConverter()
+        val typeConverter: TypeItemConverter =
+            if (methodTypeParamRebinder == null) {
+                baseTypeConverter
+            } else {
+                { type -> baseTypeConverter(type).transform(methodTypeParamRebinder) }
+            }
+
+        val duplicatedThrowsTypes =
+            if (typeVariableMap.isEmpty() || throwsTypes.isEmpty()) {
+                throwsTypes
+            } else {
+                val mapped =
+                    throwsTypes.map { throwsType ->
+                        (typeConverter(throwsType) as? ExceptionTypeItem)
+                            ?: throwsType.asErasedType()
+                    }
+                if (mapped.size > 1) {
+                    mapped
+                        .distinctBy { it.toTypeString() }
+                        .sortedWith(ClassOrVariableTypeItem.fullNameComparator)
+                } else {
+                    mapped
+                }
+            }
 
         val duplicate =
             DefaultMethodItem(
@@ -122,25 +210,27 @@ internal class DefaultMethodItem(
                 targetLanguages = targetLanguages,
                 modifiers = modifiers,
                 documentationFactory = documentation.duplicatingFactory(),
-                name = name(),
+                name = name,
                 containingClass = targetContainingClass,
-                typeParameterList = typeParameterList,
-                returnType = returnType.convertType(typeVariableMap),
+                typeParameterList = duplicatedTypeParameterList,
+                returnType = typeConverter(returnType),
                 parameterItemsFactory = { containingCallable ->
                     // Duplicate the parameters
                     parameters.map { it.duplicate(containingCallable, typeConverter) }
                 },
-                throwsTypes = throwsTypes,
+                throwsTypes = duplicatedThrowsTypes,
                 defaultValueProvider = defaultValueProvider,
                 isExtensionMethod = isExtensionMethod,
                 isKotlinProperty = isKotlinProperty,
             )
 
-        duplicate.inheritedFrom = containingClass()
+        duplicate.inheritedFromItem = this
 
-        if (duplicate.modifiers.isDefault() && !duplicate.containingClass().isInterface()) {
+        if (duplicate.modifiers.isDefault && !duplicate.containingClass.isInterface) {
             duplicate.mutateModifiers { setDefault(false) }
         }
+
+        duplicate.copySelectedApiForDuplicateFrom(this)
 
         return duplicate
     }
@@ -167,9 +257,9 @@ internal class DefaultMethodItem(
         // this is concrete. That is because AndroidX does not yet set
         // `add-additional-overrides=yes`. When it does then this hack can be removed.
         if (
-            containingClass().qualifiedName() ==
+            containingClass.qualifiedName ==
                 "androidx.compose.ui.graphics.drawscope.CanvasDrawScope" &&
-                name() == "drawImage" &&
+                name == "drawImage" &&
                 toString() ==
                     "method androidx.compose.ui.graphics.drawscope.CanvasDrawScope.drawImage(androidx.compose.ui.graphics.ImageBitmap, long, long, long, long, float, androidx.compose.ui.graphics.drawscope.DrawStyle, androidx.compose.ui.graphics.ColorFilter, int)"
         ) {
@@ -182,36 +272,46 @@ internal class DefaultMethodItem(
         // because the psi model's implementation behaved this way and the code that is built of top
         // of superMethods, like the code to determine if overriding methods should be elided from
         // the API signature file relied on that behavior.
-        val startingClass = inheritedFrom ?: containingClass()
-        return buildSet { appendSuperMethods(this, startingClass) }.toList()
+        val startingClass = inheritedFrom ?: containingClass
+        val visited = hashSetOf(startingClass)
+        return buildSet { appendSuperMethods(this, startingClass, visited) }.toList()
     }
 
     /**
-     * Append the super methods of this method from the [cls] hierarchy to the [methods] set.
+     * Append the super methods of this method from the [cls] hierarchy to the [methods] set,
+     * tracking [visited] classes to guard against supertype cycles (such as mixed-flag hierarchy
+     * inversions in reverted snapshots) and avoid redundant diamond traversals.
      *
      * @param methods the mutable, order preserving set of super [MethodItem].
      * @param cls the [ClassItem] whose super class and implemented interfaces will be searched for
      *   matching methods.
+     * @param visited the set of already-visited [ClassItem]s in this traversal.
      */
-    private fun appendSuperMethods(methods: MutableSet<MethodItem>, cls: ClassItem) {
+    private fun appendSuperMethods(
+        methods: MutableSet<MethodItem>,
+        cls: ClassItem,
+        visited: MutableSet<ClassItem>,
+    ) {
         // Method from SuperClass or its ancestors
-        cls.superClass()?.let { superClass ->
-            // Search for a matching method in the super class.
-            val superMethod = superClass.findMethod(this)
-            if (superMethod == null) {
-                // No matching method was found so continue searching in the super class.
-                appendSuperMethods(methods, superClass)
-            } else {
-                // Matching does not check modifiers match so make sure that the matched method is
-                // overrideable.
-                if (superMethod.isOverrideable()) {
-                    methods.add(superMethod)
+        cls.superClass?.let { superClass ->
+            if (visited.add(superClass)) {
+                // Search for a matching method in the super class.
+                val superMethod = superClass.findMethod(this)
+                if (superMethod == null) {
+                    // No matching method was found so continue searching in the super class.
+                    appendSuperMethods(methods, superClass, visited)
+                } else {
+                    // Matching does not check modifiers match so make sure that the matched method
+                    // is overrideable.
+                    if (superMethod.isOverrideable()) {
+                        methods.add(superMethod)
+                    }
                 }
             }
         }
 
         // Methods implemented from direct interfaces or its ancestors
-        appendSuperMethodsFromInterfaces(methods, cls)
+        appendSuperMethodsFromInterfaces(methods, cls, visited)
     }
 
     /**
@@ -221,10 +321,16 @@ internal class DefaultMethodItem(
      * @param methods the mutable, order preserving set of super [MethodItem].
      * @param cls the [ClassItem] whose implemented interfaces will be searched for matching
      *   methods.
+     * @param visited the set of already-visited [ClassItem]s in this traversal.
      */
-    private fun appendSuperMethodsFromInterfaces(methods: MutableSet<MethodItem>, cls: ClassItem) {
-        for (itf in cls.interfaceTypes()) {
+    private fun appendSuperMethodsFromInterfaces(
+        methods: MutableSet<MethodItem>,
+        cls: ClassItem,
+        visited: MutableSet<ClassItem>,
+    ) {
+        for (itf in cls.interfaceTypes) {
             val itfClass = itf.resolveClass(codebase) ?: continue
+            if (!visited.add(itfClass)) continue
 
             // Find the method in the interface.
             itfClass.findMethod(this)?.let { superMethod ->
@@ -234,7 +340,7 @@ internal class DefaultMethodItem(
                 }
             }
                 // A method could not be found in this interface so search its interfaces.
-                ?: appendSuperMethodsFromInterfaces(methods, itfClass)
+                ?: appendSuperMethodsFromInterfaces(methods, itfClass, visited)
         }
     }
 }
@@ -244,4 +350,4 @@ internal class DefaultMethodItem(
  *
  * Private and static methods cannot be overridden.
  */
-private fun MethodItem.isOverrideable(): Boolean = !modifiers.isPrivate() && !modifiers.isStatic()
+private fun MethodItem.isOverrideable(): Boolean = !modifiers.isPrivate && !modifiers.isStatic
