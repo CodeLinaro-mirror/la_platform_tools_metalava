@@ -15,6 +15,7 @@
  */
 package com.android.tools.metalava.apilevels
 
+import com.android.tools.metalava.model.SDK_EXTENSION_API_FLAG_GUARDED
 import com.android.tools.metalava.reporter.Reporter
 
 /** Represents a parent of [ApiElement]. */
@@ -258,11 +259,14 @@ open class ApiElement(val name: String) : ParentApiElement, Comparable<ApiElemen
      * is not replaced by a floor from an SDK extension version, see
      * [updateSdkExtensionApiFromCurrent].
      *
-     * A `null` [floor] is ignored so that an unannotated declaration, e.g. a delta declaration in a
-     * `system-current.txt` file, does not clear a floor provided by another declaration.
+     * A `null` [floor] or [SDK_EXTENSION_API_FLAG_GUARDED] is ignored so that an unannotated
+     * declaration (e.g. a delta declaration in a `system-current.txt` file) or an unfinalized
+     * sentinel floor does not clear or overwrite a concrete floor provided by another declaration.
      */
     fun updateSdkExtensionApi(floor: Int?) {
-        if (floor != null && !sdkExtensionApiFromCurrent) {
+        if (
+            floor != null && floor != SDK_EXTENSION_API_FLAG_GUARDED && !sdkExtensionApiFromCurrent
+        ) {
             sdkExtensionApi = floor
         }
     }
@@ -275,10 +279,12 @@ open class ApiElement(val name: String) : ParentApiElement, Comparable<ApiElemen
      * from any other version. When there is no current API, e.g. on a finalized release build, the
      * floor from the newest historical version is used, see [updateSdkExtensionApi].
      *
-     * A `null` [floor] is ignored.
+     * A `null` [floor] or [SDK_EXTENSION_API_FLAG_GUARDED] is ignored (and does not lock out
+     * concrete floors from finalized SDK extension versions loaded afterwards during the
+     * post-finalization drift window).
      */
     fun updateSdkExtensionApiFromCurrent(floor: Int?) {
-        if (floor != null) {
+        if (floor != null && floor != SDK_EXTENSION_API_FLAG_GUARDED) {
             sdkExtensionApi = floor
             sdkExtensionApiFromCurrent = true
         }
