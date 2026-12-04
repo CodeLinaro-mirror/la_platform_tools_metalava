@@ -62,11 +62,15 @@ class DefaultAnnotationManagerTest {
         val manager =
             DefaultAnnotationManager(
                 DefaultAnnotationManager.Config(
-                    annotationClassTargets =
-                        mapOf(
-                            "test.pkg.CustomExclude" to NO_ANNOTATION_TARGETS,
-                            "test.pkg.CustomStubs" to ANNOTATION_STUBS_ONLY,
-                        )
+                    annotationClassSettings =
+                        AnnotationClassSettings.of(
+                            mapOf(
+                                "test.pkg.CustomExclude" to
+                                    AnnotationClassProperties(targets = NO_ANNOTATION_TARGETS),
+                                "test.pkg.CustomStubs" to
+                                    AnnotationClassProperties(targets = ANNOTATION_STUBS_ONLY),
+                            ),
+                        ),
                 )
             )
 

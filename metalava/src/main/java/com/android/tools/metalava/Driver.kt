@@ -62,6 +62,7 @@ import com.android.tools.metalava.model.CodebaseFragment
 import com.android.tools.metalava.model.DelegatedVisitor
 import com.android.tools.metalava.model.EmittedOnlyPredicate
 import com.android.tools.metalava.model.TargetLanguageSet
+import com.android.tools.metalava.model.annotation.AnnotationClassSettings
 import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
@@ -213,9 +214,9 @@ class Driver(
                 // this surface or any surface that it includes.
                 annotationClassPredicate = ApiSurfacePredicate.wholeCoreApi(apiSurface),
                 apiFlags = apiFlags,
-                annotationClassTargets =
-                    configFileOptions.config.annotationClasses?.toAnnotationClassTargets()
-                        ?: emptyMap(),
+                annotationClassSettings =
+                    configFileOptions.config.annotationClasses?.toAnnotationClassSettings()
+                        ?: AnnotationClassSettings.EMPTY,
             )
         )
     }

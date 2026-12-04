@@ -18,6 +18,8 @@ package com.android.tools.metalava.config
 
 import com.android.tools.metalava.model.AnnotationTarget
 import com.android.tools.metalava.model.NO_ANNOTATION_TARGETS
+import com.android.tools.metalava.model.annotation.AnnotationClassProperties
+import com.android.tools.metalava.model.annotation.AnnotationClassSettings
 
 data class AnnotationClassesConfig(
     val annotationClasses: List<AnnotationClassConfig> = emptyList(),
@@ -26,9 +28,13 @@ data class AnnotationClassesConfig(
     override fun combineWith(other: AnnotationClassesConfig) =
         AnnotationClassesConfig(annotationClasses + other.annotationClasses)
 
-    /** Convert to a map of annotation class qualified name to its targets. */
-    fun toAnnotationClassTargets(): Map<String, Set<AnnotationTarget>> =
-        annotationClasses.associate { it.name to it.targets.annotationTargets }
+    /** Convert to an [AnnotationClassSettings] mapping annotation class names to properties. */
+    fun toAnnotationClassSettings(): AnnotationClassSettings =
+        AnnotationClassSettings.of(
+            annotationClasses.associate {
+                it.name to AnnotationClassProperties(targets = it.targets.annotationTargets)
+            },
+        )
 
     /** Validate this object, i.e. check to make sure that the contained objects are consistent. */
     fun validate() {}
