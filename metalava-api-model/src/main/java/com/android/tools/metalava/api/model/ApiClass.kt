@@ -27,7 +27,7 @@ package com.android.tools.metalava.api.model
  * [com.android.tools.metalava.api.signature.SignatureReader] may be processed independently on
  * separate worker threads.
  */
-interface ApiClass : ApiItem, ApiClassHeader {
+interface ApiClass : ApiItem, ApiClassHeader, ApiTypeParameterOwner {
     override val packageName: String
         get() = containingPackage.qualifiedName
 

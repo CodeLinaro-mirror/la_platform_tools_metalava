@@ -25,6 +25,7 @@ import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiTypeParameter
 import com.android.tools.metalava.api.model.ApiWildcardType
 import com.android.tools.metalava.api.model.isDeprecated
 import java.io.ByteArrayInputStream
@@ -527,6 +528,7 @@ class SignatureStreamTest {
         assertEquals(eager.kind, streamed.kind, "$ctx kind")
         assertEquals(eager.jvmInternalName, streamed.jvmInternalName, "$ctx jvmInternalName")
         assertEquals(eager.hasTypeParameters, streamed.hasTypeParameters, "$ctx hasTypeParameters")
+        assertTypeParametersParity(ctx, eager.typeParameters, streamed.typeParameters)
         assertEquals(
             eager.supportedTargetLanguages,
             streamed.supportedTargetLanguages,
@@ -642,6 +644,7 @@ class SignatureStreamTest {
         syntheticNullability: Set<String>,
     ) {
         assertEquals(eager.name, streamed.name, "$ctx name")
+        assertTypeParametersParity(ctx, eager.typeParameters, streamed.typeParameters)
         assertEquals(eager.modifiers.visibility, streamed.modifiers.visibility, "$ctx visibility")
         assertEquals(eager.modifiers.modifiers, streamed.modifiers.modifiers, "$ctx modifiers")
         assertEquals(
@@ -667,6 +670,28 @@ class SignatureStreamTest {
             streamed.throwsTypes.map { it.toErasedTypeString() },
             "$ctx throws",
         )
+    }
+
+    private fun assertTypeParametersParity(
+        ctx: String,
+        eager: List<ApiTypeParameter>,
+        streamed: List<ApiTypeParameter>,
+    ) {
+        assertEquals(eager.size, streamed.size, "$ctx typeParameters count")
+        for ((etp, stp) in eager.zip(streamed)) {
+            val tpCtx = "$ctx typeParam ${etp.name}"
+            assertEquals(etp.name, stp.name, "$tpCtx name")
+            assertEquals(etp.isReified, stp.isReified, "$tpCtx isReified")
+            assertEquals(
+                etp.modifiers.visibility,
+                stp.modifiers.visibility,
+                "$tpCtx visibility",
+            )
+            assertEquals(etp.typeBounds.size, stp.typeBounds.size, "$tpCtx typeBounds count")
+            for ((index, pair) in etp.typeBounds.zip(stp.typeBounds).withIndex()) {
+                assertTypeParity("$tpCtx bound[$index]", pair.first, pair.second)
+            }
+        }
     }
 
     private fun assertNullableTypeParity(ctx: String, eager: ApiType?, streamed: ApiType?) {

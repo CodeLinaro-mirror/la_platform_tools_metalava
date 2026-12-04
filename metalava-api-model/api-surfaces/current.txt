@@ -27,7 +27,7 @@ package com.android.tools.metalava.api.model {
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiValue> elements;
   }
 
-  public interface ApiCallable extends com.android.tools.metalava.api.model.ApiMember {
+  public interface ApiCallable extends com.android.tools.metalava.api.model.ApiMember com.android.tools.metalava.api.model.ApiTypeParameterOwner {
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiParameter> getParameters();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType getReturnType();
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiType> getThrowsTypes();
@@ -36,7 +36,7 @@ package com.android.tools.metalava.api.model {
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiType> throwsTypes;
   }
 
-  public interface ApiClass extends com.android.tools.metalava.api.model.ApiClassHeader com.android.tools.metalava.api.model.ApiItem {
+  public interface ApiClass extends com.android.tools.metalava.api.model.ApiClassHeader com.android.tools.metalava.api.model.ApiItem com.android.tools.metalava.api.model.ApiTypeParameterOwner {
     method public default com.android.tools.metalava.api.model.ApiField? findField(String fieldName);
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiConstructor> getConstructors();
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiField> getFields();
@@ -308,6 +308,22 @@ package com.android.tools.metalava.api.model {
     method public String toTypeString(boolean spaceBetweenTypeArguments);
     property public abstract String jvmDescriptor;
     property public abstract com.android.tools.metalava.api.model.ApiNullability nullability;
+  }
+
+  public interface ApiTypeParameter {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiModifiers getModifiers();
+    method @InaccessibleFromKotlin public String getName();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiType> getTypeBounds();
+    method @InaccessibleFromKotlin public boolean isReified();
+    property public abstract boolean isReified;
+    property public abstract com.android.tools.metalava.api.model.ApiModifiers modifiers;
+    property public abstract String name;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiType> typeBounds;
+  }
+
+  public interface ApiTypeParameterOwner {
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiTypeParameter> getTypeParameters();
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiTypeParameter> typeParameters;
   }
 
   public interface ApiValue {

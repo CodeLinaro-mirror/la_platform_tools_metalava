@@ -31,6 +31,7 @@ import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiParameter
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiTypeParameter
 import com.android.tools.metalava.api.model.ApiValue
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassTypeItem
@@ -41,7 +42,9 @@ import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeModifiers
+import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.WellKnownTypes
+import com.android.tools.metalava.model.createImmutableModifiers
 import com.android.tools.metalava.model.toApiTargetLanguages
 import com.android.tools.metalava.model.value.ValueParser
 import com.android.tools.metalava.model.value.ValueUseSite
@@ -197,6 +200,11 @@ internal class ParsedClass(
 
     override val hasTypeParameters: Boolean
         get() = header.typeParameters.isNotEmpty()
+
+    override val typeParameters: List<ApiTypeParameter> by
+        lazy(LazyThreadSafetyMode.NONE) {
+            header.typeParameters.map { ParsedStreamingTypeParameter(it, typeScope) }
+        }
 
     override val containingPackage: ApiPackage
         get() = header.packageStub
@@ -377,6 +385,33 @@ internal class ParsedStreamingParameter(
         )
 }
 
+/** Lightweight codebase-free [ApiTypeParameter] backed by a [ParsedTypeParameter]. */
+internal class ParsedStreamingTypeParameter(
+    private val parsed: ParsedTypeParameter,
+    private val scope: ErasedTypeScope,
+) : ApiTypeParameter {
+    override val name: String
+        get() = parsed.name
+
+    override val modifiers: ApiModifiers = DEFAULT_MODIFIERS
+
+    override val typeBounds: List<ApiType> by
+        lazy(LazyThreadSafetyMode.NONE) {
+            if (parsed.bounds.isEmpty()) {
+                WellKnownTypes.defaultTypeParameterBounds(forKotlin = false)
+            } else {
+                parsed.bounds.map { ParsedSignatureType.create(it.type, scope) }
+            }
+        }
+
+    override val isReified: Boolean
+        get() = parsed.isReified
+
+    private companion object {
+        val DEFAULT_MODIFIERS: ApiModifiers = createImmutableModifiers(VisibilityLevel.PUBLIC)
+    }
+}
+
 /** Lightweight codebase-free [ApiConstructor] owned by a [ParsedClass]. */
 internal class ParsedConstructor(
     override val name: String,
@@ -424,6 +459,11 @@ internal class ParsedConstructor(
 
     override val returnType: ApiClassType
         get() = owner.selfClassType
+
+    override val typeParameters: List<ApiTypeParameter> by
+        lazy(LazyThreadSafetyMode.NONE) {
+            parsedTypeParameters.map { ParsedStreamingTypeParameter(it, typeScope) }
+        }
 
     override val itemDescription: String
         get() =
@@ -491,6 +531,11 @@ internal class ParsedMethod(
 
     override val hasTypeParameters: Boolean
         get() = parsedTypeParameters.isNotEmpty()
+
+    override val typeParameters: List<ApiTypeParameter> by
+        lazy(LazyThreadSafetyMode.NONE) {
+            parsedTypeParameters.map { ParsedStreamingTypeParameter(it, typeScope) }
+        }
 
     override val itemDescription: String
         get() =

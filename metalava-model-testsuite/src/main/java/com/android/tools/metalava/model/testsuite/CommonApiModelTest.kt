@@ -136,6 +136,12 @@ class CommonApiModelTest : BaseModelTest() {
             assertEquals("Outer", apiOuter.fullName)
             assertEquals(ApiClassKind.CLASS, apiOuter.kind)
             assertTrue(apiOuter.hasTypeParameters)
+            assertEquals(listOf("T"), apiOuter.typeParameters.map { it.name })
+            assertFalse(apiOuter.typeParameters.single().isReified)
+            assertEquals(
+                listOf("java.lang.Object"),
+                apiOuter.typeParameters.single().typeBounds.map { it.toErasedTypeString() },
+            )
             assertEquals("java.lang.Exception", apiOuter.superClassType?.toErasedTypeString())
             assertEquals(
                 listOf("java.io.Serializable"),
@@ -174,6 +180,7 @@ class CommonApiModelTest : BaseModelTest() {
 
             val transformMethod = apiOuter.methods.single { it.name == "transform" }
             assertTrue(transformMethod.hasTypeParameters)
+            assertEquals(listOf("U"), transformMethod.typeParameters.map { it.name })
             val returnClassType = assertIs<ApiClassType>(transformMethod.returnType)
             assertEquals("java.util.List", returnClassType.qualifiedName)
             val wildcard = assertIs<ApiWildcardType>(returnClassType.arguments.single())

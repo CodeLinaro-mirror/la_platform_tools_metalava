@@ -16,12 +16,14 @@
 
 package com.android.tools.metalava.model
 
-interface TypeParameterItem : ReferencableItem {
+import com.android.tools.metalava.api.model.ApiTypeParameter
+
+interface TypeParameterItem : ReferencableItem, ApiTypeParameter {
     /** Return the modifiers of this class */
-    val modifiers: ModifierList
+    override val modifiers: ModifierList
 
     /** The name of the type parameter. */
-    val name: String
+    override val name: String
 
     /** The [VariableTypeItem] representing the type of this type parameter. */
     val type: VariableTypeItem
@@ -31,7 +33,7 @@ interface TypeParameterItem : ReferencableItem {
      *
      * The returned list will always contain at least one entry.
      */
-    val typeBounds: List<BoundsTypeItem>
+    override val typeBounds: List<BoundsTypeItem>
 
     /**
      * Get the erased type of this, i.e. the type that would be used at runtime to represent
@@ -41,7 +43,7 @@ interface TypeParameterItem : ReferencableItem {
     fun asErasedType(): ClassTypeItem
 
     /** Whether this type parameter is `reified` in Kotlin. */
-    val isReified: Boolean
+    override val isReified: Boolean
 
     fun toSource(
         configuration: TypeStringConfiguration = SOURCE_TYPE_STRING_CONFIGURATION

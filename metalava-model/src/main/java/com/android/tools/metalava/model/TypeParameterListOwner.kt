@@ -16,10 +16,15 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiTypeParameterOwner
+
 /** Interface common to all [Item]s that can have type parameters. */
-sealed interface TypeParameterListOwner {
+sealed interface TypeParameterListOwner : ApiTypeParameterOwner {
     /**
      * Any type parameters for the [Item], if there are no parameters then [TypeParameterList.NONE].
      */
     val typeParameterList: TypeParameterList
+
+    override val typeParameters: List<TypeParameterItem>
+        get() = typeParameterList
 }

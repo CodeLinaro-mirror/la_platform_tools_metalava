@@ -285,6 +285,7 @@ internal class FakeApiClass(
 
     override val parent: ApiItem = containingClass ?: containingPackage
     override val itemDescription: String = "$kind $qualifiedName"
+    override val typeParameters: List<ApiTypeParameter> = emptyList()
 }
 
 internal class FakeApiField(
@@ -312,6 +313,7 @@ internal class FakeApiMethod(
     override val parent: ApiItem = containingClass
     override val containingPackage: ApiPackage = containingClass.containingPackage
     override val itemDescription: String = "method ${containingClass.qualifiedName}.$name()"
+    override val typeParameters: List<ApiTypeParameter> = emptyList()
 }
 
 internal class FakeApiConstructor(
@@ -325,6 +327,7 @@ internal class FakeApiConstructor(
     override val parent: ApiItem = containingClass
     override val containingPackage: ApiPackage = containingClass.containingPackage
     override val itemDescription: String = "constructor ${containingClass.qualifiedName}()"
+    override val typeParameters: List<ApiTypeParameter> = emptyList()
 }
 
 internal class FakeApiParameter(

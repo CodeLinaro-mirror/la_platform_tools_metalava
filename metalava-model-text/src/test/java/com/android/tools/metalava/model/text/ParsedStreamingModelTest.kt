@@ -322,6 +322,38 @@ class ParsedStreamingModelTest {
         assertTrue(iface.methods[1].modifiers.hasModifier(ApiModifier.DEFAULT))
         assertFalse(iface.methods[2].modifiers.hasModifier(ApiModifier.ABSTRACT))
 
+        val box =
+            parseSingleClass(
+                """
+                    package test.pkg {
+                      public class Box<T extends java.lang.CharSequence, U> {
+                        ctor public <C extends java.lang.Number> Box(C value);
+                        method public inline <reified R> R cast(Object value);
+                      }
+                    }
+                """
+            )
+        assertEquals(listOf("T", "U"), box.typeParameters.map { it.name })
+        assertEquals(
+            listOf("java.lang.CharSequence"),
+            box.typeParameters[0].typeBounds.map { it.toErasedTypeString() },
+        )
+        assertEquals(
+            listOf("java.lang.Object"),
+            box.typeParameters[1].typeBounds.map { it.toErasedTypeString() },
+        )
+        assertFalse(box.typeParameters[0].isReified)
+        val ctorParam = box.constructors.single().typeParameters.single()
+        assertEquals("C", ctorParam.name)
+        assertEquals(
+            listOf("java.lang.Number"),
+            ctorParam.typeBounds.map { it.toErasedTypeString() },
+        )
+        assertFalse(ctorParam.isReified)
+        val castParam = box.methods.single().typeParameters.single()
+        assertEquals("R", castParam.name)
+        assertTrue(castParam.isReified)
+
         val anno =
             parseSingleClass(
                 """

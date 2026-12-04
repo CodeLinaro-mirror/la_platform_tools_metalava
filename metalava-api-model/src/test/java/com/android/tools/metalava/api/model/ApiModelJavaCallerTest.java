@@ -20,6 +20,7 @@ import static com.google.common.truth.Truth.assertThat;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import org.junit.Test;
 
@@ -64,6 +65,36 @@ public class ApiModelJavaCallerTest {
         assertThat(cdef.getModifiers().hasModifier(ApiModifier.NON_SEALED)).isFalse();
         assertThat(ApiModifier.SEALED.getName()).isEqualTo("sealed");
         assertThat(ApiModifier.NON_SEALED.getName()).isEqualTo("non-sealed");
+        ApiTypeParameterOwner typeParamOwner = cdef;
+        assertThat(typeParamOwner.getTypeParameters()).isEmpty();
+        ApiTypeParameter typeParam =
+                new ApiTypeParameter() {
+                    @Override
+                    public String getName() {
+                        return "T";
+                    }
+
+                    @Override
+                    public ApiModifiers getModifiers() {
+                        return new FakeApiModifiers();
+                    }
+
+                    @Override
+                    public List<ApiType> getTypeBounds() {
+                        return Collections.singletonList(
+                                new FakeApiClassType("java.lang.Number", Collections.emptyList()));
+                    }
+
+                    @Override
+                    public boolean isReified() {
+                        return true;
+                    }
+                };
+        assertThat(typeParam.getName()).isEqualTo("T");
+        assertThat(typeParam.getModifiers().getVisibility()).isEqualTo(ApiVisibility.PUBLIC);
+        assertThat(typeParam.getTypeBounds()).hasSize(1);
+        assertThat(typeParam.getTypeBounds().get(0).toSimpleTypeString()).isEqualTo("Number");
+        assertThat(typeParam.isReified()).isTrue();
 
         ApiField found = cdef.findField("FAST");
         assertThat(found).isNotNull();

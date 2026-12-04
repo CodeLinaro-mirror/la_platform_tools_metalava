@@ -17,7 +17,7 @@
 package com.android.tools.metalava.api.model
 
 /** Read-only base interface shared by [ApiMethod] and [ApiConstructor]. */
-interface ApiCallable : ApiMember {
+interface ApiCallable : ApiMember, ApiTypeParameterOwner {
     /** Return type of this callable (for constructors, the constructed class type). */
     val returnType: ApiType
 
