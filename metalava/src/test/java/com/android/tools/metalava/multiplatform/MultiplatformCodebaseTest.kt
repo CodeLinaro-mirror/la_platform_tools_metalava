@@ -124,7 +124,7 @@ class MultiplatformCodebaseTest : DriverTest() {
             val androidCodebase = multiplatformCodebase!!.sourceSetToCodebase["androidMain"]
             val fooClass = androidCodebase!!.assertClass("test.pkg.Foo")
             val fooMethod = fooClass.assertMethod("foo", emptyList())
-            assertThat(fooMethod.returnType().modifiers.nullability)
+            assertThat(fooMethod.returnType.modifiers.nullability)
                 .isEqualTo(TypeNullability.NONNULL)
         }
     }

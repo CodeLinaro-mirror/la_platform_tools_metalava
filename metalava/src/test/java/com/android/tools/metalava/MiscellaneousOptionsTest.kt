@@ -24,7 +24,6 @@ Miscellaneous:
 
   Miscellaneous options.
 
-  --proguard <file>                          Write a ProGuard keep file for the API.
   --sdk-values <dir>                         Write SDK values files to the given directory.
   --extract-annotations <zipfile>            Extracts source annotations from the source files and writes them into the
                                              given zip file.

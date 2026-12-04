@@ -98,12 +98,12 @@ internal data class ClassCharacteristics(
             ClassCharacteristics(
                 fileLocationSource = classItem.fileLocationSource,
                 sourcePosition = classItem.sourcePosition,
-                qualifiedName = classItem.qualifiedName(),
-                fullName = classItem.fullName(),
+                qualifiedName = classItem.qualifiedName,
+                fullName = classItem.fullName,
                 classKind = classItem.classKind,
                 modifiers = classItem.modifiers,
-                superClassType = classItem.superClassType(),
-                interfaceTypes = classItem.interfaceTypes().toSet(),
+                superClassType = classItem.superClassType,
+                interfaceTypes = classItem.interfaceTypes.toSet(),
                 optionalAliasedType = classItem.optionalAliasedType,
                 classOrigin = classItem.origin,
             )

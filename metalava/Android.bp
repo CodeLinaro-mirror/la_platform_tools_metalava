@@ -28,11 +28,19 @@ java_library_host {
         "src/main/java/**/*.java",
         "src/main/java/**/*.kt",
     ],
+    javacflags: [
+        "-parameters",
+    ],
+    kotlincflags: [
+        "-java-parameters",
+    ],
     java_resources: [
         ":metalava-version",
         ":metalava-resources",
     ],
     static_libs: [
+        "metalava-api-model",
+        "metalava-doc-plugin-api",
         "metalava-model",
         "metalava-model-source",
         "metalava-model-text",
@@ -56,8 +64,6 @@ java_binary_host {
         "//visibility:public",
     ],
     static_libs: [
-        "kotlin-reflect",
-
         "metalava-core",
     ],
     main_class: "com.android.tools.metalava.Driver",

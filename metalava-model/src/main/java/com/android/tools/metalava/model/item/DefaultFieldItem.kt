@@ -42,8 +42,8 @@ internal class DefaultFieldItem(
     documentationFactory: ItemDocumentationFactory,
     name: String,
     containingClass: ClassItem,
-    private var type: TypeItem,
-    private val isEnumConstant: Boolean,
+    type: TypeItem,
+    override val isEnumConstant: Boolean,
     private val constantValueProvider: OptionalValueProvider?,
 ) :
     DefaultMemberItem(
@@ -59,9 +59,10 @@ internal class DefaultFieldItem(
     ),
     FieldItem {
 
-    override var inheritedFrom: ClassItem? = null
+    override var type: TypeItem = type
+        private set
 
-    override fun type(): TypeItem = type
+    override var inheritedFromItem: FieldItem? = null
 
     override fun setType(type: TypeItem) {
         this.type = type
@@ -79,23 +80,24 @@ internal class DefaultFieldItem(
                 targetLanguages = targetLanguages,
                 modifiers = modifiers,
                 documentationFactory = documentation.duplicatingFactory(),
-                name = name(),
+                name = name,
                 containingClass = targetContainingClass,
                 type = type,
                 isEnumConstant = isEnumConstant,
                 constantValueProvider = constantValueProvider,
             )
-            .also { duplicated -> duplicated.inheritedFrom = containingClass() }
+            .also { duplicated ->
+                duplicated.inheritedFromItem = this
+                duplicated.copySelectedApiForDuplicateFrom(this)
+            }
 
     override val constantValue
         get() = constantValueProvider?.optionalValue?.let { it as ConstantValue }
 
-    override fun isEnumConstant(): Boolean = isEnumConstant
-
     override val containingScope: ReferencableNameScope?
         get() =
             // Fallback to the containing class.
-            containingClass()
+            containingClass
 
     override fun resolveReferencableItemBySimpleName(
         simpleName: String,

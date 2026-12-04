@@ -20,12 +20,18 @@ import com.android.tools.metalava.model.AnnotationManager
 import com.android.tools.metalava.model.AnnotationTarget
 import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.ItemDocumentation
 import com.android.tools.metalava.model.MemberItem
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.ReferencableItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TypeParameterListOwner
+import com.android.tools.metalava.model.api.SurfaceSelectionRule
+import com.android.tools.metalava.model.api.flags.FlagState
+import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
+import com.android.tools.metalava.model.api.surface.ReferenceKind
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
 import com.android.tools.metalava.model.doc.DocContentPredicate
@@ -39,12 +45,14 @@ import com.android.tools.metalava.model.source.doc.DocCommentPredicate
 import com.android.tools.metalava.model.source.doc.DocTypeParser
 import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
 import com.android.tools.metalava.model.source.doc.JavaSummaryTruncationWorkaround
+import com.android.tools.metalava.model.source.doc.LazyContentSupplier
 import com.android.tools.metalava.model.source.doc.TagTypes
 import com.android.tools.metalava.model.source.javadoc.ExprContext
 import com.android.tools.metalava.model.source.javadoc.InvalidBlockUseVisitor
 import com.android.tools.metalava.model.source.javadoc.toOptionalJavadocContent
 import com.android.tools.metalava.reporter.FileLocation
 import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.reporter.LocationSpecificReporter
 import java.io.PrintWriter
 
 /** Supplies the initial [DocComment] and [FileLocation] for an [ItemDocumentation]. */
@@ -55,6 +63,12 @@ internal interface DocCommentSupplier {
     /** Obtain the initial [DocComment]. */
     fun obtainInitialDocComment(): DocComment
 }
+
+/**
+ * Legacy API-surface block tags (`@hide`, `@doconly`, `@removed`) that are stripped before printing
+ * documentation comments so downstream tools (such as `doclava`) do not act on them.
+ */
+private val LEGACY_SURFACE_BLOCK_TAGS = setOf("hide", "doconly", "removed")
 
 /**
  * Abstract [ItemDocumentation] into which functionality that is common to all models will be added.
@@ -114,10 +128,10 @@ internal abstract class AbstractItemDocumentation(
      * `androidx.annotation.Nullable`), return that mapped qualified name; otherwise return `null`.
      */
     private fun mappedDocStubsAnnotationName(classItem: ClassItem): String? {
-        if (!classItem.isAnnotationType()) {
+        if (!classItem.isAnnotationType) {
             return null
         }
-        val originalName = classItem.qualifiedName()
+        val originalName = classItem.qualifiedName
         val annotationManager = item.codebase.annotationManager
         val internalName = annotationManager.normalizeInputName(originalName) ?: return null
         val outputName =
@@ -127,13 +141,129 @@ internal abstract class AbstractItemDocumentation(
 
     /** Implements [DocCommentContext.resolveClassReferenceName]. */
     override fun resolveClassReferenceName(classItem: ClassItem): String =
-        mappedDocStubsAnnotationName(classItem) ?: classItem.qualifiedName()
+        mappedDocStubsAnnotationName(classItem) ?: classItem.qualifiedName
+
+    /**
+     * Resolve [referencedItem] to the effective [SelectableItem] to check in documentation stubs,
+     * or `null` if [referencedItem] maps to an external replacement annotation not present in
+     * [item]'s [Codebase].
+     *
+     * Platform annotations such as `android.annotation.Nullable` are `@hide` in framework source
+     * but replaced by `androidx.annotation.Nullable` in documentation stubs. Checking the source
+     * annotation directly would report a false-positive `HiddenDocReference` warning, so check the
+     * replacement annotation instead when present in the codebase, or skip checking when the
+     * replacement annotation is external.
+     */
+    private fun effectiveReferencedItem(referencedItem: SelectableItem): SelectableItem? {
+        return when (referencedItem) {
+            is ClassItem -> {
+                val mappedName =
+                    mappedDocStubsAnnotationName(referencedItem) ?: return referencedItem
+                item.codebase.resolveClass(mappedName)
+            }
+            is FieldItem ->
+                effectiveMappedAnnotationMember(referencedItem) { mappedClass ->
+                    mappedClass.findField(referencedItem.name)
+                }
+            is MethodItem ->
+                effectiveMappedAnnotationMember(referencedItem) { mappedClass ->
+                    mappedClass.methods.firstOrNull { it.name == referencedItem.name }
+                }
+            else -> referencedItem
+        }
+    }
+
+    /**
+     * Resolve [memberItem] to its counterpart on the replacement doc-stubs annotation class (if its
+     * containing class is a mapped annotation), or `null` when the replacement annotation is
+     * external and [memberItem] is not itself directly hidden or removed.
+     */
+    private inline fun effectiveMappedAnnotationMember(
+        memberItem: MemberItem,
+        findInMappedClass: (ClassItem) -> SelectableItem?,
+    ): SelectableItem? {
+        val mappedName =
+            mappedDocStubsAnnotationName(memberItem.containingClass) ?: return memberItem
+        val mappedClass = item.codebase.resolveClass(mappedName)
+        return if (mappedClass != null) {
+            findInMappedClass(mappedClass) ?: memberItem
+        } else if (memberItem.isDirectlyHiddenOrRemoved()) {
+            memberItem
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Check whether this [SelectableItem] is directly marked hidden or removed by its own
+     * documentation tags or surface annotations (ignoring hiddenness inherited from its enclosing
+     * class).
+     */
+    private fun SelectableItem.isDirectlyHiddenOrRemoved(): Boolean =
+        documentation?.isHidden == true ||
+            documentation?.isRemoved == true ||
+            modifiers.annotations.any {
+                val effect = it.surfaceData?.effect
+                effect == SurfaceSelectionRule.Effect.HIDE ||
+                    effect == SurfaceSelectionRule.Effect.REMOVED
+            }
+
+    /** Implements [DocCommentContext.checkReference]. */
+    override fun checkReference(
+        referencedItem: SelectableItem,
+        reporter: LocationSpecificReporter,
+        conditionFlagState: FlagState,
+    ): ReferenceCheckResult {
+        val referenceStrategy = item.codebase.apiSurfaces.referenceStrategy
+
+        // Skip checking references in documentation on items that are not themselves documented
+        // (e.g. `@hide` or `@removed` items), since `ReferenceKind.DOCUMENTATION` checks target
+        // visibility regardless of whether `from` is hidden.
+        if (!referenceStrategy.isValidReference(null, item, ReferenceKind.DOCUMENTATION)) {
+            return ReferenceCheckResult.Valid
+        }
+
+        val targetItem =
+            effectiveReferencedItem(referencedItem) ?: return ReferenceCheckResult.Valid
+
+        // Check whether `targetItem` is accessible in documentation (`CORE` or `DOC_ONLY`).
+        val result =
+            referenceStrategy.checkReference(
+                item,
+                targetItem,
+                ReferenceKind.DOCUMENTATION,
+                conditionFlagState,
+            )
+
+        // Report `HiddenDocReference` with the strategy's human-readable reason (e.g. "hidden").
+        if (result is ReferenceCheckResult.Invalid) {
+            reporter.report(
+                Issues.HIDDEN_DOC_REFERENCE,
+                "${targetItem.describe(capitalize = true)} is ${result.reasonLabel}",
+            )
+        }
+
+        return result
+    }
+
+    /** Implements [DocCommentContext.deprecatedSectionFlagState]. */
+    override val deprecatedSectionFlagState: FlagState
+        get() = item.selectedApi.deprecatedFlagState
 
     /** Implements [ExprContext.isFlagEnabled]. */
     override fun isFlagEnabled(flagName: String): Boolean {
         val apiFlags = item.codebase.config.apiFlags ?: return true
         return !apiFlags[flagName].action.revert
     }
+
+    /** Implements [ExprContext.includesSurface]. */
+    override fun includesSurface(surfaceName: String): Boolean {
+        return surfaceName in item.codebase.apiSurfaces.main.includedSurfaceNames
+    }
+
+    /** Implements [ExprContext.additionFlagState]. */
+    override fun additionFlagState(flagName: String): FlagState =
+        FlagState.additionFlag(flagName, item.codebase.config.apiFlags?.get(flagName)?.action)
 
     override val isHidden: Boolean
         get() {
@@ -166,14 +296,14 @@ internal abstract class AbstractItemDocumentation(
                 val typeParameterName = name.substring(1, name.length - 1)
                 // Type parameters are always at the start of the `@param` list so just return the
                 // ordinal in the type parameter list with unknown at the end.
-                typeParameterList.ordinalInListUnknownAtEnd { it.name() == typeParameterName }
+                typeParameterList.ordinalInListUnknownAtEnd { it.name == typeParameterName }
             } else {
                 // Get the callable parameters list, if any.
-                val parametersList = (item as? CallableItem)?.parameters() ?: emptyList()
+                val parametersList = (item as? CallableItem)?.parameters ?: emptyList()
 
                 // Get the ordinal of the parameter in the callable parameters list.
                 val ordinalInParametersList =
-                    parametersList.ordinalInListUnknownAtEnd { it.name() == name }
+                    parametersList.ordinalInListUnknownAtEnd { it.name == name }
 
                 // Callable parameters always start after type parameters, both known and unknown
                 // so offset their ordinal so they come after the
@@ -195,9 +325,12 @@ internal abstract class AbstractItemDocumentation(
         get() =
             when (item) {
                 is ClassItem -> item
-                is MemberItem -> item.containingClass()
+                is MemberItem -> item.containingClass
                 else -> null
             }
+
+    override val isKotlin: Boolean
+        get() = item.isKotlin()
 
     /** Implements [DocCommentContext.docTypeParser]. */
     override val docTypeParser: DocTypeParser
@@ -214,18 +347,23 @@ internal abstract class AbstractItemDocumentation(
             return hasBlockTagOfType("removed")
         }
 
+    override val isDeprecated: Boolean
+        get() = hasBlockTagOfType("deprecated")
+
     override fun hasBlockTagOfType(blockTagType: String) =
         docComment.hasBlockTagOfType(blockTagType)
 
     override fun print(writer: PrintWriter) {
-        // Remove all `@hide`, and `@doconly` tags before printing to prevent them from being
-        // visible to the documentation generation tool that consumes the stubs. That is because the
-        // tool may act upon them, e.g. hiding any APIs that are tagged with `@hide`.
+        // Ensure [item.selectedApi] is initialized before stripping `@hide` tags below; otherwise,
+        // if [print] is called before [item.selectedApi] has been accessed, resolving links while
+        // printing would initialize [item.selectedApi] after `@hide` was removed.
+        item.selectedApi
+
+        // Remove all `@hide`, `@doconly`, and `@removed` tags before printing to prevent them from
+        // being visible to the documentation generation tool that consumes the stubs. That is
+        // because the tool may act upon them, e.g. hiding any APIs that are tagged with `@hide`.
         docComment =
-            docComment.removeBlockTagSections {
-                val type = it.tagType.name
-                type == "hide" || type == "doconly"
-            }
+            docComment.removeBlockTagSections { it.tagType.name in LEGACY_SURFACE_BLOCK_TAGS }
 
         checkDocumentationBeforePrinting()
 
@@ -332,6 +470,65 @@ internal abstract class AbstractItemDocumentation(
             docComment
                 .removeBlockTagSections { it.tagType.name == tagTypeName }
                 .addBlockTagSection(tagTypeName, text.toOptionalJavadocContent())
+    }
+
+    /**
+     * Reporter for synthetic appended documentation (such as doc plugin output) that anchors
+     * diagnostics to [item] instead of translating synthetic character offsets against any original
+     * source comment.
+     */
+    private fun createSyntheticIssueReporter(): DocumentationIssueReporter =
+        object : DocumentationIssueReporter {
+            override fun report(issue: Issues.Issue, message: String, charOffset: Int) {
+                item.codebase.reporter.report(issue, item, message)
+            }
+        }
+
+    /**
+     * Context wrapper for synthetic appended documentation whose [docTypeParser] routes diagnostics
+     * through [reporter] instead of `this`, preserving the wrapper across scoped child contexts.
+     */
+    private fun createSyntheticDocCommentContext(
+        reporter: DocumentationIssueReporter,
+    ): DocCommentContext =
+        object : DocCommentContext by this {
+            override val docTypeParser: DocTypeParser
+                get() = DocTypeParser.create(reporter = reporter, item)
+
+            override fun withConditionFlagState(flagState: FlagState): DocCommentContext =
+                super<DocCommentContext>.withConditionFlagState(flagState)
+
+            override fun forDeprecatedSection(): DocCommentContext =
+                super<DocCommentContext>.forDeprecatedSection()
+        }
+
+    override fun appendDocComment(text: String) {
+        val reporter = createSyntheticIssueReporter()
+        val parsed =
+            DocComment.createDocComment(
+                context = createSyntheticDocCommentContext(reporter),
+                text = text,
+                reporter = reporter,
+            )
+        docComment = docComment.appendDocComment(parsed)
+    }
+
+    override fun appendReturnDoc(text: String) {
+        val reporter = createSyntheticIssueReporter()
+        val content =
+            LazyContentSupplier(createSyntheticDocCommentContext(reporter), reporter, text).content
+        if (content != null) {
+            docComment = docComment.appendBlockTagDescription("return", content)
+        }
+    }
+
+    override fun appendParamDoc(name: String, text: String) {
+        val reporter = createSyntheticIssueReporter()
+        val content =
+            LazyContentSupplier(createSyntheticDocCommentContext(reporter), reporter, text).content
+        if (content != null) {
+            docComment = docComment.appendParamTagDescription(name, content)
+        }
     }
 
     override fun report(issue: Issues.Issue, message: String, charOffset: Int) {

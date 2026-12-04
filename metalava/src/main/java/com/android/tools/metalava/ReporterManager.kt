@@ -125,7 +125,7 @@ class ReporterManager(
                 // If we are only emitting some packages (--stub-packages), don't report
                 // issues from other packages
                 (reportable as? Item)?.let { item ->
-                    val pkg = (item as? PackageItem) ?: item.containingPackage()
+                    val pkg = (item as? PackageItem) ?: item.containingPackage
                     pkg == null || packageFilter.matches(pkg)
                 } ?: true
             }

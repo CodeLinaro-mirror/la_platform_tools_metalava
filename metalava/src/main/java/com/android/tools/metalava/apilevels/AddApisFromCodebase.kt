@@ -58,18 +58,18 @@ fun addApisFromCodebase(
                         cls.nameInApi(),
                         updater,
                         cls.effectivelyDeprecated,
-                        cls.isEnum(),
+                        cls.isEnum,
                     )
                 currentClass = newClass
 
                 // Add the super class, if available.
-                val superClassType = cls.superClassType() ?: cls.classKind.binarySuperClassType
+                val superClassType = cls.superClassType ?: cls.classKind.binarySuperClassType
                 if (superClassType != null) {
                     newClass.updateSuperClass(superClassType.nameInApi(), updater)
                 }
 
                 // Add the interfaces, if any.
-                for (interfaceType in cls.interfaceTypes()) {
+                for (interfaceType in cls.interfaceTypes) {
                     newClass.updateInterface(interfaceType.nameInApi(), updater)
                 }
             }
@@ -105,7 +105,7 @@ fun addApisFromCodebase(
                 return if (useInternalNames) {
                     internalName()
                 } else {
-                    name()
+                    name
                 }
             }
 
@@ -118,8 +118,8 @@ fun addApisFromCodebase(
                         // with the older bytecode
                         internalDesc(voidConstructorTypes = true)
                 } else {
-                    val paramString = parameters().joinToString(",") { it.type().toTypeString() }
-                    name() + typeParameterList + "(" + paramString + ")"
+                    val paramString = parameters.joinToString(",") { it.type.toTypeString() }
+                    name + typeParameterList + "(" + paramString + ")"
                 }
             }
 
@@ -128,7 +128,7 @@ fun addApisFromCodebase(
                 return if (useInternalNames) {
                     internalName()
                 } else {
-                    qualifiedName()
+                    qualifiedName
                 }
             }
 

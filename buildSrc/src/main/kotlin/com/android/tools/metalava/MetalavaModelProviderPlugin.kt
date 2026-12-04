@@ -39,19 +39,15 @@ class MetalavaModelProviderPlugin : Plugin<Project> {
                 modelTestSuite.get().forEach { test.testClassesDirs += zipTree(it) }
             }
 
-            val modelProject = project(":metalava-model")
-            val reporterProject = project(":metalava-reporter")
-            val testSuiteProject = project(":metalava-model-testsuite")
-
             // Add a dependency onto the metalava-model and metalava-reporter projects.
-            dependencies.add("implementation", modelProject)
-            dependencies.add("implementation", reporterProject)
+            dependencies.add("implementation", dependencies.project(":metalava-model"))
+            dependencies.add("implementation", dependencies.project(":metalava-reporter"))
 
             // Add dependencies to the metalava-model-testsuite project in the testImplementation
             // and modelTestSuite configurations. The first is needed for compilation, the second is
             // needed to add the testsuite classes to the list of test classes to run.
-            dependencies.add(modelTestSuite.name, testSuiteProject)
-            dependencies.add("testImplementation", testSuiteProject)
+            dependencies.add(modelTestSuite.name, dependencies.project(":metalava-model-testsuite"))
+            dependencies.add("testImplementation", dependencies.project(":metalava-model-testsuite"))
         }
     }
 }

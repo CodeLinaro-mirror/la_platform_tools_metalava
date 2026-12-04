@@ -56,8 +56,10 @@ import java.lang.annotation.RetentionPolicy
 /** Default [BaseModifierList]. */
 internal sealed class DefaultBaseModifierList(
     protected var flags: Int,
-    protected var annotations: List<AnnotationItem> = emptyList(),
+    annotations: List<AnnotationItem> = emptyList(),
 ) : BaseModifierList {
+    override var annotations: List<AnnotationItem> = annotations
+        protected set
 
     override val keywordList = ModifierKeyword.entries.filter { it.isSetIn(flags) }
 
@@ -72,30 +74,32 @@ internal sealed class DefaultBaseModifierList(
 
     private fun isSet(mask: Int) = flags and mask != 0
 
-    override fun annotations() = annotations
-
-    override fun getVisibilityLevel(): VisibilityLevel {
-        val visibilityFlags = flags and VISIBILITY_MASK
-        val levels = VISIBILITY_LEVEL_ENUMS
-        if (visibilityFlags >= levels.size) {
-            throw IllegalStateException(
-                "Visibility flags are invalid, expected value in range [0, " +
-                    levels.size +
-                    ") got " +
-                    visibilityFlags
-            )
+    override val visibilityLevel: VisibilityLevel
+        get() {
+            val visibilityFlags = flags and VISIBILITY_MASK
+            val levels = VISIBILITY_LEVEL_ENUMS
+            if (visibilityFlags >= levels.size) {
+                throw IllegalStateException(
+                    "Visibility flags are invalid, expected value in range [0, " +
+                        levels.size +
+                        ") got " +
+                        visibilityFlags
+                )
+            }
+            return levels[visibilityFlags]
         }
-        return levels[visibilityFlags]
-    }
 
-    override fun isPublic() = getVisibilityLevel() == VisibilityLevel.PUBLIC
+    override val isPublic: Boolean
+        get() = visibilityLevel == VisibilityLevel.PUBLIC
 
-    override fun isProtected() = getVisibilityLevel() == VisibilityLevel.PROTECTED
+    override val isProtected: Boolean
+        get() = visibilityLevel == VisibilityLevel.PROTECTED
 
-    override fun isInternal() = getVisibilityLevel() == VisibilityLevel.INTERNAL
+    override val isInternal: Boolean
+        get() = visibilityLevel == VisibilityLevel.INTERNAL
 
     override fun isPublishedApi(): Boolean {
-        return isInternal() && hasPublishedApiAnnotation()
+        return isInternal && hasPublishedApiAnnotation()
     }
 
     /**
@@ -105,7 +109,7 @@ internal sealed class DefaultBaseModifierList(
      * [PublishedApi] annotation.
      */
     override fun hasApiVisibility(): Boolean {
-        return when (getVisibilityLevel()) {
+        return when (visibilityLevel) {
             VisibilityLevel.PUBLIC,
             VisibilityLevel.PROTECTED -> true
             VisibilityLevel.INTERNAL -> hasPublishedApiAnnotation()
@@ -114,64 +118,89 @@ internal sealed class DefaultBaseModifierList(
     }
 
     private fun hasPublishedApiAnnotation(): Boolean {
-        return annotations().any { it.qualifiedName == KOTLIN_PUBLISHED_API }
+        return annotations.any { it.qualifiedName == KOTLIN_PUBLISHED_API }
     }
 
-    override fun isPrivate() = getVisibilityLevel() == VisibilityLevel.PRIVATE
+    override val isPrivate: Boolean
+        get() = visibilityLevel == VisibilityLevel.PRIVATE
 
-    override fun isPackagePrivate() = getVisibilityLevel() == VisibilityLevel.PACKAGE_PRIVATE
+    override val isPackagePrivate: Boolean
+        get() = visibilityLevel == VisibilityLevel.PACKAGE_PRIVATE
 
-    override fun isStatic() = isSet(STATIC)
+    override val isStatic: Boolean
+        get() = isSet(STATIC)
 
-    override fun isAbstract() = isSet(ABSTRACT)
+    override val isAbstract: Boolean
+        get() = isSet(ABSTRACT)
 
-    override fun isFinal() = isSet(FINAL)
+    override val isFinal: Boolean
+        get() = isSet(FINAL)
 
-    override fun isNative() = isSet(NATIVE)
+    override val isNative: Boolean
+        get() = isSet(NATIVE)
 
-    override fun isSynchronized() = isSet(SYNCHRONIZED)
+    override val isSynchronized: Boolean
+        get() = isSet(SYNCHRONIZED)
 
-    override fun isStrictFp() = isSet(STRICT_FP)
+    override val isStrictFp: Boolean
+        get() = isSet(STRICT_FP)
 
-    override fun isTransient() = isSet(TRANSIENT)
+    override val isTransient: Boolean
+        get() = isSet(TRANSIENT)
 
-    override fun isVolatile() = isSet(VOLATILE)
+    override val isVolatile: Boolean
+        get() = isSet(VOLATILE)
 
-    override fun isDefault() = isSet(DEFAULT)
+    override val isDefault: Boolean
+        get() = isSet(DEFAULT)
 
-    override fun isDeprecated() = isSet(DEPRECATED)
+    override val isDeprecated: Boolean
+        get() = isSet(DEPRECATED)
 
-    override fun isVarArg() = isSet(VARARG)
+    override val isVarArg: Boolean
+        get() = isSet(VARARG)
 
-    override fun isSealed() = isSet(SEALED)
+    override val isSealed: Boolean
+        get() = isSet(SEALED)
 
-    override fun isNonSealed() = isSet(NON_SEALED)
+    override val isNonSealed: Boolean
+        get() = isSet(NON_SEALED)
 
-    override fun isExhaustive() = isSet(EXHAUSTIVE)
+    override val isExhaustive: Boolean
+        get() = isSet(EXHAUSTIVE)
 
-    override fun isFunctional() = isSet(FUN)
+    override val isFunctional: Boolean
+        get() = isSet(FUN)
 
-    override fun isInfix() = isSet(INFIX)
+    override val isInfix: Boolean
+        get() = isSet(INFIX)
 
-    override fun isConst() = isSet(CONST)
+    override val isConst: Boolean
+        get() = isSet(CONST)
 
-    override fun isSuspend() = isSet(SUSPEND)
+    override val isSuspend: Boolean
+        get() = isSet(SUSPEND)
 
-    override fun isCompanion() = isSet(COMPANION)
+    override val isCompanion: Boolean
+        get() = isSet(COMPANION)
 
-    override fun isOperator() = isSet(OPERATOR)
+    override val isOperator: Boolean
+        get() = isSet(OPERATOR)
 
-    override fun isInline() = isSet(INLINE)
+    override val isInline: Boolean
+        get() = isSet(INLINE)
 
-    override fun isValue() = isSet(VALUE)
+    override val isValue: Boolean
+        get() = isSet(VALUE)
 
-    override fun isData() = isSet(DATA)
+    override val isData: Boolean
+        get() = isSet(DATA)
 
-    override fun isExpect() = isSet(EXPECT)
+    override val isExpect: Boolean
+        get() = isSet(EXPECT)
 
-    override fun isActual(): Boolean {
-        return isSet(ACTUAL)
-    }
+    override val isActual: Boolean
+        get() = isSet(ACTUAL)
 
     override fun equivalentTo(owner: Item?, other: BaseModifierList): Boolean {
         other as DefaultBaseModifierList
@@ -188,15 +217,15 @@ internal sealed class DefaultBaseModifierList(
             if (
                 same == FINAL &&
                     // Only differ in final: not significant if implied by containing class
-                    isFinal() &&
-                    (owner as? MethodItem)?.containingClass()?.modifiers?.isFinal() == true
+                    isFinal &&
+                    (owner as? MethodItem)?.containingClass?.modifiers?.isFinal == true
             ) {
                 return true
             } else if (
                 same == DEPRECATED &&
                     // Only differ in deprecated: not significant if implied by containing class
-                    isDeprecated() &&
-                    (owner as? MethodItem)?.containingClass()?.effectivelyDeprecated == true
+                    isDeprecated &&
+                    (owner as? MethodItem)?.containingClass?.effectivelyDeprecated == true
             ) {
                 return true
             }
@@ -540,7 +569,7 @@ private constructor(
         // in some output such as stubs or external annotations) but are not included in signature
         // files.
         val nonSignatureAnnotations =
-            revertFromModifiers?.annotations()?.filter { annotation ->
+            revertFromModifiers?.annotations?.filter { annotation ->
                 val targets = annotation.targets
                 targets.isNotEmpty() && AnnotationTarget.SIGNATURE_FILE !in targets
             } ?: emptyList()
@@ -584,14 +613,14 @@ fun MutableModifierList.addDefaultRetentionPolicyAnnotation(
     val policyValue =
         Value.createFieldReferenceValue(
             codebase,
-            RetentionPolicy::class.qualifiedName!!,
+            RetentionPolicy::class.java.name,
             defaultRetentionPolicy.name
         )
     // Create a retention annotation.
     val retentionAnnotation =
         AnnotationItem.createSingleElementAnnotation(
             codebase,
-            Retention::class.qualifiedName!!,
+            Retention::class.java.name,
             policyValue,
         )
     // Add the retention annotation.

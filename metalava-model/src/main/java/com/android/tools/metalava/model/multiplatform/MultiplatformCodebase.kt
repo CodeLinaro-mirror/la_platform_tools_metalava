@@ -67,7 +67,7 @@ class MultiplatformCodebase(val sourceSetToCodebase: SourceSetDependent<Codebase
         lazy(LazyThreadSafetyMode.NONE) {
             aggregateChildren(
                 childAccessor = { getPackages().packages },
-                childIdentifier = { qualifiedName() },
+                childIdentifier = { qualifiedName },
                 multiplatformChildCreator = { qualifiedName, sourceSetToPackage ->
                     MultiplatformPackageItem(qualifiedName, sourceSetToPackage)
                 },
@@ -259,7 +259,7 @@ class MultiplatformPackageItem(
      */
     val topLevelClassesFromSource: List<MultiplatformClassItem> by
         lazy(LazyThreadSafetyMode.NONE) {
-            aggregateClasses { topLevelClasses().filter { it.origin == ClassOrigin.COMMAND_LINE } }
+            aggregateClasses { topLevelClasses.filter { it.origin == ClassOrigin.COMMAND_LINE } }
         }
 
     /**
@@ -270,7 +270,7 @@ class MultiplatformPackageItem(
      * classes added to the package after the list is returned.
      */
     fun topLevelClasses(): List<MultiplatformClassItem> {
-        return aggregateClasses { topLevelClasses() }
+        return aggregateClasses { topLevelClasses }
     }
 
     private fun aggregateClasses(
@@ -280,7 +280,7 @@ class MultiplatformPackageItem(
             // Do not include file facade classes. Their members will be listed in
             // [topLevelFunctions] and [topLevelProperties].
             childAccessor = { classAccessor().filter { !it.isFileFacade } },
-            childIdentifier = { qualifiedName() },
+            childIdentifier = { qualifiedName },
             multiplatformChildCreator = { qualifiedName, sourceSetToClassItem ->
                 MultiplatformClassItem(qualifiedName, sourceSetToClassItem)
             }
@@ -302,7 +302,7 @@ class MultiplatformPackageItem(
         lazy(LazyThreadSafetyMode.NONE) {
             aggregateChildren(
                 childAccessor = {
-                    topLevelClasses().filter { it.isFileFacade }.flatMap { it.methods() }
+                    topLevelClasses.filter { it.isFileFacade }.flatMap { it.methods }
                 },
                 childIdentifier = { MultiplatformCallableItem.Identifier(this) },
                 multiplatformChildCreator = { identifier, sourceSetToMethodItem ->
@@ -321,13 +321,13 @@ class MultiplatformPackageItem(
         lazy(LazyThreadSafetyMode.NONE) {
             aggregateChildren(
                 childAccessor = {
-                    topLevelClasses().filter { it.isFileFacade }.flatMap { it.properties() }
+                    topLevelClasses.filter { it.isFileFacade }.flatMap { it.properties }
                 },
                 childIdentifier = {
                     MultiplatformPropertyItem.Identifier(
-                        name(),
+                        name,
                         receiver,
-                        contextParameters.map { it.type() }
+                        contextParameters.map { it.type }
                     )
                 },
                 multiplatformChildCreator = { identifier, sourceSetToPropertyItem ->
@@ -374,7 +374,7 @@ class MultiplatformClassItem(
      * for that source set.
      */
     val superClassType: SourceSetDependent<ClassTypeItem?> = sourceSetDependentValue {
-        it.superClassType()
+        it.superClassType
     }
 
     /**
@@ -382,7 +382,7 @@ class MultiplatformClassItem(
      * for that source set.
      */
     val interfaceTypes: SourceSetDependent<List<ClassTypeItem>> = sourceSetDependentValue {
-        it.interfaceTypes()
+        it.interfaceTypes
     }
 
     /**
@@ -405,8 +405,8 @@ class MultiplatformClassItem(
     val nestedClasses: List<MultiplatformClassItem> by
         lazy(LazyThreadSafetyMode.NONE) {
             aggregateChildren(
-                childAccessor = { nestedClasses() },
-                childIdentifier = { qualifiedName() },
+                childAccessor = { nestedClasses },
+                childIdentifier = { qualifiedName },
                 multiplatformChildCreator = { qualifiedName, sourceSetToClassItem ->
                     MultiplatformClassItem(qualifiedName, sourceSetToClassItem)
                 }
@@ -438,12 +438,12 @@ class MultiplatformClassItem(
     val properties: List<MultiplatformPropertyItem> by
         lazy(LazyThreadSafetyMode.NONE) {
             aggregateChildren(
-                childAccessor = { properties() },
+                childAccessor = { properties },
                 childIdentifier = {
                     MultiplatformPropertyItem.Identifier(
-                        name(),
+                        name,
                         receiver,
-                        contextParameters.map { it.type() }
+                        contextParameters.map { it.type }
                     )
                 },
                 multiplatformChildCreator = { identifier, sourceSetToPropertyItem ->
@@ -456,7 +456,7 @@ class MultiplatformClassItem(
     val methods: List<MultiplatformMethodItem> by
         lazy(LazyThreadSafetyMode.NONE) {
             aggregateChildren(
-                childAccessor = { methods() },
+                childAccessor = { methods },
                 childIdentifier = { MultiplatformCallableItem.Identifier(this) },
                 multiplatformChildCreator = { identifier, sourceSetToMethodItem ->
                     MultiplatformMethodItem(this, identifier, sourceSetToMethodItem)
@@ -468,7 +468,7 @@ class MultiplatformClassItem(
     val constructors: List<MultiplatformConstructorItem> by
         lazy(LazyThreadSafetyMode.NONE) {
             aggregateChildren(
-                childAccessor = { constructors() },
+                childAccessor = { constructors },
                 childIdentifier = { MultiplatformCallableItem.Identifier(this) },
                 multiplatformChildCreator = { identifier, sourceSetToConstructorItem ->
                     MultiplatformConstructorItem(this, identifier, sourceSetToConstructorItem)
@@ -667,7 +667,7 @@ protected constructor(
      */
     val parameters: List<MultiplatformParameterItem> =
         aggregateIndexedChildren(
-            childAccessor = { parameters() },
+            childAccessor = { parameters },
             multiplatformChildCreator = { parameterIndex, sourceSetToParameter ->
                 MultiplatformParameterItem(this, parameterIndex, sourceSetToParameter)
             }
@@ -678,7 +678,7 @@ protected constructor(
      * callable in that source set.
      */
     val throwsTypes: SourceSetDependent<List<ExceptionTypeItem>> = sourceSetDependentValue {
-        it.throwsTypes()
+        it.throwsTypes
     }
 
     override fun equals(other: Any?): Boolean {
@@ -699,7 +699,7 @@ protected constructor(
     class Identifier(val name: String, val parameterTypes: List<TypeItem>) {
         constructor(
             callableItem: CallableItem
-        ) : this(callableItem.name(), callableItem.parameters().map { it.type() })
+        ) : this(callableItem.name, callableItem.parameters.map { it.type })
 
         fun parameterDescription(): String {
             return "(" +
@@ -808,7 +808,7 @@ class MultiplatformParameterItem(
      * Expect/actuals must have the same parameter names, but if callables are defined with the same
      * signature in unrelated source sets, they could have different parameter names.
      */
-    val publicName: SourceSetDependent<String?> = sourceSetDependentValue { it.publicName() }
+    val publicName: SourceSetDependent<String?> = sourceSetDependentValue { it.publicName }
 
     /**
      * A mapping from source set where the [ParameterItem] exists to whether the parameter has a
@@ -818,7 +818,7 @@ class MultiplatformParameterItem(
      * same signature in unrelated source sets, they could have different parameter default values.
      */
     val hasDefaultValue: SourceSetDependent<Boolean> = sourceSetDependentValue {
-        it.hasDefaultValue()
+        it.hasDefaultValue
     }
 
     override fun accept(visitor: MultiplatformItemVisitor) {
@@ -863,13 +863,13 @@ class MultiplatformTypeParameterItem(
      * The compiler allows an expect/actual type parameter to have different names between the
      * expect and actual.
      */
-    val name: SourceSetDependent<String> = sourceSetDependentValue { it.name() }
+    val name: SourceSetDependent<String> = sourceSetDependentValue { it.name }
 
     /**
      * A mapping from source set where this type parameter exists to whether the type parameter is
      * reified in that source set.
      */
-    val isReified: SourceSetDependent<Boolean> = sourceSetDependentValue { it.isReified() }
+    val isReified: SourceSetDependent<Boolean> = sourceSetDependentValue { it.isReified }
 
     override fun toString(): String {
         return "multiplatform type parameter #$typeParameterIndex of $owner"
@@ -892,7 +892,7 @@ class MultiplatformTypeParameterItem(
  * visibility modifier, but they are effectively internal.
  */
 fun Item.effectiveVisibility(): VisibilityLevel {
-    return containingClass()?.let { containingClass ->
-        minOf(containingClass.effectiveVisibility(), modifiers.getVisibilityLevel())
-    } ?: modifiers.getVisibilityLevel()
+    return containingClass?.let { containingClass ->
+        minOf(containingClass.effectiveVisibility(), modifiers.visibilityLevel)
+    } ?: modifiers.visibilityLevel
 }

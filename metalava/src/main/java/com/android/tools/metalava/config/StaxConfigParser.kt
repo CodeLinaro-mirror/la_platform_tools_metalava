@@ -97,8 +97,10 @@ internal class StaxConfigParser private constructor(private val systemId: String
         var issues: IssuesConfig? = null
         var annotationClasses: AnnotationClassesConfig? = null
         val annotationClassNames = mutableSetOf<String>()
+        val annotationPackagePrefixes = mutableSetOf<String>()
         var documentation: DocumentationConfig? = null
         val externalPackagePrefixes = mutableSetOf<String>()
+        val docPluginIds = mutableSetOf<String>()
 
         while (reader.hasNext()) {
             when (nextElementEvent(reader, "config")) {
@@ -128,11 +130,17 @@ internal class StaxConfigParser private constructor(private val systemId: String
                             issues = combine(issues, parsed)
                         }
                         "annotation-classes" -> {
-                            val parsed = parseAnnotationClasses(reader, annotationClassNames)
+                            val parsed =
+                                parseAnnotationClasses(
+                                    reader,
+                                    annotationClassNames,
+                                    annotationPackagePrefixes,
+                                )
                             annotationClasses = combine(annotationClasses, parsed)
                         }
                         "documentation" -> {
-                            val parsed = parseDocumentation(reader, externalPackagePrefixes)
+                            val parsed =
+                                parseDocumentation(reader, externalPackagePrefixes, docPluginIds)
                             documentation = combine(documentation, parsed)
                         }
                         else -> {
@@ -674,28 +682,47 @@ internal class StaxConfigParser private constructor(private val systemId: String
     private fun parseAnnotationClasses(
         reader: XMLStreamReader,
         annotationClassNames: MutableSet<String>,
+        annotationPackagePrefixes: MutableSet<String>,
     ): AnnotationClassesConfig {
         checkAttributes(reader, "annotation-classes", allowedAttributes = emptySet())
         val annotationClasses = mutableListOf<AnnotationClassConfig>()
+        val annotationPackages = mutableListOf<AnnotationPackageConfig>()
         while (reader.hasNext()) {
             when (nextElementEvent(reader, "annotation-classes")) {
                 XMLStreamConstants.START_ELEMENT -> {
-                    if (
-                        reader.namespaceURI == CONFIG_NAMESPACE &&
-                            reader.localName == "annotation-class"
-                    ) {
-                        parseAnnotationClass(reader, annotationClassNames)?.let {
-                            annotationClasses.add(it)
-                        }
-                    } else {
+                    if (reader.namespaceURI != CONFIG_NAMESPACE) {
                         recordUnexpectedElement(reader, "annotation-classes")
                         skipElement(reader)
+                        continue
+                    }
+                    when (reader.localName) {
+                        "annotation-class" -> {
+                            parseAnnotationClass(reader, annotationClassNames)?.let {
+                                annotationClasses.add(it)
+                            }
+                        }
+                        "annotation-package" -> {
+                            parseAnnotationPackage(reader, annotationPackagePrefixes)?.let {
+                                annotationPackages.add(it)
+                            }
+                        }
+                        else -> {
+                            recordUnexpectedElement(reader, "annotation-classes")
+                            skipElement(reader)
+                        }
                     }
                 }
-                XMLStreamConstants.END_ELEMENT -> return AnnotationClassesConfig(annotationClasses)
+                XMLStreamConstants.END_ELEMENT ->
+                    return AnnotationClassesConfig(
+                        annotationClasses = annotationClasses,
+                        annotationPackages = annotationPackages,
+                    )
             }
         }
-        return AnnotationClassesConfig(annotationClasses)
+        return AnnotationClassesConfig(
+            annotationClasses = annotationClasses,
+            annotationPackages = annotationPackages,
+        )
     }
 
     /** Parse an `<annotation-class>` element from [reader] into an [AnnotationClassConfig]. */
@@ -723,32 +750,79 @@ internal class StaxConfigParser private constructor(private val systemId: String
         return AnnotationClassConfig(name = name, targets = targets)
     }
 
+    /** Parse an `<annotation-package>` element from [reader] into an [AnnotationPackageConfig]. */
+    private fun parseAnnotationPackage(
+        reader: XMLStreamReader,
+        annotationPackagePrefixes: MutableSet<String>,
+    ): AnnotationPackageConfig? {
+        val lineNumber = reader.location.lineNumber
+        checkAttributes(reader, "annotation-package", ANNOTATION_PACKAGE_ATTRIBUTES)
+        val prefix = requiredAttribute(reader, lineNumber, "annotation-package", "prefix")
+        val targetsStr = requiredAttribute(reader, lineNumber, "annotation-package", "targets")
+        expectEmptyElement(reader, "annotation-package")
+
+        if (prefix == null || targetsStr == null) return null
+        validatePattern(
+            lineNumber,
+            "annotation-package",
+            "prefix",
+            prefix,
+            PACKAGE_PREFIX_REGEX,
+            "PackagePrefixType",
+        )
+        val targets =
+            validateEnum(
+                lineNumber,
+                "annotation-package",
+                "targets",
+                targetsStr,
+                TARGETS_MAP,
+                "AnnotationClassTargetsType",
+            ) ?: return null
+        checkUniqueKey(lineNumber, annotationPackagePrefixes, prefix, "AnnotationPackagePrefix")
+        return AnnotationPackageConfig(prefix = prefix, targets = targets)
+    }
+
     /** Parse a `<documentation>` element from [reader] into a [DocumentationConfig]. */
     private fun parseDocumentation(
         reader: XMLStreamReader,
         externalPackagePrefixes: MutableSet<String>,
+        docPluginIds: MutableSet<String>,
     ): DocumentationConfig {
         checkAttributes(reader, "documentation", allowedAttributes = emptySet())
         val externalPackages = mutableListOf<ExternalPackageConfig>()
+        val plugins = mutableListOf<DocPluginConfig>()
         while (reader.hasNext()) {
             when (nextElementEvent(reader, "documentation")) {
                 XMLStreamConstants.START_ELEMENT -> {
-                    if (
-                        reader.namespaceURI == CONFIG_NAMESPACE &&
-                            reader.localName == "external-package"
-                    ) {
-                        parseExternalPackage(reader, externalPackagePrefixes)?.let {
-                            externalPackages.add(it)
-                        }
-                    } else {
+                    if (reader.namespaceURI != CONFIG_NAMESPACE) {
                         recordUnexpectedElement(reader, "documentation")
                         skipElement(reader)
+                        continue
+                    }
+                    when (reader.localName) {
+                        "external-package" -> {
+                            parseExternalPackage(reader, externalPackagePrefixes)?.let {
+                                externalPackages.add(it)
+                            }
+                        }
+                        "plugin" -> {
+                            parseDocPlugin(reader, docPluginIds)?.let { plugins.add(it) }
+                        }
+                        else -> {
+                            recordUnexpectedElement(reader, "documentation")
+                            skipElement(reader)
+                        }
                     }
                 }
-                XMLStreamConstants.END_ELEMENT -> return DocumentationConfig(externalPackages)
+                XMLStreamConstants.END_ELEMENT ->
+                    return DocumentationConfig(
+                        externalPackages = externalPackages,
+                        plugins = plugins,
+                    )
             }
         }
-        return DocumentationConfig(externalPackages)
+        return DocumentationConfig(externalPackages = externalPackages, plugins = plugins)
     }
 
     /** Parse an `<external-package>` element from [reader] into an [ExternalPackageConfig]. */
@@ -772,6 +846,80 @@ internal class StaxConfigParser private constructor(private val systemId: String
         )
         checkUniqueKey(lineNumber, externalPackagePrefixes, prefix, "ExternalPackagePrefix")
         return ExternalPackageConfig(prefix = prefix)
+    }
+
+    /** Parse a `<plugin>` element from [reader] into a [DocPluginConfig]. */
+    private fun parseDocPlugin(
+        reader: XMLStreamReader,
+        docPluginIds: MutableSet<String>,
+    ): DocPluginConfig? {
+        val lineNumber = reader.location.lineNumber
+        checkAttributes(reader, "plugin", DOC_PLUGIN_ATTRIBUTES)
+        val id = requiredAttribute(reader, lineNumber, "plugin", "id")
+        if (id != null) {
+            validatePattern(
+                lineNumber,
+                "plugin",
+                "id",
+                id,
+                DOC_PLUGIN_ID_REGEX,
+                "DocPluginIdType",
+            )
+            checkUniqueKey(lineNumber, docPluginIds, id, "DocPluginId")
+        }
+
+        val options = mutableListOf<DocPluginOptionConfig>()
+        val optionNames = mutableSetOf<String>()
+        while (reader.hasNext()) {
+            when (nextElementEvent(reader, "plugin")) {
+                XMLStreamConstants.START_ELEMENT -> {
+                    if (reader.namespaceURI == CONFIG_NAMESPACE && reader.localName == "option") {
+                        parseDocPluginOption(reader, optionNames)?.let { options.add(it) }
+                    } else {
+                        recordUnexpectedElement(reader, "plugin")
+                        skipElement(reader)
+                    }
+                }
+                XMLStreamConstants.END_ELEMENT -> {
+                    if (id == null) return null
+                    return DocPluginConfig(id = id, options = options)
+                }
+            }
+        }
+        if (id == null) return null
+        return DocPluginConfig(id = id, options = options)
+    }
+
+    /** Parse an `<option>` element inside `<plugin>` from [reader]. */
+    private fun parseDocPluginOption(
+        reader: XMLStreamReader,
+        optionNames: MutableSet<String>,
+    ): DocPluginOptionConfig? {
+        val lineNumber = reader.location.lineNumber
+        checkAttributes(reader, "option", DOC_PLUGIN_OPTION_ATTRIBUTES)
+        val name = requiredAttribute(reader, lineNumber, "option", "name")
+        val value = requiredAttribute(reader, lineNumber, "option", "value")
+        expectEmptyElement(reader, "option")
+
+        if (name != null) {
+            validatePattern(
+                lineNumber,
+                "option",
+                "name",
+                name,
+                DOC_PLUGIN_OPTION_NAME_REGEX,
+                "DocPluginOptionNameType",
+            )
+            checkUniqueKey(
+                lineNumber,
+                optionNames,
+                name,
+                "DocPluginOptionName",
+                elementName = "plugin",
+            )
+        }
+        if (name == null || value == null) return null
+        return DocPluginOptionConfig(name = name, value = value)
     }
 
     /** Retrieve a required attribute, recording an error if it is missing. */
@@ -873,11 +1021,12 @@ internal class StaxConfigParser private constructor(private val systemId: String
         seenKeys: MutableSet<String>,
         key: String,
         constraintName: String,
+        elementName: String = "config",
     ) {
         if (!seenKeys.add(key)) {
             recordError(
                 lineNumber,
-                "cvc-identity-constraint.4.2.2: Duplicate key value [$key] declared for identity constraint \"$constraintName\" of element \"config\".",
+                "cvc-identity-constraint.4.2.2: Duplicate key value [$key] declared for identity constraint \"$constraintName\" of element \"$elementName\".",
             )
         }
     }
@@ -1016,11 +1165,16 @@ internal class StaxConfigParser private constructor(private val systemId: String
         private val SEVERITY_MAP =
             IssueConfig.SeverityConfig.entries.associateBy { it.configFileValue }
         private val ANNOTATION_CLASS_ATTRIBUTES = setOf("name", "targets")
+        private val ANNOTATION_PACKAGE_ATTRIBUTES = setOf("prefix", "targets")
         private val TARGETS_MAP =
             AnnotationClassConfig.TargetsConfig.entries.associateBy { it.configFileValue }
         private val EXTERNAL_PACKAGE_ATTRIBUTES = setOf("prefix")
         private val PACKAGE_PREFIX_REGEX =
             Regex("[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z_][a-zA-Z0-9_]*)*")
+        private val DOC_PLUGIN_ATTRIBUTES = setOf("id")
+        private val DOC_PLUGIN_ID_REGEX = Regex("[^:=\\s]+")
+        private val DOC_PLUGIN_OPTION_ATTRIBUTES = setOf("name", "value")
+        private val DOC_PLUGIN_OPTION_NAME_REGEX = Regex("[^=\\s]+")
 
         /** Parse a list of configuration files in order, returning a single [Config] object. */
         override fun parse(files: List<File>): Config {

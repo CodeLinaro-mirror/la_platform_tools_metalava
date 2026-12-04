@@ -530,7 +530,7 @@ abstract class BaseModelTest :
             }
         assertEquals(
             expected,
-            typeBounds().joinToString {
+            typeBounds.joinToString {
                 it.testTypeString(
                     annotations = true,
                     kotlinStyleNulls = true,

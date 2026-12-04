@@ -16,16 +16,13 @@
 
 package com.android.tools.metalava.cli.flag
 
-import com.android.tools.metalava.cli.common.DefaultSignatureFileLoader
 import com.android.tools.metalava.cli.common.MetalavaSubCommand
+import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.cli.common.existingFile
 import com.android.tools.metalava.cli.common.newOrExistingFile
 import com.android.tools.metalava.cli.common.stdout
-import com.android.tools.metalava.model.BaseItemVisitor
-import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.Item
-import com.android.tools.metalava.model.api.flags.optionalFlagName
-import com.android.tools.metalava.model.text.SignatureFile
+import com.android.tools.metalava.flag.ApiFlagReportProducer
+import com.android.tools.metalava.model.text.ApiParseException
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.options.option
@@ -67,25 +64,12 @@ class ListFlagsCommand :
             .multiple(required = true)
 
     override fun run() {
-        val codebaseConfig = Codebase.Config.NOOP
-        val signatureFileLoader = DefaultSignatureFileLoader(codebaseConfig)
-        val flags = mutableSetOf<String>()
-
-        val visitor =
-            object : BaseItemVisitor(visitParameterItems = true) {
-                override fun visitItem(item: Item) {
-                    for (annotation in item.modifiers.annotations()) {
-                        val flagName = annotation.optionalFlagName ?: continue
-                        flags += flagName
-                    }
-                }
+        val flags =
+            try {
+                ApiFlagReportProducer.collectFlagNames(files, includeParameters = true)
+            } catch (ex: ApiParseException) {
+                cliError("Unable to parse signature file: ${ex.message}")
             }
-
-        for (file in files) {
-            val signatureFiles = SignatureFile.fromFiles(file)
-            val codebase = signatureFileLoader.load(signatureFiles)
-            codebase.accept(visitor)
-        }
 
         (outputFile?.printWriter() ?: stdout).use { writer ->
             for (flag in flags.sorted()) {

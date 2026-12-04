@@ -265,7 +265,7 @@ class ParameterizedValueParserTest : BaseModelTest() {
             // Run the test on the expected value ignoring any [ValueProviderException]s if its
             // kind is not fully supported across implementation models.
             testCase.expectedValue.let { expected ->
-                val typeItem = codebase.assertClass("test.pkg.Foo").assertField("FIELD").type()
+                val typeItem = codebase.assertClass("test.pkg.Foo").assertField("FIELD").type
                 val valueParser = parserProvider.createParser(codebase)
                 val actualValue = valueParser.parse(typeItem, testCase.input)
                 when (testCase.comparison) {

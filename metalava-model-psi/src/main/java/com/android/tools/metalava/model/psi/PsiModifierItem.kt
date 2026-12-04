@@ -117,7 +117,7 @@ internal object PsiModifierItem {
                 createFromPsiElement(codebase, flags, element)
             }
         // Set exhaustivity as true until proven otherwise by an inaccessible subclass.
-        if (modifiers.isSealed()) {
+        if (modifiers.isSealed) {
             modifiers.setExhaustive(true)
         }
         // Sometimes Psi/Kotlin interoperation goes a little awry and adds nullability annotations
@@ -144,7 +144,7 @@ internal object PsiModifierItem {
         // Kotlin varargs are not nullable but can sometimes and up with a @Nullable annotation
         // added to the [PsiParameter] so remove it from the modifiers. Only Kotlin varargs have a
         // `vararg` modifier.
-        return modifiers.isVarArg()
+        return modifiers.isVarArg
     }
 
     private fun hasDeprecatedAnnotation(modifiers: BaseModifierList) =

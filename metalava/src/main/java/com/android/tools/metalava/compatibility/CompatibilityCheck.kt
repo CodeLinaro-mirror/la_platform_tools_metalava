@@ -98,7 +98,7 @@ private constructor(
             return item
         }
         if (item is ParameterItem) {
-            return item.possibleContainingMethod()
+            return item.possibleContainingMethod
         }
         return null
     }
@@ -109,8 +109,8 @@ private constructor(
 
         if (oldMethod != null && newMethod != null) {
             if (
-                oldMethod.containingClass().qualifiedName() !=
-                    newMethod.containingClass().qualifiedName() ||
+                oldMethod.containingClass.qualifiedName !=
+                    newMethod.containingClass.qualifiedName ||
                     (oldMethod.inheritedFromAncestor != newMethod.inheritedFromAncestor)
             ) {
                 // If the old method and new method are defined on different classes, then it's
@@ -130,13 +130,12 @@ private constructor(
         // like an unlikely scenario.
         // TODO: Allow the parameter of any constructor to be switched from nonnull to nullable as
         //  they can never be overridden.
-        val allowNonNullToNullable =
-            new is ParameterItem && !new.parent().canBeExternallyOverridden()
+        val allowNonNullToNullable = new is ParameterItem && !new.parent.canBeExternallyOverridden()
         // In a final method, you can change a method return from nullable to nonnull
         val allowNullableToNonNull = new is MethodItem && !new.canBeExternallyOverridden()
         compareTypeNullability(
-            old = old.type(),
-            new = new.type(),
+            old = old.type,
+            new = new.type,
             oldContext = old,
             newContext = new,
             allowNonNullToNullable,
@@ -235,7 +234,7 @@ private constructor(
     override fun compareItems(old: Item, new: Item) {
         val oldModifiers = old.modifiers
         val newModifiers = new.modifiers
-        if (oldModifiers.isOperator() && !newModifiers.isOperator()) {
+        if (oldModifiers.isOperator && !newModifiers.isOperator) {
             report(
                 Issues.OPERATOR_REMOVAL,
                 new,
@@ -244,7 +243,7 @@ private constructor(
             )
         }
 
-        if (oldModifiers.isInfix() && !newModifiers.isInfix()) {
+        if (oldModifiers.isInfix && !newModifiers.isInfix) {
             report(
                 Issues.INFIX_REMOVAL,
                 new,
@@ -297,12 +296,12 @@ private constructor(
             return it
         }
         // Otherwise, inherit the floor from the closest annotated enclosing class.
-        var cls = containingClass()
+        var cls = containingClass
         while (cls != null) {
             cls.sdkExtensionFloor()?.let {
                 return it
             }
-            cls = cls.containingClass()
+            cls = cls.containingClass
         }
         return null
     }
@@ -329,8 +328,8 @@ private constructor(
         // inherited from the containing class, then any change is caused by the containing class
         // changing its floor, which is reported on the containing class, so do not report it again
         // on each of its members.
-        val oldParentFloor = old.containingClass()?.effectiveSdkExtensionFloor()
-        val newParentFloor = new.containingClass()?.effectiveSdkExtensionFloor()
+        val oldParentFloor = old.containingClass?.effectiveSdkExtensionFloor()
+        val newParentFloor = new.containingClass?.effectiveSdkExtensionFloor()
         val changeInheritedFromContainingClass =
             newAnnotation == null &&
                 oldFloor == oldParentFloor &&
@@ -373,7 +372,7 @@ private constructor(
                     // Check if there's still a version of this method with the same erased
                     // signature which can be used from bytecode.
                     if (old is MethodItem) {
-                        if (findCompatibleBytecodeOverload(old, new.containingClass()) != null)
+                        if (findCompatibleBytecodeOverload(old, new.containingClass) != null)
                             continue
                     }
                     report(
@@ -387,8 +386,7 @@ private constructor(
                         // If the callable appears to be removed from kotlin, check that there isn't
                         // another callable which isn't an exact signature match but could replace
                         // all calls to the old callable.
-                        if (findCompatibleKotlinOverload(old, new.containingClass()) != null)
-                            continue
+                        if (findCompatibleKotlinOverload(old, new.containingClass) != null) continue
                     }
 
                     report(
@@ -402,7 +400,7 @@ private constructor(
                     // signature which can be used from Java.
                     if (old is MethodItem) {
                         val newCompatibleOverload =
-                            findCompatibleBytecodeOverload(old, new.containingClass())
+                            findCompatibleBytecodeOverload(old, new.containingClass)
                         if (
                             newCompatibleOverload != null &&
                                 newCompatibleOverload.targetLanguages.contains(TargetLanguage.JAVA)
@@ -426,9 +424,8 @@ private constructor(
         original: MethodItem,
         newContainingClass: ClassItem?,
     ): MethodItem? {
-        val erasedSignature =
-            original.parameters().joinToString(",") { it.type().toErasedTypeString() }
-        return newContainingClass?.findBytecodeMethod(original.name(), erasedSignature)
+        val erasedSignature = original.parameters.joinToString(",") { it.type.toErasedTypeString() }
+        return newContainingClass?.findBytecodeMethod(original.name, erasedSignature)
     }
 
     /**
@@ -448,7 +445,7 @@ private constructor(
                     )
                     ?.firstOrNull()
             is ConstructorItem ->
-                newContainingClass?.constructors()?.firstOrNull {
+                newContainingClass?.constructors?.firstOrNull {
                     isCompatibleKotlinOverload(original = original, candidate = it)
                 }
             else -> error("Unknown callable $original")
@@ -481,35 +478,27 @@ private constructor(
         // Item must be usable from kotlin.
         if (TargetLanguage.KOTLIN !in candidate.targetLanguages) return false
         // Items must have the same name.
-        if (candidate.name() != original.name()) return false
+        if (candidate.name != original.name) return false
         // The new item can't be less visible than the old.
-        if (candidate.modifiers.getVisibilityLevel() < original.modifiers.getVisibilityLevel())
-            return false
+        if (candidate.modifiers.visibilityLevel < original.modifiers.visibilityLevel) return false
         // While it might be possible to switch to a method with a different return type in some
         // cases, in general this is not a safe source compatible change.
-        if (
-            !TypeComparator.IGNORE_NULLABILITY.compare(
-                candidate.returnType(),
-                original.returnType()
-            )
-        )
+        if (!TypeComparator.IGNORE_NULLABILITY.compare(candidate.returnType, original.returnType))
             return false
         // The nullability of the return type also can't change from non-null to nullable, because
         // usages of the return are currently expecting it to be non-null.
-        if (
-            original.returnType().modifiers.isNonNull && candidate.returnType().modifiers.isNullable
-        )
+        if (original.returnType.modifiers.isNonNull && candidate.returnType.modifiers.isNullable)
             return false
 
         // Ensure that the functions are either both suspend or both not suspend.
-        if (candidate.modifiers.isSuspend() != original.modifiers.isSuspend()) return false
+        if (candidate.modifiers.isSuspend != original.modifiers.isSuspend) return false
         // If the functions are suspend, they have an extra continuation parameter which is not
         // used from Kotlin source, so it can be skipped for parameter checks.
         val (candidateParameters, originalParameters) =
-            if (candidate.modifiers.isSuspend()) {
-                candidate.parameters().dropLast(1) to original.parameters().dropLast(1)
+            if (candidate.modifiers.isSuspend) {
+                candidate.parameters.dropLast(1) to original.parameters.dropLast(1)
             } else {
-                candidate.parameters() to original.parameters()
+                candidate.parameters to original.parameters
             }
 
         // All parameters from the original need to be present on the candidate, initial check to
@@ -519,7 +508,7 @@ private constructor(
         // still work since they won't be providing these new parameters.
         val additionalParameters =
             candidateParameters.subList(originalParameters.size, candidateParameters.size)
-        if (additionalParameters.any { !it.hasDefaultValue() }) return false
+        if (additionalParameters.any { !it.hasDefaultValue }) return false
         // Verify that all parameters from the original are present.
         return candidateParameters.zip(originalParameters).all {
             (candidateParameter, originalParameter) ->
@@ -533,15 +522,14 @@ private constructor(
         candidate: ParameterItem,
     ): Boolean {
         // Since the item could be called using named parameters, the name can't change.
-        if (original.name() != candidate.name()) return false
+        if (original.name != candidate.name) return false
 
         // Parameter types must be compatible.
-        if (!isCompatibleKotlinOverloadParameterType(original.type(), candidate.type()))
-            return false
+        if (!isCompatibleKotlinOverloadParameterType(original.type, candidate.type)) return false
 
         // If there was a default value, an existing caller might not be providing the
         // parameter, so the parameters needs to still be optional.
-        return (!original.hasDefaultValue() || candidate.hasDefaultValue())
+        return (!original.hasDefaultValue || candidate.hasDefaultValue)
     }
 
     /** Check whether the parameter types are compatible in a Kotlin method overload. */
@@ -568,7 +556,7 @@ private constructor(
         // classpath, don't bother checking because all parameters from a jar file will be VALUE.
         if (
             new.kind != old.kind &&
-                old.possibleContainingMethod()?.inheritedFrom?.origin != ClassOrigin.CLASS_PATH
+                old.possibleContainingMethod?.inheritedFrom?.origin != ClassOrigin.CLASS_PATH
         ) {
             report(
                 Issues.PARAMETER_KIND_CHANGE,
@@ -581,8 +569,8 @@ private constructor(
         // Parameter names are only important for value parameters, since in Kotlin functions can be
         // called with named value parameters.
         if (new.kind == ParameterKind.VALUE) {
-            val prevName = old.publicName()
-            val newName = new.publicName()
+            val prevName = old.publicName
+            val newName = new.publicName
             if (prevName != null) {
                 if (newName == null) {
                     report(
@@ -593,8 +581,8 @@ private constructor(
                     )
                 } else if (newName != prevName) {
                     val containingCallable =
-                        requireNotNull(new.containingCallable()) {
-                            "Value parameter $new has a non-callable parent ${new.parent()}"
+                        requireNotNull(new.containingCallable) {
+                            "Value parameter $new has a non-callable parent ${new.parent}"
                         }
                     report(
                         Issues.PARAMETER_NAME_CHANGE,
@@ -608,18 +596,18 @@ private constructor(
 
         // Only value parameters can have default values.
         if (new.kind == ParameterKind.VALUE) {
-            if (old.hasDefaultValue() && !new.hasDefaultValue()) {
+            if (old.hasDefaultValue && !new.hasDefaultValue) {
                 // Default values only matter for Kotlin clients. Check if there is another Kotlin
                 // function which could replace all calls to the old function with the default
                 // value. This could happen if the default value were removed from the old function
                 // to avoid a signature clash with a new function with additional optional
                 // parameters to the old function.
                 val containingCallable =
-                    requireNotNull(old.containingCallable()) {
-                        "Value parameter $old has a non-callable parent ${old.parent()}"
+                    requireNotNull(old.containingCallable) {
+                        "Value parameter $old has a non-callable parent ${old.parent}"
                     }
                 val compatibleOverload =
-                    findCompatibleKotlinOverload(containingCallable, new.containingClass())
+                    findCompatibleKotlinOverload(containingCallable, new.containingClass)
                 if (compatibleOverload == null) {
                     report(
                         Issues.DEFAULT_VALUE_CHANGE,
@@ -631,7 +619,7 @@ private constructor(
             }
         }
 
-        if (old.isVarArgs() && !new.isVarArgs()) {
+        if (old.isVarArgs && !new.isVarArgs) {
             // In Java, changing from array to varargs is a compatible change, but
             // not the other way around. Kotlin is the same, though in Kotlin
             // you have to change the parameter type as well to an array type; assuming you
@@ -683,7 +671,7 @@ private constructor(
                 // relies on them being checked and enforced by the compiler. Any other incompatible
                 // changes that might need to be made to allow a class to be switched to a record,
                 // e.g. removing fields, will be checked for elsewhere.
-                old.modifiers.isFinal()
+                old.modifiers.isFinal
             }
             else -> false
         }
@@ -700,7 +688,7 @@ private constructor(
                 report(
                     Issues.CHANGED_CLASS,
                     new,
-                    "${new.qualifiedName()} changed from ${oldClassKind.description} to ${newClassKind.description}",
+                    "${new.qualifiedName} changed from ${oldClassKind.description} to ${newClassKind.description}",
                     oldItem = old,
                 )
 
@@ -733,8 +721,8 @@ private constructor(
         val newModifiers = new.modifiers
 
         val oldCodebase = old.codebase
-        for (iface in old.interfaceTypes()) {
-            val qualifiedName = iface.resolveClass(oldCodebase)?.qualifiedName() ?: continue
+        for (iface in old.interfaceTypes) {
+            val qualifiedName = iface.resolveClass(oldCodebase)?.qualifiedName ?: continue
             if (!new.implements(qualifiedName)) {
                 report(
                     Issues.REMOVED_INTERFACE,
@@ -747,7 +735,7 @@ private constructor(
 
         val newCodebase = new.codebase
         for (iface in new.filteredInterfaceTypes(referenceFilter)) {
-            val qualifiedName = iface.resolveClass(newCodebase)?.qualifiedName() ?: continue
+            val qualifiedName = iface.resolveClass(newCodebase)?.qualifiedName ?: continue
             if (!old.implements(qualifiedName)) {
                 report(
                     Issues.ADDED_INTERFACE,
@@ -758,14 +746,14 @@ private constructor(
             }
         }
 
-        if (!oldModifiers.isSealed() && newModifiers.isSealed()) {
+        if (!oldModifiers.isSealed && newModifiers.isSealed) {
             report(
                 Issues.ADDED_SEALED,
                 new,
                 "Cannot add 'sealed' modifier to ${new.describe()}: Incompatible change",
                 oldItem = old,
             )
-        } else if (old.isClass() && !oldModifiers.isAbstract() && newModifiers.isAbstract()) {
+        } else if (old.isClass && !oldModifiers.isAbstract && newModifiers.isAbstract) {
             report(
                 Issues.CHANGED_ABSTRACT,
                 new,
@@ -774,7 +762,7 @@ private constructor(
             )
         }
 
-        if (oldModifiers.isFunctional() && !newModifiers.isFunctional()) {
+        if (oldModifiers.isFunctional && !newModifiers.isFunctional) {
             report(
                 Issues.FUN_REMOVAL,
                 new,
@@ -786,8 +774,8 @@ private constructor(
         // Check for changes in final & static, but not in enums (since PSI and signature files
         // differ
         // a bit in whether they include these for enums
-        if (!new.isEnum()) {
-            if (!oldModifiers.isFinal() && newModifiers.isFinal()) {
+        if (!new.isEnum) {
+            if (!oldModifiers.isFinal && newModifiers.isFinal) {
                 // It is safe to make a class final if was impossible for an application to create a
                 // subclass.
                 if (!old.isExtensible()) {
@@ -811,9 +799,9 @@ private constructor(
                 }
             }
 
-            if (oldModifiers.isStatic() != newModifiers.isStatic()) {
-                val hasPublicConstructor = old.constructors().any { it.isPublic }
-                if (!old.isNestedClass() || hasPublicConstructor) {
+            if (oldModifiers.isStatic != newModifiers.isStatic) {
+                val hasPublicConstructor = old.constructors.any { it.isPublic }
+                if (!old.isNestedClass || hasPublicConstructor) {
                     report(
                         Issues.CHANGED_STATIC,
                         new,
@@ -854,7 +842,7 @@ private constructor(
             )
         }
 
-        val oldSuperClassName = old.superClass()?.qualifiedName()
+        val oldSuperClassName = old.superClass?.qualifiedName
         if (oldSuperClassName != null) { // java.lang.Object can't have a superclass.
             if (!new.extends(oldSuperClassName)) {
                 report(
@@ -864,13 +852,13 @@ private constructor(
                         new.describe(
                             capitalize = true
                         )
-                    } superclass changed from $oldSuperClassName to ${new.superClass()?.qualifiedName()}",
+                    } superclass changed from $oldSuperClassName to ${new.superClass?.qualifiedName}",
                     oldItem = old,
                 )
             }
         }
 
-        if (old.hasTypeVariables() || new.hasTypeVariables()) {
+        if (old.hasTypeParameters || new.hasTypeParameters) {
             val oldTypeParamsCount = old.typeParameterList.size
             val newTypeParamsCount = new.typeParameterList.size
             if (oldTypeParamsCount > 0 && oldTypeParamsCount != newTypeParamsCount) {
@@ -901,10 +889,10 @@ private constructor(
         }
 
         if (
-            oldModifiers.isSealed() &&
-                oldModifiers.isExhaustive() &&
-                newModifiers.isSealed() &&
-                !newModifiers.isExhaustive()
+            oldModifiers.isSealed &&
+                oldModifiers.isExhaustive &&
+                newModifiers.isSealed &&
+                !newModifiers.isExhaustive
         ) {
             reporter.report(
                 Issues.SEALED_CLASS_EXHAUSTIVITY_CHANGED,
@@ -915,8 +903,8 @@ private constructor(
         }
 
         if (
-            oldModifiers.isExhaustive() &&
-                newModifiers.isExhaustive() &&
+            oldModifiers.isExhaustive &&
+                newModifiers.isExhaustive &&
                 // If the number of subclasses of a sealed class stays the same but the classes
                 // change
                 // in some way (e.g. renamed a class), there would be an issue with sealed class
@@ -1072,8 +1060,8 @@ private constructor(
                     is VariableTypeItem -> {
                         // If both return types are parameterized then the constraints must be
                         // exactly the same.
-                        val oldBounds = old.asTypeParameter.typeBounds()
-                        val newBounds = new.asTypeParameter.typeBounds()
+                        val oldBounds = old.asTypeParameter.typeBounds
+                        val newBounds = new.asTypeParameter.typeBounds
                         return oldBounds.size == newBounds.size &&
                             oldBounds.zip(newBounds).all { (b1, b2) ->
                                 TypeComparator.IGNORE_NULLABILITY.compare(b1, b2)
@@ -1087,7 +1075,7 @@ private constructor(
                         // If the old return type was not parameterized but the new return type is,
                         // the new type parameter must have the old return type in its bounds
                         // (e.g. changing return type from `String` to `T extends String` is valid).
-                        val constraints = new.asTypeParameter.typeBounds()
+                        val constraints = new.asTypeParameter.typeBounds
 
                         // Check that all the constraints are compatible with the old type as the
                         // type bounds form an intersection type.
@@ -1098,7 +1086,7 @@ private constructor(
 
                             // If the new class constraint is not a super type of the old class
                             // then it is not compatible.
-                            if (!oldClass.extendsOrImplements(newClass.qualifiedName())) {
+                            if (!oldClass.extendsOrImplements(newClass.qualifiedName)) {
                                 return false
                             }
                         }
@@ -1163,14 +1151,14 @@ private constructor(
             )
         }
 
-        for (throwType in old.throwsTypes()) {
+        for (throwType in old.throwsTypes) {
             // Get the throwable class, if none could be found then it is either because there is an
             // error in the codebase or the codebase is incomplete, either way reporting an error
             // would be unhelpful.
             val oldThrowableClass = throwType.asErasedClass(old.codebase) ?: continue
-            if (!new.throws(oldThrowableClass.qualifiedName())) {
+            if (!new.throws(oldThrowableClass.qualifiedName)) {
                 // exclude 'throws' changes to finalize() overrides with no arguments
-                if (old.name() != "finalize" || old.parameters().isNotEmpty()) {
+                if (old.name != "finalize" || old.parameters.isNotEmpty()) {
                     // Check whether the exception is unchecked in the new codebase, because if a
                     // previously checked exception became unchecked, callers no longer need to
                     // catch or declare it, so removing it from the throws list is not breaking.
@@ -1195,9 +1183,9 @@ private constructor(
             // error in the codebase or the codebase is incomplete, either way reporting an error
             // would be unhelpful.
             val throwableClass = throwType.asErasedClass(new.codebase) ?: continue
-            if (!old.throws(throwableClass.qualifiedName())) {
+            if (!old.throws(throwableClass.qualifiedName)) {
                 // exclude 'throws' changes to finalize() overrides with no arguments
-                if (!(old.name() == "finalize" && old.parameters().isEmpty())) {
+                if (!(old.name == "finalize" && old.parameters.isEmpty())) {
                     val message =
                         "${new.describeCallableItem(capitalize = true)} added thrown exception ${throwType.description()}"
                     report(Issues.CHANGED_THROWS, new, message, oldItem = old)
@@ -1219,8 +1207,8 @@ private constructor(
         val oldModifiers = old.modifiers
         val newModifiers = new.modifiers
 
-        val oldReturnType = old.returnType()
-        val newReturnType = new.returnType()
+        val oldReturnType = old.returnType
+        val newReturnType = new.returnType
 
         if (
             !compatibleReturnTypes(
@@ -1241,13 +1229,13 @@ private constructor(
 
         // Annotation methods
         if (
-            new.containingClass().isAnnotationType() &&
-                old.containingClass().isAnnotationType() &&
+            new.containingClass.isAnnotationType &&
+                old.containingClass.isAnnotationType &&
                 new.defaultValue != old.defaultValue
         ) {
             // Adding a default value to an annotation method is safe
             val annotationMethodAddingDefaultValue =
-                new.containingClass().isAnnotationType() && old.defaultValue == null
+                new.containingClass.isAnnotationType && old.defaultValue == null
 
             if (!annotationMethodAddingDefaultValue) {
                 val oldString = old.defaultValue.description()
@@ -1262,15 +1250,15 @@ private constructor(
         // Check for changes in abstract, but only for regular classes; older signature files
         // sometimes describe interface methods as abstract, and interface method dispatch is
         // dynamic (invokeinterface) rather than invoking super on an abstract class method.
-        if (new.containingClass().isClass()) {
-            if (!oldModifiers.isAbstract() && newModifiers.isAbstract()) {
+        if (new.containingClass.isClass) {
+            if (!oldModifiers.isAbstract && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_ABSTRACT,
                     new,
                     "${new.describeCallableItem(capitalize = true)} has changed 'abstract' qualifier",
                     oldItem = old,
                 )
-            } else if (oldModifiers.isAbstract() && !newModifiers.isAbstract()) {
+            } else if (oldModifiers.isAbstract && !newModifiers.isAbstract) {
                 // Changing from abstract to concrete is only an issue if the method was directly
                 // declared on this class in the old API. If old was inherited from an ancestor
                 // (e.g. in older signature files where overridden methods were omitted), new is
@@ -1286,8 +1274,8 @@ private constructor(
             }
         }
 
-        if (new.containingClass().isInterface() || new.containingClass().isAnnotationType()) {
-            if (oldModifiers.isDefault() && newModifiers.isAbstract()) {
+        if (new.containingClass.isInterface || new.containingClass.isAnnotationType) {
+            if (oldModifiers.isDefault && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_DEFAULT,
                     new,
@@ -1297,7 +1285,7 @@ private constructor(
             }
         }
 
-        if (oldModifiers.isNative() != newModifiers.isNative()) {
+        if (oldModifiers.isNative != newModifiers.isNative) {
             report(
                 Issues.CHANGED_NATIVE,
                 new,
@@ -1309,17 +1297,17 @@ private constructor(
         // Check changes to final modifier. But skip enums where it varies between signature files
         // and PSI
         // whether the methods are considered final.
-        if (!new.containingClass().isEnum() && !oldModifiers.isStatic()) {
+        if (!new.containingClass.isEnum && !oldModifiers.isStatic) {
             // Compiler-generated methods vary in their 'final' qualifier between versions of
             // the compiler, so this check needs to be quite narrow. A change in 'final'
             // status of a method is only relevant if (a) the method is not declared 'static'
             // and (b) the method is not already inferred to be 'final' by virtue of its class.
             if (!old.isEffectivelyFinal() && new.isEffectivelyFinal()) {
-                if (!old.containingClass().isExtensible()) {
+                if (!old.containingClass.isExtensible()) {
                     report(
                         Issues.ADDED_FINAL_UNINSTANTIABLE,
                         new,
-                        "${new.describeCallableItem(capitalize = true)} added 'final' qualifier but containing ${old.containingClass().describe()} was previously uninstantiable and therefore could not be subclassed",
+                        "${new.describeCallableItem(capitalize = true)} added 'final' qualifier but containing ${old.containingClass.describe()} was previously uninstantiable and therefore could not be subclassed",
                         oldItem = old,
                     )
                 } else {
@@ -1344,7 +1332,7 @@ private constructor(
             }
         }
 
-        if (oldModifiers.isStatic() != newModifiers.isStatic()) {
+        if (oldModifiers.isStatic != newModifiers.isStatic) {
             report(
                 Issues.CHANGED_STATIC,
                 new,
@@ -1353,16 +1341,16 @@ private constructor(
             )
         }
 
-        if (new.modifiers.isInline()) {
+        if (new.modifiers.isInline) {
             val oldTypes = old.typeParameterList
             val newTypes = new.typeParameterList
             for (i in oldTypes.indices) {
                 if (i == newTypes.size) {
                     break
                 }
-                if (newTypes[i].isReified() && !oldTypes[i].isReified()) {
+                if (newTypes[i].isReified && !oldTypes[i].isReified) {
                     val message =
-                        "${new.describeCallableItem(capitalize = true)} made type variable ${newTypes[i].name()} reified: incompatible change"
+                        "${new.describeCallableItem(capitalize = true)} made type variable ${newTypes[i].name} reified: incompatible change"
                     report(Issues.ADDED_REIFIED, new, message, oldItem = old)
                 }
             }
@@ -1382,7 +1370,7 @@ private constructor(
                 buildString {
                     append(type.name)
                     append(" (extends ")
-                    type.asTypeParameter.typeBounds().joinTo(this, separator = " & ") {
+                    type.asTypeParameter.typeBounds.joinTo(this, separator = " & ") {
                         it.toTypeString()
                     }
                     append(")")
@@ -1396,9 +1384,9 @@ private constructor(
         val oldModifiers = old.modifiers
         val newModifiers = new.modifiers
 
-        if (!old.isEnumConstant()) {
-            val oldType = old.type()
-            val newType = new.type()
+        if (!old.isEnumConstant) {
+            val oldType = old.type
+            val newType = new.type
             if (!TypeComparator.IGNORE_NULLABILITY.compare(oldType, newType)) {
                 val message =
                     "${new.describe(capitalize = true)} has changed type from $oldType to $newType"
@@ -1435,7 +1423,7 @@ private constructor(
             }
         }
 
-        if (oldModifiers.isStatic() != newModifiers.isStatic()) {
+        if (oldModifiers.isStatic != newModifiers.isStatic) {
             report(
                 Issues.CHANGED_STATIC,
                 new,
@@ -1444,7 +1432,7 @@ private constructor(
             )
         }
 
-        if (!oldModifiers.isFinal() && newModifiers.isFinal()) {
+        if (!oldModifiers.isFinal && newModifiers.isFinal) {
             report(
                 Issues.ADDED_FINAL,
                 new,
@@ -1453,9 +1441,9 @@ private constructor(
             )
         } else if (
             // Final can't be removed if field is static with compile-time constant
-            oldModifiers.isFinal() &&
-                !newModifiers.isFinal() &&
-                oldModifiers.isStatic() &&
+            oldModifiers.isFinal &&
+                !newModifiers.isFinal &&
+                oldModifiers.isStatic &&
                 old.constantValue != null
         ) {
             report(
@@ -1466,7 +1454,7 @@ private constructor(
             )
         }
 
-        if (oldModifiers.isVolatile() != newModifiers.isVolatile()) {
+        if (oldModifiers.isVolatile != newModifiers.isVolatile) {
             report(
                 Issues.CHANGED_VOLATILE,
                 new,
@@ -1493,25 +1481,25 @@ private constructor(
         val oldModifiers = old.modifiers
         val newModifiers = new.modifiers
 
-        if (oldModifiers.getVisibilityLevel() != newModifiers.getVisibilityLevel()) {
+        if (oldModifiers.visibilityLevel != newModifiers.visibilityLevel) {
             report(
                 Issues.CHANGED_SCOPE,
                 new,
-                "${new.describe(capitalize = true)} changed visibility from ${oldModifiers.getVisibilityLevel()} to ${newModifiers.getVisibilityLevel()}"
+                "${new.describe(capitalize = true)} changed visibility from ${oldModifiers.visibilityLevel} to ${newModifiers.visibilityLevel}"
             )
         }
 
         // Report changes to abstract modifier for non-interfaces, changes to abstract status in an
         // interface will be reported as a change to the default modifier below.
-        if (!new.containingClass().isInterface()) {
-            if (!oldModifiers.isAbstract() && newModifiers.isAbstract()) {
+        if (!new.containingClass.isInterface) {
+            if (!oldModifiers.isAbstract && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_ABSTRACT,
                     new,
                     "${new.describe(capitalize = true)} has changed 'abstract' qualifier",
                     oldItem = old,
                 )
-            } else if (oldModifiers.isAbstract() && !newModifiers.isAbstract()) {
+            } else if (oldModifiers.isAbstract && !newModifiers.isAbstract) {
                 // Changing from abstract to concrete is only an issue if the property was directly
                 // declared on this class in the old API. If old was inherited from an ancestor
                 // (e.g. in older signature files where overridden properties were omitted), new is
@@ -1526,7 +1514,7 @@ private constructor(
                 }
             }
         } else {
-            if (oldModifiers.isDefault() && newModifiers.isAbstract()) {
+            if (oldModifiers.isDefault && newModifiers.isAbstract) {
                 report(
                     Issues.CHANGED_DEFAULT,
                     new,
@@ -1539,7 +1527,7 @@ private constructor(
         // Only report an issue if the new property is actually final, not if it is effectively
         // final, because a change in effectively final will be reported as an error on the
         // containing class changing modifiers.
-        if (!old.isEffectivelyFinal() && newModifiers.isFinal()) {
+        if (!old.isEffectivelyFinal() && newModifiers.isFinal) {
             report(
                 Issues.ADDED_FINAL,
                 new,
@@ -1596,7 +1584,7 @@ private constructor(
 
     override fun addedClassItem(new: ClassItem) {
         val error =
-            if (new.isInterface()) {
+            if (new.isInterface) {
                 Issues.ADDED_INTERFACE
             } else {
                 Issues.ADDED_CLASS
@@ -1621,7 +1609,7 @@ private constructor(
             // two interfaces that each now define methods with the same signature.
             // Annotation types cannot implement other interfaces, however, so it is permitted to
             // add new default methods to annotation types.
-            if (new.containingClass().isAnnotationType() && new.defaultValue != null) {
+            if (new.containingClass.isAnnotationType && new.defaultValue != null) {
                 return
             }
         }
@@ -1632,27 +1620,30 @@ private constructor(
         // See if there's a member from inherited class
         val inherited =
             if (new is MethodItem) {
-                new.containingClass()
-                    .findMethod(new, includeSuperClasses = true, includeInterfaces = false)
+                new.containingClass.findMethod(
+                    new,
+                    includeSuperClasses = true,
+                    includeInterfaces = false
+                )
             } else null
 
         // It is ok to add a new abstract method to a class that cannot be extended externally
         if (
-            new.modifiers.isAbstract() &&
-                (new.containingClass().cannotContainExternallyOverridableAbstractMethods() ||
-                    new.containingClass().allExtensibleSubclassesConcretelyImplement(new))
+            new.modifiers.isAbstract &&
+                (new.containingClass.cannotContainExternallyOverridableAbstractMethods() ||
+                    new.containingClass.allExtensibleSubclassesConcretelyImplement(new))
         ) {
             return
         }
 
-        if (inherited == null || inherited == new || !inherited.modifiers.isAbstract()) {
+        if (inherited == null || inherited == new || !inherited.modifiers.isAbstract) {
             val error =
                 when {
-                    new.modifiers.isAbstract() -> Issues.ADDED_ABSTRACT_METHOD
-                    new.containingClass().isInterface() ->
+                    new.modifiers.isAbstract -> Issues.ADDED_ABSTRACT_METHOD
+                    new.containingClass.isInterface ->
                         when {
-                            new.modifiers.isStatic() -> Issues.ADDED_METHOD
-                            new.modifiers.isDefault() -> {
+                            new.modifiers.isStatic -> Issues.ADDED_METHOD
+                            new.modifiers.isDefault -> {
                                 // Hack to always mark added Kotlin interface methods as abstract
                                 // until we properly support JVM default methods for Kotlin.
                                 // TODO(b/200077254): Remove Kotlin special case
@@ -1675,12 +1666,16 @@ private constructor(
      * implementation of targetMethod.
      */
     private fun ClassItem.allExtensibleSubclassesConcretelyImplement(
-        targetMethod: CallableItem
+        targetMethod: CallableItem,
+        visited: MutableSet<ClassItem> = hashSetOf(),
     ): Boolean {
+        if (!visited.add(this)) {
+            return true
+        }
         if (
-            methods().any { clsMethod: CallableItem ->
+            methods.any { clsMethod: CallableItem ->
                 clsMethod != targetMethod &&
-                    !clsMethod.modifiers.isAbstract() &&
+                    !clsMethod.modifiers.isAbstract &&
                     clsMethod.matches(targetMethod)
             }
         ) {
@@ -1697,16 +1692,22 @@ private constructor(
         }
 
         return sealedClassDirectSubclasses().all { cls: ClassItem ->
-            cls.allExtensibleSubclassesConcretelyImplement(targetMethod)
+            cls.allExtensibleSubclassesConcretelyImplement(targetMethod, visited)
         }
     }
 
     /**
      * Determines if it is possible for the class to have externally overridable abstract methods.
      */
-    private fun ClassItem.cannotContainExternallyOverridableAbstractMethods(): Boolean {
+    private fun ClassItem.cannotContainExternallyOverridableAbstractMethods(
+        visited: MutableSet<ClassItem> = hashSetOf(),
+    ): Boolean {
+        if (!visited.add(this)) {
+            return true
+        }
+
         // if the class is concrete then it cannot contain externally overridable abstract methods
-        if (!modifiers.isAbstract() && !isInterface()) {
+        if (!modifiers.isAbstract && !isInterface) {
             return true
         }
 
@@ -1718,12 +1719,12 @@ private constructor(
 
         // Special case for annotation classes. Java annotation classes can have methods
         // and also be implemented, so we need to check for that case
-        if (isAnnotationType() && isPublic) {
+        if (isAnnotationType && isPublic) {
             return false
         }
 
         return sealedClassDirectSubclasses().all { cls: ClassItem ->
-            cls.cannotContainExternallyOverridableAbstractMethods()
+            cls.cannotContainExternallyOverridableAbstractMethods(visited)
         }
     }
 
@@ -1737,8 +1738,8 @@ private constructor(
             // override the property. If it doesn't need to be externally overridden, use the normal
             // added property issue.
             if (
-                new.modifiers.isAbstract() &&
-                    !new.containingClass().cannotContainExternallyOverridableAbstractMethods()
+                new.modifiers.isAbstract &&
+                    !new.containingClass.cannotContainExternallyOverridableAbstractMethods()
             ) {
                 Issues.ADDED_ABSTRACT_PROPERTY
             } else {
@@ -1755,7 +1756,7 @@ private constructor(
         val error =
             when {
                 old.classKind == ClassKind.TYPEALIAS -> Issues.REMOVED_TYPE_ALIAS
-                old.isInterface() -> Issues.REMOVED_INTERFACE
+                old.isInterface -> Issues.REMOVED_INTERFACE
                 old.effectivelyDeprecated -> Issues.REMOVED_DEPRECATED_CLASS
                 else -> Issues.REMOVED_CLASS
             }
@@ -1781,9 +1782,9 @@ private constructor(
     override fun removedFieldItem(old: FieldItem, from: ClassItem) {
         val inherited =
             from.findField(
-                old.name(),
+                old.name,
                 includeSuperClasses = true,
-                includeInterfaces = from.isInterface()
+                includeInterfaces = from.isInterface
             )
         if (inherited == null) {
             val error =
@@ -1843,7 +1844,7 @@ private constructor(
     ): Boolean {
         when (issue) {
             Issues.ADDED_ABSTRACT_METHOD -> {
-                val parentClass = newItem.containingClass()
+                val parentClass = newItem.containingClass
                 // We need to raise an error here because adding an experimental abstract method
                 // to a non-experimental class is a breaking change, see b/454020293
                 if (
@@ -1853,7 +1854,7 @@ private constructor(
                 }
             }
             Issues.REMOVED_METHOD -> {
-                val parentClass = newItem.containingClass()
+                val parentClass = newItem.containingClass
                 val methodItem = newItem as? CallableItem
                 // Any of these cases indicates that a method was removed from a class that, if
                 // a client decided to implement, the client would have been forced to implement
@@ -1861,60 +1862,60 @@ private constructor(
                 // Therefore, we should return an error
                 if (
                     parentClass?.isCompatibilitySuppressed() == false &&
-                        (parentClass.modifiers.isAbstract() || parentClass.isInterface()) &&
+                        (parentClass.modifiers.isAbstract || parentClass.isInterface) &&
                         parentClass.isExtensible() &&
-                        methodItem?.modifiers?.isAbstract() == true
+                        methodItem?.modifiers?.isAbstract == true
                 ) {
                     return true
                 }
             }
             Issues.ADDED_FINAL -> {
-                val parentClass = newItem.containingClass()
+                val parentClass = newItem.containingClass
                 // If a method within an abstract class has 'final' added to it, and the old version
                 // was abstract, that means the client was forced to implement it (even though
                 // it is experimental), and will now break, so we should raise an error.
                 if (
                     newItem is CallableItem &&
-                        (oldItem as? CallableItem)?.modifiers?.isAbstract() == true &&
+                        (oldItem as? CallableItem)?.modifiers?.isAbstract == true &&
                         parentClass?.isCompatibilitySuppressed() == false &&
                         parentClass.isExtensible() &&
-                        parentClass.modifiers.isAbstract()
+                        parentClass.modifiers.isAbstract
                 ) {
                     return true
                 }
             }
             Issues.CHANGED_TYPE -> {
-                val parentClass = newItem.containingClass()
+                val parentClass = newItem.containingClass
                 // If a method within a non-experimental abstract class or interface has its return
                 // type changed, clients that were forced to implement it will break, so we should
                 // raise an error.
                 if (
                     parentClass?.isCompatibilitySuppressed() == false &&
                         parentClass.isExtensible() &&
-                        (parentClass.modifiers.isAbstract() || parentClass.isInterface()) &&
+                        (parentClass.modifiers.isAbstract || parentClass.isInterface) &&
                         newItem is CallableItem &&
-                        newItem.modifiers.isAbstract() &&
-                        !newItem.modifiers.isDefault()
+                        newItem.modifiers.isAbstract &&
+                        !newItem.modifiers.isDefault
                 ) {
                     return true
                 }
             }
             Issues.CHANGED_DEFAULT -> {
-                val parentClass = newItem.containingClass()
+                val parentClass = newItem.containingClass
                 // If a method within a non-experimental interface changes from default to abstract,
                 // clients that implemented that interface will be broken unless they implement
                 // that function, so we should raise an error.
                 if (
                     parentClass?.isCompatibilitySuppressed() == false &&
                         parentClass.isExtensible() &&
-                        parentClass.isInterface() &&
+                        parentClass.isInterface &&
                         newItem is CallableItem
                 ) {
                     return true
                 }
             }
             Issues.CHANGED_ABSTRACT -> {
-                val parentClass = newItem.containingClass()
+                val parentClass = newItem.containingClass
                 // If a method within a non-experimental abstract class has abstract added to it,
                 // this can be a breaking change for clients who either couldn't implement the
                 // method (because it was final) or didn't have to (because it was open and non-
@@ -1922,8 +1923,8 @@ private constructor(
 
                 if (
                     parentClass?.isCompatibilitySuppressed() == false &&
-                        (oldItem as? MethodItem)?.modifiers?.isAbstract() == false &&
-                        (newItem as? MethodItem)?.modifiers?.isAbstract() == true
+                        (oldItem as? MethodItem)?.modifiers?.isAbstract == false &&
+                        (newItem as? MethodItem)?.modifiers?.isAbstract == true
                 ) {
                     return true
                 }

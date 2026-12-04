@@ -3286,8 +3286,8 @@ class UastTest : DriverTest() {
             // has a different method name. The codebase created should be based on the androidMain
             // source set, so the resolved class here should be the android version.
             val conflictingClass = codebase!!.assertResolvedClass("other.pkg.ConflictingClass")
-            val method = conflictingClass.methods().single()
-            assertEquals(method.name(), "android")
+            val method = conflictingClass.methods.single()
+            assertEquals(method.name, "android")
         }
     }
 

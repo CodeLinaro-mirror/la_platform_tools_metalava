@@ -16,6 +16,10 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiArrayType
+import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiWildcardType
 import com.android.tools.metalava.model.type.InternalTypeItemFactory
 import com.android.tools.metalava.model.utils.extractSimpleName
 
@@ -29,8 +33,7 @@ const val SUPPORT_TYPE_USE_ANNOTATIONS = false
 /**
  * Represents a {@link https://docs.oracle.com/javase/8/docs/api/java/lang/reflect/Type.html Type}
  */
-@MetalavaApi
-interface TypeItem {
+interface TypeItem : ApiType {
     /** Modifiers for the type. Contains type-use annotation information. */
     val modifiers: TypeModifiers
 
@@ -71,6 +74,12 @@ interface TypeItem {
         configuration: TypeStringConfiguration = TypeStringConfiguration.DEFAULT
     ): String
 
+    override fun toTypeString(): String = toTypeString(TypeStringConfiguration.DEFAULT)
+
+    override fun toTypeString(spaceBetweenTypeArguments: Boolean): String =
+        if (spaceBetweenTypeArguments) toTypeString(SPACE_BETWEEN_TYPE_ARGS_CONFIGURATION)
+        else toTypeString()
+
     /**
      * Get a string representation of the erased type.
      *
@@ -81,12 +90,15 @@ interface TypeItem {
      * `[]`, not the special source `...` syntax. The reason for that is that the erased type is
      * mainly used at runtime which treats a vararg parameter as a standard array type.
      */
-    @MetalavaApi fun toErasedTypeString(): String
+    override fun toErasedTypeString(): String
 
     /** Returns the internal name of the type, as seen in bytecode. */
     fun internalName(): String
 
-    fun toSimpleTypeString() = toTypeString(SIMPLE_TYPE_CONFIGURATION)
+    override val jvmDescriptor: String
+        get() = internalName()
+
+    override fun toSimpleTypeString(): String = toTypeString(SIMPLE_TYPE_CONFIGURATION)
 
     /**
      * Provide a canonical string representation of this type.
@@ -185,6 +197,10 @@ interface TypeItem {
         /** [TypeStringConfiguration] for [toSimpleTypeString] to pass to [toTypeString]. */
         private val SIMPLE_TYPE_CONFIGURATION =
             TypeStringConfiguration(stripJavaLangPrefix = StripJavaLangPrefix.LEGACY)
+
+        /** [TypeStringConfiguration] inserting a space between generic type arguments. */
+        private val SPACE_BETWEEN_TYPE_ARGS_CONFIGURATION =
+            TypeStringConfiguration(spaceBetweenTypeArguments = true)
 
         /** [TypeStringConfiguration] for [toCanonicalTypeString] to pass to [toTypeString]. */
         private val CANONICAL_TYPE_CONFIGURATION =
@@ -1004,12 +1020,12 @@ interface PrimitiveTypeItem : TypeItem {
 }
 
 /** Represents an array type, including vararg types. */
-interface ArrayTypeItem : TypeItem, ReferenceTypeItem {
+interface ArrayTypeItem : TypeItem, ReferenceTypeItem, ApiArrayType {
     /** The array's inner type (which for multidimensional arrays is another array type). */
-    val componentType: TypeItem
+    override val componentType: TypeItem
 
     /** Whether this array type represents a varargs parameter. */
-    val isVarargs: Boolean
+    override val isVarargs: Boolean
 
     /** Get the innermost component type of this [ArrayTypeItem]. */
     fun innermostComponentType(): TypeItem {
@@ -1077,9 +1093,10 @@ interface ArrayTypeItem : TypeItem, ReferenceTypeItem {
 }
 
 /** Represents a class type. */
-interface ClassTypeItem : TypeItem, BoundsTypeItem, ReferenceTypeItem, ExceptionTypeItem {
+interface ClassTypeItem :
+    TypeItem, BoundsTypeItem, ReferenceTypeItem, ExceptionTypeItem, ApiClassType {
     /** The qualified name of this class, e.g. "java.lang.String". */
-    val qualifiedName: String
+    override val qualifiedName: String
 
     /**
      * The class type's arguments, empty if it has none.
@@ -1087,7 +1104,7 @@ interface ClassTypeItem : TypeItem, BoundsTypeItem, ReferenceTypeItem, Exception
      * i.e. The specific types that this class type assigns to each of the referenced [ClassItem]'s
      * type parameters.
      */
-    val arguments: List<TypeArgumentTypeItem>
+    override val arguments: List<TypeArgumentTypeItem>
 
     /** The outer class type of this class, if it is a nested type. */
     val outerClassType: ClassTypeItem?
@@ -1200,12 +1217,12 @@ interface ClassTypeItem : TypeItem, BoundsTypeItem, ReferenceTypeItem, Exception
         // external dependency should be minimal. When using signature files, it also won't be clear
         // whether a non-fun interface was defined in Java or Kotlin.
         val cls = resolveClass(classResolver) ?: return false
-        if (!cls.isInterface()) return false
+        if (!cls.isInterface) return false
         // The functional modifier will only be present on Kotlin source interfaces
-        if (cls.modifiers.isFunctional()) return true
+        if (cls.modifiers.isFunctional) return true
         // For Java or unknown source language, check if there is a single abstract method
         return cls.sourceLanguage != SourceLanguage.KOTLIN &&
-            cls.methods().singleOrNull { it.modifiers.isAbstract() } != null
+            cls.methods.singleOrNull { it.modifiers.isAbstract } != null
     }
 
     companion object {
@@ -1342,6 +1359,17 @@ interface VariableTypeItem : TypeItem, BoundsTypeItem, ReferenceTypeItem, Except
     override fun convertType(typeParameterBindings: TypeParameterBindings): TypeArgumentTypeItem {
         val nullability = modifiers.nullability
         return typeParameterBindings[asTypeParameter]?.let { replacement ->
+            // Preserve existing type-use annotations and platform nullability when an identity
+            // binding maps this parameter back to itself with no annotations or nullability.
+            if (
+                replacement is VariableTypeItem &&
+                    replacement.asTypeParameter === asTypeParameter &&
+                    replacement.modifiers.annotations.isEmpty() &&
+                    replacement.modifiers.nullability == TypeNullability.UNDEFINED
+            ) {
+                return@let this
+            }
+
             val replacementNullability =
                 when {
                     // If this use of the type parameter has a known nullability then it overrides
@@ -1398,12 +1426,12 @@ interface VariableTypeItem : TypeItem, BoundsTypeItem, ReferenceTypeItem, Except
  * Represents a wildcard type, like `?`, `? extends String`, and `? super String` in Java, or `*`,
  * `out String`, and `in String` in Kotlin.
  */
-interface WildcardTypeItem : TypeItem, TypeArgumentTypeItem {
+interface WildcardTypeItem : TypeItem, TypeArgumentTypeItem, ApiWildcardType {
     /** The type this wildcard must extend. If null, the extends bound is implicitly `Object`. */
-    val extendsBound: ReferenceTypeItem?
+    override val extendsBound: ReferenceTypeItem?
 
     /** The type this wildcard must be a super class of. */
-    val superBound: ReferenceTypeItem?
+    override val superBound: ReferenceTypeItem?
 
     override fun accept(visitor: TypeVisitor) {
         visitor.visit(this)

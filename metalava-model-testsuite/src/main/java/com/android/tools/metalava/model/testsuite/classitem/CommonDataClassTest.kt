@@ -54,8 +54,8 @@ class CommonDataClassTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val fields =
-                fooClass.fields().joinToString(separator = "\n") {
-                    "${it.name()}: ${it.type().testTypeString(kotlinStyleNulls = true)}"
+                fooClass.fields.joinToString(separator = "\n") {
+                    "${it.name}: ${it.type.testTypeString(kotlinStyleNulls = true)}"
                 }
             assertEquals(
                 """
@@ -77,7 +77,7 @@ class CommonDataClassTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val constructorsAndMethods =
-                fooClass.constructors().asSequence() + fooClass.methods().asSequence()
+                fooClass.constructors.asSequence() + fooClass.methods.asSequence()
             val methods =
                 constructorsAndMethods
                     .map { it.kotlinLikeDescription() }
@@ -111,7 +111,7 @@ class CommonDataClassTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val constructor = fooClass.constructors().single()
+            val constructor = fooClass.constructors.single()
             assertThat(constructor.kotlinLikeDescription())
                 .isEqualTo(
                     "constructor Foo(i: int, s: java.lang.String, opt: java.lang.String?): test.pkg.Foo"
@@ -126,7 +126,7 @@ class CommonDataClassTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val method = fooClass.methods().single { it.name() == "copy" }
+            val method = fooClass.methods.single { it.name == "copy" }
             assertThat(method.kotlinLikeDescription())
                 .isEqualTo(
                     "fun copy(i: int, s: java.lang.String, opt: java.lang.String?): test.pkg.Foo"
@@ -141,7 +141,7 @@ class CommonDataClassTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val method = fooClass.methods().single { it.name() == "getOpt" }
+            val method = fooClass.methods.single { it.name == "getOpt" }
             assertThat(method.kotlinLikeDescription()).isEqualTo("fun getOpt(): java.lang.String?")
         }
     }
@@ -153,7 +153,7 @@ class CommonDataClassTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val method = fooClass.methods().single { it.name() == "setOpt" }
+            val method = fooClass.methods.single { it.name == "setOpt" }
             assertThat(method.kotlinLikeDescription())
                 .isEqualTo("fun setOpt(<set-?>: java.lang.String?): void")
         }
@@ -172,11 +172,12 @@ class CommonDataClassTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val allMembers =
-                (fooClass.fields().asSequence().map {
-                        "${it.name()}: ${it.type().testTypeString(kotlinStyleNulls = true)}"
+                (fooClass.fields.asSequence().map {
+                        "${it.name}: ${it.type.testTypeString(kotlinStyleNulls = true)}"
                     } +
-                        (fooClass.constructors().asSequence() + fooClass.methods().asSequence())
-                            .map { it.kotlinLikeDescription() })
+                        (fooClass.constructors.asSequence() + fooClass.methods.asSequence()).map {
+                            it.kotlinLikeDescription()
+                        })
                     .sorted()
                     .joinToString("\n")
             assertEquals(
@@ -330,39 +331,34 @@ class CommonDataClassTest : BaseModelTest() {
         ) {
             val publicCtorClass = codebase.assertClass("test.pkg.PublicConstructor")
             val publicCtor = publicCtorClass.assertConstructor(listOf("int"))
-            assertThat(publicCtor.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             val publicCtorCopy = publicCtorClass.assertMethod("copy", listOf("int"))
-            assertThat(publicCtorCopy.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicCtorCopy.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
 
             val internalCtorClass = codebase.assertClass("test.pkg.InternalConstructor")
             val internalCtor = internalCtorClass.assertConstructor(listOf("int"))
-            assertThat(internalCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(internalCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
             val internalCtorCopy = internalCtorClass.assertMethod("copy", listOf("int"))
-            assertThat(internalCtorCopy.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(internalCtorCopy.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
 
             val internalPublishedCtorClass =
                 codebase.assertClass("test.pkg.InternalPublishedConstructor")
             val internalPublishedCtor = internalPublishedCtorClass.assertConstructor(listOf("int"))
-            assertThat(internalPublishedCtor.modifiers.getVisibilityLevel())
+            assertThat(internalPublishedCtor.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
             assertThat(internalPublishedCtor.annotationNames()).contains("kotlin.PublishedApi")
             val internalPublishedCtorCopy =
                 internalPublishedCtorClass.assertMethod("copy", listOf("int"))
-            assertThat(internalPublishedCtorCopy.modifiers.getVisibilityLevel())
+            assertThat(internalPublishedCtorCopy.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(internalPublishedCtorCopy.annotationNames())
                 .doesNotContain("kotlin.PublishedApi")
 
             val privateCtorClass = codebase.assertClass("test.pkg.PrivateConstructor")
             val privateCtor = privateCtorClass.assertConstructor(listOf("int"))
-            assertThat(privateCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PRIVATE)
+            assertThat(privateCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PRIVATE)
             val privateCtorCopy = privateCtorClass.assertMethod("copy", listOf("int"))
-            assertThat(privateCtorCopy.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(privateCtorCopy.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
         }
     }
 
@@ -499,31 +495,28 @@ class CommonDataClassTest : BaseModelTest() {
         ) {
             val publicCtorClass = codebase.assertClass("test.pkg.PublicConstructor")
             val publicCtor = publicCtorClass.assertConstructor(listOf("int"))
-            assertThat(publicCtor.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             val publicCtorCopy = publicCtorClass.assertMethod("copy", listOf("int"))
-            assertThat(publicCtorCopy.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicCtorCopy.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
 
             val internalCtorClass = codebase.assertClass("test.pkg.InternalConstructor")
             val internalCtor = internalCtorClass.assertConstructor(listOf("int"))
-            assertThat(internalCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(internalCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
             // The copy method gets a mangled name (copy$<module name>).
-            val internalCtorCopy =
-                internalCtorClass.methods().single { it.name().startsWith("copy") }
-            assertThat(internalCtorCopy.modifiers.getVisibilityLevel())
+            val internalCtorCopy = internalCtorClass.methods.single { it.name.startsWith("copy") }
+            assertThat(internalCtorCopy.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
             val internalPublishedCtorClass =
                 codebase.assertClass("test.pkg.InternalPublishedConstructor")
             val internalPublishedCtor = internalPublishedCtorClass.assertConstructor(listOf("int"))
-            assertThat(internalPublishedCtor.modifiers.getVisibilityLevel())
+            assertThat(internalPublishedCtor.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
             assertThat(internalPublishedCtor.annotationNames()).contains("kotlin.PublishedApi")
             // The copy method gets a mangled name (copy$<module name>).
             val internalPublishedCtorCopy =
-                internalPublishedCtorClass.methods().single { it.name().startsWith("copy") }
-            assertThat(internalPublishedCtorCopy.modifiers.getVisibilityLevel())
+                internalPublishedCtorClass.methods.single { it.name.startsWith("copy") }
+            assertThat(internalPublishedCtorCopy.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
             // Note: @ConsistentCopyVisibility on an internal @PublishedApi constructor does not
             // make the copy method @PublishedApi, just internal.
@@ -532,11 +525,9 @@ class CommonDataClassTest : BaseModelTest() {
 
             val privateCtorClass = codebase.assertClass("test.pkg.PrivateConstructor")
             val privateCtor = privateCtorClass.assertConstructor(listOf("int"))
-            assertThat(privateCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PRIVATE)
+            assertThat(privateCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PRIVATE)
             val privateCtorCopy = privateCtorClass.assertMethod("copy", listOf("int"))
-            assertThat(privateCtorCopy.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PRIVATE)
+            assertThat(privateCtorCopy.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PRIVATE)
         }
     }
 
@@ -673,39 +664,34 @@ class CommonDataClassTest : BaseModelTest() {
         ) {
             val publicCtorClass = codebase.assertClass("test.pkg.PublicConstructor")
             val publicCtor = publicCtorClass.assertConstructor(listOf("int"))
-            assertThat(publicCtor.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             val publicCtorCopy = publicCtorClass.assertMethod("copy", listOf("int"))
-            assertThat(publicCtorCopy.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicCtorCopy.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
 
             val internalCtorClass = codebase.assertClass("test.pkg.InternalConstructor")
             val internalCtor = internalCtorClass.assertConstructor(listOf("int"))
-            assertThat(internalCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(internalCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
             val internalCtorCopy = internalCtorClass.assertMethod("copy", listOf("int"))
-            assertThat(internalCtorCopy.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(internalCtorCopy.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
 
             val internalPublishedCtorClass =
                 codebase.assertClass("test.pkg.InternalPublishedConstructor")
             val internalPublishedCtor = internalPublishedCtorClass.assertConstructor(listOf("int"))
-            assertThat(internalPublishedCtor.modifiers.getVisibilityLevel())
+            assertThat(internalPublishedCtor.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
             assertThat(internalPublishedCtor.annotationNames()).contains("kotlin.PublishedApi")
             val internalPublishedCtorCopy =
                 internalPublishedCtorClass.assertMethod("copy", listOf("int"))
-            assertThat(internalPublishedCtorCopy.modifiers.getVisibilityLevel())
+            assertThat(internalPublishedCtorCopy.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
             assertThat(internalPublishedCtorCopy.annotationNames())
                 .doesNotContain("kotlin.PublishedApi")
 
             val privateCtorClass = codebase.assertClass("test.pkg.PrivateConstructor")
             val privateCtor = privateCtorClass.assertConstructor(listOf("int"))
-            assertThat(privateCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PRIVATE)
+            assertThat(privateCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PRIVATE)
             val privateCtorCopy = privateCtorClass.assertMethod("copy", listOf("int"))
-            assertThat(privateCtorCopy.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(privateCtorCopy.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
         }
     }
 
@@ -725,17 +711,17 @@ class CommonDataClassTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val ctor = fooClass.assertConstructor(listOf("int", "int"))
             // The first constructor parameter is optional, the second is not.
-            assertThat(ctor.parameters()[0].hasDefaultValue()).isTrue()
-            assertThat(ctor.parameters()[1].hasDefaultValue()).isFalse()
+            assertThat(ctor.parameters[0].hasDefaultValue).isTrue()
+            assertThat(ctor.parameters[1].hasDefaultValue).isFalse()
 
             // This is the copy function generated by the constructor. All parameters are optional.
             val generatedCopy = fooClass.assertMethod("copy", listOf("int", "int"))
-            assertThat(generatedCopy.parameters()[0].hasDefaultValue()).isTrue()
-            assertThat(generatedCopy.parameters()[1].hasDefaultValue()).isTrue()
+            assertThat(generatedCopy.parameters[0].hasDefaultValue).isTrue()
+            assertThat(generatedCopy.parameters[1].hasDefaultValue).isTrue()
 
             // This is a copy function defined in source, where the only parameter is not optional.
             val manualCopy = fooClass.assertMethod("copy", listOf("int"))
-            assertThat(manualCopy.parameters().single().hasDefaultValue()).isFalse()
+            assertThat(manualCopy.parameters.single().hasDefaultValue).isFalse()
         }
     }
 
@@ -753,13 +739,13 @@ class CommonDataClassTest : BaseModelTest() {
             )
         ) {
             val dataClass = codebase.assertClass("test.pkg.DataClass")
-            assertThat(dataClass.modifiers.isData()).isTrue()
+            assertThat(dataClass.modifiers.isData).isTrue()
 
             val dataObject = codebase.assertClass("test.pkg.DataObject")
             // Data object does not have the "data" modifier included because all "data" does for an
             // object is provide toString/equals/hashCode implementations, so it isn't important for
             // the API surface.
-            assertThat(dataObject.modifiers.isData()).isFalse()
+            assertThat(dataObject.modifiers.isData).isFalse()
         }
     }
 }

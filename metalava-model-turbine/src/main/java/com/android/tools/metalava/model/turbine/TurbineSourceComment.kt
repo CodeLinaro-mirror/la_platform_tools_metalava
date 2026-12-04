@@ -29,7 +29,7 @@ internal class TurbineSourceComment(
 ) : LazySourceComment() {
 
     override fun obtainFileLocation(): FileLocation {
-        val sourceFile = item.sourceFile() ?: return FileLocation.UNKNOWN
+        val sourceFile = item.sourceFile ?: return FileLocation.UNKNOWN
         return sourceFile.fileLocation(
             SourcePosition(turbineJavadoc.startPosition()),
             // Report character position for documentation locations as that is consistent
@@ -41,12 +41,11 @@ internal class TurbineSourceComment(
     override fun obtainStartOffset(): Int = turbineJavadoc.startPosition()
 
     override fun obtainText(): String {
+        // Ignore markdown comments as Metalava does not know how to parse them.
+        if (turbineJavadoc.kind() == TurbineJavadoc.Kind.MARKDOWN) return ""
+
         // Reconstruct the original comment.
         val javadoc = turbineJavadoc.value()
-
-        // Ignore markdown comments as Metalava does not know how to parse them.
-        if (javadoc.startsWith("///")) return ""
-
         val originalComment = "/**$javadoc*/"
         return originalComment
     }

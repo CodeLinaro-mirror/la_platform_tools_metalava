@@ -16,12 +16,14 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiField
+import com.android.tools.metalava.model.parser.unescapeJavaString
 import com.android.tools.metalava.model.value.ConstantValue
 import com.android.tools.metalava.model.value.asAny
 import java.io.PrintWriter
 
-@MetalavaApi
-interface FieldItem : MemberItem, InheritableItem, ReferencableItem, PossiblyPropertyRelated {
+interface FieldItem :
+    MemberItem, InheritableItem, ReferencableItem, PossiblyPropertyRelated, ApiField {
     /**
      * The property this field backs; inverse of [PropertyItem.backingField].
      *
@@ -30,20 +32,20 @@ interface FieldItem : MemberItem, InheritableItem, ReferencableItem, PossiblyPro
     override var property: PropertyItem?
 
     override fun describe(capitalize: Boolean) =
-        if (isEnumConstant()) {
-            "${if (capitalize) "Enum" else "enum"} constant ${containingClass().qualifiedName()}.${name()}"
+        if (isEnumConstant) {
+            "${if (capitalize) "Enum" else "enum"} constant ${containingClass.qualifiedName}.${name}"
         } else {
-            "${if (capitalize) "Field" else "field"} ${containingClass().qualifiedName()}.${name()}"
+            "${if (capitalize) "Field" else "field"} ${containingClass.qualifiedName}.${name}"
         }
 
     /** The type of this field */
-    @MetalavaApi override fun type(): TypeItem
+    override val type: TypeItem
 
     override fun findCorrespondingItemIn(
         codebase: Codebase,
         superMethods: Boolean,
         duplicate: Boolean,
-    ) = containingClass().findCorrespondingItemIn(codebase)?.findField(name())
+    ) = containingClass.findCorrespondingItemIn(codebase)?.findField(name)
 
     /**
      * The optional constant value of the field.
@@ -55,13 +57,19 @@ interface FieldItem : MemberItem, InheritableItem, ReferencableItem, PossiblyPro
      * value of a primitive or [String] type (see [ConstantValue]) on a field which is `static` and
      * `final`.
      */
-    val constantValue: ConstantValue?
+    override val constantValue: ConstantValue?
 
     /**
-     * An enum can contain both enum constants and fields; this method provides a way to distinguish
-     * between them.
+     * An enum can contain both enum constants and fields; this property provides a way to
+     * distinguish between them.
      */
-    fun isEnumConstant(): Boolean
+    override val isEnumConstant: Boolean
+
+    /**
+     * If this field is inherited from a super class (typically via [duplicate]) this property
+     * points to the original [FieldItem] it was duplicated from.
+     */
+    override val inheritedFromItem: FieldItem?
 
     /**
      * Duplicates this field item.
@@ -70,7 +78,7 @@ interface FieldItem : MemberItem, InheritableItem, ReferencableItem, PossiblyPro
      */
     override fun duplicate(targetContainingClass: ClassItem): FieldItem
 
-    override fun baselineElementId() = containingClass().qualifiedName() + "#" + name()
+    override fun baselineElementId() = containingClass.qualifiedName + "#" + name
 
     override fun accept(visitor: ItemVisitor) {
         visitor.visit(this)
@@ -80,16 +88,16 @@ interface FieldItem : MemberItem, InheritableItem, ReferencableItem, PossiblyPro
         if (this === other) return true
         if (other !is FieldItem) return false
 
-        return name() == other.name() && containingClass() == other.containingClass()
+        return name == other.name && containingClass == other.containingClass
     }
 
     override fun hashCodeForItem(): Int {
-        return name().hashCode()
+        return name.hashCode()
     }
 
     companion object {
         val comparator: java.util.Comparator<FieldItem> = Comparator { a, b ->
-            a.name().compareTo(b.name())
+            a.name.compareTo(b.name)
         }
     }
 
@@ -202,108 +210,9 @@ fun javaEscapeString(str: String): String {
     return result
 }
 
-// From doclava1 TextFieldItem#javaUnescapeString
-@Suppress("LocalVariableName")
-fun javaUnescapeString(str: String): String {
-    val n = str.length
-    var simple = true
-    for (i in 0 until n) {
-        val c = str[i]
-        if (c == '\\') {
-            simple = false
-            break
-        }
-    }
-    if (simple) {
-        return str
-    }
-
-    val buf = StringBuilder(str.length)
-    var escaped: Char = 0.toChar()
-    val START = 0
-    val CHAR1 = 1
-    val CHAR2 = 2
-    val CHAR3 = 3
-    val CHAR4 = 4
-    val ESCAPE = 5
-    var state = START
-
-    for (i in 0 until n) {
-        val c = str[i]
-        when (state) {
-            START ->
-                if (c == '\\') {
-                    state = ESCAPE
-                } else {
-                    buf.append(c)
-                }
-            ESCAPE ->
-                when (c) {
-                    '\\' -> {
-                        buf.append('\\')
-                        state = START
-                    }
-                    't' -> {
-                        buf.append('\t')
-                        state = START
-                    }
-                    'b' -> {
-                        buf.append('\b')
-                        state = START
-                    }
-                    'r' -> {
-                        buf.append('\r')
-                        state = START
-                    }
-                    'n' -> {
-                        buf.append('\n')
-                        state = START
-                    }
-                    '\'' -> {
-                        buf.append('\'')
-                        state = START
-                    }
-                    '\"' -> {
-                        buf.append('\"')
-                        state = START
-                    }
-                    'u' -> {
-                        state = CHAR1
-                        escaped = 0.toChar()
-                    }
-                }
-            CHAR1,
-            CHAR2,
-            CHAR3,
-            CHAR4 -> {
-                escaped = (escaped.code shl 4).toChar()
-                escaped =
-                    when (c) {
-                        in '0'..'9' -> (escaped.code or (c - '0')).toChar()
-                        in 'a'..'f' -> (escaped.code or (10 + (c - 'a'))).toChar()
-                        in 'A'..'F' -> (escaped.code or (10 + (c - 'A'))).toChar()
-                        else ->
-                            throw IllegalArgumentException(
-                                "bad escape sequence: '" +
-                                    c +
-                                    "' at pos " +
-                                    i +
-                                    " in: \"" +
-                                    str +
-                                    "\""
-                            )
-                    }
-                if (state == CHAR4) {
-                    buf.append(escaped)
-                    state = START
-                } else {
-                    state++
-                }
-            }
-        }
-    }
-    if (state != START) {
-        throw IllegalArgumentException("unfinished escape sequence: $str")
-    }
-    return buf.toString()
-}
+/**
+ * Unescapes Java escape sequences in [str], throwing [IllegalArgumentException] if [str] contains
+ * an invalid or incomplete escape sequence.
+ */
+fun javaUnescapeString(str: String): String =
+    unescapeJavaString(str) { throw IllegalArgumentException(it) }!!
