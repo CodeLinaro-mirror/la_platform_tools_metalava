@@ -129,6 +129,15 @@
         </xs:key>
 
         <!--
+         ! A key that makes sure that Annotation Package prefixes are unique within the containing
+         ! file.
+         !-->
+        <xs:key name="AnnotationPackagePrefix">
+            <xs:selector xpath=".//config:annotation-package"/>
+            <xs:field xpath="@prefix"/>
+        </xs:key>
+
+        <!--
          ! A key that makes sure that External Package prefixes are unique within the containing
          ! file.
          !-->
@@ -638,15 +647,45 @@
                 The type of the `annotation-classes` element defined inside `config`.
             </xs:documentation>
         </xs:annotation>
-        <xs:choice>
-            <xs:element name="annotation-class" type="config:AnnotationClassType" minOccurs="0" maxOccurs="unbounded">
+        <xs:choice minOccurs="0" maxOccurs="unbounded">
+            <xs:element name="annotation-class" type="config:AnnotationClassType">
                 <xs:annotation>
                     <xs:documentation>
                         Annotation class configuration.
                     </xs:documentation>
                 </xs:annotation>
             </xs:element>
+            <xs:element name="annotation-package" type="config:AnnotationPackageType">
+                <xs:annotation>
+                    <xs:documentation>
+                        Annotation package configuration, matching all annotations whose qualified
+                        name starts with the prefix followed by `.`.
+                    </xs:documentation>
+                </xs:annotation>
+            </xs:element>
         </xs:choice>
+    </xs:complexType>
+
+    <xs:complexType name="AnnotationPackageType">
+        <xs:annotation>
+            <xs:documentation>
+                The type of the `annotation-package` element defined inside `AnnotationClassesType`.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:attribute name="prefix" type="config:PackagePrefixType" use="required">
+            <xs:annotation>
+                <xs:documentation>
+                    The required package prefix of the matching annotation classes.
+                </xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="targets" type="config:AnnotationClassTargetsType" use="required">
+            <xs:annotation>
+                <xs:documentation>
+                    The required targets of the matching annotation classes.
+                </xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
     </xs:complexType>
 
     <xs:complexType name="AnnotationClassType">

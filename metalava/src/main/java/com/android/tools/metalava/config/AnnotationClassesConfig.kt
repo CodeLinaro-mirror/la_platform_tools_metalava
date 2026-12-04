@@ -22,19 +22,39 @@ import com.android.tools.metalava.model.annotation.AnnotationClassProperties
 import com.android.tools.metalava.model.annotation.AnnotationClassSettings
 
 data class AnnotationClassesConfig(
+    /** Exact annotation class target configurations. */
     val annotationClasses: List<AnnotationClassConfig> = emptyList(),
+    /** Package-prefix annotation target configurations. */
+    val annotationPackages: List<AnnotationPackageConfig> = emptyList(),
 ) : CombinableConfig<AnnotationClassesConfig> {
-    /** Combine with another [AnnotationClassesConfig] by concatenating the [annotationClasses]s. */
+    /**
+     * Combine with another [AnnotationClassesConfig] by concatenating [annotationClasses] and
+     * [annotationPackages].
+     */
     override fun combineWith(other: AnnotationClassesConfig) =
-        AnnotationClassesConfig(annotationClasses + other.annotationClasses)
-
-    /** Convert to an [AnnotationClassSettings] mapping annotation class names to properties. */
-    fun toAnnotationClassSettings(): AnnotationClassSettings =
-        AnnotationClassSettings.of(
-            annotationClasses.associate {
-                it.name to AnnotationClassProperties(targets = it.targets.annotationTargets)
-            },
+        AnnotationClassesConfig(
+            annotationClasses = annotationClasses + other.annotationClasses,
+            annotationPackages = annotationPackages + other.annotationPackages,
         )
+
+    /** Convert to an [AnnotationClassSettings] mapping exact classes and package prefixes. */
+    fun toAnnotationClassSettings(): AnnotationClassSettings =
+        AnnotationClassSettings.build {
+            for (annotationClass in annotationClasses) {
+                put(
+                    annotationClass.name,
+                    AnnotationClassProperties(targets = annotationClass.targets.annotationTargets),
+                )
+            }
+            for (annotationPackage in annotationPackages) {
+                putPackagePrefix(
+                    annotationPackage.prefix,
+                    AnnotationClassProperties(
+                        targets = annotationPackage.targets.annotationTargets,
+                    ),
+                )
+            }
+        }
 
     /** Validate this object, i.e. check to make sure that the contained objects are consistent. */
     fun validate() {}
@@ -45,7 +65,29 @@ data class AnnotationClassesConfig(
             for (annotationClass in annotationClasses) {
                 annotationClass.writeTo(this)
             }
+            for (annotationPackage in annotationPackages) {
+                annotationPackage.writeTo(this)
+            }
         }
+    }
+}
+
+/** Configuration for an `<annotation-package prefix="..." targets="..."/>` element. */
+data class AnnotationPackageConfig(
+    /** Package prefix (without a trailing `.`) matched against annotation qualified names. */
+    val prefix: String,
+    /** Targets where matching annotations should be included. */
+    val targets: AnnotationClassConfig.TargetsConfig,
+) {
+    /** Write this [AnnotationPackageConfig] to [writer]. */
+    internal fun writeTo(writer: ConfigWriter) {
+        writer.element(
+            "annotation-package",
+            attributes = {
+                attribute("prefix", prefix)
+                attribute("targets", targets.configFileValue)
+            },
+        )
     }
 }
 

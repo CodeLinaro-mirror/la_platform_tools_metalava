@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.annotation
 
+import com.android.tools.metalava.model.ANNOTATION_EXTERNAL
 import com.android.tools.metalava.model.ANNOTATION_IN_ALL_STUBS
 import com.android.tools.metalava.model.ANNOTATION_SIGNATURE_ONLY
 import com.android.tools.metalava.model.ANNOTATION_STUBS_ONLY
@@ -79,5 +80,92 @@ class DefaultAnnotationManagerTest {
 
         val customStubs = createAnnotation(manager, "@test.pkg.CustomStubs")
         assertEquals(ANNOTATION_STUBS_ONLY, manager.computeTargets(customStubs))
+    }
+
+    @Test
+    fun `Test configured annotation package targets`() {
+        val manager =
+            DefaultAnnotationManager(
+                DefaultAnnotationManager.Config(
+                    passThroughAnnotations = setOf("test.pkg.PassThrough"),
+                    annotationClassSettings =
+                        AnnotationClassSettings.build {
+                            put(
+                                "test.pkg.ExactSignature",
+                                AnnotationClassProperties(targets = ANNOTATION_SIGNATURE_ONLY),
+                            )
+                            putPackagePrefix(
+                                "test.pkg",
+                                AnnotationClassProperties(targets = ANNOTATION_STUBS_ONLY),
+                            )
+                            putPackagePrefix(
+                                "test.pkg.sub",
+                                AnnotationClassProperties(targets = NO_ANNOTATION_TARGETS),
+                            )
+                            putPackagePrefix(
+                                "androidx.annotation.keep",
+                                AnnotationClassProperties(targets = NO_ANNOTATION_TARGETS),
+                            )
+                            putPackagePrefix(
+                                "android.annotation",
+                                AnnotationClassProperties(targets = ANNOTATION_STUBS_ONLY),
+                            )
+                        },
+                ),
+            )
+
+        // Direct package and nested annotations match the configured prefix.
+        assertEquals(
+            ANNOTATION_STUBS_ONLY,
+            manager.computeTargets(createAnnotation(manager, "@test.pkg.MyAnno")),
+        )
+        assertEquals(
+            ANNOTATION_STUBS_ONLY,
+            manager.computeTargets(createAnnotation(manager, "@test.pkg.Outer.Inner")),
+        )
+
+        // Longer prefix wins over shorter prefix regardless of insertion order.
+        assertEquals(
+            NO_ANNOTATION_TARGETS,
+            manager.computeTargets(createAnnotation(manager, "@test.pkg.sub.SubAnno")),
+        )
+
+        // Prefix matching respects '.' segment boundaries and does not match an identical name.
+        assertEquals(
+            NO_ANNOTATION_TARGETS,
+            manager.computeTargets(createAnnotation(manager, "@test.pkg2.OtherAnno")),
+        )
+        assertEquals(
+            NO_ANNOTATION_TARGETS,
+            manager.computeTargets(createAnnotation(manager, "@test.pkg")),
+        )
+
+        // Package prefix takes precedence over hardcoded androidx.annotation.* default.
+        assertEquals(
+            NO_ANNOTATION_TARGETS,
+            manager.computeTargets(
+                createAnnotation(manager, "@androidx.annotation.keep.UnconditionallyKeep")
+            ),
+        )
+        assertEquals(
+            ANNOTATION_EXTERNAL,
+            manager.computeTargets(createAnnotation(manager, "@androidx.annotation.keep2.Other")),
+        )
+
+        // Pass-through, exact configured class, and built-in default entries override package.
+        assertEquals(
+            ANNOTATION_IN_ALL_STUBS,
+            manager.computeTargets(createAnnotation(manager, "@test.pkg.PassThrough")),
+        )
+        assertEquals(
+            ANNOTATION_SIGNATURE_ONLY,
+            manager.computeTargets(createAnnotation(manager, "@test.pkg.ExactSignature")),
+        )
+        assertEquals(
+            ANNOTATION_SIGNATURE_ONLY,
+            manager.computeTargets(
+                createAnnotation(manager, "@android.annotation.SdkExtensionApi")
+            ),
+        )
     }
 }

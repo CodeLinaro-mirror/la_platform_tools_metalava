@@ -97,6 +97,7 @@ internal class StaxConfigParser private constructor(private val systemId: String
         var issues: IssuesConfig? = null
         var annotationClasses: AnnotationClassesConfig? = null
         val annotationClassNames = mutableSetOf<String>()
+        val annotationPackagePrefixes = mutableSetOf<String>()
         var documentation: DocumentationConfig? = null
         val externalPackagePrefixes = mutableSetOf<String>()
         val docPluginIds = mutableSetOf<String>()
@@ -129,7 +130,12 @@ internal class StaxConfigParser private constructor(private val systemId: String
                             issues = combine(issues, parsed)
                         }
                         "annotation-classes" -> {
-                            val parsed = parseAnnotationClasses(reader, annotationClassNames)
+                            val parsed =
+                                parseAnnotationClasses(
+                                    reader,
+                                    annotationClassNames,
+                                    annotationPackagePrefixes,
+                                )
                             annotationClasses = combine(annotationClasses, parsed)
                         }
                         "documentation" -> {
@@ -676,28 +682,47 @@ internal class StaxConfigParser private constructor(private val systemId: String
     private fun parseAnnotationClasses(
         reader: XMLStreamReader,
         annotationClassNames: MutableSet<String>,
+        annotationPackagePrefixes: MutableSet<String>,
     ): AnnotationClassesConfig {
         checkAttributes(reader, "annotation-classes", allowedAttributes = emptySet())
         val annotationClasses = mutableListOf<AnnotationClassConfig>()
+        val annotationPackages = mutableListOf<AnnotationPackageConfig>()
         while (reader.hasNext()) {
             when (nextElementEvent(reader, "annotation-classes")) {
                 XMLStreamConstants.START_ELEMENT -> {
-                    if (
-                        reader.namespaceURI == CONFIG_NAMESPACE &&
-                            reader.localName == "annotation-class"
-                    ) {
-                        parseAnnotationClass(reader, annotationClassNames)?.let {
-                            annotationClasses.add(it)
-                        }
-                    } else {
+                    if (reader.namespaceURI != CONFIG_NAMESPACE) {
                         recordUnexpectedElement(reader, "annotation-classes")
                         skipElement(reader)
+                        continue
+                    }
+                    when (reader.localName) {
+                        "annotation-class" -> {
+                            parseAnnotationClass(reader, annotationClassNames)?.let {
+                                annotationClasses.add(it)
+                            }
+                        }
+                        "annotation-package" -> {
+                            parseAnnotationPackage(reader, annotationPackagePrefixes)?.let {
+                                annotationPackages.add(it)
+                            }
+                        }
+                        else -> {
+                            recordUnexpectedElement(reader, "annotation-classes")
+                            skipElement(reader)
+                        }
                     }
                 }
-                XMLStreamConstants.END_ELEMENT -> return AnnotationClassesConfig(annotationClasses)
+                XMLStreamConstants.END_ELEMENT ->
+                    return AnnotationClassesConfig(
+                        annotationClasses = annotationClasses,
+                        annotationPackages = annotationPackages,
+                    )
             }
         }
-        return AnnotationClassesConfig(annotationClasses)
+        return AnnotationClassesConfig(
+            annotationClasses = annotationClasses,
+            annotationPackages = annotationPackages,
+        )
     }
 
     /** Parse an `<annotation-class>` element from [reader] into an [AnnotationClassConfig]. */
@@ -723,6 +748,39 @@ internal class StaxConfigParser private constructor(private val systemId: String
             ) ?: return null
         checkUniqueKey(lineNumber, annotationClassNames, name, "AnnotationClassName")
         return AnnotationClassConfig(name = name, targets = targets)
+    }
+
+    /** Parse an `<annotation-package>` element from [reader] into an [AnnotationPackageConfig]. */
+    private fun parseAnnotationPackage(
+        reader: XMLStreamReader,
+        annotationPackagePrefixes: MutableSet<String>,
+    ): AnnotationPackageConfig? {
+        val lineNumber = reader.location.lineNumber
+        checkAttributes(reader, "annotation-package", ANNOTATION_PACKAGE_ATTRIBUTES)
+        val prefix = requiredAttribute(reader, lineNumber, "annotation-package", "prefix")
+        val targetsStr = requiredAttribute(reader, lineNumber, "annotation-package", "targets")
+        expectEmptyElement(reader, "annotation-package")
+
+        if (prefix == null || targetsStr == null) return null
+        validatePattern(
+            lineNumber,
+            "annotation-package",
+            "prefix",
+            prefix,
+            PACKAGE_PREFIX_REGEX,
+            "PackagePrefixType",
+        )
+        val targets =
+            validateEnum(
+                lineNumber,
+                "annotation-package",
+                "targets",
+                targetsStr,
+                TARGETS_MAP,
+                "AnnotationClassTargetsType",
+            ) ?: return null
+        checkUniqueKey(lineNumber, annotationPackagePrefixes, prefix, "AnnotationPackagePrefix")
+        return AnnotationPackageConfig(prefix = prefix, targets = targets)
     }
 
     /** Parse a `<documentation>` element from [reader] into a [DocumentationConfig]. */
@@ -1107,6 +1165,7 @@ internal class StaxConfigParser private constructor(private val systemId: String
         private val SEVERITY_MAP =
             IssueConfig.SeverityConfig.entries.associateBy { it.configFileValue }
         private val ANNOTATION_CLASS_ATTRIBUTES = setOf("name", "targets")
+        private val ANNOTATION_PACKAGE_ATTRIBUTES = setOf("prefix", "targets")
         private val TARGETS_MAP =
             AnnotationClassConfig.TargetsConfig.entries.associateBy { it.configFileValue }
         private val EXTERNAL_PACKAGE_ATTRIBUTES = setOf("prefix")

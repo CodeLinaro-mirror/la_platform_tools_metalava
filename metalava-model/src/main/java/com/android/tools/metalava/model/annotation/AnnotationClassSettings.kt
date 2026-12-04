@@ -29,26 +29,52 @@ data class AnnotationClassProperties(
     val targets: Set<AnnotationTarget>,
 )
 
-/** Encapsulates lookup of configured [AnnotationClassProperties] by annotation class name. */
+/**
+ * Encapsulates lookup of configured [AnnotationClassProperties] by annotation class qualified name,
+ * supporting both exact class matches and `.`-bounded package-prefix matches.
+ */
 class AnnotationClassSettings
 private constructor(
     /** Exact annotation class qualified name to properties mappings. */
     private val byQualifiedName: Map<String, AnnotationClassProperties>,
+    /** Package prefix (without a trailing `.`) to properties mappings. */
+    private val byPackagePrefix: Map<String, AnnotationClassProperties> = emptyMap(),
 ) {
     /**
      * Return the configured [AnnotationClassProperties] for the annotation with [qualifiedName], or
      * `null` if no entry matches.
+     *
+     * Exact class entries take precedence over package-prefix entries; when multiple package
+     * prefixes match (as `qualifiedName.startsWith("$prefix.")`), the longest prefix wins.
      */
     operator fun get(qualifiedName: String): AnnotationClassProperties? =
-        byQualifiedName[qualifiedName]
+        byQualifiedName[qualifiedName] ?: findPackageProperties(qualifiedName)
+
+    private fun findPackageProperties(qualifiedName: String): AnnotationClassProperties? {
+        if (byPackagePrefix.isEmpty()) return null
+        var dotIndex = qualifiedName.lastIndexOf('.')
+        while (dotIndex > 0) {
+            val properties = byPackagePrefix[qualifiedName.substring(0, dotIndex)]
+            if (properties != null) {
+                return properties
+            }
+            dotIndex = qualifiedName.lastIndexOf('.', dotIndex - 1)
+        }
+        return null
+    }
 
     override fun equals(other: Any?): Boolean =
         this === other ||
-            (other is AnnotationClassSettings && byQualifiedName == other.byQualifiedName)
+            (other is AnnotationClassSettings &&
+                byQualifiedName == other.byQualifiedName &&
+                byPackagePrefix == other.byPackagePrefix)
 
-    override fun hashCode(): Int = byQualifiedName.hashCode()
+    override fun hashCode(): Int = 31 * byQualifiedName.hashCode() + byPackagePrefix.hashCode()
 
-    override fun toString(): String = "AnnotationClassSettings(byQualifiedName=$byQualifiedName)"
+    override fun toString(): String =
+        "AnnotationClassSettings(" +
+            "byQualifiedName=$byQualifiedName, " +
+            "byPackagePrefix=$byPackagePrefix)"
 
     companion object {
         /** An empty [AnnotationClassSettings] containing no mappings. */
@@ -66,20 +92,34 @@ private constructor(
     /** Builder for constructing an immutable [AnnotationClassSettings] instance. */
     class Builder {
         private val byQualifiedName = mutableMapOf<String, AnnotationClassProperties>()
+        private val byPackagePrefix = mutableMapOf<String, AnnotationClassProperties>()
 
         /** Associate the exact annotation [qualifiedName] with [properties]. */
         fun put(qualifiedName: String, properties: AnnotationClassProperties) {
             byQualifiedName[qualifiedName] = properties
         }
 
+        /**
+         * Associate all annotations under [prefix] (without a trailing `.`) with [properties].
+         *
+         * Matches any annotation whose qualified name starts with `"$prefix."`.
+         */
+        fun putPackagePrefix(prefix: String, properties: AnnotationClassProperties) {
+            require(prefix.isNotEmpty() && !prefix.endsWith('.')) {
+                "Package prefix must be non-empty and must not end with '.': '$prefix'"
+            }
+            byPackagePrefix[prefix] = properties
+        }
+
         /** Add all entries from [other], overriding any matching entries already recorded. */
         fun putAll(other: AnnotationClassSettings) {
             byQualifiedName.putAll(other.byQualifiedName)
+            byPackagePrefix.putAll(other.byPackagePrefix)
         }
 
         /** Build an immutable [AnnotationClassSettings] from the recorded entries. */
         fun build(): AnnotationClassSettings =
-            if (byQualifiedName.isEmpty()) EMPTY
-            else AnnotationClassSettings(byQualifiedName.toMap())
+            if (byQualifiedName.isEmpty() && byPackagePrefix.isEmpty()) EMPTY
+            else AnnotationClassSettings(byQualifiedName.toMap(), byPackagePrefix.toMap())
     }
 }
