@@ -70,6 +70,9 @@ private constructor(
          * be relative to the root folder.
          */
         val rootFolder: Path = Path.of("").toAbsolutePath(),
+
+        /** Registry used to resolve issue IDs read from [file]. */
+        val issueRegistry: IssueRegistry = IssueRegistry.default,
     )
 
     /**
@@ -225,7 +228,7 @@ private constructor(
 
             val message = lines[i + 1].trim()
 
-            val issue = Issues.findIssueById(issueId)
+            val issue = config.issueRegistry.findIssueById(issueId)
             if (issue == null) {
                 println("Invalid metalava baseline file: unknown issue id '$issueId'")
             } else {
