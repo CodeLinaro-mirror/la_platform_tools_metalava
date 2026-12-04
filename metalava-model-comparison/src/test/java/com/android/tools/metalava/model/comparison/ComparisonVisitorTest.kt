@@ -20,7 +20,9 @@ import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.metalava.model.Assertions
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
@@ -576,4 +578,232 @@ class ComparisonVisitorTest : BaseTemporaryFolderOwner(), Assertions {
             differences.sorted().joinToString("\n"),
         )
     }
+
+    @Test
+    fun `after hooks bracket package and class traversal`() {
+        val old =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "old.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.kept {
+                              public class Outer {
+                                method public void stay();
+                              }
+                              public static class Outer.Inner {
+                              }
+                              public class Removed {
+                              }
+                            }
+                            package test.removed {
+                              public class Gone {
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+        val new =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "new.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.added {
+                              public class Fresh {
+                              }
+                            }
+                            package test.kept {
+                              public class Added {
+                              }
+                              public class Outer {
+                                method public void stay();
+                              }
+                              public static class Outer.Inner {
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+
+        val events = mutableListOf<String>()
+        CodebaseComparator.compare(
+            object : ComparisonVisitor() {
+                override fun comparePackageItems(old: PackageItem, new: PackageItem) {
+                    events += "compare pkg ${new.qualifiedName}"
+                }
+
+                override fun afterComparePackageItems(old: PackageItem, new: PackageItem) {
+                    events += "afterCompare pkg ${new.qualifiedName}"
+                }
+
+                override fun addedPackageItem(new: PackageItem) {
+                    events += "added pkg ${new.qualifiedName}"
+                }
+
+                override fun removedPackageItem(old: PackageItem, from: PackageItem?) {
+                    events += "removed pkg ${old.qualifiedName}"
+                }
+
+                override fun compareClassItems(old: ClassItem, new: ClassItem) {
+                    events += "compare cls ${new.qualifiedName}"
+                }
+
+                override fun afterCompareClassItems(old: ClassItem, new: ClassItem) {
+                    events += "afterCompare cls ${new.qualifiedName}"
+                }
+
+                override fun addedClassItem(new: ClassItem) {
+                    events += "added cls ${new.qualifiedName}"
+                }
+
+                override fun removedClassItem(old: ClassItem, from: SelectableItem) {
+                    events += "removed cls ${old.qualifiedName}"
+                }
+
+                override fun compareMethodItems(old: MethodItem, new: MethodItem) {
+                    events += "compare method ${new.name}"
+                }
+            },
+            old = old,
+            new = new,
+        )
+
+        assertEquals(
+            """
+                added pkg test.added
+                compare pkg test.kept
+                added cls test.kept.Added
+                compare cls test.kept.Outer
+                compare method stay
+                compare cls test.kept.Outer.Inner
+                afterCompare cls test.kept.Outer.Inner
+                afterCompare cls test.kept.Outer
+                removed cls test.kept.Removed
+                afterCompare pkg test.kept
+                removed pkg test.removed
+            """
+                .trimIndent(),
+            events.joinToString("\n"),
+        )
+    }
+
+    @Test
+    fun `after hooks match surfaceFilter and referenceFilter exit branches`() {
+        val old =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "old.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              @test.pkg.Ref public class BaseOnly {
+                                method @test.pkg.Surface public void stay();
+                              }
+                              @test.pkg.Surface public class Demoted {
+                                method @test.pkg.Surface public void gone();
+                              }
+                              @test.pkg.Surface public class MovedToBase {
+                                method @test.pkg.Surface public void stay();
+                              }
+                              @test.pkg.Ref public class Promoted {
+                                method @test.pkg.Surface public void stay();
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+        val new =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "new.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              @test.pkg.Ref public class BaseOnly {
+                                method @test.pkg.Surface public void stay();
+                              }
+                              public class Demoted {
+                                method @test.pkg.Ref public void keptInRef();
+                              }
+                              @test.pkg.Ref public class MovedToBase {
+                                method @test.pkg.Surface public void stay();
+                              }
+                              @test.pkg.Surface public class Promoted {
+                                method @test.pkg.Surface public void stay();
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+
+        val surfaceFilter = filterPredicate { item ->
+            item is PackageItem || item.modifiers.findAnnotation("test.pkg.Surface") != null
+        }
+        val referenceFilter = filterPredicate { item ->
+            item is PackageItem ||
+                item.modifiers.findAnnotation("test.pkg.Surface") != null ||
+                item.modifiers.findAnnotation("test.pkg.Ref") != null
+        }
+
+        val events = mutableListOf<String>()
+        CodebaseComparator.compare(
+            object : ComparisonVisitor() {
+                override fun compareClassItems(old: ClassItem, new: ClassItem) {
+                    events += "compare cls ${new.simpleName}"
+                }
+
+                override fun afterCompareClassItems(old: ClassItem, new: ClassItem) {
+                    events += "afterCompare cls ${new.simpleName}"
+                }
+
+                override fun addedClassItem(new: ClassItem) {
+                    events += "added cls ${new.simpleName}"
+                }
+
+                override fun removedClassItem(old: ClassItem, from: SelectableItem) {
+                    events += "removed cls ${old.simpleName}"
+                }
+
+                override fun compareMethodItems(old: MethodItem, new: MethodItem) {
+                    events += "compare method ${new.containingClass.simpleName}.${new.name}"
+                }
+            },
+            old = old,
+            new = new,
+            surfaceFilter = surfaceFilter,
+            referenceFilter = referenceFilter,
+        )
+
+        assertEquals(
+            """
+                compare method BaseOnly.stay
+                removed cls Demoted
+                compare cls MovedToBase
+                compare method MovedToBase.stay
+                afterCompare cls MovedToBase
+                added cls Promoted
+                compare method Promoted.stay
+            """
+                .trimIndent(),
+            events.joinToString("\n"),
+        )
+    }
+
+    private fun filterPredicate(predicate: (SelectableItem) -> Boolean): FilterPredicate =
+        object : FilterPredicate() {
+            override fun test(item: SelectableItem): Boolean = predicate(item)
+        }
 }

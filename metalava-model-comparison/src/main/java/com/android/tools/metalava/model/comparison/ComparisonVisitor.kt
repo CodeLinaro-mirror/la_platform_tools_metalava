@@ -95,6 +95,12 @@ open class ComparisonVisitor {
     open fun addedCodebase(new: Codebase) {}
 
     open fun removedCodebase(old: Codebase) {}
+
+    /** Invoked after [comparePackageItems] and all children of [old] / [new] have been visited. */
+    open fun afterComparePackageItems(old: PackageItem, new: PackageItem) {}
+
+    /** Invoked after [compareClassItems] and all children of [old] / [new] have been visited. */
+    open fun afterCompareClassItems(old: ClassItem, new: ClassItem) {}
 }
 
 /** Simple stack type built on top of an [ArrayList]. */
@@ -296,9 +302,11 @@ object CodebaseComparator {
                         }
                         else -> {
                             var compareChildren = true
+                            var dispatchedCompare = false
                             if (newMatches) {
                                 if (oldMatches) {
                                     dispatchToCompare(visitor, old, new)
+                                    dispatchedCompare = true
                                 } else {
                                     dispatchToAddedOrCompareIfItemWasMoved(
                                         new,
@@ -306,22 +314,21 @@ object CodebaseComparator {
                                         visitor,
                                     )
                                 }
-                            } else {
-                                if (oldMatches) {
-                                    // If new is in the reference API, it was moved to a base
-                                    // surface or the removed API rather than removed from the API.
-                                    val newInApi = referenceFilter.testOrTrue(new)
-                                    if (newInApi) {
-                                        dispatchToCompare(visitor, old, new)
-                                    } else {
-                                        dispatchToRemovedOrCompareIfItemWasMoved(
-                                            old,
-                                            visitor,
-                                            newParent,
-                                            referenceFilter,
-                                        )
-                                        compareChildren = false
-                                    }
+                            } else if (oldMatches) {
+                                // If new is in the reference API, it was moved to a base
+                                // surface or the removed API rather than removed from the API.
+                                val newInApi = referenceFilter.testOrTrue(new)
+                                if (newInApi) {
+                                    dispatchToCompare(visitor, old, new)
+                                    dispatchedCompare = true
+                                } else {
+                                    dispatchToRemovedOrCompareIfItemWasMoved(
+                                        old,
+                                        visitor,
+                                        newParent,
+                                        referenceFilter,
+                                    )
+                                    compareChildren = false
                                 }
                             }
 
@@ -336,6 +343,10 @@ object CodebaseComparator {
                                     surfaceFilter,
                                     referenceFilter,
                                 )
+                            }
+
+                            if (dispatchedCompare) {
+                                dispatchAfterCompare(visitor, old, new)
                             }
 
                             index1++
@@ -570,6 +581,19 @@ object CodebaseComparator {
         // If this is comparing two [CallableItem]s then compare their [ParameterItem]s too.
         if (old is CallableItem) {
             dispatchCompareParameters(visitor, old.parameters, (new as CallableItem).parameters)
+        }
+    }
+
+    /** Dispatches the package/class exit hook paired with [dispatchToCompare]. */
+    private fun dispatchAfterCompare(
+        visitor: ComparisonVisitor,
+        old: SelectableItem,
+        new: SelectableItem,
+    ) {
+        when (old) {
+            is PackageItem -> visitor.afterComparePackageItems(old, new as PackageItem)
+            is ClassItem -> visitor.afterCompareClassItems(old, new as ClassItem)
+            else -> Unit
         }
     }
 
