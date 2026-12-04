@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.api.surface
 
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassOrigin
@@ -29,7 +30,6 @@ import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.TypeParameterList
 import com.android.tools.metalava.model.VisibilityLevel
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.SelectedApi
 import com.android.tools.metalava.model.api.flags.ApiFlag
 import com.android.tools.metalava.model.api.flags.ApiFlagAction
@@ -394,10 +394,8 @@ class ParameterizedApiReferenceStrategyTest(private val params: Params) {
                     unknownFlagAction = ApiFlagAction.KEEP,
                 )
             val annotationManager =
-                DefaultAnnotationManager(
-                    DefaultAnnotationManager.Config(
-                        apiFlags = apiFlags,
-                    )
+                BaseAnnotationManager(
+                    apiFlags = apiFlags,
                 )
             val assembler =
                 object : DefaultCodebaseAssembler() {

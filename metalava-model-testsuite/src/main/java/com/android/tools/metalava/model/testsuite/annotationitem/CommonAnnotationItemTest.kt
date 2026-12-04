@@ -19,11 +19,11 @@ package com.android.tools.metalava.model.testsuite.annotationitem
 import com.android.tools.metalava.model.ANNOTATION_ATTR_VALUE
 import com.android.tools.metalava.model.ANNOTATION_IN_ALL_STUBS
 import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.BaseItemVisitor
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.PrimitiveTypeItem.Primitive
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.ApiSurfaceSelector
 import com.android.tools.metalava.model.api.SurfaceSelectionRule
@@ -1628,15 +1628,12 @@ class CommonAnnotationItemTest : BaseModelTest() {
             testFixture =
                 TestFixture(
                     annotationManagerFactory = {
-                        DefaultAnnotationManager(
-                            config =
-                                DefaultAnnotationManager.Config(
-                                    apiFlags = apiFlags,
-                                    apiSurfaceSelector =
-                                        ApiSurfaceSelector(
-                                            apiSurfaceRules = apiSurfaceRules,
-                                        ),
-                                )
+                        BaseAnnotationManager(
+                            apiFlags = apiFlags,
+                            apiSurfaceSelector =
+                                ApiSurfaceSelector(
+                                    apiSurfaceRules = apiSurfaceRules,
+                                ),
                         )
                     }
                 ),

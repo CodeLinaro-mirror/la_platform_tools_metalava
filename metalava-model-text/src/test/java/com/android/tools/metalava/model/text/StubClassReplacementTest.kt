@@ -16,11 +16,11 @@
 
 package com.android.tools.metalava.model.text
 
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.TypeNullability
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.flags.ApiFlag
 import com.android.tools.metalava.model.api.flags.ApiFlagAction
 import com.android.tools.metalava.model.api.flags.ApiFlags
@@ -55,10 +55,7 @@ class StubClassReplacementTest : BaseTextCodebaseTest() {
             files.toList(),
             codebaseConfig =
                 Codebase.Config(
-                    annotationManager =
-                        DefaultAnnotationManager(
-                            DefaultAnnotationManager.Config(apiFlags = apiFlags)
-                        ),
+                    annotationManager = BaseAnnotationManager(apiFlags = apiFlags),
                     apiFlags = apiFlags,
                 ),
         )

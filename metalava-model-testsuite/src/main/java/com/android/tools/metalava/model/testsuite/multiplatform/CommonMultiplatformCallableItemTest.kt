@@ -16,8 +16,8 @@
 
 package com.android.tools.metalava.model.testsuite.multiplatform
 
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.ClassItem
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.ApiSurfaceSelector
 import com.android.tools.metalava.model.api.SurfaceSelectionRule
@@ -929,13 +929,10 @@ class CommonMultiplatformCallableItemTest : BaseModelTest() {
                 TestFixture(
                     apiSurfaceRules = apiSurfaceRules,
                     annotationManagerFactory = {
-                        DefaultAnnotationManager(
-                            DefaultAnnotationManager.Config(
-                                apiSurfaceSelector = ApiSurfaceSelector(apiSurfaceRules),
-                                suppressCompatibilityMetaAnnotations =
-                                    setOf("kotlin.RequiresOptIn"),
-                                apiFlags = apiFlags,
-                            )
+                        BaseAnnotationManager(
+                            apiSurfaceSelector = ApiSurfaceSelector(apiSurfaceRules),
+                            suppressCompatibilityMetaAnnotations = setOf("kotlin.RequiresOptIn"),
+                            apiFlags = apiFlags,
                         )
                     },
                 ),
