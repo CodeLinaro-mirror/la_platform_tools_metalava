@@ -351,7 +351,7 @@ internal class SignatureFileCodebaseBuilder(
                 previousKotlinStyleNulls != kotlinStyleNullsForThisFile
         ) {
             codebase.reporter.report(
-                Issues.SIGNATURE_FILE_ERROR,
+                TextModelIssues.SIGNATURE_FILE_ERROR,
                 null,
                 "Preceding file $previousPath has different setting of kotlin-style-nulls which may cause issues",
                 FileLocation.createLocation(path, 1),
@@ -1092,7 +1092,7 @@ internal class SignatureFileCodebaseBuilder(
                 else {
                     // Report that the value is being ignored.
                     reportIssue(
-                        Issues.SIGNATURE_FILE_ERROR,
+                        TextModelIssues.SIGNATURE_FILE_ERROR,
                         "Field $name in $containingClass has a value of `$valueString` but is not `static` and `final`; ignoring value",
                         fileLocation(sourcePosition),
                     )

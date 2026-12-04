@@ -23,9 +23,6 @@ object Issues : IssueSet() {
     val PARSE_ERROR by issue(Severity.ERROR)
     val DUPLICATE_SOURCE_CLASS by issue(Severity.WARNING)
 
-    // Signature file parsing
-    val SIGNATURE_FILE_ERROR by issue(Severity.ERROR)
-
     // Type item parsing
     val TYPE_PARSE_ERROR by issue(Severity.ERROR)
     // TODO(b/394789173): Hide until AndroidX has disabled it.
