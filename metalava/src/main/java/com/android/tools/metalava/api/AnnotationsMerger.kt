@@ -17,8 +17,6 @@
 package com.android.tools.metalava.api
 
 import com.android.tools.metalava.ATTR_NAME
-import com.android.tools.metalava.CodebaseComparator
-import com.android.tools.metalava.ComparisonVisitor
 import com.android.tools.metalava.DOT_JAR
 import com.android.tools.metalava.DOT_XML
 import com.android.tools.metalava.DOT_ZIP
@@ -45,6 +43,8 @@ import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TraversingVisitor
 import com.android.tools.metalava.model.TypeNullability
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
+import com.android.tools.metalava.model.comparison.CodebaseComparator
+import com.android.tools.metalava.model.comparison.ComparisonVisitor
 import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.source.SourceParser
 import com.android.tools.metalava.model.text.ApiFile

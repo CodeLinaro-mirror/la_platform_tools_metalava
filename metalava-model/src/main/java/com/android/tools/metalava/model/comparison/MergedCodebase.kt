@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
-package com.android.tools.metalava.model
+package com.android.tools.metalava.model.comparison
+
+import com.android.tools.metalava.model.Codebase
 
 class MergedCodebase(val children: List<Codebase>)
