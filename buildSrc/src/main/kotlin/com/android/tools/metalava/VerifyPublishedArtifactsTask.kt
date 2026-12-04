@@ -84,7 +84,8 @@ const val VERIFY_PUBLISHED_ARTIFACTS_TASK = "verifyPublishedArtifacts"
  * 4. Loading [modelSmokeCheckClasses] from the published [modelArtifactId] runtime classpath in an
  *    isolated [URLClassLoader] succeeds with code sources strictly inside [m2RepositoryDirectory].
  * 5. Executing [cliMainClass] with [cliArgs] on the published [cliArtifactId] runtime classpath
- *    succeeds with output containing [expectedCliOutputSubstring], and `ServiceLoader` discovers
+ *    succeeds with output containing [expectedCliOutputSubstring], `help issues` lists every issue
+ *    in [expectedHelpIssues] when configured, and `ServiceLoader` discovers
  *    [expectedToolProviderName] when configured.
  */
 @DisableCachingByDefault(because = "Verifies published artifacts in the shared dist directory")
@@ -145,6 +146,13 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
 
     /** Expected `ToolProvider.name()` discoverable from the published [cliArtifactId] classpath. */
     @get:Input @get:Optional abstract val expectedToolProviderName: Property<String>
+
+    /**
+     * Exact issue names that must appear in the `help issues` table when running [cliMainClass]
+     * against the published [cliArtifactId] classpath (used to verify `ServiceLoader` discovery of
+     * `IssueProvider`s).
+     */
+    @get:Input abstract val expectedHelpIssues: ListProperty<String>
 
     /** Whether IntelliJ Gradle sync (`-Didea.sync.active=true`) is active for this build. */
     @get:Input abstract val ideaSyncActive: Property<Boolean>
@@ -237,6 +245,7 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
         val toolProviderName = expectedToolProviderName.orNull?.takeIf { it.isNotEmpty() }
         val mainClass = cliMainClass.orNull?.takeIf { it.isNotEmpty() }
         val expectedOutput = expectedCliOutputSubstring.orNull?.takeIf { it.isNotEmpty() }
+        val helpIssuesToVerify = expectedHelpIssues.get()
         if ((toolProviderName != null || mainClass != null) && cliId == null) {
             throw GradleException(
                 "CLI smoke check (cliMainClass / expectedToolProviderName) was configured " +
@@ -251,6 +260,9 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
         }
         if (expectedOutput != null && mainClass == null) {
             throw GradleException("expectedCliOutputSubstring was configured without cliMainClass.")
+        }
+        if (helpIssuesToVerify.isNotEmpty() && mainClass == null) {
+            throw GradleException("expectedHelpIssues was configured without cliMainClass.")
         }
 
         if (!m2Repo.isDirectory) {
@@ -422,6 +434,16 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
                     args = cliArgs.get(),
                     expectedOutput = expectedOutput,
                 )
+                if (helpIssuesToVerify.isNotEmpty()) {
+                    val helpOutput =
+                        verifyCliExecution(
+                            cliClasspath = cliClasspath,
+                            mainClass = mainClass,
+                            args = listOf("--no-color", "help", "issues"),
+                            expectedOutput = null,
+                        )
+                    verifyHelpIssuesOutput(helpOutput, helpIssuesToVerify)
+                }
             }
         }
     }
@@ -1107,13 +1129,19 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
         }
     }
 
+    /** Captured stdout and stderr from a published CLI smoke-check invocation. */
+    private data class CliExecutionOutput(
+        val stdout: String,
+        val stderr: String,
+    )
+
     /** Executes [mainClass] with [args] in a fresh JVM using only [cliClasspath]. */
     private fun verifyCliExecution(
         cliClasspath: List<File>,
         mainClass: String,
         args: List<String>,
         expectedOutput: String?,
-    ) {
+    ): CliExecutionOutput {
         val stdout = ByteArrayOutputStream()
         val stderr = ByteArrayOutputStream()
         val result =
@@ -1146,6 +1174,34 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
                 "Published CLI smoke check output did not contain '$expectedOutput'.\n" +
                     "stdout:\n$stdoutText\nstderr:\n$stderrText"
             )
+        }
+        return CliExecutionOutput(stdout = stdoutText, stderr = stderrText)
+    }
+
+    /**
+     * Verifies that every issue name in [expectedIssues] appears as an exact row entry in the
+     * `help issues` table in [output].
+     */
+    private fun verifyHelpIssuesOutput(
+        output: CliExecutionOutput,
+        expectedIssues: List<String>,
+    ) {
+        val listedIssues =
+            output.stdout
+                .lineSequence()
+                .dropWhile { !it.startsWith("----") }
+                .drop(1)
+                .filter { it.contains('|') }
+                .map { it.trim().substringBefore(' ').substringBefore('|') }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        for (expectedIssue in expectedIssues) {
+            if (expectedIssue !in listedIssues) {
+                throw GradleException(
+                    "Published CLI 'help issues' output did not list expected issue " +
+                        "'$expectedIssue'.\nstdout:\n${output.stdout}\nstderr:\n${output.stderr}"
+                )
+            }
         }
     }
 
@@ -1601,6 +1657,7 @@ fun Project.setUpVerifyPublishedArtifactsTask(
         if (cliArtifactId != null) "com.android.tools.metalava.Driver" else null,
     cliArgs: List<String> = listOf("--version"),
     expectedToolProviderName: String? = if (cliArtifactId != null) "metalava" else null,
+    expectedHelpIssues: List<String> = emptyList(),
 ) {
     val subprojectPaths = subprojects.map { it.path }
     val rootProjectName = name
@@ -1681,6 +1738,7 @@ fun Project.setUpVerifyPublishedArtifactsTask(
         if (expectedToolProviderName != null) {
             task.expectedToolProviderName.set(expectedToolProviderName)
         }
+        task.expectedHelpIssues.set(expectedHelpIssues)
         task.ideaSyncActive.set(
             providers.systemProperty("idea.sync.active").map { it.toBoolean() }.orElse(false)
         )

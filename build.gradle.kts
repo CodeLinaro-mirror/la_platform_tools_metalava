@@ -40,4 +40,6 @@ defaultTasks =
 
 setUpAggregateBuildInfoFileTask()
 
-setUpVerifyPublishedArtifactsTask()
+setUpVerifyPublishedArtifactsTask(
+    expectedHelpIssues = listOf("SignatureFileError"),
+)
