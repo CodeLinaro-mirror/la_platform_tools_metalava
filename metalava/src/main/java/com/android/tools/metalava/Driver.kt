@@ -16,6 +16,8 @@
 package com.android.tools.metalava
 
 import androidx.tracing.Tracer
+import com.android.tools.metalava.annotation.AnnotationClassSettings
+import com.android.tools.metalava.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.api.AnnotationsMerger
 import com.android.tools.metalava.api.ApiAnalyzer
 import com.android.tools.metalava.apilevels.ApiGenerator
@@ -62,8 +64,6 @@ import com.android.tools.metalava.model.CodebaseFragment
 import com.android.tools.metalava.model.DelegatedVisitor
 import com.android.tools.metalava.model.EmittedOnlyPredicate
 import com.android.tools.metalava.model.TargetLanguageSet
-import com.android.tools.metalava.model.annotation.AnnotationClassSettings
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.multiplatform.MultiplatformCodebase

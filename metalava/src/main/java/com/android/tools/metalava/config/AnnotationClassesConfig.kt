@@ -16,10 +16,10 @@
 
 package com.android.tools.metalava.config
 
+import com.android.tools.metalava.annotation.AnnotationClassProperties
+import com.android.tools.metalava.annotation.AnnotationClassSettings
 import com.android.tools.metalava.model.AnnotationTarget
 import com.android.tools.metalava.model.NO_ANNOTATION_TARGETS
-import com.android.tools.metalava.model.annotation.AnnotationClassProperties
-import com.android.tools.metalava.model.annotation.AnnotationClassSettings
 
 data class AnnotationClassesConfig(
     /** Exact annotation class target configurations. */

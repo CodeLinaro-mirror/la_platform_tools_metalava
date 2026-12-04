@@ -19,6 +19,7 @@ package com.android.tools.metalava.cli.compatibility
 import com.android.tools.metalava.ARG_BASELINE
 import com.android.tools.metalava.ARG_REMOVED_API
 import com.android.tools.metalava.ARG_UPDATE_BASELINE
+import com.android.tools.metalava.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.cli.common.BaselineOptionsMixin
 import com.android.tools.metalava.cli.common.DefaultSignatureFileLoader
 import com.android.tools.metalava.cli.common.IssueReportingOptions
@@ -29,7 +30,6 @@ import com.android.tools.metalava.cli.common.tracer
 import com.android.tools.metalava.cli.compatibility.CheckRequest.CheckType
 import com.android.tools.metalava.compatibility.CompatibilityCheck
 import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.model.api.surface.ApiVariantType

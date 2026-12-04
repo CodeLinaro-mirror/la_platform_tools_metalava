@@ -22,6 +22,8 @@ import com.android.tools.metalava.ARG_FORCE_CONVERT_TO_WARNING_NULLABILITY_ANNOT
 import com.android.tools.metalava.ARG_STUBS
 import com.android.tools.metalava.ApiFlagsCreator
 import com.android.tools.metalava.ConfigFileOptions
+import com.android.tools.metalava.annotation.AnnotationClassSettings
+import com.android.tools.metalava.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.cli.common.DefaultSignatureFileLoader
 import com.android.tools.metalava.cli.common.IssueReportingOptions
 import com.android.tools.metalava.cli.common.MetalavaSubCommand
@@ -34,8 +36,6 @@ import com.android.tools.metalava.cli.common.tracer
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.PackageFilter
-import com.android.tools.metalava.model.annotation.AnnotationClassSettings
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.model.text.SignatureFile
