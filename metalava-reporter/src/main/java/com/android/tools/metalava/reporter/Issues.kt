@@ -16,11 +16,9 @@
 package com.android.tools.metalava.reporter
 
 object Issues : IssueSet() {
-    /** A list of all the issues. */
+    /** A list of all the issues registered in [IssueRegistry.default], sorted by name. */
     val all: List<Issue>
-        get() = issues
-
-    private val nameToIssue: Map<String, Issue> by lazy { issues.associateBy { it.name } }
+        get() = IssueRegistry.default.all
 
     val PARSE_ERROR by issue(Severity.ERROR)
     val DUPLICATE_SOURCE_CLASS by issue(Severity.WARNING)
@@ -344,22 +342,15 @@ object Issues : IssueSet() {
     val KMP_REIFIED_MISMATCH by issue(Severity.ERROR, Category.API_LINT)
     val KMP_SIGNATURE_CLASH by issue(Severity.ERROR, Category.API_LINT)
 
-    fun findIssueById(id: String?): Issue? {
-        return nameToIssue[id]
-    }
+    /** Returns the [Issue] registered under [id] in [IssueRegistry.default], or `null`. */
+    fun findIssueById(id: String?): Issue? = IssueRegistry.default.findIssueById(id)
 
-    fun findCategoryById(id: String?): Category =
-        Category.entries.find { it.id == id }
-            ?: error(
-                "Unknown category: '$id', expected one of ${Category.entries.joinToString { it.id }}"
-            )
+    /** Returns the [Category] matching [id] in [IssueRegistry.default], or throws. */
+    fun findCategoryById(id: String?): Category = IssueRegistry.default.findCategoryById(id)
 
+    /** Returns all issues in [category] or its subcategories from [IssueRegistry.default]. */
     fun findIssuesByCategory(category: Category?): List<Issue> =
-        if (category == null) {
-            emptyList()
-        } else {
-            issues.filter { it.category.isSameOrSubCategory(category) }
-        }
+        IssueRegistry.default.findIssuesByCategory(category)
 
     /**
      * A diagnostic issue definition with a unique PascalCase [name], [defaultLevel], and

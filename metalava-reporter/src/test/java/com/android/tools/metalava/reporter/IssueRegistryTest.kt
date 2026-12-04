@@ -243,14 +243,14 @@ class IssueRegistryTest {
     }
 
     @Test
-    fun `concurrent access to IssueRegistry default and custom IssueSet does not deadlock`() {
+    fun `concurrent access to Issues and custom IssueSet does not deadlock`() {
         val startLatch = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(2)
         try {
             val registryFuture =
                 executor.submit<List<Issues.Issue>> {
                     startLatch.await()
-                    IssueRegistry.default.all
+                    Issues.all
                 }
             val customSetFuture =
                 executor.submit<Issues.Issue> {
