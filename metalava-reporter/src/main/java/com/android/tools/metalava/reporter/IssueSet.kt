@@ -22,6 +22,15 @@ import kotlin.properties.PropertyDelegateProvider
 import kotlin.properties.ReadOnlyProperty
 
 /**
+ * Pattern that every [Issues.Issue.name] must match.
+ *
+ * Kept aligned with `IssueNameType` in `metalava/src/main/resources/schemas/config.xsd` so every
+ * declared issue name is valid in XML `<issues>` configs, `:`-delimited baselines, `,`-delimited
+ * CLI flags, and `@SuppressWarnings` annotations.
+ */
+val ISSUE_NAME_REGEX = Regex("([A-Z][a-z0-9]*)+")
+
+/**
  * Base class for singleton objects declaring a cohesive set of [Issues.Issue] definitions using the
  * `val SOME_ISSUE by issue(...)` property-delegate syntax.
  *
@@ -30,6 +39,7 @@ import kotlin.properties.ReadOnlyProperty
  */
 abstract class IssueSet {
     private val mutableIssues = mutableListOf<Issues.Issue>()
+    private val seenNames = mutableSetOf<String>()
 
     /**
      * Unmodifiable live view over all [Issues.Issue]s declared in this set.
@@ -40,8 +50,8 @@ abstract class IssueSet {
     val issues: List<Issues.Issue> = Collections.unmodifiableList(mutableIssues)
 
     /**
-     * Declares an [Issues.Issue] with an explicit [defaultLevel] and [category] (must not be
-     * [Issues.Category.COMPATIBILITY]).
+     * Declares an [Issues.Issue] with an explicit [defaultLevel] (must not be [Severity.INHERIT])
+     * and [category] (must not be [Issues.Category.COMPATIBILITY]).
      */
     protected fun issue(
         defaultLevel: Severity,
@@ -81,19 +91,37 @@ abstract class IssueSet {
                     parent = parent,
                     category = category,
                 )
-            mutableIssues.add(created)
+            register(created)
             ReadOnlyProperty { _, _ -> created }
         }
+
+    private fun register(issue: Issues.Issue) {
+        check(seenNames.add(issue.name)) {
+            "Duplicate issue '${issue.name}' declared in ${javaClass.name}"
+        }
+        mutableIssues.add(issue)
+    }
 }
 
 /**
- * Convert enum constant name to camel case starting with an upper case letter.
+ * Convert an `UPPER_SNAKE_CASE` constant name to PascalCase starting with an uppercase letter.
  *
- * e.g. `ALPHA_BETA` becomes `AlphaBeta`.
+ * e.g. `ALPHA_BETA` becomes `AlphaBeta`. Rejects empty segments around `_` (such as `_FOO`, `FOO_`,
+ * or `FOO__BAR`) and non-`UPPER_SNAKE_CASE` characters (such as lowercase letters in `FooBar`) so
+ * camel-cased property names are never silently mangled into unexpected issue IDs.
  */
 internal fun enumConstantToCamelCase(name: String): String {
+    require(name.isNotEmpty()) { "Invalid constant name: must not be empty" }
     return name
         .splitToSequence("_")
-        .map { "${it[0]}${it.substring(1).lowercase(Locale.US)}" }
+        .map { segment ->
+            require(segment.isNotEmpty()) {
+                "Invalid constant name '$name': contains empty segment around '_'"
+            }
+            require(segment.all { it in 'A'..'Z' || it in '0'..'9' }) {
+                "Invalid constant name '$name': must use UPPER_SNAKE_CASE"
+            }
+            "${segment[0]}${segment.substring(1).lowercase(Locale.US)}"
+        }
         .joinToString("")
 }

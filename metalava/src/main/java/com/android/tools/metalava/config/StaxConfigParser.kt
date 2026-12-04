@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.config
 
+import com.android.tools.metalava.reporter.ISSUE_NAME_REGEX
 import java.io.File
 import javax.xml.XMLConstants
 import javax.xml.stream.XMLInputFactory
@@ -1161,7 +1162,6 @@ internal class StaxConfigParser private constructor(private val systemId: String
         private val BUILD_PROPERTY_ATTRIBUTES = setOf("name", "value")
         private val BUILD_PROPERTY_NAME_REGEX = Regex("[a-zA-Z0-9_]+")
         private val ISSUE_ATTRIBUTES = setOf("name", "severity")
-        private val ISSUE_NAME_REGEX = Regex("([A-Z][a-z0-9]*)+")
         private val SEVERITY_MAP =
             IssueConfig.SeverityConfig.entries.associateBy { it.configFileValue }
         private val ANNOTATION_CLASS_ATTRIBUTES = setOf("name", "targets")

@@ -361,22 +361,41 @@ object Issues : IssueSet() {
             issues.filter { it.category.isSameOrSubCategory(category) }
         }
 
+    /**
+     * A diagnostic issue definition with a unique PascalCase [name], [defaultLevel], and
+     * [category].
+     */
     class Issue
     internal constructor(
-        /** The name of this issue */
+        /** The PascalCase name of this issue (matching [ISSUE_NAME_REGEX]). */
         val name: String,
+        /**
+         * The default [Severity] of this issue, or [Severity.INHERIT] when inheriting from
+         * [parent].
+         */
         val defaultLevel: Severity,
         /**
-         * When `level` is set to [Severity.INHERIT], this is the parent from which the issue will
-         * inherit its level.
+         * When [defaultLevel] is [Severity.INHERIT], this is the parent from which the issue will
+         * inherit its level; otherwise `null`.
          */
         val parent: Issue?,
         /** Applicable category */
         val category: Category,
     ) {
         init {
-            if (category == Category.COMPATIBILITY) {
-                error("Issues should use a sub-category of compatibility")
+            require(ISSUE_NAME_REGEX.matches(name)) {
+                "Invalid issue name '$name': must match ${ISSUE_NAME_REGEX.pattern}"
+            }
+            require(category != Category.COMPATIBILITY) {
+                "Issues should use a sub-category of compatibility"
+            }
+            require((defaultLevel == Severity.INHERIT) == (parent != null)) {
+                if (defaultLevel == Severity.INHERIT) {
+                    "Issue '$name' with Severity.INHERIT must specify a parent issue"
+                } else {
+                    "Issue '$name' with parent '${parent?.name}' must use Severity.INHERIT, " +
+                        "was $defaultLevel"
+                }
             }
         }
 
