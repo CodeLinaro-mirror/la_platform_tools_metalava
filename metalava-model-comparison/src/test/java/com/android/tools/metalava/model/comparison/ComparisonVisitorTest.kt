@@ -25,6 +25,7 @@ import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
+import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
@@ -1192,6 +1193,109 @@ class ComparisonVisitorTest : BaseTemporaryFolderOwner(), Assertions {
             """
                 .trimIndent(),
             collectEvents(TargetLanguage.JAVA).joinToString("\n"),
+        )
+    }
+
+    @Test
+    fun `resolveInheritedMembers false reports moved members as added and removed`() {
+        val old =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "old.txt",
+                        """
+                            // Signature format: 5.0
+                            package test.pkg {
+                              public class Base {
+                                method public void pulledDownMethod();
+                                method public void pushedUpMethod();
+                                property public int pulledDownProp;
+                                property public int pushedUpProp;
+                                field public static final int PULLED_DOWN = 1;
+                                field public static final int PUSHED_UP = 2;
+                              }
+                              public class Sub extends test.pkg.Base {
+                                method public void pushedUpMethod();
+                                property public int pushedUpProp;
+                                field public static final int PUSHED_UP = 2;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+        val new =
+            ApiFile.parseApi(
+                listOf(
+                    SignatureFile.fromText(
+                        "new.txt",
+                        """
+                            // Signature format: 5.0
+                            package test.pkg {
+                              public class Base {
+                                method public void pulledDownMethod();
+                                method public void pushedUpMethod();
+                                property public int pulledDownProp;
+                                property public int pushedUpProp;
+                                field public static final int PULLED_DOWN = 1;
+                                field public static final int PUSHED_UP = 2;
+                              }
+                              public class Sub extends test.pkg.Base {
+                                method public void pulledDownMethod();
+                                property public int pulledDownProp;
+                                field public static final int PULLED_DOWN = 1;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    )
+                )
+            )
+
+        val events = mutableListOf<String>()
+        CodebaseComparator.compare(
+            object : ComparisonVisitor() {
+                override fun addedFieldItem(new: FieldItem) {
+                    events += "added ${new.describe()}"
+                }
+
+                override fun removedFieldItem(old: FieldItem, from: ClassItem) {
+                    events += "removed ${old.describe()}"
+                }
+
+                override fun addedMethodItem(new: MethodItem) {
+                    events += "added ${new.describe()}"
+                }
+
+                override fun removedMethodItem(old: MethodItem, from: ClassItem) {
+                    events += "removed ${old.describe()}"
+                }
+
+                override fun addedPropertyItem(new: PropertyItem) {
+                    events += "added ${new.describe()}"
+                }
+
+                override fun removedPropertyItem(old: PropertyItem, from: ClassItem) {
+                    events += "removed ${old.describe()}"
+                }
+            },
+            old = old,
+            new = new,
+            resolveInheritedMembers = false,
+        )
+
+        assertEquals(
+            """
+                added method test.pkg.Sub.pulledDownMethod()
+                removed method test.pkg.Sub.pushedUpMethod()
+                added field test.pkg.Sub.PULLED_DOWN
+                removed field test.pkg.Sub.PUSHED_UP
+                added property test.pkg.Sub#pulledDownProp
+                removed property test.pkg.Sub#pushedUpProp
+            """
+                .trimIndent(),
+            events.joinToString("\n"),
         )
     }
 

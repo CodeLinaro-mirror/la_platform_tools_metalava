@@ -135,6 +135,9 @@ object CodebaseComparator {
      * @param requiredTargetLanguage optional [TargetLanguage] filter applied to [MemberItem]s
      *   during item-tree construction (even when [Codebase.preFiltered] is `true`) and inherited
      *   member lookups, so excluded-language overloads do not participate in matching.
+     * @param resolveInheritedMembers when `true` (default), members declared locally on only one
+     *   side are matched against inherited superclass/interface members when present; when `false`,
+     *   they are reported directly as added or removed.
      */
     fun compare(
         visitor: ComparisonVisitor,
@@ -143,6 +146,7 @@ object CodebaseComparator {
         surfaceFilter: FilterPredicate? = null,
         referenceFilter: FilterPredicate? = null,
         requiredTargetLanguage: TargetLanguage? = null,
+        resolveInheritedMembers: Boolean = true,
     ) {
         // Algorithm: build up two trees (by nesting level); then visit the two trees.
 
@@ -166,6 +170,7 @@ object CodebaseComparator {
             surfaceFilter,
             referenceFilter,
             requiredTargetLanguage,
+            resolveInheritedMembers,
         )
     }
 
@@ -188,6 +193,9 @@ object CodebaseComparator {
      * @param requiredTargetLanguage optional [TargetLanguage] filter applied to [MemberItem]s
      *   during item-tree construction (even when [Codebase.preFiltered] is `true`) and inherited
      *   member lookups, so excluded-language overloads do not participate in matching.
+     * @param resolveInheritedMembers when `true` (default), members declared locally on only one
+     *   side are matched against inherited superclass/interface members when present; when `false`,
+     *   they are reported directly as added or removed.
      */
     fun compare(
         visitor: ComparisonVisitor,
@@ -196,6 +204,7 @@ object CodebaseComparator {
         surfaceFilter: FilterPredicate? = null,
         referenceFilter: FilterPredicate? = null,
         requiredTargetLanguage: TargetLanguage? = null,
+        resolveInheritedMembers: Boolean = true,
     ) {
         // Algorithm: build up two trees (by nesting level); then visit the two trees.
 
@@ -219,6 +228,7 @@ object CodebaseComparator {
             surfaceFilter,
             referenceFilter,
             requiredTargetLanguage,
+            resolveInheritedMembers,
         )
     }
 
@@ -287,6 +297,7 @@ object CodebaseComparator {
         surfaceFilter: FilterPredicate?,
         referenceFilter: FilterPredicate?,
         requiredTargetLanguage: TargetLanguage?,
+        resolveInheritedMembers: Boolean,
     ) {
         // Debugging tip: You can print out a tree like this: ItemTree.prettyPrint(list)
         var index1 = 0
@@ -316,6 +327,7 @@ object CodebaseComparator {
                                     visitor,
                                     referenceFilter,
                                     requiredTargetLanguage,
+                                    resolveInheritedMembers,
                                 )
                             }
                         }
@@ -328,6 +340,7 @@ object CodebaseComparator {
                                     newParent,
                                     referenceFilter,
                                     requiredTargetLanguage,
+                                    resolveInheritedMembers,
                                 )
                             }
                         }
@@ -345,6 +358,7 @@ object CodebaseComparator {
                                         visitor,
                                         referenceFilter,
                                         requiredTargetLanguage,
+                                        resolveInheritedMembers,
                                     )
                                 }
                             } else if (oldMatches) {
@@ -361,6 +375,7 @@ object CodebaseComparator {
                                         newParent,
                                         referenceFilter,
                                         requiredTargetLanguage,
+                                        resolveInheritedMembers,
                                     )
                                     compareChildren = false
                                 }
@@ -377,6 +392,7 @@ object CodebaseComparator {
                                     surfaceFilter,
                                     referenceFilter,
                                     requiredTargetLanguage,
+                                    resolveInheritedMembers,
                                 )
                             }
 
@@ -400,6 +416,7 @@ object CodebaseComparator {
                                 newParent,
                                 referenceFilter,
                                 requiredTargetLanguage,
+                                resolveInheritedMembers,
                             )
                         }
                     }
@@ -417,6 +434,7 @@ object CodebaseComparator {
                             visitor,
                             referenceFilter,
                             requiredTargetLanguage,
+                            resolveInheritedMembers,
                         )
                     }
                 }
@@ -455,13 +473,16 @@ object CodebaseComparator {
         visitor: ComparisonVisitor,
         referenceFilter: FilterPredicate?,
         requiredTargetLanguage: TargetLanguage?,
+        resolveInheritedMembers: Boolean,
     ) {
         // If it's a method, field, or property, we may not have added a new member;
         // we may simply have inherited it previously and redeclared or overridden
         // it now (or in the case of signature files, identical overrides
         // are not explicitly listed and therefore not added to the model).
         val inherited =
-            if (new is MethodItem && oldParent is ClassItem) {
+            if (!resolveInheritedMembers) {
+                null
+            } else if (new is MethodItem && oldParent is ClassItem) {
                 val superMethod =
                     if (requiredTargetLanguage == null) {
                         oldParent.findMethod(
@@ -547,7 +568,13 @@ object CodebaseComparator {
         newParent: SelectableItem?,
         referenceFilter: FilterPredicate?,
         requiredTargetLanguage: TargetLanguage?,
+        resolveInheritedMembers: Boolean,
     ) {
+        if (!resolveInheritedMembers) {
+            dispatchToRemoved(visitor, old, newParent)
+            return
+        }
+
         // If it's a method, we may not have removed the method, we may have simply
         // removed an override and are now inheriting the method from a superclass.
         // Alternatively, it may have always truly been an inherited method, but if the base
