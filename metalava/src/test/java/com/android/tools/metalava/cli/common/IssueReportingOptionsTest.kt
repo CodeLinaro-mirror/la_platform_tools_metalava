@@ -24,6 +24,7 @@ import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.Severity
 import kotlin.test.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 val ISSUE_REPORTING_OPTIONS_HELP =
@@ -133,9 +134,11 @@ class IssueReportingOptionsTest :
     @Test
     fun `Test issue severity options with case insensitive names`() {
         runTest("--hide", "arrayreturn") {
-            assertEquals("Unknown issue id: '--hide' 'arrayreturn'", stderr)
+            assertEquals("", stderr)
+            val exception = assertThrows(MetalavaCliException::class.java) { options.compute() }
+            assertEquals("Unknown issue id: '--hide' 'arrayreturn'", exception.stderr)
 
-            // Make sure that the ARRAY_RETURN severity was not changed.
+            // Make sure that buffered state was reset and ARRAY_RETURN severity was not changed.
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
                 Issues.ARRAY_RETURN,
@@ -147,7 +150,9 @@ class IssueReportingOptionsTest :
     @Test
     fun `Test issue severity options with non-existing issue`() {
         runTest("--hide", "ThisIssueDoesNotExist") {
-            assertEquals("Unknown issue id: '--hide' 'ThisIssueDoesNotExist'", stderr)
+            assertEquals("", stderr)
+            val exception = assertThrows(MetalavaCliException::class.java) { options.compute() }
+            assertEquals("Unknown issue id: '--hide' 'ThisIssueDoesNotExist'", exception.stderr)
         }
     }
 
@@ -225,9 +230,11 @@ class IssueReportingOptionsTest :
         // Category names should start with an upper case letter.
         runTest(ARG_HIDE_CATEGORY, "compatibility") {
             assertEquals("", stdout)
+            assertEquals("", stderr)
+            val exception = assertThrows(MetalavaCliException::class.java) { options.compute() }
             assertEquals(
                 "Option --hide-category is invalid: Unknown category: 'compatibility', expected one of Documentation, ApiLint, Unknown, Compatibility, BinaryCompatibilityOnly, SourceCompatibilityOnly, BinaryAndSourceCompatibility, OtherCompatibility",
-                stderr
+                exception.stderr,
             )
         }
     }
@@ -362,6 +369,24 @@ class IssueReportingOptionsTest :
             resetIssueConfiguration.assertSeverity(
                 Issues.START_WITH_LOWER,
                 expectedSeverity = Severity.ERROR,
+            )
+        }
+    }
+
+    @Test
+    fun `Test failed compute resets buffered directives and severity map`() {
+        runTest(ARG_WARNINGS_AS_ERRORS, ARG_HIDE, "StartWithLower", ARG_HIDE, "DoesNotExist") {
+            val exception = assertThrows(MetalavaCliException::class.java) { options.compute() }
+            assertEquals("Unknown issue id: '--hide' 'DoesNotExist'", exception.stderr)
+
+            val freshConfiguration = options.compute().issueConfiguration
+            freshConfiguration.assertSeverity(
+                Issues.START_WITH_LOWER,
+                expectedSeverity = Issues.START_WITH_LOWER.defaultLevel,
+            )
+            freshConfiguration.assertSeverity(
+                Issues.ACRONYM_NAME,
+                expectedSeverity = Severity.WARNING,
             )
         }
     }

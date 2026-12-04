@@ -68,15 +68,20 @@ class IssueReportingOptions() :
     ) {
 
     /**
-     * The internal [IssueConfiguration] that is configured by these options. This is updated as
-     * each option is processed. When [compute] is called, its state is reset to process a new set
-     * of options.
+     * Ordered severity directives buffered during Clikt option parsing and resolved when [compute]
+     * is called. Reset on every call to [compute].
      */
-    private var internalIssueConfiguration = IssueConfiguration()
+    private var pendingDirectives = mutableListOf<SeverityDirective>()
+
+    /**
+     * Severity remapping recorded by `--warnings-as-errors` or `--treat-as-error` and applied when
+     * [compute] is called. Reset on every call to [compute].
+     */
+    private var pendingSeverityMap = emptyMap<Severity, Severity>()
 
     init {
-        // Create a Clikt option for handling the issue options and updating them as a side effect.
-        // This needs to be a single option for handling all the issue options in one go because the
+        // Create a Clikt option for handling the issue options and buffering them in order. This
+        // needs to be a single option for handling all the issue options in one go because the
         // order of processing them matters and Clikt will collate all the values for all the
         // options together before processing them so something like this would never work if they
         // were treated as separate options.
@@ -106,10 +111,10 @@ class IssueReportingOptions() :
                         // it into ["id1", "id2"]
                         val values = optionValue.split(",")
 
-                        // Update the configuration immediately
+                        // Buffer the directive in parse order for resolution in compute().
                         for (value in values) {
                             val trimmed = value.trim()
-                            label.setAspectForId(internalIssueConfiguration, trimmed)
+                            pendingDirectives.add(SeverityDirective(label, trimmed))
                         }
                     }
                 }
@@ -133,7 +138,7 @@ class IssueReportingOptions() :
             .flag()
             .validate { value ->
                 if (value) {
-                    internalIssueConfiguration.severityMap =
+                    pendingSeverityMap =
                         mapOf(
                             Severity.WARNING to Severity.ERROR,
                             Severity.WARNING_ERROR_WHEN_NEW to Severity.ERROR,
@@ -156,7 +161,7 @@ class IssueReportingOptions() :
             .validate { list ->
                 if (list.isNotEmpty()) {
                     val severityToError = list.associateBy({ it }) { Severity.ERROR }
-                    internalIssueConfiguration.severityMap = severityToError
+                    pendingSeverityMap = severityToError
                 }
             }
 
@@ -185,21 +190,31 @@ class IssueReportingOptions() :
             .default(0)
 
     /**
-     * Returns a [ComputedIssueReportingOptions] instance based on the current state of the options.
+     * Returns a [ComputedIssueReportingOptions] instance by resolving buffered severity directives
+     * and [issuesConfig].
      */
     fun compute(
         commonOptions: CommonOptions = CommonOptions(),
         issuesConfig: IssuesConfig? = null,
     ): ComputedIssueReportingOptions {
-        // Use the current state of the [internalIssueConfiguration] for these computed options, and
-        // reset the [internalIssueConfiguration] for the next set of options.
-        val currentIssueConfiguration = internalIssueConfiguration
-        internalIssueConfiguration = IssueConfiguration()
+        // Snapshot and reset buffered state before resolving directives so a failed compute()
+        // cannot leak stale options into a subsequent invocation.
+        val directives = pendingDirectives
+        pendingDirectives = mutableListOf()
+        val severityMap = pendingSeverityMap
+        pendingSeverityMap = emptyMap()
+
+        val issueConfiguration = IssueConfiguration()
+        for (directive in directives) {
+            directive.label.setAspectForId(issueConfiguration, directive.id)
+        }
+        issueConfiguration.severityMap = severityMap
+
         return ComputedIssueReportingOptions(
             issuesConfig,
-            currentIssueConfiguration,
+            issueConfiguration,
             { reportEvenIfSuppressedFile },
-            commonOptions.terminal
+            commonOptions.terminal,
         )
     }
 }
@@ -322,6 +337,12 @@ internal constructor(
             )
         }
 }
+
+/** A single severity option directive buffered during Clikt parsing. */
+private data class SeverityDirective(
+    val label: ConfigLabel,
+    val id: String,
+)
 
 /** The different configurable aspects of [IssueConfiguration]. */
 private enum class ConfigurableAspect {
