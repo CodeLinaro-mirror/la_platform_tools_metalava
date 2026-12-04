@@ -37,6 +37,7 @@ import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -291,7 +292,7 @@ class CommonApiModelTest : BaseModelTest() {
 
     @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.KOTLIN)
     @Test
-    fun `Test typealiases are exposed via ApiTypeAlias`() {
+    fun `Test typealiases are exposed separately as ApiTypeAlias`() {
         runCodebaseTest(
             signature(
                 """
@@ -320,6 +321,13 @@ class CommonApiModelTest : BaseModelTest() {
             val apiCodebase: ApiCodebase = codebase
             val pkg = apiCodebase.allPackages.single { it.qualifiedName == "test.pkg" }
 
+            val pkgClassNames = pkg.allClasses.map { it.qualifiedName }
+            assertEquals(pkgClassNames, apiCodebase.allClasses.map { it.qualifiedName })
+
+            // PSI also includes the synthetic Kotlin file facade class for top-level declarations.
+            assertEquals(listOf("test.pkg.Sample"), pkgClassNames - "test.pkg.SampleKt")
+            assertNull(apiCodebase.findApiClass("test.pkg.StringAlias"))
+            assertNull(apiCodebase.findApiClass("test.pkg.GenericAlias"))
             assertNull(apiCodebase.findApiTypeAlias("test.pkg.Sample"))
             assertNull(apiCodebase.findApiTypeAlias("test.pkg.Missing"))
 
@@ -356,6 +364,7 @@ class CommonApiModelTest : BaseModelTest() {
             assertEquals("java.util.List", genericAlias.aliasedType.toErasedTypeString())
 
             val rawTypeAliasClass = codebase.assertTypeAlias("test.pkg.StringAlias")
+            assertFailsWith<IllegalStateException> { rawTypeAliasClass.kind }
             assertFalse(stringAlias.equals(rawTypeAliasClass))
 
             rawTypeAliasClass.emit = false

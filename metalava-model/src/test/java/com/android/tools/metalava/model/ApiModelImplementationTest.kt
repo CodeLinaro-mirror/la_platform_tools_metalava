@@ -67,13 +67,13 @@ class ApiModelImplementationTest {
     }
 
     @Test
-    fun `ClassKind maps all enum entries to ApiClassKind`() {
+    fun `ClassKind maps all class enum entries to ApiClassKind and null for TYPEALIAS`() {
         assertEquals(ApiClassKind.CLASS, ClassKind.CLASS.apiClassKind)
         assertEquals(ApiClassKind.INTERFACE, ClassKind.INTERFACE.apiClassKind)
         assertEquals(ApiClassKind.ENUM, ClassKind.ENUM.apiClassKind)
         assertEquals(ApiClassKind.ANNOTATION_TYPE, ClassKind.ANNOTATION_TYPE.apiClassKind)
         assertEquals(ApiClassKind.RECORD, ClassKind.RECORD.apiClassKind)
-        assertEquals(ApiClassKind.TYPEALIAS, ClassKind.TYPEALIAS.apiClassKind)
+        assertNull(ClassKind.TYPEALIAS.apiClassKind)
     }
 
     @Test

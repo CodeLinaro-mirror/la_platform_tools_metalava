@@ -71,7 +71,7 @@ interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
     fun findClass(className: String): ClassItem?
 
     override fun findApiClass(className: String): ClassItem? =
-        findClass(className)?.takeIf { it.emit }
+        findClass(className)?.takeIf { it.emit && it.classKind != ClassKind.TYPEALIAS }
 
     override fun findApiTypeAlias(typeAliasName: String): ApiTypeAlias? =
         findClass(typeAliasName)

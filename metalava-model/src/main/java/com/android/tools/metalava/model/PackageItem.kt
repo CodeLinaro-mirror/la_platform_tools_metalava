@@ -55,7 +55,7 @@ interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, Ap
     }
 
     override val allClasses: List<ClassItem>
-        get() = allClasses().toList()
+        get() = allClasses().filter { it.classKind != ClassKind.TYPEALIAS }.toList()
 
     override val allTypeAliases: List<ApiTypeAlias>
         get() =

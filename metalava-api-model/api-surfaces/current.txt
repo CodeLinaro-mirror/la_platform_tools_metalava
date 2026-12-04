@@ -90,7 +90,6 @@ package com.android.tools.metalava.api.model {
     field public static final com.android.tools.metalava.api.model.ApiClassKind ENUM;
     field public static final com.android.tools.metalava.api.model.ApiClassKind INTERFACE;
     field public static final com.android.tools.metalava.api.model.ApiClassKind RECORD;
-    field public static final com.android.tools.metalava.api.model.ApiClassKind TYPEALIAS;
   }
 
   public static final class ApiClassKind.Companion {
@@ -99,7 +98,6 @@ package com.android.tools.metalava.api.model {
     property public com.android.tools.metalava.api.model.ApiClassKind ENUM;
     property public com.android.tools.metalava.api.model.ApiClassKind INTERFACE;
     property public com.android.tools.metalava.api.model.ApiClassKind RECORD;
-    property public com.android.tools.metalava.api.model.ApiClassKind TYPEALIAS;
   }
 
   public interface ApiClassObjectValue extends com.android.tools.metalava.api.model.ApiValue {
@@ -197,7 +195,6 @@ package com.android.tools.metalava.api.model {
     method @InaccessibleFromKotlin public static boolean isRecord(com.android.tools.metalava.api.model.ApiClass);
     method @InaccessibleFromKotlin public static boolean isStatic(com.android.tools.metalava.api.model.ApiModifiers);
     method public static boolean isString(com.android.tools.metalava.api.model.ApiType);
-    method @InaccessibleFromKotlin public static boolean isTypeAlias(com.android.tools.metalava.api.model.ApiClass);
     property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isAbstract;
     property public static boolean com.android.tools.metalava.api.model.ApiClass.isAnnotationType;
     property public static boolean com.android.tools.metalava.api.model.ApiClass.isClass;
@@ -213,7 +210,6 @@ package com.android.tools.metalava.api.model {
     property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isPublic;
     property public static boolean com.android.tools.metalava.api.model.ApiClass.isRecord;
     property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isStatic;
-    property public static boolean com.android.tools.metalava.api.model.ApiClass.isTypeAlias;
   }
 
   public final class ApiModifier {

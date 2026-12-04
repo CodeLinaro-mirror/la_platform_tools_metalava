@@ -44,8 +44,5 @@ private constructor(
 
         /** A Java record class declaration. */
         @JvmField val RECORD = ApiClassKind("record")
-
-        /** A Kotlin `typealias` declaration. */
-        @JvmField val TYPEALIAS = ApiClassKind("typealias")
     }
 }

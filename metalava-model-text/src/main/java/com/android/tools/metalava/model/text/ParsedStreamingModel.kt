@@ -136,7 +136,10 @@ internal class ParsedClassHeader(
     override val qualifiedName: String =
         if (packageName.isEmpty()) fullName else "$packageName.$fullName"
 
-    override val kind: ApiClassKind = classKind.apiClassKind
+    override val kind: ApiClassKind =
+        requireNotNull(classKind.apiClassKind) {
+            "ParsedClassHeader does not support $classKind ($qualifiedName)"
+        }
 
     override val supportedTargetLanguages: Set<ApiTargetLanguage> =
         targetLanguages.toApiTargetLanguages()
@@ -224,8 +227,7 @@ internal class ParsedClass(
 
     override val superClass: ApiClass? = null
 
-    override val itemDescription: String =
-        "${if (header.classKind == ClassKind.TYPEALIAS) "typealias" else "class"} $qualifiedName"
+    override val itemDescription: String = "class $qualifiedName"
 
     /** Shared [ApiClassType] representing this class, reused as [ParsedConstructor.returnType]. */
     internal val selfClassType: ApiClassType by

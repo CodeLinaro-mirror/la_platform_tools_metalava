@@ -72,10 +72,6 @@ val ApiClass.isAnnotationType: Boolean
 val ApiClass.isRecord: Boolean
     get() = kind == ApiClassKind.RECORD
 
-/** `true` if [ApiClass.kind] is [ApiClassKind.TYPEALIAS]. */
-val ApiClass.isTypeAlias: Boolean
-    get() = kind == ApiClassKind.TYPEALIAS
-
 /** `true` if this callable is an [ApiConstructor]. */
 val ApiCallable.isConstructor: Boolean
     get() = this is ApiConstructor

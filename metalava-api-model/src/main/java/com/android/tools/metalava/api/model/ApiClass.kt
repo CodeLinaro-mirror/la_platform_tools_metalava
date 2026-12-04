@@ -17,7 +17,7 @@
 package com.android.tools.metalava.api.model
 
 /**
- * Read-only view of an API class, interface, enum, annotation, record, or typealias.
+ * Read-only view of an API class, interface, enum, annotation, or record.
  *
  * Although this interface exposes no mutators, a single [ApiClass] instance (and its members,
  * types, and annotations) is **not** safe for concurrent multi-threaded reads due to internal lazy

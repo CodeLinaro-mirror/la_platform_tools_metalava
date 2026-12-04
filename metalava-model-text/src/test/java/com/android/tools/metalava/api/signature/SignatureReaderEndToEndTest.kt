@@ -348,7 +348,7 @@ class SignatureReaderEndToEndTest {
     }
 
     @Test
-    fun `typealiases are exposed via ApiTypeAlias`() {
+    fun `typealiases are exposed via ApiTypeAlias and excluded from ApiClass views`() {
         val signature =
             """
                 // Signature format: 5.0
@@ -363,6 +363,8 @@ class SignatureReaderEndToEndTest {
                 .trimIndent()
 
         val codebase = SignatureReader.parse(SignatureInput.fromText("aliases.txt", signature))
+        assertEquals(listOf("test.aliases.Regular"), codebase.allClasses.map { it.qualifiedName })
+        assertNull(codebase.findApiClass("test.aliases.StringList"))
         assertNull(codebase.findApiTypeAlias("test.aliases.Regular"))
 
         val aliases = codebase.allTypeAliases

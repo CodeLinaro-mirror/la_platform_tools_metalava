@@ -52,7 +52,11 @@ interface ClassItem :
     override val fullName: String
 
     override val kind: ApiClassKind
-        get() = classKind.apiClassKind
+        get() =
+            classKind.apiClassKind
+                ?: error(
+                    "Typealias $qualifiedName is not an ApiClass; expose as ApiTypeAlias instead"
+                )
 
     override val supportedTargetLanguages: Set<ApiTargetLanguage>
         get() = targetLanguages.toApiTargetLanguages()

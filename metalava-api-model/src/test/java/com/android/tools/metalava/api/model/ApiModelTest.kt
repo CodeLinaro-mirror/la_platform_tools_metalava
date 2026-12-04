@@ -39,7 +39,6 @@ class ApiModelTest {
                 ApiClassKind.ENUM to "enum",
                 ApiClassKind.ANNOTATION_TYPE to "@interface",
                 ApiClassKind.RECORD to "record",
-                ApiClassKind.TYPEALIAS to "typealias",
             )
         for ((kind, expectedName) in kinds) {
             assertThat(kind.name).isEqualTo(expectedName)
@@ -50,7 +49,6 @@ class ApiModelTest {
             assertThat(cls.isEnum).isEqualTo(kind == ApiClassKind.ENUM)
             assertThat(cls.isAnnotationType).isEqualTo(kind == ApiClassKind.ANNOTATION_TYPE)
             assertThat(cls.isRecord).isEqualTo(kind == ApiClassKind.RECORD)
-            assertThat(cls.isTypeAlias).isEqualTo(kind == ApiClassKind.TYPEALIAS)
         }
     }
 

@@ -29,7 +29,10 @@ interface ApiCodebase {
     /** All packages declared in this codebase. */
     val allPackages: List<ApiPackage>
 
-    /** All top-level and nested classes across every package in this codebase. */
+    /**
+     * All top-level and nested classes across every package in this codebase, excluding Kotlin
+     * `typealias` declarations (see [allTypeAliases]).
+     */
     val allClasses: List<ApiClass>
         get() = allPackages.flatMap { it.allClasses }
 
@@ -39,8 +42,9 @@ interface ApiCodebase {
 
     /**
      * Finds an emitted API class declared in this codebase by its fully qualified name (using `.`
-     * for nested classes, e.g. `"java.util.Map.Entry"`), or returns `null` if absent or non-emitted
-     * (for example, a classpath type or fabricated stub).
+     * for nested classes, e.g. `"java.util.Map.Entry"`), or returns `null` if absent, non-emitted
+     * (for example, a classpath type or fabricated stub), or a Kotlin `typealias` (use
+     * [findApiTypeAlias] instead).
      */
     fun findApiClass(className: String): ApiClass?
 

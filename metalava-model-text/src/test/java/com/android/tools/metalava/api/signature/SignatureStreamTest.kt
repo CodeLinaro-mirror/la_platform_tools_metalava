@@ -19,7 +19,6 @@ package com.android.tools.metalava.api.signature
 import com.android.tools.metalava.api.model.ApiArrayType
 import com.android.tools.metalava.api.model.ApiCallable
 import com.android.tools.metalava.api.model.ApiClass
-import com.android.tools.metalava.api.model.ApiClassKind
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiModifier
@@ -519,11 +518,7 @@ class SignatureStreamTest {
     /** Verifies streaming [text] matches eager [SignatureReader.parse] across all emitted items. */
     private fun assertParityWithEagerParse(filename: String, text: String): List<ApiClass> {
         val input = SignatureInput.fromText(filename, text)
-        val eagerClasses =
-            SignatureReader.parse(input)
-                .allClasses
-                .filter { it.kind != ApiClassKind.TYPEALIAS }
-                .sortedBy { it.qualifiedName }
+        val eagerClasses = SignatureReader.parse(input).allClasses.sortedBy { it.qualifiedName }
         val streamedClasses =
             SignatureReader.streamClasses(listOf(input))
                 .use { it.toList() }

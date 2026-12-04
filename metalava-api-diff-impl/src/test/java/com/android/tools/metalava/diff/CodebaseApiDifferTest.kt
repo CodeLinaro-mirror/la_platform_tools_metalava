@@ -3997,7 +3997,8 @@ class CodebaseApiDifferTest {
 
         override fun findClass(className: String): ClassItem? = classesByName[className]
 
-        override fun findApiClass(className: String): ClassItem? = classesByName[className]
+        override fun findApiClass(className: String): ClassItem? =
+            classesByName[className]?.takeIf { it.emit && it.classKind != ClassKind.TYPEALIAS }
 
         override fun findApiTypeAlias(typeAliasName: String): ApiTypeAlias? =
             classesByName[typeAliasName]
@@ -4030,7 +4031,7 @@ class CodebaseApiDifferTest {
             wrappedTopLevel.asSequence().flatMap { flattenClasses(it) }
 
         override val allClasses: List<ClassItem>
-            get() = allClasses().toList()
+            get() = allClasses().filter { it.classKind != ClassKind.TYPEALIAS }.toList()
 
         override val allTypeAliases: List<ApiTypeAlias>
             get() =

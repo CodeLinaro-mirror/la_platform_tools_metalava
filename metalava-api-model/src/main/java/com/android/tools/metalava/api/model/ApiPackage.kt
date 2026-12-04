@@ -21,7 +21,10 @@ interface ApiPackage : ApiItem {
     /** Fully qualified dot-separated package name (empty string for the default package). */
     val qualifiedName: String
 
-    /** All top-level and nested classes declared in this package. */
+    /**
+     * All top-level and nested classes declared in this package, excluding Kotlin `typealias`
+     * declarations (see [allTypeAliases]).
+     */
     val allClasses: List<ApiClass>
 
     /** All Kotlin `typealias` declarations in this package. */

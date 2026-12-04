@@ -25,7 +25,9 @@ import com.android.tools.metalava.model.ModifierFlags.Companion.STATIC
  *
  * Corresponds to similarly named values in [javax.lang.model.element.ElementKind].
  *
- * @param apiClassKind the corresponding public [ApiClassKind] constant.
+ * @param apiClassKind the corresponding public [ApiClassKind] constant, or `null` for [TYPEALIAS]
+ *   (which is exposed as [com.android.tools.metalava.api.model.ApiTypeAlias] instead of
+ *   [com.android.tools.metalava.api.model.ApiClass]).
  * @param description the description of this [ClassKind] that can be used in issue messages.
  * @param supportsInitializerBlock `true` if the class kind supports initializer blocks, e.g. `{
  *   field = 0; }` or `static { FIELD = 0; }`.
@@ -51,7 +53,7 @@ import com.android.tools.metalava.model.ModifierFlags.Companion.STATIC
  *   `0.inv()`, i.e. allowing all flags.
  */
 enum class ClassKind(
-    val apiClassKind: ApiClassKind,
+    val apiClassKind: ApiClassKind?,
     val description: String,
     val supportsInitializerBlock: Boolean,
     val signatureKeyword: String,
@@ -141,7 +143,7 @@ enum class ClassKind(
 
     /** A typealias */
     TYPEALIAS(
-        apiClassKind = ApiClassKind.TYPEALIAS,
+        apiClassKind = null,
         description = "typealias",
         supportsInitializerBlock = false,
         signatureKeyword = "typealias",
