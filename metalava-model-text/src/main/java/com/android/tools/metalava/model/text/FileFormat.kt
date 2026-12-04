@@ -486,14 +486,19 @@ data class FileFormat(
             // signature file.
             val prefixLength = SIGNATURE_FORMAT_PREFIX.length
             val buffer = CharArray(prefixLength)
-            val prefix =
-                reader.read(buffer, 0, prefixLength).let { count ->
-                    if (count == -1) {
-                        // An empty file.
-                        return null
-                    }
-                    String(buffer, 0, count)
+            var totalRead = 0
+            while (totalRead < prefixLength) {
+                val count = reader.read(buffer, totalRead, prefixLength - totalRead)
+                if (count == -1) {
+                    break
                 }
+                totalRead += count
+            }
+            if (totalRead == 0) {
+                // An empty file.
+                return null
+            }
+            val prefix = String(buffer, 0, totalRead)
 
             if (prefix != SIGNATURE_FORMAT_PREFIX) {
                 // If the prefix is blank then either the whole file is blank in which case it is

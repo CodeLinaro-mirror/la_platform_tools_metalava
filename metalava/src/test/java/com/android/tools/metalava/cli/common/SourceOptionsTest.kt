@@ -76,16 +76,17 @@ class SourceOptionsTest :
     override fun createOptions() = SourceOptions()
 
     /**
-     * Skip tests that require the `turbine` [SourceModelProvider] when `:metalava-model-turbine` is
-     * not on the test runtime classpath (e.g. in checkouts such as `androidx-main` or `studio-main`
-     * where `external/turbine` is not present).
+     * Skip tests that require a specific [SourceModelProvider] when it is not on the test runtime
+     * classpath (e.g. `turbine` in `androidx-main`/`studio-main`, or `psi` in turbine-only builds
+     * such as Google3).
      */
-    private fun assumeTurbineAvailable() {
-        assumeTrue(SourceModelProvider.implementations.any { it.providerName == "turbine" })
+    private fun assumeProviderAvailable(providerName: String) {
+        assumeTrue(SourceModelProvider.implementations.any { it.providerName == providerName })
     }
 
     @Test
     fun `Test source model provider - psi`() {
+        assumeProviderAvailable("psi")
         runTest(ARG_SOURCE_MODEL_PROVIDER, "psi") {
             assertThat(options.sourceModelProvider.providerName).isEqualTo("psi")
         }
@@ -93,7 +94,7 @@ class SourceOptionsTest :
 
     @Test
     fun `Test source model provider - turbine`() {
-        assumeTurbineAvailable()
+        assumeProviderAvailable("turbine")
         runTest(ARG_SOURCE_MODEL_PROVIDER, "turbine") {
             assertThat(options.sourceModelProvider.providerName).isEqualTo("turbine")
         }
@@ -128,6 +129,7 @@ class SourceOptionsTest :
 
     @Test
     fun `Test empty source path - psi`() {
+        assumeProviderAvailable("psi")
         runTest(ARG_SOURCE_MODEL_PROVIDER, "psi", ARG_SOURCE_PATH, "") {
             val exception = assertThrows(MetalavaCliException::class.java) { options.sourcePath }
             assertThat(exception.message)
@@ -137,7 +139,7 @@ class SourceOptionsTest :
 
     @Test
     fun `Test empty source path - turbine`() {
-        assumeTurbineAvailable()
+        assumeProviderAvailable("turbine")
         runTest(ARG_SOURCE_MODEL_PROVIDER, "turbine", ARG_SOURCE_PATH, "") {
             assertThat(options.sourcePath).isEqualTo(listOf(File("")))
         }

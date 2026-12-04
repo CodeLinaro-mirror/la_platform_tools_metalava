@@ -38,8 +38,8 @@ internal class DefaultPackageItem(
     targetLanguages: Set<TargetLanguage>,
     modifiers: BaseModifierList,
     documentationFactory: ItemDocumentationFactory,
-    private val qualifiedName: String,
-    val containingPackage: PackageItem?,
+    override val qualifiedName: String,
+    override val containingPackage: PackageItem?,
     override val overviewDocumentation: ResourceFile?,
 ) :
     DefaultSelectableItem(
@@ -66,9 +66,8 @@ internal class DefaultPackageItem(
 
     private val childPackages = mutableListOf<PackageItem>()
 
-    override fun qualifiedName(): String = qualifiedName
-
-    override fun topLevelClasses(): List<ClassItem> = topClasses
+    override val topLevelClasses: List<ClassItem>
+        get() = topClasses
 
     override val containingScope: ReferencableNameScope?
         get() =
@@ -133,14 +132,27 @@ internal class DefaultPackageItem(
         }
 
     // N.A. a package cannot be contained in a class
-    override fun containingClass(): ClassItem? = null
-
-    override fun containingPackage(): PackageItem? {
-        return containingPackage
-    }
+    override val containingClass: ClassItem?
+        get() = null
 
     fun addTopClass(classItem: ClassItem) {
         topClasses.add(classItem)
+    }
+
+    /**
+     * Remove [classItem] from [topClasses], returning its previous index or `-1` if not present.
+     */
+    internal fun removeTopClass(classItem: ClassItem): Int {
+        val index = topClasses.indexOf(classItem)
+        if (index >= 0) {
+            topClasses.removeAt(index)
+        }
+        return index
+    }
+
+    /** Insert [classItem] into [topClasses] at [index]. */
+    internal fun insertTopClass(index: Int, classItem: ClassItem) {
+        topClasses.add(index.coerceAtMost(topClasses.size), classItem)
     }
 
     override fun addChildPackage(pkg: PackageItem) {
@@ -154,7 +166,7 @@ internal class DefaultPackageItem(
 
 /** Get the name of [simpleName] relative to this package. */
 private fun PackageItem.packageRelativeName(simpleName: String) =
-    if (qualifiedName() == "") simpleName else "${qualifiedName()}.$simpleName"
+    if (qualifiedName == "") simpleName else "${qualifiedName}.$simpleName"
 
 /**
  * If [simpleName] could be a class, as determined by [NameClassification.findClass] then this will

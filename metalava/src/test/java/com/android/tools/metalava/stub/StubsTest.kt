@@ -1172,6 +1172,7 @@ class StubsTest : AbstractStubsTest() {
     @Test
     fun `Compilable stubs are not generated when inheriting class exists in jar passed via classpath`() {
         check(
+            includeAndroidJar = true,
             format = FileFormat.V2,
             signatureSources =
                 arrayOf(
@@ -1206,6 +1207,42 @@ class StubsTest : AbstractStubsTest() {
                     }
                     }
                     """
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `Compilable stubs when inheriting class exists in jdk-home`() {
+        check(
+            format = FileFormat.V2,
+            signatureSources =
+                arrayOf(
+                    """
+                        // Signature format: 2.0
+                        package java.text {
+                          public abstract class Format implements java.lang.Cloneable java.io.Serializable {
+                            ctor protected Format();
+                          }
+                          public static class Format.Field extends java.text.AttributedCharacterIterator.Attribute {
+                            ctor protected Format.Field(String);
+                          }
+                        }
+                    """,
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package java.text;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class Format implements java.lang.Cloneable, java.io.Serializable {
+                            protected Format() { throw new RuntimeException("Stub!"); }
+                            public static class Field extends java.text.AttributedCharacterIterator.Attribute {
+                            protected Field(java.lang.String arg1) { super(""); throw new RuntimeException("Stub!"); }
+                            }
+                            }
+                        """
                     ),
                 ),
         )

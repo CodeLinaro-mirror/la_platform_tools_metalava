@@ -74,7 +74,7 @@ class CommonTypeAliasItemTest : BaseModelTest() {
         ) {
             val pkg = codebase.assertPackage("test.pkg")
 
-            val typeAlias = pkg.topLevelClasses().single { it.simpleName() == "Foo" }
+            val typeAlias = pkg.topLevelClasses.single { it.simpleName == "Foo" }
             assertThat(typeAlias.classKind).isEqualTo(ClassKind.TYPEALIAS)
 
             assertThat(pkg.allClasses().toList()).contains(typeAlias)
@@ -100,8 +100,8 @@ class CommonTypeAliasItemTest : BaseModelTest() {
             ),
         ) {
             val typeAlias = codebase.assertTypeAlias("test.pkg.Foo")
-            assertThat(typeAlias.qualifiedName()).isEqualTo("test.pkg.Foo")
-            assertThat(typeAlias.simpleName()).isEqualTo("Foo")
+            assertThat(typeAlias.qualifiedName).isEqualTo("test.pkg.Foo")
+            assertThat(typeAlias.simpleName).isEqualTo("Foo")
         }
     }
 
@@ -131,7 +131,7 @@ class CommonTypeAliasItemTest : BaseModelTest() {
 
             val internalTypeAlias = codebase.assertTypeAlias("test.pkg.InternalTypeAlias")
             assertThat(internalTypeAlias.modifiers.getVisibilityString()).isEqualTo("internal")
-            assertThat(internalTypeAlias.modifiers.annotations().single().qualifiedName)
+            assertThat(internalTypeAlias.modifiers.annotations.single().qualifiedName)
                 .isEqualTo("kotlin.PublishedApi")
         }
     }
@@ -187,9 +187,9 @@ class CommonTypeAliasItemTest : BaseModelTest() {
             ),
         ) {
             val unannotated = codebase.assertTypeAlias("test.pkg.Unannotated")
-            assertThat(unannotated.modifiers.annotations()).isEmpty()
+            assertThat(unannotated.modifiers.annotations).isEmpty()
             val annotated = codebase.assertTypeAlias("test.pkg.Annotated")
-            val annotations = annotated.modifiers.annotations()
+            val annotations = annotated.modifiers.annotations
             assertThat(annotations).hasSize(2)
             assertThat(annotations.map { it.qualifiedName })
                 .containsExactly("test.pkg.AnnoA", "test.pkg.AnnoB")
@@ -313,34 +313,34 @@ class CommonTypeAliasItemTest : BaseModelTest() {
             val oneTypeParameter = codebase.assertTypeAlias("test.pkg.OneTypeParameter")
             assertThat(oneTypeParameter.typeParameterList).hasSize(1)
             val t = oneTypeParameter.typeParameterList.single()
-            assertThat(t.name()).isEqualTo("T")
+            assertThat(t.name).isEqualTo("T")
             val listT = oneTypeParameter.aliasedType
             listT.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.util.List")
                 assertThat(arguments).hasSize(1)
                 arguments.single().assertVariableTypeItem {
                     assertThat(asTypeParameter).isEqualTo(t)
-                    assertThat(t.type()).isEqualTo(this)
+                    assertThat(t.type).isEqualTo(this)
                 }
             }
 
             val twoTypeParameter = codebase.assertTypeAlias("test.pkg.TwoTypeParameter")
             assertThat(twoTypeParameter.typeParameterList).hasSize(2)
             val k = twoTypeParameter.typeParameterList[0]
-            assertThat(k.name()).isEqualTo("K")
+            assertThat(k.name).isEqualTo("K")
             val v = twoTypeParameter.typeParameterList[1]
-            assertThat(v.name()).isEqualTo("V")
+            assertThat(v.name).isEqualTo("V")
             val mapEntryKV = twoTypeParameter.aliasedType
             mapEntryKV.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.util.Map.Entry")
                 assertThat(arguments).hasSize(2)
                 arguments[0].assertVariableTypeItem {
                     assertThat(asTypeParameter).isEqualTo(k)
-                    assertThat(k.type()).isEqualTo(this)
+                    assertThat(k.type).isEqualTo(this)
                 }
                 arguments[1].assertVariableTypeItem {
                     assertThat(asTypeParameter).isEqualTo(v)
-                    assertThat(v.type()).isEqualTo(this)
+                    assertThat(v.type).isEqualTo(this)
                 }
             }
         }

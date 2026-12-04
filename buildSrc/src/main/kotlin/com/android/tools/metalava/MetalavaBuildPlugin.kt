@@ -17,6 +17,7 @@
 package com.android.tools.metalava
 
 import com.android.build.api.dsl.Lint
+import com.android.tools.metalava.apitracking.configureApiTrackingVariants
 import com.android.tools.metalava.buildinfo.configureBuildInfoTask
 import org.gradle.api.JavaVersion
 import org.gradle.api.Plugin
@@ -31,8 +32,10 @@ import org.gradle.api.publish.maven.MavenPublication
 import org.gradle.api.publish.maven.plugins.MavenPublishPlugin
 import org.gradle.api.publish.tasks.GenerateModuleMetadata
 import org.gradle.api.tasks.ClasspathNormalizer
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.bundling.Zip
+import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.kotlin.dsl.create
@@ -40,8 +43,10 @@ import org.gradle.kotlin.dsl.get
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.setEnvironment
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.plugin.KotlinBasePluginWrapper
+import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.io.File
 import java.io.StringReader
@@ -49,6 +54,27 @@ import java.util.Properties
 
 class MetalavaBuildPlugin : Plugin<Project> {
     override fun apply(project: Project) {
+        // Assign version and group before registering plugin callbacks so plugins applied before
+        // metalava-build-plugin (such as maven-publish) observe the final coordinates immediately.
+        project.version = project.getMetalavaVersion()
+
+        // Include parent project path segments in the group for nested subprojects (e.g.
+        // ":nested:leaf" -> "com.android.tools.metalava.nested") so two nested subprojects sharing
+        // a leaf name do not collide on Gradle module coordinates during dependency resolution.
+        // Published projects must be top-level under "com.android.tools.metalava" (enforced in
+        // configurePublishing).
+        val parentPath =
+            project.path
+                .substringBeforeLast(":", missingDelimiterValue = "")
+                .removePrefix(":")
+                .replace(":", ".")
+        project.group =
+            if (parentPath.isEmpty()) {
+                "com.android.tools.metalava"
+            } else {
+                "com.android.tools.metalava.$parentPath"
+            }
+
         project.plugins.all { plugin ->
             when (plugin) {
                 is JavaPlugin -> {
@@ -56,14 +82,48 @@ class MetalavaBuildPlugin : Plugin<Project> {
                         sourceCompatibility = JavaVersion.VERSION_17
                         targetCompatibility = JavaVersion.VERSION_17
                     }
+                    project.tasks.withType(JavaCompile::class.java).configureEach { task ->
+                        task.options.compilerArgs.add("-parameters")
+                    }
                 }
                 is KotlinBasePluginWrapper -> {
+                    // Derive Kotlin module names from the full Gradle project path using '.' as
+                    // the path separator (e.g. ":metalava:model" -> "metalava.model") so nested
+                    // subprojects never collide with hyphenated top-level subprojects such as
+                    // ":metalava-model", while keeping all top-level .kotlin_module names
+                    // unchanged.
+                    val projectModuleName =
+                        project.path.removePrefix(":").replace(":", ".").ifEmpty { project.name }
+                    project.extensions
+                        .findByType(KotlinJvmProjectExtension::class.java)
+                        ?.target
+                        ?.compilations
+                        ?.configureEach { compilation ->
+                            // Preserve existing module names for top-level main compilations while
+                            // keeping non-main compilations (test, testFixtures) distinct.
+                            val compilationModuleName =
+                                if (compilation.name == KotlinCompilation.MAIN_COMPILATION_NAME) {
+                                    projectModuleName
+                                } else {
+                                    "${projectModuleName}_${compilation.name}"
+                                }
+
+                            // Configure moduleName on the compile task rather than the deprecated
+                            // compilation.compilerOptions API (which fails under -Werror).
+                            compilation.compileTaskProvider.configure { task ->
+                                if (task is KotlinCompile) {
+                                    task.compilerOptions.moduleName.set(compilationModuleName)
+                                }
+                            }
+                        }
+
                     project.tasks.withType(KotlinCompile::class.java).configureEach { task ->
                         task.compilerOptions.apply {
                             jvmTarget.set(JvmTarget.JVM_17)
                             apiVersion.set(KotlinVersion.KOTLIN_2_2)
                             languageVersion.set(KotlinVersion.KOTLIN_2_2)
                             allWarningsAsErrors.set(true)
+                            javaParameters.set(true)
                         }
                     }
                 }
@@ -75,9 +135,10 @@ class MetalavaBuildPlugin : Plugin<Project> {
 
         configureLint(project)
         configureTestTasks(project)
+        configureEmbedding(project)
+        configureVerifyPublishedArtifactsVariants(project)
+        configureApiTrackingVariants(project)
         project.configureKtfmt()
-        project.version = project.getMetalavaVersion()
-        project.group = "com.android.tools.metalava"
     }
 
     private fun configureLint(project: Project) {
@@ -97,7 +158,7 @@ class MetalavaBuildPlugin : Plugin<Project> {
         // Create a configuration that depends on :stub-annotations project so tests can
         // depend on the JAR produced by this project.
         val stubAnnotations = project.configurations.detachedConfiguration(
-            project.dependencies.create(project.project(":stub-annotations"))
+            project.dependencies.project(":stub-annotations")
         ).incoming.artifactView { }.files
 
         val testTask = project.tasks.named("test", Test::class.java)
@@ -110,6 +171,10 @@ class MetalavaBuildPlugin : Plugin<Project> {
                 zip.archiveFileName.set(testTask.map { "${it.path}.zip" })
                 zip.from(testTask.map { it.reports.junitXml.outputLocation.get() })
             }
+
+        val prebuiltsSdkDir =
+            project.isolated.rootProject.projectDirectory.dir("test-data/prebuilts-sdk").asFile
+        val androidJar = prebuiltsSdkDir.resolve("34/public/android.jar")
 
         testTask.configure { task ->
             task.jvmArgs = listOf(
@@ -128,12 +193,24 @@ class MetalavaBuildPlugin : Plugin<Project> {
             // in command line help.
             task.setEnvironment()
 
+            // Make test task depend on the prebuilts-sdk directory with relative path sensitivity
+            // so the build cache remains relocatable and edits under test-data/prebuilts-sdk
+            // invalidate the task.
+            task.inputs.dir(prebuiltsSdkDir)
+                .withPropertyName("prebuiltsSdkDir")
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+
             // Make test task depend on the stubAnnotations and normalize it as a classpath input.
             task.inputs.files(stubAnnotations)
                 .withPropertyName("stubAnnotations")
                 .withNormalizer(ClasspathNormalizer::class.java)
 
             task.doFirst {
+                // Pass test data paths at execution time so checkout-specific absolute paths are
+                // not baked into the configuration-time environment cache key.
+                task.environment["METALAVA_PREBUILTS_SDK_DIR"] = prebuiltsSdkDir.absolutePath
+                task.environment["METALAVA_ANDROID_JAR"] = androidJar.absolutePath
+
                 // Get the path to the stub-annotations jar and pass it to this in an environment
                 // variable.
                 task.environment["METALAVA_STUB_ANNOTATIONS_JAR"] =
@@ -206,6 +283,22 @@ class MetalavaBuildPlugin : Plugin<Project> {
     }
 
     private fun configurePublishing(project: Project) {
+        // Reject nested (and root) subprojects unconditionally by project path so overriding
+        // project.group in a nested build script cannot bypass flat-group publishing rules and
+        // reintroduce leaf-name collisions.
+        check(project.path != ":" && project.path.lastIndexOf(':') == 0) {
+            "Nested Metalava subproject '${project.path}' cannot be published; only top-level " +
+                "projects may apply 'maven-publish'."
+        }
+
+        // Guard in afterEvaluate against a top-level published project overriding project.group.
+        project.afterEvaluate {
+            check(project.group == "com.android.tools.metalava") {
+                "Published Metalava project '${project.path}' must use group " +
+                    "'com.android.tools.metalava', but has '${project.group}'."
+            }
+        }
+
         val projectRepo = project.layout.buildDirectory.dir("repo")
         val archiveTaskProvider =
             configurePublishingArchive(
@@ -309,18 +402,19 @@ private class VersionProviderWrapper(val versionProvider: Provider<String>) {
     }
 }
 
-private fun Project.getMetalavaVersion(): VersionProviderWrapper {
+/** Reads the `metalavaVersion` property from the root `version.properties` file lazily. */
+internal fun Project.readMetalavaVersion(): Provider<String> {
     val contents =
-        providers.fileContents(
-            isolated.rootProject.projectDirectory.file("version.properties")
-        )
-    return VersionProviderWrapper(
-        contents.asText.map {
-            val versionProps = Properties()
-            versionProps.load(StringReader(it))
-            versionProps["metalavaVersion"]!! as String
-        }
-    )
+        providers.fileContents(isolated.rootProject.projectDirectory.file("version.properties"))
+    return contents.asText.map {
+        val versionProps = Properties()
+        versionProps.load(StringReader(it))
+        versionProps["metalavaVersion"]!! as String
+    }
+}
+
+private fun Project.getMetalavaVersion(): VersionProviderWrapper {
+    return VersionProviderWrapper(readMetalavaVersion())
 }
 
 /**
@@ -331,7 +425,7 @@ internal fun getDistributionDirectory(project: Project): File {
     return if (System.getenv("DIST_DIR") != null) {
         File(System.getenv("DIST_DIR"))
     } else {
-        File(project.rootProject.projectDir, "../../out/dist")
+        File(project.isolated.rootProject.projectDirectory.asFile, "../../out/dist")
     }
 }
 

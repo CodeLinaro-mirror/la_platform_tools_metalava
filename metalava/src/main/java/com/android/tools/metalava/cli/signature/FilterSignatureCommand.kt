@@ -51,6 +51,7 @@ import com.android.tools.metalava.model.noOpAnnotationManager
 import com.android.tools.metalava.model.snapshot.NonFilteringDelegatingVisitor
 import com.android.tools.metalava.model.text.ApiFile
 import com.android.tools.metalava.model.text.ApiParseException
+import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
 import com.android.tools.metalava.model.text.EmitFileHeader
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.model.text.SignatureFile
@@ -107,6 +108,9 @@ class FilterSignatureCommand :
 
     /** Options for configuring issue reporting. */
     private val issueReportingOptions by IssueReportingOptions()
+
+    /** Options for controlling the format of the generated signature files. */
+    private val signatureFormat by SignatureFormatOptions(defaultFileFormat = null)
 
     /**
      * Signature files defining the current API from narrowest to widest API surface. The last file
@@ -191,7 +195,13 @@ class FilterSignatureCommand :
         option(
                 ARG_OUTPUT_FILE,
                 metavar = "<file>",
-                help = "The output file into which the filtered signature file will be written.",
+                help =
+                    """
+                        The output file into which the filtered signature file will be written. If
+                        neither `$ARG_FORMAT` nor `$ARG_USE_SAME_FORMAT_AS` is specified, preserves
+                        the format of the last file in `$ARG_API_FILES` (or `2.0` if empty).
+                    """
+                        .trimIndent(),
             )
             .newFile()
             .required()
@@ -202,7 +212,14 @@ class FilterSignatureCommand :
                 ARG_OUTPUT_REMOVED_FILE,
                 metavar = "<file>",
                 help =
-                    "The output file into which the filtered removed signature file will be written.",
+                    """
+                        The output file into which the filtered removed signature file will be
+                        written. If neither `$ARG_FORMAT` nor `$ARG_USE_SAME_FORMAT_AS` is
+                        specified, preserves the format of the last file in `$ARG_REMOVED_API_FILES`
+                        (falling back to the format used for `$ARG_OUTPUT_FILE` if empty or
+                        omitted).
+                    """
+                        .trimIndent(),
             )
             .newFile()
 
@@ -216,11 +233,22 @@ class FilterSignatureCommand :
                 )
             }
 
+            val computedFormat =
+                try {
+                    signatureFormat.compute()
+                } catch (e: ApiParseException) {
+                    cliError(e.message!!)
+                }
+
             val apiFlags = ApiFlagsCreator.createFromConfig(config.apiFlags)
 
-            // Preserve the FileFormat from the header of the target (last) input signature file,
-            // defaulting to V2 if the file is empty.
-            val fileFormat = parseFileFormat(apiFiles.last()) ?: FileFormat.V2
+            // Use the explicitly configured signature format if provided; otherwise preserve the
+            // FileFormat from the header of the target (last) input signature file, defaulting to
+            // V2 if the file is empty.
+            val fileFormat =
+                computedFormat.resolveFileFormat {
+                    parseFileFormat(apiFiles.last()) ?: FileFormat.V2
+                }
 
             var previousFilteredCodebase: Codebase? = null
             var currentFilteredFragment: CodebaseFragment? = null
@@ -266,6 +294,7 @@ class FilterSignatureCommand :
                     filterCodebase(
                         currentSignatureFiles,
                         fallbacks,
+                        previouslyReleasedCodebase,
                         apiFlags,
                         fileFormat,
                         reporter,
@@ -287,7 +316,8 @@ class FilterSignatureCommand :
             outputRemovedFile?.let { removedOutput ->
                 val lastRemovedHeaderFormat =
                     removedApiFiles.lastOrNull()?.let { parseFileFormat(it) }
-                val removedFileFormat = lastRemovedHeaderFormat ?: fileFormat
+                val removedFileFormat =
+                    computedFormat.resolveFileFormat { lastRemovedHeaderFormat ?: fileFormat }
                 val emitRemovedHeader =
                     if (lastRemovedHeaderFormat != null) {
                         EmitFileHeader.ALWAYS
@@ -306,6 +336,20 @@ class FilterSignatureCommand :
             }
         }
     }
+
+    /**
+     * Resolve the output [FileFormat] from this [ComputedSignatureFormatOptions], using [fallback]
+     * if neither [ARG_FORMAT] nor [ARG_USE_SAME_FORMAT_AS] was specified, and reporting any
+     * [ApiParseException] as a CLI error.
+     */
+    private fun ComputedSignatureFormatOptions.resolveFileFormat(
+        fallback: () -> FileFormat,
+    ): FileFormat =
+        try {
+            fileFormat(fallback)
+        } catch (e: ApiParseException) {
+            cliError(e.message!!)
+        }
 
     /**
      * Parse the [FileFormat] header of [file], returning `null` if the file is empty or has no
@@ -419,12 +463,14 @@ class FilterSignatureCommand :
     }
 
     /**
-     * Parse [currentSignatureFiles] into a [Codebase] and filter it using [apiFlags] and
-     * [fallbackCodebases].
+     * Parse [currentSignatureFiles] into a [Codebase] and filter it using [apiFlags],
+     * [fallbackCodebases], and optional [previouslyReleasedCodebase] (used to restore previously
+     * released members lost when supertypes or pulled-up ancestor members are reverted).
      */
     private fun filterCodebase(
         currentSignatureFiles: List<SignatureFile>,
         fallbackCodebases: List<Codebase>,
+        previouslyReleasedCodebase: Codebase?,
         apiFlags: ApiFlags?,
         fileFormat: FileFormat,
         reporter: Reporter,
@@ -455,7 +501,7 @@ class FilterSignatureCommand :
         codebase.accept(
             object : BaseItemVisitor() {
                 override fun visitSelectableItem(item: SelectableItem) {
-                    if (item.containingClass()?.let { it in droppedItems } == true) {
+                    if (item.containingClass?.let { it in droppedItems } == true) {
                         droppedItems.add(item)
                         return
                     }
@@ -498,6 +544,11 @@ class FilterSignatureCommand :
             fragment.snapshotIncludingRevertedItems(
                 referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
                 revertItemGetter = { revertItems[it] },
+                isRevertedPredicate = { it in droppedItems || it in revertItems },
+                previouslyReleasedCodebase = previouslyReleasedCodebase,
+                memberReferenceFilter =
+                    ApiSurfacePredicate.wholeCoreApi(codebase.config.apiSurfaces.main),
+                addAdditionalOverrides = fileFormat[ADD_ADDITIONAL_OVERRIDES],
             )
 
         // Strip any annotations from the snapshot that should not be written to a signature file
@@ -543,12 +594,12 @@ class FilterSignatureCommand :
                         ))
             ) {
                 val annotation =
-                    current.modifiers.annotations().firstOrNull {
+                    current.modifiers.annotations.firstOrNull {
                         it.qualifiedName == ANDROID_FLAGGED_API
                     }
                 if (annotation != null) return annotation
             }
-            current = current.containingClass()
+            current = current.containingClass
         }
         return null
     }

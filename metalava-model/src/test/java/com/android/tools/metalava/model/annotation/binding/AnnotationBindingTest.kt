@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.annotation.binding
 
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -47,7 +48,7 @@ class AnnotationBindingTest {
             }
 
         assertEquals(
-            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleConstructors; please annotate one with @BindingConstructor",
+            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleConstructors; please annotate one with @BindingConstructor or @ApiBindingConstructor",
             exception.message
         )
     }
@@ -65,7 +66,7 @@ class AnnotationBindingTest {
             }
 
         assertEquals(
-            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleAnnotatedConstructors that are annotated with @BindingConstructor, please annotate only one",
+            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleAnnotatedConstructors that are annotated with @BindingConstructor or @ApiBindingConstructor, please annotate only one",
             exception.message
         )
     }
@@ -105,5 +106,58 @@ class AnnotationBindingTest {
     fun `Test parameter with unsupported type`() {
         // Just ignores the unsupported type for now.
         AnnotationBinding(UnsupportedType::class, null)
+    }
+
+    @Suppress("ArrayInDataClass")
+    data class UnsupportedGenericArray(val arr: Array<Pair<Int, Int>>)
+
+    @Test
+    fun `Test parameter with generic array type is ignored`() {
+        AnnotationBinding(UnsupportedGenericArray::class, null)
+    }
+
+    @JvmInline value class InlineInt(val value: Int)
+
+    data class UnsupportedValueClassParameter(val inlineInt: InlineInt)
+
+    data class BoxedValueClassParameter(
+        val inlineInt: InlineInt? = InlineInt(8),
+        val value: String,
+    )
+
+    data class ListOfValueClassParameter(val values: List<InlineInt>)
+
+    @Test
+    fun `Test List of value class type is rejected`() {
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                AnnotationBinding(ListOfValueClassParameter::class, null)
+            }
+        assertTrue(exception.message!!.startsWith("unsupported element type: "))
+    }
+
+    @Test
+    fun `Test parameter with value class type`() {
+        val targetException =
+            assertThrows(IllegalStateException::class.java) {
+                AnnotationBinding(InlineInt::class, null)
+            }
+        assertEquals(
+            "Cannot create an instance of value class com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.InlineInt",
+            targetException.message,
+        )
+
+        for (kClass in
+            listOf(
+                UnsupportedValueClassParameter::class,
+                BoxedValueClassParameter::class,
+            )) {
+            val exception =
+                assertThrows(IllegalStateException::class.java) { AnnotationBinding(kClass, null) }
+            assertEquals(
+                "Cannot create an instance of ${kClass.java.canonicalName} as its binding constructor has value class parameters",
+                exception.message,
+            )
+        }
     }
 }

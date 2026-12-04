@@ -86,14 +86,11 @@ class MultipleFileTest : BaseTextCodebaseTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val fields = testClass.fields()
+            val fields = testClass.fields
 
             assertEquals(1, fields.size)
             val testField = testClass.assertField("FIELD")
-            assertEquals(
-                "[@androidx.annotation.Extra]",
-                testField.modifiers.annotations().toString()
-            )
+            assertEquals("[@androidx.annotation.Extra]", testField.modifiers.annotations.toString())
         }
     }
 }

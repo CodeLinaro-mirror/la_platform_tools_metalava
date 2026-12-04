@@ -60,7 +60,7 @@ class CommonValueTest : BaseModelTest() {
                 ),
             )
         ) {
-            val value = codebase.assertClass("test.pkg.Test").methods().single().defaultValue
+            val value = codebase.assertClass("test.pkg.Test").methods.single().defaultValue
             assertNotNull(value)
             assertEquals(
                 "test.other.Other.Friend.FIELD",
@@ -90,7 +90,7 @@ class CommonValueTest : BaseModelTest() {
         ) {
             val intValueClass = codebase.assertClass("test.pkg.IntValue")
             val fooMethod = intValueClass.assertMethod("foo", emptyList())
-            val anno = fooMethod.modifiers.annotations().single()
+            val anno = fooMethod.modifiers.annotations.single()
             val classValue = anno.attributes.single()
             assertEquals(classValue.name, "classValue")
             assertEquals(classValue.value.toValueString(), "test.pkg.ClassWithTypeParam.class")
@@ -122,7 +122,7 @@ class CommonValueTest : BaseModelTest() {
             ),
         ) {
             val testItem = codebase.assertPackage("test.pkg")
-            val annotationItem = testItem.modifiers.annotations().single()
+            val annotationItem = testItem.modifiers.annotations.single()
             val annotationAttribute = annotationItem.attributes.single()
             val value = annotationAttribute.value
             assertEquals(fieldReferenceValue("test.pkg.Anno", "CONSTANT"), value)
@@ -159,12 +159,51 @@ class CommonValueTest : BaseModelTest() {
             ),
         ) {
             val testItem = codebase.assertClass("test.pkg.Test")
-            val fieldItem = testItem.fields().single()
-            val annotationItem = fieldItem.type().modifiers.annotations.single()
+            val fieldItem = testItem.fields.single()
+            val annotationItem = fieldItem.type.modifiers.annotations.single()
             val annotationAttribute = annotationItem.attributes.single()
             val value = annotationAttribute.value
             assertEquals(fieldReferenceValue("test.pkg.Anno", "CONSTANT"), value)
             assertEquals(37, value.asLiteralValue()?.underlyingValue)
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test use field reference in a type annotation on nested class`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        import java.lang.annotation.ElementType;
+                        import java.lang.annotation.Target;
+                        @Target(ElementType.TYPE_USE)
+                        public @interface Anno {
+                            int value();
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Outer {
+                            public static class Inner {
+                                public static final int INNER_CONSTANT = 42;
+                                public @Anno(INNER_CONSTANT) int field;
+                            }
+                        }
+                    """,
+                ),
+            ),
+        ) {
+            val innerClass = codebase.assertClass("test.pkg.Outer.Inner")
+            val fieldItem = innerClass.assertField("field")
+            val annotationItem = fieldItem.type.modifiers.annotations.single()
+            val annotationAttribute = annotationItem.attributes.single()
+            val value = annotationAttribute.value
+            assertEquals(fieldReferenceValue("test.pkg.Outer.Inner", "INNER_CONSTANT"), value)
+            assertEquals(42, value.asLiteralValue()?.underlyingValue)
         }
     }
 
@@ -193,7 +232,7 @@ class CommonValueTest : BaseModelTest() {
             ),
         ) {
             val anno = codebase.assertClass("test.pkg.Anno")
-            val method = anno.methods().single()
+            val method = anno.methods.single()
             val value = method.defaultValue as ClassObjectValue
             val arrayType = value.typeItem as ArrayTypeItem
 

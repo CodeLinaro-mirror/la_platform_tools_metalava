@@ -184,10 +184,10 @@ class CommonTypeStringTest : BaseModelTest() {
                     annotationManager = noOpAnnotationManager,
                 ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
-            val param = method.parameters().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
+            val param = method.parameters.single()
             val type =
-                param.type().let { unfilteredType ->
+                param.type.let { unfilteredType ->
                     val filter = parameters.filter ?: return@let unfilteredType
                     unfilteredType.transform(filter.typeUseAnnotationFilter())
                 }
@@ -1126,5 +1126,5 @@ class CommonTypeStringTest : BaseModelTest() {
 /** [FilterPredicate] that filters out nullness annotations. */
 private object RemoveNullnessAnnotationsPredicate : FilterPredicate() {
     override fun test(t: SelectableItem): Boolean =
-        (t as? ClassItem)?.qualifiedName()?.let { name -> isNullnessAnnotation(name) } != true
+        (t as? ClassItem)?.qualifiedName?.let { name -> isNullnessAnnotation(name) } != true
 }

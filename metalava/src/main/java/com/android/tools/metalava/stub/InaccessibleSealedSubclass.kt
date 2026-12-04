@@ -66,12 +66,12 @@ internal class InaccessibleSealedSubclass(
         // `final` or adding a non-empty permits for `sealed`.
         writer.write("abstract non-sealed class ")
         writer.write(simpleName)
-        if (sealedClassItem.isInterface()) {
+        if (sealedClassItem.isInterface) {
             writer.write(" implements ")
         } else {
             writer.write(" extends ")
         }
-        writer.write(sealedClassItem.type().asErasedType().toTypeString())
+        writer.write(sealedClassItem.type.asErasedType().toTypeString())
         writer.write(" {\n")
 
         // Write the subclass's constructor.
@@ -82,7 +82,7 @@ internal class InaccessibleSealedSubclass(
         // Delegate to the sealed class constructor. This will only be needed when the sealed class
         // is concrete, as abstract sealed class stubs only have a package level empty constructor.
         stubConstructorManager.optionalStubConstructor(sealedClassItem)?.let { superConstructor ->
-            if (superConstructor.parameters().isNotEmpty()) {
+            if (superConstructor.parameters.isNotEmpty()) {
                 writeConstructorDelegate(writer, delegatingConstructor = null, superConstructor)
             }
         }
@@ -140,21 +140,21 @@ internal class InaccessibleSealedSubclassManager(
         val simpleName = buildString {
             append(NON_EXHAUSTIVE_SUBCLASS_NAME)
 
-            while (containingClass?.isInterface() == true) {
+            while (containingClass?.isInterface == true) {
                 // Prepend an "_" to separate the interface name from the current name.
                 insert(0, "_")
                 // Prepend the interface name before the "_".
-                insert(0, containingClass.simpleName())
+                insert(0, containingClass.simpleName)
 
                 // Check the next outermost containing class.
-                containingClass = containingClass.containingClass()
+                containingClass = containingClass.containingClass
             }
         }
 
         // Construct a [ClassTypeItem] for the subclass type that will be used in the permits list.
         val subclassType =
             if (containingClass == null) {
-                val qualifiedPackageName = sealedClassItem.containingPackage().qualifiedName()
+                val qualifiedPackageName = sealedClassItem.containingPackage.qualifiedName
                 TypeItem.createClassType(
                     TypeModifiers.emptyNonNullModifiers,
                     qualifiedName = "$qualifiedPackageName.$simpleName",
@@ -164,9 +164,9 @@ internal class InaccessibleSealedSubclassManager(
             } else {
                 TypeItem.createClassType(
                     TypeModifiers.emptyNonNullModifiers,
-                    qualifiedName = "${containingClass.qualifiedName()}.$simpleName",
+                    qualifiedName = "${containingClass.qualifiedName}.$simpleName",
                     arguments = emptyList(),
-                    outerClassType = containingClass.type().asErasedType(),
+                    outerClassType = containingClass.type.asErasedType(),
                 )
             }
 

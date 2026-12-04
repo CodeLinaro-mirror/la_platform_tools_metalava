@@ -195,10 +195,10 @@ interface Assertions {
         requiredTargetLanguage: TargetLanguage? = null,
     ): T {
         val callableItem = singleOrNull {
-            it.name() == callableName &&
-                it.parameters().size == parameters.size &&
-                it.parameters().zip(parameters).all { (parameterItem, expectedTypeString) ->
-                    parameterItem.type().toTypeString() == expectedTypeString
+            it.name == callableName &&
+                it.parameters.size == parameters.size &&
+                it.parameters.zip(parameters).all { (parameterItem, expectedTypeString) ->
+                    parameterItem.type.toTypeString() == expectedTypeString
                 } &&
                 (requiredTargetLanguage == null || requiredTargetLanguage in it.targetLanguages)
         }
@@ -229,7 +229,7 @@ interface Assertions {
         parameters: List<String>,
         requiredTargetLanguage: TargetLanguage? = null,
     ): MethodItem {
-        return methods().assertCallable(methodName, parameters, requiredTargetLanguage)
+        return methods.assertCallable(methodName, parameters, requiredTargetLanguage)
     }
 
     /**
@@ -245,7 +245,7 @@ interface Assertions {
         parameters: List<String>,
         requiredTargetLanguage: TargetLanguage? = null,
     ): ConstructorItem {
-        return constructors().assertCallable(simpleName(), parameters, requiredTargetLanguage)
+        return constructors.assertCallable(simpleName, parameters, requiredTargetLanguage)
     }
 
     /**
@@ -260,15 +260,15 @@ interface Assertions {
         contextParameterTypeStrings: List<String> = emptyList(),
     ): PropertyItem {
         val propertyItem =
-            properties().firstOrNull {
-                it.name() == propertyName &&
+            properties.firstOrNull {
+                it.name == propertyName &&
                     it.receiver?.toTypeString(TypeStringConfiguration.DEFAULT_KOTLIN_NULLS) ==
                         receiverTypeString &&
                     contextParameterTypeStrings ==
                         it.contextParameters.map { contextParameter ->
-                            contextParameter
-                                .type()
-                                .toTypeString(TypeStringConfiguration.DEFAULT_KOTLIN_NULLS)
+                            contextParameter.type.toTypeString(
+                                TypeStringConfiguration.DEFAULT_KOTLIN_NULLS
+                            )
                         }
             }
         assertNotNull(
@@ -329,7 +329,7 @@ interface Assertions {
 
     /** Make sure that [this] contains a [TypeParameterItem] called [name], returning it. */
     fun TypeParameterListOwner.assertTypeParameter(name: String): TypeParameterItem {
-        val found = typeParameterList.find { it.name() == name }
+        val found = typeParameterList.find { it.name == name }
         assertNotNull(
             found,
             message =
@@ -345,10 +345,10 @@ interface Assertions {
     ) {
         val bounds = buildString {
             for (typeParameterItem in typeParameterList) {
-                this.append(typeParameterItem.name())
+                this.append(typeParameterItem.name)
                 this.append(" -> ")
                 append(
-                    typeParameterItem.typeBounds().map {
+                    typeParameterItem.typeBounds.map {
                         it.testTypeString(
                             annotations = true,
                             kotlinStyleNulls = true,
@@ -375,18 +375,16 @@ interface Assertions {
      * style nulls but not Kotlin types.
      */
     fun CallableItem.kotlinLikeDescription(): String = buildString {
-        if (isConstructor()) {
+        if (isConstructor) {
             append("constructor ")
         } else {
             append("fun ")
         }
-        append(name())
+        append(name)
         append("(")
-        parameters().joinTo(this) {
-            "${it.name()}: ${it.type().testTypeString(kotlinStyleNulls = true)}"
-        }
+        parameters.joinTo(this) { "${it.name}: ${it.type.testTypeString(kotlinStyleNulls = true)}" }
         append("): ")
-        append(returnType().testTypeString(kotlinStyleNulls = true))
+        append(returnType.testTypeString(kotlinStyleNulls = true))
     }
 
     /** Get the [AnnotationAttribute] from the [AnnotationItem], failing if it does not exist. */
@@ -407,7 +405,7 @@ interface Assertions {
 
     /** Get the list of fully qualified annotation names associated with the [Item]. */
     fun Item.annotationNames(): List<String?> {
-        return modifiers.annotations().map { it.qualifiedName }
+        return modifiers.annotations.map { it.qualifiedName }
     }
 
     /**

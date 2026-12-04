@@ -26,16 +26,8 @@ com.android.tools.metalava.model.testsuite.methoditem.CommonMethodModifierTest
 com.android.tools.metalava.model.testsuite.multiplatform.CommonMultiplatformTypeParameterItemTest
   Type parameter with different names per source set[text]
 
-com.android.tools.metalava.model.testsuite.parameteritem.CommonParameterItemTest
-  Test publicName reports correct name when called on binary class - Object#equals[turbine]
-  Test publicName reports correct name when called on binary class - ViewGroup#onLayout[turbine]
-
 com.android.tools.metalava.model.testsuite.parameteritem.CommonParameterKindTest
   Kind for parameters on function with all kinds of parameters[psi,kotlin]
-
-com.android.tools.metalava.model.testsuite.typeitem.CommonParameterizedInvalidTypeTest
-  Test invalid source reference[turbine,genericStringInnerNumber - generic defined but inner undefined]
-  Test invalid source reference[turbine,otherNested - other defined but nested undefined]
 
 com.android.tools.metalava.model.testsuite.typeitem.CommonParameterizedTypeVariableNullabilityTest
   Test type variable as type argument of inner class type[text,KOTLIN_STYLE_NULLS,non-nullable variable]
@@ -74,9 +66,6 @@ com.android.tools.metalava.model.testsuite.value.CommonParameterizedFieldWriteWi
   testLegacySource[psi,kotlin,source,unsigned int - expression]
   testLegacySource[text,source,byte - cast]
   testLegacySource[text,source,short - cast]
-
-com.android.tools.metalava.model.testsuite.value.CommonValueTest
-  Test use field reference in a type annotation[turbine]
 
 com.android.tools.metalava.model.testsuite.value.ParameterizedValueParserTest
   Test parse[text,Default,byte - cast,signatureExpression,jar]

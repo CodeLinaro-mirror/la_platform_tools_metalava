@@ -23,6 +23,7 @@ import com.android.tools.metalava.GENERAL_REPORTING_OPTIONS_HELP
 import com.android.tools.metalava.KnownApiSurface
 import com.android.tools.metalava.MISCELLANEOUS_OPTIONS_HELP
 import com.android.tools.metalava.NULLABILITY_VALIDATION_HELP
+import com.android.tools.metalava.PROGUARD_OPTIONS_HELP
 import com.android.tools.metalava.SIGNATURE_FILE_OPTIONS_HELP
 import com.android.tools.metalava.STUB_GENERATION_OPTIONS_HELP
 import com.android.tools.metalava.cli.common.COMMON_BASELINE_OPTIONS_HELP
@@ -34,6 +35,7 @@ import com.android.tools.metalava.cli.lint.API_LINT_OPTIONS_HELP
 import com.android.tools.metalava.cli.signature.SIGNATURE_FORMAT_OPTIONS_HELP
 import com.android.tools.metalava.cli.util.SingleSurfaceOptions.Companion.optionsForSurface
 import com.android.tools.metalava.testing.java
+import kotlin.test.assertNull
 import org.junit.Test
 
 /**
@@ -41,6 +43,37 @@ import org.junit.Test
  * [MultiSurfaceCommand]).
  */
 class MultiSurfaceCommandTest : BaseMultiSurfaceCommandTest() {
+    private val expectedSingleSurfaceHelp =
+        """
+            The multi-surface command is currently experimental
+
+            Usage: metalava multi-surface single-surface [options]
+
+              Performs operations on a single API surface.
+
+            Options:
+              -h, -?, --help                             Show this message and exit
+        """
+            .trimIndent() +
+            "\n\n" +
+            listOf(
+                    NULLABILITY_VALIDATION_HELP,
+                    ISSUE_REPORTING_OPTIONS_HELP,
+                    COMMON_BASELINE_OPTIONS_HELP,
+                    GENERAL_REPORTING_OPTIONS_HELP,
+                    API_SELECTION_OPTIONS_HELP,
+                    API_LINT_OPTIONS_HELP,
+                    MULTIPLATFORM_OPTIONS_HELP,
+                    COMPATIBILITY_CHECK_OPTIONS_HELP,
+                    SIGNATURE_FILE_OPTIONS_HELP,
+                    SIGNATURE_FORMAT_OPTIONS_HELP,
+                    STUB_GENERATION_OPTIONS_HELP,
+                    API_LEVELS_GENERATION_OPTIONS_HELP,
+                    PROGUARD_OPTIONS_HELP,
+                    MISCELLANEOUS_OPTIONS_HELP,
+                )
+                .joinToString("\n\n")
+
     @Test
     fun `Test multi-surface help`() {
         commandTest {
@@ -72,35 +105,24 @@ class MultiSurfaceCommandTest : BaseMultiSurfaceCommandTest() {
         commandTest {
             args += listOf("multi-surface", "single-surface", "--help")
 
-            expectedStdout =
-                """
-                The multi-surface command is currently experimental
+            expectedStdout = expectedSingleSurfaceHelp
+        }
+    }
 
-                Usage: metalava multi-surface single-surface [options]
+    @Test
+    fun `Test single-surface help does not initialize environment manager`() {
+        commandTest {
+            args += listOf("multi-surface", "single-surface", "--help")
 
-                  Performs operations on a single API surface.
+            expectedStdout = expectedSingleSurfaceHelp
 
-                Options:
-                  -h, -?, --help                             Show this message and exit
-                """
-                    .trimIndent() +
-                    "\n\n" +
-                    listOf(
-                            NULLABILITY_VALIDATION_HELP,
-                            ISSUE_REPORTING_OPTIONS_HELP,
-                            COMMON_BASELINE_OPTIONS_HELP,
-                            GENERAL_REPORTING_OPTIONS_HELP,
-                            API_SELECTION_OPTIONS_HELP,
-                            API_LINT_OPTIONS_HELP,
-                            MULTIPLATFORM_OPTIONS_HELP,
-                            COMPATIBILITY_CHECK_OPTIONS_HELP,
-                            SIGNATURE_FILE_OPTIONS_HELP,
-                            SIGNATURE_FORMAT_OPTIONS_HELP,
-                            STUB_GENERATION_OPTIONS_HELP,
-                            API_LEVELS_GENERATION_OPTIONS_HELP,
-                            MISCELLANEOUS_OPTIONS_HELP,
-                        )
-                        .joinToString("\n\n")
+            verify {
+                val sharedOptions =
+                    requireNotNull(
+                        command.currentContext.findObject<MultiSurfaceCommand.SharedOptions>()
+                    )
+                assertNull(sharedOptions.environmentManager)
+            }
         }
     }
 

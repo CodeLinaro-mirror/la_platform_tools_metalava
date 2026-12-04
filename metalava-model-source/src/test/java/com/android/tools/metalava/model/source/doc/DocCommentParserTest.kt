@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.model.source.doc
 
+import com.android.tools.metalava.model.api.flags.ApiFlagAction
+import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.source.javadoc.BarTagData
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.javadoc.TextContainsAnyVisitor
@@ -523,6 +525,8 @@ class DocCommentParserTest : BaseDocCommentTest() {
             expectedIssues =
                 """
                     10:5: Cannot use 'inheritDoc' as a block tag [InvalidTagForm]
+                    23:9: Could not resolve '#field' as there is no containing class [UnresolvedLink]
+                    24:9: Could not resolve '#Class()' as there is no containing class [UnresolvedLink]
                 """,
         )
     }
@@ -1025,5 +1029,50 @@ class DocCommentParserTest : BaseDocCommentTest() {
                 """
             )
         }
+    }
+
+    @Test
+    fun `Test @deprecated section lazily combines deprecatedSectionFlagState`() {
+        val text =
+            """
+                /**
+                 * Main {@link MainRef}.
+                 * @deprecated Use {@link DepRef}.
+                 * @if (flag(Flags.IF_FLAG)) {
+                 *     :@deprecated Also {@link IfDepRef}.
+                 * }
+                 * @see SeeRef
+                 */
+            """
+                .trimIndent()
+        val context =
+            createDocContext(
+                text = text,
+                flagActions = mapOf("Flags.IF_FLAG" to ApiFlagAction.KEEP),
+            )
+
+        // Parse the outer comment structure BEFORE setting `deprecatedFlagState`, matching how
+        // `SourceSelectedApi.initialize()` checks `hasBlockTagOfType("deprecated")` before marking
+        // the item deprecated.
+        val docComment = DocCommentParser.parseText(context, text, context.reporter)
+        assertTrue(docComment.hasBlockTagOfType("deprecated"))
+
+        val depFlag = FlagState.additionFlag("Flags.DEP_FLAG", ApiFlagAction.KEEP)
+        val ifFlag = FlagState.additionFlag("Flags.IF_FLAG", ApiFlagAction.KEEP)
+        context.deprecatedFlagState = depFlag
+
+        docComment.description
+        docComment.blockTagSections.forEach { it.description }
+        assertJavadocParserIssues("")
+
+        assertEquals(
+            listOf(
+                "resolved.MainRef" to FlagState.NONE,
+                "resolved.DepRef" to depFlag,
+                "resolved.IfDepRef" to (ifFlag combineWith depFlag),
+                "resolved.SeeRef" to FlagState.NONE,
+            ),
+            context.checkedReferences,
+        )
     }
 }

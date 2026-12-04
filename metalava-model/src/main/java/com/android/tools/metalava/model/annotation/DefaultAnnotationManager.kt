@@ -99,8 +99,8 @@ class DefaultAnnotationManager(private val config: Config = Config()) : BaseAnno
          */
         val apiFlags: ApiFlags? = null,
 
-        /** Map from annotation class qualified name to its targets. */
-        val annotationClassTargets: Map<String, Set<AnnotationTarget>> = emptyMap(),
+        /** Configured settings for annotation classes and package prefixes. */
+        val annotationClassSettings: AnnotationClassSettings = AnnotationClassSettings.EMPTY,
     )
 
     override val apiSurfaceSelector = config.apiSurfaceSelector
@@ -378,17 +378,21 @@ class DefaultAnnotationManager(private val config: Config = Config()) : BaseAnno
          ANNOTATION_EXTERNAL
         else ANNOTATION_EXTERNAL_ONLY
 
-    /** Map of annotation class qualified name to its targets. */
-    private val annotationClassTargets: Map<String, Set<AnnotationTarget>> = buildMap {
-        putAll(DEFAULT_ANNOTATION_CLASS_TARGETS)
-        // The typedef annotations are special: they should not be in the signature
-        // files, but we want to include them in the external annotations file such that
-        // tools can enforce them.
-        for (name in TYPEDEF_ANNOTATION_NAMES) {
-            put(name, typedefAnnotationTargets)
+    /** Settings for annotation classes and package prefixes. */
+    private val annotationClassSettings: AnnotationClassSettings =
+        AnnotationClassSettings.build {
+            for ((name, targets) in DEFAULT_ANNOTATION_CLASS_TARGETS) {
+                put(name, AnnotationClassProperties(targets = targets))
+            }
+            // The typedef annotations are special: they should not be in the signature
+            // files, but we want to include them in the external annotations file such that
+            // tools can enforce them.
+            val typedefProperties = AnnotationClassProperties(targets = typedefAnnotationTargets)
+            for (name in TYPEDEF_ANNOTATION_NAMES) {
+                put(name, typedefProperties)
+            }
+            putAll(config.annotationClassSettings)
         }
-        putAll(config.annotationClassTargets)
-    }
 
     /**
      * The applicable targets for the [annotation].
@@ -406,7 +410,7 @@ class DefaultAnnotationManager(private val config: Config = Config()) : BaseAnno
             return annotation.apiFlag?.annotationTargets ?: ANNOTATION_IN_ALL_STUBS
         }
 
-        val targets = annotationClassTargets[qualifiedName]
+        val targets = annotationClassSettings[qualifiedName]?.targets
         if (targets != null) {
             return targets
         }
@@ -447,7 +451,7 @@ class DefaultAnnotationManager(private val config: Config = Config()) : BaseAnno
             return NO_ANNOTATION_TARGETS
         }
 
-        if (cls.isAnnotationType()) {
+        if (cls.isAnnotationType) {
             val retention = cls.annotationClass.retention
             if (
                 retention == AnnotationRetention.RUNTIME ||
@@ -655,7 +659,7 @@ private class LazyAnnotationInfo(
         lazy(LazyThreadSafetyMode.NONE) {
             isDirectlyExperimental(qualifiedName) ||
                 checkResolvedAnnotationClass {
-                    it.modifiers.annotations().any { metaAnnotation ->
+                    it.modifiers.annotations.any { metaAnnotation ->
                         isDirectlyExperimental(metaAnnotation.qualifiedName)
                     }
                 }

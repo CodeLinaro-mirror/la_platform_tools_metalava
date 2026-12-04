@@ -73,7 +73,7 @@ internal class PropertySourceSelectedApi(
      */
     private fun isExplicitlyHidden(field: FieldItem): Boolean {
         var hide = false
-        for (annotationItem in field.modifiers.annotations()) {
+        for (annotationItem in field.modifiers.annotations) {
             annotationItem.surfaceData?.let { surfaceData ->
                 when (surfaceData.effect) {
                     Effect.SHOW -> return false

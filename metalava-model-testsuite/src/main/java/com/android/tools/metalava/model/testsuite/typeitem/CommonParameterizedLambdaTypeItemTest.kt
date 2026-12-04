@@ -64,33 +64,32 @@ class CommonParameterizedLambdaTypeItemTest : BaseModelTest() {
                 "class Test<T> { fun method(p: $kotlinType) {} }"
 
             override fun extractType(classItem: ClassItem) =
-                classItem.methods().single().parameters().single().type()
+                classItem.methods.single().parameters.single().type
         },
         RETURN {
             override fun declaration(kotlinType: String) =
                 "interface Test<T> { fun method(): $kotlinType }"
 
-            override fun extractType(classItem: ClassItem) =
-                classItem.methods().single().returnType()
+            override fun extractType(classItem: ClassItem) = classItem.methods.single().returnType
         },
         FIELD {
             override fun declaration(kotlinType: String) =
                 "class Test<T>(@JvmField val field: $kotlinType)"
 
-            override fun extractType(classItem: ClassItem) = classItem.fields().single().type()
+            override fun extractType(classItem: ClassItem) = classItem.fields.single().type
         },
         PROPERTY {
             override fun declaration(kotlinType: String) =
                 "interface Test<T> { val property: $kotlinType }"
 
-            override fun extractType(classItem: ClassItem) = classItem.properties().single().type()
+            override fun extractType(classItem: ClassItem) = classItem.properties.single().type
         },
         SUPERTYPE {
             override val isLambdaTypeItem: Boolean = false
 
             override fun declaration(kotlinType: String) = "interface Test<T> : $kotlinType"
 
-            override fun extractType(classItem: ClassItem) = classItem.interfaceTypes().single()
+            override fun extractType(classItem: ClassItem) = classItem.interfaceTypes.single()
         },
         ;
 
