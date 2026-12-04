@@ -386,7 +386,7 @@ internal class ParsedConstructor(
     val targetLanguages: Set<TargetLanguage>,
 
     /** Parsed type parameters declared directly on this constructor. */
-    val typeParameters: List<ParsedTypeParameter>,
+    val parsedTypeParameters: List<ParsedTypeParameter>,
 
     /** Full [ErasedTypeScope] in effect inside this constructor signature. */
     val typeScope: ErasedTypeScope,
@@ -435,7 +435,7 @@ internal class ParsedConstructor(
             name = name,
             modifiers = modifiers,
             targetLanguages = targetLanguages,
-            typeParameters = typeParameters,
+            parsedTypeParameters = parsedTypeParameters,
             typeScope = typeScope,
             parameters = parameters.map { it.copyUnbound() },
             throwsTypes = throwsTypes,
@@ -452,7 +452,7 @@ internal class ParsedMethod(
     val targetLanguages: Set<TargetLanguage>,
 
     /** Parsed type parameters declared directly on this method. */
-    val typeParameters: List<ParsedTypeParameter>,
+    val parsedTypeParameters: List<ParsedTypeParameter>,
 
     /** Full [ErasedTypeScope] in effect inside this method signature. */
     val typeScope: ErasedTypeScope,
@@ -490,7 +490,7 @@ internal class ParsedMethod(
         get() = owner
 
     override val hasTypeParameters: Boolean
-        get() = typeParameters.isNotEmpty()
+        get() = parsedTypeParameters.isNotEmpty()
 
     override val itemDescription: String
         get() =
@@ -502,7 +502,7 @@ internal class ParsedMethod(
             name = name,
             modifiers = modifiers,
             targetLanguages = targetLanguages,
-            typeParameters = typeParameters,
+            parsedTypeParameters = parsedTypeParameters,
             typeScope = typeScope,
             returnType = returnType,
             parameters = parameters.map { it.copyUnbound() },

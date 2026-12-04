@@ -300,7 +300,7 @@ internal class SingleClassCollector(
                 name = name,
                 modifiers = modifiers,
                 targetLanguages = targetLanguages,
-                typeParameters = typeParameters,
+                parsedTypeParameters = typeParameters,
                 typeScope = callableScope,
                 parameters = parameters.map { it.toStreamingParameter(callableScope) },
                 throwsTypes =
@@ -345,7 +345,7 @@ internal class SingleClassCollector(
                 name = name,
                 modifiers = modifiers,
                 targetLanguages = targetLanguages,
-                typeParameters = typeParameters,
+                parsedTypeParameters = typeParameters,
                 typeScope = callableScope,
                 returnType = ParsedSignatureType.create(returnTypeString.type, callableScope),
                 parameters = parameters.map { it.toStreamingParameter(callableScope) },

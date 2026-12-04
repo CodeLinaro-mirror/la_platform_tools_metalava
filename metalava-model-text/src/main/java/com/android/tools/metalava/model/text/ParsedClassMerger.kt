@@ -290,9 +290,9 @@ internal class ParsedClassMerger(
                 CallableSignatureKey(
                     name = ctor.name,
                     parameterTypes = formatParameterTypes(ctor.parameters, ctor.targetLanguages),
-                    typeParameterCount = ctor.typeParameters.size,
+                    typeParameterCount = ctor.parsedTypeParameters.size,
                     typeParameterBounds =
-                        ctor.typeParameters.map { normalizeBounds(it, ctor.typeScope) },
+                        ctor.parsedTypeParameters.map { normalizeBounds(it, ctor.typeScope) },
                     targetLanguages = ctor.targetLanguages,
                 )
 
@@ -302,9 +302,9 @@ internal class ParsedClassMerger(
                     name = method.name,
                     parameterTypes =
                         formatParameterTypes(method.parameters, method.targetLanguages),
-                    typeParameterCount = method.typeParameters.size,
+                    typeParameterCount = method.parsedTypeParameters.size,
                     typeParameterBounds =
-                        method.typeParameters.map { normalizeBounds(it, method.typeScope) },
+                        method.parsedTypeParameters.map { normalizeBounds(it, method.typeScope) },
                     targetLanguages = method.targetLanguages,
                 )
 
