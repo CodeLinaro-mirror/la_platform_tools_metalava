@@ -533,9 +533,6 @@ private class PostTransformDelegate<I, O>(
     override val value: O
         get() = transform(delegate.value)
 
-    // TODO(b/593758618): Remove suppression after upgrading to Clikt 5, which names the parameter
-    // `property`.
-    @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
     override fun provideDelegate(
         thisRef: ParameterHolder,
         property: KProperty<*>,
@@ -692,9 +689,6 @@ private fun checkStructuredOptionNames(names: Set<String>) {
 class StructuredOptionName<T>(private val delegate: OptionDelegate<T>) :
     OptionDelegate<T> by delegate {
 
-    // TODO(b/593758618): Remove suppression after upgrading to Clikt 5, which names the parameter
-    // `property`.
-    @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
     override fun provideDelegate(
         thisRef: ParameterHolder,
         property: KProperty<*>,
