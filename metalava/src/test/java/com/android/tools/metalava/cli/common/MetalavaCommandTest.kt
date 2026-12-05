@@ -431,4 +431,34 @@ Sub-commands:
             stdout.toString().trim(),
         )
     }
+
+    @Test
+    fun `Test color and no-color apply to sub-command help`() {
+        fun renderSubCommandHelp(colorArg: String): String {
+            val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
+            val subCommand =
+                object : MetalavaSubCommand(help = "A test sub-command.") {
+                    override fun run() {}
+                }
+            val command =
+                MetalavaCommand(
+                    executionEnvironment = executionEnvironment,
+                    tracer = Tracer.getStubTracer(),
+                )
+            command.subcommands(subCommand)
+            val exitCode = command.process(arrayOf(colorArg, subCommand.commandName, "--help"))
+            assertEquals(0, exitCode)
+            assertEquals("", stderr.toString())
+            return stdout.toString()
+        }
+
+        val styledHelp = renderSubCommandHelp(ARG_COLOR)
+        val plainHelp = renderSubCommandHelp(ARG_NO_COLOR)
+
+        assertTrue(
+            "Expected ANSI styling in --color sub-command help, got:\n$styledHelp",
+            styledHelp.contains("\u001B["),
+        )
+        assertEquals(plainHelp, styledHelp.stripAnsiEscapes())
+    }
 }
