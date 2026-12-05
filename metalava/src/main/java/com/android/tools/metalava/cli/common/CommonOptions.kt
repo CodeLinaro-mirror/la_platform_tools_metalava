@@ -19,7 +19,6 @@ package com.android.tools.metalava.cli.common
 import com.github.ajalt.clikt.parameters.options.deprecated
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
-import com.github.ajalt.clikt.parameters.options.switch
 
 const val ARG_COLOR = "--color"
 const val ARG_NO_COLOR = "--no-color"
@@ -49,19 +48,17 @@ class CommonOptions : EarlyOptions() {
      * instead.
      */
     internal val unsafeTerminal by
-        option(
-                "terminal",
-                help =
-                    """
-                Determine whether to use terminal capabilities to colorize and otherwise style the
-                output. (default: true if ${"$"}TERM starts with `xterm` or ${"$"}COLORTERM is set)
-            """
-                        .trimIndent(),
-            )
-            .switch(
-                ARG_COLOR to stylingTerminal,
-                ARG_NO_COLOR to plainTerminal,
-            )
+        eagerSwitchOption(
+            "terminal",
+            help =
+                """
+                    Determine whether to use terminal capabilities to colorize and otherwise style
+                    the output. (default: true if ${"$"}TERM starts with `xterm` or ${"$"}COLORTERM is set)
+                """
+                    .trimIndent(),
+            ARG_COLOR to stylingTerminal,
+            ARG_NO_COLOR to plainTerminal,
+        )
 
     /** A safe property for accessing the terminal. */
     val terminal by lazy {

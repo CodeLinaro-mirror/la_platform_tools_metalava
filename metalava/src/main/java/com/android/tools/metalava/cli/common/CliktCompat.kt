@@ -27,6 +27,9 @@ import com.github.ajalt.clikt.output.CliktConsole
 import com.github.ajalt.clikt.output.HelpFormatter
 import com.github.ajalt.clikt.output.Localization
 import com.github.ajalt.clikt.parameters.options.Option as CliktOption
+import com.github.ajalt.clikt.parameters.options.OptionDelegate
+import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parameters.options.switch
 
 // Temporary compatibility layer for incremental Clikt 3 -> Clikt 5 migration.
 // TODO(b/593758618): Inline and remove once Metalava, Android, and Google3 are all on Clikt 5.
@@ -183,6 +186,19 @@ internal fun Context.Builder.configureJvmEnvironmentCompat(
     }
     expandArgumentFiles = expandArgFiles
 }
+
+/**
+ * Creates a switch option that is finalized eagerly in Clikt 5 so its value is available before
+ * subcommand eager options (such as `--help`) run.
+ *
+ * In Clikt 3, parent commands finalize their options before subcommands are parsed, so a regular
+ * [switch] option is already finalized before subcommand `--help` executes.
+ */
+internal fun <T : Any> ParameterHolder.eagerSwitchOption(
+    name: String,
+    help: String = "",
+    vararg choices: Pair<String, T>,
+): OptionDelegate<T?> = option(name, help = help).switch(*choices)
 
 /**
  * Creates a [SideEffectOption] whose help text may depend on the Clikt [Context] (required in Clikt
