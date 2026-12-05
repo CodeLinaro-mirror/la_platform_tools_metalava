@@ -364,6 +364,13 @@ internal abstract class AbstractItemDocumentation(
     override val isKotlin: Boolean
         get() = item.isKotlin()
 
+    override val headingLevelOffset: Int
+        get() =
+            when (item) {
+                is MemberItem -> 3
+                else -> 1
+            }
+
     /** Implements [DocCommentContext.docTypeParser]. */
     override val docTypeParser: DocTypeParser
         get() = DocTypeParser.create(reporter = this, item)

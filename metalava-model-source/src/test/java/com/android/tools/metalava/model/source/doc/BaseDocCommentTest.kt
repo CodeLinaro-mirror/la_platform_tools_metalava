@@ -150,6 +150,9 @@ internal class TestDocCommentContext(
 
     /** Optional map from flag name to [ApiFlagAction]. */
     val flagActions: Map<String, ApiFlagAction> = emptyMap(),
+
+    /** Heading level offset for JEP 467 Markdown headings (1 for class/package, 3 for members). */
+    override val headingLevelOffset: Int = 1,
 ) : DocCommentContext {
 
     /**

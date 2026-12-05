@@ -134,6 +134,16 @@ internal interface DocCommentContext : ExprBuilderContext, ExprContext {
     val isKotlin: Boolean
         get() = false
 
+    /**
+     * JEP 467 HTML heading level offset added to Markdown ATX/Setext heading levels (`1..6`,
+     * clamped at `6`) when rendering Markdown documentation as HTML.
+     *
+     * Per JEP 467, package and class documentation uses offset `+1` (`#` -> `<h2>`), while member
+     * documentation uses offset `+3` (`#` -> `<h4>`).
+     */
+    val headingLevelOffset: Int
+        get() = 1
+
     /** Provides support for parsing type references within Javadoc content. */
     val docTypeParser: DocTypeParser
 }

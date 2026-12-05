@@ -1152,4 +1152,18 @@ class AbstractItemDocumentationTest {
             context.removeReportedIssues(),
         )
     }
+
+    @Test
+    fun `Test headingLevelOffset for package, class, and member items`() {
+        val context = TestContext()
+        val pkg = context.findOrCreatePackage("test.pkg")
+        val cls = context.createClass("test.pkg.Sample")
+        val field = context.createField(cls, "VALUE")
+        val method = context.createMethod(cls, "compute")
+
+        assertEquals(1, (pkg.documentation as DocCommentContext).headingLevelOffset)
+        assertEquals(1, (cls.documentation as DocCommentContext).headingLevelOffset)
+        assertEquals(3, (field.documentation as DocCommentContext).headingLevelOffset)
+        assertEquals(3, (method.documentation as DocCommentContext).headingLevelOffset)
+    }
 }
