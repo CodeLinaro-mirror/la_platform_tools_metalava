@@ -2883,4 +2883,350 @@ class CommonDocReferenceTest : BaseModelTest() {
             )
         }
     }
+
+    /**
+     * Verify how documentation references to inaccessible typedef annotations (`@IntDef`,
+     * `@LongDef`, `@StringDef`) are reported across top-level, nested, cross-package, hidden,
+     * non-public, removed, wider-surface, and `@FlaggedApi` typedefs versus non-direct references
+     * (`Typedef#CONST`, `Typedef#method()`, `Typedef()`, `#m(Typedef)`, `Typedef##fragment`,
+     * `@throws Typedef`) and regular hidden annotations/classes.
+     */
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test hidden typedef annotation references`() {
+        val apiSurfaces =
+            ApiSurfaces.build {
+                createSurface("public", isMain = true)
+                createSurface("system", extends = "public")
+            }
+        val apiSurfaceRules =
+            ApiSurfaceRules(
+                apiSurfaces,
+                mapOf(
+                    "public" to
+                        listOf(
+                            SurfaceSelectionRule.unannotated,
+                            SurfaceSelectionRule.createAnnotationRule(
+                                "test.pkg.Hide",
+                                effect = SurfaceSelectionRule.Effect.HIDE,
+                            ),
+                        ),
+                    "system" to
+                        listOf(SurfaceSelectionRule.createAnnotationRule("test.pkg.SystemApi")),
+                ),
+                listOf(
+                    SurfaceSelectionRule.createAnnotationRule(
+                        "test.pkg.Removed",
+                        effect = SurfaceSelectionRule.Effect.REMOVED,
+                    ),
+                ),
+            )
+
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package android.annotation;
+                        public @interface IntDef {
+                            int[] value() default {};
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package android.annotation;
+                        public @interface LongDef {
+                            long[] value() default {};
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package android.annotation;
+                        public @interface StringDef {
+                            String[] value() default {};
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package androidx.annotation;
+                        public @interface IntDef {
+                            int[] value() default {};
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package androidx.annotation;
+                        public @interface LongDef {
+                            long[] value() default {};
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package androidx.annotation;
+                        public @interface StringDef {
+                            String[] value() default {};
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import java.lang.annotation.Retention;
+                        import java.lang.annotation.RetentionPolicy;
+                        @Retention(RetentionPolicy.SOURCE)
+                        @interface Hide {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import java.lang.annotation.Retention;
+                        import java.lang.annotation.RetentionPolicy;
+                        @Retention(RetentionPolicy.SOURCE)
+                        @interface SystemApi {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import java.lang.annotation.Retention;
+                        import java.lang.annotation.RetentionPolicy;
+                        @Retention(RetentionPolicy.SOURCE)
+                        @interface Removed {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @Hide
+                        public class Flags {
+                            public static final String FLAG_UNRELATED = "test.pkg.flags.unrelated_flag";
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.IntDef;
+                        @Hide
+                        @IntDef({0, 1})
+                        public @interface TopLevelIntDef {}
+                    """
+                ),
+                java(
+                    """
+                        package other.pkg;
+                        import android.annotation.IntDef;
+                        import test.pkg.Hide;
+                        @Hide
+                        public class HiddenAnnotations {
+                            @IntDef({0, 1})
+                            public @interface CrossPkgIntDef {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package other.pkg;
+                        import androidx.annotation.StringDef;
+                        import test.pkg.Hide;
+                        public class Other {
+                            @Hide
+                            @StringDef({"a", "b"})
+                            public @interface NestedStringDef {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.FlaggedApi;
+                        import android.annotation.IntDef;
+                        import android.annotation.LongDef;
+                        import android.annotation.StringDef;
+                        public class Outer {
+                            public static final int OUTER_CONST = 1;
+
+                            @Hide
+                            @androidx.annotation.IntDef({OUTER_CONST})
+                            public @interface HiddenIntDef {}
+
+                            @LongDef({1L})
+                            @interface PackagePrivateLongDef {}
+
+                            @androidx.annotation.StringDef({"a"})
+                            private @interface PrivateStringDef {}
+
+                            @Removed
+                            @StringDef({"b"})
+                            public @interface RemovedStringDef {}
+
+                            @SystemApi
+                            @androidx.annotation.LongDef({2L})
+                            public @interface SystemLongDef {}
+
+                            @FlaggedApi("test.pkg.flags.add_flag")
+                            @IntDef({OUTER_CONST})
+                            public @interface FlaggedAddIntDef {}
+
+                            @Removed
+                            @FlaggedApi("test.pkg.flags.remove_flag")
+                            @androidx.annotation.IntDef({OUTER_CONST})
+                            public @interface FlaggedRemoveIntDef {}
+
+                            @IntDef({OUTER_CONST})
+                            public @interface PublicIntDef {}
+
+                            @Hide
+                            @IntDef({OUTER_CONST})
+                            public @interface HiddenIntDefWithMember {
+                                int TYPEDEF_CONST = 1;
+                                int value() default 0;
+                            }
+
+                            @Hide
+                            public @interface RegularHiddenAnnotation {}
+
+                            @Hide
+                            public static class HiddenNonAnnotation {}
+
+                            /** {@link PrivateStringDef} */
+                            public void sameClassMethod() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Test {
+                            public void take(Object o) {}
+
+                            /**
+                             * {@link TopLevelIntDef}
+                             * {@link Outer.HiddenIntDef}
+                             * {@link Outer.HiddenIntDef custom label}
+                             * {@linkplain Outer.PackagePrivateLongDef}
+                             * {@link Outer.RemovedStringDef}
+                             * {@link Outer.SystemLongDef}
+                             * {@link Outer.FlaggedAddIntDef}
+                             * {@link Outer.FlaggedRemoveIntDef}
+                             * {@link other.pkg.HiddenAnnotations.CrossPkgIntDef}
+                             * {@link other.pkg.Other.NestedStringDef}
+                             * {@link Outer.PublicIntDef}
+                             * {@if (flag(Flags.FLAG_UNRELATED)) {{@link Outer.HiddenIntDef}}}
+                             * {@link Outer.RegularHiddenAnnotation}
+                             * {@link Outer.HiddenNonAnnotation}
+                             * {@link Outer.HiddenIntDef#OUTER_CONST}
+                             * {@link Outer.HiddenIntDefWithMember#TYPEDEF_CONST}
+                             * {@link Outer.HiddenIntDefWithMember#value()}
+                             * {@link Outer.HiddenIntDef()}
+                             * {@link #take(Outer.HiddenIntDef)}
+                             * {@link Outer.HiddenIntDef##section label}
+                             * @see Outer.HiddenIntDef
+                             * @throws Outer.HiddenIntDef
+                             * @deprecated Use {@link Outer.HiddenIntDef}
+                             */
+                            @Deprecated
+                            public void method() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                    apiSurfaceRules = apiSurfaceRules,
+                    apiFlags =
+                        ApiFlags(
+                            listOf(
+                                ApiFlag("test.pkg.flags.add_flag", ApiFlagAction.KEEP),
+                                ApiFlag("test.pkg.flags.remove_flag", ApiFlagAction.KEEP),
+                                ApiFlag("test.pkg.flags.unrelated_flag", ApiFlagAction.KEEP),
+                            )
+                        ),
+                ),
+        ) {
+            codebase
+                .assertClass("test.pkg.Outer")
+                .assertMethod("sameClassMethod", emptyList())
+                .assertPrintedDocumentation(
+                    expectedOutput = "/** ERROR[not public: PrivateStringDef] */",
+                )
+
+            codebase
+                .assertClass("test.pkg.Test")
+                .assertMethod("method", emptyList())
+                .assertPrintedDocumentation(
+                    expectedOutput =
+                        """
+                            /**
+                             * ERROR[hidden: TopLevelIntDef]
+                             * ERROR[hidden: Outer.HiddenIntDef]
+                             * ERROR[hidden: Outer.HiddenIntDef custom label]
+                             * ERROR[not public: Outer.PackagePrivateLongDef]
+                             * ERROR[removed: Outer.RemovedStringDef]
+                             * ERROR[in a wider API surface (system) than public: Outer.SystemLongDef]
+                             * ERROR[guarded by @FlaggedApi(test.pkg.flags.add_flag): Outer.FlaggedAddIntDef]
+                             * ERROR[scheduled for removal by @FlaggedApi(test.pkg.flags.remove_flag): Outer.FlaggedRemoveIntDef]
+                             * ERROR[hidden: other.pkg.HiddenAnnotations.CrossPkgIntDef]
+                             * ERROR[hidden: other.pkg.Other.NestedStringDef]
+                             * {@link test.pkg.Outer.PublicIntDef Outer.PublicIntDef}
+                             * ERROR[hidden: Outer.HiddenIntDef]
+                             * ERROR[hidden: Outer.RegularHiddenAnnotation]
+                             * ERROR[hidden: Outer.HiddenNonAnnotation]
+                             * ERROR[hidden: Outer.HiddenIntDef#OUTER_CONST]
+                             * ERROR[hidden: Outer.HiddenIntDefWithMember#TYPEDEF_CONST]
+                             * ERROR[hidden: Outer.HiddenIntDefWithMember#value()]
+                             * ERROR[hidden: Outer.HiddenIntDef()]
+                             * ERROR[hidden: #take(Outer.HiddenIntDef)]
+                             * ERROR[hidden: Outer.HiddenIntDef##section label]
+                             *
+                             * @throws Outer.HiddenIntDef
+                             * @see "ERROR[hidden: Outer.HiddenIntDef]"
+                             * @deprecated Use ERROR[hidden: Outer.HiddenIntDef]
+                             */
+                        """,
+                )
+
+            // TODO(b/568477816): Direct class references to inaccessible typedef annotations
+            // (`{@link}`, `{@linkplain}`, and `@see`, including inside `@if` and `@deprecated`)
+            // should report `HiddenTypedefDocReference` instead of `HiddenDocReference`, while
+            // regular hidden annotations/classes, member-qualified references
+            // (`HiddenIntDef#OUTER_CONST`, `HiddenIntDefWithMember#TYPEDEF_CONST`,
+            // `HiddenIntDefWithMember#value()`), constructor syntax (`HiddenIntDef()`), callable
+            // parameter types (`#take(HiddenIntDef)`), and URI fragments (`HiddenIntDef##section`)
+            // should remain `HiddenDocReference` (and `@throws` reports `InvalidDocThrowsType`).
+            assertAndRemoveReportedIssues(
+                """
+                    MAIN_SRC/src/test/pkg/Outer.java:52:16: warning: Class test.pkg.Outer.PrivateStringDef is not public (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:6:15: warning: Class test.pkg.TopLevelIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:7:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:8:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:9:20: warning: Class test.pkg.Outer.PackagePrivateLongDef is not public (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:10:15: warning: Class test.pkg.Outer.RemovedStringDef is removed (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:11:15: warning: Class test.pkg.Outer.SystemLongDef is in a wider API surface (system) than public (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:12:15: warning: Class test.pkg.Outer.FlaggedAddIntDef is guarded by @FlaggedApi(test.pkg.flags.add_flag) (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:13:15: warning: Class test.pkg.Outer.FlaggedRemoveIntDef is scheduled for removal by @FlaggedApi(test.pkg.flags.remove_flag) (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:14:15: warning: Class other.pkg.HiddenAnnotations.CrossPkgIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:15:15: warning: Class other.pkg.Other.NestedStringDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:17:50: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:18:15: warning: Class test.pkg.Outer.RegularHiddenAnnotation is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:19:15: warning: Class test.pkg.Outer.HiddenNonAnnotation is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:20:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:21:15: warning: Field test.pkg.Outer.HiddenIntDefWithMember.TYPEDEF_CONST is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:22:15: warning: Class test.pkg.Outer.HiddenIntDefWithMember is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:23:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:24:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:25:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:26:13: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:27:16: error: Invalid @throws type 'Outer.HiddenIntDef': annotation class test.pkg.Outer.HiddenIntDef does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:28:31: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                """
+            )
+        }
+    }
 }

@@ -16,7 +16,13 @@
 
 package com.android.tools.metalava.model.source
 
+import com.android.tools.metalava.model.ANDROIDX_INT_DEF
+import com.android.tools.metalava.model.ANDROIDX_LONG_DEF
+import com.android.tools.metalava.model.ANDROIDX_STRING_DEF
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
+import com.android.tools.metalava.model.ANDROID_INT_DEF
+import com.android.tools.metalava.model.ANDROID_LONG_DEF
+import com.android.tools.metalava.model.ANDROID_STRING_DEF
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.ClassItem
@@ -954,6 +960,180 @@ class AbstractItemDocumentationTest {
         assertEquals("/** Summary. */\n", context.printDoc(nestedInDeprecated))
         assertEquals(
             "error: Class test.pkg.AnnotatedMarkdown.Nested: @Deprecated annotation (not present) and @deprecated doc tag (present) do not match [DeprecationMismatch]",
+            context.removeReportedIssues(),
+        )
+    }
+
+    /**
+     * Verify how documentation references to hidden, non-public, removed, and flagged typedef
+     * annotations behave across direct links, scoped conditional/deprecated contexts, synthetic doc
+     * appends, and non-direct references (`@throws`, member qualifiers, non-typedef annotations).
+     */
+    @Test
+    fun `Test hidden typedef annotation doc references`() {
+        val context =
+            TestContext(
+                apiFlags =
+                    ApiFlags(
+                        listOf(
+                            ApiFlag("test.pkg.add_flag", ApiFlagAction.KEEP),
+                            ApiFlag("test.pkg.unrelated_flag", ApiFlagAction.KEEP),
+                        )
+                    ),
+            )
+
+        val flags = context.createClass("test.pkg.Flags", doc = "/** @hide */")
+        context.createField(
+            flags,
+            "FLAG_UNRELATED",
+            constantValue = "test.pkg.unrelated_flag",
+        )
+
+        val hiddenAndroidIntDef =
+            context.createClass(
+                "test.pkg.HiddenAndroidIntDef",
+                classKind = ClassKind.ANNOTATION_TYPE,
+                doc = "/** @hide */",
+                annotationNames = listOf(ANDROID_INT_DEF),
+            )
+        context.createMethod(hiddenAndroidIntDef, "value")
+        context.createClass(
+            "test.pkg.PackagePrivateAndroidLongDef",
+            visibility = VisibilityLevel.PACKAGE_PRIVATE,
+            classKind = ClassKind.ANNOTATION_TYPE,
+            annotationNames = listOf(ANDROID_LONG_DEF),
+        )
+        context.createClass(
+            "test.pkg.RemovedAndroidStringDef",
+            classKind = ClassKind.ANNOTATION_TYPE,
+            doc = "/** @removed */",
+            annotationNames = listOf(ANDROID_STRING_DEF),
+        )
+        context.createClass(
+            "test.pkg.FlaggedAndroidxIntDef",
+            classKind = ClassKind.ANNOTATION_TYPE,
+            annotationNames = listOf(ANDROIDX_INT_DEF),
+            flagName = "test.pkg.add_flag",
+        )
+        context.createClass(
+            "test.pkg.HiddenAndroidxLongDef",
+            classKind = ClassKind.ANNOTATION_TYPE,
+            doc = "/** @hide */",
+            annotationNames = listOf(ANDROIDX_LONG_DEF),
+        )
+        context.createClass(
+            "test.pkg.HiddenAndroidxStringDef",
+            classKind = ClassKind.ANNOTATION_TYPE,
+            doc = "/** @hide */",
+            annotationNames = listOf(ANDROIDX_STRING_DEF),
+        )
+        context.createClass(
+            "test.pkg.PublicIntDef",
+            classKind = ClassKind.ANNOTATION_TYPE,
+            annotationNames = listOf(ANDROID_INT_DEF),
+        )
+        context.createClass(
+            "test.pkg.RegularHiddenAnnotation",
+            classKind = ClassKind.ANNOTATION_TYPE,
+            doc = "/** @hide */",
+        )
+        context.createClass(
+            "test.pkg.NonAnnotationWithIntDef",
+            classKind = ClassKind.CLASS,
+            doc = "/** @hide */",
+            annotationNames = listOf(ANDROID_INT_DEF),
+        )
+
+        val referencer =
+            context.createClass(
+                "test.pkg.Referencer",
+                doc =
+                    """
+                        /**
+                         * {@link test.pkg.HiddenAndroidIntDef}
+                         * {@linkplain test.pkg.PackagePrivateAndroidLongDef}
+                         * {@link test.pkg.RemovedAndroidStringDef}
+                         * {@link test.pkg.FlaggedAndroidxIntDef}
+                         * {@link test.pkg.HiddenAndroidxLongDef}
+                         * {@link test.pkg.HiddenAndroidxStringDef}
+                         * {@link test.pkg.PublicIntDef}
+                         * {@if (flag(test.pkg.Flags.FLAG_UNRELATED)) {{@link test.pkg.HiddenAndroidIntDef}}}
+                         * {@link test.pkg.RegularHiddenAnnotation}
+                         * {@link test.pkg.NonAnnotationWithIntDef}
+                         * {@link test.pkg.HiddenAndroidIntDef#value()}
+                         * @see test.pkg.HiddenAndroidIntDef
+                         * @throws test.pkg.HiddenAndroidIntDef
+                         * @deprecated Use {@link test.pkg.HiddenAndroidIntDef}
+                         */
+                    """
+                        .trimIndent(),
+            )
+        referencer.mutateModifiers { setDeprecated(true) }
+
+        val printed = context.printDoc(referencer)
+        assertEquals(
+            """
+                /**
+                 * ERROR[hidden: test.pkg.HiddenAndroidIntDef]
+                 * ERROR[not public: test.pkg.PackagePrivateAndroidLongDef]
+                 * ERROR[removed: test.pkg.RemovedAndroidStringDef]
+                 * ERROR[guarded by @FlaggedApi(test.pkg.add_flag): test.pkg.FlaggedAndroidxIntDef]
+                 * ERROR[hidden: test.pkg.HiddenAndroidxLongDef]
+                 * ERROR[hidden: test.pkg.HiddenAndroidxStringDef]
+                 * {@link test.pkg.PublicIntDef}
+                 * ERROR[hidden: test.pkg.HiddenAndroidIntDef]
+                 * ERROR[hidden: test.pkg.RegularHiddenAnnotation]
+                 * ERROR[hidden: test.pkg.NonAnnotationWithIntDef]
+                 * ERROR[hidden: test.pkg.HiddenAndroidIntDef#value()]
+                 *
+                 * @throws test.pkg.HiddenAndroidIntDef
+                 * @see "ERROR[hidden: test.pkg.HiddenAndroidIntDef]"
+                 * @deprecated Use ERROR[hidden: test.pkg.HiddenAndroidIntDef]
+                 */
+            """
+                .trimIndent() + "\n",
+            printed,
+        )
+
+        // TODO(b/568477816): Direct class references to hidden, non-public, removed, or flagged
+        // typedef annotations (including inside `@if` and `@deprecated` scoped contexts) should
+        // report `HiddenTypedefDocReference` instead of `HiddenDocReference`, while non-typedef
+        // annotations, non-annotation classes, and member-qualified references should continue
+        // reporting `HiddenDocReference` (and `@throws` reports `InvalidDocThrowsType`).
+        assertEquals(
+            """
+                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.PackagePrivateAndroidLongDef is not public (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.RemovedAndroidStringDef is removed (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.FlaggedAndroidxIntDef is guarded by @FlaggedApi(test.pkg.add_flag) (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.HiddenAndroidxLongDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.HiddenAndroidxStringDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.RegularHiddenAnnotation is hidden (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.NonAnnotationWithIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                error: Invalid @throws type 'test.pkg.HiddenAndroidIntDef': annotation class test.pkg.HiddenAndroidIntDef does not extend java.lang.Throwable [InvalidDocThrowsType]
+                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+            """
+                .trimIndent(),
+            context.removeReportedIssues(),
+        )
+
+        // Also verify synthetic appended documentation routes direct typedef references
+        // identically.
+        val syntheticTarget = context.createClass("test.pkg.SyntheticReferencer")
+        syntheticTarget.requiredDocumentation.appendDocComment(
+            "See {@link test.pkg.HiddenAndroidIntDef}."
+        )
+        assertEquals(
+            "/** See ERROR[hidden: test.pkg.HiddenAndroidIntDef]. */\n",
+            context.printDoc(syntheticTarget),
+        )
+        // TODO(b/568477816): Should report `HiddenTypedefDocReference` instead of
+        // `HiddenDocReference`.
+        assertEquals(
+            "warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]",
             context.removeReportedIssues(),
         )
     }
