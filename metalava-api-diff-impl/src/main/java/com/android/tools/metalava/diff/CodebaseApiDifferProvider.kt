@@ -26,6 +26,7 @@ import com.android.tools.metalava.api.diff.ApiDiffListener
 import com.android.tools.metalava.api.diff.ApiDiffOptions
 import com.android.tools.metalava.api.diff.ApiDiffSummary
 import com.android.tools.metalava.api.diff.ApiDifferProvider
+import com.android.tools.metalava.api.diff.ApiDocChange
 import com.android.tools.metalava.api.diff.ApiDocumentation
 import com.android.tools.metalava.api.diff.ApiFieldChange
 import com.android.tools.metalava.api.diff.ApiMethodChange
@@ -91,7 +92,7 @@ class CodebaseApiDifferProvider : ApiDifferProvider {
         val context = CodebaseApiDiffContext(old, new, options.oldApiName, options.newApiName)
         listener.onDiffStart(context)
 
-        val engine = DiffEngine(options, listener)
+        val engine = DiffEngine(options, context, listener)
         CodebaseComparator.compare(engine, old, new)
 
         listener.onDiffEnd(SimpleApiDiffSummary(options.oldApiName, options.newApiName))
@@ -217,6 +218,7 @@ private class ClassFrame(
 /** [ComparisonVisitor] translating Metalava comparison events into [ApiDiffListener] callbacks. */
 private class DiffEngine(
     private val options: ApiDiffOptions,
+    private val context: ApiDiffContext,
     private val listener: ApiDiffListener,
 ) : ComparisonVisitor() {
     private var activePackage: PackageFrame? = null
@@ -521,7 +523,8 @@ private class DiffEngine(
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
-        return SimpleApiPackageChange(modifierChanges, annotationChanges)
+        val docChange = diffDocumentation(old, new)
+        return SimpleApiPackageChange(modifierChanges, annotationChanges, docChange)
     }
 
     /** Computes declaration-level differences between matched classes [old] and [new]. */
@@ -537,6 +540,7 @@ private class DiffEngine(
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
+        val docChange = diffDocumentation(old, new)
         val isNewlyDeprecated = !old.modifiers.isDeprecated && new.modifiers.isDeprecated
         return SimpleApiClassChange(
             kindChanged = kindChanged,
@@ -545,6 +549,7 @@ private class DiffEngine(
             addedInterfaces = addedInterfaces,
             modifierChanges = modifierChanges,
             annotationChanges = annotationChanges,
+            docChange = docChange,
             isNewlyDeprecated = isNewlyDeprecated,
         )
     }
@@ -560,13 +565,15 @@ private class DiffEngine(
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
+        val docChange = diffDocumentation(old, new)
         val changed =
             parameterTypesChanged ||
                 parameterChanges.isNotEmpty() ||
                 removedThrows.isNotEmpty() ||
                 addedThrows.isNotEmpty() ||
                 !modifierChanges.isEmpty ||
-                !annotationChanges.isEmpty
+                !annotationChanges.isEmpty ||
+                docChange != null
         if (!changed) return null
         return SimpleApiConstructorChange(
             parameterTypesChanged = parameterTypesChanged,
@@ -575,6 +582,7 @@ private class DiffEngine(
             addedThrowsTypes = addedThrows,
             modifierChanges = modifierChanges,
             annotationChanges = annotationChanges,
+            docChange = docChange,
         )
     }
 
@@ -590,6 +598,7 @@ private class DiffEngine(
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
+        val docChange = diffDocumentation(old, new)
         val changed =
             returnTypeChanged ||
                 parameterTypesChanged ||
@@ -597,7 +606,8 @@ private class DiffEngine(
                 removedThrows.isNotEmpty() ||
                 addedThrows.isNotEmpty() ||
                 !modifierChanges.isEmpty ||
-                !annotationChanges.isEmpty
+                !annotationChanges.isEmpty ||
+                docChange != null
         if (!changed) return null
         return SimpleApiMethodChange(
             returnTypeChanged = returnTypeChanged,
@@ -607,6 +617,7 @@ private class DiffEngine(
             addedThrowsTypes = addedThrows,
             modifierChanges = modifierChanges,
             annotationChanges = annotationChanges,
+            docChange = docChange,
         )
     }
 
@@ -622,12 +633,14 @@ private class DiffEngine(
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
+        val docChange = diffDocumentation(old, new)
         val changed =
             typeChanged ||
                 constantValueChanged ||
                 enumConstantChanged ||
                 !modifierChanges.isEmpty ||
-                !annotationChanges.isEmpty
+                !annotationChanges.isEmpty ||
+                docChange != null
         if (!changed) return null
         return SimpleApiFieldChange(
             typeChanged = typeChanged,
@@ -635,6 +648,7 @@ private class DiffEngine(
             enumConstantChanged = enumConstantChanged,
             modifierChanges = modifierChanges,
             annotationChanges = annotationChanges,
+            docChange = docChange,
         )
     }
 
@@ -778,6 +792,14 @@ private class DiffEngine(
             added = added.unmodifiable(),
             changed = changed.unmodifiable(),
         )
+    }
+
+    /** Computes rendered documentation differences between [old] and [new] when enabled. */
+    private fun diffDocumentation(old: ApiItem, new: ApiItem): ApiDocChange? {
+        if (!options.shouldTrackDocChanges) return null
+        val oldDoc = context.documentationFor(old)
+        val newDoc = context.documentationFor(new)
+        return if (oldDoc?.text == newDoc?.text) null else SimpleApiDocChange(oldDoc, newDoc)
     }
 }
 
@@ -957,13 +979,20 @@ private class SimpleApiParameterChange(
     override fun hasTypeChanged(): Boolean = typeChanged
 }
 
+/** Concrete [ApiDocChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiDocChange(
+    override val oldDocumentation: ApiDocumentation?,
+    override val newDocumentation: ApiDocumentation?,
+) : ApiDocChange
+
 /** Concrete [ApiPackageChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiPackageChange(
     override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
+    override val docChange: ApiDocChange?,
 ) : ApiPackageChange {
     override fun hasDeclarationChanges(): Boolean =
-        !modifierChanges.isEmpty || !annotationChanges.isEmpty
+        !modifierChanges.isEmpty || !annotationChanges.isEmpty || docChange != null
 }
 
 /** Concrete [ApiClassChange] implementation produced by [CodebaseApiDifferProvider]. */
@@ -974,6 +1003,7 @@ private class SimpleApiClassChange(
     override val addedInterfaces: List<ApiClassType>,
     override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
+    override val docChange: ApiDocChange?,
     override val isNewlyDeprecated: Boolean,
 ) : ApiClassChange {
     override fun hasKindChanged(): Boolean = kindChanged
@@ -986,7 +1016,8 @@ private class SimpleApiClassChange(
             removedInterfaces.isNotEmpty() ||
             addedInterfaces.isNotEmpty() ||
             !modifierChanges.isEmpty ||
-            !annotationChanges.isEmpty
+            !annotationChanges.isEmpty ||
+            docChange != null
 }
 
 /** Concrete [ApiConstructorChange] implementation produced by [CodebaseApiDifferProvider]. */
@@ -997,6 +1028,7 @@ private class SimpleApiConstructorChange(
     override val addedThrowsTypes: List<ApiType>,
     override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
+    override val docChange: ApiDocChange?,
 ) : ApiConstructorChange {
     override fun hasParameterTypesChanged(): Boolean = parameterTypesChanged
 }
@@ -1010,6 +1042,7 @@ private class SimpleApiMethodChange(
     override val addedThrowsTypes: List<ApiType>,
     override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
+    override val docChange: ApiDocChange?,
 ) : ApiMethodChange {
     override fun hasReturnTypeChanged(): Boolean = returnTypeChanged
 
@@ -1023,6 +1056,7 @@ private class SimpleApiFieldChange(
     private val enumConstantChanged: Boolean,
     override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
+    override val docChange: ApiDocChange?,
 ) : ApiFieldChange {
     override fun hasTypeChanged(): Boolean = typeChanged
 

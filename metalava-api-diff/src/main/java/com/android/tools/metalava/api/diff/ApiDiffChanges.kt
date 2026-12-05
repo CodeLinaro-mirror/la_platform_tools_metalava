@@ -109,6 +109,15 @@ interface ApiParameterChange {
     val annotationChanges: ApiAnnotationChanges
 }
 
+/** Documentation difference recorded for a matched item when doc tracking is enabled. */
+interface ApiDocChange {
+    /** Documentation from the old item, or `null` if absent. */
+    val oldDocumentation: ApiDocumentation?
+
+    /** Documentation from the new item, or `null` if absent. */
+    val newDocumentation: ApiDocumentation?
+}
+
 /** Declaration-level differences recorded for a matched package. */
 interface ApiPackageChange {
     /** Deprecation and `forRemoval` modifier changes on the package. */
@@ -120,7 +129,13 @@ interface ApiPackageChange {
      */
     val annotationChanges: ApiAnnotationChanges
 
-    /** Returns `true` when the package declaration itself changed (ignoring class diffs). */
+    /** Package documentation change, or `null` if unchanged or doc tracking is disabled. */
+    val docChange: ApiDocChange?
+
+    /**
+     * Returns `true` when the package header or documentation itself changed (ignoring class
+     * diffs).
+     */
     fun hasDeclarationChanges(): Boolean
 }
 
@@ -156,10 +171,15 @@ interface ApiClassChange {
     /** Filtered annotation changes on the class (empty when annotation tracking is disabled). */
     val annotationChanges: ApiAnnotationChanges
 
+    /** Class documentation change, or `null` if unchanged or doc tracking is disabled. */
+    val docChange: ApiDocChange?
+
     /** `true` when `!old.modifiers.isDeprecated && new.modifiers.isDeprecated`. */
     val isNewlyDeprecated: Boolean
 
-    /** Returns `true` when the class header itself changed (ignoring member diffs). */
+    /**
+     * Returns `true` when the class header or documentation itself changed (ignoring member diffs).
+     */
     fun hasDeclarationChanges(): Boolean
 }
 
@@ -190,6 +210,9 @@ interface ApiConstructorChange {
      * Filtered annotation changes on the constructor (empty when annotation tracking is disabled).
      */
     val annotationChanges: ApiAnnotationChanges
+
+    /** Constructor documentation change, or `null` if unchanged or doc tracking is disabled. */
+    val docChange: ApiDocChange?
 }
 
 /** Differences recorded for a matched method. */
@@ -220,6 +243,9 @@ interface ApiMethodChange {
 
     /** Filtered annotation changes on the method (empty when annotation tracking is disabled). */
     val annotationChanges: ApiAnnotationChanges
+
+    /** Method documentation change, or `null` if unchanged or doc tracking is disabled. */
+    val docChange: ApiDocChange?
 }
 
 /** Differences recorded for a matched field or enum constant. */
@@ -240,4 +266,7 @@ interface ApiFieldChange {
 
     /** Filtered annotation changes on the field (empty when annotation tracking is disabled). */
     val annotationChanges: ApiAnnotationChanges
+
+    /** Field documentation change, or `null` if unchanged or doc tracking is disabled. */
+    val docChange: ApiDocChange?
 }

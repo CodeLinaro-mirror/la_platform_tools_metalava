@@ -52,6 +52,9 @@ private constructor(
 
     /** When `true` (and [shouldTrackAnnotations] is `true`), tracks package-level annotations. */
     @get:JvmName("shouldTrackPackageAnnotations") val shouldTrackPackageAnnotations: Boolean,
+
+    /** When `true`, compares documentation comments when backing codebases carry them. */
+    @get:JvmName("shouldTrackDocChanges") val shouldTrackDocChanges: Boolean,
 ) {
     /** Returns a [Builder] pre-populated with this instance's option values. */
     fun toBuilder(): Builder =
@@ -61,6 +64,7 @@ private constructor(
             .setShouldTrackImplementationModifiers(shouldTrackImplementationModifiers)
             .setShouldMergeSingleSignatureChanges(shouldMergeSingleSignatureChanges)
             .setShouldTrackPackageAnnotations(shouldTrackPackageAnnotations)
+            .setShouldTrackDocChanges(shouldTrackDocChanges)
 
     override fun equals(other: Any?): Boolean =
         this === other ||
@@ -71,7 +75,8 @@ private constructor(
                 shouldTrackAnnotations == other.shouldTrackAnnotations &&
                 shouldTrackImplementationModifiers == other.shouldTrackImplementationModifiers &&
                 shouldMergeSingleSignatureChanges == other.shouldMergeSingleSignatureChanges &&
-                shouldTrackPackageAnnotations == other.shouldTrackPackageAnnotations)
+                shouldTrackPackageAnnotations == other.shouldTrackPackageAnnotations &&
+                shouldTrackDocChanges == other.shouldTrackDocChanges)
 
     override fun hashCode(): Int =
         Objects.hash(
@@ -82,6 +87,7 @@ private constructor(
             shouldTrackImplementationModifiers,
             shouldMergeSingleSignatureChanges,
             shouldTrackPackageAnnotations,
+            shouldTrackDocChanges,
         )
 
     override fun toString(): String =
@@ -92,7 +98,8 @@ private constructor(
             "shouldTrackAnnotations=$shouldTrackAnnotations, " +
             "shouldTrackImplementationModifiers=$shouldTrackImplementationModifiers, " +
             "shouldMergeSingleSignatureChanges=$shouldMergeSingleSignatureChanges, " +
-            "shouldTrackPackageAnnotations=$shouldTrackPackageAnnotations)"
+            "shouldTrackPackageAnnotations=$shouldTrackPackageAnnotations, " +
+            "shouldTrackDocChanges=$shouldTrackDocChanges)"
 
     /** Mutable builder for constructing [ApiDiffOptions] from Java or Kotlin. */
     class Builder
@@ -105,6 +112,7 @@ private constructor(
         private var shouldTrackImplementationModifiers: Boolean = false
         private var shouldMergeSingleSignatureChanges: Boolean = true
         private var shouldTrackPackageAnnotations: Boolean = true
+        private var shouldTrackDocChanges: Boolean = false
 
         /** Sets the display name of the baseline/old API. */
         fun setOldApiName(oldApiName: String): Builder = apply { this.oldApiName = oldApiName }
@@ -151,6 +159,11 @@ private constructor(
                 this.shouldTrackPackageAnnotations = shouldTrackPackageAnnotations
             }
 
+        /** Controls whether documentation changes are tracked (default: `false`). */
+        fun setShouldTrackDocChanges(shouldTrackDocChanges: Boolean): Builder = apply {
+            this.shouldTrackDocChanges = shouldTrackDocChanges
+        }
+
         /** Builds an immutable [ApiDiffOptions] instance. */
         fun build(): ApiDiffOptions =
             ApiDiffOptions(
@@ -161,6 +174,7 @@ private constructor(
                 shouldTrackImplementationModifiers = shouldTrackImplementationModifiers,
                 shouldMergeSingleSignatureChanges = shouldMergeSingleSignatureChanges,
                 shouldTrackPackageAnnotations = shouldTrackPackageAnnotations,
+                shouldTrackDocChanges = shouldTrackDocChanges,
             )
     }
 

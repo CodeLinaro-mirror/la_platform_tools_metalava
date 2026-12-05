@@ -18,6 +18,7 @@ package com.android.tools.metalava.api.diff;
 
 import static com.google.common.truth.Truth.assertThat;
 
+import com.android.tools.metalava.api.model.ApiClass;
 import com.android.tools.metalava.api.model.ApiField;
 import com.android.tools.metalava.api.model.ApiPackage;
 import java.util.ArrayList;
@@ -36,6 +37,7 @@ public class ApiDiffJavaCallerTest {
                         .setShouldTrackImplementationModifiers(true)
                         .setShouldMergeSingleSignatureChanges(false)
                         .setShouldTrackPackageAnnotations(false)
+                        .setShouldTrackDocChanges(true)
                         .build();
 
         assertThat(options.getOldApiName()).isEqualTo("35");
@@ -46,6 +48,7 @@ public class ApiDiffJavaCallerTest {
         assertThat(options.shouldTrackImplementationModifiers()).isTrue();
         assertThat(options.shouldMergeSingleSignatureChanges()).isFalse();
         assertThat(options.shouldTrackPackageAnnotations()).isFalse();
+        assertThat(options.shouldTrackDocChanges()).isTrue();
 
         List<String> events = new ArrayList<>();
         ApiDiffListener listener =
@@ -68,6 +71,27 @@ public class ApiDiffJavaCallerTest {
                                 doc.getText();
                             }
                         }
+                    }
+
+                    @Override
+                    public void onChangedPackageStart(
+                            ApiPackage oldPackage, ApiPackage newPackage, ApiPackageChange changes) {
+                        ApiDocChange docChange = changes.getDocChange();
+                        if (docChange != null) {
+                            ApiDocumentation oldDoc = docChange.getOldDocumentation();
+                            if (oldDoc != null) {
+                                oldDoc.getText();
+                            }
+                            docChange.getNewDocumentation();
+                        }
+                        changes.hasDeclarationChanges();
+                    }
+
+                    @Override
+                    public void onChangedClassStart(
+                            ApiClass oldClass, ApiClass newClass, ApiClassChange changes) {
+                        changes.getDocChange();
+                        changes.hasDeclarationChanges();
                     }
 
                     @Override

@@ -1946,7 +1946,7 @@ class CodebaseApiDifferTest {
         ApiDiffer.diff(
             valid,
             valid,
-            options,
+            options.toBuilder().setShouldTrackDocChanges(true).build(),
             object : ApiDiffListener {
                 override fun onDiffStart(context: ApiDiffContext) {
                     capturedContext = context
@@ -1962,76 +1962,207 @@ class CodebaseApiDifferTest {
     }
 
     @Test
-    fun `documentation lookup duplicates live docs caches lookups and treats blank text as null`() {
+    fun `documentation changes duplicate live docs cache lookups and handle blank text`() {
         val signature =
             """
                 // Signature format: 5.0
                 package test.pkg {
                   public class Docs {
                     ctor public Docs();
+                    method public void addedDoc();
+                    method public void removedDoc();
+                    method public void changedDoc();
+                    method public void unchangedDoc();
                     method public void blankDoc();
                     method public void emptyShellDoc();
-                    method public void undocumented();
+                    field public int value;
+                  }
+                  public class ClassDocOnly {
+                    ctor public ClassDocOnly();
+                  }
+                }
+                package test.doconly {
+                  public class Unchanged {
+                    ctor public Unchanged();
                   }
                 }
             """
-        val classDoc = TestItemDocumentation("/** Class doc. */")
-        val blankDoc = TestItemDocumentation("   \n  ")
-        val emptyShellDoc = TestItemDocumentation("/** */\n")
-        val codebase =
+        val oldPkgDoc = TestItemDocumentation("/** Old package doc. */")
+        val newPkgDoc = TestItemDocumentation("/** New package doc. */")
+        val oldDocOnlyPkgDoc = TestItemDocumentation("/** Old doc-only package. */")
+        val newDocOnlyPkgDoc = TestItemDocumentation("/** New doc-only package. */")
+        val oldClassDoc = TestItemDocumentation("/** Old class doc. */")
+        val newClassDoc = TestItemDocumentation("/** New class doc. */")
+        val oldClassDocOnly = TestItemDocumentation("/** Old class-only doc. */")
+        val newClassDocOnly = TestItemDocumentation("/** New class-only doc. */")
+        val oldCtorDoc = TestItemDocumentation("/** Old ctor doc. */")
+        val newCtorDoc = TestItemDocumentation("/** New ctor doc. */")
+        val newAddedDoc = TestItemDocumentation("/** Added method doc. */")
+        val oldRemovedDoc = TestItemDocumentation("/** Removed method doc. */")
+        val oldChangedDoc = TestItemDocumentation("/** Old method doc. */")
+        val newChangedDoc = TestItemDocumentation("/** New method doc. */")
+        val oldSameDoc = TestItemDocumentation("/** Unchanged doc. */")
+        val newSameDoc = TestItemDocumentation("/** Unchanged doc. */")
+        val oldBlankDoc = TestItemDocumentation("   \n  ")
+        val oldEmptyShellDoc = TestItemDocumentation("/** */\n")
+        val oldFieldDoc = TestItemDocumentation("/** Old field doc. */")
+        val newFieldDoc = TestItemDocumentation("/** New field doc. */")
+
+        val oldCodebase =
             DocumentedCodebase(
                 parse(signature, "old.txt") as Codebase,
                 mapOf(
-                    "test.pkg.Docs" to classDoc,
-                    "test.pkg.Docs#blankDoc" to blankDoc,
-                    "test.pkg.Docs#emptyShellDoc" to emptyShellDoc,
+                    "test.pkg" to oldPkgDoc,
+                    "test.doconly" to oldDocOnlyPkgDoc,
+                    "test.pkg.Docs" to oldClassDoc,
+                    "test.pkg.ClassDocOnly" to oldClassDocOnly,
+                    "test.pkg.Docs#<init>" to oldCtorDoc,
+                    "test.pkg.Docs#removedDoc" to oldRemovedDoc,
+                    "test.pkg.Docs#changedDoc" to oldChangedDoc,
+                    "test.pkg.Docs#unchangedDoc" to oldSameDoc,
+                    "test.pkg.Docs#blankDoc" to oldBlankDoc,
+                    "test.pkg.Docs#emptyShellDoc" to oldEmptyShellDoc,
+                    "test.pkg.Docs#value" to oldFieldDoc,
+                ),
+            )
+        val newCodebase =
+            DocumentedCodebase(
+                parse(signature, "new.txt") as Codebase,
+                mapOf(
+                    "test.pkg" to newPkgDoc,
+                    "test.doconly" to newDocOnlyPkgDoc,
+                    "test.pkg.Docs" to newClassDoc,
+                    "test.pkg.ClassDocOnly" to newClassDocOnly,
+                    "test.pkg.Docs#<init>" to newCtorDoc,
+                    "test.pkg.Docs#addedDoc" to newAddedDoc,
+                    "test.pkg.Docs#changedDoc" to newChangedDoc,
+                    "test.pkg.Docs#unchangedDoc" to newSameDoc,
+                    "test.pkg.Docs#value" to newFieldDoc,
                 ),
             )
 
-        var firstLookup: String? = null
-        var secondLookup: String? = null
-        var blankLookup1: String? = "sentinel"
-        var blankLookup2: String? = "sentinel"
-        var emptyShellLookup1: String? = "sentinel"
-        var emptyShellLookup2: String? = "sentinel"
-        var missingLookup: String? = "sentinel"
-        ApiDiffer.diff(
-            codebase,
-            codebase,
-            ApiDiffOptions.builder("1.0", "2.0").build(),
-            object : ApiDiffListener {
+        val listener = RecordingListener()
+        var contextInCallback: ApiDiffContext? = null
+        var rereadClassDocText: String? = null
+        var rereadBlankDocText: String? = "sentinel"
+        var rereadEmptyShellText: String? = "sentinel"
+        val trackingListener =
+            object : ApiDiffListener by listener {
                 override fun onDiffStart(context: ApiDiffContext) {
-                    val cls = codebase.findApiClass("test.pkg.Docs")!!
-                    firstLookup = context.documentationFor(cls)?.text
-                    secondLookup = context.documentationFor(cls)?.text
-                    val blankMethod = cls.methods.first { it.name == "blankDoc" }
-                    blankLookup1 = context.documentationFor(blankMethod)?.text
-                    blankLookup2 = context.documentationFor(blankMethod)?.text
-                    val emptyShellMethod = cls.methods.first { it.name == "emptyShellDoc" }
-                    emptyShellLookup1 = context.documentationFor(emptyShellMethod)?.text
-                    emptyShellLookup2 = context.documentationFor(emptyShellMethod)?.text
-                    missingLookup =
-                        context
-                            .documentationFor(cls.methods.first { it.name == "undocumented" })
-                            ?.text
+                    contextInCallback = context
+                    listener.onDiffStart(context)
+                }
+
+                override fun onChangedClassStart(
+                    oldClass: ApiClass,
+                    newClass: ApiClass,
+                    changes: ApiClassChange,
+                ) {
+                    if (oldClass.fullName == "Docs") {
+                        rereadClassDocText = contextInCallback!!.documentationFor(oldClass)?.text
+                        rereadBlankDocText =
+                            contextInCallback!!
+                                .documentationFor(oldClass.methods.first { it.name == "blankDoc" })
+                                ?.text
+                        rereadEmptyShellText =
+                            contextInCallback!!
+                                .documentationFor(
+                                    oldClass.methods.first { it.name == "emptyShellDoc" }
+                                )
+                                ?.text
+                    }
+                    listener.onChangedClassStart(oldClass, newClass, changes)
+                }
+            }
+
+        ApiDiffer.diff(
+            oldCodebase,
+            newCodebase,
+            ApiDiffOptions.builder("1.0", "2.0").setShouldTrackDocChanges(true).build(),
+            trackingListener,
+        )
+
+        val pkgChange = listener.packageChanges.getValue("test.pkg")
+        assertThat(pkgChange.hasDeclarationChanges()).isTrue()
+        val pkgDocChange = pkgChange.docChange!!
+        assertThat(pkgDocChange.oldDocumentation!!.text).isEqualTo("/** Old package doc. */")
+        assertThat(pkgDocChange.newDocumentation!!.text).isEqualTo("/** New package doc. */")
+
+        // Doc-only package with unchanged classes still triggers onChangedPackageStart.
+        val docOnlyPkgChange = listener.packageChanges.getValue("test.doconly")
+        assertThat(docOnlyPkgChange.hasDeclarationChanges()).isTrue()
+        assertThat(docOnlyPkgChange.docChange!!.oldDocumentation!!.text)
+            .isEqualTo("/** Old doc-only package. */")
+        assertThat(docOnlyPkgChange.docChange!!.newDocumentation!!.text)
+            .isEqualTo("/** New doc-only package. */")
+        assertThat(listener.classChanges).doesNotContainKey("Unchanged")
+
+        // Doc-only class with unchanged members still triggers onChangedClassStart.
+        val docOnlyClassChange = listener.classChanges.getValue("ClassDocOnly")
+        assertThat(docOnlyClassChange.hasDeclarationChanges()).isTrue()
+        assertThat(docOnlyClassChange.docChange!!.oldDocumentation!!.text)
+            .isEqualTo("/** Old class-only doc. */")
+        assertThat(docOnlyClassChange.docChange!!.newDocumentation!!.text)
+            .isEqualTo("/** New class-only doc. */")
+
+        val classDocChange = listener.classChanges.getValue("Docs").docChange!!
+        assertThat(classDocChange.oldDocumentation!!.text).isEqualTo("/** Old class doc. */")
+        assertThat(classDocChange.newDocumentation!!.text).isEqualTo("/** New class doc. */")
+        assertThat(rereadClassDocText).isEqualTo("/** Old class doc. */")
+        assertThat(rereadBlankDocText).isNull()
+        assertThat(rereadEmptyShellText).isNull()
+
+        val ctorDocChange = listener.constructorChanges.getValue("Docs()").docChange!!
+        assertThat(ctorDocChange.oldDocumentation!!.text).isEqualTo("/** Old ctor doc. */")
+        assertThat(ctorDocChange.newDocumentation!!.text).isEqualTo("/** New ctor doc. */")
+
+        val addedDocChange = listener.methodChanges.getValue("Docs.addedDoc").docChange!!
+        assertThat(addedDocChange.oldDocumentation).isNull()
+        assertThat(addedDocChange.newDocumentation!!.text).isEqualTo("/** Added method doc. */")
+
+        val removedDocChange = listener.methodChanges.getValue("Docs.removedDoc").docChange!!
+        assertThat(removedDocChange.oldDocumentation!!.text).isEqualTo("/** Removed method doc. */")
+        assertThat(removedDocChange.newDocumentation).isNull()
+
+        val changedDocChange = listener.methodChanges.getValue("Docs.changedDoc").docChange!!
+        assertThat(changedDocChange.oldDocumentation!!.text).isEqualTo("/** Old method doc. */")
+        assertThat(changedDocChange.newDocumentation!!.text).isEqualTo("/** New method doc. */")
+
+        assertThat(listener.methodChanges).doesNotContainKey("Docs.unchangedDoc")
+        assertThat(listener.methodChanges).doesNotContainKey("Docs.blankDoc")
+        assertThat(listener.methodChanges).doesNotContainKey("Docs.emptyShellDoc")
+
+        val fieldDocChange = listener.fieldChanges.getValue("Docs.value").docChange!!
+        assertThat(fieldDocChange.oldDocumentation!!.text).isEqualTo("/** Old field doc. */")
+        assertThat(fieldDocChange.newDocumentation!!.text).isEqualTo("/** New field doc. */")
+
+        // Verify live docs were never printed directly and repeated lookups (including negative
+        // hits for blank/empty-shell docs) were cached.
+        assertThat(oldClassDoc.directPrintCount).isEqualTo(0)
+        assertThat(oldClassDoc.duplicateCount).isEqualTo(1)
+        assertThat(oldClassDoc.duplicatePrintCount).isEqualTo(1)
+        assertThat(oldBlankDoc.directPrintCount).isEqualTo(0)
+        assertThat(oldBlankDoc.duplicateCount).isEqualTo(1)
+        assertThat(oldEmptyShellDoc.directPrintCount).isEqualTo(0)
+        assertThat(oldEmptyShellDoc.duplicateCount).isEqualTo(1)
+
+        // When shouldTrackDocChanges is false, doc edits emit no diff while lookup still works.
+        val untracked = RecordingListener()
+        var untrackedLookup: String? = null
+        ApiDiffer.diff(
+            oldCodebase,
+            newCodebase,
+            ApiDiffOptions.builder("1.0", "2.0").setShouldTrackDocChanges(false).build(),
+            object : ApiDiffListener by untracked {
+                override fun onDiffStart(context: ApiDiffContext) {
+                    untracked.onDiffStart(context)
+                    untrackedLookup =
+                        context.documentationFor(oldCodebase.findApiClass("test.pkg.Docs")!!)?.text
                 }
             },
         )
-
-        assertThat(firstLookup).isEqualTo("/** Class doc. */")
-        assertThat(secondLookup).isEqualTo("/** Class doc. */")
-        assertThat(blankLookup1).isNull()
-        assertThat(blankLookup2).isNull()
-        assertThat(emptyShellLookup1).isNull()
-        assertThat(emptyShellLookup2).isNull()
-        assertThat(missingLookup).isNull()
-        assertThat(classDoc.directPrintCount).isEqualTo(0)
-        assertThat(classDoc.duplicateCount).isEqualTo(1)
-        assertThat(classDoc.duplicatePrintCount).isEqualTo(1)
-        assertThat(blankDoc.directPrintCount).isEqualTo(0)
-        assertThat(blankDoc.duplicateCount).isEqualTo(1)
-        assertThat(emptyShellDoc.directPrintCount).isEqualTo(0)
-        assertThat(emptyShellDoc.duplicateCount).isEqualTo(1)
+        assertThat(untracked.events).containsExactly("start:1.0->2.0", "end").inOrder()
+        assertThat(untrackedLookup).isEqualTo("/** Old class doc. */")
     }
 
     private class RecordingListener : ApiDiffListener {
