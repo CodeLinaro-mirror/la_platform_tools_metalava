@@ -25,6 +25,27 @@ import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
 private sealed interface LexerContainer {
     /** Blockquote container (`>`). */
     data object BlockQuote : LexerContainer
+
+    /**
+     * List item container whose continuation content requires [requiredIndent] visual columns
+     * relative to the enclosing container's starting column.
+     *
+     * Tracks [hasContent] and [sawInitialBlankLine] per CommonMark §5.2 so an empty list item
+     * starting with a blank line closes on a subsequent blank line.
+     */
+    data class ListItem(
+        /** Visual columns of indentation required relative to the enclosing container. */
+        val requiredIndent: Int,
+
+        /** List marker delimiter (`-`, `+`, `*`, `.`, or `)`) identifying the owning list kind. */
+        val markerDelimiter: Char,
+
+        /** Whether at least one non-blank line has appeared inside this list item. */
+        var hasContent: Boolean = false,
+
+        /** Whether the opening line of this list item was blank after its list marker. */
+        var sawInitialBlankLine: Boolean = false,
+    ) : LexerContainer
 }
 
 /**
@@ -39,7 +60,7 @@ private sealed interface LexerContainer {
  *
  * Suppresses `@tag` recognition inside:
  * - Blockquotes (`>`).
- * - Fenced code blocks (` ``` ` / `~~~`), including fences nested inside blockquotes.
+ * - Fenced code blocks (` ``` ` / `~~~`), including fences nested inside blockquotes or lists.
  * - Indented code blocks (`>= containerIndent + 4` columns when not continuing a paragraph,
  *   including after ATX headings, Setext heading underlines, and thematic breaks).
  * - Multi-line inline backtick code spans (when a matching closing run exists before a blank line
@@ -119,7 +140,8 @@ internal class MarkdownCommentLexer(
             val cursor = lineCursor
             cursor.reset(contentStart, lineEnd)
 
-            // Match existing open blockquote containers from outer to inner.
+            // Match existing open Markdown containers (blockquotes and list items) from outer to
+            // inner.
             val matchedContainers =
                 if (isMidLineOpening) {
                     0
@@ -127,6 +149,7 @@ internal class MarkdownCommentLexer(
                     matchExistingContainers(
                         cursor = cursor,
                         containers = containers,
+                        updateListItemContent = true,
                     )
                 }
 
@@ -206,8 +229,8 @@ internal class MarkdownCommentLexer(
                 }
             }
 
-            // Open any new nested `>` blockquotes or leaf blocks (thematic breaks, Setext
-            // underlines, fenced code blocks, ATX headings) when not inside a code span.
+            // Open any new nested Markdown containers (`>` blockquotes and list items) or fenced
+            // code blocks on this line when not continuing a multi-line code span.
             var openedFence = false
             var lineBreaksParagraph = false
             if (scanCodeSpanTickCount == 0) {
@@ -219,6 +242,7 @@ internal class MarkdownCommentLexer(
                 }
 
                 while (true) {
+                    val containerStartCol = cursor.column
                     val indent = cursor.indentToNextNonSpace()
                     if (indent > 3) break
 
@@ -239,7 +263,7 @@ internal class MarkdownCommentLexer(
                         continue
                     }
 
-                    // Check thematic break before Setext underline and other leaf blocks.
+                    // Check thematic break BEFORE list item so `- - -` does not open nested lists.
                     if (isThematicBreak(cursor)) {
                         closeUnmatchedIfNeeded()
                         cursor.restore(saved)
@@ -269,6 +293,29 @@ internal class MarkdownCommentLexer(
                         inParagraph = false
                         openedFence = true
                         break
+                    }
+
+                    // Check list item marker (`-`, `*`, `+`, or `1.` / `1)`), allowing sibling
+                    // ordered (`2. `) and empty (`-`) items when the first unmatched container has
+                    // the same list marker delimiter.
+                    val sameListDelimiter =
+                        if (unmatchedClosed) {
+                            '\u0000'
+                        } else {
+                            unmatchedListDelimiter(containers, matchedContainers)
+                        }
+                    val listItem =
+                        matchLexerListItem(
+                            cursor = cursor,
+                            containerStartCol = containerStartCol,
+                            interruptingParagraph = inParagraph,
+                            sameListDelimiter = sameListDelimiter,
+                        )
+                    if (listItem != null) {
+                        closeUnmatchedIfNeeded()
+                        containers.add(listItem)
+                        inParagraph = false
+                        continue
                     }
 
                     // ATX heading (`#`..`######` followed by space/tab/EOL) does not leave a
@@ -422,6 +469,7 @@ internal class MarkdownCommentLexer(
                     matchExistingContainers(
                         cursor = cursor,
                         containers = containers,
+                        updateListItemContent = false,
                     )
                 if (cursor.isBlankFromHere()) return false
 
@@ -430,12 +478,18 @@ internal class MarkdownCommentLexer(
                 if (cursor.indentToNextNonSpace() <= 3) {
                     val saved = cursor.save()
                     cursor.advanceToNextNonSpace()
+                    val sameListDelimiter = unmatchedListDelimiter(containers, matched)
                     val interruptsParagraph =
                         cursor.peekChar() == '>' ||
                             isThematicBreak(cursor) ||
                             (matched == containers.size && matchSetextUnderline(cursor) != 0) ||
                             matchOpeningFenceHeader(cursor) >= 0L ||
-                            matchAtxHeadingLevel(cursor) != 0
+                            matchAtxHeadingLevel(cursor) != 0 ||
+                            matchListItemMarker(
+                                cursor = cursor,
+                                interruptingParagraph = true,
+                                sameListDelimiter = sameListDelimiter,
+                            ) != null
                     cursor.restore(saved)
                     if (interruptsParagraph) return false
                 }
@@ -450,14 +504,18 @@ internal class MarkdownCommentLexer(
     /**
      * Matches as many open [containers] as possible from outer to inner on [cursor] (already reset
      * to the current line's normalized content slice), returning the count of matched containers.
+     *
+     * When [updateListItemContent] is `true`, non-blank lines that match a
+     * [LexerContainer.ListItem] mark [LexerContainer.ListItem.hasContent] as `true`.
      */
     private fun matchExistingContainers(
         cursor: LineCursor,
         containers: List<LexerContainer>,
+        updateListItemContent: Boolean,
     ): Int {
         var matched = 0
         while (matched < containers.size) {
-            when (containers[matched]) {
+            when (val container = containers[matched]) {
                 is LexerContainer.BlockQuote -> {
                     if (cursor.indentToNextNonSpace() <= 3) {
                         val saved = cursor.save()
@@ -472,6 +530,27 @@ internal class MarkdownCommentLexer(
                     }
                     break
                 }
+                is LexerContainer.ListItem -> {
+                    if (cursor.isBlankFromHere()) {
+                        // CommonMark §5.2: an empty list item starting with a blank line can span
+                        // at most that initial blank line.
+                        if (!container.hasContent && container.sawInitialBlankLine) {
+                            break
+                        }
+                        matched++
+                        continue
+                    }
+                    val needed = container.requiredIndent
+                    if (cursor.indentToNextNonSpace() >= needed) {
+                        cursor.advanceSpacesUpTo(needed)
+                        if (updateListItemContent) {
+                            container.hasContent = true
+                        }
+                        matched++
+                        continue
+                    }
+                    break
+                }
             }
         }
         return matched
@@ -483,6 +562,18 @@ internal class MarkdownCommentLexer(
             containers.removeAt(containers.lastIndex)
         }
     }
+
+    /**
+     * Returns the [LexerContainer.ListItem.markerDelimiter] of the first unmatched container at
+     * [matchedContainers], or `'\u0000'` when all containers matched or that container is not a
+     * list item.
+     */
+    private fun unmatchedListDelimiter(
+        containers: List<LexerContainer>,
+        matchedContainers: Int,
+    ): Char =
+        (containers.getOrNull(matchedContainers) as? LexerContainer.ListItem)?.markerDelimiter
+            ?: '\u0000'
 
     /**
      * Find the exclusive end offset of the raw line containing [from] (stopping at `\n` or `\r`).
@@ -538,5 +629,29 @@ internal class MarkdownCommentLexer(
             }
         }
         return end
+    }
+
+    /**
+     * Match a CommonMark list item marker at [cursor] via [matchListItemMarker] and wrap it as a
+     * [LexerContainer.ListItem], or return `null`.
+     */
+    private fun matchLexerListItem(
+        cursor: LineCursor,
+        containerStartCol: Int,
+        interruptingParagraph: Boolean,
+        sameListDelimiter: Char,
+    ): LexerContainer.ListItem? {
+        val matched =
+            matchListItemMarker(
+                cursor = cursor,
+                interruptingParagraph = interruptingParagraph,
+                sameListDelimiter = sameListDelimiter,
+            ) ?: return null
+        return LexerContainer.ListItem(
+            requiredIndent = matched.afterMarkerCol + matched.padding - containerStartCol,
+            markerDelimiter = matched.markerChar,
+            hasContent = !matched.isBlankAfterMarker,
+            sawInitialBlankLine = matched.isBlankAfterMarker,
+        )
     }
 }

@@ -372,6 +372,106 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `list item inside blockquote tracks indent relative to blockquote marker`() {
+        // Shifting `>` right increases its ending column; sibling `2.` must still not satisfy the
+        // nested list item's relative indent and therefore interrupts item `1.`.
+        val shiftedRight =
+            """
+                /// > 1. foo `open
+                ///    > 2. bar
+                /// @return emitted `
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "> 1. foo `open\n   > 2. bar",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "emitted `",
+            ),
+            tokenize(shiftedRight),
+        )
+
+        // Shifting `>` right must also not promote a lazy `===` line into a Setext underline.
+        val shiftedRightSetext =
+            """
+                /// > 1. foo `open
+                ///    > ===
+                /// @return swallowed `
+                /// @since 1.0
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "> 1. foo `open\n   > ===\n@return swallowed `",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize(shiftedRightSetext),
+        )
+
+        // Shifting `>` left decreases its ending column; 3 spaces after `> ` still continue item
+        // `1.` (relative indent 3), so `2. bar` stays plain paragraph text inside the code span.
+        val shiftedLeft =
+            """
+                ///    > 1. foo `open
+                /// >    2. bar
+                /// @return swallowed `
+                /// @since 1.0
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "   > 1. foo `open\n>    2. bar\n@return swallowed `",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize(shiftedLeft),
+        )
+
+        // Tight `>1. ` requires relative indent 3 after `>`. On line 2, `> ` consumes the optional
+        // space leaving 2 spaces (< 3), so `2.` interrupts item `1.`.
+        val tightMarkerTwoSpaces =
+            """
+                /// >1. foo `open
+                /// >   2. bar
+                /// @return emitted `
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to ">1. foo `open\n>   2. bar",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "emitted `",
+            ),
+            tokenize(tightMarkerTwoSpaces),
+        )
+
+        // Counterfactual: 4 spaces after `>` leave 3 spaces after the optional space (== 3),
+        // continuing item `1.` so `2. bar` does not interrupt the code span.
+        val tightMarkerThreeSpaces =
+            """
+                /// >1. foo `open
+                /// >    2. bar
+                /// @return swallowed `
+                /// @since 1.0
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to ">1. foo `open\n>    2. bar\n@return swallowed `",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize(tightMarkerThreeSpaces),
+        )
+    }
+
+    @Test
     fun `basic description and block tags`() {
         val raw =
             """
@@ -459,6 +559,37 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
                 "DESCRIPTION" to "1.0",
             ),
             tokenize("/// > ~~~\n/// ~~~\n/// @Override\n/// ~~~\n/// @since 1.0"),
+        )
+    }
+
+    @Test
+    fun `indented code block suppresses block tags including inside list items`() {
+        val raw =
+            """
+                /// Summary:
+                ///
+                ///     @Override
+                ///     void foo() {}
+                ///
+                /// - Item:
+                ///
+                ///       @SuppressWarnings("all")
+                ///       void bar() {}
+                ///
+                /// @param x the arg
+            """
+                .trimIndent()
+
+        val tokens = tokenize(raw)
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to
+                    "Summary:\n\n    @Override\n    void foo() {}\n\n- Item:\n\n      @SuppressWarnings(\"all\")\n      void bar() {}",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x the arg",
+            ),
+            tokens,
         )
     }
 
@@ -620,6 +751,108 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `empty list item closes after a second blank line`() {
+        val emptyClosed =
+            """
+                /// -
+                ///
+                ///   @param x the arg
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "-",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x the arg",
+            ),
+            tokenize(emptyClosed),
+        )
+
+        // Counterfactual: once content appears on the line immediately after `-`, a subsequent
+        // blank line leaves the list item open.
+        val nonEmptyStaysOpen =
+            """
+                /// -
+                ///   foo
+                ///
+                ///   @param x the arg
+            """
+                .trimIndent()
+        assertEquals(
+            listOf("DESCRIPTION" to "-\n  foo\n\n  @param x the arg"),
+            tokenize(nonEmptyStaysOpen),
+        )
+    }
+
+    @Test
+    fun `leading-zero ordered list interrupts paragraph`() {
+        val leadingZeroOne =
+            """
+                /// Para
+                /// 01. item
+                ///     @Override
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Para\n01. item\n    @Override",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(leadingZeroOne),
+        )
+
+        // Counterfactual: `02.` cannot interrupt a paragraph.
+        val leadingZeroTwo =
+            """
+                /// Para
+                /// 02. item
+                ///     @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Para\n02. item",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(leadingZeroTwo),
+        )
+    }
+
+    @Test
+    fun `trimTrailingRawLines respects startInclusive`() {
+        // Leading blank `///` line at a non-zero `startInclusive` is trimmed instead of emitted as
+        // a spurious `DESCRIPTION` token.
+        val prefix = "prefix"
+        val raw = "$prefix///   \n/// @return ok"
+        val lexer =
+            MarkdownCommentLexer(
+                text = raw,
+                startInclusive = prefix.length,
+                endExclusive = raw.length,
+            )
+        val stream = lexer.tokenize()
+        val tokenPairs = mutableListOf<Pair<String, String>>()
+        while (stream.peekType() != DocCommentTokenType.EOF) {
+            val token = stream.consume()
+            tokenPairs.add(token.type.toString() to token.text(raw))
+        }
+        assertEquals(
+            listOf(
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenPairs,
+        )
+    }
+
+    @Test
     fun `unmatched backtick inside ATX heading does not cross onto subsequent lines`() {
         val beforeBlockTag =
             """
@@ -656,7 +889,170 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `sibling ordered and empty list items interrupt matching lists but not unrelated paragraphs`() {
+        val siblingOrderedFence =
+            """
+                /// 1. foo
+                /// 2. ~~~java
+                ///    @Override
+                ///    ~~~
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "1. foo\n2. ~~~java\n   @Override\n   ~~~",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(siblingOrderedFence),
+        )
+
+        val siblingOrderedIndentedCode =
+            """
+                /// 1. foo
+                /// 2.     @Override
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "1. foo\n2.     @Override",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(siblingOrderedIndentedCode),
+        )
+
+        val siblingEmptyBullet =
+            """
+                /// - a
+                /// -
+                ///       @Override
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "- a\n-\n      @Override",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(siblingEmptyBullet),
+        )
+
+        // Backtick lookahead stops at matching sibling `2.` and empty `-` list items.
+        val backtickBeforeSiblingOrdered =
+            """
+                /// 1. foo `open
+                /// 2. bar
+                /// @return emitted `
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "1. foo `open\n2. bar",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "emitted `",
+            ),
+            tokenize(backtickBeforeSiblingOrdered),
+        )
+
+        val backtickBeforeSiblingEmptyBullet =
+            """
+                /// - foo `open
+                /// -
+                /// @return emitted `
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "- foo `open\n-",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "emitted `",
+            ),
+            tokenize(backtickBeforeSiblingEmptyBullet),
+        )
+
+        // Counterfactuals: mismatched list delimiters, nested `2.`, and lazy `2.` after `>` cannot
+        // interrupt the open paragraph, so the multi-line backtick code span stays open.
+        val nonInterruptingCases =
+            listOf(
+                """
+                    /// 1. foo `open
+                    /// 2) bar
+                    /// @return swallowed `
+                    /// @since 1.0
+                """
+                    .trimIndent(),
+                """
+                    /// - foo `open
+                    /// *
+                    /// @return swallowed `
+                    /// @since 1.0
+                """
+                    .trimIndent(),
+                """
+                    /// 1. foo `open
+                    ///    2. bar
+                    /// @return swallowed `
+                    /// @since 1.0
+                """
+                    .trimIndent(),
+                """
+                    /// > foo `open
+                    /// 2. bar
+                    /// @return swallowed `
+                    /// @since 1.0
+                """
+                    .trimIndent(),
+            )
+        for (raw in nonInterruptingCases) {
+            val expectedDescription =
+                raw.lines().dropLast(1).joinToString("\n") {
+                    it.removePrefix("///").removePrefix(" ")
+                }
+            assertEquals(
+                listOf(
+                    "DESCRIPTION" to expectedDescription,
+                    "BLOCK_TAG_START" to "@",
+                    "BLOCK_TAG_NAME" to "since",
+                    "DESCRIPTION" to "1.0",
+                ),
+                tokenize(raw),
+                "Expected @return inside code span for:\n$raw",
+            )
+        }
+    }
+
+    @Test
     fun `lazy continuation lines preserve open containers until paragraph ends`() {
+        val nestedListFenceAfterLazy =
+            """
+                /// - outer
+                ///   - inner
+                /// lazy
+                ///     ~~~java
+                ///     @Override
+                ///     ~~~
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "- outer\n  - inner\nlazy\n    ~~~java\n    @Override\n    ~~~",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(nestedListFenceAfterLazy),
+        )
+
         // Opening the code span on the lazy line requires retaining BlockQuote until paragraph end.
         val backtickAcrossLazyBlockquote =
             """
@@ -675,6 +1071,26 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
                 "DESCRIPTION" to "ok",
             ),
             tokenize(backtickAcrossLazyBlockquote),
+        )
+
+        val siblingOrderedFenceAfterLazy =
+            """
+                /// 1. foo
+                /// lazy
+                /// 2. ~~~java
+                ///    @Override
+                ///    ~~~
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "1. foo\nlazy\n2. ~~~java\n   @Override\n   ~~~",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(siblingOrderedFenceAfterLazy),
         )
 
         // Block tags still close an unmatched blockquote immediately.
