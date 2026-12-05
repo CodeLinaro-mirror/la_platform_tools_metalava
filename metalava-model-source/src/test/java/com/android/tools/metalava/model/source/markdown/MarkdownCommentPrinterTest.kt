@@ -34,6 +34,7 @@ import org.commonmark.node.Paragraph
 import org.junit.Test
 
 class MarkdownCommentPrinterTest : BaseDocCommentTest() {
+    /** Parse [rawMarkdown] and return the resulting [MarkdownContent] and test context. */
     private fun parseMarkdown(
         rawMarkdown: String,
         invalidReferences: Map<String, ReferenceCheckResult.Invalid> = emptyMap(),
@@ -298,6 +299,189 @@ class MarkdownCommentPrinterTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `preserves non-rich tagData-null tags and labeled ref labels verbatim, forwards rich patches, and skips out-of-bounds patches`() {
+        val hiddenMap =
+            mapOf("resolved.Secret" to ReferenceCheckResult.Hidden(isPublicOrProtected = true))
+
+        val (verbatimDoc, verbatimCtx) =
+            parseMarkdown(
+                """
+                    /// | Expr |
+                    /// | --- |
+                    /// | {@code a \| b} |
+                    ///
+                    /// > {@code
+                    /// > int a = 1;
+                    /// > }
+                    ///
+                    /// {@code   x} and {@inheritDoc}
+                """
+            )
+        assertEquals(
+            """
+                /// | Expr |
+                /// | --- |
+                /// | {@code a \| b} |
+                ///
+                /// > {@code
+                /// > int a = 1;
+                /// > }
+                ///
+                /// {@code   x} and {@inheritDoc}
+            """
+                .trimIndent(),
+            printMarkdown(verbatimDoc, verbatimCtx),
+        )
+
+        val (linkDoc, linkCtx) =
+            parseMarkdown(
+                """
+                    /// | Link |
+                    /// | --- |
+                    /// | {@link Foo a \| b} |
+                    /// | {@link Secret a \| b} |
+                    ///
+                    /// > {@link Foo line1
+                    /// > line2}
+                    ///
+                    /// {@link Foo} and {@link pkg.Exact}
+                """,
+                invalidReferences = hiddenMap,
+            )
+        assertEquals(
+            """
+                /// | Link |
+                /// | --- |
+                /// | {@link resolved.Foo a \| b} |
+                /// | ERROR\[hidden: Secret a \| b\] |
+                ///
+                /// > {@link resolved.Foo line1
+                /// > line2}
+                ///
+                /// {@link resolved.Foo Foo} and {@link pkg.Exact}
+            """
+                .trimIndent(),
+            printMarkdown(linkDoc, linkCtx),
+        )
+
+        // Direct `renderMarkdown` on a nested rich inline tag skips out-of-bounds outer-document
+        // patches instead of clamping them into duplicate text at EOF, and outer rendering forwards
+        // `richContent.sourcePatches`.
+        val (richDoc, richCtx) =
+            parseMarkdown(
+                """
+                    /// Intro text. {@summary See e.g. [Foo].}
+                """,
+            )
+        val paragraph = richDoc.soleParagraph!!
+        val summaryNode = paragraph.firstChild!!.next as JavadocInlineTagNode
+        val richContent = summaryNode.inlineTag.content as MarkdownContent
+        val printer = MarkdownCommentPrinter(PrintWriter(StringWriter()), richCtx)
+        assertEquals("See e.g. [Foo].", printer.renderMarkdown(richContent))
+
+        val egStart = richDoc.expandedSource.indexOf("e.g. ")
+        val patchedRichContent =
+            MarkdownContent(
+                document = richContent.document,
+                expandedSource = richContent.expandedSource,
+                sourcePatches = listOf(MarkdownSourcePatch(egStart..(egStart + 4), "e.g.&nbsp;")),
+                isNestedInlineContent = true,
+            )
+        val patchedSummaryTag =
+            JavadocInlineTag(summaryNode.inlineTag.tagType, null, patchedRichContent)
+        val patchedOuter =
+            MarkdownContent(
+                document =
+                    Document().apply {
+                        appendChild(
+                            Paragraph().apply {
+                                appendChild(paragraph.firstChild!!)
+                                appendChild(
+                                    JavadocInlineTagNode(
+                                        inlineTag = patchedSummaryTag,
+                                        tagSourceRange = summaryNode.tagSourceRange,
+                                        referenceSourceRange = summaryNode.referenceSourceRange,
+                                    )
+                                )
+                            }
+                        )
+                    },
+                expandedSource = richDoc.expandedSource,
+            )
+        assertEquals(
+            "/// Intro text. {@summary See e.g.&nbsp;[`Foo`][resolved.Foo].}",
+            printMarkdown(patchedOuter, richCtx),
+        )
+    }
+
+    @Test
+    fun `injects trailing period before trailing link reference definitions`() {
+        // Case 1: no patches on the paragraph.
+        val (refDefDoc, refDefCtx) =
+            parseMarkdown(
+                """
+                    /// See [Custom]
+                    ///
+                    /// [Custom]: https://example.com "Title"
+                """
+            )
+        val refDefMixed = concatJavadocContent {
+            add(refDefDoc)
+            add(JavadocText("."))
+            add(JavadocText("\n <br>\n "))
+            add(JavadocText("Requires permission."))
+        }
+        val sw1 = StringWriter()
+        PrintWriter(sw1).use { writer ->
+            MarkdownCommentPrinter(writer, refDefCtx)
+                .printComment(refDefMixed, emptyList(), noComment = false)
+        }
+        assertEquals(
+            """
+                /// See [Custom].
+                ///
+                /// [Custom]: https://example.com "Title"
+                ///
+                /// Requires permission.
+            """
+                .trimIndent(),
+            sw1.toString().trimEnd('\n'),
+        )
+
+        // Case 2: a patch ends exactly at `paragraph.sourceRange.last`.
+        val (patchedEndDoc, patchedEndCtx) =
+            parseMarkdown(
+                """
+                    /// See [Foo]
+                    ///
+                    /// [x]: /u
+                """
+            )
+        val patchedEndMixed = concatJavadocContent {
+            add(patchedEndDoc)
+            add(JavadocText("."))
+            add(JavadocText("\n <br>\n "))
+            add(JavadocText("Note."))
+        }
+        val sw2 = StringWriter()
+        PrintWriter(sw2).use { writer ->
+            MarkdownCommentPrinter(writer, patchedEndCtx)
+                .printComment(patchedEndMixed, emptyList(), noComment = false)
+        }
+        assertEquals(
+            """
+                /// See [`Foo`][resolved.Foo].
+                ///
+                /// [x]: /u
+                ///
+                /// Note.
+            """
+                .trimIndent(),
+            sw2.toString().trimEnd('\n'),
+        )
+    }
+
+    @Test
     fun `patches nested inline tags inside invalid FULL code reference link labels`() {
         val (doc, ctx) =
             parseMarkdown(
@@ -315,6 +499,140 @@ class MarkdownCommentPrinterTest : BaseDocCommentTest() {
         assertEquals(
             "/// See ERROR\\[hidden: Secret the {@link resolved.Helper Helper} and ERROR\\[hidden: AlsoHidden\\] class\\].",
             printMarkdown(doc, ctx),
+        )
+    }
+
+    @Test
+    fun `keeps non-paragraph tag blocks on new line, checks HTML tag boundaries and tabs, carries inPre, and escapes invalid native link tags`() {
+        // Non-paragraph Markdown block tag description starts on a new line so fenced code stays
+        // valid on round-trip.
+        val (fencedDoc, ctx) =
+            parseMarkdown(
+                """
+                    /// ```java
+                    /// int x = 1;
+                    ///
+                    /// @Override
+                    /// void f() {}
+                    /// ```
+                """
+            )
+        val section =
+            DefaultBlockTagSection(ctx, TagTypes.tagTypeOf("return"), fencedDoc.toSupplier())
+        val tagSw = StringWriter()
+        PrintWriter(tagSw).use { writer ->
+            MarkdownCommentPrinter(writer, ctx)
+                .printComment(null, listOf(section), noComment = false)
+        }
+        assertEquals(
+            """
+                /// @return
+                /// ```java
+                /// int x = 1;
+                ///
+                /// @Override
+                /// void f() {}
+                /// ```
+            """
+                .trimIndent(),
+            tagSw.toString().trimEnd('\n'),
+        )
+
+        // Tag-name boundary check: `<picture>` and `<progress>` do not trigger `\n\n`, while `<p>`
+        // does.
+        val inlineHtmlList = concatJavadocContent {
+            add(JavadocText("See "))
+            add(JavadocText("<picture><img /></picture>"))
+            add(JavadocText(" and "))
+            add(JavadocText("<progress>1</progress>"))
+            add(JavadocText("<p>next</p>"))
+        }
+        val inlineHtmlSw = StringWriter()
+        PrintWriter(inlineHtmlSw).use { writer ->
+            MarkdownCommentPrinter(writer, ctx)
+                .printComment(inlineHtmlList, emptyList(), noComment = false)
+        }
+        assertEquals(
+            """
+                /// See <picture><img /></picture> and <progress>1</progress>
+                ///
+                /// <p>next</p>
+            """
+                .trimIndent(),
+            inlineHtmlSw.toString().trimEnd('\n'),
+        )
+
+        // `<prefix>` does not enter `<pre>`, same-line `</pre> ... <pre>` keeps `<pre>` open, and
+        // leading tabs clamp using 4-column tab stops.
+        assertEquals(
+            "\n<prefix>\n   <td>x</td>",
+            MarkdownCommentPrinter.renderJavadocTextForMarkdown("\n <prefix>\n     <td>x</td>"),
+        )
+        assertEquals(
+            "\n<pre>\n    a\n</pre> mid <pre>\n    b\n</pre>",
+            MarkdownCommentPrinter.renderJavadocTextForMarkdown(
+                "\n <pre>\n     a\n </pre> mid <pre>\n     b\n </pre>"
+            ),
+        )
+        assertEquals(
+            "\n   <table>",
+            MarkdownCommentPrinter.renderJavadocTextForMarkdown("\n\t<table>"),
+        )
+        assertEquals(
+            "   <table>",
+            MarkdownCommentPrinter.renderJavadocTextForMarkdown("\t<table>"),
+        )
+        assertEquals(
+            "   <table>",
+            MarkdownCommentPrinter.renderJavadocTextForMarkdown(" \t<table>"),
+        )
+
+        // `<pre>` state carries across `JavadocText` items separated by an inline tag.
+        val splitPreList = concatJavadocContent {
+            add(JavadocText("<pre>"))
+            add(JavadocInlineTag(TagTypes.CODE, null, JavadocText("x")))
+            add(JavadocText("\n     indented\n </pre>"))
+        }
+        val splitPreSw = StringWriter()
+        PrintWriter(splitPreSw).use { writer ->
+            MarkdownCommentPrinter(writer, ctx)
+                .printComment(splitPreList, emptyList(), noComment = false)
+        }
+        assertEquals(
+            """
+                /// <pre>{@code x}
+                ///     indented
+                /// </pre>
+            """
+                .trimIndent(),
+            splitPreSw.toString().trimEnd('\n'),
+        )
+
+        // Invalid native `{@link}` escapes outer and reference brackets as `ERROR\[...\]`.
+        val (invalidLinkDoc, invalidLinkCtx) =
+            parseMarkdown(
+                """
+                    /// See {@link Secret}(https://example.com)
+                """,
+                invalidReferences =
+                    mapOf(
+                        "resolved.Secret" to ReferenceCheckResult.Hidden(isPublicOrProtected = true)
+                    ),
+            )
+        assertEquals(
+            "/// See ERROR\\[hidden: Secret\\](https://example.com)",
+            printMarkdown(invalidLinkDoc, invalidLinkCtx),
+        )
+        val secretInline = invalidLinkDoc.soleParagraph!!.firstChild!!.next as JavadocInlineTagNode
+        val arrayTagData =
+            (secretInline.inlineTag.tagData as LabeledRefTagData).copy(
+                sourceReference = "Secret#foo(char[])",
+                rawSourceReference = "Secret#foo(char[])",
+            )
+        val printer = MarkdownCommentPrinter(PrintWriter(StringWriter()), invalidLinkCtx)
+        assertEquals(
+            "ERROR\\[hidden: Secret#foo(char\\[\\])\\]",
+            printer.renderContent(JavadocInlineTag(TagTypes.tagTypeOf("link"), arrayTagData, null)),
         )
     }
 
@@ -695,6 +1013,165 @@ class MarkdownCommentPrinterTest : BaseDocCommentTest() {
         assertEquals(
             "/// ERROR\\[hidden: Secret\\], ERROR\\[hidden: Secret a\\], ERROR\\[hidden: Secret outer ERROR\\[hidden: AlsoHidden inner\\]\\], ERROR\\[hidden: Secret ![alt](/img.png)\\], and ![ERROR\\[hidden: Secret a\\]](/img.png).",
             printMarkdown(shapesDoc, shapesCtx),
+        )
+    }
+
+    @Test
+    fun `skips outer-coordinate rich content, trims trailing whitespace before injected periods, and starts non-paragraph content lists on a new line`() {
+        // Standalone `renderMarkdown` on a rich inline tag whose outer-coordinate link span fits
+        // inside `bodyText.length` returns `bodyText` uncorrupted, while outer printing patches it.
+        val (richDoc, richCtx) =
+            parseMarkdown(
+                """
+                    /// {@summary See [Foo] for details.}
+                """,
+            )
+        val summaryNode = richDoc.soleParagraph!!.firstChild as JavadocInlineTagNode
+        val richContent = summaryNode.inlineTag.content as MarkdownContent
+        val printer = MarkdownCommentPrinter(PrintWriter(StringWriter()), richCtx)
+        assertEquals("See [Foo] for details.", printer.renderMarkdown(richContent))
+        assertEquals(
+            "/// {@summary See [`Foo`][resolved.Foo] for details.}",
+            printMarkdown(richDoc, richCtx),
+        )
+
+        fun printWithAppendedNote(rawMarkdown: String): String {
+            val (doc, ctx) = parseMarkdown(rawMarkdown)
+            val mixed = concatJavadocContent {
+                add(doc)
+                add(JavadocText("."))
+                add(JavadocText("\n <br>\n "))
+                add(JavadocText("Note."))
+            }
+            val sw = StringWriter()
+            PrintWriter(sw).use { writer ->
+                MarkdownCommentPrinter(writer, ctx)
+                    .printComment(mixed, emptyList(), noComment = false)
+            }
+            return sw.toString().trimEnd('\n')
+        }
+
+        // Trailing spaces/tabs before trailing link reference definitions are replaced by `.`.
+        assertEquals(
+            """
+                /// See [Custom].
+                ///
+                /// [Custom]: /u
+                ///
+                /// Note.
+            """
+                .trimIndent(),
+            printWithAppendedNote("/// See [Custom]  \n///\n/// [Custom]: /u"),
+        )
+        assertEquals(
+            """
+                /// See [`Foo`][resolved.Foo].
+                ///
+                /// [x]: /u
+                ///
+                /// Note.
+            """
+                .trimIndent(),
+            printWithAppendedNote("/// See [Foo]  \n///\n/// [x]: /u"),
+        )
+        assertEquals(
+            """
+                /// See [`Foo`][resolved.Foo].
+                ///
+                /// [x]: /u
+                ///
+                /// Note.
+            """
+                .trimIndent(),
+            printWithAppendedNote("/// See [Foo] \t \n///\n/// [x]: /u"),
+        )
+
+        // Post-loop period insertion after an earlier non-empty patch (both with and without
+        // trailing spaces).
+        val expectedPostLoop =
+            """
+                /// See [`Foo`][resolved.Foo] for details.
+                ///
+                /// [x]: /u
+                ///
+                /// Note.
+            """
+                .trimIndent()
+        assertEquals(
+            expectedPostLoop,
+            printWithAppendedNote("/// See [Foo] for details\n///\n/// [x]: /u"),
+        )
+        assertEquals(
+            expectedPostLoop,
+            printWithAppendedNote("/// See [Foo] for details  \n///\n/// [x]: /u"),
+        )
+
+        // `JavadocContentList` starting with a non-paragraph `MarkdownContent` starts on a new
+        // line.
+        val (fencedDoc, fencedCtx) =
+            parseMarkdown(
+                """
+                    /// ```java
+                    /// int x = 1;
+                    /// ```
+                """
+            )
+        val fencedList = concatJavadocContent {
+            add(fencedDoc)
+            add(JavadocText("\n <br>\n "))
+            add(JavadocText("After."))
+        }
+        val listSection =
+            DefaultBlockTagSection(
+                fencedCtx,
+                TagTypes.tagTypeOf("return"),
+                fencedList!!.toSupplier(),
+            )
+        val listSw = StringWriter()
+        PrintWriter(listSw).use { writer ->
+            MarkdownCommentPrinter(writer, fencedCtx)
+                .printComment(null, listOf(listSection), noComment = false)
+        }
+        assertEquals(
+            """
+                /// @return
+                /// ```java
+                /// int x = 1;
+                /// ```
+                ///
+                /// After.
+            """
+                .trimIndent(),
+            listSw.toString().trimEnd('\n'),
+        )
+    }
+
+    @Test
+    fun `escapes table pipes inside rich inline tag MarkdownContent`() {
+        val hiddenMap =
+            mapOf("resolved.Secret" to ReferenceCheckResult.Hidden(isPublicOrProtected = true))
+        val tableRaw =
+            """
+                /// | Ref |
+                /// | --- |
+                /// | {@summary See [label][pkg.Exact##a\|b]} |
+                /// | {@summary See [label][Foo##a\|b]} |
+                /// | {@summary See {@link Foo##a\|b label}} |
+                /// | {@summary See [label][Secret##a\|b]} |
+            """
+                .trimIndent()
+        val (tableDoc, tableCtx) = parseMarkdown(tableRaw, invalidReferences = hiddenMap)
+        assertEquals(
+            """
+                /// | Ref |
+                /// | --- |
+                /// | {@summary See [label][pkg.Exact##a\|b]} |
+                /// | {@summary See [label][resolved.Foo##a\|b]} |
+                /// | {@summary See {@link resolved.Foo##a\|b label}} |
+                /// | {@summary See ERROR\[hidden: Secret##a\|b label\]} |
+            """
+                .trimIndent(),
+            printMarkdown(tableDoc, tableCtx),
         )
     }
 }

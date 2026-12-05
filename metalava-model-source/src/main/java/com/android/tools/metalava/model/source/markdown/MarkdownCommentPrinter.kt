@@ -32,6 +32,7 @@ import java.io.PrintWriter
 import java.io.StringWriter
 import java.util.Locale
 import org.commonmark.node.Node
+import org.commonmark.node.Paragraph
 
 /**
  * Prints JEP 467 `///` Markdown documentation comments in
@@ -110,32 +111,70 @@ internal class MarkdownCommentPrinter(
      * [MarkdownContent.sourcePatches] and replacing qualified [CodeReferenceNode]s and
      * [JavadocInlineTagNode]s.
      */
-    fun renderMarkdown(markdown: MarkdownContent): String {
+    fun renderMarkdown(markdown: MarkdownContent): String =
+        renderMarkdownWithOptionalPeriod(markdown)
+
+    /**
+     * Losslessly span-patch [markdown] over [MarkdownContent.expandedSource], optionally replacing
+     * [periodRange] (an empty range `pos..(pos - 1)` inserts at `pos` without removing text; a
+     * non-empty range replaces trailing spaces/tabs before trailing link reference definitions)
+     * with a single `'.'` when appending `DescriptionOwner.PERIOD`.
+     */
+    private fun renderMarkdownWithOptionalPeriod(
+        markdown: MarkdownContent,
+        periodRange: IntRange? = null,
+    ): String {
         val source = markdown.expandedSource
         if (source.isEmpty()) return ""
+
+        // Nested rich inline tag bodies retain enclosing-document coordinates on their AST nodes,
+        // so return the raw body text untouched when rendered standalone.
+        if (markdown.isNestedInlineContent) return source
 
         val patches = ArrayList<MarkdownSourcePatch>()
         patches.addAll(markdown.sourcePatches)
         collectNodePatches(markdown.document, source, patches)
+
+        val periodPatch =
+            if (periodRange != null && periodRange.first in 0..source.length) {
+                MarkdownSourcePatch(periodRange, ".")
+            } else {
+                null
+            }
+        if (periodPatch != null) {
+            patches.add(periodPatch)
+        }
         if (patches.isEmpty()) return source
 
-        // Sort by start offset ascending, preferring the wider span first so nested inner patches
-        // inside a replaced outer span are skipped.
+        // Sort by start offset ascending; place [periodPatch] before any patch starting at the same
+        // offset, and otherwise prefer the wider span first so nested inner patches inside a
+        // replaced outer span are skipped.
         patches.sortWith(
-            compareBy<MarkdownSourcePatch> { it.range.first }.thenByDescending { it.range.last }
+            compareBy<MarkdownSourcePatch> { it.range.first }
+                .thenBy { if (it === periodPatch) 0 else 1 }
+                .thenByDescending { it.range.last }
         )
 
-        val sb = StringBuilder(source.length)
+        val sb = StringBuilder(source.length + if (periodPatch != null) 1 else 0)
         var cursor = 0
         for (patch in patches) {
-            if (patch.range.isEmpty()) continue
+            val isPeriod = patch === periodPatch
+            if (!isPeriod && patch.range.isEmpty()) continue
             if (patch.range.first < 0 || patch.range.last >= source.length) continue
             val start = patch.range.first
             val endExclusive = patch.range.last + 1
-            if (start < cursor) continue
-            sb.append(source, cursor, start)
-            sb.append(patch.replacement)
-            cursor = endExclusive
+            if (isPeriod) {
+                if (start > cursor) {
+                    sb.append(source, cursor, start)
+                }
+                sb.append('.')
+                cursor = maxOf(cursor, endExclusive)
+            } else {
+                if (start < cursor) continue
+                sb.append(source, cursor, start)
+                sb.append(patch.replacement)
+                cursor = endExclusive
+            }
         }
         if (cursor < source.length) {
             sb.append(source, cursor, source.length)
@@ -159,8 +198,10 @@ internal class MarkdownCommentPrinter(
         }
 
     /**
-     * Render a mixed [JavadocContentList] into Markdown-safe text, converting separator nodes into
-     * blank lines and carrying `<pre>` state across [JavadocText] fragments.
+     * Render a mixed [JavadocContentList] into Markdown-safe text, injecting trailing periods right
+     * after a single paragraph when trailing content (such as link reference definitions) follows,
+     * converting separator nodes into blank lines, and carrying `<pre>` state across [JavadocText]
+     * fragments.
      */
     private fun renderContentList(list: JavadocContentList): String {
         val sb = StringBuilder()
@@ -189,6 +230,22 @@ internal class MarkdownCommentPrinter(
             val wasInPre = inPre
             val piece =
                 when (item) {
+                    is MarkdownContent -> {
+                        inPre = false
+                        val next = items.getOrNull(index)
+                        val periodRange =
+                            if (next is JavadocText && next.contents == ".") {
+                                trailingPeriodRange(item)
+                            } else {
+                                null
+                            }
+                        if (periodRange != null) {
+                            index++
+                            renderMarkdownWithOptionalPeriod(item, periodRange)
+                        } else {
+                            renderMarkdown(item)
+                        }
+                    }
                     is JavadocText -> {
                         val rendered =
                             renderJavadocTextForMarkdown(item.contents, initialInPre = inPre)
@@ -221,6 +278,28 @@ internal class MarkdownCommentPrinter(
         return sb.toString()
     }
 
+    /**
+     * Return the inclusive slice `(trimmedEnd + 1)..range.last` of trailing spaces/tabs to replace
+     * with `'.'` at the end of the sole paragraph of [markdown] when trailing source (such as link
+     * reference definitions) follows it, or `null` otherwise. An empty range (`first == last + 1`)
+     * indicates inserting `'.'` at [IntRange.first] with no trailing whitespace to drop.
+     */
+    private fun trailingPeriodRange(markdown: MarkdownContent): IntRange? {
+        if (markdown.isNestedInlineContent) return null
+        val paragraph = markdown.soleParagraph ?: return null
+        val source = markdown.expandedSource
+        val range = paragraph.expandedSourceRange()
+        if (range.isEmpty() || range.first < 0 || range.last >= source.lastIndex) {
+            return null
+        }
+        var trimmedEnd = range.last
+        while (trimmedEnd >= range.first && isAsciiSpaceOrTab(source[trimmedEnd])) {
+            trimmedEnd--
+        }
+        if (trimmedEnd < range.first) return null
+        return (trimmedEnd + 1)..range.last
+    }
+
     /** Render a single block tag [section] without `///` line prefixes. */
     private fun renderBlockTagSection(section: BlockTagSection): String {
         val sb = StringBuilder()
@@ -229,11 +308,11 @@ internal class MarkdownCommentPrinter(
         when (val tagData = section.tagData) {
             is ParamTagData -> {
                 sb.append(' ').append(tagData.name)
-                appendTagDescription(sb, descText)
+                appendTagDescription(sb, descText, section.description)
             }
             is ThrowsTagData -> {
                 sb.append(' ').append(tagData.throwableType.fullyQualifiedForm)
-                appendTagDescription(sb, descText)
+                appendTagDescription(sb, descText, section.description)
             }
             is LabeledRefTagData -> {
                 val invalid = tagData.invalidCheckResult
@@ -251,7 +330,7 @@ internal class MarkdownCommentPrinter(
                     val formattedRef = tagData.formatTargetReference(containingClassName)
                     sb.append(' ').append(formattedRef)
                     if (descText != null) {
-                        appendTagDescription(sb, descText)
+                        appendTagDescription(sb, descText, section.description)
                     } else {
                         val defaultLabel = tagData.defaultLabelForReference(containingClassName)
                         if (defaultLabel != null) {
@@ -261,7 +340,7 @@ internal class MarkdownCommentPrinter(
                 }
             }
             null -> {
-                appendTagDescription(sb, descText)
+                appendTagDescription(sb, descText, section.description)
             }
             else -> {
                 sb.append(
@@ -276,17 +355,37 @@ internal class MarkdownCommentPrinter(
     private fun appendTagDescription(
         sb: StringBuilder,
         descText: String?,
+        description: JavadocContent?,
     ) {
         if (descText.isNullOrEmpty()) return
         when {
             descText.startsWith('\n') -> sb.append(descText)
-            descText.startsWith(' ') || descText.startsWith('\t') -> {
-                // Indented continuation (e.g. `@param x\n  - item 1`): start on a new line so
-                // indentation remains valid on round-trip.
+            descText.startsWith(' ') ||
+                descText.startsWith('\t') ||
+                startsWithNonParagraphMarkdownBlock(description) -> {
+
+                // Indented continuation or block-level Markdown (e.g. `@param x\n  - item 1` or
+                // `@return\n```java`): start on a new line so indentation and block syntax remain
+                // valid on round-trip.
                 sb.append('\n').append(descText)
             }
             else -> sb.append(' ').append(descText)
         }
+    }
+
+    /**
+     * Return `true` if [content] begins with a [MarkdownContent] whose first block is not a
+     * [Paragraph].
+     */
+    private fun startsWithNonParagraphMarkdownBlock(content: JavadocContent?): Boolean {
+        val firstMarkdown =
+            when (content) {
+                is MarkdownContent -> content
+                is JavadocContentList -> content.contents.firstOrNull() as? MarkdownContent
+                else -> null
+            } ?: return false
+        val firstBlock = firstMarkdown.document.firstChild ?: return false
+        return firstBlock !is Paragraph
     }
 
     /**
@@ -306,7 +405,14 @@ internal class MarkdownCommentPrinter(
                 is JavadocInlineTagNode -> {
                     val tagRange = node.tagSourceRange
                     val tagData = node.inlineTag.tagData
-                    if (tagData == null) {
+                    val richContent = node.inlineTag.content as? MarkdownContent
+                    if (tagData == null && richContent != null) {
+                        // Rich inline tag body shares the enclosing `expandedSource` coordinate
+                        // space via `CommonMarkParser`'s `bodyOffsetMap`; forward its source
+                        // patches and patch nested links/tags directly in place.
+                        patches.addAll(richContent.sourcePatches)
+                        collectNodePatches(richContent.document, source, patches, inTableCell)
+                    } else if (tagData == null) {
                         // Leave non-rich inline tags without `tagData` (such as `{@code ...}`,
                         // `{@literal ...}`, and `{@inheritDoc}`) verbatim so table `\|` escapes,
                         // blockquote `> ` prefixes, and spacing stay intact.
