@@ -117,7 +117,8 @@ class SignatureMigrateCommand(
                     Short prefix for commit titles.
 
                     If supplied then it will be prepended on every commit title.
-                """,
+                """
+                    .trimIndent(),
         )
 
     private val commitProlog by
@@ -161,7 +162,8 @@ class SignatureMigrateCommand(
 
                         A file group is a list of files separated by a `:` that are migrated
                         together so that their formats are always in sync.
-                    """,
+                    """
+                        .trimIndent(),
             )
             // Split the string by `:` and map to a list of existing files.
             .convert(CompletionCandidates.Path) { string ->

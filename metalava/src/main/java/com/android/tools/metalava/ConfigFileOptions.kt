@@ -49,7 +49,8 @@ class ConfigFileOptions :
                         A configuration file that can be consumed by Metalava. This can be specified
                         multiple times in which case later config files will override/merge with
                         earlier ones.
-                    """,
+                    """
+                        .trimIndent(),
                 metavar = "<file>",
             )
             .existingFile()

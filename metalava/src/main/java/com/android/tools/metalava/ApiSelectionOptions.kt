@@ -83,7 +83,8 @@ class ApiSelectionOptions() :
                 """
                     The API surface currently being generated. Must correspond to an <api-surface>
                     element in a $ARG_CONFIG_FILE.
-                """,
+                """
+                    .trimIndent(),
         )
 
     /** The values of [optionalShowUnannotated]. */

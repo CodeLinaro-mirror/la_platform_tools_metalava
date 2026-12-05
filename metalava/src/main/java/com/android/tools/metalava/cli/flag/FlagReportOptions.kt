@@ -50,7 +50,8 @@ class FlagReportOptions :
                         1. The qualified flag name.$HARD_NEWLINE
                         2. Either "known" or "unknown".$HARD_NEWLINE
                         3. Either "kept", "finalized", reverted"$HARD_NEWLINE
-                    """,
+                    """
+                        .trimIndent(),
                 metavar = "<file>",
             )
             .newFile()

@@ -428,7 +428,8 @@ private enum class ConfigLabel(
             latter behavior relies on infrastructure that handles checking changes to the code
             detecting the ${ERROR_WHEN_NEW_SUFFIX.trim()} text in the output and preventing the
             change from being made.
-        """,
+        """
+            .trimIndent(),
     ),
     WARNING(
         ARG_WARNING,

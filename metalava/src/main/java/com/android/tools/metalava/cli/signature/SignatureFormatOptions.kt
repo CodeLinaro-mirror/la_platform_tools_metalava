@@ -150,7 +150,8 @@ class SignatureFormatOptions(
 
                     See `metalava help signature-file-formats` for more information on the
                     properties.
-                """,
+                """
+                    .trimIndent(),
         )
 
     /**

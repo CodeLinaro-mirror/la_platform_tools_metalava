@@ -81,7 +81,8 @@ class SignatureReformatCommand :
 
                         `--format-defaults` should have the same value as that used when the
                         signature files was last updated to ensure that the structure is preserved.
-                    """,
+                    """
+                        .trimIndent(),
             )
             .flag()
 
@@ -91,7 +92,8 @@ class SignatureReformatCommand :
                 help =
                     """
                         Signature files to reformat.
-                    """,
+                    """
+                        .trimIndent(),
             )
             .existingFile()
             .multiple(required = true)
