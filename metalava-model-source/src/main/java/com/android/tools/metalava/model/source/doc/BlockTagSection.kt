@@ -95,8 +95,8 @@ internal class DefaultBlockTagSection(
     /**
      * Backing field for [tagData].
      *
-     * This is initialized lazily in [initializeDescription] at the same time as [description], or
-     * passed in when copying in [withDescription].
+     * This is initialized lazily in [initializeDescription] or [initializeFromSupplier] at the same
+     * time as [description], or passed in when copying in [withDescription].
      */
     private var _tagData: TagData? = null,
 ) :
@@ -123,6 +123,17 @@ internal class DefaultBlockTagSection(
             ensureDescriptionIsInitialized()
             return _tagData
         }
+
+    override fun initializeFromSupplier() {
+        val preExtracted = descriptionSupplier as? PreExtractedContentSupplier
+        if (preExtracted != null) {
+            val result = preExtracted.supplyExtractedContent(tagType)
+            _tagData = result?.tagData
+            super.initializeDescription(result?.remainder)
+        } else {
+            super.initializeFromSupplier()
+        }
+    }
 
     /**
      * Override to extract [TagData] from [suppliedDescription] and store [ExtractorResult.tagData]

@@ -19,6 +19,9 @@ package com.android.tools.metalava.model.source.doc
 import com.android.tools.metalava.model.api.flags.ApiFlagAction
 import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.doc.DocCommentOutputFormat
+import com.android.tools.metalava.model.source.javadoc.ExtractorResult
+import com.android.tools.metalava.model.source.javadoc.JavadocContent
+import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.javadoc.toOptionalJavadocContent
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -204,5 +207,53 @@ class DocCommentTest : BaseDocCommentTest() {
 
         assertEquals("/** Simple Javadoc comment. */", render(DocCommentOutputFormat.HTML))
         assertEquals("/** Simple Javadoc comment. */", render(DocCommentOutputFormat.PRESERVE))
+    }
+
+    @Test
+    fun `Test DefaultBlockTagSection uses PreExtractedContentSupplier without invoking content`() {
+        val context = createDocContext("")
+        var supplyCalls = 0
+        val preExtracted =
+            object : PreExtractedContentSupplier {
+                override val content: JavadocContent
+                    get() =
+                        throw AssertionError(
+                            "content should not be invoked for pre-extracted supplier"
+                        )
+
+                override val reporter: DocumentationIssueReporter
+                    get() = context.reporter
+
+                override fun supplyExtractedContent(tagType: TagType<*>): ExtractorResult {
+                    supplyCalls++
+                    assertEquals(TagTypes.PARAM, tagType)
+                    return ExtractorResult(
+                        tagData = ParamTagData("x", 0),
+                        remainder = JavadocText("the parameter value"),
+                    )
+                }
+            }
+
+        val section = DefaultBlockTagSection(context, TagTypes.PARAM, preExtracted)
+        assertEquals(ParamTagData("x", 0), section.tagData)
+        assertEquals(JavadocText("the parameter value"), section.description)
+        assertEquals(1, supplyCalls)
+
+        val emptySupplier =
+            object : PreExtractedContentSupplier {
+                override val content: JavadocContent?
+                    get() =
+                        throw AssertionError(
+                            "content should not be invoked for pre-extracted supplier"
+                        )
+
+                override val reporter: DocumentationIssueReporter
+                    get() = context.reporter
+
+                override fun supplyExtractedContent(tagType: TagType<*>): ExtractorResult? = null
+            }
+        val emptySection = DefaultBlockTagSection(context, TagTypes.PARAM, emptySupplier)
+        assertEquals(null, emptySection.tagData)
+        assertEquals(null, emptySection.description)
     }
 }

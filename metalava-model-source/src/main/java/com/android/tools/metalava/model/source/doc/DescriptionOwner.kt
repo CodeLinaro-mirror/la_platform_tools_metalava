@@ -83,8 +83,18 @@ internal abstract class DescriptionOwner<out T : DescriptionOwner<T>>(
      */
     protected fun ensureDescriptionIsInitialized() {
         if (!::_description.isInitialized) {
-            initializeDescription(descriptionSupplier.content)
+            initializeFromSupplier()
         }
+    }
+
+    /**
+     * Initialize [_description] from [descriptionSupplier].
+     *
+     * Subclasses may override this to support [PreExtractedContentSupplier] without first invoking
+     * [ContentSupplier.content].
+     */
+    protected open fun initializeFromSupplier() {
+        initializeDescription(descriptionSupplier.content)
     }
 
     /**
