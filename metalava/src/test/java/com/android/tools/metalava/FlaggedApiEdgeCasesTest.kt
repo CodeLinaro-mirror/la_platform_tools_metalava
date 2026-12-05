@@ -17,6 +17,7 @@
 package com.android.tools.metalava
 
 import com.android.tools.metalava.cli.common.ARG_STUB_PACKAGES
+import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.ANDROID_REQUIRES_FLAG
 import com.android.tools.metalava.model.ANDROID_SYSTEM_API
@@ -3009,7 +3010,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.REMOVED_METHOD.name,
+                    CompatibilityIssues.REMOVED_METHOD.name,
                 ),
             expectedApiSignature =
                 """
@@ -3145,7 +3146,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.REMOVED_CLASS.name,
+                    CompatibilityIssues.REMOVED_CLASS.name,
                 ),
             expectedApiSignature =
                 """
@@ -3245,7 +3246,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.REMOVED_METHOD.name,
+                    CompatibilityIssues.REMOVED_METHOD.name,
                 ),
             expectedApiSignature =
                 """
@@ -4175,7 +4176,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_SUPERCLASS.name,
+                    CompatibilityIssues.CHANGED_SUPERCLASS.name,
                 ),
             expectedApiSignature =
                 """
@@ -4475,7 +4476,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_SUPERCLASS.name,
+                    CompatibilityIssues.CHANGED_SUPERCLASS.name,
                 ),
             expectedApiSignature =
                 """
@@ -4639,11 +4640,11 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.REMOVED_CLASS.name,
+                    CompatibilityIssues.REMOVED_CLASS.name,
                     "--hide",
-                    Issues.REMOVED_FIELD.name,
+                    CompatibilityIssues.REMOVED_FIELD.name,
                     "--hide",
-                    Issues.REMOVED_METHOD.name,
+                    CompatibilityIssues.REMOVED_METHOD.name,
                 ),
             expectedApiSignature =
                 """
@@ -5330,7 +5331,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.REMOVED_PROPERTY.name,
+                    CompatibilityIssues.REMOVED_PROPERTY.name,
                 ),
             expectedApiSignature =
                 """
@@ -5419,7 +5420,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_TYPE.name,
+                    CompatibilityIssues.CHANGED_TYPE.name,
                 ),
             expectedApiSignature =
                 """
@@ -5561,7 +5562,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.REMOVED_METHOD.name,
+                    CompatibilityIssues.REMOVED_METHOD.name,
                 ),
             expectedApiSignature =
                 """
@@ -5758,7 +5759,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_SUPERCLASS.name,
+                    CompatibilityIssues.CHANGED_SUPERCLASS.name,
                 ),
             expectedApiSignature =
                 """
@@ -5854,7 +5855,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_SUPERCLASS.name,
+                    CompatibilityIssues.CHANGED_SUPERCLASS.name,
                 ),
             expectedApiSignature =
                 """
@@ -5953,11 +5954,11 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_SUPERCLASS.name,
+                    CompatibilityIssues.CHANGED_SUPERCLASS.name,
                     "--hide",
-                    Issues.PARAMETER_KIND_CHANGE.name,
+                    CompatibilityIssues.PARAMETER_KIND_CHANGE.name,
                     "--hide",
-                    Issues.REMOVED_PROPERTY.name,
+                    CompatibilityIssues.REMOVED_PROPERTY.name,
                 ),
             expectedApiSignature =
                 """
@@ -6071,7 +6072,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_TYPE.name,
+                    CompatibilityIssues.CHANGED_TYPE.name,
                 ),
             expectedApiSignature =
                 """
@@ -6176,7 +6177,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_DEPRECATED.name,
+                    CompatibilityIssues.CHANGED_DEPRECATED.name,
                 ),
             expectedApiSignature =
                 """
@@ -6286,7 +6287,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_SUPERCLASS.name,
+                    CompatibilityIssues.CHANGED_SUPERCLASS.name,
                 ),
             expectedApiSignature =
                 """
@@ -6323,7 +6324,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.PARAMETER_KIND_CHANGE.name,
+                    CompatibilityIssues.PARAMETER_KIND_CHANGE.name,
                 ),
             sourceFiles =
                 arrayOf(
@@ -7124,11 +7125,11 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_SUPERCLASS.name,
+                    CompatibilityIssues.CHANGED_SUPERCLASS.name,
                     "--hide",
-                    Issues.REMOVED_INTERFACE.name,
+                    CompatibilityIssues.REMOVED_INTERFACE.name,
                     "--hide",
-                    Issues.ADDED_INTERFACE.name,
+                    CompatibilityIssues.ADDED_INTERFACE.name,
                 ),
             expectedIssues =
                 """
@@ -7452,9 +7453,9 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_SUPERCLASS.name,
+                    CompatibilityIssues.CHANGED_SUPERCLASS.name,
                     "--hide",
-                    Issues.CHANGED_THROWS.name,
+                    CompatibilityIssues.CHANGED_THROWS.name,
                     "--hide",
                     Issues.HIDDEN_SUPERCLASS.name,
                     "--hide",
@@ -7523,7 +7524,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_SUPERCLASS.name,
+                    CompatibilityIssues.CHANGED_SUPERCLASS.name,
                 ),
             expectedIssues =
                 """

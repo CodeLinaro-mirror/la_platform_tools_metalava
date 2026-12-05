@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.cli.common
 
+import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.config.IssueConfig
 import com.android.tools.metalava.config.IssueConfig.SeverityConfig
 import com.android.tools.metalava.config.IssuesConfig
@@ -129,11 +130,11 @@ class IssueReportingOptionsTest :
         runTest("--error", "RemovedClass") {
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_CLASS,
+                CompatibilityIssues.REMOVED_CLASS,
                 expectedSeverity = Severity.ERROR,
             )
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_DEPRECATED_CLASS,
+                CompatibilityIssues.REMOVED_DEPRECATED_CLASS,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -216,7 +217,7 @@ class IssueReportingOptionsTest :
                 expectedSeverity = Severity.ERROR,
             )
             defaults.assertSeverity(
-                Issues.CHANGED_CLASS,
+                CompatibilityIssues.CHANGED_CLASS,
                 expectedSeverity = Severity.ERROR,
             )
 
@@ -227,7 +228,7 @@ class IssueReportingOptionsTest :
                 expectedSeverity = Severity.HIDDEN,
             )
             issueConfiguration.assertSeverity(
-                Issues.CHANGED_CLASS,
+                CompatibilityIssues.CHANGED_CLASS,
                 expectedSeverity = Severity.HIDDEN,
             )
         }
@@ -277,14 +278,17 @@ class IssueReportingOptionsTest :
         runTest(ARG_WARNINGS_AS_ERRORS, "--warning", "RemovedClass") {
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_CLASS,
+                CompatibilityIssues.REMOVED_CLASS,
                 expectedSeverity = Severity.ERROR,
             )
             // If the default level of this issue is changed and this test fails, the test should
             // just be updated to use a different issue with default level INHERIT
-            assertEquals(Severity.INHERIT, Issues.REMOVED_DEPRECATED_CLASS.defaultLevel)
+            assertEquals(
+                Severity.INHERIT,
+                CompatibilityIssues.REMOVED_DEPRECATED_CLASS.defaultLevel
+            )
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_DEPRECATED_CLASS,
+                CompatibilityIssues.REMOVED_DEPRECATED_CLASS,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -322,9 +326,9 @@ class IssueReportingOptionsTest :
     fun `Test mixture of options and config file`() {
         runTest(
             ARG_HIDE,
-            Issues.REMOVED_METHOD.name,
+            CompatibilityIssues.REMOVED_METHOD.name,
             ARG_HIDE,
-            Issues.REMOVED_CLASS.name,
+            CompatibilityIssues.REMOVED_CLASS.name,
             optionGroup = IssueReportingOptions()
         ) {
             val issueConfiguration =
@@ -333,8 +337,14 @@ class IssueReportingOptionsTest :
                         issuesConfig =
                             IssuesConfig(
                                 listOf(
-                                    IssueConfig(Issues.REMOVED_FIELD.name, SeverityConfig.WARNING),
-                                    IssueConfig(Issues.REMOVED_CLASS.name, SeverityConfig.WARNING)
+                                    IssueConfig(
+                                        CompatibilityIssues.REMOVED_FIELD.name,
+                                        SeverityConfig.WARNING
+                                    ),
+                                    IssueConfig(
+                                        CompatibilityIssues.REMOVED_CLASS.name,
+                                        SeverityConfig.WARNING
+                                    )
                                 ),
                             )
                     )
@@ -342,19 +352,19 @@ class IssueReportingOptionsTest :
 
             // Conflict between options and config file is resolved in favor of options.
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_CLASS,
+                CompatibilityIssues.REMOVED_CLASS,
                 expectedSeverity = Severity.HIDDEN,
             )
 
             // Makes sure that config file setting can override the severity.
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_FIELD,
+                CompatibilityIssues.REMOVED_FIELD,
                 expectedSeverity = Severity.WARNING,
             )
 
             // Makes sure that options can override the severity.
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_METHOD,
+                CompatibilityIssues.REMOVED_METHOD,
                 expectedSeverity = Severity.HIDDEN,
             )
         }

@@ -17,6 +17,7 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFile
+import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.config.ApiFlagActionConfig.Mutability.IMMUTABLE
 import com.android.tools.metalava.config.ApiFlagActionConfig.Status.ENABLED
 import com.android.tools.metalava.config.ApiFlagConfig
@@ -1373,7 +1374,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
             ),
             extraArguments =
                 hiddenIssues(
-                    Issues.REMOVED_FINAL_STRICT,
+                    CompatibilityIssues.REMOVED_FINAL_STRICT,
                 ),
             // The previously released public api.
             previouslyReleasedApi =

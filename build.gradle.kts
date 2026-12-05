@@ -41,5 +41,11 @@ defaultTasks =
 setUpAggregateBuildInfoFileTask()
 
 setUpVerifyPublishedArtifactsTask(
-    expectedHelpIssues = listOf("SignatureFileError", "TypeParseError", "InvalidJavadoc"),
+    expectedHelpIssues =
+        listOf(
+            "SignatureFileError",
+            "TypeParseError",
+            "InvalidJavadoc",
+            "RemovedClass",
+        ),
 )

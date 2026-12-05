@@ -17,7 +17,6 @@
 package com.android.tools.metalava.compatibility
 
 import com.android.tools.metalava.DriverTest
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.testing.getAndroidTxt
 import org.junit.AssumptionViolatedException
@@ -47,16 +46,16 @@ class CompatibilityCheckAndroidApisTest(
                     27,
                     "",
                     hide(
-                        Issues.ADDED_CLASS,
-                        Issues.ADDED_FIELD,
-                        Issues.ADDED_FINAL,
-                        Issues.ADDED_INTERFACE,
-                        Issues.ADDED_METHOD,
-                        Issues.ADDED_PACKAGE,
-                        Issues.CHANGED_ABSTRACT,
-                        Issues.CHANGED_DEPRECATED,
-                        Issues.CHANGED_THROWS,
-                        Issues.REMOVED_METHOD,
+                        CompatibilityIssues.ADDED_CLASS,
+                        CompatibilityIssues.ADDED_FIELD,
+                        CompatibilityIssues.ADDED_FINAL,
+                        CompatibilityIssues.ADDED_INTERFACE,
+                        CompatibilityIssues.ADDED_METHOD,
+                        CompatibilityIssues.ADDED_PACKAGE,
+                        CompatibilityIssues.CHANGED_ABSTRACT,
+                        CompatibilityIssues.CHANGED_DEPRECATED,
+                        CompatibilityIssues.CHANGED_THROWS,
+                        CompatibilityIssues.REMOVED_METHOD,
                     ),
                 ),
             )

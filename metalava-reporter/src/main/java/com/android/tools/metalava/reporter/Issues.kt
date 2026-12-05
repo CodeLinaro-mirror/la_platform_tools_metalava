@@ -22,66 +22,6 @@ object Issues : IssueSet() {
 
     val PARSE_ERROR by issue(Severity.ERROR)
 
-    // Compatibility issues
-    // This refers to adding usage of an `--api-compat-annotation` (not adding a definition)
-    val ADDED_ANNOTATION by issue(Severity.ERROR, Category.OTHER_COMPATIBILITY)
-    val ADDED_PACKAGE by issue(Severity.HIDDEN, Category.OTHER_COMPATIBILITY)
-    val ADDED_CLASS by issue(Severity.HIDDEN, Category.OTHER_COMPATIBILITY)
-    // Adding an abstract method is breaking, but that is a separate issue.
-    val ADDED_METHOD by issue(Severity.HIDDEN, Category.OTHER_COMPATIBILITY)
-    // Note that this may be breaking if the class/interface can be implemented, but the reporter
-    // doesn't distinguish those cases.
-    val ADDED_FIELD by issue(Severity.HIDDEN, Category.OTHER_COMPATIBILITY)
-    val ADDED_INTERFACE by issue(Severity.HIDDEN, Category.OTHER_COMPATIBILITY)
-    val ADDED_PROPERTY by issue(Severity.HIDDEN, Category.OTHER_COMPATIBILITY)
-    // This refers to removing usage of an `--api-compat-annotation` (not removing a definition)
-    val REMOVED_ANNOTATION by issue(Severity.ERROR, Category.OTHER_COMPATIBILITY)
-    val REMOVED_PACKAGE by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val REMOVED_CLASS by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val REMOVED_METHOD by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val REMOVED_FIELD by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val REMOVED_INTERFACE by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val REMOVED_TYPE_ALIAS by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-    val REMOVED_PROPERTY by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-    val CHANGED_STATIC by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val ADDED_FINAL by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val CHANGED_VOLATILE by issue(Severity.ERROR, Category.OTHER_COMPATIBILITY)
-    // There are some type changes that would be source compatible but not binary compatible, but
-    // treat all changes as both to be safe.
-    val CHANGED_TYPE by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val CHANGED_VALUE by issue(Severity.ERROR, Category.BINARY_COMPATIBILITY_ONLY)
-    val CHANGED_SUPERCLASS by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val CHANGED_SCOPE by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val CHANGED_ABSTRACT by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val CHANGED_ABSTRACT_TO_CONCRETE by issue(Severity.HIDDEN, Category.OTHER_COMPATIBILITY)
-    val CHANGED_DEFAULT by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val CHANGED_THROWS by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-    val CHANGED_NATIVE by issue(Severity.HIDDEN, Category.OTHER_COMPATIBILITY)
-    val CHANGED_CLASS by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val CHANGED_DEPRECATED by issue(Severity.HIDDEN, Category.SOURCE_COMPATIBILITY_ONLY)
-    val CHANGED_ANNOTATION_RETENTION by issue(Severity.ERROR, Category.OTHER_COMPATIBILITY)
-    // Changing the `@SdkExtensionApi` floor does not break binary or source compatibility but does
-    // change the SDK extensions in which the API is reported as being available.
-    val CHANGED_SDK_EXTENSION_API by issue(Severity.WARNING, Category.OTHER_COMPATIBILITY)
-    val ADDED_FINAL_UNINSTANTIABLE by issue(Severity.HIDDEN, Category.OTHER_COMPATIBILITY)
-    val REMOVED_FINAL by issue(Severity.ERROR, Category.BINARY_COMPATIBILITY_ONLY)
-    val REMOVED_FINAL_STRICT by issue(Severity.ERROR, Category.OTHER_COMPATIBILITY)
-    val REMOVED_DEPRECATED_CLASS by issue(REMOVED_CLASS, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val REMOVED_DEPRECATED_METHOD by issue(REMOVED_METHOD, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val REMOVED_DEPRECATED_FIELD by issue(REMOVED_FIELD, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val ADDED_ABSTRACT_METHOD by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val ADDED_ABSTRACT_PROPERTY by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-    val ADDED_REIFIED by issue(Severity.ERROR, Category.BINARY_COMPATIBILITY_ONLY)
-    val REMOVED_JVM_DEFAULT_WITH_COMPATIBILITY by
-        issue(Severity.ERROR, Category.BINARY_COMPATIBILITY_ONLY)
-    val REMOVED_FROM_BYTECODE by issue(Severity.ERROR, Category.BINARY_COMPATIBILITY_ONLY)
-    val REMOVED_FROM_JAVA by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-    val REMOVED_FROM_KOTLIN by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-
-    // Multiplatform-specific compatibility issues
-    val REMOVED_SOURCE_SET by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-    val ADDED_SOURCE_SET by issue(Severity.INFO, Category.SOURCE_COMPATIBILITY_ONLY)
-
     // Issues in javadoc generation
     val HIDDEN_SUPERCLASS by issue(Severity.WARNING, Category.DOCUMENTATION)
     val DEPRECATED by issue(Severity.HIDDEN, Category.DOCUMENTATION)
@@ -101,16 +41,10 @@ object Issues : IssueSet() {
     // Record related issues
     val USING_JAVA_LANG_RECORD by issue(Severity.ERROR, Category.API_LINT)
     val ARRAY_RECORD_COMPONENT by issue(Severity.ERROR, Category.API_LINT)
-    val ADDED_RECORD_COMPONENT by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val REMOVED_RECORD_COMPONENT by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val CHANGED_RECORD_COMPONENT by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
 
     // Sealed related issues (in alphabetical order).
-    val ADDED_SUBCLASS_TO_SEALED_CLASS by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
     val CONCRETE_SEALED_CLASS by issue(Severity.WARNING, Category.API_LINT)
     val EXHAUSTIVE_SEALED_CLASS by issue(Severity.WARNING, Category.API_LINT)
-    val SEALED_CLASS_EXHAUSTIVITY_CHANGED by
-        issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
 
     // Metalava warnings (not from doclava)
 
@@ -118,16 +52,6 @@ object Issues : IssueSet() {
 
     val MISSING_PERMISSION by issue(Severity.ERROR, Category.DOCUMENTATION)
     val MULTIPLE_THREAD_ANNOTATIONS by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val INVALID_NULL_CONVERSION by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-    val PARAMETER_NAME_CHANGE by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-    val PARAMETER_KIND_CHANGE by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-    val OPERATOR_REMOVAL by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-    val INFIX_REMOVAL by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-    val VARARG_REMOVAL by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
-    val FUN_REMOVAL by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
-    // Removing an API from the checked surface isn't itself breaking, but it could allow both
-    // binary and source breaking changes to be made to the API in the future.
-    val BECAME_UNCHECKED by issue(Severity.ERROR, Category.OTHER_COMPATIBILITY)
     val ANNOTATION_EXTRACTION by issue(Severity.ERROR)
     val SUPERFLUOUS_PREFIX by issue(Severity.WARNING)
     val HIDDEN_TYPEDEF_CONSTANT by issue(Severity.ERROR)
@@ -233,7 +157,6 @@ object Issues : IssueSet() {
     val UNIQUE_KOTLIN_OPERATOR by issue(Severity.ERROR, Category.API_LINT)
     val SAM_SHOULD_BE_LAST by issue(Severity.WARNING, Category.API_LINT)
     val MISSING_JVMSTATIC by issue(Severity.WARNING, Category.API_LINT)
-    val DEFAULT_VALUE_CHANGE by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
     val FORBIDDEN_SUPER_CLASS by issue(Severity.ERROR, Category.API_LINT)
     val MISSING_NULLABILITY by issue(Severity.ERROR, Category.API_LINT)
     // This issue must be manually enabled

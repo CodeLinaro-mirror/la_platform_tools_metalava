@@ -196,7 +196,7 @@ private constructor(
                 newNullability == TypeNullability.PLATFORM
         ) {
             report(
-                Issues.INVALID_NULL_CONVERSION,
+                CompatibilityIssues.INVALID_NULL_CONVERSION,
                 context,
                 "Attempted to remove nullability from ${new.toTypeString()} (was $oldNullability) in ${context.describe()}",
                 oldItem = oldContext
@@ -222,7 +222,7 @@ private constructor(
                         Severity.ERROR
                     }
                 report(
-                    Issues.INVALID_NULL_CONVERSION,
+                    CompatibilityIssues.INVALID_NULL_CONVERSION,
                     context,
                     "Attempted to change nullability of ${new.toTypeString()} (from $oldNullability to $newNullability) in ${context.describe()}",
                     maximumSeverity = maximumSeverity,
@@ -237,7 +237,7 @@ private constructor(
         val newModifiers = new.modifiers
         if (oldModifiers.isOperator && !newModifiers.isOperator) {
             report(
-                Issues.OPERATOR_REMOVAL,
+                CompatibilityIssues.OPERATOR_REMOVAL,
                 new,
                 "Cannot remove `operator` modifier from ${new.describe()}: Incompatible change",
                 oldItem = old,
@@ -246,7 +246,7 @@ private constructor(
 
         if (oldModifiers.isInfix && !newModifiers.isInfix) {
             report(
-                Issues.INFIX_REMOVAL,
+                CompatibilityIssues.INFIX_REMOVAL,
                 new,
                 "Cannot remove `infix` modifier from ${new.describe()}: Incompatible change",
                 oldItem = old,
@@ -255,7 +255,7 @@ private constructor(
 
         if (!old.isCompatibilitySuppressed() && new.isCompatibilitySuppressed()) {
             report(
-                Issues.BECAME_UNCHECKED,
+                CompatibilityIssues.BECAME_UNCHECKED,
                 old,
                 "Removed ${old.describe()} from compatibility checked API surface",
             )
@@ -266,14 +266,14 @@ private constructor(
             val newAnnotation = newModifiers.findAnnotation(annotation)
             if (isOldAnnotated && newAnnotation == null) {
                 report(
-                    Issues.REMOVED_ANNOTATION,
+                    CompatibilityIssues.REMOVED_ANNOTATION,
                     new,
                     "Cannot remove @$annotation annotation from ${old.describe()}: Incompatible change",
                     oldItem = old,
                 )
             } else if (!isOldAnnotated && newAnnotation != null) {
                 report(
-                    Issues.ADDED_ANNOTATION,
+                    CompatibilityIssues.ADDED_ANNOTATION,
                     new,
                     "Cannot add @$annotation annotation to ${old.describe()}: Incompatible change",
                     newAnnotation.fileLocation,
@@ -310,7 +310,7 @@ private constructor(
     /**
      * Compare the effective `@SdkExtensionApi` floor (see [effectiveSdkExtensionFloor]) of the
      * [old] and [new] versions of a class, callable or field, reporting
-     * [Issues.CHANGED_SDK_EXTENSION_API] if the floor was removed or changed.
+     * [CompatibilityIssues.CHANGED_SDK_EXTENSION_API] if the floor was removed or changed.
      *
      * Adding a floor to a previously unannotated item is allowed and not reported. A change that is
      * only inherited from a containing class is not reported on the item, as it is reported on the
@@ -342,7 +342,7 @@ private constructor(
             // The item, and any enclosing class, no longer has a floor.
             newFloor == null ->
                 report(
-                    Issues.CHANGED_SDK_EXTENSION_API,
+                    CompatibilityIssues.CHANGED_SDK_EXTENSION_API,
                     new,
                     "${old.describe(capitalize = true)} has removed @SdkExtensionApi($oldFloor)",
                     oldItem = old,
@@ -351,7 +351,7 @@ private constructor(
             // enclosing class.
             newFloor != oldFloor ->
                 report(
-                    Issues.CHANGED_SDK_EXTENSION_API,
+                    CompatibilityIssues.CHANGED_SDK_EXTENSION_API,
                     new,
                     "${old.describe(capitalize = true)} has changed @SdkExtensionApi floor from $oldFloor to $newFloor",
                     newAnnotation?.fileLocation ?: FileLocation.UNKNOWN,
@@ -377,7 +377,7 @@ private constructor(
                             continue
                     }
                     report(
-                        Issues.REMOVED_FROM_BYTECODE,
+                        CompatibilityIssues.REMOVED_FROM_BYTECODE,
                         old,
                         "${old.describe()} has been removed from bytecode",
                     )
@@ -391,7 +391,7 @@ private constructor(
                     }
 
                     report(
-                        Issues.REMOVED_FROM_KOTLIN,
+                        CompatibilityIssues.REMOVED_FROM_KOTLIN,
                         old,
                         "${old.describe()} can no longer be resolved from Kotlin source",
                     )
@@ -409,7 +409,7 @@ private constructor(
                             continue
                     }
                     report(
-                        Issues.REMOVED_FROM_JAVA,
+                        CompatibilityIssues.REMOVED_FROM_JAVA,
                         old,
                         "${old.describe()} can no longer be resolved from Java source",
                     )
@@ -560,7 +560,7 @@ private constructor(
                 old.possibleContainingMethod?.inheritedFrom?.origin != ClassOrigin.CLASS_PATH
         ) {
             report(
-                Issues.PARAMETER_KIND_CHANGE,
+                CompatibilityIssues.PARAMETER_KIND_CHANGE,
                 new,
                 "${new.describe(capitalize = true)} has changed from ${old.kind} to ${new.kind}",
                 oldItem = old,
@@ -575,7 +575,7 @@ private constructor(
             if (prevName != null) {
                 if (newName == null) {
                     report(
-                        Issues.PARAMETER_NAME_CHANGE,
+                        CompatibilityIssues.PARAMETER_NAME_CHANGE,
                         new,
                         "Attempted to remove parameter name from ${new.describe()}",
                         oldItem = old,
@@ -586,7 +586,7 @@ private constructor(
                             "Value parameter $new has a non-callable parent ${new.parent}"
                         }
                     report(
-                        Issues.PARAMETER_NAME_CHANGE,
+                        CompatibilityIssues.PARAMETER_NAME_CHANGE,
                         new,
                         "Attempted to change parameter name from $prevName to $newName in ${containingCallable.describeCallableItem()}",
                         oldItem = old,
@@ -611,7 +611,7 @@ private constructor(
                     findCompatibleKotlinOverload(containingCallable, new.containingClass)
                 if (compatibleOverload == null) {
                     report(
-                        Issues.DEFAULT_VALUE_CHANGE,
+                        CompatibilityIssues.DEFAULT_VALUE_CHANGE,
                         new,
                         "Attempted to remove default value from ${new.describe()}",
                         oldItem = old
@@ -627,7 +627,7 @@ private constructor(
             // do that it's the same situation as Java; otherwise the normal
             // signature check will catch the incompatibility.
             report(
-                Issues.VARARG_REMOVAL,
+                CompatibilityIssues.VARARG_REMOVAL,
                 new,
                 "Changing from varargs to array is an incompatible change: ${new.describe()}",
                 oldItem = old,
@@ -647,7 +647,7 @@ private constructor(
 
             if (newRet.isMoreRestrictiveThan(oldRet)) {
                 report(
-                    Issues.CHANGED_ANNOTATION_RETENTION,
+                    CompatibilityIssues.CHANGED_ANNOTATION_RETENTION,
                     new,
                     "${new.describe(capitalize = true)} incompatibly changed its retention from $oldRet to $newRet",
                     oldItem = old,
@@ -687,7 +687,7 @@ private constructor(
             // If the change is not allowed then report it.
             if (!allowClassKindChange(old, oldClassKind, newClassKind)) {
                 report(
-                    Issues.CHANGED_CLASS,
+                    CompatibilityIssues.CHANGED_CLASS,
                     new,
                     "${new.qualifiedName} changed from ${oldClassKind.description} to ${newClassKind.description}",
                     oldItem = old,
@@ -726,7 +726,7 @@ private constructor(
             val qualifiedName = iface.resolveClass(oldCodebase)?.qualifiedName ?: continue
             if (!new.implements(qualifiedName)) {
                 report(
-                    Issues.REMOVED_INTERFACE,
+                    CompatibilityIssues.REMOVED_INTERFACE,
                     new,
                     "${old.describe(capitalize = true)} no longer implements $iface",
                     oldItem = old,
@@ -739,7 +739,7 @@ private constructor(
             val qualifiedName = iface.resolveClass(newCodebase)?.qualifiedName ?: continue
             if (!old.implements(qualifiedName)) {
                 report(
-                    Issues.ADDED_INTERFACE,
+                    CompatibilityIssues.ADDED_INTERFACE,
                     new,
                     "Added interface $iface to class ${old.describe()}",
                     oldItem = old,
@@ -756,7 +756,7 @@ private constructor(
             )
         } else if (old.isClass && !oldModifiers.isAbstract && newModifiers.isAbstract) {
             report(
-                Issues.CHANGED_ABSTRACT,
+                CompatibilityIssues.CHANGED_ABSTRACT,
                 new,
                 "${new.describe(capitalize = true)} changed 'abstract' qualifier",
                 oldItem = old,
@@ -765,7 +765,7 @@ private constructor(
 
         if (oldModifiers.isFunctional && !newModifiers.isFunctional) {
             report(
-                Issues.FUN_REMOVAL,
+                CompatibilityIssues.FUN_REMOVAL,
                 new,
                 "Cannot remove 'fun' modifier from ${new.describe()}: source incompatible change",
                 oldItem = old,
@@ -781,7 +781,7 @@ private constructor(
                 // subclass.
                 if (!old.isExtensible()) {
                     report(
-                        Issues.ADDED_FINAL_UNINSTANTIABLE,
+                        CompatibilityIssues.ADDED_FINAL_UNINSTANTIABLE,
                         new,
                         "${
                             new.describe(
@@ -792,7 +792,7 @@ private constructor(
                     )
                 } else {
                     report(
-                        Issues.ADDED_FINAL,
+                        CompatibilityIssues.ADDED_FINAL,
                         new,
                         "${new.describe(capitalize = true)} added 'final' qualifier",
                         oldItem = old,
@@ -804,7 +804,7 @@ private constructor(
                 val hasPublicConstructor = old.constructors.any { it.isPublic }
                 if (!old.isNestedClass || hasPublicConstructor) {
                     report(
-                        Issues.CHANGED_STATIC,
+                        CompatibilityIssues.CHANGED_STATIC,
                         new,
                         "${new.describe(capitalize = true)} changed 'static' qualifier",
                         oldItem = old,
@@ -823,7 +823,7 @@ private constructor(
             // accessible is fine (no overridden method affected) but not making methods less
             // accessible etc
             report(
-                Issues.CHANGED_SCOPE,
+                CompatibilityIssues.CHANGED_SCOPE,
                 new,
                 "${new.describe(capitalize = true)} changed visibility from $oldVisibility to $newVisibility",
                 oldItem = old,
@@ -832,7 +832,7 @@ private constructor(
 
         if (!old.effectivelyDeprecated == new.effectivelyDeprecated) {
             report(
-                Issues.CHANGED_DEPRECATED,
+                CompatibilityIssues.CHANGED_DEPRECATED,
                 new,
                 "${
                     new.describe(
@@ -847,7 +847,7 @@ private constructor(
         if (oldSuperClassName != null) { // java.lang.Object can't have a superclass.
             if (!new.extends(oldSuperClassName)) {
                 report(
-                    Issues.CHANGED_SUPERCLASS,
+                    CompatibilityIssues.CHANGED_SUPERCLASS,
                     new,
                     "${
                         new.describe(
@@ -864,7 +864,7 @@ private constructor(
             val newTypeParamsCount = new.typeParameterList.size
             if (oldTypeParamsCount > 0 && oldTypeParamsCount != newTypeParamsCount) {
                 report(
-                    Issues.CHANGED_TYPE,
+                    CompatibilityIssues.CHANGED_TYPE,
                     new,
                     "${
                         old.describe(
@@ -881,7 +881,7 @@ private constructor(
                 !new.modifiers.isAnnotatedWith(JVM_DEFAULT_WITH_COMPATIBILITY)
         ) {
             report(
-                Issues.REMOVED_JVM_DEFAULT_WITH_COMPATIBILITY,
+                CompatibilityIssues.REMOVED_JVM_DEFAULT_WITH_COMPATIBILITY,
                 new,
                 "Cannot remove @$JVM_DEFAULT_WITH_COMPATIBILITY annotation from " +
                     "${new.describe()}: Incompatible change",
@@ -896,7 +896,7 @@ private constructor(
                 !newModifiers.isExhaustive
         ) {
             reporter.report(
-                Issues.SEALED_CLASS_EXHAUSTIVITY_CHANGED,
+                CompatibilityIssues.SEALED_CLASS_EXHAUSTIVITY_CHANGED,
                 new,
                 "Sealed ${new.classKind.description} can no longer be exhaustively matched because an inaccessible subclass was added.",
                 new.fileLocation,
@@ -920,7 +920,7 @@ private constructor(
                 new.sealedClassDirectSubclasses().toSet() -
                     old.sealedClassDirectSubclasses().toSet()
             reporter.report(
-                Issues.ADDED_SUBCLASS_TO_SEALED_CLASS,
+                CompatibilityIssues.ADDED_SUBCLASS_TO_SEALED_CLASS,
                 new,
                 "Added a subclass to a sealed ${new.classKind.description} that can be exhaustively matched",
                 addedSubclasses.first().fileLocation,
@@ -949,14 +949,14 @@ private constructor(
 
                 // Added newComponent
                 report(
-                    Issues.ADDED_RECORD_COMPONENT,
+                    CompatibilityIssues.ADDED_RECORD_COMPONENT,
                     newComponent,
                     "${new.describe(capitalize = true)} added record component $name"
                 )
             } else if (newComponent == null) {
                 // Removed oldComponent
                 report(
-                    Issues.REMOVED_RECORD_COMPONENT,
+                    CompatibilityIssues.REMOVED_RECORD_COMPONENT,
                     oldComponent,
                     "${new.describe(capitalize = true)} removed record component $name"
                 )
@@ -972,7 +972,7 @@ private constructor(
         val newIndex = new.recordComponentIndex
         if (oldIndex != newIndex) {
             report(
-                Issues.CHANGED_RECORD_COMPONENT,
+                CompatibilityIssues.CHANGED_RECORD_COMPONENT,
                 new,
                 "${new.describe(capitalize = true)} changed position of record component ${old.name} from $oldIndex to $newIndex",
             )
@@ -982,7 +982,7 @@ private constructor(
         val newType = new.type
         if (!TypeComparator.IGNORE_NULLABILITY.compare(oldType, newType)) {
             report(
-                Issues.CHANGED_RECORD_COMPONENT,
+                CompatibilityIssues.CHANGED_RECORD_COMPONENT,
                 new,
                 "${new.describe(capitalize = true)} changed type of record component ${old.name} from ${oldType.toTypeString()} to ${newType.toTypeString()}",
             )
@@ -1001,7 +1001,7 @@ private constructor(
             val oldTypeString = old.aliasedType.toTypeString(typeStringConfiguration)
             val newTypeString = new.aliasedType.toTypeString(typeStringConfiguration)
             report(
-                Issues.CHANGED_TYPE,
+                CompatibilityIssues.CHANGED_TYPE,
                 new,
                 "${new.describe(capitalize = true)} has changed type from $oldTypeString to $newTypeString",
                 oldItem = old,
@@ -1135,7 +1135,7 @@ private constructor(
             // Only report issue if the change is a decrease in access; e.g. public -> protected
             if (!newModifiers.asAccessibleAs(oldModifiers)) {
                 report(
-                    Issues.CHANGED_SCOPE,
+                    CompatibilityIssues.CHANGED_SCOPE,
                     new,
                     "${new.describeCallableItem(capitalize = true)} changed visibility from $oldVisibility to $newVisibility",
                     oldItem = old,
@@ -1145,7 +1145,7 @@ private constructor(
 
         if (old.effectivelyDeprecated != new.effectivelyDeprecated) {
             report(
-                Issues.CHANGED_DEPRECATED,
+                CompatibilityIssues.CHANGED_DEPRECATED,
                 new,
                 "${new.describeCallableItem(capitalize = true)} has changed deprecation state ${old.effectivelyDeprecated} --> ${new.effectivelyDeprecated}",
                 oldItem = old,
@@ -1169,7 +1169,7 @@ private constructor(
                     // because callers are not required to catch or declare unchecked exceptions.
                     if (newThrowableClass == null || !newThrowableClass.isUncheckedException()) {
                         report(
-                            Issues.CHANGED_THROWS,
+                            CompatibilityIssues.CHANGED_THROWS,
                             new,
                             "${new.describeCallableItem(capitalize = true)} no longer throws exception ${throwType.description()}",
                             oldItem = old,
@@ -1189,7 +1189,7 @@ private constructor(
                 if (!(old.name == "finalize" && old.parameters.isEmpty())) {
                     val message =
                         "${new.describeCallableItem(capitalize = true)} added thrown exception ${throwType.description()}"
-                    report(Issues.CHANGED_THROWS, new, message, oldItem = old)
+                    report(CompatibilityIssues.CHANGED_THROWS, new, message, oldItem = old)
                 }
             }
         }
@@ -1225,7 +1225,7 @@ private constructor(
             val newTypeString = describeBounds(newReturnType)
             val message =
                 "${new.describeCallableItem(capitalize = true)} has changed return type from $oldTypeString to $newTypeString"
-            report(Issues.CHANGED_TYPE, new, message, oldItem = old)
+            report(CompatibilityIssues.CHANGED_TYPE, new, message, oldItem = old)
         }
 
         // Annotation methods
@@ -1244,7 +1244,7 @@ private constructor(
                 val message =
                     "${new.describeCallableItem(capitalize = true)} has changed value from $oldString to $newString"
 
-                report(Issues.CHANGED_VALUE, new, message, oldItem = old)
+                report(CompatibilityIssues.CHANGED_VALUE, new, message, oldItem = old)
             }
         }
 
@@ -1254,7 +1254,7 @@ private constructor(
         if (new.containingClass.isClass) {
             if (!oldModifiers.isAbstract && newModifiers.isAbstract) {
                 report(
-                    Issues.CHANGED_ABSTRACT,
+                    CompatibilityIssues.CHANGED_ABSTRACT,
                     new,
                     "${new.describeCallableItem(capitalize = true)} has changed 'abstract' qualifier",
                     oldItem = old,
@@ -1266,7 +1266,7 @@ private constructor(
                 // just an explicit override in the subclass.
                 if (!old.inheritedFromAncestor) {
                     report(
-                        Issues.CHANGED_ABSTRACT_TO_CONCRETE,
+                        CompatibilityIssues.CHANGED_ABSTRACT_TO_CONCRETE,
                         new,
                         "${new.describeCallableItem(capitalize = true)} has changed from abstract to concrete",
                         oldItem = old,
@@ -1278,7 +1278,7 @@ private constructor(
         if (new.containingClass.isInterface || new.containingClass.isAnnotationType) {
             if (oldModifiers.isDefault && newModifiers.isAbstract) {
                 report(
-                    Issues.CHANGED_DEFAULT,
+                    CompatibilityIssues.CHANGED_DEFAULT,
                     new,
                     "${new.describeCallableItem(capitalize = true)} has changed 'default' qualifier",
                     oldItem = old,
@@ -1288,7 +1288,7 @@ private constructor(
 
         if (oldModifiers.isNative != newModifiers.isNative) {
             report(
-                Issues.CHANGED_NATIVE,
+                CompatibilityIssues.CHANGED_NATIVE,
                 new,
                 "${new.describeCallableItem(capitalize = true)} has changed 'native' qualifier",
                 oldItem = old,
@@ -1306,14 +1306,14 @@ private constructor(
             if (!old.isEffectivelyFinal() && new.isEffectivelyFinal()) {
                 if (!old.containingClass.isExtensible()) {
                     report(
-                        Issues.ADDED_FINAL_UNINSTANTIABLE,
+                        CompatibilityIssues.ADDED_FINAL_UNINSTANTIABLE,
                         new,
                         "${new.describeCallableItem(capitalize = true)} added 'final' qualifier but containing ${old.containingClass.describe()} was previously uninstantiable and therefore could not be subclassed",
                         oldItem = old,
                     )
                 } else {
                     report(
-                        Issues.ADDED_FINAL,
+                        CompatibilityIssues.ADDED_FINAL,
                         new,
                         "${new.describeCallableItem(capitalize = true)} has added 'final' qualifier",
                         oldItem = old,
@@ -1325,7 +1325,7 @@ private constructor(
                 // It doesn't break compatibility in the strict sense, but does make it very
                 // difficult to extend this method in practice.
                 report(
-                    Issues.REMOVED_FINAL_STRICT,
+                    CompatibilityIssues.REMOVED_FINAL_STRICT,
                     new,
                     "${new.describeCallableItem(capitalize = true)} has removed 'final' qualifier",
                     oldItem = old,
@@ -1335,7 +1335,7 @@ private constructor(
 
         if (oldModifiers.isStatic != newModifiers.isStatic) {
             report(
-                Issues.CHANGED_STATIC,
+                CompatibilityIssues.CHANGED_STATIC,
                 new,
                 "${new.describeCallableItem(capitalize = true)} has changed 'static' qualifier",
                 oldItem = old,
@@ -1352,7 +1352,7 @@ private constructor(
                 if (newTypes[i].isReified && !oldTypes[i].isReified) {
                     val message =
                         "${new.describeCallableItem(capitalize = true)} made type variable ${newTypes[i].name} reified: incompatible change"
-                    report(Issues.ADDED_REIFIED, new, message, oldItem = old)
+                    report(CompatibilityIssues.ADDED_REIFIED, new, message, oldItem = old)
                 }
             }
         }
@@ -1391,7 +1391,7 @@ private constructor(
             if (!TypeComparator.IGNORE_NULLABILITY.compare(oldType, newType)) {
                 val message =
                     "${new.describe(capitalize = true)} has changed type from $oldType to $newType"
-                report(Issues.CHANGED_TYPE, new, message, oldItem = old)
+                report(CompatibilityIssues.CHANGED_TYPE, new, message, oldItem = old)
             } else if (old.constantValue != new.constantValue) {
                 val oldString = old.constantValue?.toValueString() ?: "nothing/not constant"
                 val newString = new.constantValue?.toValueString() ?: "nothing/not constant"
@@ -1402,7 +1402,7 @@ private constructor(
                         )
                     } has changed value from $oldString to $newString"
 
-                report(Issues.CHANGED_VALUE, new, message, oldItem = old)
+                report(CompatibilityIssues.CHANGED_VALUE, new, message, oldItem = old)
             }
         }
 
@@ -1412,7 +1412,7 @@ private constructor(
             // Only report issue if the change is a decrease in access; e.g. public -> protected
             if (!newModifiers.asAccessibleAs(oldModifiers)) {
                 report(
-                    Issues.CHANGED_SCOPE,
+                    CompatibilityIssues.CHANGED_SCOPE,
                     new,
                     "${
                         new.describe(
@@ -1426,7 +1426,7 @@ private constructor(
 
         if (oldModifiers.isStatic != newModifiers.isStatic) {
             report(
-                Issues.CHANGED_STATIC,
+                CompatibilityIssues.CHANGED_STATIC,
                 new,
                 "${new.describe(capitalize = true)} has changed 'static' qualifier",
                 oldItem = old,
@@ -1435,7 +1435,7 @@ private constructor(
 
         if (!oldModifiers.isFinal && newModifiers.isFinal) {
             report(
-                Issues.ADDED_FINAL,
+                CompatibilityIssues.ADDED_FINAL,
                 new,
                 "${new.describe(capitalize = true)} has added 'final' qualifier",
                 oldItem = old,
@@ -1448,7 +1448,7 @@ private constructor(
                 old.constantValue != null
         ) {
             report(
-                Issues.REMOVED_FINAL,
+                CompatibilityIssues.REMOVED_FINAL,
                 new,
                 "${new.describe(capitalize = true)} has removed 'final' qualifier",
                 oldItem = old,
@@ -1457,7 +1457,7 @@ private constructor(
 
         if (oldModifiers.isVolatile != newModifiers.isVolatile) {
             report(
-                Issues.CHANGED_VOLATILE,
+                CompatibilityIssues.CHANGED_VOLATILE,
                 new,
                 "${new.describe(capitalize = true)} has changed 'volatile' qualifier",
                 oldItem = old,
@@ -1466,7 +1466,7 @@ private constructor(
 
         if (old.effectivelyDeprecated != new.effectivelyDeprecated) {
             report(
-                Issues.CHANGED_DEPRECATED,
+                CompatibilityIssues.CHANGED_DEPRECATED,
                 new,
                 "${
                     new.describe(
@@ -1484,7 +1484,7 @@ private constructor(
 
         if (oldModifiers.visibilityLevel != newModifiers.visibilityLevel) {
             report(
-                Issues.CHANGED_SCOPE,
+                CompatibilityIssues.CHANGED_SCOPE,
                 new,
                 "${new.describe(capitalize = true)} changed visibility from ${oldModifiers.visibilityLevel} to ${newModifiers.visibilityLevel}"
             )
@@ -1495,7 +1495,7 @@ private constructor(
         if (!new.containingClass.isInterface) {
             if (!oldModifiers.isAbstract && newModifiers.isAbstract) {
                 report(
-                    Issues.CHANGED_ABSTRACT,
+                    CompatibilityIssues.CHANGED_ABSTRACT,
                     new,
                     "${new.describe(capitalize = true)} has changed 'abstract' qualifier",
                     oldItem = old,
@@ -1507,7 +1507,7 @@ private constructor(
                 // just an explicit override in the subclass.
                 if (!old.inheritedFromAncestor) {
                     report(
-                        Issues.CHANGED_ABSTRACT_TO_CONCRETE,
+                        CompatibilityIssues.CHANGED_ABSTRACT_TO_CONCRETE,
                         new,
                         "${new.describe(capitalize = true)} has changed from abstract to concrete",
                         oldItem = old,
@@ -1517,7 +1517,7 @@ private constructor(
         } else {
             if (oldModifiers.isDefault && newModifiers.isAbstract) {
                 report(
-                    Issues.CHANGED_DEFAULT,
+                    CompatibilityIssues.CHANGED_DEFAULT,
                     new,
                     "${new.describe(capitalize = true)} has changed 'default' qualifier",
                     oldItem = old,
@@ -1530,7 +1530,7 @@ private constructor(
         // containing class changing modifiers.
         if (!old.isEffectivelyFinal() && newModifiers.isFinal) {
             report(
-                Issues.ADDED_FINAL,
+                CompatibilityIssues.ADDED_FINAL,
                 new,
                 "${new.describe(capitalize = true)} has added 'final' qualifier",
                 oldItem = old,
@@ -1539,7 +1539,7 @@ private constructor(
 
         if (old.effectivelyDeprecated != new.effectivelyDeprecated) {
             report(
-                Issues.CHANGED_DEPRECATED,
+                CompatibilityIssues.CHANGED_DEPRECATED,
                 new,
                 "${new.describe(capitalize = true)} has changed deprecation state ${old.effectivelyDeprecated} --> ${new.effectivelyDeprecated}",
                 oldItem = old,
@@ -1580,15 +1580,15 @@ private constructor(
     }
 
     override fun addedPackageItem(new: PackageItem) {
-        handleAdded(Issues.ADDED_PACKAGE, new)
+        handleAdded(CompatibilityIssues.ADDED_PACKAGE, new)
     }
 
     override fun addedClassItem(new: ClassItem) {
         val error =
             if (new.isInterface) {
-                Issues.ADDED_INTERFACE
+                CompatibilityIssues.ADDED_INTERFACE
             } else {
-                Issues.ADDED_CLASS
+                CompatibilityIssues.ADDED_CLASS
             }
 
         handleAdded(error, new)
@@ -1640,23 +1640,23 @@ private constructor(
         if (inherited == null || inherited == new || !inherited.modifiers.isAbstract) {
             val error =
                 when {
-                    new.modifiers.isAbstract -> Issues.ADDED_ABSTRACT_METHOD
+                    new.modifiers.isAbstract -> CompatibilityIssues.ADDED_ABSTRACT_METHOD
                     new.containingClass.isInterface ->
                         when {
-                            new.modifiers.isStatic -> Issues.ADDED_METHOD
+                            new.modifiers.isStatic -> CompatibilityIssues.ADDED_METHOD
                             new.modifiers.isDefault -> {
                                 // Hack to always mark added Kotlin interface methods as abstract
                                 // until we properly support JVM default methods for Kotlin.
                                 // TODO(b/200077254): Remove Kotlin special case
                                 if (new.sourceLanguage == SourceLanguage.KOTLIN) {
-                                    Issues.ADDED_ABSTRACT_METHOD
+                                    CompatibilityIssues.ADDED_ABSTRACT_METHOD
                                 } else {
-                                    Issues.ADDED_METHOD
+                                    CompatibilityIssues.ADDED_METHOD
                                 }
                             }
-                            else -> Issues.ADDED_ABSTRACT_METHOD
+                            else -> CompatibilityIssues.ADDED_ABSTRACT_METHOD
                         }
-                    else -> Issues.ADDED_METHOD
+                    else -> CompatibilityIssues.ADDED_METHOD
                 }
             handleAdded(error, new)
         }
@@ -1730,7 +1730,7 @@ private constructor(
     }
 
     override fun addedFieldItem(new: FieldItem) {
-        handleAdded(Issues.ADDED_FIELD, new)
+        handleAdded(CompatibilityIssues.ADDED_FIELD, new)
     }
 
     override fun addedPropertyItem(new: PropertyItem) {
@@ -1742,24 +1742,24 @@ private constructor(
                 new.modifiers.isAbstract &&
                     !new.containingClass.cannotContainExternallyOverridableAbstractMethods()
             ) {
-                Issues.ADDED_ABSTRACT_PROPERTY
+                CompatibilityIssues.ADDED_ABSTRACT_PROPERTY
             } else {
-                Issues.ADDED_PROPERTY
+                CompatibilityIssues.ADDED_PROPERTY
             }
         handleAdded(issue, new)
     }
 
     override fun removedPackageItem(old: PackageItem, from: PackageItem?) {
-        handleRemoved(Issues.REMOVED_PACKAGE, old)
+        handleRemoved(CompatibilityIssues.REMOVED_PACKAGE, old)
     }
 
     override fun removedClassItem(old: ClassItem, from: SelectableItem) {
         val error =
             when {
-                old.classKind == ClassKind.TYPEALIAS -> Issues.REMOVED_TYPE_ALIAS
-                old.isInterface -> Issues.REMOVED_INTERFACE
-                old.effectivelyDeprecated -> Issues.REMOVED_DEPRECATED_CLASS
-                else -> Issues.REMOVED_CLASS
+                old.classKind == ClassKind.TYPEALIAS -> CompatibilityIssues.REMOVED_TYPE_ALIAS
+                old.isInterface -> CompatibilityIssues.REMOVED_INTERFACE
+                old.effectivelyDeprecated -> CompatibilityIssues.REMOVED_DEPRECATED_CLASS
+                else -> CompatibilityIssues.REMOVED_CLASS
             }
 
         handleRemoved(error, old)
@@ -1775,8 +1775,8 @@ private constructor(
         // At this point, ComparisonVisitor.dispatchToRemovedOrCompareIfItemWasMoved has already
         // looked for an accessible super method matching the old one.
         val error =
-            if (old.effectivelyDeprecated) Issues.REMOVED_DEPRECATED_METHOD
-            else Issues.REMOVED_METHOD
+            if (old.effectivelyDeprecated) CompatibilityIssues.REMOVED_DEPRECATED_METHOD
+            else CompatibilityIssues.REMOVED_METHOD
         handleRemoved(error, old)
     }
 
@@ -1789,20 +1789,20 @@ private constructor(
             )
         if (inherited == null) {
             val error =
-                if (old.effectivelyDeprecated) Issues.REMOVED_DEPRECATED_FIELD
-                else Issues.REMOVED_FIELD
+                if (old.effectivelyDeprecated) CompatibilityIssues.REMOVED_DEPRECATED_FIELD
+                else CompatibilityIssues.REMOVED_FIELD
             handleRemoved(error, old)
         }
     }
 
     override fun removedPropertyItem(old: PropertyItem, from: ClassItem) {
-        handleRemoved(Issues.REMOVED_PROPERTY, old)
+        handleRemoved(CompatibilityIssues.REMOVED_PROPERTY, old)
     }
 
     override fun removedCodebase(old: Codebase) {
         reportSourceSetIssue(
             old,
-            Issues.REMOVED_SOURCE_SET,
+            CompatibilityIssues.REMOVED_SOURCE_SET,
             "${old.description} has been removed",
         )
     }
@@ -1810,7 +1810,7 @@ private constructor(
     override fun addedCodebase(new: Codebase) {
         reportSourceSetIssue(
             new,
-            Issues.ADDED_SOURCE_SET,
+            CompatibilityIssues.ADDED_SOURCE_SET,
             "${new.description} has been added",
         )
     }
@@ -1844,7 +1844,7 @@ private constructor(
         oldItem: Item?
     ): Boolean {
         when (issue) {
-            Issues.ADDED_ABSTRACT_METHOD -> {
+            CompatibilityIssues.ADDED_ABSTRACT_METHOD -> {
                 val parentClass = newItem.containingClass
                 // We need to raise an error here because adding an experimental abstract method
                 // to a non-experimental class is a breaking change, see b/454020293
@@ -1854,7 +1854,7 @@ private constructor(
                     return true
                 }
             }
-            Issues.REMOVED_METHOD -> {
+            CompatibilityIssues.REMOVED_METHOD -> {
                 val parentClass = newItem.containingClass
                 val methodItem = newItem as? CallableItem
                 // Any of these cases indicates that a method was removed from a class that, if
@@ -1870,7 +1870,7 @@ private constructor(
                     return true
                 }
             }
-            Issues.ADDED_FINAL -> {
+            CompatibilityIssues.ADDED_FINAL -> {
                 val parentClass = newItem.containingClass
                 // If a method within an abstract class has 'final' added to it, and the old version
                 // was abstract, that means the client was forced to implement it (even though
@@ -1885,7 +1885,7 @@ private constructor(
                     return true
                 }
             }
-            Issues.CHANGED_TYPE -> {
+            CompatibilityIssues.CHANGED_TYPE -> {
                 val parentClass = newItem.containingClass
                 // If a method within a non-experimental abstract class or interface has its return
                 // type changed, clients that were forced to implement it will break, so we should
@@ -1901,7 +1901,7 @@ private constructor(
                     return true
                 }
             }
-            Issues.CHANGED_DEFAULT -> {
+            CompatibilityIssues.CHANGED_DEFAULT -> {
                 val parentClass = newItem.containingClass
                 // If a method within a non-experimental interface changes from default to abstract,
                 // clients that implemented that interface will be broken unless they implement
@@ -1915,7 +1915,7 @@ private constructor(
                     return true
                 }
             }
-            Issues.CHANGED_ABSTRACT -> {
+            CompatibilityIssues.CHANGED_ABSTRACT -> {
                 val parentClass = newItem.containingClass
                 // If a method within a non-experimental abstract class has abstract added to it,
                 // this can be a breaking change for clients who either couldn't implement the

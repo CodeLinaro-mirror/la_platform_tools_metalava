@@ -22,6 +22,7 @@ import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
 import com.android.tools.metalava.androidRestrictedForEnvironment
 import com.android.tools.metalava.androidXRestrictedForEnvironment
+import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.reporter.Issues
@@ -3079,7 +3080,10 @@ class FlaggedApiLintTest : DriverTest() {
             extraArguments =
                 errorIssues(Issues.UNFLAGGED_API) +
                     errorIssues(Issues.FLAGGED_API_LITERAL) +
-                    hiddenIssues(Issues.CHANGED_SUPERCLASS, Issues.UNEXPORTED_FLAGGED_API),
+                    hiddenIssues(
+                        CompatibilityIssues.CHANGED_SUPERCLASS,
+                        Issues.UNEXPORTED_FLAGGED_API
+                    ),
         )
     }
 }

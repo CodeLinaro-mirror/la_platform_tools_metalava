@@ -17,7 +17,7 @@
 package com.android.tools.metalava.cli.help
 
 import com.android.tools.metalava.cli.common.BaseCommandTest
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.compatibility.CompatibilityIssues
 import org.junit.Test
 
 class IssuesCommandTest : BaseCommandTest<HelpCommand>({ HelpCommand() }) {
@@ -295,7 +295,7 @@ Available Issues                             |  Category                        
     @Test
     fun `Test issue help`() {
         commandTest {
-            args += arrayOf("help", "issues", Issues.ADDED_FINAL.name)
+            args += arrayOf("help", "issues", CompatibilityIssues.ADDED_FINAL.name)
 
             expectedStdout = "Under construction. No additional help available at the moment."
         }

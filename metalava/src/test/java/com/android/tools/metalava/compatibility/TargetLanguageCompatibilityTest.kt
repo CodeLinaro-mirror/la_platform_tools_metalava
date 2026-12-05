@@ -17,7 +17,6 @@
 package com.android.tools.metalava.compatibility
 
 import com.android.tools.metalava.DriverTest
-import com.android.tools.metalava.reporter.Issues
 import org.junit.Test
 
 class TargetLanguageCompatibilityTest : DriverTest() {
@@ -332,7 +331,7 @@ class TargetLanguageCompatibilityTest : DriverTest() {
             // Impact on java source tested separately below.
             extraArguments =
                 hiddenIssues(
-                    Issues.REMOVED_FROM_JAVA,
+                    CompatibilityIssues.REMOVED_FROM_JAVA,
                 ),
             expectedIssues =
                 """
