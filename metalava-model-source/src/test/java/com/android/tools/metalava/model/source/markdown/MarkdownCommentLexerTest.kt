@@ -267,6 +267,65 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `recognizes ATX heading and thematic break opening on block tag line`() {
+        for (opener in listOf("# Heading", "---")) {
+            val raw = "/// @return $opener\n///     @Override\n/// @since 1.0"
+            assertEquals(
+                listOf(
+                    "BLOCK_TAG_START" to "@",
+                    "BLOCK_TAG_NAME" to "return",
+                    "DESCRIPTION" to "$opener\n    @Override",
+                    "BLOCK_TAG_START" to "@",
+                    "BLOCK_TAG_NAME" to "since",
+                    "DESCRIPTION" to "1.0",
+                ),
+                tokenize(raw),
+            )
+        }
+        assertEquals(
+            listOf(
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "# Heading with `",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0 `",
+            ),
+            tokenize("/// @return # Heading with `\n/// @since 1.0 `"),
+        )
+    }
+
+    @Test
+    fun `thematic breaks and ATX headings end paragraphs and bound backtick lookahead`() {
+        for (leaf in listOf("---", "***", "_ _ _", "## Heading")) {
+            val raw = "/// Intro\n/// $leaf\n///     @Override\n/// @return ok"
+            assertEquals(
+                listOf(
+                    "DESCRIPTION" to "Intro\n$leaf\n    @Override",
+                    "BLOCK_TAG_START" to "@",
+                    "BLOCK_TAG_NAME" to "return",
+                    "DESCRIPTION" to "ok",
+                ),
+                tokenize(raw),
+                leaf,
+            )
+        }
+        for (stopper in listOf("***", "===")) {
+            val raw = "/// Stray ` tick\n/// $stopper\n/// @return ok `"
+            assertEquals(
+                listOf(
+                    "DESCRIPTION" to "Stray ` tick\n$stopper",
+                    "BLOCK_TAG_START" to "@",
+                    "BLOCK_TAG_NAME" to "return",
+                    "DESCRIPTION" to "ok `",
+                ),
+                tokenize(raw),
+                stopper,
+            )
+        }
+    }
+
+    @Test
     fun `basic description and block tags`() {
         val raw =
             """
@@ -401,6 +460,82 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
                 "DESCRIPTION" to "lost",
             ),
             tokenize(beforeFence),
+        )
+
+        val beforeAtxHeading =
+            """
+                /// Stray ` backtick
+                /// # Heading
+                /// @param x a `quoted` value
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Stray ` backtick\n# Heading",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x a `quoted` value",
+            ),
+            tokenize(beforeAtxHeading),
+        )
+    }
+
+    @Test
+    fun `setext heading underlines, ATX headings, and thematic breaks end paragraphs`() {
+        for (underline in listOf("=======", "--", "-")) {
+            val raw =
+                """
+                    /// Heading
+                    /// $underline
+                    ///     @Override
+                    /// @return ok
+                """
+                    .trimIndent()
+            assertEquals(
+                listOf(
+                    "DESCRIPTION" to "Heading\n$underline\n    @Override",
+                    "BLOCK_TAG_START" to "@",
+                    "BLOCK_TAG_NAME" to "return",
+                    "DESCRIPTION" to "ok",
+                ),
+                tokenize(raw),
+            )
+        }
+    }
+
+    @Test
+    fun `unmatched backtick inside ATX heading does not cross onto subsequent lines`() {
+        val beforeBlockTag =
+            """
+                /// # Heading with `
+                /// @param x a `quoted` value
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "# Heading with `",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x a `quoted` value",
+            ),
+            tokenize(beforeBlockTag),
+        )
+
+        // Matched code span on the heading line still closes before a trailing unmatched backtick.
+        val matchedThenUnmatched =
+            """
+                /// # Heading with `code` and `
+                /// @return ok `
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "# Heading with `code` and `",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok `",
+            ),
+            tokenize(matchedThenUnmatched),
         )
     }
 }

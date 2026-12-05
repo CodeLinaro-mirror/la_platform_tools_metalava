@@ -33,7 +33,8 @@ import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
  *
  * Suppresses `@tag` recognition inside:
  * - Fenced code blocks (` ``` ` / `~~~`).
- * - Indented code blocks (`>= 4` columns when not continuing a paragraph).
+ * - Indented code blocks (`>= 4` columns when not continuing a paragraph, including after ATX
+ *   headings, Setext heading underlines, and thematic breaks).
  * - Multi-line inline backtick code spans (when a matching closing run exists before a blank line
  *   or paragraph-interrupting block construct).
  * - Backslash-escaped prefixes such as `\@param`.
@@ -79,7 +80,8 @@ internal class MarkdownCommentLexer(
 
     /**
      * Scans description text until the next line-starting block tag (outside code blocks/spans) or
-     * [endExclusive], respecting fenced/indented code blocks and multi-line inline code spans.
+     * [endExclusive], respecting fenced/indented code blocks, headings, thematic breaks, and
+     * multi-line inline code spans.
      */
     override fun tokenizeDescription(): Token {
         // `tokenizeIfAfterTrueBranch()` sets `atLineStart = true` after crossing a newline and
@@ -165,20 +167,32 @@ internal class MarkdownCommentLexer(
                 }
             }
 
-            // Check for fenced code block openings when not continuing a multi-line code span.
+            // Check for thematic breaks, Setext heading underlines, fenced code blocks, and ATX
+            // headings when not continuing a multi-line code span.
             var openedFence = false
+            var lineBreaksParagraph = false
             if (scanCodeSpanTickCount == 0) {
                 val indent = cursor.indentToNextNonSpace()
                 if (indent <= 3) {
                     val saved = cursor.save()
                     cursor.advanceToNextNonSpace()
                     if (!cursor.isAtEnd) {
-                        val opened = matchOpeningFenceHeader(cursor)
-                        if (opened >= 0L) {
-                            fenceChar = (opened ushr 32).toInt().toChar()
-                            fenceLen = opened.toInt()
+                        if (isThematicBreak(cursor)) {
                             inParagraph = false
-                            openedFence = true
+                            lineBreaksParagraph = true
+                        } else if (inParagraph && matchSetextUnderline(cursor) != 0) {
+                            inParagraph = false
+                            lineBreaksParagraph = true
+                        } else {
+                            val opened = matchOpeningFenceHeader(cursor)
+                            if (opened >= 0L) {
+                                fenceChar = (opened ushr 32).toInt().toChar()
+                                fenceLen = opened.toInt()
+                                inParagraph = false
+                                openedFence = true
+                            } else if (matchAtxHeadingLevel(cursor) != 0) {
+                                lineBreaksParagraph = true
+                            }
                         }
                     }
                     cursor.restore(saved)
@@ -190,13 +204,16 @@ internal class MarkdownCommentLexer(
                 continue
             }
 
-            inParagraph = true
+            inParagraph = !lineBreaksParagraph
 
-            // Scan inline code spans and backslash escapes on the line.
+            // Scan inline code spans and backslash escapes on the line. Bound
+            // backtick lookahead to `lineEnd` on single-line leaf blocks (such as ATX headings) so
+            // an unmatched backtick cannot cross onto subsequent lines.
             index = cursor.offset
+            val codeSpanEndExclusive = if (lineBreaksParagraph) lineEnd else endExclusive
             scanInlineLine(
                 lineEnd = lineEnd,
-                codeSpanEndExclusive = endExclusive,
+                codeSpanEndExclusive = codeSpanEndExclusive,
             )
             advancePastLineEnd(lineEnd)
         }
@@ -306,7 +323,11 @@ internal class MarkdownCommentLexer(
                 if (cursor.indentToNextNonSpace() <= 3) {
                     val saved = cursor.save()
                     cursor.advanceToNextNonSpace()
-                    val interruptsParagraph = matchOpeningFenceHeader(cursor) >= 0L
+                    val interruptsParagraph =
+                        isThematicBreak(cursor) ||
+                            matchSetextUnderline(cursor) != 0 ||
+                            matchOpeningFenceHeader(cursor) >= 0L ||
+                            matchAtxHeadingLevel(cursor) != 0
                     cursor.restore(saved)
                     if (interruptsParagraph) return false
                 }
