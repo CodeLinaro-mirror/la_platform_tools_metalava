@@ -271,7 +271,6 @@ Available Issues                             |  Category                        
   UnclosedInlineTag                          |  documentation                        |   error
   UnexportedFlaggedApi                       |  api_lint                             |   warning_error_when_new
   UnflaggedApi                               |  api_lint                             |   hidden
-  UnhiddenSystemApi                          |  api_lint                             |   error
   UniqueKotlinOperator                       |  api_lint                             |   error
   UnmatchedMergeAnnotation                   |  api_lint                             |   error
   UnqualifiedTypeError                       |  unknown                              |   hidden

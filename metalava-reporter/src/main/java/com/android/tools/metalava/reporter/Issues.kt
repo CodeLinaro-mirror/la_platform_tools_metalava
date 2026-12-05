@@ -168,7 +168,6 @@ object Issues : IssueSet() {
     // and (2) the principle is adopted by the API council
     val REFERENCES_DEPRECATED by issue(Severity.HIDDEN, Category.API_LINT)
 
-    val UNHIDDEN_SYSTEM_API by issue(Severity.ERROR, Category.API_LINT)
     val HIDDEN_SHOW_ANNOTATION by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.API_LINT)
     val OVERLAPPING_API_SURFACES by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.API_LINT)
     val HIDING_API_METHOD_OVERRIDE by issue(Severity.HIDDEN, Category.API_LINT)

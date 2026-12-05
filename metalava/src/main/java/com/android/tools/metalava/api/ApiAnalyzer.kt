@@ -406,10 +406,8 @@ class ApiAnalyzer(
                 /**
                  * Visit all [SelectableItem]s, i.e. all [Item]s apart from [ParameterItem]s.
                  *
-                 * None of the checks in this apply to [ParameterItem]. The deprecation checks do
-                 * not apply as there is no way to provide an `@deprecation` tag in Javadoc for
-                 * parameters. The unhidden showability annotation check ('UnhiddemSystemApi`) does
-                 * not apply as you cannot annotate a [ParameterItem] with a showability annotation.
+                 * The deprecation check does not apply to [ParameterItem] as there is no way to
+                 * provide an `@deprecated` tag in Javadoc for parameters.
                  */
                 override fun visitSelectableItem(item: SelectableItem) {
                     if (
@@ -449,7 +447,6 @@ class ApiAnalyzer(
                     if (checkSystemPermissions) {
                         // Look for Android @SystemApi exposed outside the normal SDK; we require
                         // that they're protected with a system permission.
-                        // Also flag @SystemApi apis not annotated with @hide.
 
                         // This class is a system service if it's annotated with @SystemService,
                         // or if it's android.content.pm.PackageManager
