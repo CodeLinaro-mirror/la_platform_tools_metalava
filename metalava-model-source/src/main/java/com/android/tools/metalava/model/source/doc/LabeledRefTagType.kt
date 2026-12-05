@@ -615,7 +615,12 @@ internal data class AmbiguousSourceReference(val name: String) : ParsedReference
         // Resolve the reference.
         when (val resolved = context.resolveItemReference(name, NameClassification.AMBIGUOUS)) {
             is ClassItem -> {
-                val resolvedRef = resolved.toResolvedReference(context, reporter)
+                val resolvedRef =
+                    resolved.toResolvedReference(
+                        context,
+                        reporter,
+                        isDirectClassReference = true,
+                    )
                 val sourceName =
                     rewriteMappedSourceClassName(name, resolved, resolvedRef.fullyQualifiedForm)
                 ResolvedSourceReference(sourceName, resolvedRef)

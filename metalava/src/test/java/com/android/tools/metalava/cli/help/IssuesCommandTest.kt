@@ -127,6 +127,7 @@ Available Issues                             |  Category                        
   HiddenShowAnnotation                       |  api_lint                         |  warning_error_when_new
   HiddenSuperclass                           |  documentation                    |  warning
   HiddenTypedefConstant                      |  unknown                          |  error
+  HiddenTypedefDocReference                  |  documentation                    |  warning_error_when_new
   HidingApiMethodOverride                    |  api_lint                         |  hidden
   HidingApiMethodOverrideClasspath           |  api_lint                         |  hidden
   HidingRecordComponent                      |  api_lint                         |  error

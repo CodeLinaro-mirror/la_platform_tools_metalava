@@ -3192,28 +3192,28 @@ class CommonDocReferenceTest : BaseModelTest() {
                         """,
                 )
 
-            // TODO(b/568477816): Direct class references to inaccessible typedef annotations
-            // (`{@link}`, `{@linkplain}`, and `@see`, including inside `@if` and `@deprecated`)
-            // should report `HiddenTypedefDocReference` instead of `HiddenDocReference`, while
-            // regular hidden annotations/classes, member-qualified references
-            // (`HiddenIntDef#OUTER_CONST`, `HiddenIntDefWithMember#TYPEDEF_CONST`,
-            // `HiddenIntDefWithMember#value()`), constructor syntax (`HiddenIntDef()`), callable
-            // parameter types (`#take(HiddenIntDef)`), and URI fragments (`HiddenIntDef##section`)
-            // should remain `HiddenDocReference` (and `@throws` reports `InvalidDocThrowsType`).
+            // Direct class references to inaccessible typedef annotations (`{@link}`,
+            // `{@linkplain}`, and `@see`, including inside `@if` and `@deprecated`) report
+            // `HiddenTypedefDocReference`, while regular hidden annotations/classes,
+            // member-qualified references (`HiddenIntDef#OUTER_CONST`,
+            // `HiddenIntDefWithMember#TYPEDEF_CONST`, `HiddenIntDefWithMember#value()`),
+            // constructor syntax (`HiddenIntDef()`), callable parameter types
+            // (`#take(HiddenIntDef)`), and URI fragments (`HiddenIntDef##section`) remain
+            // `HiddenDocReference` (and `@throws` reports `InvalidDocThrowsType`).
             assertAndRemoveReportedIssues(
                 """
-                    MAIN_SRC/src/test/pkg/Outer.java:52:16: warning: Class test.pkg.Outer.PrivateStringDef is not public (ErrorWhenNew) [HiddenDocReference]
-                    MAIN_SRC/src/test/pkg/Test.java:6:15: warning: Class test.pkg.TopLevelIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
-                    MAIN_SRC/src/test/pkg/Test.java:7:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
-                    MAIN_SRC/src/test/pkg/Test.java:8:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
-                    MAIN_SRC/src/test/pkg/Test.java:9:20: warning: Class test.pkg.Outer.PackagePrivateLongDef is not public (ErrorWhenNew) [HiddenDocReference]
-                    MAIN_SRC/src/test/pkg/Test.java:10:15: warning: Class test.pkg.Outer.RemovedStringDef is removed (ErrorWhenNew) [HiddenDocReference]
-                    MAIN_SRC/src/test/pkg/Test.java:11:15: warning: Class test.pkg.Outer.SystemLongDef is in a wider API surface (system) than public (ErrorWhenNew) [HiddenDocReference]
-                    MAIN_SRC/src/test/pkg/Test.java:12:15: warning: Class test.pkg.Outer.FlaggedAddIntDef is guarded by @FlaggedApi(test.pkg.flags.add_flag) (ErrorWhenNew) [HiddenDocReference]
-                    MAIN_SRC/src/test/pkg/Test.java:13:15: warning: Class test.pkg.Outer.FlaggedRemoveIntDef is scheduled for removal by @FlaggedApi(test.pkg.flags.remove_flag) (ErrorWhenNew) [HiddenDocReference]
-                    MAIN_SRC/src/test/pkg/Test.java:14:15: warning: Class other.pkg.HiddenAnnotations.CrossPkgIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
-                    MAIN_SRC/src/test/pkg/Test.java:15:15: warning: Class other.pkg.Other.NestedStringDef is hidden (ErrorWhenNew) [HiddenDocReference]
-                    MAIN_SRC/src/test/pkg/Test.java:17:50: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Outer.java:52:16: warning: Class test.pkg.Outer.PrivateStringDef is not public (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:6:15: warning: Class test.pkg.TopLevelIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:7:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:8:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:9:20: warning: Class test.pkg.Outer.PackagePrivateLongDef is not public (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:10:15: warning: Class test.pkg.Outer.RemovedStringDef is removed (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:11:15: warning: Class test.pkg.Outer.SystemLongDef is in a wider API surface (system) than public (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:12:15: warning: Class test.pkg.Outer.FlaggedAddIntDef is guarded by @FlaggedApi(test.pkg.flags.add_flag) (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:13:15: warning: Class test.pkg.Outer.FlaggedRemoveIntDef is scheduled for removal by @FlaggedApi(test.pkg.flags.remove_flag) (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:14:15: warning: Class other.pkg.HiddenAnnotations.CrossPkgIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:15:15: warning: Class other.pkg.Other.NestedStringDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:17:50: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
                     MAIN_SRC/src/test/pkg/Test.java:18:15: warning: Class test.pkg.Outer.RegularHiddenAnnotation is hidden (ErrorWhenNew) [HiddenDocReference]
                     MAIN_SRC/src/test/pkg/Test.java:19:15: warning: Class test.pkg.Outer.HiddenNonAnnotation is hidden (ErrorWhenNew) [HiddenDocReference]
                     MAIN_SRC/src/test/pkg/Test.java:20:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
@@ -3222,9 +3222,9 @@ class CommonDocReferenceTest : BaseModelTest() {
                     MAIN_SRC/src/test/pkg/Test.java:23:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
                     MAIN_SRC/src/test/pkg/Test.java:24:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
                     MAIN_SRC/src/test/pkg/Test.java:25:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
-                    MAIN_SRC/src/test/pkg/Test.java:26:13: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:26:13: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
                     MAIN_SRC/src/test/pkg/Test.java:27:16: error: Invalid @throws type 'Outer.HiddenIntDef': annotation class test.pkg.Outer.HiddenIntDef does not extend java.lang.Throwable [InvalidDocThrowsType]
-                    MAIN_SRC/src/test/pkg/Test.java:28:31: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:28:31: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
                 """
             )
         }

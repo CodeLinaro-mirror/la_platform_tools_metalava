@@ -2,7 +2,7 @@
 
 # Metalava Issues
 
-This reference lists all 253 diagnostic issues registered in Metalava, grouped by category.
+This reference lists all 254 diagnostic issues registered in Metalava, grouped by category.
 
 ## Severity Levels & Configuration
 
@@ -257,6 +257,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [ForbiddenTag](ForbiddenTag.md) | `error` | Source documentation manually specifies a Metalava-generated API level tag |
 | [HiddenDocReference](HiddenDocReference.md) | `warning_error_when_new` | Documentation on a public API item references a hidden or inaccessible item |
 | [HiddenSuperclass](HiddenSuperclass.md) | `warning` | An API class directly extends or implements a hidden supertype |
+| [HiddenTypedefDocReference](HiddenTypedefDocReference.md) | `warning_error_when_new` | Documentation directly references a hidden or inaccessible typedef annotation |
 | [IntDef](IntDef.md) | `hidden` | Documentation for an `int` API mentions constants without an `@IntDef` |
 | [InvalidBlockTagUse](InvalidBlockTagUse.md) | `error` | A surface block tag (`@hide`, `@removed`, or `@doconly`) is used inline |
 | [InvalidDocThrowsType](InvalidDocThrowsType.md) | `error` | A `@throws` or `@exception` tag references a type that does not extend `Throwable` |

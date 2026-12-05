@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.source
 
+import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.AnnotationManager
 import com.android.tools.metalava.model.AnnotationTarget
 import com.android.tools.metalava.model.CallableItem
@@ -35,6 +36,7 @@ import com.android.tools.metalava.model.api.surface.ReferenceKind
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
 import com.android.tools.metalava.model.doc.DocContentPredicate
+import com.android.tools.metalava.model.hasAnnotation
 import com.android.tools.metalava.model.scope.NameClassification
 import com.android.tools.metalava.model.source.doc.BlockTagSection
 import com.android.tools.metalava.model.source.doc.ContentSupplier
@@ -219,11 +221,21 @@ internal abstract class AbstractItemDocumentation(
                     effect == SurfaceSelectionRule.Effect.REMOVED
             }
 
+    /**
+     * Return `true` if this [SelectableItem] is an annotation class annotated with a typedef
+     * annotation (`@IntDef`, `@LongDef`, or `@StringDef`).
+     */
+    private fun SelectableItem.isTypedefAnnotationClass(): Boolean =
+        this is ClassItem &&
+            isAnnotationType &&
+            modifiers.hasAnnotation(AnnotationItem::isTypeDefAnnotation)
+
     /** Implements [DocCommentContext.checkReference]. */
     override fun checkReference(
         referencedItem: SelectableItem,
         reporter: LocationSpecificReporter,
         conditionFlagState: FlagState,
+        isDirectClassReference: Boolean,
     ): ReferenceCheckResult {
         val referenceStrategy = item.codebase.apiSurfaces.referenceStrategy
 
@@ -246,10 +258,18 @@ internal abstract class AbstractItemDocumentation(
                 conditionFlagState,
             )
 
-        // Report `HiddenDocReference` with the strategy's human-readable reason (e.g. "hidden").
+        // Report `HiddenTypedefDocReference` for direct class references to inaccessible typedef
+        // annotations, or `HiddenDocReference` for all other inaccessible references, with the
+        // strategy's human-readable reason (e.g. "hidden").
         if (result is ReferenceCheckResult.Invalid) {
+            val issue =
+                if (isDirectClassReference && targetItem.isTypedefAnnotationClass()) {
+                    SourceModelIssues.HIDDEN_TYPEDEF_DOC_REFERENCE
+                } else {
+                    SourceModelIssues.HIDDEN_DOC_REFERENCE
+                }
             reporter.report(
-                SourceModelIssues.HIDDEN_DOC_REFERENCE,
+                issue,
                 "${targetItem.describe(capitalize = true)} is ${result.reasonLabel}",
             )
         }

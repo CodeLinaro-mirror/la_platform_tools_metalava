@@ -270,6 +270,7 @@ class AbstractItemDocumentationTest {
             to: SelectableItem,
             conditionFlagState: FlagState = FlagState.NONE,
             docContext: DocCommentContext = from.requiredDocumentation as DocCommentContext,
+            isDirectClassReference: Boolean = false,
         ): String {
             val reporter = RecordingReporter()
             val locationReporter =
@@ -278,7 +279,13 @@ class AbstractItemDocumentationTest {
                         reporter.report(issue, null, message, FileLocation.UNKNOWN)
                     }
                 }
-            val result = docContext.checkReference(to, locationReporter, conditionFlagState)
+            val result =
+                docContext.checkReference(
+                    to,
+                    locationReporter,
+                    conditionFlagState,
+                    isDirectClassReference,
+                )
             val issues = reporter.removeIssues()
             assertEquals(
                 issues.isEmpty(),
@@ -1095,29 +1102,39 @@ class AbstractItemDocumentationTest {
             printed,
         )
 
-        // TODO(b/568477816): Direct class references to hidden, non-public, removed, or flagged
-        // typedef annotations (including inside `@if` and `@deprecated` scoped contexts) should
-        // report `HiddenTypedefDocReference` instead of `HiddenDocReference`, while non-typedef
-        // annotations, non-annotation classes, and member-qualified references should continue
-        // reporting `HiddenDocReference` (and `@throws` reports `InvalidDocThrowsType`).
+        // Direct class references to hidden, non-public, removed, or flagged typedef annotations
+        // (including inside `@if` and `@deprecated` scoped contexts) report
+        // `HiddenTypedefDocReference`, while non-typedef annotations, non-annotation classes, and
+        // member-qualified references continue reporting `HiddenDocReference` (and `@throws`
+        // reports `InvalidDocThrowsType`).
         assertEquals(
             """
-                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
-                warning: Class test.pkg.PackagePrivateAndroidLongDef is not public (ErrorWhenNew) [HiddenDocReference]
-                warning: Class test.pkg.RemovedAndroidStringDef is removed (ErrorWhenNew) [HiddenDocReference]
-                warning: Class test.pkg.FlaggedAndroidxIntDef is guarded by @FlaggedApi(test.pkg.add_flag) (ErrorWhenNew) [HiddenDocReference]
-                warning: Class test.pkg.HiddenAndroidxLongDef is hidden (ErrorWhenNew) [HiddenDocReference]
-                warning: Class test.pkg.HiddenAndroidxStringDef is hidden (ErrorWhenNew) [HiddenDocReference]
-                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                warning: Class test.pkg.PackagePrivateAndroidLongDef is not public (ErrorWhenNew) [HiddenTypedefDocReference]
+                warning: Class test.pkg.RemovedAndroidStringDef is removed (ErrorWhenNew) [HiddenTypedefDocReference]
+                warning: Class test.pkg.FlaggedAndroidxIntDef is guarded by @FlaggedApi(test.pkg.add_flag) (ErrorWhenNew) [HiddenTypedefDocReference]
+                warning: Class test.pkg.HiddenAndroidxLongDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                warning: Class test.pkg.HiddenAndroidxStringDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
                 warning: Class test.pkg.RegularHiddenAnnotation is hidden (ErrorWhenNew) [HiddenDocReference]
                 warning: Class test.pkg.NonAnnotationWithIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
                 warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
-                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
                 error: Invalid @throws type 'test.pkg.HiddenAndroidIntDef': annotation class test.pkg.HiddenAndroidIntDef does not extend java.lang.Throwable [InvalidDocThrowsType]
-                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
             """
                 .trimIndent(),
             context.removeReportedIssues(),
+        )
+
+        // Verify `checkReference` directly for `isDirectClassReference = true` vs default `false`.
+        assertEquals(
+            "warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]",
+            context.checkReference(referencer, hiddenAndroidIntDef, isDirectClassReference = true),
+        )
+        assertEquals(
+            "warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]",
+            context.checkReference(referencer, hiddenAndroidIntDef),
         )
 
         // Also verify synthetic appended documentation routes direct typedef references
@@ -1130,10 +1147,8 @@ class AbstractItemDocumentationTest {
             "/** See ERROR[hidden: test.pkg.HiddenAndroidIntDef]. */\n",
             context.printDoc(syntheticTarget),
         )
-        // TODO(b/568477816): Should report `HiddenTypedefDocReference` instead of
-        // `HiddenDocReference`.
         assertEquals(
-            "warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenDocReference]",
+            "warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]",
             context.removeReportedIssues(),
         )
     }

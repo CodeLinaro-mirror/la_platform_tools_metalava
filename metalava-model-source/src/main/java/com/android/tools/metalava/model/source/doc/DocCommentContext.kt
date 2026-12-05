@@ -38,13 +38,19 @@ import com.android.tools.metalava.reporter.LocationSpecificReporter
 internal interface DocCommentContext : ExprBuilderContext, ExprContext {
     /**
      * Check whether a documentation reference to [referencedItem] is valid from the documented
-     * item, reporting any invalid reference (such as `HiddenDocReference`) to [reporter].
+     * item, reporting any invalid reference (such as `HiddenDocReference` or
+     * `HiddenTypedefDocReference`) to [reporter].
      *
      * @param referencedItem The resolved target [SelectableItem] referenced by the doc tag.
      * @param reporter Location-specific reporter for the reference tag in the doc comment.
      * @param conditionFlagState Any conditional [FlagState] enclosing the reference (for example,
      *   from `{@if (flag(...))}`, `@if (flag(...))`, or `@deprecated` on a newly deprecated
      *   `@FlaggedApi` item).
+     * @param isDirectClassReference `true` when the doc tag directly references [referencedItem] as
+     *   a class (such as `{@link Foo}`, `{@linkplain Foo}`, or `@see Foo`), rather than using it as
+     *   a member qualifier, callable parameter type, URI fragment qualifier, or `@throws` target.
+     *   Direct references to inaccessible typedef annotations report `HiddenTypedefDocReference`
+     *   instead of `HiddenDocReference`.
      * @return The [ReferenceCheckResult] indicating whether the reference is valid or why it is
      *   invalid.
      */
@@ -52,6 +58,7 @@ internal interface DocCommentContext : ExprBuilderContext, ExprContext {
         referencedItem: SelectableItem,
         reporter: LocationSpecificReporter,
         conditionFlagState: FlagState = FlagState.NONE,
+        isDirectClassReference: Boolean = false,
     ): ReferenceCheckResult
 
     /**
@@ -145,12 +152,18 @@ private class ScopedDocCommentContext(
         referencedItem: SelectableItem,
         reporter: LocationSpecificReporter,
         conditionFlagState: FlagState,
+        isDirectClassReference: Boolean,
     ): ReferenceCheckResult {
         var effectiveState = this.conditionFlagState combineWith conditionFlagState
         if (inDeprecatedSection) {
             effectiveState = effectiveState combineWith delegate.deprecatedSectionFlagState
         }
-        return delegate.checkReference(referencedItem, reporter, effectiveState)
+        return delegate.checkReference(
+            referencedItem,
+            reporter,
+            effectiveState,
+            isDirectClassReference,
+        )
     }
 
     override fun withConditionFlagState(flagState: FlagState): DocCommentContext {

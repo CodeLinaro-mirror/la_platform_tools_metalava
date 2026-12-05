@@ -181,6 +181,21 @@ object SourceModelIssues : IssueSet() {
             suppression = SuppressionMode.BASELINE_AND_CLI,
         )
 
+    /**
+     * Reported when documentation on a documented API item directly references a hidden, removed,
+     * or otherwise inaccessible typedef annotation (`@IntDef`, `@LongDef`, or `@StringDef`).
+     */
+    val HIDDEN_TYPEDEF_DOC_REFERENCE by
+        issue(
+            Severity.WARNING_ERROR_WHEN_NEW,
+            Category.DOCUMENTATION,
+            summary =
+                "Documentation directly references a hidden or inaccessible typedef annotation",
+            guidelineUrl =
+                "https://source.android.com/docs/setup/contribute/api-guidelines#docs-links",
+            suppression = SuppressionMode.BASELINE_AND_CLI,
+        )
+
     /** Reported when a `@throws` or `@exception` tag references a non-throwable type. */
     val INVALID_DOC_THROWS_TYPE by
         issue(

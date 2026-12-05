@@ -85,7 +85,11 @@ internal class ThrowsTagType() : TagType<ThrowsTagData>("throws", TagTypeForm.BL
                     )
                     return null
                 }
-                resolved.toResolvedReference(context, reporter)
+                resolved.toResolvedReference(
+                    context,
+                    reporter,
+                    isDirectClassReference = false,
+                )
             }
 
             // Type parameters cannot be hidden independently of their declaring item.

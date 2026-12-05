@@ -211,6 +211,7 @@ internal class TestDocCommentContext(
         referencedItem: SelectableItem,
         reporter: LocationSpecificReporter,
         conditionFlagState: FlagState,
+        isDirectClassReference: Boolean,
     ): ReferenceCheckResult {
         val name = (referencedItem as? ClassItem)?.qualifiedName ?: referencedItem.toString()
         checkedReferences += name to conditionFlagState
