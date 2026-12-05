@@ -225,6 +225,7 @@ private class DiffEngine(
     private val classStack = ArrayDeque<ClassFrame?>()
 
     override fun removedPackageItem(old: PackageItem, from: PackageItem?) {
+        if (!matchesPackage(old)) return
         val classes = collectPackageClasses(old)
         if (classes.isEmpty()) return
         listener.onRemovedPackageStart(old)
@@ -235,6 +236,7 @@ private class DiffEngine(
     }
 
     override fun addedPackageItem(new: PackageItem) {
+        if (!matchesPackage(new)) return
         val classes = collectPackageClasses(new)
         if (classes.isEmpty()) return
         listener.onAddedPackageStart(new)
@@ -245,6 +247,10 @@ private class DiffEngine(
     }
 
     override fun comparePackageItems(old: PackageItem, new: PackageItem) {
+        if (!matchesPackage(old)) {
+            activePackage = null
+            return
+        }
         val oldIncluded = hasIncludedClasses(old)
         val newIncluded = hasIncludedClasses(new)
         when {
@@ -501,6 +507,10 @@ private class DiffEngine(
             frame.addedMethods.removeAll(mergedAdded)
         }
     }
+
+    /** Returns `true` when [pkg] passes [ApiDiffOptions.packageFilter]. */
+    private fun matchesPackage(pkg: PackageItem): Boolean =
+        options.packageFilter?.test(pkg.qualifiedName) ?: true
 
     /** Returns `true` when [cls] is an emitted non-typealias class included in diff output. */
     private fun isIncludedClass(cls: ClassItem): Boolean =

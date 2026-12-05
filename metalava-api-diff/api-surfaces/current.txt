@@ -93,6 +93,7 @@ package com.android.tools.metalava.api.diff {
     method @InaccessibleFromKotlin public java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> getAnnotationFilter();
     method @InaccessibleFromKotlin public String getNewApiName();
     method @InaccessibleFromKotlin public String getOldApiName();
+    method @InaccessibleFromKotlin public java.util.function.Predicate<String>? getPackageFilter();
     method @InaccessibleFromKotlin public boolean shouldMergeSingleSignatureChanges();
     method @InaccessibleFromKotlin public boolean shouldTrackAnnotations();
     method @InaccessibleFromKotlin public boolean shouldTrackDocChanges();
@@ -102,6 +103,7 @@ package com.android.tools.metalava.api.diff {
     property public java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> annotationFilter;
     property public String newApiName;
     property public String oldApiName;
+    property public java.util.function.Predicate<String>? packageFilter;
     property public boolean shouldMergeSingleSignatureChanges;
     property public boolean shouldTrackAnnotations;
     property public boolean shouldTrackDocChanges;
@@ -116,6 +118,7 @@ package com.android.tools.metalava.api.diff {
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setAnnotationFilter(java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> annotationFilter);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setNewApiName(String newApiName);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setOldApiName(String oldApiName);
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setPackageFilter(java.util.function.Predicate<String>? packageFilter);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setShouldMergeSingleSignatureChanges(boolean shouldMergeSingleSignatureChanges);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setShouldTrackAnnotations(boolean shouldTrackAnnotations);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setShouldTrackDocChanges(boolean shouldTrackDocChanges);

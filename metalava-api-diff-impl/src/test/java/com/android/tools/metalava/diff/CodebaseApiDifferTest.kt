@@ -1900,6 +1900,64 @@ class CodebaseApiDifferTest {
     }
 
     @Test
+    fun `package filter excludes non-matching packages`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.keep {
+                  public class Keep {
+                    ctor public Keep();
+                  }
+                }
+                package test.skip {
+                  public class Gone {
+                    ctor public Gone();
+                  }
+                }
+                package test.skip.removed {
+                  public class RemovedOnly {
+                    ctor public RemovedOnly();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.keep {
+                  public class Keep {
+                    ctor public Keep();
+                    method public void added();
+                  }
+                }
+                package test.skip {
+                  public class NewOnly {
+                    ctor public NewOnly();
+                  }
+                }
+                package test.skip.added {
+                  public class AddedOnly {
+                    ctor public AddedOnly();
+                  }
+                }
+            """
+        val options =
+            ApiDiffOptions.builder("1.0", "2.0").setPackageFilter { it == "test.keep" }.build()
+        val result = runDiff(oldApi, newApi, options)
+
+        assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.keep",
+                "chgClassStart:Keep",
+                "addMethod:added",
+                "chgClassEnd:Keep",
+                "chgPkgEnd:test.keep",
+                "end",
+            )
+            .inOrder()
+    }
+
+    @Test
     fun `rejects foreign codebase implementations`() {
         val valid =
             parse(

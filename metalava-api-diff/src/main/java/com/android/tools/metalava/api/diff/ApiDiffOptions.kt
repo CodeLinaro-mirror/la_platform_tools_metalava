@@ -36,6 +36,9 @@ private constructor(
     /** Predicate selecting annotations included in annotation diffs. */
     val annotationFilter: Predicate<ApiAnnotation>,
 
+    /** Optional predicate over package qualified names; excluded packages omit diffs. */
+    val packageFilter: Predicate<String>?,
+
     /** When `true`, tracks annotation additions, removals, and attribute changes. */
     @get:JvmName("shouldTrackAnnotations") val shouldTrackAnnotations: Boolean,
 
@@ -60,6 +63,7 @@ private constructor(
     fun toBuilder(): Builder =
         Builder(oldApiName, newApiName)
             .setAnnotationFilter(annotationFilter)
+            .setPackageFilter(packageFilter)
             .setShouldTrackAnnotations(shouldTrackAnnotations)
             .setShouldTrackImplementationModifiers(shouldTrackImplementationModifiers)
             .setShouldMergeSingleSignatureChanges(shouldMergeSingleSignatureChanges)
@@ -72,6 +76,7 @@ private constructor(
                 oldApiName == other.oldApiName &&
                 newApiName == other.newApiName &&
                 annotationFilter == other.annotationFilter &&
+                packageFilter == other.packageFilter &&
                 shouldTrackAnnotations == other.shouldTrackAnnotations &&
                 shouldTrackImplementationModifiers == other.shouldTrackImplementationModifiers &&
                 shouldMergeSingleSignatureChanges == other.shouldMergeSingleSignatureChanges &&
@@ -83,6 +88,7 @@ private constructor(
             oldApiName,
             newApiName,
             annotationFilter,
+            packageFilter,
             shouldTrackAnnotations,
             shouldTrackImplementationModifiers,
             shouldMergeSingleSignatureChanges,
@@ -95,6 +101,7 @@ private constructor(
             "oldApiName=$oldApiName, " +
             "newApiName=$newApiName, " +
             "annotationFilter=$annotationFilter, " +
+            "packageFilter=$packageFilter, " +
             "shouldTrackAnnotations=$shouldTrackAnnotations, " +
             "shouldTrackImplementationModifiers=$shouldTrackImplementationModifiers, " +
             "shouldMergeSingleSignatureChanges=$shouldMergeSingleSignatureChanges, " +
@@ -108,6 +115,7 @@ private constructor(
         private var newApiName: String,
     ) {
         private var annotationFilter: Predicate<ApiAnnotation> = DEFAULT_ANNOTATION_FILTER
+        private var packageFilter: Predicate<String>? = null
         private var shouldTrackAnnotations: Boolean = true
         private var shouldTrackImplementationModifiers: Boolean = false
         private var shouldMergeSingleSignatureChanges: Boolean = true
@@ -126,6 +134,14 @@ private constructor(
          */
         fun setAnnotationFilter(annotationFilter: Predicate<ApiAnnotation>): Builder = apply {
             this.annotationFilter = annotationFilter
+        }
+
+        /**
+         * Sets an optional predicate over package qualified names, or `null` to include all
+         * packages (default: `null`).
+         */
+        fun setPackageFilter(packageFilter: Predicate<String>?): Builder = apply {
+            this.packageFilter = packageFilter
         }
 
         /** Controls whether annotation changes are tracked (default: `true`). */
@@ -170,6 +186,7 @@ private constructor(
                 oldApiName = oldApiName,
                 newApiName = newApiName,
                 annotationFilter = annotationFilter,
+                packageFilter = packageFilter,
                 shouldTrackAnnotations = shouldTrackAnnotations,
                 shouldTrackImplementationModifiers = shouldTrackImplementationModifiers,
                 shouldMergeSingleSignatureChanges = shouldMergeSingleSignatureChanges,

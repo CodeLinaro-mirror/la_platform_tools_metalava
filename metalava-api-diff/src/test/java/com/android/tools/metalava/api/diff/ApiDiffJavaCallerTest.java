@@ -23,6 +23,7 @@ import com.android.tools.metalava.api.model.ApiField;
 import com.android.tools.metalava.api.model.ApiPackage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import org.junit.Test;
 
 /** Verifies Java caller ergonomics and JVM default listener methods for `:metalava-api-diff`. */
@@ -30,9 +31,11 @@ public class ApiDiffJavaCallerTest {
 
     @Test
     public void builderAndDefaultListenerMethodsWorkFromJava() {
+        Predicate<String> pkgFilter = pkg -> pkg.startsWith("android.");
         ApiDiffOptions options =
                 ApiDiffOptions.builder("35", "36")
                         .setAnnotationFilter(ApiDiffOptions.DEFAULT_ANNOTATION_FILTER)
+                        .setPackageFilter(pkgFilter)
                         .setShouldTrackAnnotations(true)
                         .setShouldTrackImplementationModifiers(true)
                         .setShouldMergeSingleSignatureChanges(false)
@@ -44,11 +47,13 @@ public class ApiDiffJavaCallerTest {
         assertThat(options.getNewApiName()).isEqualTo("36");
         assertThat(options.getAnnotationFilter())
                 .isSameInstanceAs(ApiDiffOptions.DEFAULT_ANNOTATION_FILTER);
+        assertThat(options.getPackageFilter()).isSameInstanceAs(pkgFilter);
         assertThat(options.shouldTrackAnnotations()).isTrue();
         assertThat(options.shouldTrackImplementationModifiers()).isTrue();
         assertThat(options.shouldMergeSingleSignatureChanges()).isFalse();
         assertThat(options.shouldTrackPackageAnnotations()).isFalse();
         assertThat(options.shouldTrackDocChanges()).isTrue();
+        assertThat(options.toBuilder().build()).isEqualTo(options);
 
         List<String> events = new ArrayList<>();
         ApiDiffListener listener =
