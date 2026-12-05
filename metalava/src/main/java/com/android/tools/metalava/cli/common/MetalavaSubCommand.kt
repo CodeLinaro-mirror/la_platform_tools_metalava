@@ -40,6 +40,11 @@ abstract class MetalavaSubCommand(
 
     init {
         context {
+            // Always print subcommand extra messages (such as deprecated option warnings), even
+            // when the root MetalavaCommand suppressed re-printing its own messages on default
+            // subcommand dispatch.
+            printExtraMessages = true
+
             // Set the localization for this command.
             localization = MetalavaLocalization()
 

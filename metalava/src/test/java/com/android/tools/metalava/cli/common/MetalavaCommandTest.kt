@@ -423,21 +423,13 @@ Sub-commands:
             )
         command.subcommands(subCommand)
 
-        // TODO(b/593758618): Escaped `@@literal` is currently expanded a second time by the
-        //  default subcommand parse, failing with `literal not found` instead of passing
-        //  `@literal` as a positional argument.
         val exitCode = command.process(arrayOf(ARG_NO_COLOR, "@@literal"))
 
-        assertEquals(1, exitCode)
-        assertEquals("", stdout.toString())
+        assertEquals(0, exitCode)
+        assertEquals("", stderr.toString())
         assertEquals(
-            """
-                Aborting: Usage: metalava sub [options] [POSITIONALARGS]...
-
-                Error: literal not found
-            """
-                .trimIndent(),
-            stderr.toString().trim(),
+            "state=subcommand-local-state value=null args=[@literal]",
+            stdout.toString().trim(),
         )
     }
 }

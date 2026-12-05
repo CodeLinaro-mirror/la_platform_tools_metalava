@@ -76,6 +76,11 @@ open class MetalavaCommand(
 
             localization = MetalavaLocalization()
 
+            // Do not re-expand @argfiles or re-print already-emitted root deprecation messages
+            // during the second-pass default subcommand dispatch.
+            expandArgumentFiles = !isDispatchingDefaultCommand
+            printExtraMessages = !isDispatchingDefaultCommand
+
             /**
              * Disable built in help.
              *
@@ -151,6 +156,19 @@ open class MetalavaCommand(
     /** A list of actions to perform after the command has been executed. */
     private val postCommandActions = mutableListOf<() -> Unit>()
 
+    /**
+     * Arguments constructed by [run] when no subcommand was explicitly supplied and
+     * [defaultCommandName] is configured, to be dispatched by a second root [parse] in
+     * [processThrowCliException].
+     */
+    private var pendingDefaultCommandArgs: Array<String>? = null
+
+    /**
+     * True while executing the second-pass [parse] for [defaultCommandName], preventing already
+     * expanded or escaped `@` arguments from being expanded again.
+     */
+    private var isDispatchingDefaultCommand: Boolean = false
+
     /** Process the command, handling [MetalavaCliException]s. */
     fun process(args: Array<String>): Int {
         var exitCode = 0
@@ -205,7 +223,20 @@ open class MetalavaCommand(
     /** Process the command, throwing [MetalavaCliException]s. */
     fun processThrowCliException(args: Array<String>) {
         try {
+            pendingDefaultCommandArgs = null
+            isDispatchingDefaultCommand = false
             parse(args)
+
+            val defaultArgs = pendingDefaultCommandArgs
+            if (defaultArgs != null) {
+                pendingDefaultCommandArgs = null
+                isDispatchingDefaultCommand = true
+                try {
+                    parse(defaultArgs)
+                } finally {
+                    isDispatchingDefaultCommand = false
+                }
+            }
         } catch (e: PrintHelpMessage) {
             throw MetalavaCliException(
                 stdout = e.command.getFormattedHelp(),
@@ -258,21 +289,50 @@ open class MetalavaCommand(
             showHelpAndExitIfRequested()
 
             if (defaultCommandName != null) {
-                // Get any remaining arguments/options that were not handled by Clikt.
-                val remainingArgs = flags.toTypedArray()
+                // Validate that the configured default subcommand exists before dispatching.
+                if (registeredSubcommands().none { it.commandName == defaultCommandName }) {
+                    cliError(
+                        "Invalid default command name '$defaultCommandName', expected one of '${registeredSubcommandNames().joinToString("', '")}'"
+                    )
+                }
 
-                // Get the default command.
-                val defaultCommand =
-                    registeredSubcommands().singleOrNull { it.commandName == defaultCommandName }
-                        ?: cliError(
-                            "Invalid default command name '$defaultCommandName', expected one of '${registeredSubcommandNames().joinToString("', '")}'"
-                        )
-
-                // No sub-command was provided so use the default subcommand.
-                defaultCommand.parse(remainingArgs, currentContext)
+                // Dispatch to the default subcommand by re-parsing on the root command with the
+                // default subcommand name inserted after the parsed common options.
+                pendingDefaultCommandArgs = buildDefaultCommandArgs(defaultCommandName, flags)
             }
         }
     }
+
+    /**
+     * Builds the argument array for dispatching to [defaultCommandName] on a second root [parse],
+     * preserving the non-deprecated [CommonOptions] parsed in the first pass.
+     */
+    private fun buildDefaultCommandArgs(
+        defaultCommandName: String,
+        remainingArgs: List<String>,
+    ): Array<String> =
+        buildList {
+                when (common.verbosity) {
+                    Verbosity.QUIET -> add(ARG_QUIET)
+                    Verbosity.VERBOSE -> add(ARG_VERBOSE)
+                    Verbosity.NORMAL -> Unit
+                }
+                common.traceFile?.let { traceFile ->
+                    add(ARG_TRACE_FILE)
+                    add(traceFile)
+                }
+                when (val configuredTerminal = common.unsafeTerminal) {
+                    stylingTerminal -> add(ARG_COLOR)
+                    plainTerminal -> add(ARG_NO_COLOR)
+                    null -> Unit
+                    else -> error("Unexpected terminal: $configuredTerminal")
+                }
+
+                // Omit ARG_NO_BANNER so its deprecation warning is not emitted a second time.
+                add(defaultCommandName)
+                addAll(remainingArgs)
+            }
+            .toTypedArray()
 
     /**
      * Show help and exit if requested.
