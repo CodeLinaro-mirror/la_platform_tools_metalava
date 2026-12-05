@@ -22,6 +22,7 @@ import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
 import org.commonmark.node.CustomNode
 import org.commonmark.node.Document
 import org.commonmark.node.Node
+import org.commonmark.node.Paragraph
 import org.commonmark.node.SourceSpan
 
 /**
@@ -45,6 +46,14 @@ internal class MarkdownContent(
     /** Conditional [FlagStateSpan] intervals preserved from `{@if}` expansion. */
     val flagStateSpans: List<FlagStateSpan> = emptyList(),
 ) {
+    /** `true` when [document] contains no rendered blocks. */
+    val isEmpty: Boolean
+        get() = document.firstChild == null
+
+    /** The sole top-level [Paragraph] in [document], or `null` otherwise. */
+    val soleParagraph: Paragraph?
+        get() = (document.firstChild as? Paragraph)?.takeIf { it.next == null }
+
     override fun toString(): String = "MarkdownContent(expandedSource=$expandedSource)"
 }
 
