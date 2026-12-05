@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.turbine
 
 import androidx.tracing.Tracer
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.source.AbstractEnvironment
 import com.android.tools.metalava.model.source.Environment
 import com.android.tools.metalava.model.source.SourceParser
@@ -303,7 +304,7 @@ internal class TurbineEnvironment(
                         TypeBoundClass.canonicalName(sym, { existing }, bindingResult.units()::get)
                     val existingPath = Paths.get(existing.source().path())
                     reporter.report(
-                        Issues.DUPLICATE_SOURCE_CLASS,
+                        ModelIssues.DUPLICATE_SOURCE_CLASS,
                         null,
                         "Attempted to register $qualifiedName twice; once from $existingPath and this one from $duplicatePath",
                         FileLocation.createLocation(duplicatePath, line = diagnostic.line()),

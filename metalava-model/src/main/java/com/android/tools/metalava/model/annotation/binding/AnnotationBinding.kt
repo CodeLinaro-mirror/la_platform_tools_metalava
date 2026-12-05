@@ -26,6 +26,7 @@ import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassResolver
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Item
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.annotation.AnnotationDefaults
 import com.android.tools.metalava.model.value.AnnotationValue
@@ -637,7 +638,7 @@ internal class ConverterContext(
     /** Report that attribute [name]'s [value] cannot be converted to [type]. */
     fun reportInvalidAttributeValue(name: String, value: Value, type: Type, label: String = "") {
         report(
-            Issues.INVALID_ANNOTATION_BINDING,
+            ModelIssues.INVALID_ANNOTATION_BINDING,
             "Attribute '$name' is invalid: $label`${value.toValueString()}` cannot be converted to ${type.typeName}",
         )
 
@@ -649,7 +650,7 @@ internal class ConverterContext(
     /** Report that no value was provided for the required attribute [name]. */
     fun reportMissingAttribute(name: String) {
         report(
-            Issues.MISSING_REQUIRED_ATTRIBUTE,
+            ModelIssues.MISSING_REQUIRED_ATTRIBUTE,
             "Required attribute '$name' is missing on @${annotation.originalName}",
         )
     }
@@ -657,7 +658,7 @@ internal class ConverterContext(
     /** Report that [item] cannot be assigned to target-item parameter [name] of type [type]. */
     fun reportInvalidTargetItem(name: String, type: Class<*>) {
         report(
-            Issues.INVALID_ANNOTATION_BINDING,
+            ModelIssues.INVALID_ANNOTATION_BINDING,
             "Target ${item.itemDescription} cannot be bound to ${type.typeName} for parameter '$name'",
         )
         doNotInstantiate = true
@@ -666,7 +667,7 @@ internal class ConverterContext(
     /** Report an unexpected failure while invoking the binding constructor for [displayName]. */
     fun reportInvocationFailure(displayName: String, cause: Throwable) {
         report(
-            Issues.INVALID_ANNOTATION_BINDING,
+            ModelIssues.INVALID_ANNOTATION_BINDING,
             "internal error: could not bind $displayName to ${annotation.qualifiedName}: ${cause.message}",
         )
     }

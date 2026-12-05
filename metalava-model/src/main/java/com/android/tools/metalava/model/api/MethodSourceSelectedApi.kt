@@ -19,6 +19,7 @@ package com.android.tools.metalava.model.api
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
@@ -26,7 +27,6 @@ import com.android.tools.metalava.model.api.surface.ApiVariant
 import com.android.tools.metalava.model.api.surface.ApiVariantSet
 import com.android.tools.metalava.model.api.surface.ApiVariantType
 import com.android.tools.metalava.model.visitors.ApiType
-import com.android.tools.metalava.reporter.Issues
 
 /**
  * Selected API class for methods, ensuring record component getter methods inherit the parent
@@ -261,9 +261,10 @@ internal class MethodSourceSelectedApi(
      *
      * If such an overridden method is found, this adopts the overridden method's [itemApiVariants]
      * when not reverting or their full erased JVM descriptors ([MethodItem.internalDesc]) match,
-     * clears the removed status when [clearRemoved] is `true`, reports an
-     * [Issues.HIDING_API_METHOD_OVERRIDE] or [Issues.HIDING_API_METHOD_OVERRIDE_CLASSPATH] issue if
-     * appropriate, and returns `true`. Otherwise, this returns `false`.
+     * clears the removed status when [clearRemoved] is `true`, reports a
+     * [ModelIssues.HIDING_API_METHOD_OVERRIDE] or
+     * [ModelIssues.HIDING_API_METHOD_OVERRIDE_CLASSPATH] issue if appropriate, and returns `true`.
+     * Otherwise, this returns `false`.
      */
     private inline fun handleInvalidApiMethodOverride(
         predicate: FilterPredicate,
@@ -323,8 +324,8 @@ internal class MethodSourceSelectedApi(
         ) {
             val issue =
                 when (overriddenMethod.origin) {
-                    ClassOrigin.CLASS_PATH -> Issues.HIDING_API_METHOD_OVERRIDE_CLASSPATH
-                    else -> Issues.HIDING_API_METHOD_OVERRIDE
+                    ClassOrigin.CLASS_PATH -> ModelIssues.HIDING_API_METHOD_OVERRIDE_CLASSPATH
+                    else -> ModelIssues.HIDING_API_METHOD_OVERRIDE
                 }
             if (!item.codebase.reporter.isSuppressed(issue)) {
                 item.codebase.reporter.report(

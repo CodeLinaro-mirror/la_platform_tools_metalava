@@ -39,6 +39,7 @@ import com.android.tools.metalava.model.JAVA_LANG_RUNTIME_EXCEPTION
 import com.android.tools.metalava.model.LambdaTypeItem
 import com.android.tools.metalava.model.MergedCodebase
 import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.MultipleTypeVisitor
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.ParameterItem
@@ -748,7 +749,7 @@ private constructor(
 
         if (!oldModifiers.isSealed && newModifiers.isSealed) {
             report(
-                Issues.ADDED_SEALED,
+                ModelIssues.ADDED_SEALED,
                 new,
                 "Cannot add 'sealed' modifier to ${new.describe()}: Incompatible change",
                 oldItem = old,

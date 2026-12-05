@@ -19,6 +19,7 @@ package com.android.tools.metalava.cli.common
 import com.android.tools.metalava.config.IssueConfig
 import com.android.tools.metalava.config.IssueConfig.SeverityConfig
 import com.android.tools.metalava.config.IssuesConfig
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.reporter.IssueConfiguration
 import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.IssueSet
@@ -211,7 +212,7 @@ class IssueReportingOptionsTest :
             // Make sure the two issues both default to warning.
             val defaults = IssueConfiguration()
             defaults.assertSeverity(
-                Issues.ADDED_SEALED,
+                ModelIssues.ADDED_SEALED,
                 expectedSeverity = Severity.ERROR,
             )
             defaults.assertSeverity(
@@ -222,7 +223,7 @@ class IssueReportingOptionsTest :
             // Now make sure the issues are hidden.
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.ADDED_SEALED,
+                ModelIssues.ADDED_SEALED,
                 expectedSeverity = Severity.HIDDEN,
             )
             issueConfiguration.assertSeverity(

@@ -20,6 +20,7 @@ import com.android.tools.metalava.KnownApiSurface.Companion.TEST_MODULE_API_SURF
 import com.android.tools.metalava.KnownApiSurface.Companion.TEST_PUBLIC_API_SURFACE
 import com.android.tools.metalava.KnownApiSurface.Companion.TEST_SYSTEM_AND_MODULE_API_SURFACE
 import com.android.tools.metalava.KnownApiSurface.Companion.TEST_SYSTEM_API_SURFACE
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
@@ -30,8 +31,8 @@ class DeepApiSurfaceHierarchyTest : DriverTest() {
         private val EXTRA_ARGS =
             errorIssues(
                 Issues.REFERENCES_HIDDEN,
-                Issues.OVERLAPPING_API_SURFACES,
-                Issues.HIDING_API_METHOD_OVERRIDE,
+                ModelIssues.OVERLAPPING_API_SURFACES,
+                ModelIssues.HIDING_API_METHOD_OVERRIDE,
             )
 
         private val SOURCE_FILES_A =

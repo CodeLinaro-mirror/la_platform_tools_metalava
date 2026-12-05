@@ -28,6 +28,7 @@ import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.MemberItem
 import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TypeParameterItem
@@ -41,7 +42,6 @@ import com.android.tools.metalava.model.api.surface.ApiVariantSet
 import com.android.tools.metalava.model.api.surface.ApiVariantType
 import com.android.tools.metalava.model.findAnnotation
 import com.android.tools.metalava.reporter.FileLocation
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -81,7 +81,8 @@ class SelectedApiUpdater(
             ?: apiSurfaces.all.first().defaultVariantSet
 
     /** Only check for hidden show annotations if it is not suppressed. */
-    private val checkHiddenShowAnnotations = !reporter.isSuppressed(Issues.HIDDEN_SHOW_ANNOTATION)
+    private val checkHiddenShowAnnotations =
+        !reporter.isSuppressed(ModelIssues.HIDDEN_SHOW_ANNOTATION)
 
     /** Check whether this [SelectableItem] has an `@hide` doc tag. */
     private val SelectableItem.hasHideDocTag: Boolean
@@ -95,9 +96,9 @@ class SelectedApiUpdater(
         lazy(LazyThreadSafetyMode.NONE) { previouslyReleasedCodebaseProvider() }
 
     /**
-     * Outer `@FlaggedApi` [AnnotationItem]s that have already had [Issues.INVALID_FLAG_NESTING]
-     * reported on them, avoiding duplicate diagnostics when the same enclosing annotation is
-     * inherited by multiple nested classes.
+     * Outer `@FlaggedApi` [AnnotationItem]s that have already had
+     * [ModelIssues.INVALID_FLAG_NESTING] reported on them, avoiding duplicate diagnostics when the
+     * same enclosing annotation is inherited by multiple nested classes.
      */
     private val reportedOuterFlagAnnotations: MutableSet<AnnotationItem> =
         Collections.newSetFromMap(IdentityHashMap())
@@ -690,7 +691,7 @@ class SelectedApiUpdater(
             // the annotation.
             for (annotationItem in annotations) {
                 reporter.report(
-                    Issues.OVERLAPPING_API_SURFACES,
+                    ModelIssues.OVERLAPPING_API_SURFACES,
                     item,
                     "Remove $annotationItem from ${item.describe()} as it is superseded by $narrowestAnnotation",
                     annotationItem.fileLocation,
@@ -722,7 +723,7 @@ class SelectedApiUpdater(
                 ?.let { annotation ->
                     val annotationName = annotation.qualifiedName
                     reporter.report(
-                        Issues.HIDDEN_SHOW_ANNOTATION,
+                        ModelIssues.HIDDEN_SHOW_ANNOTATION,
                         item,
                         "@$annotationName APIs must not be marked @hide: ${item.describe()}"
                     )
@@ -754,7 +755,7 @@ class SelectedApiUpdater(
             }
             ?.let { violatingAnnotation ->
                 reporter.report(
-                    Issues.SHOWING_MEMBER_IN_HIDDEN_CLASS,
+                    ModelIssues.SHOWING_MEMBER_IN_HIDDEN_CLASS,
                     item,
                     "Attempting to unhide ${item.describe()}, but surrounding ${parentClass.describe()} is " +
                         "hidden and should also be annotated with $violatingAnnotation"
@@ -809,7 +810,7 @@ class SelectedApiUpdater(
      *
      * If [annotation]'s [ApiFlagAction] is more permanent than the effective bound from
      * `parent.maxValidFlagAction` and [dependentTypeParamApis], reports
-     * [Issues.INVALID_FLAG_NESTING] on any unreported enclosing conflicting `@FlaggedApi`
+     * [ModelIssues.INVALID_FLAG_NESTING] on any unreported enclosing conflicting `@FlaggedApi`
      * annotations as well as on [annotation].
      *
      * @param selectedApi the [SourceSelectedApi] for the item being checked.
@@ -896,7 +897,7 @@ class SelectedApiUpdater(
                 annotation.fileLocation
             }
         reporter.report(
-            Issues.INVALID_FLAG_NESTING,
+            ModelIssues.INVALID_FLAG_NESTING,
             item,
             "@FlaggedApi flag ${apiFlag.qualifiedName} is ${action.stateDescription} but is contained by a flag in a conflicting state",
             reportLocation,
@@ -1276,9 +1277,9 @@ class SelectedApiUpdater(
     }
 
     /**
-     * Report [Issues.INVALID_FLAG_NESTING] on this [SourceSelectedApi] and any enclosing ancestors
-     * whose applicable `@FlaggedApi` annotation has a less permanent action than [nestedAction], if
-     * not already reported.
+     * Report [ModelIssues.INVALID_FLAG_NESTING] on this [SourceSelectedApi] and any enclosing
+     * ancestors whose applicable `@FlaggedApi` annotation has a less permanent action than
+     * [nestedAction], if not already reported.
      */
     private fun SourceSelectedApi<*>.reportConflictingOuterFlags(
         nestedAction: ApiFlagAction,
@@ -1298,7 +1299,7 @@ class SelectedApiUpdater(
             flaggedApiAnnotation = null
             if (reportedOuterFlagAnnotations.add(annotation)) {
                 reporter.report(
-                    Issues.INVALID_FLAG_NESTING,
+                    ModelIssues.INVALID_FLAG_NESTING,
                     item,
                     "@FlaggedApi flag ${apiFlag.qualifiedName} is ${apiFlag.action.stateDescription} but contains flags in a conflicting state",
                     annotation.fileLocation,
@@ -1321,7 +1322,7 @@ class SelectedApiUpdater(
     /**
      * Check whether [item] has a revert target in [previouslyReleasedCodebase] (either declared
      * directly or inherited from a previously released ancestor), without reporting
-     * [Issues.NO_PREVIOUSLY_RELEASED_API] when no previously released API was provided.
+     * [ModelIssues.NO_PREVIOUSLY_RELEASED_API] when no previously released API was provided.
      */
     internal fun hasRevertItem(item: SelectableItem): Boolean =
         previouslyReleasedCodebase?.let { findRevertItemInCodebase(it, item) != null } == true
@@ -1340,7 +1341,7 @@ class SelectedApiUpdater(
             previouslyReleasedCodebase.let { codebase ->
                 if (codebase == null) {
                     reporter.report(
-                        Issues.NO_PREVIOUSLY_RELEASED_API,
+                        ModelIssues.NO_PREVIOUSLY_RELEASED_API,
                         item,
                         "Cannot revert $item (or any other API item) as no previously released API has been provided"
                     )
@@ -1532,7 +1533,7 @@ class SelectedApiUpdater(
     }
 }
 
-/** Description of this [ApiFlagAction] for use in [Issues.INVALID_FLAG_NESTING] messages. */
+/** Description of this [ApiFlagAction] for use in [ModelIssues.INVALID_FLAG_NESTING] messages. */
 private val ApiFlagAction.stateDescription: String
     get() =
         when (this) {

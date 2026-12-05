@@ -64,6 +64,7 @@ import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PACKAGE
 import com.android.tools.metalava.model.ANDROID_ANNOTATION_PACKAGE
 import com.android.tools.metalava.model.Assertions
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.api.surface.ApiVariantType
 import com.android.tools.metalava.model.provider.Capability
@@ -83,7 +84,6 @@ import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.model.text.SignatureFile
 import com.android.tools.metalava.model.text.assertSignatureFilesMatch
 import com.android.tools.metalava.model.text.prepareSignatureFileForTest
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.ReporterEnvironment
 import com.android.tools.metalava.reporter.Severity
@@ -754,8 +754,8 @@ abstract class DriverTest :
         // hideIssues) if needed.
         val extraArguments =
             errorIssues(
-                Issues.HIDING_API_METHOD_OVERRIDE,
-                Issues.HIDING_API_METHOD_OVERRIDE_CLASSPATH
+                ModelIssues.HIDING_API_METHOD_OVERRIDE,
+                ModelIssues.HIDING_API_METHOD_OVERRIDE_CLASSPATH
             ) + extraArguments
 
         val apiLintArgs =

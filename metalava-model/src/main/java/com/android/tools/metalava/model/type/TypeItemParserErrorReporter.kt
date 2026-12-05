@@ -17,13 +17,14 @@
 package com.android.tools.metalava.model.type
 
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.reporter.Issues
 
 /**
  * Provides support for reporting recoverable errors while parsing type items.
  *
  * A recoverable error is one that is not caused by syntax issues and there is an obvious way of
- * moving past after reporting the problem, e.g. an [Issues.UNQUALIFIED_TYPE_ERROR] could be
+ * moving past after reporting the problem, e.g. a [ModelIssues.UNQUALIFIED_TYPE_ERROR] could be
  * bypassed by assuming that it is a valid class and creating a stub in the [Codebase].
  *
  * This is primarily for testing and reading historical versions which may not quite match the
@@ -50,7 +51,7 @@ interface TypeItemParserErrorReporter {
      *   occurred.
      */
     fun report(message: String, charOffset: Int) =
-        report(Issues.TYPE_PARSE_ERROR, message, charOffset)
+        report(ModelIssues.TYPE_PARSE_ERROR, message, charOffset)
 
     companion object {
         /**

@@ -21,12 +21,6 @@ object Issues : IssueSet() {
         get() = IssueRegistry.default.all
 
     val PARSE_ERROR by issue(Severity.ERROR)
-    val DUPLICATE_SOURCE_CLASS by issue(Severity.WARNING)
-
-    // Type item parsing
-    val TYPE_PARSE_ERROR by issue(Severity.ERROR)
-    // TODO(b/394789173): Hide until AndroidX has disabled it.
-    val UNQUALIFIED_TYPE_ERROR by issue(Severity.HIDDEN)
 
     // Compatibility issues
     // This refers to adding usage of an `--api-compat-annotation` (not adding a definition)
@@ -121,14 +115,12 @@ object Issues : IssueSet() {
 
     // Record related issues
     val USING_JAVA_LANG_RECORD by issue(Severity.ERROR, Category.API_LINT)
-    val HIDING_RECORD_COMPONENT by issue(Severity.ERROR, Category.API_LINT)
     val ARRAY_RECORD_COMPONENT by issue(Severity.ERROR, Category.API_LINT)
     val ADDED_RECORD_COMPONENT by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
     val REMOVED_RECORD_COMPONENT by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
     val CHANGED_RECORD_COMPONENT by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
 
     // Sealed related issues (in alphabetical order).
-    val ADDED_SEALED by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
     val ADDED_SUBCLASS_TO_SEALED_CLASS by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
     val CONCRETE_SEALED_CLASS by issue(Severity.WARNING, Category.API_LINT)
     val EXHAUSTIVE_SEALED_CLASS by issue(Severity.WARNING, Category.API_LINT)
@@ -136,8 +128,6 @@ object Issues : IssueSet() {
         issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
 
     // Metalava warnings (not from doclava)
-    val INVALID_ANNOTATION_BINDING by issue(Severity.ERROR, Category.API_LINT)
-    val MISSING_REQUIRED_ATTRIBUTE by issue(Severity.ERROR, Category.API_LINT)
 
     val INVALID_FEATURE_ENFORCEMENT by issue(Severity.ERROR, Category.DOCUMENTATION)
 
@@ -168,11 +158,6 @@ object Issues : IssueSet() {
     // and (2) the principle is adopted by the API council
     val REFERENCES_DEPRECATED by issue(Severity.HIDDEN, Category.API_LINT)
 
-    val HIDDEN_SHOW_ANNOTATION by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.API_LINT)
-    val OVERLAPPING_API_SURFACES by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.API_LINT)
-    val HIDING_API_METHOD_OVERRIDE by issue(Severity.HIDDEN, Category.API_LINT)
-    val HIDING_API_METHOD_OVERRIDE_CLASSPATH by issue(Severity.HIDDEN, Category.API_LINT)
-
     // Reported when using @hide doc tag. It is UNKNOWN because it does not fit into any other
     // category. There is an argument that it should be DOCUMENTATION but that causes issues
     // downstream as it treats all documentation issues as errors and just because it is the
@@ -182,7 +167,6 @@ object Issues : IssueSet() {
     // Reported when using unsupported doc tags like @doconly.
     val UNSUPPORTED_DOC_TAG by issue(Severity.ERROR, Category.DOCUMENTATION)
 
-    val SHOWING_MEMBER_IN_HIDDEN_CLASS by issue(Severity.ERROR, Category.API_LINT)
     val INVALID_NULLABILITY_ANNOTATION by issue(Severity.ERROR)
     val REFERENCES_HIDDEN by issue(Severity.ERROR, Category.API_LINT)
     val IGNORING_SYMLINK by issue(Severity.INFO)
@@ -305,10 +289,7 @@ object Issues : IssueSet() {
     val FLAGGED_API_LITERAL by issue(Severity.ERROR, Category.API_LINT)
     val UNEXPORTED_FLAGGED_API by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.API_LINT)
     val MULTIPLE_FLAGGING by issue(Severity.ERROR, Category.API_LINT)
-    val INVALID_FLAG_NESTING by issue(Severity.ERROR, Category.API_LINT)
     val INVALID_SDK_EXTENSION_API by issue(Severity.ERROR, Category.API_LINT)
-
-    val NO_PREVIOUSLY_RELEASED_API by issue(Severity.ERROR, Category.API_LINT)
 
     val GETTER_SETTER_NULLABILITY by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.API_LINT)
     val CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED by issue(Severity.HIDDEN, Category.API_LINT)

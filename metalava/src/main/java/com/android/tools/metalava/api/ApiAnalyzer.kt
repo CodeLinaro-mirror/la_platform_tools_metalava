@@ -30,6 +30,7 @@ import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.ItemDocumentation
 import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.PackageList
 import com.android.tools.metalava.model.ParameterItem
@@ -296,7 +297,7 @@ class ApiAnalyzer(
                         component.modifiers.hasAnnotation(AnnotationItem::isHideAnnotation)
                     if (hasHideAnnotations) {
                         codebase.reporter.report(
-                            Issues.HIDING_RECORD_COMPONENT,
+                            ModelIssues.HIDING_RECORD_COMPONENT,
                             component,
                             "Cannot hide ${component.describe()} as record components are an indivisible part of a record class"
                         )
