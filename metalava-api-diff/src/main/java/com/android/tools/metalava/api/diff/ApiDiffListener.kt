@@ -78,6 +78,13 @@ interface ApiDiffListener {
     /** Called for a method added to the enclosing changed class. */
     fun onAddedMethod(newMethod: ApiMethod) {}
 
+    /** Called for a matched method with declaration or signature changes. */
+    fun onChangedMethod(
+        oldMethod: ApiMethod,
+        newMethod: ApiMethod,
+        changes: ApiMethodChange,
+    ) {}
+
     /** Called for a field or enum constant removed from the enclosing changed class. */
     fun onRemovedField(oldField: ApiField) {}
 

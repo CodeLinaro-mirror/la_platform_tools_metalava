@@ -24,6 +24,7 @@ import com.android.tools.metalava.api.diff.ApiDiffListener
 import com.android.tools.metalava.api.diff.ApiDiffOptions
 import com.android.tools.metalava.api.diff.ApiDiffSummary
 import com.android.tools.metalava.api.diff.ApiDifferProvider
+import com.android.tools.metalava.api.diff.ApiMethodChange
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
 import com.android.tools.metalava.api.model.ApiCallable
@@ -102,6 +103,7 @@ private sealed class ClassEvent(val fullName: String) {
         val changedConstructors: List<ChangedMember<ApiConstructor, ApiConstructorChange>>,
         val removedMethods: List<ApiMethod>,
         val addedMethods: List<ApiMethod>,
+        val changedMethods: List<ChangedMember<ApiMethod, ApiMethodChange>>,
         val removedFields: List<ApiField>,
         val addedFields: List<ApiField>,
     ) : ClassEvent(newClass.fullName)
@@ -130,6 +132,7 @@ private class ClassFrame(
     val changedConstructors = mutableListOf<ChangedMember<ApiConstructor, ApiConstructorChange>>()
     val removedMethods = mutableListOf<MethodItem>()
     val addedMethods = mutableListOf<MethodItem>()
+    val changedMethods = mutableListOf<ChangedMember<ApiMethod, ApiMethodChange>>()
     val removedFields = mutableListOf<FieldItem>()
     val addedFields = mutableListOf<FieldItem>()
 }
@@ -251,6 +254,7 @@ private class DiffEngine(
                 frame.changedConstructors.isNotEmpty() ||
                 frame.removedMethods.isNotEmpty() ||
                 frame.addedMethods.isNotEmpty() ||
+                frame.changedMethods.isNotEmpty() ||
                 frame.removedFields.isNotEmpty() ||
                 frame.addedFields.isNotEmpty()
         if (!frame.change.hasDeclarationChanges() && !hasMemberChanges) {
@@ -273,6 +277,8 @@ private class DiffEngine(
                     ),
                 removedMethods = frame.removedMethods.sortedWith(METHOD_COMPARATOR),
                 addedMethods = frame.addedMethods.sortedWith(METHOD_COMPARATOR),
+                changedMethods =
+                    frame.changedMethods.sortedWith(compareBy(METHOD_COMPARATOR) { it.newMember }),
                 removedFields = frame.removedFields.sortedBy { it.name },
                 addedFields = frame.addedFields.sortedBy { it.name },
             )
@@ -307,6 +313,14 @@ private class DiffEngine(
         frame.addedMethods.add(new)
     }
 
+    override fun compareMethodItems(old: MethodItem, new: MethodItem) {
+        val frame = classStack.lastOrNull() ?: return
+        val change = diffMethod(old, new)
+        if (change != null) {
+            frame.changedMethods.add(ChangedMember(old, new, change))
+        }
+    }
+
     override fun removedFieldItem(old: FieldItem, from: ClassItem) {
         val frame = classStack.lastOrNull() ?: return
         frame.removedFields.add(old)
@@ -334,6 +348,9 @@ private class DiffEngine(
         }
         for (method in event.addedMethods) {
             listener.onAddedMethod(method)
+        }
+        for (entry in event.changedMethods) {
+            listener.onChangedMethod(entry.oldMember, entry.newMember, entry.change)
         }
         for (field in event.removedFields) {
             listener.onRemovedField(field)
@@ -375,6 +392,18 @@ private class DiffEngine(
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
         if (removedThrows.isEmpty() && addedThrows.isEmpty()) return null
         return SimpleApiConstructorChange(
+            removedThrowsTypes = removedThrows,
+            addedThrowsTypes = addedThrows,
+        )
+    }
+
+    /** Computes declaration differences between matched methods [old] and [new]. */
+    private fun diffMethod(old: MethodItem, new: MethodItem): ApiMethodChange? {
+        val returnTypeChanged = old.returnType.toTypeString() != new.returnType.toTypeString()
+        val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
+        if (!returnTypeChanged && removedThrows.isEmpty() && addedThrows.isEmpty()) return null
+        return SimpleApiMethodChange(
+            returnTypeChanged = returnTypeChanged,
             removedThrowsTypes = removedThrows,
             addedThrowsTypes = addedThrows,
         )
@@ -477,6 +506,15 @@ private class SimpleApiConstructorChange(
     override val removedThrowsTypes: List<ApiType>,
     override val addedThrowsTypes: List<ApiType>,
 ) : ApiConstructorChange
+
+/** Concrete [ApiMethodChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiMethodChange(
+    private val returnTypeChanged: Boolean,
+    override val removedThrowsTypes: List<ApiType>,
+    override val addedThrowsTypes: List<ApiType>,
+) : ApiMethodChange {
+    override fun hasReturnTypeChanged(): Boolean = returnTypeChanged
+}
 
 /** Concrete [ApiClassDiffStats] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiClassDiffStats : ApiClassDiffStats

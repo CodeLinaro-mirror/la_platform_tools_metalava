@@ -63,3 +63,15 @@ interface ApiConstructorChange {
     /** Exception types added to the `throws` clause. */
     val addedThrowsTypes: List<ApiType>
 }
+
+/** Differences recorded for a matched method. */
+interface ApiMethodChange {
+    /** Returns `true` when the return type changed. */
+    fun hasReturnTypeChanged(): Boolean
+
+    /** Exception types removed from the `throws` clause. */
+    val removedThrowsTypes: List<ApiType>
+
+    /** Exception types added to the `throws` clause. */
+    val addedThrowsTypes: List<ApiType>
+}

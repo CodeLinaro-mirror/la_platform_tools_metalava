@@ -24,6 +24,7 @@ import com.android.tools.metalava.api.diff.ApiDiffListener
 import com.android.tools.metalava.api.diff.ApiDiffOptions
 import com.android.tools.metalava.api.diff.ApiDiffSummary
 import com.android.tools.metalava.api.diff.ApiDiffer
+import com.android.tools.metalava.api.diff.ApiMethodChange
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
 import com.android.tools.metalava.api.model.ApiClass
@@ -883,7 +884,90 @@ class CodebaseApiDifferTest {
     }
 
     @Test
-    fun `constructor changes cover throws clauses and canonical ordering`() {
+    fun `changed methods sort overloads canonically and cover isolated return type diffs`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class MethodOnly {
+                    ctor public MethodOnly();
+                    method public java.util.List<java.lang.String> overload(String);
+                    method public void overload(int, int);
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class MethodOnly {
+                    ctor public MethodOnly();
+                    method public java.util.List<java.lang.Integer> overload(String);
+                    method public void overload(int, int) throws java.io.IOException;
+                  }
+                }
+            """
+        val events = mutableListOf<String>()
+        val changesBySig = mutableMapOf<String, ApiMethodChange>()
+        ApiDiffer.diff(
+            parse(oldApi, "old.txt"),
+            parse(newApi, "new.txt"),
+            ApiDiffOptions.builder("1.0", "2.0").build(),
+            object : ApiDiffListener {
+                override fun onChangedClassStart(
+                    oldClass: ApiClass,
+                    newClass: ApiClass,
+                    changes: ApiClassChange,
+                ) {
+                    events.add("chgClassStart:${newClass.fullName}")
+                }
+
+                override fun onChangedMethod(
+                    oldMethod: ApiMethod,
+                    newMethod: ApiMethod,
+                    changes: ApiMethodChange,
+                ) {
+                    val params = newMethod.parameters.joinToString(",") { it.type.toTypeString() }
+                    val sig = "${newMethod.name}($params)"
+                    events.add("chgMethod:$sig")
+                    changesBySig[sig] = changes
+                }
+
+                override fun onChangedClassEnd(
+                    oldClass: ApiClass,
+                    newClass: ApiClass,
+                    stats: ApiClassDiffStats,
+                ) {
+                    events.add("chgClassEnd:${newClass.fullName}")
+                }
+            },
+        )
+
+        // CodebaseComparator visits fewer-parameter overload(String) first; METHOD_COMPARATOR
+        // re-sorts overloads element-wise so overload(int,int) precedes overload(java.lang.String).
+        assertThat(events)
+            .containsExactly(
+                "chgClassStart:MethodOnly",
+                "chgMethod:overload(int,int)",
+                "chgMethod:overload(java.lang.String)",
+                "chgClassEnd:MethodOnly",
+            )
+            .inOrder()
+
+        val returnOnly = changesBySig.getValue("overload(java.lang.String)")
+        assertThat(returnOnly.hasReturnTypeChanged()).isTrue()
+        assertThat(returnOnly.removedThrowsTypes).isEmpty()
+        assertThat(returnOnly.addedThrowsTypes).isEmpty()
+
+        val throwsOnly = changesBySig.getValue("overload(int,int)")
+        assertThat(throwsOnly.hasReturnTypeChanged()).isFalse()
+        assertThat(throwsOnly.removedThrowsTypes).isEmpty()
+        assertThat(throwsOnly.addedThrowsTypes.map { it.toTypeString() })
+            .containsExactly("java.io.IOException")
+    }
+
+    @Test
+    fun `constructor and method changes cover return types throws and canonical ordering`() {
         val oldApi =
             """
                 // Signature format: 5.0
@@ -891,6 +975,9 @@ class CodebaseApiDifferTest {
                   public class Sample {
                     ctor public Sample(int) throws java.io.IOException;
                     ctor public Sample(String);
+                    method public int compute() throws java.io.IOException;
+                    method public <E extends java.io.IOException, F extends java.io.IOException> void fail() throws E;
+                    method public void goneMethod();
                   }
                 }
             """
@@ -902,6 +989,9 @@ class CodebaseApiDifferTest {
                     ctor public Sample(int);
                     ctor public Sample(long);
                     ctor public Sample(double);
+                    method public void addedMethod();
+                    method public long compute() throws java.lang.IllegalStateException;
+                    method public <E extends java.io.IOException, F extends java.io.IOException> void fail() throws F;
                   }
                 }
             """
@@ -916,6 +1006,10 @@ class CodebaseApiDifferTest {
                 "addCtor:double",
                 "addCtor:long",
                 "chgCtor:int",
+                "remMethod:goneMethod",
+                "addMethod:addedMethod",
+                "chgMethod:compute",
+                "chgMethod:fail",
                 "chgClassEnd:Sample",
                 "chgPkgEnd:test.pkg",
                 "end",
@@ -928,6 +1022,18 @@ class CodebaseApiDifferTest {
                 }
             )
             .containsExactly("java.io.IOException")
+
+        val computeChange = result.methodChanges.getValue("Sample.compute")
+        assertThat(computeChange.hasReturnTypeChanged()).isTrue()
+        assertThat(computeChange.removedThrowsTypes.map { it.toErasedTypeString() })
+            .containsExactly("java.io.IOException")
+        assertThat(computeChange.addedThrowsTypes.map { it.toErasedTypeString() })
+            .containsExactly("java.lang.IllegalStateException")
+
+        val failChange = result.methodChanges.getValue("Sample.fail")
+        assertThat(failChange.hasReturnTypeChanged()).isFalse()
+        assertThat(failChange.removedThrowsTypes.map { it.toTypeString() }).containsExactly("E")
+        assertThat(failChange.addedThrowsTypes.map { it.toTypeString() }).containsExactly("F")
     }
 
     @Test
@@ -967,6 +1073,7 @@ class CodebaseApiDifferTest {
         val classChanges = mutableMapOf<String, ApiClassChange>()
         val classStats = mutableMapOf<String, ApiClassDiffStats>()
         val constructorChanges = mutableMapOf<String, ApiConstructorChange>()
+        val methodChanges = mutableMapOf<String, ApiMethodChange>()
         var summary: ApiDiffSummary? = null
 
         override fun onDiffStart(context: ApiDiffContext) {
@@ -1057,6 +1164,15 @@ class CodebaseApiDifferTest {
 
         override fun onAddedMethod(newMethod: ApiMethod) {
             events.add("addMethod:${newMethod.name}")
+        }
+
+        override fun onChangedMethod(
+            oldMethod: ApiMethod,
+            newMethod: ApiMethod,
+            changes: ApiMethodChange,
+        ) {
+            events.add("chgMethod:${newMethod.name}")
+            methodChanges["${newMethod.containingClass.fullName}.${newMethod.name}"] = changes
         }
 
         override fun onRemovedField(oldField: ApiField) {
