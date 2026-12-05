@@ -19,9 +19,14 @@ package com.android.tools.metalava.cli.common
 import androidx.tracing.Tracer
 import com.android.tools.metalava.Driver
 import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.findOrSetObject
 import com.github.ajalt.clikt.core.subcommands
+import com.github.ajalt.clikt.parameters.arguments.argument
+import com.github.ajalt.clikt.parameters.arguments.multiple
+import com.github.ajalt.clikt.parameters.options.option
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -230,6 +235,209 @@ Sub-commands:
             """
                 .trimIndent(),
             stdout.toString().trim(),
+        )
+    }
+
+    /** Test subcommand used to verify default-subcommand dispatch and context propagation. */
+    private class RecordingDefaultCommand(
+        printHelpOnEmptyArgs: Boolean = false,
+    ) :
+        CliktCommand(
+            name = "sub",
+            printHelpOnEmptyArgs = printHelpOnEmptyArgs,
+        ) {
+        val value by option("--value")
+        val positionalArgs by argument().multiple()
+
+        var observedVerbosity: Verbosity? = null
+        var observedTraceFile: String? = null
+        var observedTerminal: Terminal? = null
+        var postCommandActionRan = false
+
+        private val subcommandState by findOrSetObject { "subcommand-local-state" }
+
+        override fun run() {
+            observedVerbosity = commonOptions.verbosity
+            observedTraceFile = commonOptions.traceFile
+            observedTerminal = terminal
+            stdout.println("state=$subcommandState value=$value args=$positionalArgs")
+            registerPostCommandAction { postCommandActionRan = true }
+        }
+    }
+
+    @Test
+    fun `Test default sub-command preserves common options and context`() {
+        val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
+        val subCommand = RecordingDefaultCommand()
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                defaultCommandName = subCommand.commandName,
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(subCommand)
+
+        val exitCode =
+            command.process(
+                arrayOf(
+                    ARG_NO_COLOR,
+                    ARG_QUIET,
+                    ARG_TRACE_FILE,
+                    "trace.out",
+                    "--value",
+                    "hello",
+                    "arg1",
+                ),
+            )
+
+        assertEquals(0, exitCode)
+        assertEquals("", stderr.toString())
+        assertEquals("state=subcommand-local-state value=hello args=[arg1]\n", stdout.toString())
+        assertEquals(Verbosity.QUIET, subCommand.observedVerbosity)
+        assertEquals("trace.out", subCommand.observedTraceFile)
+        assertEquals(plainTerminal, subCommand.observedTerminal)
+        assertTrue(subCommand.postCommandActionRan)
+    }
+
+    @Test
+    fun `Test default sub-command handles interspersed root options`() {
+        val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
+        val subCommand = RecordingDefaultCommand()
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                defaultCommandName = subCommand.commandName,
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(subCommand)
+
+        val exitCode =
+            command.process(
+                arrayOf("--value", "hello", ARG_VERBOSE, ARG_COLOR, "arg1"),
+            )
+
+        assertEquals(0, exitCode)
+        assertEquals("", stderr.toString())
+        assertEquals("state=subcommand-local-state value=hello args=[arg1]\n", stdout.toString())
+        assertEquals(Verbosity.VERBOSE, subCommand.observedVerbosity)
+        assertEquals(stylingTerminal, subCommand.observedTerminal)
+    }
+
+    @Test
+    fun `Test default sub-command emits deprecated --no-banner warning once`() {
+        val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
+        val subCommand = RecordingDefaultCommand()
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                defaultCommandName = subCommand.commandName,
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(subCommand)
+
+        val exitCode = command.process(arrayOf(ARG_NO_COLOR, ARG_NO_BANNER, "--value", "ok"))
+
+        assertEquals(0, exitCode)
+        assertEquals(
+            "WARNING: option `--no-banner` is deprecated; it has no effect please remove",
+            stderr.toString().trim(),
+        )
+        assertEquals("state=subcommand-local-state value=ok args=[]", stdout.toString().trim())
+    }
+
+    @Test
+    fun `Test default sub-command with empty arguments triggers printHelpOnEmptyArgs`() {
+        val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
+        val subCommand = RecordingDefaultCommand(printHelpOnEmptyArgs = true)
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                defaultCommandName = subCommand.commandName,
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(subCommand)
+
+        val exitCode = command.process(arrayOf(ARG_NO_COLOR))
+
+        assertEquals(1, exitCode)
+        assertEquals("", stderr.toString())
+        assertTrue(
+            "Expected subcommand usage in stdout, got:\n$stdout",
+            stdout.toString().contains("Usage: metalava sub [options]"),
+        )
+    }
+
+    @Test
+    fun `Test root question-mark flag prints root help instead of invoking default sub-command`() {
+        val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
+        val subCommand = RecordingDefaultCommand()
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                defaultCommandName = subCommand.commandName,
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(subCommand)
+
+        val exitCode = command.process(arrayOf(ARG_NO_COLOR, "-?"))
+
+        assertEquals(0, exitCode)
+        assertEquals("", stderr.toString())
+        assertTrue(
+            "Expected root usage in stdout, got:\n$stdout",
+            stdout.toString().contains("Usage: metalava [options] [flags]... <sub-command>? ..."),
+        )
+    }
+
+    @Test
+    fun `Test invalid defaultCommandName reports clear error`() {
+        val (executionEnvironment, _, _) = ExecutionEnvironment.forTest()
+        val subCommand = RecordingDefaultCommand()
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                defaultCommandName = "missing",
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(subCommand)
+
+        val exception =
+            assertThrows(MetalavaCliException::class.java) {
+                command.processThrowCliException(arrayOf(ARG_NO_COLOR))
+            }
+        assertEquals(
+            "Invalid default command name 'missing', expected one of 'sub'",
+            exception.stderr
+        )
+    }
+
+    @Test
+    fun `Test escaped at-sign argument passed to default sub-command`() {
+        val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
+        val subCommand = RecordingDefaultCommand()
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                defaultCommandName = subCommand.commandName,
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(subCommand)
+
+        // TODO(b/593758618): Escaped `@@literal` is currently expanded a second time by the
+        //  default subcommand parse, failing with `literal not found` instead of passing
+        //  `@literal` as a positional argument.
+        val exitCode = command.process(arrayOf(ARG_NO_COLOR, "@@literal"))
+
+        assertEquals(1, exitCode)
+        assertEquals("", stdout.toString())
+        assertEquals(
+            """
+                Aborting: Usage: metalava sub [options] [POSITIONALARGS]...
+
+                Error: literal not found
+            """
+                .trimIndent(),
+            stderr.toString().trim(),
         )
     }
 }
