@@ -1,0 +1,113 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.cli.common
+
+import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class MetalavaHelpFormatterTest {
+
+    @Test
+    fun `aligns descriptions at fixed 41-column boundary`() {
+        val formatter = MetalavaHelpFormatter({ plainTerminal }, MetalavaLocalization())
+        // 41 visible chars fits on the same line with 2 spaces separating name and description.
+        val exactFitName = "--" + "a".repeat(39)
+        // 42 visible chars overflows the fixed column and places description on the next line.
+        val overflowName = "--" + "b".repeat(40)
+
+        val parameters =
+            listOf(
+                ParameterHelp.Option(
+                    names = setOf(exactFitName),
+                    secondaryNames = emptySet(),
+                    metavar = null,
+                    help = "Fits on same line.",
+                    nvalues = 0,
+                    tags = emptyMap(),
+                    groupName = null,
+                ),
+                ParameterHelp.Option(
+                    names = setOf(overflowName),
+                    secondaryNames = emptySet(),
+                    metavar = null,
+                    help = "Starts on next line.",
+                    nvalues = 0,
+                    tags = emptyMap(),
+                    groupName = null,
+                ),
+            )
+
+        assertEquals(
+            """
+                Usage: metalava [options]
+
+                Options:
+                  $exactFitName  Fits on same line.
+                  $overflowName
+                                                             Starts on next line.
+            """
+                .trimIndent(),
+            formatter.formatHelp(
+                prolog = "",
+                epilog = "",
+                parameters = parameters,
+                programName = "metalava",
+            ),
+        )
+    }
+
+    @Test
+    fun `preserves column alignment with ANSI styling enabled`() {
+        val formatter = MetalavaHelpFormatter({ stylingTerminal }, MetalavaLocalization())
+        val parameters =
+            listOf(
+                ParameterHelp.Option(
+                    names = setOf("-h", "--help"),
+                    secondaryNames = emptySet(),
+                    metavar = null,
+                    help = "Show this message and exit",
+                    nvalues = 0,
+                    tags = emptyMap(),
+                    groupName = null,
+                ),
+            )
+
+        val rendered =
+            formatter.formatHelp(
+                prolog = "",
+                epilog = "",
+                parameters = parameters,
+                programName = "metalava",
+            )
+
+        val expectedPlain =
+            """
+                Usage: metalava [options]
+
+                Options:
+                  -h, --help                                 Show this message and exit
+            """
+                .trimIndent()
+        assertEquals(expectedPlain, rendered.stripAnsiEscapes())
+        assertEquals(
+            "${stylingTerminal.colorize("Usage:", TerminalColor.YELLOW)} " +
+                "${stylingTerminal.colorize("metalava", TerminalColor.BLUE)} [options]",
+            rendered.lines().first(),
+        )
+    }
+}
