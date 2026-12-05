@@ -105,6 +105,41 @@ class MarkdownIfEvaluatorTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `multi-line block branch dedents conventional 4-space body indentation`() {
+        val raw =
+            """
+                /// Intro.
+                ///
+                /// {@if (surface("system")) {
+                ///     - Item one
+                ///     - Item two
+                /// }}
+                ///
+                /// Outro.
+            """
+                .trimIndent()
+        val norm = NormalizedMarkdownText.normalize(raw)
+        val context = createDocContext(raw, includedSurfaces = setOf("system"))
+
+        val expanded =
+            MarkdownIfEvaluator.evaluate(
+                context = context,
+                text = norm.text,
+                startInclusive = 0,
+                endExclusive = norm.text.length,
+                normalizedReporter = norm.wrapReporter(context.reporter),
+            )
+
+        assertEquals("Intro.\n\n- Item one\n- Item two\n\nOutro.", expanded.text)
+        val itemTwoOffset = expanded.text.indexOf("- Item two")
+        assertEquals(
+            raw.indexOf("- Item two"),
+            norm.toRawOffset(expanded.offsetMap.toNormalizedOffset(itemTwoOffset)),
+        )
+        assertJavadocParserIssues("")
+    }
+
+    @Test
     fun `validates invalid expressions even inside inactive branches and reports exact raw line and column`() {
         val raw =
             "/// {@if (flag(Flags.OFF)) {\n" + "    ///     {@if (unknown()) {x}}\n" + "    /// }}"
@@ -166,6 +201,85 @@ class MarkdownIfEvaluatorTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `dedents continuation lines of multi-line code and literal tags with exact offset mapping`() {
+        val rawCode =
+            """
+                /// {@if (flag(Flags.A)) {
+                ///     {@code
+                ///     int x = 1;
+                ///         int y = 2;
+                ///     }
+                /// }}
+            """
+                .trimIndent()
+        val normCode = NormalizedMarkdownText.normalize(rawCode)
+        val codeCtx =
+            createDocContext(rawCode, flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP))
+        val expCode =
+            MarkdownIfEvaluator.evaluate(
+                context = codeCtx,
+                text = normCode.text,
+                startInclusive = 0,
+                endExclusive = normCode.text.length,
+                normalizedReporter = normCode.wrapReporter(codeCtx.reporter),
+            )
+        assertEquals("{@code\nint x = 1;\n    int y = 2;\n}", expCode.text)
+        assertEquals(
+            FlagState.additionFlag("Flags.A", ApiFlagAction.KEEP),
+            expCode.flagStateForRange(0, expCode.text.length),
+        )
+        for (idx in expCode.text.indices) {
+            val normOffset = expCode.offsetMap.toNormalizedOffset(idx)
+            assertEquals(expCode.text[idx], normCode.text[normOffset], "mismatch at index $idx")
+            val rawOffset = normCode.toRawOffset(normOffset)
+            assertEquals(expCode.text[idx], rawCode[rawOffset], "raw mismatch at index $idx")
+        }
+        assertEquals(
+            normCode.text.indexOf("int x = 1;"),
+            expCode.offsetMap.toNormalizedOffset(expCode.text.indexOf("int x = 1;")),
+        )
+        assertEquals(
+            normCode.text.indexOf("    int y = 2;"),
+            expCode.offsetMap.toNormalizedOffset(expCode.text.indexOf("    int y = 2;")),
+        )
+        assertEquals(
+            normCode.text.indexOf("}"),
+            expCode.offsetMap.toNormalizedOffset(expCode.text.indexOf("}")),
+        )
+        assertJavadocParserIssues("")
+
+        val rawLiteral =
+            """
+                /// {@if (flag(Flags.A)) {
+                ///     {@literal
+                ///     alpha
+                ///     beta
+                ///     }
+                /// }}
+            """
+                .trimIndent()
+        val normLiteral = NormalizedMarkdownText.normalize(rawLiteral)
+        val literalCtx =
+            createDocContext(rawLiteral, flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP))
+        val expLiteral =
+            MarkdownIfEvaluator.evaluate(
+                context = literalCtx,
+                text = normLiteral.text,
+                startInclusive = 0,
+                endExclusive = normLiteral.text.length,
+                normalizedReporter = normLiteral.wrapReporter(literalCtx.reporter),
+            )
+        assertEquals("{@literal\nalpha\nbeta\n}", expLiteral.text)
+        assertEquals(
+            rawLiteral.indexOf("beta"),
+            normLiteral.toRawOffset(
+                expLiteral.offsetMap.toNormalizedOffset(expLiteral.text.indexOf("beta"))
+            ),
+        )
+        assertJavadocParserIssues("")
+    }
+
+    @Test
     fun `drains extra tokens inside condition expression without leaking branch text`() {
         val raw = "/// {@if (flag(Flags.A) extra) {body}} after"
         val norm = NormalizedMarkdownText.normalize(raw)
@@ -202,6 +316,44 @@ class MarkdownIfEvaluatorTest : BaseDocCommentTest() {
                 1:25: expected ')', found 'extra' [InvalidJavadoc]
             """
         )
+    }
+
+    @Test
+    fun `blank multi-line branch emits empty text`() {
+        val raw =
+            """
+                /// {@if (flag(Flags.A)) {
+                ///     }}
+            """
+                .trimIndent()
+        val norm = NormalizedMarkdownText.normalize(raw)
+        val context = createDocContext(raw, flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP))
+        val expanded =
+            MarkdownIfEvaluator.evaluate(
+                context = context,
+                text = norm.text,
+                startInclusive = 0,
+                endExclusive = norm.text.length,
+                normalizedReporter = norm.wrapReporter(context.reporter),
+            )
+        assertEquals("", expanded.text)
+        assertJavadocParserIssues("")
+
+        // Explicit inline spaces inside a single-line branch are still preserved.
+        val rawSingle = "/// {@if (flag(Flags.A)) {    }}"
+        val normSingle = NormalizedMarkdownText.normalize(rawSingle)
+        val singleCtx =
+            createDocContext(rawSingle, flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP))
+        val singleExp =
+            MarkdownIfEvaluator.evaluate(
+                context = singleCtx,
+                text = normSingle.text,
+                startInclusive = 0,
+                endExclusive = normSingle.text.length,
+                normalizedReporter = normSingle.wrapReporter(singleCtx.reporter),
+            )
+        assertEquals("    ", singleExp.text)
+        assertJavadocParserIssues("")
     }
 
     @Test
@@ -333,6 +485,53 @@ class MarkdownIfEvaluatorTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `preserves spaces on whitespace-only lines inside fenced code blocks`() {
+        val flagA = mapOf("Flags.A" to ApiFlagAction.KEEP)
+
+        // Call evaluate() directly because NormalizedMarkdownText.normalize trims blank `///`
+        // lines before Stage 2 runs.
+        val topLevelInput = "```text\n  \n```\n{@if (flag(Flags.A)) {x}}"
+        val topLevelCtx = createDocContext(topLevelInput, flagActions = flagA)
+        val topLevelExp =
+            MarkdownIfEvaluator.evaluate(
+                context = topLevelCtx,
+                text = topLevelInput,
+                startInclusive = 0,
+                endExclusive = topLevelInput.length,
+                normalizedReporter = topLevelCtx.reporter,
+            )
+        assertEquals("```text\n  \n```\nx", topLevelExp.text)
+        assertJavadocParserIssues("")
+
+        val dedentedInput = "{@if (flag(Flags.A)) {\n    ```text\n      \n    ```\n}}"
+        val dedentedCtx = createDocContext(dedentedInput, flagActions = flagA)
+        val dedentedExp =
+            MarkdownIfEvaluator.evaluate(
+                context = dedentedCtx,
+                text = dedentedInput,
+                startInclusive = 0,
+                endExclusive = dedentedInput.length,
+                normalizedReporter = dedentedCtx.reporter,
+            )
+        assertEquals("```text\n  \n```", dedentedExp.text)
+        assertJavadocParserIssues("")
+
+        // Whitespace-only lines outside fences are also preserved verbatim by slice emission.
+        val outsideFenceInput = "  \n>  \n{@if (flag(Flags.A)) {x}}"
+        val outsideFenceCtx = createDocContext(outsideFenceInput, flagActions = flagA)
+        val outsideFenceExp =
+            MarkdownIfEvaluator.evaluate(
+                context = outsideFenceCtx,
+                text = outsideFenceInput,
+                startInclusive = 0,
+                endExclusive = outsideFenceInput.length,
+                normalizedReporter = outsideFenceCtx.reporter,
+            )
+        assertEquals("  \n>  \nx", outsideFenceExp.text)
+        assertJavadocParserIssues("")
+    }
+
+    @Test
     fun `advanceIfConditionParens handles escaped quotes, escaped backslashes, and prose quotes`() {
         val flagA = mapOf("Flags.A" to ApiFlagAction.KEEP)
 
@@ -364,6 +563,106 @@ class MarkdownIfEvaluatorTest : BaseDocCommentTest() {
         val rawProseQuote = "/// {@if (flag(Flags.A)) {foo \"bar}}"
         val (_, expProseQuote) = evaluateMarkdown(rawProseQuote, flagActions = flagA)
         assertEquals("foo \"bar", expProseQuote.text)
+    }
+
+    @Test
+    fun `mid-line continuations preserve exact offsetMap and flagStateSpans`() {
+        val flagAState = FlagState.additionFlag("Flags.A", ApiFlagAction.KEEP)
+        val flagBState = FlagState.additionFlag("Flags.B", ApiFlagAction.KEEP)
+        val flagsAB = mapOf("Flags.A" to ApiFlagAction.KEEP, "Flags.B" to ApiFlagAction.KEEP)
+
+        val rawNestedIf =
+            """
+                /// {@if (flag(Flags.A)) {
+                ///     {@if (flag(Flags.B)) {
+                ///         X
+                ///     }} after
+                /// }}
+            """
+                .trimIndent()
+        val (normNestedIf, expNestedIf) = evaluateMarkdown(rawNestedIf, flagActions = flagsAB)
+        assertEquals("X after", expNestedIf.text)
+        assertEquals(flagAState combineWith flagBState, expNestedIf.flagStateForRange(0, 1))
+        assertEquals(flagAState, expNestedIf.flagStateForRange(1, expNestedIf.text.length))
+        for (idx in expNestedIf.text.indices) {
+            val normOffset = expNestedIf.offsetMap.toNormalizedOffset(idx)
+            assertEquals(expNestedIf.text[idx], normNestedIf.text[normOffset], "norm mismatch $idx")
+            assertEquals(
+                expNestedIf.text[idx],
+                rawNestedIf[normNestedIf.toRawOffset(normOffset)],
+                "raw mismatch $idx",
+            )
+        }
+        assertEquals(
+            rawNestedIf.indexOf("after"),
+            normNestedIf.toRawOffset(
+                expNestedIf.offsetMap.toNormalizedOffset(expNestedIf.text.indexOf("after")),
+            ),
+        )
+
+        val rawMultiCode =
+            """
+                /// {@if (flag(Flags.A)) {
+                ///     {@code
+                ///     x} after
+                /// }}
+            """
+                .trimIndent()
+        val (normMultiCode, expMultiCode) =
+            evaluateMarkdown(rawMultiCode, flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP))
+        assertEquals("{@code\nx} after", expMultiCode.text)
+        assertEquals(flagAState, expMultiCode.flagStateForRange(0, expMultiCode.text.length))
+        for (idx in expMultiCode.text.indices) {
+            val normOffset = expMultiCode.offsetMap.toNormalizedOffset(idx)
+            assertEquals(
+                expMultiCode.text[idx],
+                normMultiCode.text[normOffset],
+                "norm mismatch $idx",
+            )
+            assertEquals(
+                expMultiCode.text[idx],
+                rawMultiCode[normMultiCode.toRawOffset(normOffset)],
+                "raw mismatch $idx",
+            )
+        }
+        assertEquals(
+            rawMultiCode.indexOf("after"),
+            normMultiCode.toRawOffset(
+                expMultiCode.offsetMap.toNormalizedOffset(expMultiCode.text.indexOf("after")),
+            ),
+        )
+
+        val rawTopLevel =
+            """
+                /// before {@if (flag(Flags.A)) {
+                ///     X
+                /// }} after
+            """
+                .trimIndent()
+        val (normTopLevel, expTopLevel) =
+            evaluateMarkdown(rawTopLevel, flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP))
+        assertEquals("before X after", expTopLevel.text)
+        assertEquals(FlagState.NONE, expTopLevel.flagStateForRange(0, "before ".length))
+        assertEquals(
+            flagAState,
+            expTopLevel.flagStateForRange("before ".length, "before X".length),
+        )
+        assertEquals(
+            FlagState.NONE,
+            expTopLevel.flagStateForRange("before X".length, expTopLevel.text.length),
+        )
+        assertEquals(
+            rawTopLevel.indexOf("X"),
+            normTopLevel.toRawOffset(
+                expTopLevel.offsetMap.toNormalizedOffset(expTopLevel.text.indexOf("X")),
+            ),
+        )
+        assertEquals(
+            rawTopLevel.indexOf("after"),
+            normTopLevel.toRawOffset(
+                expTopLevel.offsetMap.toNormalizedOffset(expTopLevel.text.indexOf("after")),
+            ),
+        )
     }
 
     @Test
@@ -444,6 +743,25 @@ class MarkdownIfEvaluatorTest : BaseDocCommentTest() {
         assertEquals("no", groupedTT.text)
         assertEquals(flagAB, groupedTT.flagStateForRange(0, groupedTT.text.length))
 
+        // `not(...)` without space, `surface(...)`, contextual `and`/`not` field segments, and
+        // multi-line wrapped conditions.
+        val multiLineRaw =
+            """
+                /// {@if (not(flag(pkg.and.Flags.not))
+                ///     and (surface("public") and flag(Flags.B))) {
+                ///     **shown**
+                /// }}
+            """
+                .trimIndent()
+        val (_, multiLine) =
+            evaluateMarkdown(
+                multiLineRaw,
+                flagActions = mapOf("pkg.and.Flags.not" to revert, "Flags.B" to keep),
+                includedSurfaces = setOf("public"),
+            )
+        assertEquals("**shown**", multiLine.text)
+        assertEquals(flagB, multiLine.flagStateForRange(0, multiLine.text.length))
+
         // Skipping valid nested parenthesized expressions inside an inactive outer branch.
         val skippedRaw =
             "/// {@if (flag(Flags.A)) {{@if (not (flag(Flags.B) and (surface(\"public\")))) {inner}}} else {kept}}"
@@ -500,6 +818,39 @@ class MarkdownIfEvaluatorTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `balanced braces inside code work and unbalanced closing brace ends branch early`() {
+        val flagA = mapOf("Flags.A" to ApiFlagAction.KEEP)
+
+        // Multi-line branch starting with 8-space indented code containing balanced `{}` dedents
+        // by the minimum interior indent (4) in a single pass.
+        val balancedRaw =
+            """
+                /// {@if (flag(Flags.A)) {
+                ///         void foo() {}
+                ///
+                ///     Text after indented code block.
+                /// }}
+            """
+                .trimIndent()
+        val (balancedNorm, balancedExp) = evaluateMarkdown(balancedRaw, flagActions = flagA)
+        assertEquals("    void foo() {}\n\nText after indented code block.", balancedExp.text)
+        assertExactCharsAndOffsets(balancedRaw, balancedNorm, balancedExp)
+
+        // Under the balanced-`{}` contract, an unbalanced `}` inside a branch closes it early.
+        val unbalancedRaw = "/// {@if (flag(Flags.A)) {use `}` here}}"
+        val (_, unbalancedExp) =
+            evaluateMarkdown(
+                unbalancedRaw,
+                flagActions = flagA,
+                expectedIssues =
+                    """
+                        1:33: expected '}' to close '@if' tag, found '`' [InvalidJavadoc]
+                    """,
+            )
+        assertEquals("use `` here}}", unbalancedExp.text)
+    }
+
+    @Test
     fun `evaluates inline if inside backticks and fenced code blocks`() {
         val flagA = mapOf("Flags.A" to ApiFlagAction.KEEP)
         val raw =
@@ -514,6 +865,52 @@ class MarkdownIfEvaluatorTest : BaseDocCommentTest() {
         val (norm, exp) = evaluateMarkdown(raw, flagActions = flagA)
         assertEquals("Inline `yes`.\n\n```text\nexpanded\n```", exp.text)
         assertExactCharsAndOffsets(raw, norm, exp)
+    }
+
+    @Test
+    fun `nested indented multi-line inline if and multi-line if wrapping blockquote`() {
+        val flagA = mapOf("Flags.A" to ApiFlagAction.KEEP)
+        val flagB = mapOf("Flags.B" to ApiFlagAction.KEEP)
+        val flagsAB = flagA + flagB
+
+        // Cumulative dedent across nested indented multi-line `{@if}` preserves relative indented
+        // code blocks and exact raw diagnostic offsets (`/// h` anchors JEP 467 `stripIndent` at 0
+        // so the outer 4-space indent remains active).
+        val nestedRaw =
+            """
+                /// h
+                ///     {@if (flag(Flags.A)) {
+                ///         {@if (flag(Flags.B)) {
+                ///             line 1
+                ///             line 2
+                ///
+                ///                 code();
+                ///         }}
+                ///     }}
+            """
+                .trimIndent()
+        val (nestedNorm, nestedExp) = evaluateMarkdown(nestedRaw, flagActions = flagsAB)
+        assertEquals("h\n    line 1\n    line 2\n\n        code();", nestedExp.text)
+        assertExactCharsAndOffsets(nestedRaw, nestedNorm, nestedExp)
+
+        // Multi-line `{@if}` wraps `>` lines from outside so CommonMark merges adjacent lines into
+        // one blockquote when active and emits no stray `>` when inactive.
+        val quoteRaw =
+            """
+                /// > Paragraph 1.
+                /// {@if (flag(Flags.A)) {
+                ///     >
+                ///     > Paragraph 2.
+                /// }}
+            """
+                .trimIndent()
+        val (quoteNorm, quoteActive) = evaluateMarkdown(quoteRaw, flagActions = flagA)
+        assertEquals("> Paragraph 1.\n>\n> Paragraph 2.", quoteActive.text)
+        assertExactCharsAndOffsets(quoteRaw, quoteNorm, quoteActive)
+
+        val (_, quoteInactive) =
+            evaluateMarkdown(quoteRaw, flagActions = mapOf("Flags.A" to ApiFlagAction.REVERT))
+        assertEquals("> Paragraph 1.\n", quoteInactive.text)
     }
 
     /** Verifies diagnostics and recovery across structural error paths in `evaluateInlineIfTag`. */
@@ -651,6 +1048,287 @@ class MarkdownIfEvaluatorTest : BaseDocCommentTest() {
         val deepRaw = "/// {@if (flag(Flags.A)) {$deepBraces}}"
         val (_, deepExp) = evaluateMarkdown(deepRaw, flagActions = actions)
         assertEquals(deepBraces, deepExp.text)
+    }
+
+    /**
+     * Verifies virtual-space expansion when dedenting by a non-multiple-of-4 column count splits a
+     * tab or lands immediately before a tab (matching `NormalizedMarkdownText.normalizeSlice`).
+     */
+    @Test
+    fun `multi-line branch dedent expands virtual spaces to preserve tab-stop alignment`() {
+        val keepA = mapOf("Flags.A" to ApiFlagAction.KEEP)
+        for (tabLine in listOf("/// \tbar", "///   \tbar")) {
+            val raw = "/// {@if (flag(Flags.A)) {\n///   foo\n///\n$tabLine\n/// }}"
+            val (norm, expanded) = evaluateMarkdown(raw, flagActions = keepA)
+            assertEquals("foo\n\n  bar", expanded.text, "tabLine=$tabLine")
+            assertEquals(
+                norm.text.indexOf("bar"),
+                expanded.offsetMap.toNormalizedOffset(expanded.text.indexOf("bar")),
+                "tabLine=$tabLine",
+            )
+            assertEquals(
+                norm.text.indexOf('\t'),
+                expanded.offsetMap.toNormalizedOffset(expanded.text.indexOf("  bar")),
+                "tabLine=$tabLine",
+            )
+        }
+    }
+
+    @Test
+    fun `respects slice bounds, list-marker opening indent, asymmetric else dedent, and clamping`() {
+        val keepA = mapOf("Flags.A" to ApiFlagAction.KEEP)
+        val revertA = mapOf("Flags.A" to ApiFlagAction.REVERT)
+
+        // Sub-slice starting mid-line must ignore indentation preceding `startInclusive`.
+        val prefix = "        "
+        val body = "{@if (flag(Flags.A)) {\n    line1\n    line2\n}}"
+        val suffix = " trailing"
+        val full = prefix + body + suffix
+        val testCtx = createDocContext(text = full, flagActions = keepA)
+        val slowSlice =
+            MarkdownIfEvaluator.evaluate(
+                context = testCtx,
+                text = full,
+                startInclusive = prefix.length,
+                endExclusive = prefix.length + body.length,
+                normalizedReporter = testCtx.reporter,
+            )
+        assertEquals("line1\nline2", slowSlice.text)
+        assertEquals(full.indexOf("line1"), slowSlice.offsetMap.toNormalizedOffset(0))
+
+        val fastFull = "    plain text tail"
+        val fastSlice =
+            MarkdownIfEvaluator.evaluate(
+                context = testCtx,
+                text = fastFull,
+                startInclusive = 4,
+                endExclusive = 14,
+                normalizedReporter = testCtx.reporter,
+            )
+        assertEquals("plain text", fastSlice.text)
+        assertEquals(4, fastSlice.offsetMap.toNormalizedOffset(0))
+
+        // Multi-paragraph `{@if}` opened on a list-marker line preserves required continuation
+        // indent.
+        val listRaw =
+            """
+                /// - {@if (flag(Flags.A)) {
+                ///   p1
+                ///
+                ///   p2
+                /// }}
+            """
+                .trimIndent()
+        val (_, listExp) = evaluateMarkdown(listRaw, flagActions = keepA)
+        assertEquals("- p1\n\n  p2", listExp.text)
+
+        val deepListRaw =
+            """
+                ///   - {@if (flag(Flags.A)) {
+                ///         p1
+                ///
+                ///         p2
+                /// }}
+            """
+                .trimIndent()
+        val (_, deepListExp) = evaluateMarkdown(deepListRaw, flagActions = keepA)
+        assertEquals("  - p1\n\n    p2", deepListExp.text)
+
+        // Multi-line `else` branch dedents using its own minimum indentation (asymmetric from
+        // `true`).
+        val elseRaw =
+            """
+                /// {@if (flag(Flags.A)) {
+                ///   trueLine
+                /// } else {
+                ///       elseOne
+                ///       elseTwo
+                /// }}
+            """
+                .trimIndent()
+        val (_, elseExp) = evaluateMarkdown(elseRaw, flagActions = revertA)
+        assertEquals("elseOne\nelseTwo", elseExp.text)
+
+        // When branch body is shallower than the opening line, extra dedent clamps to 0.
+        val clampRaw =
+            """
+                ///     {@if (flag(Flags.A)) {
+                ///   shallow1
+                ///   shallow2
+                /// }}
+            """
+                .trimIndent()
+        val (_, clampExp) = evaluateMarkdown(clampRaw, flagActions = keepA)
+        assertEquals("    shallow1\n  shallow2", clampExp.text)
+    }
+
+    @Test
+    fun `expands tabs on whitespace-only lines when dedenting`() {
+        val raw =
+            listOf(
+                    "/// {@if (flag(Flags.A)) {",
+                    "///   ```",
+                    "///   a",
+                    "/// \t",
+                    "///   \t",
+                    "///   b",
+                    "///   ```",
+                    "/// }}",
+                )
+                .joinToString("\n")
+        val (_, exp) = evaluateMarkdown(raw, flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP))
+        assertEquals("```\na\n  \n  \nb\n```", exp.text)
+    }
+
+    @Test
+    fun `nested multi-line if on list-item line accounts for outer dedent and enclosing list indent`() {
+        val actions = mapOf("Flags.A" to ApiFlagAction.KEEP, "Flags.B" to ApiFlagAction.KEEP)
+
+        // Inner multi-line `{@if}` on a list-item line inside an outer 4-space-indented `{@if}`:
+        // `Second para` must keep its 2-space list continuation indent rather than dedenting to 0.
+        val outerIndentedListRaw =
+            """
+                /// {@if (flag(Flags.A)) {
+                ///     - {@if (flag(Flags.B)) {
+                ///           First para
+                ///
+                ///           Second para
+                ///       }}
+                /// }}
+            """
+                .trimIndent()
+        val (outerIndentedNorm, outerIndentedExp) =
+            evaluateMarkdown(outerIndentedListRaw, flagActions = actions)
+        assertEquals("- First para\n\n  Second para", outerIndentedExp.text)
+        assertExactCharsAndOffsets(outerIndentedListRaw, outerIndentedNorm, outerIndentedExp)
+
+        // Inner list item indented 2 columns past `outerDedent = 4` keeps its 4-column continuation
+        // indent (`"  - "`).
+        val nestedIndentedListRaw =
+            """
+                /// {@if (flag(Flags.A)) {
+                ///     Intro
+                ///
+                ///       - {@if (flag(Flags.B)) {
+                ///             First para
+                ///
+                ///             Second para
+                ///         }}
+                /// }}
+            """
+                .trimIndent()
+        val (_, nestedIndentedListExp) =
+            evaluateMarkdown(nestedIndentedListRaw, flagActions = actions)
+        assertEquals("Intro\n\n  - First para\n\n    Second para", nestedIndentedListExp.text)
+
+        // Counterfactual: 4+ extra columns past `outerDedent = 4` (`"    - "` after dedenting) is
+        // an indented code block, not a list item, so `- ` must not add list continuation indent.
+        val indentedCodeDashRaw =
+            """
+                /// {@if (flag(Flags.A)) {
+                ///     Intro
+                ///
+                ///         - {@if (flag(Flags.B)) {
+                ///             code1
+                ///
+                ///             code2
+                ///         }}
+                /// }}
+            """
+                .trimIndent()
+        val (_, indentedCodeDashExp) = evaluateMarkdown(indentedCodeDashRaw, flagActions = actions)
+        assertEquals("Intro\n\n    - code1\n\n    code2", indentedCodeDashExp.text)
+
+        // Nested list item inside an outer >=4-column ordered list item (`10. `) preserves both the
+        // enclosing list indent (4) and the nested bullet indent (2) = 6 columns.
+        val nestedInOrderedListRaw =
+            """
+                /// 10. {@if (flag(Flags.A)) {
+                ///         - {@if (flag(Flags.B)) {
+                ///               First para
+                ///
+                ///               Second para
+                ///           }}
+                ///     }}
+            """
+                .trimIndent()
+        val (nestedInOrderedNorm, nestedInOrderedExp) =
+            evaluateMarkdown(nestedInOrderedListRaw, flagActions = actions)
+        assertEquals("10. - First para\n\n      Second para", nestedInOrderedExp.text)
+        assertExactCharsAndOffsets(nestedInOrderedListRaw, nestedInOrderedNorm, nestedInOrderedExp)
+
+        // Nested list item on a later line inside an outer >=4-column ordered list item (`10. `).
+        val nestedAfterParaRaw =
+            """
+                /// 10. {@if (flag(Flags.A)) {
+                ///         Intro
+                ///
+                ///         - {@if (flag(Flags.B)) {
+                ///               First para
+                ///
+                ///               Second para
+                ///           }}
+                ///     }}
+            """
+                .trimIndent()
+        val (_, nestedAfterParaExp) = evaluateMarkdown(nestedAfterParaRaw, flagActions = actions)
+        assertEquals("10. Intro\n\n    - First para\n\n      Second para", nestedAfterParaExp.text)
+
+        // Counterfactual: outer 4-space indented code `{@if}` must NOT treat `- ` on its interior
+        // line as a list item.
+        val outerIndentedCodeRaw =
+            """
+                /// Intro
+                ///
+                ///     {@if (flag(Flags.A)) {
+                ///         - {@if (flag(Flags.B)) {
+                ///               code1
+                ///
+                ///               code2
+                ///           }}
+                ///     }}
+            """
+                .trimIndent()
+        val (_, outerIndentedCodeExp) =
+            evaluateMarkdown(outerIndentedCodeRaw, flagActions = actions)
+        assertEquals("Intro\n\n    - code1\n\n    code2", outerIndentedCodeExp.text)
+
+        // Counterfactual: a branch shallower than an enclosing >=4-column list item (`1000. `,
+        // 6 columns) exits the list item; 4 leading spaces before `- ` is then an indented code
+        // block rather than a list item.
+        val exitedDeepListRaw =
+            """
+                /// 1000. {@if (flag(Flags.A)) {
+                ///       Intro
+                ///
+                ///     - {@if (flag(Flags.B)) {
+                ///         code1
+                ///
+                ///         code2
+                ///     }}
+                /// }}
+            """
+                .trimIndent()
+        val (_, exitedDeepListExp) = evaluateMarkdown(exitedDeepListRaw, flagActions = actions)
+        assertEquals("1000. Intro\n\n    - code1\n\n    code2", exitedDeepListExp.text)
+
+        // Tab crossing `outerDedent = 2` before `- {@if` splits cleanly into 2 virtual spaces
+        // followed by `- ` (total continuation indent = 4 columns).
+        val tabOuterDedentRaw =
+            listOf(
+                    "/// {@if (flag(Flags.A)) {",
+                    "///   Intro",
+                    "///",
+                    "/// \t- {@if (flag(Flags.B)) {",
+                    "/// \t\tFirst para",
+                    "///",
+                    "/// \t\tSecond para",
+                    "///   }}",
+                    "/// }}",
+                )
+                .joinToString("\n")
+        val (_, tabOuterDedentExp) = evaluateMarkdown(tabOuterDedentRaw, flagActions = actions)
+        assertEquals("Intro\n\n  - First para\n\n\tSecond para", tabOuterDedentExp.text)
     }
 
     /**
