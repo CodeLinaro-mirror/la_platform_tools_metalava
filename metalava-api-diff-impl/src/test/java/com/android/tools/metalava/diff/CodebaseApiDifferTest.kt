@@ -143,6 +143,7 @@ class CodebaseApiDifferTest {
         assertThat(summary.packagesRemoved).isEqualTo(0)
         assertThat(summary.packagesAdded).isEqualTo(0)
         assertThat(summary.packagesChanged).isEqualTo(0)
+        assertThat(summary.percentDifference).isEqualTo(0.0)
     }
 
     @Test
@@ -623,6 +624,7 @@ class CodebaseApiDifferTest {
         // Highest-level counts exclude classes inside added/removed packages.
         assertThat(summary.classesRemoved).isEqualTo(0)
         assertThat(summary.classesAdded).isEqualTo(0)
+        assertThat(summary.percentDifference).isWithin(0.001).of(100.0)
     }
 
     @Test
@@ -1131,6 +1133,7 @@ class CodebaseApiDifferTest {
         assertThat(sampleStats.fieldsAdded).isEqualTo(1)
         assertThat(sampleStats.fieldsChanged).isEqualTo(5)
         assertThat(sampleStats.totalMemberChanges).isEqualTo(15)
+        assertThat(sampleStats.percentDifference).isWithin(0.001).of(100.0)
 
         val summary = result.summary!!
         assertThat(summary.packagesChanged).isEqualTo(1)
@@ -2089,12 +2092,22 @@ class CodebaseApiDifferTest {
         assertThat(localStats.fieldsAdded).isEqualTo(0)
         assertThat(localStats.fieldsChanged).isEqualTo(0)
         assertThat(localStats.totalMemberChanges).isEqualTo(1)
+        // (2 * 1 changed method) / (4 old + 4 new local members) = 25.0%
+        assertThat(localStats.percentDifference).isWithin(0.001).of(25.0)
 
         val inheritedStats = listener.classStats.getValue("InheritedOnly")
         assertThat(inheritedStats.oldLocalMemberCount).isEqualTo(0)
         assertThat(inheritedStats.newLocalMemberCount).isEqualTo(0)
         assertThat(inheritedStats.methodsChanged).isEqualTo(1)
         assertThat(inheritedStats.totalMemberChanges).isEqualTo(1)
+        // 0 local members with weightedChanges > 0 reports 100.0% rather than 0.0%.
+        assertThat(inheritedStats.percentDifference).isWithin(0.001).of(100.0)
+
+        // (2 * (0.25 + 1.0)) / (2 + 2) = 62.5%
+        assertThat(listener.packageStats.getValue("test.pkg").percentDifference)
+            .isWithin(0.001)
+            .of(62.5)
+        assertThat(listener.summary!!.percentDifference).isWithin(0.001).of(62.5)
     }
 
     @Test
@@ -2196,9 +2209,11 @@ class CodebaseApiDifferTest {
         assertThat(keepPkgStats.classesChanged).isEqualTo(1)
         assertThat(result.summary!!.oldPackageCount).isEqualTo(1)
         assertThat(result.summary!!.newPackageCount).isEqualTo(1)
+        // Keep: 1 added method / (1 old + 2 new local members) = 33.333%
+        assertThat(result.summary!!.percentDifference).isWithin(0.001).of(100.0 / 3.0)
 
         // Packages whose classes are all excluded by classFilter emit no empty callbacks and do not
-        // inflate summary package counts.
+        // inflate summary package counts or dilute summary.percentDifference.
         val classOnlyFilter =
             ApiDiffOptions.builder("1.0", "2.0").setClassFilter { it == "test.keep.Keep" }.build()
         val classFiltered = runDiff(oldApi, newApi, classOnlyFilter)
@@ -2217,6 +2232,55 @@ class CodebaseApiDifferTest {
         assertThat(classFiltered.summary!!.newPackageCount).isEqualTo(1)
         assertThat(classFiltered.summary!!.packagesRemoved).isEqualTo(0)
         assertThat(classFiltered.summary!!.packagesAdded).isEqualTo(0)
+        assertThat(classFiltered.summary!!.percentDifference)
+            .isWithin(0.001)
+            .of(result.summary!!.percentDifference)
+    }
+
+    @Test
+    fun `empty class header change reports 100 percent difference`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public interface Marker {
+                  }
+                  public interface Unchanged {
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  @Deprecated public interface Marker {
+                  }
+                  public interface Unchanged {
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        val classStats = result.classStats.getValue("Marker")
+        assertThat(classStats.oldLocalMemberCount).isEqualTo(0)
+        assertThat(classStats.newLocalMemberCount).isEqualTo(0)
+        assertThat(classStats.totalMemberChanges).isEqualTo(0)
+        assertThat(classStats.percentDifference).isWithin(0.001).of(100.0)
+
+        val pkgStats = result.packageStats.getValue("test.pkg")
+
+        // (0 + 0 + 2 * 1.0) / (2 + 2) = 50%
+        assertThat(pkgStats.percentDifference).isWithin(0.001).of(50.0)
+
+        // (0 + 0 + 2 * 0.5) / (1 + 1) = 50%
+        assertThat(result.summary!!.percentDifference).isWithin(0.001).of(50.0)
+
+        // Empty codebases (0 packages on both sides) report 0.0% difference.
+        val emptyApi = "// Signature format: 5.0\n"
+        val emptyResult = runDiff(emptyApi, emptyApi)
+        assertThat(emptyResult.summary!!.oldPackageCount).isEqualTo(0)
+        assertThat(emptyResult.summary!!.newPackageCount).isEqualTo(0)
+        assertThat(emptyResult.summary!!.percentDifference).isWithin(0.001).of(0.0)
     }
 
     @Test

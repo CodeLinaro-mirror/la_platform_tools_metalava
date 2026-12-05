@@ -49,6 +49,7 @@ package com.android.tools.metalava.api.diff {
     method @InaccessibleFromKotlin public int getMethodsRemoved();
     method @InaccessibleFromKotlin public int getNewLocalMemberCount();
     method @InaccessibleFromKotlin public int getOldLocalMemberCount();
+    method @InaccessibleFromKotlin public double getPercentDifference();
     method @InaccessibleFromKotlin public default int getTotalMemberChanges();
     property public abstract int constructorsAdded;
     property public abstract int constructorsChanged;
@@ -61,6 +62,7 @@ package com.android.tools.metalava.api.diff {
     property public abstract int methodsRemoved;
     property public abstract int newLocalMemberCount;
     property public abstract int oldLocalMemberCount;
+    property public abstract double percentDifference;
     property public default int totalMemberChanges;
   }
 
@@ -178,6 +180,7 @@ package com.android.tools.metalava.api.diff {
     method @InaccessibleFromKotlin public int getPackagesAdded();
     method @InaccessibleFromKotlin public int getPackagesChanged();
     method @InaccessibleFromKotlin public int getPackagesRemoved();
+    method @InaccessibleFromKotlin public double getPercentDifference();
     property public abstract int classesAdded;
     property public abstract int classesChanged;
     property public abstract int classesRemoved;
@@ -197,6 +200,7 @@ package com.android.tools.metalava.api.diff {
     property public abstract int packagesAdded;
     property public abstract int packagesChanged;
     property public abstract int packagesRemoved;
+    property public abstract double percentDifference;
   }
 
   public final class ApiDiffer {
@@ -288,11 +292,13 @@ package com.android.tools.metalava.api.diff {
     method @InaccessibleFromKotlin public int getClassesRemoved();
     method @InaccessibleFromKotlin public int getNewClassCount();
     method @InaccessibleFromKotlin public int getOldClassCount();
+    method @InaccessibleFromKotlin public double getPercentDifference();
     property public abstract int classesAdded;
     property public abstract int classesChanged;
     property public abstract int classesRemoved;
     property public abstract int newClassCount;
     property public abstract int oldClassCount;
+    property public abstract double percentDifference;
   }
 
   public interface ApiParameterChange {

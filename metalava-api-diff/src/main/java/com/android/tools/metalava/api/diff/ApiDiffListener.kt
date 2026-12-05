@@ -22,9 +22,24 @@ import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiPackage
 
-/** Receives strictly bracketed, diff-only callbacks in deterministic sorted order. */
+/**
+ * Receives strictly bracketed, diff-only callbacks in deterministic sorted order.
+ *
+ * Ordering guarantees:
+ * 1. Packages are visited in strict ascending `qualifiedName` order. Unchanged packages emit no
+ *    callbacks, while still contributing to [ApiDiffSummary] counts and percentage difference.
+ * 2. Within an added or removed package, [onAddedClass] or [onRemovedClass] is emitted in strict
+ *    ascending `fullName` order without descending into members.
+ * 3. Within a changed package, [onChangedPackageStart] is emitted lazily only when the package has
+ *    at least one declaration or class diff. Classes are visited in strict ascending `fullName`
+ *    order (removed, added, and changed interleaved).
+ * 4. Within a changed class, [onChangedClassStart] is emitted only when the class has at least one
+ *    declaration or member diff. Members are emitted in grouped canonical order: constructors, then
+ *    methods, then fields (within each kind: removed, then added, then changed), after any
+ *    configured signature-change merging.
+ */
 interface ApiDiffListener {
-    /** Called once before any diff callbacks for a single [ApiDiffer.diff] invocation. */
+    /** Called once before any package callbacks for a single [ApiDiffer.diff] invocation. */
     fun onDiffStart(context: ApiDiffContext) {}
 
     /** Called when [oldPackage] was removed from the API; precedes its [onRemovedClass] calls. */
@@ -112,6 +127,6 @@ interface ApiDiffListener {
         stats: ApiPackageDiffStats,
     ) {}
 
-    /** Called once after all diff callbacks with summary information for the invocation. */
+    /** Called once after all package callbacks with aggregate counts and percentage difference. */
     fun onDiffEnd(summary: ApiDiffSummary) {}
 }

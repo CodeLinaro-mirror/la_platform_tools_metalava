@@ -233,6 +233,7 @@ private class DiffEngine(
     private var packagesRemoved = 0
     private var packagesAdded = 0
     private var packagesChanged = 0
+    private var changedPackagePdiffSum = 0.0
 
     private var classesRemoved = 0
     private var classesAdded = 0
@@ -312,6 +313,7 @@ private class DiffEngine(
         var pkgClassesRemoved = 0
         var pkgClassesAdded = 0
         var pkgClassesChanged = 0
+        var changedClassPdiffSum = 0.0
 
         listener.onChangedPackageStart(frame.oldPackage, frame.newPackage, frame.change)
         for (event in frame.classEvents) {
@@ -326,6 +328,7 @@ private class DiffEngine(
                 }
                 is ClassEvent.Changed -> {
                     pkgClassesChanged++
+                    changedClassPdiffSum += event.stats.percentDifference / 100.0
                     emitChangedClass(event)
                 }
             }
@@ -333,6 +336,14 @@ private class DiffEngine(
 
         val stats =
             SimpleApiPackageDiffStats(
+                percentDifference =
+                    computePercentDifference(
+                        oldCount = frame.oldClassCount,
+                        newCount = frame.newClassCount,
+                        weightedChanges =
+                            pkgClassesRemoved + pkgClassesAdded + 2.0 * changedClassPdiffSum,
+                        hasDeclarationChanges = hasDeclarationChanges,
+                    ),
                 oldClassCount = frame.oldClassCount,
                 newClassCount = frame.newClassCount,
                 classesRemoved = pkgClassesRemoved,
@@ -342,6 +353,7 @@ private class DiffEngine(
         listener.onChangedPackageEnd(frame.oldPackage, frame.newPackage, stats)
 
         packagesChanged++
+        changedPackagePdiffSum += stats.percentDifference / 100.0
         classesRemoved += pkgClassesRemoved
         classesAdded += pkgClassesAdded
         classesChanged += pkgClassesChanged
@@ -432,8 +444,26 @@ private class DiffEngine(
         val addedFlds = frame.addedFields.sortedBy { it.name }
         val changedFlds = frame.changedFields.sortedBy { it.newMember.name }
 
+        val weightedChanges =
+            (removedCtors.size +
+                    addedCtors.size +
+                    2 * changedCtors.size +
+                    removedMeths.size +
+                    addedMeths.size +
+                    2 * changedMeths.size +
+                    removedFlds.size +
+                    addedFlds.size +
+                    2 * changedFlds.size)
+                .toDouble()
         val stats =
             SimpleApiClassDiffStats(
+                percentDifference =
+                    computePercentDifference(
+                        oldCount = frame.oldLocalMemberCount,
+                        newCount = frame.newLocalMemberCount,
+                        weightedChanges = weightedChanges,
+                        hasDeclarationChanges = frame.change.hasDeclarationChanges(),
+                    ),
                 oldLocalMemberCount = frame.oldLocalMemberCount,
                 newLocalMemberCount = frame.newLocalMemberCount,
                 constructorsRemoved = removedCtors.size,
@@ -537,6 +567,14 @@ private class DiffEngine(
         SimpleApiDiffSummary(
             oldApiName = options.oldApiName,
             newApiName = options.newApiName,
+            percentDifference =
+                computePercentDifference(
+                    oldCount = oldPackageCount,
+                    newCount = newPackageCount,
+                    weightedChanges =
+                        packagesRemoved + packagesAdded + 2.0 * changedPackagePdiffSum,
+                    hasDeclarationChanges = false,
+                ),
             oldPackageCount = oldPackageCount,
             newPackageCount = newPackageCount,
             packagesRemoved = packagesRemoved,
@@ -1051,6 +1089,24 @@ private val ANNOTATION_ENTRY_COMPARATOR:
         aKey.size.compareTo(bKey.size)
     }
 
+/**
+ * Computes JDiff-style percentage difference, returning 100.0% when an empty container (0 old and 0
+ * new local children) has declaration changes or non-zero weighted changes (for example, changes on
+ * members inherited from hidden superclasses).
+ */
+private fun computePercentDifference(
+    oldCount: Int,
+    newCount: Int,
+    weightedChanges: Double,
+    hasDeclarationChanges: Boolean,
+): Double {
+    val denom = oldCount + newCount
+    if (denom == 0) {
+        return if (hasDeclarationChanges || weightedChanges > 0.0) 100.0 else 0.0
+    }
+    return 100.0 * minOf(1.0, weightedChanges / denom.toDouble())
+}
+
 /** Returns an unmodifiable view of this list (or [emptyList] when empty). */
 private fun <T> List<T>.unmodifiable(): List<T> =
     if (isEmpty()) emptyList() else Collections.unmodifiableList(this)
@@ -1216,6 +1272,7 @@ private class SimpleApiFieldChange(
 
 /** Concrete [ApiClassDiffStats] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiClassDiffStats(
+    override val percentDifference: Double,
     override val oldLocalMemberCount: Int,
     override val newLocalMemberCount: Int,
     override val constructorsRemoved: Int,
@@ -1231,6 +1288,7 @@ private class SimpleApiClassDiffStats(
 
 /** Concrete [ApiPackageDiffStats] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiPackageDiffStats(
+    override val percentDifference: Double,
     override val oldClassCount: Int,
     override val newClassCount: Int,
     override val classesRemoved: Int,
@@ -1242,6 +1300,7 @@ private class SimpleApiPackageDiffStats(
 private class SimpleApiDiffSummary(
     override val oldApiName: String,
     override val newApiName: String,
+    override val percentDifference: Double,
     override val oldPackageCount: Int,
     override val newPackageCount: Int,
     override val packagesRemoved: Int,

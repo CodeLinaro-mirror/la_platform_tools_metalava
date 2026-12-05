@@ -16,8 +16,11 @@
 
 package com.android.tools.metalava.api.diff
 
-/** Summary counts for a changed class. */
+/** Summary counts and percentage difference for a changed class. */
 interface ApiClassDiffStats {
+    /** JDiff-style percentage difference in `[0.0, 100.0]`. */
+    val percentDifference: Double
+
     /** Total local members on the old class (including unchanged members). */
     val oldLocalMemberCount: Int
 
@@ -65,8 +68,11 @@ interface ApiClassDiffStats {
                 fieldsChanged
 }
 
-/** Summary counts for a changed package. */
+/** Summary counts and percentage difference for a changed package. */
 interface ApiPackageDiffStats {
+    /** Recursive JDiff-style percentage difference in `[0.0, 100.0]`. */
+    val percentDifference: Double
+
     /** Total classes in the old package (including unchanged classes). */
     val oldClassCount: Int
 
@@ -84,7 +90,7 @@ interface ApiPackageDiffStats {
 }
 
 /**
- * Aggregate counts delivered to [ApiDiffListener.onDiffEnd].
+ * Aggregate counts and percentage difference delivered to [ApiDiffListener.onDiffEnd].
  *
  * Class and member counts are highest-level counts matching JDiff statistics: classes inside added
  * or removed packages and members inside added or removed classes are excluded.
@@ -95,6 +101,9 @@ interface ApiDiffSummary {
 
     /** Display name of the current/new API. */
     val newApiName: String
+
+    /** Recursive JDiff-style overall percentage difference in `[0.0, 100.0]`. */
+    val percentDifference: Double
 
     /** Total packages in the old API (including unchanged packages). */
     val oldPackageCount: Int

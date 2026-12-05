@@ -19,7 +19,9 @@ package com.android.tools.metalava.api.diff;
 import static com.google.common.truth.Truth.assertThat;
 
 import com.android.tools.metalava.api.model.ApiClass;
+import com.android.tools.metalava.api.model.ApiConstructor;
 import com.android.tools.metalava.api.model.ApiField;
+import com.android.tools.metalava.api.model.ApiMethod;
 import com.android.tools.metalava.api.model.ApiPackage;
 import java.util.ArrayList;
 import java.util.List;
@@ -83,7 +85,15 @@ public class ApiDiffJavaCallerTest {
 
                     @Override
                     public void onChangedPackageStart(
-                            ApiPackage oldPackage, ApiPackage newPackage, ApiPackageChange changes) {
+                            ApiPackage oldPackage,
+                            ApiPackage newPackage,
+                            ApiPackageChange changes) {
+                        changes.hasDeclarationChanges();
+                        changes.getModifierChanges();
+                        changes.getAnnotationChanges().getAdded();
+                        changes.getAnnotationChanges().getRemoved();
+                        changes.getAnnotationChanges().getChanged();
+                        changes.getAnnotationChanges().isEmpty();
                         ApiDocChange docChange = changes.getDocChange();
                         if (docChange != null) {
                             ApiDocumentation oldDoc = docChange.getOldDocumentation();
@@ -92,26 +102,61 @@ public class ApiDiffJavaCallerTest {
                             }
                             docChange.getNewDocumentation();
                         }
-                        changes.hasDeclarationChanges();
-                    }
-
-                    @Override
-                    public void onChangedPackageEnd(
-                            ApiPackage oldPackage,
-                            ApiPackage newPackage,
-                            ApiPackageDiffStats stats) {
-                        stats.getOldClassCount();
-                        stats.getNewClassCount();
-                        stats.getClassesRemoved();
-                        stats.getClassesAdded();
-                        stats.getClassesChanged();
                     }
 
                     @Override
                     public void onChangedClassStart(
                             ApiClass oldClass, ApiClass newClass, ApiClassChange changes) {
+                        changes.hasKindChanged();
+                        changes.hasSuperClassChanged();
+                        changes.getRemovedInterfaces();
+                        changes.getAddedInterfaces();
+                        changes.getModifierChanges().getAddedModifiers();
+                        changes.getModifierChanges().getRemovedModifiers();
+                        changes.getModifierChanges().hasVisibilityChanged();
+                        changes.getModifierChanges().getOldVisibility();
+                        changes.getModifierChanges().getNewVisibility();
+                        changes.getModifierChanges().hasDeprecatedForRemovalChanged();
+                        changes.getModifierChanges().isOldDeprecatedForRemoval();
+                        changes.getModifierChanges().isNewDeprecatedForRemoval();
+                        changes.getModifierChanges().isEmpty();
+                        changes.isNewlyDeprecated();
                         changes.getDocChange();
                         changes.hasDeclarationChanges();
+                    }
+
+                    @Override
+                    public void onChangedConstructor(
+                            ApiConstructor oldConstructor,
+                            ApiConstructor newConstructor,
+                            ApiConstructorChange changes) {
+                        changes.hasParameterTypesChanged();
+                        for (ApiParameterChange param : changes.getParameterChanges()) {
+                            param.getIndex();
+                            param.getOldParameter();
+                            param.getNewParameter();
+                            param.hasTypeChanged();
+                            param.getModifierChanges();
+                            param.getAnnotationChanges();
+                        }
+                        changes.getRemovedThrowsTypes();
+                        changes.getAddedThrowsTypes();
+                        changes.getModifierChanges();
+                        changes.getAnnotationChanges();
+                        changes.getDocChange();
+                    }
+
+                    @Override
+                    public void onChangedMethod(
+                            ApiMethod oldMethod, ApiMethod newMethod, ApiMethodChange changes) {
+                        changes.hasReturnTypeChanged();
+                        changes.hasParameterTypesChanged();
+                        changes.getParameterChanges();
+                        changes.getRemovedThrowsTypes();
+                        changes.getAddedThrowsTypes();
+                        changes.getModifierChanges();
+                        changes.getAnnotationChanges();
+                        changes.getDocChange();
                     }
 
                     @Override
@@ -121,11 +166,14 @@ public class ApiDiffJavaCallerTest {
                         changes.hasConstantValueChanged();
                         changes.hasEnumConstantChanged();
                         changes.getModifierChanges();
+                        changes.getAnnotationChanges();
+                        changes.getDocChange();
                     }
 
                     @Override
                     public void onChangedClassEnd(
                             ApiClass oldClass, ApiClass newClass, ApiClassDiffStats stats) {
+                        stats.getPercentDifference();
                         stats.getOldLocalMemberCount();
                         stats.getNewLocalMemberCount();
                         stats.getConstructorsRemoved();
@@ -141,7 +189,23 @@ public class ApiDiffJavaCallerTest {
                     }
 
                     @Override
+                    public void onChangedPackageEnd(
+                            ApiPackage oldPackage,
+                            ApiPackage newPackage,
+                            ApiPackageDiffStats stats) {
+                        stats.getPercentDifference();
+                        stats.getOldClassCount();
+                        stats.getNewClassCount();
+                        stats.getClassesRemoved();
+                        stats.getClassesAdded();
+                        stats.getClassesChanged();
+                    }
+
+                    @Override
                     public void onDiffEnd(ApiDiffSummary summary) {
+                        summary.getOldApiName();
+                        summary.getNewApiName();
+                        summary.getPercentDifference();
                         summary.getOldPackageCount();
                         summary.getNewPackageCount();
                         summary.getPackagesRemoved();
