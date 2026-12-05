@@ -21,6 +21,7 @@ import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiTargetLanguage
+import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiValue
 import com.google.common.truth.Truth.assertThat
 import java.util.function.Predicate
@@ -126,6 +127,8 @@ class ApiDiffApiTest {
                 override val allPackages: List<ApiPackage> = emptyList()
 
                 override fun findApiClass(className: String): ApiClass? = null
+
+                override fun findApiTypeAlias(typeAliasName: String): ApiTypeAlias? = null
             }
         val ex =
             assertFailsWith<IllegalStateException> {

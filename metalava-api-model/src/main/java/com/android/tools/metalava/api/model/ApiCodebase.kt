@@ -33,10 +33,20 @@ interface ApiCodebase {
     val allClasses: List<ApiClass>
         get() = allPackages.flatMap { it.allClasses }
 
+    /** All Kotlin `typealias` declarations across every package in this codebase. */
+    val allTypeAliases: List<ApiTypeAlias>
+        get() = allPackages.flatMap { it.allTypeAliases }
+
     /**
      * Finds an emitted API class declared in this codebase by its fully qualified name (using `.`
      * for nested classes, e.g. `"java.util.Map.Entry"`), or returns `null` if absent or non-emitted
      * (for example, a classpath type or fabricated stub).
      */
     fun findApiClass(className: String): ApiClass?
+
+    /**
+     * Finds an emitted Kotlin `typealias` declared in this codebase by its fully qualified name
+     * (e.g. `"foo.StringList"`), or returns `null` if absent, non-emitted, or not a `typealias`.
+     */
+    fun findApiTypeAlias(typeAliasName: String): ApiTypeAlias?
 }

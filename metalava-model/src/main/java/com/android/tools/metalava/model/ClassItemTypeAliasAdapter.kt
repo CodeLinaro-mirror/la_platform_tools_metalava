@@ -29,7 +29,7 @@ import com.android.tools.metalava.api.model.ApiTypeParameter
  * Adapts an internal [ClassItem] with [ClassKind.TYPEALIAS] to the public [ApiTypeAlias] interface.
  *
  * Equality and hashing delegate to [delegate] so repeated lookups via [PackageItem.allTypeAliases]
- * compare equal for the same underlying declaration.
+ * and [Codebase.findApiTypeAlias] compare equal for the same underlying declaration.
  */
 internal class ClassItemTypeAliasAdapter(
     private val delegate: ClassItem,

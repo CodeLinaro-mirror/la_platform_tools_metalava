@@ -2436,6 +2436,8 @@ class CodebaseApiDifferTest {
                 override val allPackages: List<ApiPackage> = emptyList()
 
                 override fun findApiClass(className: String): ApiClass? = null
+
+                override fun findApiTypeAlias(typeAliasName: String): ApiTypeAlias? = null
             }
         val options = ApiDiffOptions.builder("1.0", "2.0").build()
         val listener = object : ApiDiffListener {}
@@ -2705,9 +2707,11 @@ class CodebaseApiDifferTest {
             DocumentedCodebase(parse(signature, "other.txt") as Codebase, emptyMap())
 
         val oldAlias = oldCodebase.findPackage("test.pkg")!!.allTypeAliases.single()
-        val foreignAlias = unrelatedCodebase.findPackage("test.pkg")!!.allTypeAliases.single()
+        val oldAliasFromCodebase = oldCodebase.allTypeAliases.single()
+        val foreignAlias = unrelatedCodebase.allTypeAliases.single()
 
         var lookedUpDoc: String? = null
+        var lookedUpCodebaseDoc: String? = null
         ApiDiffer.diff(
             oldCodebase,
             newCodebase,
@@ -2715,6 +2719,7 @@ class CodebaseApiDifferTest {
             object : ApiDiffListener {
                 override fun onDiffStart(context: ApiDiffContext) {
                     lookedUpDoc = context.documentationFor(oldAlias)?.text
+                    lookedUpCodebaseDoc = context.documentationFor(oldAliasFromCodebase)?.text
                     assertThrows(IllegalArgumentException::class.java) {
                         context.documentationFor(foreignAlias)
                     }
@@ -2722,6 +2727,7 @@ class CodebaseApiDifferTest {
             },
         )
         assertThat(lookedUpDoc).isEqualTo("/** Alias doc. */")
+        assertThat(lookedUpCodebaseDoc).isEqualTo("/** Alias doc. */")
     }
 
     @Test
@@ -3980,12 +3986,23 @@ class CodebaseApiDifferTest {
         override val allPackages: List<PackageItem>
             get() = wrappedPackages
 
+        override val allClasses: List<ClassItem>
+            get() = wrappedPackages.flatMap { it.allClasses }
+
+        override val allTypeAliases: List<ApiTypeAlias>
+            get() = wrappedPackages.flatMap { it.allTypeAliases }
+
         override fun findPackage(pkgName: String): PackageItem? =
             wrappedPackages.firstOrNull { it.qualifiedName == pkgName }
 
         override fun findClass(className: String): ClassItem? = classesByName[className]
 
         override fun findApiClass(className: String): ClassItem? = classesByName[className]
+
+        override fun findApiTypeAlias(typeAliasName: String): ApiTypeAlias? =
+            classesByName[typeAliasName]
+                ?.takeIf { it.emit && it.classKind == ClassKind.TYPEALIAS }
+                ?.asApiTypeAlias()
     }
 
     /** Delegating [PackageItem] overriding [codebase], [documentation], and child wrappers. */

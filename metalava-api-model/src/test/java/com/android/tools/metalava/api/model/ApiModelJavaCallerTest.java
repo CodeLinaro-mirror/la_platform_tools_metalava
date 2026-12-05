@@ -171,5 +171,10 @@ public class ApiModelJavaCallerTest {
         assertThat(apiAlias.getSupportedTargetLanguages())
                 .containsExactly(ApiTargetLanguage.KOTLIN);
         assertThat(apiAlias.getContainingPackage()).isSameInstanceAs(apiPkg);
+
+        ApiCodebase codebase = new FakeApiCodebase(Collections.singletonList(pkg));
+        assertThat(codebase.getAllTypeAliases()).containsExactly(alias);
+        assertThat(codebase.findApiTypeAlias("test.java.StringList")).isSameInstanceAs(alias);
+        assertThat(codebase.findApiTypeAlias("test.java.Missing")).isNull();
     }
 }

@@ -348,6 +348,43 @@ class SignatureReaderEndToEndTest {
     }
 
     @Test
+    fun `typealiases are exposed via ApiTypeAlias`() {
+        val signature =
+            """
+                // Signature format: 5.0
+                package test.aliases {
+                  public class Regular {
+                    ctor public Regular();
+                  }
+                  public typealias StringList = java.util.List<java.lang.String>;
+                  public typealias Boxed<T> = java.util.List<T>;
+                }
+            """
+                .trimIndent()
+
+        val codebase = SignatureReader.parse(SignatureInput.fromText("aliases.txt", signature))
+        assertNull(codebase.findApiTypeAlias("test.aliases.Regular"))
+
+        val aliases = codebase.allTypeAliases
+        assertEquals(
+            listOf("test.aliases.StringList", "test.aliases.Boxed"),
+            aliases.map { it.qualifiedName },
+        )
+
+        val stringList = assertNotNull(codebase.findApiTypeAlias("test.aliases.StringList"))
+        assertEquals(aliases[0], stringList)
+        assertEquals(aliases[0].hashCode(), stringList.hashCode())
+        assertEquals("StringList", stringList.simpleName)
+        assertEquals("StringList", stringList.fullName)
+        assertEquals("java.util.List<java.lang.String>", stringList.aliasedType.toTypeString())
+        assertFalse(stringList.hasTypeParameters)
+
+        val boxed = assertNotNull(codebase.findApiTypeAlias("test.aliases.Boxed"))
+        assertTrue(boxed.hasTypeParameters)
+        assertEquals("java.util.List<T>", boxed.aliasedType.toTypeString())
+    }
+
+    @Test
     fun `permitTypes exposes sealed class permits clause`() {
         val signature =
             """

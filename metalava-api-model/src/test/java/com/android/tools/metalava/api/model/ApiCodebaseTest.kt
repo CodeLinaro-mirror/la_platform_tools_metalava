@@ -37,6 +37,24 @@ class ApiCodebaseTest {
         assertThat(codebase.findApiClass("test.pkg1.Beta")).isSameInstanceAs(cls2)
         assertThat(codebase.findApiClass("test.pkg2.Missing")).isNull()
     }
+
+    @Test
+    fun `ApiCodebase allTypeAliases flattens allPackages in order`() {
+        val stringType = FakeApiClassType("java.lang.String")
+        val pkg1 = FakeApiPackage("test.pkg1")
+        val alias1 = FakeApiTypeAlias("test.pkg1.AlphaAlias", pkg1, stringType)
+        val alias2 = FakeApiTypeAlias("test.pkg1.BetaAlias", pkg1, stringType)
+        pkg1.typeAliases.addAll(listOf(alias1, alias2))
+
+        val pkg2 = FakeApiPackage("test.pkg2")
+        val alias3 = FakeApiTypeAlias("test.pkg2.GammaAlias", pkg2, stringType)
+        pkg2.typeAliases.add(alias3)
+
+        val codebase = FakeApiCodebase(listOf(pkg1, pkg2))
+        assertThat(codebase.allTypeAliases).containsExactly(alias1, alias2, alias3).inOrder()
+        assertThat(codebase.findApiTypeAlias("test.pkg1.BetaAlias")).isSameInstanceAs(alias2)
+        assertThat(codebase.findApiTypeAlias("test.pkg2.Missing")).isNull()
+    }
 }
 
 internal class FakeApiCodebase(
@@ -44,4 +62,7 @@ internal class FakeApiCodebase(
 ) : ApiCodebase {
     override fun findApiClass(className: String): ApiClass? =
         allClasses.firstOrNull { it.qualifiedName == className }
+
+    override fun findApiTypeAlias(typeAliasName: String): ApiTypeAlias? =
+        allTypeAliases.firstOrNull { it.qualifiedName == typeAliasName }
 }

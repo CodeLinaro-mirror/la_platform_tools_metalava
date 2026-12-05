@@ -26,6 +26,7 @@ import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiTargetLanguage
+import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.api.model.ApiWildcardType
 import com.android.tools.metalava.api.model.isFinal
@@ -34,6 +35,7 @@ import com.android.tools.metalava.api.model.isStatic
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.kotlin
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -283,6 +285,88 @@ class CommonApiModelTest : BaseModelTest() {
             assertEquals(
                 setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE),
                 allTargets.supportedTargetLanguages,
+            )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.KOTLIN)
+    @Test
+    fun `Test typealiases are exposed via ApiTypeAlias`() {
+        runCodebaseTest(
+            signature(
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public final class Sample {
+                        ctor public Sample();
+                      }
+                      public typealias GenericAlias<T> = java.util.List<T>;
+                      public typealias StringAlias = String;
+                    }
+                """
+            ),
+            kotlin(
+                """
+                    package test.pkg
+
+                    class Sample
+
+                    typealias StringAlias = String
+
+                    typealias GenericAlias<T> = List<T>
+                """
+            ),
+        ) {
+            val apiCodebase: ApiCodebase = codebase
+            val pkg = apiCodebase.allPackages.single { it.qualifiedName == "test.pkg" }
+
+            assertNull(apiCodebase.findApiTypeAlias("test.pkg.Sample"))
+            assertNull(apiCodebase.findApiTypeAlias("test.pkg.Missing"))
+
+            val aliasesByName = pkg.allTypeAliases.associateBy { it.qualifiedName }
+            assertEquals(
+                setOf("test.pkg.StringAlias", "test.pkg.GenericAlias"),
+                aliasesByName.keys,
+            )
+            assertEquals(pkg.allTypeAliases, apiCodebase.allTypeAliases)
+
+            val stringAlias: ApiTypeAlias =
+                assertNotNull(apiCodebase.findApiTypeAlias("test.pkg.StringAlias"))
+            assertEquals(aliasesByName.getValue("test.pkg.StringAlias"), stringAlias)
+            assertEquals(
+                aliasesByName.getValue("test.pkg.StringAlias").hashCode(),
+                stringAlias.hashCode(),
+            )
+            assertEquals("test.pkg.StringAlias", stringAlias.qualifiedName)
+            assertEquals("StringAlias", stringAlias.simpleName)
+            assertEquals("StringAlias", stringAlias.fullName)
+            assertEquals("java.lang.String", stringAlias.aliasedType.toErasedTypeString())
+            assertFalse(stringAlias.hasTypeParameters)
+            assertTrue(stringAlias.modifiers.isPublic)
+            assertEquals(setOf(ApiTargetLanguage.KOTLIN), stringAlias.supportedTargetLanguages)
+            assertSame(pkg, stringAlias.containingPackage)
+            assertNull(stringAlias.containingClass)
+            assertSame(pkg, stringAlias.parent)
+            assertEquals("typealias test.pkg.StringAlias", stringAlias.itemDescription)
+
+            val genericAlias = assertNotNull(apiCodebase.findApiTypeAlias("test.pkg.GenericAlias"))
+            assertTrue(genericAlias.hasTypeParameters)
+            assertEquals(listOf("T"), genericAlias.typeParameters.map { it.name })
+            assertTrue(stringAlias.typeParameters.isEmpty())
+            assertEquals("java.util.List", genericAlias.aliasedType.toErasedTypeString())
+
+            val rawTypeAliasClass = codebase.assertTypeAlias("test.pkg.StringAlias")
+            assertFalse(stringAlias.equals(rawTypeAliasClass))
+
+            rawTypeAliasClass.emit = false
+            assertNull(apiCodebase.findApiTypeAlias("test.pkg.StringAlias"))
+            assertEquals(
+                listOf("test.pkg.GenericAlias"),
+                pkg.allTypeAliases.map { it.qualifiedName },
+            )
+            assertEquals(
+                listOf("test.pkg.GenericAlias"),
+                apiCodebase.allTypeAliases.map { it.qualifiedName },
             )
         }
     }

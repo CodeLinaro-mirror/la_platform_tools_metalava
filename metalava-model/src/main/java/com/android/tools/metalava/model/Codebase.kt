@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiCodebase
+import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.model.api.flags.ApiFlags
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.reporter.Reporter
@@ -71,6 +72,11 @@ interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
 
     override fun findApiClass(className: String): ClassItem? =
         findClass(className)?.takeIf { it.emit }
+
+    override fun findApiTypeAlias(typeAliasName: String): ApiTypeAlias? =
+        findClass(typeAliasName)
+            ?.takeIf { it.emit && it.classKind == ClassKind.TYPEALIAS }
+            ?.let(::ClassItemTypeAliasAdapter)
 
     /**
      * Resolve a class identified by fully qualified name.
