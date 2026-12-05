@@ -23,6 +23,7 @@ import com.github.ajalt.clikt.core.ParameterHolder
 import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.PrintMessage
 import com.github.ajalt.clikt.core.UsageError
+import com.github.ajalt.clikt.output.CliktConsole
 import com.github.ajalt.clikt.output.HelpFormatter
 import com.github.ajalt.clikt.output.Localization
 import com.github.ajalt.clikt.parameters.options.Option as CliktOption
@@ -120,7 +121,25 @@ internal fun Context.Builder.configureJvmEnvironmentCompat(
     expandArgFiles: Boolean = true,
 ) {
     if (executionEnvironment != null) {
-        console = MetalavaConsole(executionEnvironment)
+        val stdout = executionEnvironment.stdout
+        val stderr = executionEnvironment.stderr
+        console =
+            object : CliktConsole {
+                override val lineSeparator: String
+                    get() = "\n"
+
+                override fun print(text: String, error: Boolean) {
+                    if (error) {
+                        stderr.print(text)
+                    } else {
+                        stdout.print(text)
+                    }
+                }
+
+                override fun promptForLine(prompt: String, hideInput: Boolean): String? {
+                    TODO("Not required")
+                }
+            }
     }
     expandArgumentFiles = expandArgFiles
 }
