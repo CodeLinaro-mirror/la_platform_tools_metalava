@@ -1900,13 +1900,100 @@ class CodebaseApiDifferTest {
     }
 
     @Test
-    fun `package filter excludes non-matching packages`() {
+    fun `classFilter handles nested classes independently and suppresses empty filtered packages`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.nested {
+                  public class Outer {
+                    ctor public Outer();
+                  }
+                  public static class Outer.Inner {
+                    ctor public Outer.Inner();
+                  }
+                }
+                package test.filtered {
+                  public class Only {
+                    ctor public Only();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.nested {
+                  public class Outer {
+                    ctor public Outer();
+                    method public void outerAdded();
+                  }
+                  public static class Outer.Inner {
+                    ctor public Outer.Inner();
+                    method public void innerAdded();
+                  }
+                }
+                package @Deprecated @test.ann.Tag test.filtered {
+                  public class Only {
+                    ctor public Only();
+                    method public void ignored();
+                  }
+                }
+            """
+        // Include only Outer.Inner (excluding Outer and test.filtered.Only).
+        val innerOnly =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setClassFilter { it == "test.nested.Outer.Inner" }
+                    .build(),
+            )
+        assertThat(innerOnly.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.nested",
+                "chgClassStart:Outer.Inner",
+                "addMethod:innerAdded",
+                "chgClassEnd:Outer.Inner",
+                "chgPkgEnd:test.nested",
+                "end",
+            )
+            .inOrder()
+
+        // Include only Outer (excluding Outer.Inner and test.filtered.Only); test.filtered's
+        // package-level deprecation/annotation changes are still suppressed when all its classes
+        // are filtered out.
+        val outerOnly =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setClassFilter { it == "test.nested.Outer" }
+                    .build(),
+            )
+        assertThat(outerOnly.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.nested",
+                "chgClassStart:Outer",
+                "addMethod:outerAdded",
+                "chgClassEnd:Outer",
+                "chgPkgEnd:test.nested",
+                "end",
+            )
+            .inOrder()
+    }
+
+    @Test
+    fun `package and class filters exclude matching diffs`() {
         val oldApi =
             """
                 // Signature format: 5.0
                 package test.keep {
                   public class Keep {
                     ctor public Keep();
+                  }
+                  public class Drop {
+                    ctor public Drop();
                   }
                 }
                 package test.skip {
@@ -1928,6 +2015,10 @@ class CodebaseApiDifferTest {
                     ctor public Keep();
                     method public void added();
                   }
+                  public class Drop {
+                    ctor public Drop();
+                    method public void ignored();
+                  }
                 }
                 package test.skip {
                   public class NewOnly {
@@ -1940,11 +2031,55 @@ class CodebaseApiDifferTest {
                   }
                 }
             """
+        // Standalone packageFilter excludes test.skip, test.skip.removed, and test.skip.added while
+        // keeping both Keep and Drop in test.keep.
+        val packageOnly =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0").setPackageFilter { it == "test.keep" }.build(),
+            )
+        assertThat(packageOnly.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.keep",
+                "chgClassStart:Drop",
+                "addMethod:ignored",
+                "chgClassEnd:Drop",
+                "chgClassStart:Keep",
+                "addMethod:added",
+                "chgClassEnd:Keep",
+                "chgPkgEnd:test.keep",
+                "end",
+            )
+            .inOrder()
+
+        // Combined packageFilter + classFilter: classFilter would allow test.skip.Gone, so
+        // packageFilter must independently exclude test.skip while classFilter excludes Drop.
         val options =
-            ApiDiffOptions.builder("1.0", "2.0").setPackageFilter { it == "test.keep" }.build()
+            ApiDiffOptions.builder("1.0", "2.0")
+                .setPackageFilter { it == "test.keep" }
+                .setClassFilter { it == "test.keep.Keep" || it == "test.skip.Gone" }
+                .build()
         val result = runDiff(oldApi, newApi, options)
 
         assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.keep",
+                "chgClassStart:Keep",
+                "addMethod:added",
+                "chgClassEnd:Keep",
+                "chgPkgEnd:test.keep",
+                "end",
+            )
+            .inOrder()
+
+        // Packages whose classes are all excluded by classFilter emit no empty callbacks.
+        val classOnlyFilter =
+            ApiDiffOptions.builder("1.0", "2.0").setClassFilter { it == "test.keep.Keep" }.build()
+        val classFiltered = runDiff(oldApi, newApi, classOnlyFilter)
+        assertThat(classFiltered.events)
             .containsExactly(
                 "start:1.0->2.0",
                 "chgPkgStart:test.keep",

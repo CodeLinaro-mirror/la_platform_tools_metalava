@@ -32,10 +32,12 @@ public class ApiDiffJavaCallerTest {
     @Test
     public void builderAndDefaultListenerMethodsWorkFromJava() {
         Predicate<String> pkgFilter = pkg -> pkg.startsWith("android.");
+        Predicate<String> clsFilter = cls -> !cls.endsWith("Internal");
         ApiDiffOptions options =
                 ApiDiffOptions.builder("35", "36")
                         .setAnnotationFilter(ApiDiffOptions.DEFAULT_ANNOTATION_FILTER)
                         .setPackageFilter(pkgFilter)
+                        .setClassFilter(clsFilter)
                         .setShouldTrackAnnotations(true)
                         .setShouldTrackImplementationModifiers(true)
                         .setShouldMergeSingleSignatureChanges(false)
@@ -48,6 +50,7 @@ public class ApiDiffJavaCallerTest {
         assertThat(options.getAnnotationFilter())
                 .isSameInstanceAs(ApiDiffOptions.DEFAULT_ANNOTATION_FILTER);
         assertThat(options.getPackageFilter()).isSameInstanceAs(pkgFilter);
+        assertThat(options.getClassFilter()).isSameInstanceAs(clsFilter);
         assertThat(options.shouldTrackAnnotations()).isTrue();
         assertThat(options.shouldTrackImplementationModifiers()).isTrue();
         assertThat(options.shouldMergeSingleSignatureChanges()).isFalse();

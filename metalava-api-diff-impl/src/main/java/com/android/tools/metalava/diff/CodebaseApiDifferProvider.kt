@@ -512,9 +512,13 @@ private class DiffEngine(
     private fun matchesPackage(pkg: PackageItem): Boolean =
         options.packageFilter?.test(pkg.qualifiedName) ?: true
 
+    /** Returns `true` when [cls] passes [ApiDiffOptions.classFilter]. */
+    private fun matchesClass(cls: ClassItem): Boolean =
+        options.classFilter?.test(cls.qualifiedName) ?: true
+
     /** Returns `true` when [cls] is an emitted non-typealias class included in diff output. */
     private fun isIncludedClass(cls: ClassItem): Boolean =
-        cls.emit && cls.classKind != ClassKind.TYPEALIAS
+        cls.emit && cls.classKind != ClassKind.TYPEALIAS && matchesClass(cls)
 
     /** Returns `true` when [pkg] contains at least one included class. */
     private fun hasIncludedClasses(pkg: PackageItem): Boolean =

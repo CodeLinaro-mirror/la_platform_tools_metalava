@@ -37,6 +37,7 @@ class ApiDiffApiTest {
         assertThat(defaults.annotationFilter)
             .isSameInstanceAs(ApiDiffOptions.DEFAULT_ANNOTATION_FILTER)
         assertThat(defaults.packageFilter).isNull()
+        assertThat(defaults.classFilter).isNull()
         assertThat(defaults.shouldTrackAnnotations).isTrue()
         assertThat(defaults.shouldTrackImplementationModifiers).isFalse()
         assertThat(defaults.shouldMergeSingleSignatureChanges).isTrue()
@@ -45,6 +46,7 @@ class ApiDiffApiTest {
 
         val annFilter = Predicate<ApiAnnotation> { it.qualifiedName.startsWith("android.") }
         val pkgFilter = Predicate<String> { it.startsWith("android.") }
+        val clsFilter = Predicate<String> { !it.endsWith("Internal") }
         val custom =
             defaults
                 .toBuilder()
@@ -52,6 +54,7 @@ class ApiDiffApiTest {
                 .setNewApiName("new")
                 .setAnnotationFilter(annFilter)
                 .setPackageFilter(pkgFilter)
+                .setClassFilter(clsFilter)
                 .setShouldTrackAnnotations(false)
                 .setShouldTrackImplementationModifiers(true)
                 .setShouldMergeSingleSignatureChanges(false)

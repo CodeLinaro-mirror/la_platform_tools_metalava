@@ -91,6 +91,7 @@ package com.android.tools.metalava.api.diff {
   public final class ApiDiffOptions {
     method public static com.android.tools.metalava.api.diff.ApiDiffOptions.Builder builder(String oldApiName, String newApiName);
     method @InaccessibleFromKotlin public java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> getAnnotationFilter();
+    method @InaccessibleFromKotlin public java.util.function.Predicate<String>? getClassFilter();
     method @InaccessibleFromKotlin public String getNewApiName();
     method @InaccessibleFromKotlin public String getOldApiName();
     method @InaccessibleFromKotlin public java.util.function.Predicate<String>? getPackageFilter();
@@ -101,6 +102,7 @@ package com.android.tools.metalava.api.diff {
     method @InaccessibleFromKotlin public boolean shouldTrackPackageAnnotations();
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder toBuilder();
     property public java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> annotationFilter;
+    property public java.util.function.Predicate<String>? classFilter;
     property public String newApiName;
     property public String oldApiName;
     property public java.util.function.Predicate<String>? packageFilter;
@@ -116,6 +118,7 @@ package com.android.tools.metalava.api.diff {
   public static final class ApiDiffOptions.Builder {
     method public com.android.tools.metalava.api.diff.ApiDiffOptions build();
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setAnnotationFilter(java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> annotationFilter);
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setClassFilter(java.util.function.Predicate<String>? classFilter);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setNewApiName(String newApiName);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setOldApiName(String oldApiName);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setPackageFilter(java.util.function.Predicate<String>? packageFilter);
