@@ -54,5 +54,6 @@ setUpVerifyPublishedArtifactsTask(
             "ForbiddenTag",
             "DocPluginError",
             "AnnotationExtraction",
+            "MultipleFlagging",
         ),
 )

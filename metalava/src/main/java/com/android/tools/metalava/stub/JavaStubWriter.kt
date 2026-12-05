@@ -39,7 +39,6 @@ import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeParameterBindings
 import com.android.tools.metalava.model.TypeParameterList
 import com.android.tools.metalava.model.VariableTypeItem
-import com.android.tools.metalava.reporter.Issues
 import java.io.PrintWriter
 
 internal class JavaStubWriter(
@@ -192,7 +191,7 @@ internal class JavaStubWriter(
                 annotations.any { it.qualifiedName == ANDROID_REQUIRES_FLAG }
         ) {
             item.codebase.reporter.report(
-                Issues.MULTIPLE_FLAGGING,
+                StubIssues.MULTIPLE_FLAGGING,
                 item,
                 "@RequiresFlag can not be placed on APIs that are already flagged.",
             )

@@ -24,8 +24,6 @@ object Issues : IssueSet() {
 
     // Metalava warnings (not from doclava)
 
-    val MULTIPLE_FLAGGING by issue(Severity.ERROR, Category.API_LINT)
-
     /**
      * Reported when an API element was added in an older SDK extension version but is missing from
      * the latest SDK extension version and all platform SDK versions.
