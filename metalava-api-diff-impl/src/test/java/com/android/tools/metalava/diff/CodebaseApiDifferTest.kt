@@ -51,6 +51,48 @@ class CodebaseApiDifferTest {
     }
 
     @Test
+    fun `removed packages skip typealiases and empty typealias-only packages`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.aliasOnly {
+                  public typealias Only = java.lang.String;
+                }
+                package test.mixed {
+                  public typealias Alias = java.lang.String;
+                  public class KeptClass {
+                    ctor public KeptClass();
+                  }
+                }
+                package test.retained {
+                  public class Retained {
+                    ctor public Retained();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.retained {
+                  public class Retained {
+                    ctor public Retained();
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "remPkgStart:test.mixed",
+                "remClass:KeptClass",
+                "remPkgEnd:test.mixed",
+                "end",
+            )
+            .inOrder()
+    }
+
+    @Test
     fun `unchanged codebase emits only start and end`() {
         val api =
             """
@@ -69,6 +111,48 @@ class CodebaseApiDifferTest {
         val summary = result.summary!!
         assertThat(summary.oldApiName).isEqualTo("1.0")
         assertThat(summary.newApiName).isEqualTo("2.0")
+    }
+
+    @Test
+    fun `removed packages emit nested classes flat without member callbacks`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.removed {
+                  public class Outer {
+                    ctor public Outer();
+                    method public void gone();
+                  }
+                  public static class Outer.Inner {
+                    ctor public Outer.Inner();
+                  }
+                  public class Alpha {
+                    ctor public Alpha();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.kept {
+                  public class Kept {
+                    ctor public Kept();
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "remPkgStart:test.removed",
+                "remClass:Alpha",
+                "remClass:Outer",
+                "remClass:Outer.Inner",
+                "remPkgEnd:test.removed",
+                "end",
+            )
+            .inOrder()
     }
 
     @Test
@@ -107,6 +191,18 @@ class CodebaseApiDifferTest {
 
         override fun onDiffStart(context: ApiDiffContext) {
             events.add("start:${context.oldApiName}->${context.newApiName}")
+        }
+
+        override fun onRemovedPackageStart(oldPackage: ApiPackage) {
+            events.add("remPkgStart:${oldPackage.qualifiedName}")
+        }
+
+        override fun onRemovedPackageEnd(oldPackage: ApiPackage) {
+            events.add("remPkgEnd:${oldPackage.qualifiedName}")
+        }
+
+        override fun onRemovedClass(oldClass: ApiClass) {
+            events.add("remClass:${oldClass.fullName}")
         }
 
         override fun onDiffEnd(summary: ApiDiffSummary) {

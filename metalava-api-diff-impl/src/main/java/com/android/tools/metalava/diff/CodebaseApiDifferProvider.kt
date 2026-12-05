@@ -22,10 +22,15 @@ import com.android.tools.metalava.api.diff.ApiDiffOptions
 import com.android.tools.metalava.api.diff.ApiDiffSummary
 import com.android.tools.metalava.api.diff.ApiDifferProvider
 import com.android.tools.metalava.api.model.ApiCodebase
+import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.PackageItem
+import com.android.tools.metalava.model.comparison.CodebaseComparator
+import com.android.tools.metalava.model.comparison.ComparisonVisitor
 
 /**
- * [ApiDifferProvider] implementation backed by Metalava [Codebase] instances.
+ * [ApiDifferProvider] implementation backed by [CodebaseComparator].
  *
  * Registered via `META-INF/services/com.android.tools.metalava.api.diff.ApiDifferProvider`.
  */
@@ -36,19 +41,23 @@ class CodebaseApiDifferProvider : ApiDifferProvider {
         options: ApiDiffOptions,
         listener: ApiDiffListener,
     ) {
-        if (oldCodebase !is Codebase) {
-            throw IllegalArgumentException(
-                "Unsupported oldCodebase implementation: ${oldCodebase.javaClass.name}"
-            )
-        }
-        if (newCodebase !is Codebase) {
-            throw IllegalArgumentException(
-                "Unsupported newCodebase implementation: ${newCodebase.javaClass.name}"
-            )
-        }
+        val old =
+            oldCodebase as? Codebase
+                ?: throw IllegalArgumentException(
+                    "Unsupported oldCodebase implementation: ${oldCodebase.javaClass.name}"
+                )
+        val new =
+            newCodebase as? Codebase
+                ?: throw IllegalArgumentException(
+                    "Unsupported newCodebase implementation: ${newCodebase.javaClass.name}"
+                )
 
         val context = CodebaseApiDiffContext(options.oldApiName, options.newApiName)
         listener.onDiffStart(context)
+
+        val engine = DiffEngine(listener)
+        CodebaseComparator.compare(engine, old, new)
+
         listener.onDiffEnd(SimpleApiDiffSummary(options.oldApiName, options.newApiName))
     }
 }
@@ -58,6 +67,27 @@ private class CodebaseApiDiffContext(
     override val oldApiName: String,
     override val newApiName: String,
 ) : ApiDiffContext
+
+/** [ComparisonVisitor] translating Metalava comparison events into [ApiDiffListener] callbacks. */
+private class DiffEngine(
+    private val listener: ApiDiffListener,
+) : ComparisonVisitor() {
+    override fun removedPackageItem(old: PackageItem, from: PackageItem?) {
+        val classes = collectPackageClasses(old)
+        if (classes.isEmpty()) return
+        listener.onRemovedPackageStart(old)
+        for (cls in classes) {
+            listener.onRemovedClass(cls)
+        }
+        listener.onRemovedPackageEnd(old)
+    }
+
+    /** Returns emitted non-typealias classes in [pkg] sorted flat in ascending `fullName` order. */
+    private fun collectPackageClasses(pkg: PackageItem): List<ClassItem> =
+        pkg.allClasses
+            .filter { it.emit && it.classKind != ClassKind.TYPEALIAS }
+            .sortedBy { it.fullName }
+}
 
 /** Concrete [ApiDiffSummary] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiDiffSummary(

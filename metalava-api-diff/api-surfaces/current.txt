@@ -11,6 +11,9 @@ package com.android.tools.metalava.api.diff {
   public interface ApiDiffListener {
     method public default void onDiffEnd(com.android.tools.metalava.api.diff.ApiDiffSummary summary);
     method public default void onDiffStart(com.android.tools.metalava.api.diff.ApiDiffContext context);
+    method public default void onRemovedClass(com.android.tools.metalava.api.model.ApiClass oldClass);
+    method public default void onRemovedPackageEnd(com.android.tools.metalava.api.model.ApiPackage oldPackage);
+    method public default void onRemovedPackageStart(com.android.tools.metalava.api.model.ApiPackage oldPackage);
   }
 
   public final class ApiDiffOptions {

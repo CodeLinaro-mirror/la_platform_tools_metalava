@@ -16,10 +16,22 @@
 
 package com.android.tools.metalava.api.diff
 
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiPackage
+
 /** Receives strictly bracketed, diff-only callbacks in deterministic sorted order. */
 interface ApiDiffListener {
     /** Called once before any diff callbacks for a single [ApiDiffer.diff] invocation. */
     fun onDiffStart(context: ApiDiffContext) {}
+
+    /** Called when [oldPackage] was removed from the API; precedes its [onRemovedClass] calls. */
+    fun onRemovedPackageStart(oldPackage: ApiPackage) {}
+
+    /** Called after all [onRemovedClass] calls for removed [oldPackage]. */
+    fun onRemovedPackageEnd(oldPackage: ApiPackage) {}
+
+    /** Called for a removed class inside a removed package. */
+    fun onRemovedClass(oldClass: ApiClass) {}
 
     /** Called once after all diff callbacks with summary information for the invocation. */
     fun onDiffEnd(summary: ApiDiffSummary) {}
