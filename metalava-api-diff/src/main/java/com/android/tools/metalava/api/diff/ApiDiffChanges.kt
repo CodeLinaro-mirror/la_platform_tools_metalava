@@ -17,6 +17,7 @@
 package com.android.tools.metalava.api.diff
 
 import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiType
 
 /** Declaration-level differences recorded for a matched package. */
 interface ApiPackageChange {
@@ -52,4 +53,13 @@ interface ApiClassChange {
 
     /** Returns `true` when the class header itself changed (ignoring member diffs). */
     fun hasDeclarationChanges(): Boolean
+}
+
+/** Differences recorded for a matched constructor. */
+interface ApiConstructorChange {
+    /** Exception types removed from the `throws` clause. */
+    val removedThrowsTypes: List<ApiType>
+
+    /** Exception types added to the `throws` clause. */
+    val addedThrowsTypes: List<ApiType>
 }

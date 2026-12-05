@@ -65,6 +65,13 @@ interface ApiDiffListener {
     /** Called for a constructor added to the enclosing changed class. */
     fun onAddedConstructor(newConstructor: ApiConstructor) {}
 
+    /** Called for a matched constructor with declaration or signature changes. */
+    fun onChangedConstructor(
+        oldConstructor: ApiConstructor,
+        newConstructor: ApiConstructor,
+        changes: ApiConstructorChange,
+    ) {}
+
     /** Called for a method removed from the enclosing changed class. */
     fun onRemovedMethod(oldMethod: ApiMethod) {}
 

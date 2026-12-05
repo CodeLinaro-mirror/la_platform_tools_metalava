@@ -18,6 +18,7 @@ package com.android.tools.metalava.diff
 
 import com.android.tools.metalava.api.diff.ApiClassChange
 import com.android.tools.metalava.api.diff.ApiClassDiffStats
+import com.android.tools.metalava.api.diff.ApiConstructorChange
 import com.android.tools.metalava.api.diff.ApiDiffContext
 import com.android.tools.metalava.api.diff.ApiDiffListener
 import com.android.tools.metalava.api.diff.ApiDiffOptions
@@ -819,6 +820,117 @@ class CodebaseApiDifferTest {
     }
 
     @Test
+    fun `changed constructors sort canonically cover added throws and trigger isolated class diffs`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class CtorOnly {
+                    ctor public CtorOnly(String) throws java.io.IOException;
+                    ctor public CtorOnly(int, int) throws java.lang.IllegalStateException, java.io.IOException;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class CtorOnly {
+                    ctor public CtorOnly(String) throws java.lang.IllegalArgumentException;
+                    ctor public CtorOnly(int, int) throws java.lang.UnsupportedOperationException, java.lang.IllegalArgumentException;
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        // CodebaseComparator visits fewer-parameter CtorOnly(String) first; canonical ordering
+        // re-sorts element-wise by erased parameter types so (int,int) precedes (java.lang.String).
+        assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:CtorOnly",
+                "chgCtor:int,int",
+                "chgCtor:java.lang.String",
+                "chgClassEnd:CtorOnly",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+
+        val twoIntChange = result.constructorChanges.getValue("CtorOnly(int,int)")
+        assertThat(twoIntChange.removedThrowsTypes.map { it.toTypeString() })
+            .containsExactly("java.io.IOException", "java.lang.IllegalStateException")
+            .inOrder()
+        assertThat(twoIntChange.addedThrowsTypes.map { it.toTypeString() })
+            .containsExactly(
+                "java.lang.IllegalArgumentException",
+                "java.lang.UnsupportedOperationException",
+            )
+            .inOrder()
+        assertThrows(UnsupportedOperationException::class.java) {
+            (twoIntChange.removedThrowsTypes as MutableList).clear()
+        }
+        assertThrows(UnsupportedOperationException::class.java) {
+            (twoIntChange.addedThrowsTypes as MutableList).clear()
+        }
+
+        val stringChange = result.constructorChanges.getValue("CtorOnly(java.lang.String)")
+        assertThat(stringChange.removedThrowsTypes.map { it.toTypeString() })
+            .containsExactly("java.io.IOException")
+        assertThat(stringChange.addedThrowsTypes.map { it.toTypeString() })
+            .containsExactly("java.lang.IllegalArgumentException")
+    }
+
+    @Test
+    fun `constructor changes cover throws clauses and canonical ordering`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Sample {
+                    ctor public Sample(int) throws java.io.IOException;
+                    ctor public Sample(String);
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Sample {
+                    ctor public Sample(int);
+                    ctor public Sample(long);
+                    ctor public Sample(double);
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:Sample",
+                "remCtor:java.lang.String",
+                "addCtor:double",
+                "addCtor:long",
+                "chgCtor:int",
+                "chgClassEnd:Sample",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+
+        assertThat(
+                result.constructorChanges.getValue("Sample(int)").removedThrowsTypes.map {
+                    it.toErasedTypeString()
+                }
+            )
+            .containsExactly("java.io.IOException")
+    }
+
+    @Test
     fun `rejects foreign codebase implementations`() {
         val valid =
             parse(
@@ -854,6 +966,7 @@ class CodebaseApiDifferTest {
         val packageStats = mutableMapOf<String, ApiPackageDiffStats>()
         val classChanges = mutableMapOf<String, ApiClassChange>()
         val classStats = mutableMapOf<String, ApiClassDiffStats>()
+        val constructorChanges = mutableMapOf<String, ApiConstructorChange>()
         var summary: ApiDiffSummary? = null
 
         override fun onDiffStart(context: ApiDiffContext) {
@@ -926,6 +1039,16 @@ class CodebaseApiDifferTest {
 
         override fun onAddedConstructor(newConstructor: ApiConstructor) {
             events.add("addCtor:${paramSignature(newConstructor)}")
+        }
+
+        override fun onChangedConstructor(
+            oldConstructor: ApiConstructor,
+            newConstructor: ApiConstructor,
+            changes: ApiConstructorChange,
+        ) {
+            val sig = paramSignature(newConstructor)
+            events.add("chgCtor:$sig")
+            constructorChanges["${newConstructor.containingClass.fullName}($sig)"] = changes
         }
 
         override fun onRemovedMethod(oldMethod: ApiMethod) {

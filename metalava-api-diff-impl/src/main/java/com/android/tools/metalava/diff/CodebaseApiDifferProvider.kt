@@ -18,6 +18,7 @@ package com.android.tools.metalava.diff
 
 import com.android.tools.metalava.api.diff.ApiClassChange
 import com.android.tools.metalava.api.diff.ApiClassDiffStats
+import com.android.tools.metalava.api.diff.ApiConstructorChange
 import com.android.tools.metalava.api.diff.ApiDiffContext
 import com.android.tools.metalava.api.diff.ApiDiffListener
 import com.android.tools.metalava.api.diff.ApiDiffOptions
@@ -32,6 +33,7 @@ import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiConstructor
 import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiMethod
+import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Codebase
@@ -97,12 +99,16 @@ private sealed class ClassEvent(val fullName: String) {
         val stats: ApiClassDiffStats,
         val removedConstructors: List<ApiConstructor>,
         val addedConstructors: List<ApiConstructor>,
+        val changedConstructors: List<ChangedMember<ApiConstructor, ApiConstructorChange>>,
         val removedMethods: List<ApiMethod>,
         val addedMethods: List<ApiMethod>,
         val removedFields: List<ApiField>,
         val addedFields: List<ApiField>,
     ) : ClassEvent(newClass.fullName)
 }
+
+/** Buffered pair of matched members and their computed change object. */
+private data class ChangedMember<M, C>(val oldMember: M, val newMember: M, val change: C)
 
 /** Buffered state for the currently visited matched package. */
 private class PackageFrame(
@@ -121,6 +127,7 @@ private class ClassFrame(
 ) {
     val removedConstructors = mutableListOf<ConstructorItem>()
     val addedConstructors = mutableListOf<ConstructorItem>()
+    val changedConstructors = mutableListOf<ChangedMember<ApiConstructor, ApiConstructorChange>>()
     val removedMethods = mutableListOf<MethodItem>()
     val addedMethods = mutableListOf<MethodItem>()
     val removedFields = mutableListOf<FieldItem>()
@@ -241,6 +248,7 @@ private class DiffEngine(
         val hasMemberChanges =
             frame.removedConstructors.isNotEmpty() ||
                 frame.addedConstructors.isNotEmpty() ||
+                frame.changedConstructors.isNotEmpty() ||
                 frame.removedMethods.isNotEmpty() ||
                 frame.addedMethods.isNotEmpty() ||
                 frame.removedFields.isNotEmpty() ||
@@ -259,6 +267,10 @@ private class DiffEngine(
                     frame.removedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR),
                 addedConstructors =
                     frame.addedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR),
+                changedConstructors =
+                    frame.changedConstructors.sortedWith(
+                        compareBy(CALLABLE_SIGNATURE_COMPARATOR) { it.newMember }
+                    ),
                 removedMethods = frame.removedMethods.sortedWith(METHOD_COMPARATOR),
                 addedMethods = frame.addedMethods.sortedWith(METHOD_COMPARATOR),
                 removedFields = frame.removedFields.sortedBy { it.name },
@@ -275,6 +287,14 @@ private class DiffEngine(
     override fun addedConstructorItem(new: ConstructorItem) {
         val frame = classStack.lastOrNull() ?: return
         frame.addedConstructors.add(new)
+    }
+
+    override fun compareConstructorItems(old: ConstructorItem, new: ConstructorItem) {
+        val frame = classStack.lastOrNull() ?: return
+        val change = diffConstructor(old, new)
+        if (change != null) {
+            frame.changedConstructors.add(ChangedMember(old, new, change))
+        }
     }
 
     override fun removedMethodItem(old: MethodItem, from: ClassItem) {
@@ -305,6 +325,9 @@ private class DiffEngine(
         }
         for (ctor in event.addedConstructors) {
             listener.onAddedConstructor(ctor)
+        }
+        for (entry in event.changedConstructors) {
+            listener.onChangedConstructor(entry.oldMember, entry.newMember, entry.change)
         }
         for (method in event.removedMethods) {
             listener.onRemovedMethod(method)
@@ -338,12 +361,22 @@ private class DiffEngine(
         val kindChanged = old.kind != new.kind
         val superClassChanged = effectiveSuperClassType(old) != effectiveSuperClassType(new)
         val (removedInterfaces, addedInterfaces) =
-            diffClassTypeLists(old.interfaceTypes, new.interfaceTypes)
+            diffTypeLists(old.interfaceTypes, new.interfaceTypes)
         return SimpleApiClassChange(
             kindChanged = kindChanged,
             superClassChanged = superClassChanged,
             removedInterfaces = removedInterfaces,
             addedInterfaces = addedInterfaces,
+        )
+    }
+
+    /** Computes declaration differences between matched constructors [old] and [new]. */
+    private fun diffConstructor(old: ConstructorItem, new: ConstructorItem): ApiConstructorChange? {
+        val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
+        if (removedThrows.isEmpty() && addedThrows.isEmpty()) return null
+        return SimpleApiConstructorChange(
+            removedThrowsTypes = removedThrows,
+            addedThrowsTypes = addedThrows,
         )
     }
 }
@@ -389,13 +422,14 @@ private fun effectiveSuperClassType(cls: ApiClass): String? {
 }
 
 /**
- * Computes removed and added [ApiClassType] entries between [oldTypes] and [newTypes], keyed by
- * full type string (preserving generic type arguments) and sorted ascending.
+ * Computes removed and added [ApiType] entries between [oldTypes] and [newTypes], keyed by full
+ * type string (preserving generic type arguments and distinguishing type variables with the same
+ * erasure) and sorted ascending.
  */
-private fun diffClassTypeLists(
-    oldTypes: List<ApiClassType>,
-    newTypes: List<ApiClassType>,
-): Pair<List<ApiClassType>, List<ApiClassType>> {
+private fun <T : ApiType> diffTypeLists(
+    oldTypes: List<T>,
+    newTypes: List<T>,
+): Pair<List<T>, List<T>> {
     val oldKeys = oldTypes.mapTo(mutableSetOf()) { it.toTypeString() }
     val newKeys = newTypes.mapTo(mutableSetOf()) { it.toTypeString() }
     val removed =
@@ -437,6 +471,12 @@ private class SimpleApiClassChange(
             removedInterfaces.isNotEmpty() ||
             addedInterfaces.isNotEmpty()
 }
+
+/** Concrete [ApiConstructorChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiConstructorChange(
+    override val removedThrowsTypes: List<ApiType>,
+    override val addedThrowsTypes: List<ApiType>,
+) : ApiConstructorChange
 
 /** Concrete [ApiClassDiffStats] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiClassDiffStats : ApiClassDiffStats

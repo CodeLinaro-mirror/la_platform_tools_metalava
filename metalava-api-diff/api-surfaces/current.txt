@@ -14,6 +14,13 @@ package com.android.tools.metalava.api.diff {
   public interface ApiClassDiffStats {
   }
 
+  public interface ApiConstructorChange {
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiType> getAddedThrowsTypes();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiType> getRemovedThrowsTypes();
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiType> addedThrowsTypes;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiType> removedThrowsTypes;
+  }
+
   public interface ApiDiffContext {
     method @InaccessibleFromKotlin public String getNewApiName();
     method @InaccessibleFromKotlin public String getOldApiName();
@@ -30,6 +37,7 @@ package com.android.tools.metalava.api.diff {
     method public default void onAddedPackageStart(com.android.tools.metalava.api.model.ApiPackage newPackage);
     method public default void onChangedClassEnd(com.android.tools.metalava.api.model.ApiClass oldClass, com.android.tools.metalava.api.model.ApiClass newClass, com.android.tools.metalava.api.diff.ApiClassDiffStats stats);
     method public default void onChangedClassStart(com.android.tools.metalava.api.model.ApiClass oldClass, com.android.tools.metalava.api.model.ApiClass newClass, com.android.tools.metalava.api.diff.ApiClassChange changes);
+    method public default void onChangedConstructor(com.android.tools.metalava.api.model.ApiConstructor oldConstructor, com.android.tools.metalava.api.model.ApiConstructor newConstructor, com.android.tools.metalava.api.diff.ApiConstructorChange changes);
     method public default void onChangedPackageEnd(com.android.tools.metalava.api.model.ApiPackage oldPackage, com.android.tools.metalava.api.model.ApiPackage newPackage, com.android.tools.metalava.api.diff.ApiPackageDiffStats stats);
     method public default void onChangedPackageStart(com.android.tools.metalava.api.model.ApiPackage oldPackage, com.android.tools.metalava.api.model.ApiPackage newPackage, com.android.tools.metalava.api.diff.ApiPackageChange changes);
     method public default void onDiffEnd(com.android.tools.metalava.api.diff.ApiDiffSummary summary);
