@@ -18,9 +18,14 @@ package com.android.tools.metalava.model.source.markdown
 
 import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
 import com.android.tools.metalava.model.source.doc.BaseDocCommentTest
+import com.android.tools.metalava.model.source.doc.DefaultBlockTagSection
 import com.android.tools.metalava.model.source.doc.LabeledRefTagData
+import com.android.tools.metalava.model.source.doc.TagTypes
 import com.android.tools.metalava.model.source.doc.TestDocCommentContext
+import com.android.tools.metalava.model.source.doc.toSupplier
 import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
+import com.android.tools.metalava.model.source.javadoc.JavadocText
+import com.android.tools.metalava.model.source.javadoc.concatJavadocContent
 import java.io.PrintWriter
 import java.io.StringWriter
 import kotlin.test.assertEquals
@@ -196,6 +201,103 @@ class MarkdownCommentPrinterTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `clamps indentation on appended HTML tables and converts BR_SEPARATOR to blank line`() {
+        val context = createDocContext("")
+        val appendedTable =
+            JavadocText(
+                "\n <table>\n  <tr>\n    <td>Label</td>\n    <td>\n      Deep line\n    </td>\n  </tr>\n </table>\n See also: end"
+            )
+        val mixed = concatJavadocContent {
+            add(JavadocText("Summary"))
+            add(JavadocText("."))
+            add(JavadocText("\n <br>\n "))
+            add(appendedTable)
+        }
+        val sw = StringWriter()
+        PrintWriter(sw).use { writer ->
+            MarkdownCommentPrinter(writer, context)
+                .printComment(
+                    mainDescription = mixed,
+                    blockTagSections = emptyList(),
+                    noComment = false,
+                )
+        }
+        assertEquals(
+            """
+                /// Summary.
+                ///
+                /// <table>
+                ///  <tr>
+                ///    <td>Label</td>
+                ///    <td>
+                ///    Deep line
+                ///    </td>
+                ///  </tr>
+                /// </table>
+                /// See also: end
+            """
+                .trimIndent(),
+            sw.toString().trimEnd('\n'),
+        )
+    }
+
+    @Test
+    fun `prints sorted block tag sections and handles empty comments`() {
+        val context = createDocContext("")
+        val sections =
+            listOf(
+                DefaultBlockTagSection(
+                    context,
+                    TagTypes.tagTypeOf("return"),
+                    JavadocText("the result").toSupplier(),
+                ),
+                DefaultBlockTagSection(
+                    context,
+                    TagTypes.PARAM,
+                    JavadocText("x the input").toSupplier(),
+                ),
+                DefaultBlockTagSection(
+                    context,
+                    TagTypes.tagTypeOf("throws"),
+                    JavadocText("IOException on failure").toSupplier(),
+                ),
+            )
+        val sw = StringWriter()
+        PrintWriter(sw).use { writer ->
+            MarkdownCommentPrinter(writer, context)
+                .printComment(
+                    mainDescription = JavadocText("Summary."),
+                    blockTagSections = sections,
+                    noComment = false,
+                )
+        }
+        assertEquals(
+            """
+                /// Summary.
+                ///
+                /// @param x the input
+                /// @return the result
+                /// @throws resolved.IOException on failure
+            """
+                .trimIndent(),
+            sw.toString().trimEnd('\n'),
+        )
+
+        // Empty comment with noComment = true emits nothing; noComment = false emits bare `///`.
+        val emptyNoComment = StringWriter()
+        PrintWriter(emptyNoComment).use {
+            MarkdownCommentPrinter(it, context).printComment(null, emptyList(), noComment = true)
+        }
+        assertEquals("", emptyNoComment.toString())
+
+        val emptyWithComment = StringWriter()
+        PrintWriter(emptyWithComment).use {
+            MarkdownCommentPrinter(it, context).printComment(null, emptyList(), noComment = false)
+        }
+        assertEquals("///\n", emptyWithComment.toString())
+    }
+
+    @Test
     fun `patches nested inline tags inside invalid FULL code reference link labels`() {
         val (doc, ctx) =
             parseMarkdown(
@@ -231,7 +333,7 @@ class MarkdownCommentPrinterTest : BaseDocCommentTest() {
     }
 
     @Test
-    fun `preserves malformed table refs, escapes backslashes before brackets, and handles CRLF and CR lines`() {
+    fun `preserves malformed table refs, escapes backslashes before brackets, handles CRLF and CR lines, and checks HTML tag boundaries`() {
         val hiddenMap =
             mapOf("resolved.Secret" to ReferenceCheckResult.Hidden(isPublicOrProtected = true))
 
@@ -342,7 +444,7 @@ class MarkdownCommentPrinterTest : BaseDocCommentTest() {
             printMarkdown(escapedInvalidDoc, escapedInvalidCtx),
         )
 
-        // `writePrefixedLines` splits on `\r\n`, `\n`, and `\r`.
+        // `writePrefixedLines` and `renderJavadocTextForMarkdown` split on `\r\n`, `\n`, and `\r`.
         val crSw = StringWriter()
         PrintWriter(crSw).use { writer ->
             MarkdownCommentPrinter(writer, tableCtx)
@@ -358,6 +460,44 @@ class MarkdownCommentPrinterTest : BaseDocCommentTest() {
             """
                 .trimIndent(),
             crSw.toString().trimEnd('\n'),
+        )
+        assertEquals(
+            "first\n   <td>x</td>\n   <td>y</td>",
+            MarkdownCommentPrinter.renderJavadocTextForMarkdown(
+                "first\r\n     <td>x</td>\r     <td>y</td>"
+            ),
+        )
+
+        // Bare `/` (`<p/foo>`, `<pre/foo>`) and self-closing `<pre/>` are not tag-name boundaries
+        // for `<pre>` / block HTML, while self-closing `<hr/>` remains block HTML.
+        assertEquals(
+            "\n<pre/>\n   <td>x</td>",
+            MarkdownCommentPrinter.renderJavadocTextForMarkdown("\n <pre/>\n     <td>x</td>"),
+        )
+        assertEquals(
+            "\n<pre/foo>\n   <td>x</td>",
+            MarkdownCommentPrinter.renderJavadocTextForMarkdown("\n <pre/foo>\n     <td>x</td>"),
+        )
+        val boundaryList = concatJavadocContent {
+            add(JavadocText("See "))
+            add(JavadocText("<p/foo>"))
+            add(JavadocText(" and "))
+            add(JavadocText("<pre/>"))
+            add(JavadocText("<hr/>"))
+        }
+        val boundarySw = StringWriter()
+        PrintWriter(boundarySw).use { writer ->
+            MarkdownCommentPrinter(writer, tableCtx)
+                .printComment(boundaryList, emptyList(), noComment = false)
+        }
+        assertEquals(
+            """
+                /// See <p/foo> and <pre/>
+                ///
+                /// <hr/>
+            """
+                .trimIndent(),
+            boundarySw.toString().trimEnd('\n'),
         )
 
         // Negative `inline.sourceRange.first` with non-negative `referenceSourceRange.first` does
@@ -427,6 +567,67 @@ class MarkdownCommentPrinterTest : BaseDocCommentTest() {
 
         val (nbspDoc, nbspCtx) = parseMarkdown("/// a\n/// \u00A0\n/// b")
         assertEquals("/// a\n/// \u00A0\n/// b", printMarkdown(nbspDoc, nbspCtx))
+    }
+
+    @Test
+    fun `renders @see block tags and tag descriptions starting with whitespace or newline`() {
+        val hiddenMap =
+            mapOf("resolved.Secret" to ReferenceCheckResult.Hidden(isPublicOrProtected = true))
+        val baseContext = createDocContext("")
+        val context =
+            TestDocCommentContext(
+                reporter = baseContext.reporter,
+                invalidReferences = hiddenMap,
+            )
+        val seeType = TagTypes.tagTypeOf("see")
+        val returnType = TagTypes.tagTypeOf("return")
+        val secretTagData =
+            DefaultBlockTagSection(context, seeType, JavadocText("Secret").toSupplier()).tagData
+        val sections =
+            listOf(
+                DefaultBlockTagSection(context, seeType, JavadocText("Foo").toSupplier()),
+                DefaultBlockTagSection(context, seeType, JavadocText("Foo details").toSupplier()),
+                DefaultBlockTagSection(
+                    context,
+                    seeType,
+                    JavadocText("\nnext line").toSupplier(),
+                    java.util.Optional.of(JavadocText("\nnext line")),
+                    secretTagData,
+                ),
+                DefaultBlockTagSection(
+                    context,
+                    returnType,
+                    JavadocText("  indented").toSupplier(),
+                    java.util.Optional.of(JavadocText("  indented")),
+                ),
+                DefaultBlockTagSection(
+                    context,
+                    returnType,
+                    JavadocText("\non next line").toSupplier(),
+                    java.util.Optional.of(JavadocText("\non next line")),
+                ),
+            )
+        val sw = StringWriter()
+        PrintWriter(sw).use { writer ->
+            MarkdownCommentPrinter(writer, context)
+                .printComment(JavadocText("Summary."), sections, noComment = false)
+        }
+        assertEquals(
+            """
+                /// Summary.
+                ///
+                /// @return
+                ///   indented
+                /// @return
+                /// on next line
+                /// @see resolved.Foo Foo
+                /// @see resolved.Foo details
+                /// @see "ERROR[hidden: Secret
+                /// next line]"
+            """
+                .trimIndent() + "\n",
+            sw.toString(),
+        )
     }
 
     @Test

@@ -186,7 +186,7 @@ internal abstract class DescriptionOwner<out T : DescriptionOwner<T>>(
          * Blank line to add between [INHERIT_DOC_CONTENT] and the content being added to maintain
          * compatibility with the `appendDocumentation(...)` method.
          */
-        private val BLANK_LINE = JavadocText("\n\n ")
+        internal val BLANK_LINE = JavadocText("\n\n ")
 
         /**
          * The `<br>` separator inserted between existing content and the appended content in
@@ -196,7 +196,7 @@ internal abstract class DescriptionOwner<out T : DescriptionOwner<T>>(
          * indentation and the appended text starts on the line after that also with the correct
          * indentation.
          */
-        private val BR_SEPARATOR = JavadocText("\n <br>\n ")
+        internal val BR_SEPARATOR = JavadocText("\n <br>\n ")
 
         /**
          * Predicate to check whether the existing content needs punctuation.

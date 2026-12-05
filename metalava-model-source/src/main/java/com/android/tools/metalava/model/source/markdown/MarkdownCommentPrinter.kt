@@ -16,11 +16,21 @@
 
 package com.android.tools.metalava.model.source.markdown
 
+import com.android.tools.metalava.model.source.doc.BlockTagSection
+import com.android.tools.metalava.model.source.doc.DescriptionOwner
 import com.android.tools.metalava.model.source.doc.DocCommentContext
+import com.android.tools.metalava.model.source.doc.JavadocContentPrinter
 import com.android.tools.metalava.model.source.doc.LabeledRefTagData
+import com.android.tools.metalava.model.source.doc.ParamTagData
+import com.android.tools.metalava.model.source.doc.TagTypes
+import com.android.tools.metalava.model.source.doc.ThrowsTagData
+import com.android.tools.metalava.model.source.javadoc.JavadocContent
+import com.android.tools.metalava.model.source.javadoc.JavadocContentList
 import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import java.io.PrintWriter
+import java.io.StringWriter
+import java.util.Locale
 import org.commonmark.node.Node
 
 /**
@@ -31,6 +41,11 @@ import org.commonmark.node.Node
  * (headings, code fences, tables, emphasis, indentation, line wrapping) is preserved verbatim while
  * JEP 467 code reference links, native `{@...}` inline tags, and AST rewriter patches (such as
  * `JavaSummaryTruncationWorkaround`) are updated in place.
+ *
+ * Appended traditional [JavadocContent] fragments (for example, HTML added by `DocAnalyzer` such as
+ * permission notices, typedef lists, or Device Policy tables) are converted to Markdown-safe lines
+ * with leading indentation clamped to `<= 3` spaces so CommonMark never misinterprets HTML lines as
+ * indented code blocks.
  */
 internal class MarkdownCommentPrinter(
     /** The [PrintWriter] to which `///` comment lines are written. */
@@ -42,6 +57,45 @@ internal class MarkdownCommentPrinter(
     /** Resolved reference name of the enclosing class for formatting member links, or `null`. */
     private val containingClassName: String?
         get() = context.containingClassItem?.let { context.resolveClassReferenceName(it) }
+
+    /**
+     * Print a complete JEP 467 `///` doc comment composed of [mainDescription] and
+     * [blockTagSections].
+     */
+    fun printComment(
+        mainDescription: JavadocContent?,
+        blockTagSections: List<BlockTagSection>,
+        noComment: Boolean,
+    ) {
+        val mainText = mainDescription?.let { renderContent(it) }?.takeIf { it.isNotEmpty() }
+        if (mainText == null && blockTagSections.isEmpty()) {
+            if (!noComment) {
+                writer.println("///")
+            }
+            return
+        }
+
+        if (mainText != null) {
+            writePrefixedLines(mainText)
+        }
+
+        if (blockTagSections.isNotEmpty()) {
+            val sortedSections = blockTagSections.sortedWith(BlockTagSection.comparator)
+            val renderedSections = sortedSections.map { renderBlockTagSection(it) }
+            val needsBlankSeparator =
+                mainText != null &&
+                    (renderedSections.size > 1 ||
+                        mainText.contains('\n') ||
+                        mainText.contains('\r') ||
+                        renderedSections.any { it.contains('\n') || it.contains('\r') })
+            if (needsBlankSeparator) {
+                writer.println("///")
+            }
+            for (sectionText in renderedSections) {
+                writePrefixedLines(sectionText)
+            }
+        }
+    }
 
     /** Print a single [MarkdownContent] as `///`-prefixed lines. */
     fun printMarkdown(markdown: MarkdownContent) {
@@ -87,6 +141,150 @@ internal class MarkdownCommentPrinter(
             sb.append(source, cursor, source.length)
         }
         return sb.toString()
+    }
+
+    /**
+     * Render any [JavadocContent] into Markdown-safe text suitable for `///` prefixing.
+     *
+     * Handles mixed compositions (such as `MarkdownContent` combined with `DocAnalyzer` appended
+     * `JavadocText` / `JavadocInlineTag` nodes).
+     */
+    internal fun renderContent(content: JavadocContent): String =
+        when (content) {
+            is JavadocContentList -> renderContentList(content)
+            is JavadocInlineTag -> renderInlineTag(content)
+            is JavadocText -> renderJavadocTextForMarkdown(content.contents)
+        }
+
+    /**
+     * Render a mixed [JavadocContentList] into Markdown-safe text, converting separator nodes into
+     * blank lines and carrying `<pre>` state across [JavadocText] fragments.
+     */
+    private fun renderContentList(list: JavadocContentList): String {
+        val sb = StringBuilder()
+        var previousEndedWithBlockBreak = false
+        var inPre = false
+        val items = list.contents
+        var index = 0
+        while (index < items.size) {
+            val item = items[index]
+            index++
+            if (
+                item is JavadocText &&
+                    (isBrSeparator(item.contents) || isBlankLineSeparator(item.contents))
+            ) {
+                // Convert DescriptionOwner's `\n <br>\n ` and canonical `\n\n ` separators into a
+                // clean Markdown blank line so paragraphs and appended HTML blocks separate
+                // cleanly.
+                trimTrailingNewlines(sb)
+                if (sb.isNotEmpty()) {
+                    sb.append("\n\n")
+                }
+                previousEndedWithBlockBreak = true
+                inPre = false
+                continue
+            }
+            val wasInPre = inPre
+            val piece =
+                when (item) {
+                    is JavadocText -> {
+                        val rendered =
+                            renderJavadocTextForMarkdown(item.contents, initialInPre = inPre)
+                        inPre = updateInPreState(rendered, inPre)
+                        rendered
+                    }
+                    else -> renderContent(item)
+                }
+            if (piece.isEmpty()) continue
+            if (previousEndedWithBlockBreak) {
+                val trimmedStart = piece.trimStart('\n')
+                sb.append(trimmedStart)
+                previousEndedWithBlockBreak = false
+            } else if (
+                !wasInPre &&
+                    sb.isNotEmpty() &&
+                    startsWithBlockHtmlLine(piece) &&
+                    !sb.endsWith("\n\n")
+            ) {
+                // Insert a blank `///` separator before appended block HTML so CommonMark parses
+                // it as an HTML block rather than continuing the preceding paragraph.
+                trimTrailingNewlines(sb)
+                sb.append("\n\n")
+                sb.append(piece.trimStart('\n'))
+            } else {
+                sb.append(piece)
+            }
+        }
+        trimTrailingNewlines(sb)
+        return sb.toString()
+    }
+
+    /** Render a single block tag [section] without `///` line prefixes. */
+    private fun renderBlockTagSection(section: BlockTagSection): String {
+        val sb = StringBuilder()
+        sb.append('@').append(section.tagType.name)
+        val descText = section.description?.let { renderContent(it) }?.takeIf { it.isNotEmpty() }
+        when (val tagData = section.tagData) {
+            is ParamTagData -> {
+                sb.append(' ').append(tagData.name)
+                appendTagDescription(sb, descText)
+            }
+            is ThrowsTagData -> {
+                sb.append(' ').append(tagData.throwableType.fullyQualifiedForm)
+                appendTagDescription(sb, descText)
+            }
+            is LabeledRefTagData -> {
+                val invalid = tagData.invalidCheckResult
+                if (invalid != null) {
+                    sb.append(" \"ERROR[").append(invalid.reasonLabel).append(": ")
+                    sb.append(tagData.effectiveSourceReference)
+                    if (descText != null) {
+                        if (!descText.startsWith('\n') && !descText.startsWith('\r')) {
+                            sb.append(' ')
+                        }
+                        sb.append(descText)
+                    }
+                    sb.append("]\"")
+                } else {
+                    val formattedRef = tagData.formatTargetReference(containingClassName)
+                    sb.append(' ').append(formattedRef)
+                    if (descText != null) {
+                        appendTagDescription(sb, descText)
+                    } else {
+                        val defaultLabel = tagData.defaultLabelForReference(containingClassName)
+                        if (defaultLabel != null) {
+                            sb.append(' ').append(defaultLabel)
+                        }
+                    }
+                }
+            }
+            null -> {
+                appendTagDescription(sb, descText)
+            }
+            else -> {
+                sb.append(
+                    renderViaJavadocPrinter { tagData.printTagContents(it, section.description) }
+                )
+            }
+        }
+        return sb.toString()
+    }
+
+    /** Append rendered block-tag [descText] to [sb], starting on a new line when required. */
+    private fun appendTagDescription(
+        sb: StringBuilder,
+        descText: String?,
+    ) {
+        if (descText.isNullOrEmpty()) return
+        when {
+            descText.startsWith('\n') -> sb.append(descText)
+            descText.startsWith(' ') || descText.startsWith('\t') -> {
+                // Indented continuation (e.g. `@param x\n  - item 1`): start on a new line so
+                // indentation remains valid on round-trip.
+                sb.append('\n').append(descText)
+            }
+            else -> sb.append(' ').append(descText)
+        }
     }
 
     /**
@@ -325,7 +523,7 @@ internal class MarkdownCommentPrinter(
         if (tagData is LabeledRefTagData) {
             val invalid = tagData.invalidCheckResult
             if (invalid != null) {
-                val labelText = (inlineTag.content as? JavadocText)?.contents
+                val labelText = inlineTag.content?.let { renderContent(it) }
                 val hasLabel = !labelText.isNullOrEmpty()
                 sb.append("ERROR\\[").append(invalid.reasonLabel).append(": ")
                 sb.append(
@@ -352,7 +550,7 @@ internal class MarkdownCommentPrinter(
                     inTableCell,
                 )
             sb.append("{@").append(tagType.name).append(' ').append(formattedRef)
-            val labelText = (inlineTag.content as? JavadocText)?.contents
+            val labelText = inlineTag.content?.let { renderContent(it) }
             if (!labelText.isNullOrEmpty()) {
                 if (!labelText.startsWith('\n')) sb.append(' ')
                 sb.append(escapeTablePipesIfNeeded(labelText, inTableCell))
@@ -366,14 +564,40 @@ internal class MarkdownCommentPrinter(
             return sb.toString()
         }
 
+        if (tagData != null) {
+            return escapeTablePipesIfNeeded(
+                renderViaJavadocPrinter { tagData.printInlineTag(inlineTag, it) },
+                inTableCell,
+            )
+        }
+
         sb.append("{@").append(tagType.name)
         val content = inlineTag.content
-        if (content is JavadocText && content.contents.isNotEmpty()) {
-            if (!content.contents.startsWith('\n')) sb.append(' ')
-            sb.append(escapeTablePipesIfNeeded(content.contents, inTableCell))
+        if (content != null) {
+            val body =
+                if (tagType == TagTypes.CODE || tagType == TagTypes.LITERAL) {
+                    (content as? JavadocText)?.contents ?: renderContent(content)
+                } else {
+                    renderContent(content)
+                }
+            if (body.isNotEmpty()) {
+                if (!body.startsWith('\n') && !body.startsWith('\r')) sb.append(' ')
+                sb.append(escapeTablePipesIfNeeded(body, inTableCell))
+            }
         }
         sb.append('}')
         return sb.toString()
+    }
+
+    /**
+     * Render content through a temporary [JavadocContentPrinter], strip its `"\n *"` margin
+     * prefixes (leaving the single continuation space for [renderJavadocTextForMarkdown] to strip
+     * once), and normalize the result for `///` Markdown output.
+     */
+    private fun renderViaJavadocPrinter(block: (JavadocContentPrinter) -> Unit): String {
+        val sw = StringWriter()
+        block(JavadocContentPrinter(PrintWriter(sw), context))
+        return renderJavadocTextForMarkdown(sw.toString().replace("\n *", "\n"))
     }
 
     /**
@@ -497,5 +721,127 @@ internal class MarkdownCommentPrinter(
             }
             return sb.toString()
         }
+
+        /**
+         * Normalize appended traditional Javadoc text (from `DocAnalyzer`, etc.) for inclusion in a
+         * `///` Markdown comment:
+         * - Split on `\r\n`, `\n`, and standalone `\r` (normalizing line breaks to `\n`) and strip
+         *   the single Javadoc continuation space after each break (from traditional ` * `
+         *   margins).
+         * - Clamp leading horizontal indentation (counting `'\t'` with 4-column CommonMark tab
+         *   stops) on continuation/block HTML lines outside `<pre>...</pre>` to `<= 3` spaces so
+         *   CommonMark never parses indented HTML (such as 6-space Device Policy `<table>` content)
+         *   as an indented code block.
+         */
+        internal fun renderJavadocTextForMarkdown(
+            text: String,
+            initialInPre: Boolean = false,
+        ): String {
+            if ('\n' !in text && '\r' !in text) {
+                return if (initialInPre) text else clampLeadingIndentIfBlockHtml(text)
+            }
+            val lines = text.lines()
+            val sb = StringBuilder(text.length)
+            var inPre = initialInPre
+            for (i in lines.indices) {
+                if (i > 0) sb.append('\n')
+                var line = lines[i]
+
+                // Strip one Javadoc continuation margin space on lines after `\n` (when not blank).
+                if (i > 0 && line.startsWith(' ')) {
+                    line = line.substring(1)
+                }
+                if (isBlankAsciiRange(line, 0, line.length)) {
+                    continue
+                }
+                if (!inPre) {
+                    line = clampLeadingSpaces(line, maxSpaces = 3)
+                }
+                sb.append(line)
+                inPre = updateInPreState(line, inPre)
+            }
+            return sb.toString()
+        }
+
+        /** Clamp leading indentation of a single-line HTML fragment to `<= 3` columns. */
+        private fun clampLeadingIndentIfBlockHtml(line: String): String {
+            val trimmed = line.trimStart(' ', '\t')
+            return if (trimmed.startsWith('<')) clampLeadingSpaces(line, maxSpaces = 3) else line
+        }
+
+        /**
+         * Clamp leading spaces and tabs (using 4-column CommonMark §2.2 tab stops) to at most
+         * [maxSpaces] spaces.
+         */
+        private fun clampLeadingSpaces(line: String, maxSpaces: Int): String {
+            var index = 0
+            var columns = 0
+            while (index < line.length) {
+                when (line[index]) {
+                    ' ' -> columns++
+                    '\t' -> columns += LineCursor.tabWidthAt(columns)
+                    else -> break
+                }
+                index++
+            }
+            return if (columns > maxSpaces) {
+                " ".repeat(maxSpaces) + line.substring(index)
+            } else {
+                line
+            }
+        }
+
+        /** Return `true` if [text] is `DescriptionOwner`'s canonical `\n <br>\n ` separator. */
+        private fun isBrSeparator(text: String): Boolean =
+            text == DescriptionOwner.BR_SEPARATOR.contents
+
+        /**
+         * Return `true` if [text] is a canonical blank-line Javadoc separator (`\n\n `) between
+         * appended content fragments.
+         */
+        private fun isBlankLineSeparator(text: String): Boolean =
+            text == DescriptionOwner.BLANK_LINE.contents
+
+        /** Return `true` if [text] starts with a recognized block-level HTML open tag name. */
+        private fun startsWithBlockHtmlLine(text: String): Boolean {
+            val trimmed = text.trimStart('\n', ' ', '\t')
+            if (!trimmed.startsWith('<')) return false
+            var nameEnd = 1
+            while (nameEnd < trimmed.length && isHtmlTagNameChar(trimmed[nameEnd])) {
+                nameEnd++
+            }
+            if (nameEnd == 1) return false
+            val tagName = trimmed.substring(1, nameEnd).lowercase(Locale.ROOT)
+            val isPre = tagName == "pre"
+            if (!isPre && tagName !in HTML_TYPE_6_TAGS) return false
+            if (nameEnd == trimmed.length) return true
+            val c = trimmed[nameEnd]
+            return c == '>' ||
+                isMarkdownWhitespace(c) ||
+                (!isPre && c == '/' && nameEnd + 1 < trimmed.length && trimmed[nameEnd + 1] == '>')
+        }
+
+        /**
+         * Return the updated `<pre>` state after processing [text], inspecting the last
+         * tag-boundary-delimited `<pre` or `</pre` occurrence so `<prefix>`, `<pre/foo>`, and
+         * self-closing `<pre/>` are ignored and same-line `</pre> ... <pre>` leaves `<pre>` open.
+         */
+        private fun updateInPreState(text: String, currentlyInPre: Boolean): Boolean {
+            val lastMatch = PRE_TAG_REGEX.findAll(text).lastOrNull() ?: return currentlyInPre
+            return lastMatch.value[1] != '/'
+        }
+
+        /** Remove all trailing `'\n'` characters from [sb] in place. */
+        private fun trimTrailingNewlines(sb: StringBuilder) {
+            while (sb.isNotEmpty() && sb[sb.lastIndex] == '\n') {
+                sb.setLength(sb.length - 1)
+            }
+        }
+
+        /**
+         * Matches opening `<pre` and closing `</pre` tags followed by a CommonMark §4.6 Type 1
+         * tag-name boundary (ASCII whitespace, `'>'`, or end of string — excluding `'/>'`).
+         */
+        private val PRE_TAG_REGEX = Regex("</?pre(?=[ \t\n\r\u000C>]|$)", RegexOption.IGNORE_CASE)
     }
 }
