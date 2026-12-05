@@ -25,6 +25,15 @@ import org.commonmark.node.Node
 import org.commonmark.node.Paragraph
 import org.commonmark.node.SourceSpan
 
+/** A targeted verbatim replacement over [MarkdownContent.expandedSource] for `PRESERVE` mode. */
+internal data class MarkdownSourcePatch(
+    /** Inclusive character range to replace in the target `expandedSource`. */
+    val range: IntRange,
+
+    /** Verbatim Markdown text substituted for [range] in `PRESERVE` mode. */
+    val replacement: String,
+)
+
 /**
  * Parsed JEP 467 Markdown documentation section wrapping a normalized `org.commonmark` [Document].
  *
@@ -45,6 +54,9 @@ internal class MarkdownContent(
 
     /** Conditional [FlagStateSpan] intervals preserved from `{@if}` expansion. */
     val flagStateSpans: List<FlagStateSpan> = emptyList(),
+
+    /** Optional targeted source patches applied for `PRESERVE` output. */
+    val sourcePatches: List<MarkdownSourcePatch> = emptyList(),
 ) {
     /** `true` when [document] contains no rendered blocks. */
     val isEmpty: Boolean

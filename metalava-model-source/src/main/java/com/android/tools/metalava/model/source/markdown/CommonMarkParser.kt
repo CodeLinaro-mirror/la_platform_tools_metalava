@@ -1854,14 +1854,30 @@ internal object CommonMarkParser {
         return false
     }
 
+    /**
+     * Inverse of `MarkdownCommentPrinter.escapeReferenceBrackets(escapeTrailingBackslash = true)`
+     * so escaped brackets and backslash runs preceding `[`, `]`, or the closing delimiter
+     * round-trip idempotently.
+     */
     private fun unescapeReferenceBrackets(raw: String): String {
         if ('\\' !in raw) return raw
-        val sb = StringBuilder(raw.length)
+        val len = raw.length
+        val sb = StringBuilder(len)
         var i = 0
-        while (i < raw.length) {
-            if (raw[i] == '\\' && i + 1 < raw.length && (raw[i + 1] == '[' || raw[i + 1] == ']')) {
-                sb.append(raw[i + 1])
-                i += 2
+        while (i < len) {
+            if (raw[i] == '\\') {
+                val runStart = i
+                while (i < len && raw[i] == '\\') i++
+                val count = i - runStart
+                if (i < len && (raw[i] == '[' || raw[i] == ']')) {
+                    repeat(count / 2) { sb.append('\\') }
+                    sb.append(raw[i])
+                    i++
+                } else if (i == len) {
+                    repeat(count / 2) { sb.append('\\') }
+                } else {
+                    sb.append(raw, runStart, i)
+                }
             } else {
                 sb.append(raw[i])
                 i++
