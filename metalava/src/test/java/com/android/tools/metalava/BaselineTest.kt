@@ -17,9 +17,9 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFiles.source
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.cli.lint.ARG_API_LINT
 import com.android.tools.metalava.model.text.FileFormat
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
 import java.io.File
@@ -32,10 +32,10 @@ class BaselineTest : DriverTest() {
             format = FileFormat.V2,
             extraArguments =
                 hiddenIssues(
-                    Issues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                 ) +
                     errorIssues(
-                        Issues.REFERENCES_HIDDEN,
+                        ApiAnalysisIssues.REFERENCES_HIDDEN,
                     ),
             baselineTestInfo =
                 BaselineTestInfo(

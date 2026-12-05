@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava
 
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.lint.DefaultLintErrorMessage
 import com.android.tools.metalava.model.provider.Capability
@@ -330,7 +331,7 @@ class DefaultReporterTest : DriverTest() {
                 override val fileLocation = FileLocation.UNKNOWN
                 override val baselineKey: BaselineKey = BaselineKey.UNKNOWN
 
-                override fun suppressedIssues() = setOf(Issues.HIDDEN_SUPERCLASS.name)
+                override fun suppressedIssues() = setOf(ApiAnalysisIssues.HIDDEN_SUPERCLASS.name)
             }
         val suppressedFile = temporaryFolder.newFile("suppressed.txt")
         val stringWriter = StringWriter()
@@ -352,7 +353,7 @@ class DefaultReporterTest : DriverTest() {
                     )
 
                 reporter.report(
-                    Issues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                     fakeReportable,
                     "HIDDEN_SUPERCLASS",
                 )

@@ -21,14 +21,10 @@ object Issues : IssueSet() {
         get() = IssueRegistry.default.all
 
     // Issues in javadoc generation
-    val HIDDEN_SUPERCLASS by issue(Severity.WARNING, Category.DOCUMENTATION)
-    val DEPRECATED by issue(Severity.HIDDEN, Category.DOCUMENTATION)
     val IO_ERROR by issue(Severity.ERROR)
-    val PRIVATE_SUPERCLASS by issue(Severity.WARNING, Category.DOCUMENTATION)
     val NULLABLE by issue(Severity.HIDDEN, Category.DOCUMENTATION)
     val INT_DEF by issue(Severity.HIDDEN, Category.DOCUMENTATION)
     val REQUIRES_PERMISSION by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val REQUIRES_SYSTEM_PERMISSION by issue(Severity.HIDDEN, Category.DOCUMENTATION)
     val BROADCAST_BEHAVIOR by issue(Severity.ERROR, Category.DOCUMENTATION)
     val SDK_CONSTANT by issue(Severity.ERROR, Category.DOCUMENTATION)
     val TODO by issue(Severity.ERROR, Category.DOCUMENTATION)
@@ -51,25 +47,14 @@ object Issues : IssueSet() {
     val UNMATCHED_MERGE_ANNOTATION by issue(Severity.ERROR, Category.API_LINT)
     val INCONSISTENT_MERGE_ANNOTATION by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.API_LINT)
 
-    // The plan is for this to be set as an error once (1) existing code is marked as @deprecated
-    // and (2) the principle is adopted by the API council
-    val REFERENCES_DEPRECATED by issue(Severity.HIDDEN, Category.API_LINT)
-
     val INVALID_NULLABILITY_ANNOTATION by issue(Severity.ERROR)
-    val REFERENCES_HIDDEN by issue(Severity.ERROR, Category.API_LINT)
     val INVALID_NULLABILITY_ANNOTATION_WARNING by issue(Severity.WARNING)
-    // The plan is for this to be set as an error once (1) existing code is marked as @deprecated
-    // and (2) the principle is adopted by the API council
-    val EXTENDS_DEPRECATED by issue(Severity.HIDDEN, Category.API_LINT)
     val FORBIDDEN_TAG by issue(Severity.ERROR, Category.DOCUMENTATION)
     val MISSING_COLUMN by issue(Severity.WARNING, Category.DOCUMENTATION)
-    val HIDDEN_ABSTRACT_METHOD by issue(Severity.ERROR, Category.API_LINT)
-    val HIDDEN_ABSTRACT_METHOD_IN_INTERFACE by issue(Severity.HIDDEN, Category.API_LINT)
 
     val MULTIPLE_FLAGGING by issue(Severity.ERROR, Category.API_LINT)
     val CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED by issue(Severity.HIDDEN, Category.API_LINT)
     val MISSING_ENVIRONMENTS_VALUE by issue(Severity.ERROR, Category.API_LINT)
-    val INHERIT_CHANGES_SIGNATURE by issue(Severity.WARNING_ERROR_WHEN_NEW)
 
     /**
      * Reported when an API element was added in an older SDK extension version but is missing from

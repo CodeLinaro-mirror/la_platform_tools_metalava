@@ -49,5 +49,6 @@ setUpVerifyPublishedArtifactsTask(
             "RemovedClass",
             "ArrayReturn",
             "ParseError",
+            "HiddenSuperclass",
         ),
 )

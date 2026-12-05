@@ -21,12 +21,12 @@ import com.android.tools.metalava.ARG_SHOW_ANNOTATION
 import com.android.tools.metalava.ARG_SHOW_UNANNOTATED
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.cli.common.ARG_ERROR_CATEGORY
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.nonNullSource
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.restrictToSource
 import com.android.tools.metalava.suppressLintSource
 import com.android.tools.metalava.systemApiSource
@@ -3003,7 +3003,7 @@ class CompatibilityCheckTest : DriverTest() {
                 ),
             extraArguments =
                 hiddenIssues(
-                    Issues.REFERENCES_HIDDEN,
+                    ApiAnalysisIssues.REFERENCES_HIDDEN,
                 ),
         )
     }

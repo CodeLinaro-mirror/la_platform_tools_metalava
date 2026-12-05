@@ -24,7 +24,6 @@ import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SkeletonClassItem
-import com.android.tools.metalava.reporter.Issues
 import java.util.IdentityHashMap
 
 /**
@@ -326,7 +325,7 @@ class HiddenAspectsInheritor(
                 // the current.txt (which will show the equivalent of stubDesc) won't actually match
                 // the ABI of the library (because call sites will reference runtimeDesc).
                 reporter.report(
-                    Issues.INHERIT_CHANGES_SIGNATURE,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
                     it,
                     "Explicitly override $it in $cls, or hide it in ${it.containingClass};" +
                         " it cannot be implicitly inherited as API from the hidden super class" +

@@ -17,10 +17,10 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFiles.base64gzip
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.TestFileCacheRule
 import com.android.tools.metalava.testing.cacheIn
 import com.android.tools.metalava.testing.jarFromSources
@@ -697,7 +697,7 @@ class KeepFileTest : DriverTest() {
                 ),
             extraArguments =
                 hiddenIssues(
-                    Issues.INHERIT_CHANGES_SIGNATURE,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
                 ),
             proguard =
                 """
@@ -986,7 +986,7 @@ class KeepFileTest : DriverTest() {
             extraArguments =
                 proguardFormat2Arguments +
                     hiddenIssues(
-                        Issues.INHERIT_CHANGES_SIGNATURE,
+                        ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
                     ),
             proguard =
                 """

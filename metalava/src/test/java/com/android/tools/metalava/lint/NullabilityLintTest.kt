@@ -18,12 +18,12 @@ package com.android.tools.metalava.lint
 
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.libcoreNonNullSource
 import com.android.tools.metalava.libcoreNullableSource
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.nonNullSource
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.suppressLintSource
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
@@ -265,7 +265,7 @@ class NullabilityLintTest : DriverTest() {
                 ),
             extraArguments =
                 hiddenIssues(
-                    Issues.INHERIT_CHANGES_SIGNATURE,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
                 ),
         )
     }

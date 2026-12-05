@@ -17,6 +17,7 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFile
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.config.ApiFlagActionConfig.Mutability.IMMUTABLE
 import com.android.tools.metalava.config.ApiFlagActionConfig.Status.ENABLED
@@ -28,7 +29,6 @@ import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.model.ANDROID_ANNOTATION_PACKAGE
 import com.android.tools.metalava.model.ANDROID_REQUIRES_FLAG
 import com.android.tools.metalava.model.text.FileFormat
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownJarFiles
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
@@ -3007,7 +3007,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     }
                 """
             ),
-            extraArguments = hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+            extraArguments = hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
             previouslyReleasedApi =
                 mapOf(
                     Surface.PUBLIC to

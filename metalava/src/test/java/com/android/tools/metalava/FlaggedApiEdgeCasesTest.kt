@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava
 
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.cli.common.ARG_STUB_PACKAGES
 import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
@@ -24,7 +25,6 @@ import com.android.tools.metalava.model.ANDROID_SYSTEM_API
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.text.FileFormat
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownSourceFiles.flaggedApiSource
 import com.android.tools.metalava.testing.KnownSourceFiles.requiresFlagSource
 import com.android.tools.metalava.testing.java
@@ -7457,9 +7457,9 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     "--hide",
                     CompatibilityIssues.CHANGED_THROWS.name,
                     "--hide",
-                    Issues.HIDDEN_SUPERCLASS.name,
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS.name,
                     "--hide",
-                    Issues.REFERENCES_HIDDEN.name,
+                    ApiAnalysisIssues.REFERENCES_HIDDEN.name,
                 ),
             format = FileFormat.V2,
         )
@@ -7976,7 +7976,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
-            extraArguments = arrayOf("--hide", Issues.HIDDEN_SUPERCLASS.name),
+            extraArguments = arrayOf("--hide", ApiAnalysisIssues.HIDDEN_SUPERCLASS.name),
             checkCompilation = true,
             sourceFiles =
                 arrayOf(
@@ -8737,7 +8737,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.HIDDEN_SUPERCLASS.name,
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS.name,
                 ),
             expectedApiSignature =
                 """

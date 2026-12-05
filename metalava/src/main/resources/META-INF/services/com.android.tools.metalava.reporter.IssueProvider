@@ -17,3 +17,4 @@
 com.android.tools.metalava.compatibility.CompatibilityIssueProvider
 com.android.tools.metalava.lint.ApiLintIssueProvider
 com.android.tools.metalava.manifest.ManifestIssueProvider
+com.android.tools.metalava.api.ApiAnalysisIssueProvider

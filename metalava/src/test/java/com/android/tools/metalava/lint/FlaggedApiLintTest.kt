@@ -22,10 +22,10 @@ import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
 import com.android.tools.metalava.androidRestrictedForEnvironment
 import com.android.tools.metalava.androidXRestrictedForEnvironment
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.requiresPermissionSource
 import com.android.tools.metalava.testing.KnownJarFiles
 import com.android.tools.metalava.testing.KnownSourceFiles
@@ -293,7 +293,7 @@ class FlaggedApiLintTest : DriverTest() {
                 ),
             extraArguments =
                 hiddenIssues(
-                    Issues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                 ),
         )
     }
@@ -494,7 +494,7 @@ class FlaggedApiLintTest : DriverTest() {
                 ),
             extraArguments =
                 hiddenIssues(
-                    Issues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                 ),
             checkCompilation = true,
         )
@@ -2085,7 +2085,8 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(ApiLintIssues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) +
+                    hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
         )
     }
 
@@ -2237,7 +2238,8 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(ApiLintIssues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) +
+                    hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
         )
     }
 
@@ -2589,7 +2591,8 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(ApiLintIssues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) +
+                    hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
         )
     }
 
@@ -2972,7 +2975,8 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(ApiLintIssues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) +
+                    hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
         )
     }
 

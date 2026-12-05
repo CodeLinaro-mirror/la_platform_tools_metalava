@@ -51,7 +51,6 @@ import com.android.tools.metalava.model.source.doc.DocContentPredicates
 import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
 import com.android.tools.metalava.permission.getRequiresPermissionProxy
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
 import java.util.Locale
@@ -332,7 +331,7 @@ class ApiAnalyzer(
                     }
 
                     reporter.report(
-                        Issues.REQUIRES_SYSTEM_PERMISSION,
+                        ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION,
                         method,
                         "Permission '$permission' is not defined by manifest ${config.manifest}."
                     )
@@ -350,7 +349,7 @@ class ApiAnalyzer(
             }
             if (any && missing.size == values.size) {
                 reporter.report(
-                    Issues.REQUIRES_SYSTEM_PERMISSION,
+                    ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION,
                     method,
                     "None of the permissions ${missing.joinToString()} are defined by manifest " +
                         "${config.manifest}."
@@ -361,7 +360,7 @@ class ApiAnalyzer(
                 hasAnnotation = false
             } else if (any && nonSystem.isNotEmpty() || !any && system.isEmpty()) {
                 reporter.report(
-                    Issues.REQUIRES_SYSTEM_PERMISSION,
+                    ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION,
                     method,
                     "Method '" +
                         method.name +
@@ -374,7 +373,7 @@ class ApiAnalyzer(
 
         if (!hasAnnotation) {
             reporter.report(
-                Issues.REQUIRES_SYSTEM_PERMISSION,
+                ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION,
                 method,
                 "Method '" + method.name + "' must be protected with a system permission."
             )
@@ -388,7 +387,7 @@ class ApiAnalyzer(
         }
 
         val checkSystemPermissions =
-            !reporter.isSuppressed(Issues.REQUIRES_SYSTEM_PERMISSION) &&
+            !reporter.isSuppressed(ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION) &&
                 config.apiSurfaceName == "system" &&
                 !config.manifest.isEmpty()
 
@@ -493,7 +492,7 @@ class ApiAnalyzer(
                     if (!m.isApiCandidate()) {
                         if (publiclyConstructable && effectiveM.modifiers.isAbstract) {
                             reporter.report(
-                                Issues.HIDDEN_ABSTRACT_METHOD,
+                                ApiAnalysisIssues.HIDDEN_ABSTRACT_METHOD,
                                 m,
                                 "${m.name} cannot be hidden and abstract when " +
                                     "${cl.simpleName} has a visible constructor, in case a " +
@@ -505,7 +504,7 @@ class ApiAnalyzer(
                                 effectiveM.modifiers.isAbstract
                         ) {
                             reporter.report(
-                                Issues.HIDDEN_ABSTRACT_METHOD_IN_INTERFACE,
+                                ApiAnalysisIssues.HIDDEN_ABSTRACT_METHOD_IN_INTERFACE,
                                 m,
                                 "${m.name} cannot be hidden and abstract when " +
                                     "${cl.simpleName} is a non-sealed interface, in case a " +
@@ -518,7 +517,7 @@ class ApiAnalyzer(
                         // don't bother reporting deprecated methods unless they are public and
                         // explicitly marked as deprecated.
                         reporter.report(
-                            Issues.DEPRECATED,
+                            ApiAnalysisIssues.DEPRECATED,
                             m,
                             "Method " + cl.qualifiedName + "." + m.name + " is deprecated"
                         )
@@ -534,7 +533,7 @@ class ApiAnalyzer(
                     val s = cl.effectiveSuperClass()
                     if (s?.isEffectivelyDeprecatedForStripping() == true) {
                         reporter.report(
-                            Issues.EXTENDS_DEPRECATED,
+                            ApiAnalysisIssues.EXTENDS_DEPRECATED,
                             cl,
                             "Extending deprecated super class $s from ${cl.qualifiedName}: this class should also be deprecated"
                         )
@@ -545,7 +544,7 @@ class ApiAnalyzer(
                             t.resolveClass(codebase)?.isEffectivelyDeprecatedForStripping() == true
                         ) {
                             reporter.report(
-                                Issues.EXTENDS_DEPRECATED,
+                                ApiAnalysisIssues.EXTENDS_DEPRECATED,
                                 cl,
                                 "Implementing interface of deprecated type $t in ${cl.qualifiedName}: this class should also be deprecated"
                             )
@@ -554,7 +553,11 @@ class ApiAnalyzer(
                 }
             } else if (effectiveCl.originallyDeprecated) {
                 // not hidden, but deprecated
-                reporter.report(Issues.DEPRECATED, cl, "Class ${cl.qualifiedName} is deprecated")
+                reporter.report(
+                    ApiAnalysisIssues.DEPRECATED,
+                    cl,
+                    "Class ${cl.qualifiedName} is deprecated"
+                )
             }
         }
     }
@@ -606,7 +609,7 @@ class ApiAnalyzer(
                                 ?.isEffectivelyDeprecatedForStripping() == true
                         ) {
                             reporter.report(
-                                Issues.REFERENCES_DEPRECATED,
+                                ApiAnalysisIssues.REFERENCES_DEPRECATED,
                                 containingMethod,
                                 "$usage references deprecated type $classType in ${containingClass.qualifiedName}.${containingMethod.name}(): this method should also be deprecated"
                             )

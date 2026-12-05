@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.cli.common
 
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.config.IssueConfig
 import com.android.tools.metalava.config.IssueConfig.SeverityConfig
@@ -26,7 +27,6 @@ import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.reporter.IssueConfiguration
 import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.IssueSet
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Issues.Category
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.Severity
@@ -185,22 +185,22 @@ class IssueReportingOptionsTest :
             // Make sure the two issues both default to warning.
             val baseConfiguration = IssueConfiguration()
             baseConfiguration.assertSeverity(
-                Issues.HIDDEN_SUPERCLASS,
+                ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                 expectedSeverity = Severity.WARNING,
             )
             baseConfiguration.assertSeverity(
-                Issues.PRIVATE_SUPERCLASS,
+                ApiAnalysisIssues.PRIVATE_SUPERCLASS,
                 expectedSeverity = Severity.WARNING,
             )
 
             // Now make sure the issues fine.
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.HIDDEN_SUPERCLASS,
+                ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                 expectedSeverity = Severity.HIDDEN,
             )
             issueConfiguration.assertSeverity(
-                Issues.PRIVATE_SUPERCLASS,
+                ApiAnalysisIssues.PRIVATE_SUPERCLASS,
                 expectedSeverity = Severity.ERROR,
             )
         }

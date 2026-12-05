@@ -36,7 +36,6 @@ import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.api.surface.ApiReferenceStrategy
 import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
 import com.android.tools.metalava.model.api.surface.ReferenceKind
-import com.android.tools.metalava.reporter.Issues
 
 /** Determines all the [ClassItem]s that are part of the API. */
 internal class ApiContents(
@@ -145,7 +144,7 @@ internal class ApiContents(
         val result = referenceStrategy.checkReference(from, cl, ReferenceKind.CODE)
         if (result is ReferenceCheckResult.Invalid) {
             reporter.report(
-                Issues.REFERENCES_HIDDEN,
+                ApiAnalysisIssues.REFERENCES_HIDDEN,
                 from,
                 "Class ${cl.qualifiedName} is ${result.reasonLabel} but was referenced ($usage) from public ${from.describe()}"
             )
@@ -215,7 +214,7 @@ internal class ApiContents(
                     superItem.qualifiedName in directSuperItems
                 ) {
                     reporter.report(
-                        Issues.HIDDEN_SUPERCLASS,
+                        ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                         cl,
                         "Public class " +
                             cl.qualifiedName +
@@ -226,7 +225,7 @@ internal class ApiContents(
             } else {
                 if (superItem.isPrivate && superItem.origin != ClassOrigin.CLASS_PATH) {
                     reporter.report(
-                        Issues.PRIVATE_SUPERCLASS,
+                        ApiAnalysisIssues.PRIVATE_SUPERCLASS,
                         cl,
                         "Public class " +
                             cl.qualifiedName +

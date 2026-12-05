@@ -20,7 +20,6 @@ import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.metalava.ARG_API_SURFACE
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.requiresPermissionSource
 import com.android.tools.metalava.systemServiceSource
 import com.android.tools.metalava.testing.java
@@ -43,7 +42,7 @@ class SystemServiceCheckTest : DriverTest() {
                     "system",
                 ) +
                     errorIssues(
-                        Issues.REQUIRES_SYSTEM_PERMISSION,
+                        ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION,
                     ),
             sourceFiles = sourceFiles,
             manifest = manifest,
