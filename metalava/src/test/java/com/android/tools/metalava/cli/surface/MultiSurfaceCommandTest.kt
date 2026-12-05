@@ -45,8 +45,6 @@ import org.junit.Test
 class MultiSurfaceCommandTest : BaseMultiSurfaceCommandTest() {
     private val expectedSingleSurfaceHelp =
         """
-            The multi-surface command is currently experimental
-
             Usage: metalava multi-surface single-surface [options]
 
               Performs operations on a single API surface.
@@ -117,11 +115,9 @@ class MultiSurfaceCommandTest : BaseMultiSurfaceCommandTest() {
             expectedStdout = expectedSingleSurfaceHelp
 
             verify {
-                val sharedOptions =
-                    requireNotNull(
-                        command.currentContext.findObject<MultiSurfaceCommand.SharedOptions>()
-                    )
-                assertNull(sharedOptions.environmentManager)
+                // In Clikt 5, eager `--help` on a subcommand throws PrintHelpMessage before the
+                // parent MultiSurfaceCommand.run() executes, so SharedOptions is never created.
+                assertNull(command.currentContext.findObject<MultiSurfaceCommand.SharedOptions>())
             }
         }
     }

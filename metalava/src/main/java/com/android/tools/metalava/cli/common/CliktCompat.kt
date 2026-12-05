@@ -16,20 +16,28 @@
 
 package com.android.tools.metalava.cli.common
 
-import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.CoreCliktCommand
+import com.github.ajalt.clikt.core.FileNotFound
+import com.github.ajalt.clikt.core.MultiUsageError
 import com.github.ajalt.clikt.core.NoSuchOption
 import com.github.ajalt.clikt.core.ParameterHolder
 import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.PrintMessage
 import com.github.ajalt.clikt.core.UsageError
-import com.github.ajalt.clikt.output.CliktConsole
 import com.github.ajalt.clikt.output.HelpFormatter
 import com.github.ajalt.clikt.output.Localization
+import com.github.ajalt.clikt.output.ParameterFormatter
 import com.github.ajalt.clikt.parameters.options.Option as CliktOption
 import com.github.ajalt.clikt.parameters.options.OptionDelegate
+import com.github.ajalt.clikt.parameters.options.help
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.switch
+import com.github.ajalt.clikt.parameters.options.transformAll
+import com.github.ajalt.clikt.parsers.CommandLineParser
+import java.io.File
+import java.io.IOException
+import java.util.IdentityHashMap
 
 // Temporary compatibility layer for incremental Clikt 3 -> Clikt 5 migration.
 // TODO(b/593758618): Inline and remove once Metalava, Android, and Google3 are all on Clikt 5.
@@ -38,36 +46,31 @@ import com.github.ajalt.clikt.parameters.options.switch
  * Alias for Clikt's concrete command base class (`CliktCommand` in Clikt 3, `CoreCliktCommand` in
  * Clikt 5).
  */
-typealias MetalavaCliktCommand = CliktCommand
+typealias MetalavaCliktCommand = CoreCliktCommand
 
 /**
- * Temporary base class bridging Clikt 3's [CliktCommand] constructor parameters to Clikt 5's
- * `CoreCliktCommand` overridable methods and properties.
+ * Temporary base class bridging Clikt 3's `CliktCommand` constructor parameters to Clikt 5's
+ * [CoreCliktCommand] overridable methods and properties.
  */
 abstract class CompatCliktCommand(
     help: String = "",
     epilog: String = "",
     name: String? = null,
-    invokeWithoutSubcommand: Boolean = false,
-    printHelpOnEmptyArgs: Boolean = false,
-    helpTags: Map<String, String> = emptyMap(),
-    autoCompleteEnvvar: String? = "",
-    allowMultipleSubcommands: Boolean = false,
-    treatUnknownOptionsAsArgs: Boolean = false,
-    hiddenFromHelp: Boolean = false,
-) :
-    CliktCommand(
-        help = help,
-        epilog = epilog,
-        name = name,
-        invokeWithoutSubcommand = invokeWithoutSubcommand,
-        printHelpOnEmptyArgs = printHelpOnEmptyArgs,
-        helpTags = helpTags,
-        autoCompleteEnvvar = autoCompleteEnvvar,
-        allowMultipleSubcommands = allowMultipleSubcommands,
-        treatUnknownOptionsAsArgs = treatUnknownOptionsAsArgs,
-        hidden = hiddenFromHelp,
-    )
+    override val invokeWithoutSubcommand: Boolean = false,
+    override val printHelpOnEmptyArgs: Boolean = false,
+    override val helpTags: Map<String, String> = emptyMap(),
+    override val autoCompleteEnvvar: String? = "",
+    override val allowMultipleSubcommands: Boolean = false,
+    override val treatUnknownOptionsAsArgs: Boolean = false,
+    override val hiddenFromHelp: Boolean = false,
+) : CoreCliktCommand(name = name) {
+    private val commandHelpText: String = help
+    private val commandHelpEpilogText: String = epilog
+
+    override fun help(context: Context): String = commandHelpText
+
+    override fun helpEpilog(context: Context): String = commandHelpEpilogText
+}
 
 /**
  * Parses [argv] and invokes this command.
@@ -76,34 +79,60 @@ abstract class CompatCliktCommand(
  * function in Clikt 5.
  */
 internal fun MetalavaCliktCommand.parseClikt(argv: Array<String>) {
-    parse(argv)
+    val result = CommandLineParser.parse(this, argv.asList())
+    val emittedMessageCounts = IdentityHashMap<CoreCliktCommand, Int>()
+    CommandLineParser.run(result.invocation) { command ->
+        // Clikt 5's CoreCliktCommand / CommandLineParser.run records extra messages (such as
+        // deprecation warnings) in BaseCliktCommand.messages without automatically printing or
+        // clearing them between repeated subcommand invocations. Track emitted counts per command
+        // instance so each message is printed at most once when printExtraMessages is enabled.
+        val messages = command.messages
+        val alreadyEmitted = emittedMessageCounts[command] ?: 0
+        if (command.currentContext.printExtraMessages) {
+            for (i in alreadyEmitted until messages.size) {
+                command.echo(messages[i], err = true)
+            }
+        }
+        emittedMessageCounts[command] = messages.size
+        command.run()
+    }
 }
 
 /** Creates a [PrintHelpMessage] for this command. */
 internal fun MetalavaCliktCommand.printHelpMessageCompat(error: Boolean = false): PrintHelpMessage =
-    PrintHelpMessage(this, error)
+    PrintHelpMessage(currentContext, error = error)
 
 /** Returns the formatted help text for this command. */
-internal fun MetalavaCliktCommand.formattedHelpCompat(): String = getFormattedHelp()
+internal fun MetalavaCliktCommand.formattedHelpCompat(): String = getFormattedHelp().orEmpty()
 
 /** Returns the formatted help text for a caught [PrintHelpMessage]. */
-@Suppress("UNUSED_PARAMETER")
 internal fun PrintHelpMessage.formattedHelpCompat(fallbackCommand: MetalavaCliktCommand): String =
-    command.getFormattedHelp()
+    (context?.command ?: fallbackCommand).getFormattedHelp().orEmpty()
 
 /** Exit code associated with a caught [PrintMessage]. */
 internal val PrintMessage.exitCodeCompat: Int
-    get() = if (error) 1 else 0
+    get() = statusCode
 
 /** Formats a [UsageError] with its usage line and error message. */
-internal fun MetalavaCliktCommand.formatUsageErrorCompat(e: UsageError): String = e.helpMessage()
+internal fun MetalavaCliktCommand.formatUsageErrorCompat(e: UsageError): String {
+    // Clikt 5's MultiUsageError.buildOrNull leaves MultiUsageError.context null while each
+    // underlying error retains the failing subcommand's context.
+    val errorContext =
+        e.context
+            ?: (e as? MultiUsageError)?.errors?.firstNotNullOfOrNull { it.context }
+            ?: currentContext
+    return errorContext.command.getFormattedHelp(e).orEmpty()
+}
 
 /** Formats a [NoSuchOption] error along with the full help for the failing command. */
 internal fun MetalavaCliktCommand.formatNoSuchOptionErrorCompat(e: NoSuchOption): String =
     buildString {
         val errorContext = e.context ?: currentContext
-        e.message?.let { append(errorContext.localization.usageError(it)).append("\n\n") }
-        append(errorContext.command.getFormattedHelp())
+        append(errorContext.localization.usageError())
+        append(" ")
+        append(e.formatMessage(errorContext.localization, ParameterFormatter.Plain))
+        append("\n\n")
+        append(errorContext.command.getFormattedHelp().orEmpty())
     }
 
 /**
@@ -114,17 +143,30 @@ internal abstract class CompatHelpFormatter(
     protected val localization: Localization,
 ) : HelpFormatter {
 
-    override fun formatUsage(
-        parameters: List<HelpFormatter.ParameterHelp>,
-        programName: String,
-    ): String = formatUsageOutput(parameters, programName)
-
     override fun formatHelp(
+        error: UsageError?,
         prolog: String,
         epilog: String,
         parameters: List<HelpFormatter.ParameterHelp>,
         programName: String,
-    ): String = formatHelpOutput(prolog, epilog, parameters, programName)
+    ): String {
+        if (error != null) {
+            return buildString {
+                append(formatUsageOutput(parameters, programName))
+                append("\n\n")
+                append(renderError(error))
+            }
+        }
+        return formatHelpOutput(prolog, epilog, parameters, programName)
+    }
+
+    /** Formats one or more [UsageError]s using [localization]. */
+    private fun renderError(error: UsageError): String {
+        val errors = (error as? MultiUsageError)?.errors ?: listOf(error)
+        return errors.joinToString("\n") {
+            "${localization.usageError()} ${it.formatMessage(localization, ParameterFormatter.Plain)}"
+        }
+    }
 
     /** Formats the usage line for [parameters] and [programName]. */
     protected abstract fun formatUsageOutput(
@@ -151,40 +193,42 @@ internal abstract class CompatHelpFormatter(
  * `Context.Builder.helpFormatter` property to Clikt 5's lazy `(Context) -> HelpFormatter` lambda.
  */
 internal fun Context.Builder.setHelpFormatterCompat(factory: (Localization) -> HelpFormatter) {
-    helpFormatter = factory(localization)
+    helpFormatter = { context -> factory(context.localization) }
 }
 
 /**
  * Configures JVM console output and `@argfile` expansion, bridging Clikt 3's `CliktConsole` /
- * `expandArgumentFiles` to Clikt 5 `CoreCliktCommand`'s explicit `echoMessage`, `readArgumentFile`,
+ * `expandArgumentFiles` to Clikt 5 [CoreCliktCommand]'s explicit `echoMessage`, `readArgumentFile`,
  * `readEnvvar`, and `exitProcess` callbacks.
  */
 internal fun Context.Builder.configureJvmEnvironmentCompat(
     executionEnvironment: ExecutionEnvironment? = null,
     expandArgFiles: Boolean = true,
 ) {
-    if (executionEnvironment != null) {
-        val stdout = executionEnvironment.stdout
-        val stderr = executionEnvironment.stderr
-        console =
-            object : CliktConsole {
-                override val lineSeparator: String
-                    get() = "\n"
-
-                override fun print(text: String, error: Boolean) {
-                    if (error) {
-                        stderr.print(text)
-                    } else {
-                        stdout.print(text)
-                    }
-                }
-
-                override fun promptForLine(prompt: String, hideInput: Boolean): String? {
-                    TODO("Not required")
+    echoMessage = { _, message, trailingNewline, err ->
+        val text = if (trailingNewline) "${message ?: ""}\n" else "${message ?: ""}"
+        if (executionEnvironment != null) {
+            val writer = if (err) executionEnvironment.stderr else executionEnvironment.stdout
+            writer.print(text)
+        } else {
+            val stream = if (err) System.err else System.out
+            stream.print(text)
+        }
+    }
+    readArgumentFile =
+        if (expandArgFiles) {
+            { filename ->
+                try {
+                    File(filename).readText()
+                } catch (_: IOException) {
+                    throw FileNotFound(filename)
                 }
             }
-    }
-    expandArgumentFiles = expandArgFiles
+        } else {
+            null
+        }
+    readEnvvar = System::getenv
+    exitProcess = { kotlin.system.exitProcess(it) }
 }
 
 /**
@@ -198,7 +242,23 @@ internal fun <T : Any> ParameterHolder.eagerSwitchOption(
     name: String,
     help: String = "",
     vararg choices: Pair<String, T>,
-): OptionDelegate<T?> = option(name, help = help).switch(*choices)
+): OptionDelegate<T?> {
+    var cachedValue: Pair<Context, T>? = null
+    return option(name, help = help, eager = true).switch(*choices).transformAll { values ->
+        // Clikt 5's OptionGroup.finalize re-finalizes eager options with an empty invocation
+        // list during finalizeCommand after finalizeEagerOptions already processed them. Cache
+        // the eager result keyed by Context identity on this option instance so it is preserved
+        // within the same parse, does not leak across nested contexts (which share Context.data),
+        // and is cleared on the next parse's fresh Context.
+        val resolved = values.lastOrNull()
+        if (resolved != null) {
+            cachedValue = context to resolved
+            resolved
+        } else {
+            cachedValue?.takeIf { it.first === context }?.second
+        }
+    }
+}
 
 /**
  * Creates a [SideEffectOption] whose help text may depend on the Clikt [Context] (required in Clikt
@@ -208,15 +268,23 @@ internal fun ParameterHolder.sideEffectOptionWithLazyHelp(
     names: Array<out String>,
     helpProvider: (Context?) -> String,
     action: SideEffectAction,
-): SideEffectOption = sideEffectOption(names = names, help = helpProvider(null), action = action)
+): SideEffectOption =
+    option(names = names)
+        .help { helpProvider(context) }
+        .copy(
+            transformValue = { this.action(it) },
+            transformEach = {},
+            transformAll = {},
+            validator = {},
+        )
 
 /** Returns the help text of this [CliktOption]. */
-@Suppress("UNUSED_PARAMETER")
-internal fun CliktOption.optionHelpCompat(context: Context?): String = optionHelp
+internal fun CliktOption.optionHelpCompat(context: Context?): String =
+    optionHelp(requireNotNull(context))
 
 /** Returns `true` if this option accepts multiple values per invocation. */
 internal val HelpFormatter.ParameterHelp.Option.isRepeatableCompat: Boolean
-    get() = nvalues > 1
+    get() = nvalues.last > 1
 
 /** Constructs a [HelpFormatter.ParameterHelp.Option] in tests across Clikt 3 and Clikt 5. */
 internal fun createOptionHelpParamCompat(
@@ -233,7 +301,9 @@ internal fun createOptionHelpParamCompat(
         secondaryNames = secondaryNames,
         metavar = metavar,
         help = help,
-        nvalues = nvalues,
+        nvalues = nvalues..nvalues,
         tags = tags,
+        acceptsNumberValueWithoutName = false,
+        acceptsUnattachedValue = true,
         groupName = groupName,
     )

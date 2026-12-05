@@ -26,7 +26,7 @@ dependencies {
     implementation(project(":metalava-testing"))
 
     // Needed for the update baseline command.
-    implementation(libs.clikt5) {
+    implementation(libs.clikt) {
         // Exclude Clikt 5's transitive kotlin-stdlib:2.3.0 so Metalava stays on Kotlin 2.2.x.
         exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
     }
