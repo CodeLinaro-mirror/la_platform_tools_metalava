@@ -464,3 +464,13 @@ internal fun isHtmlTagNameChar(c: Char): Boolean = isAsciiLetter(c) || c in '0'.
 /** Return `true` if [c] is CommonMark ASCII whitespace (` `, `\t`, `\n`, `\r`, `\u000C`). */
 internal fun isMarkdownWhitespace(c: Char): Boolean =
     c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000C'
+
+/**
+ * Return `true` if [offset] starts a strict inline Javadoc tag `{@<letter>` (with no whitespace
+ * between `{@` and the ASCII letter tag name), bounded by [limit].
+ */
+internal fun isStrictInlineTagStartAt(text: String, offset: Int, limit: Int): Boolean =
+    offset + 2 < limit &&
+        text[offset] == '{' &&
+        text[offset + 1] == '@' &&
+        isAsciiLetter(text[offset + 2])

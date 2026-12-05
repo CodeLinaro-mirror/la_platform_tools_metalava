@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.model.source.markdown
 
-import com.android.tools.metalava.model.source.doc.isAsciiLetter
 import com.android.tools.metalava.model.source.markdown.GfmTableBlock.TableAlignment
 import java.util.Locale
 import org.commonmark.node.Block
@@ -524,16 +523,6 @@ private constructor(
             }
             return result
         }
-
-        /**
-         * Return `true` if [offset] starts a strict inline Javadoc tag `{@<letter>` (with no
-         * whitespace between `@` and the tag name).
-         */
-        private fun isStrictInlineTagStartAt(text: String, offset: Int, limit: Int): Boolean =
-            offset + 2 < limit &&
-                text[offset] == '{' &&
-                text[offset + 1] == '@' &&
-                isAsciiLetter(text[offset + 2])
 
         /**
          * Compute the matching closing `}` offset for every `{` in `[from, limit)` in a single

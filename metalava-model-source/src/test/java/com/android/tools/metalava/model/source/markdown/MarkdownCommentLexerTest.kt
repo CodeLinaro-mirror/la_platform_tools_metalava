@@ -21,6 +21,7 @@ import com.android.tools.metalava.model.source.doc.DocCommentTokenType
 import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
 import com.android.tools.metalava.reporter.Issues
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Test
 
 class MarkdownCommentLexerTest : BaseDocCommentTest() {
@@ -472,6 +473,143 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `inline tags use raw balanced braces regardless of backticks or backslash escapes`() {
+        val escapedBraceInCode =
+            """
+                /// Returns {@code \}} and {@literal \}}.
+                /// @param x ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Returns {@code \\}} and {@literal \\}}.",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x ok",
+            ),
+            tokenize(escapedBraceInCode),
+        )
+
+        val snippetWithBacktick =
+            """
+                /// {@snippet :
+                ///   // note: `
+                /// }
+                /// @param x uses `code`
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "{@snippet :\n  // note: `\n}",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x uses `code`",
+            ),
+            tokenize(snippetWithBacktick),
+        )
+
+        val linkWithBacktick =
+            """
+                /// {@link Foo label with `}
+                /// @param x uses `code`
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "{@link Foo label with `}",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x uses `code`",
+            ),
+            tokenize(linkWithBacktick),
+        )
+
+        val linkWithEscapedClosingBrace =
+            """
+                /// {@link Foo
+                /// @param x desc
+                /// \}
+                /// @param y desc
+            """
+                .trimIndent()
+        val issues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "{@link Foo\n@param x desc\n\\}",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "y desc",
+            ),
+            tokenize(linkWithEscapedClosingBrace, issues),
+        )
+        assertEquals(1, issues.size)
+        assertTrue(issues[0].contains("block tag '@param' cannot be used inside an inline tag"))
+    }
+
+    @Test
+    fun `unclosed inline tag recovery preserves post-blank indented and fenced code blocks`() {
+        val indentedAfterUnclosed =
+            """
+                /// Broken {@link Foo
+                ///
+                ///     @Override
+                ///     void bar() {}
+                ///
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Broken {@link Foo\n\n    @Override\n    void bar() {}",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(indentedAfterUnclosed),
+        )
+
+        val fencedAfterUnclosed =
+            """
+                /// Broken {@link Foo
+                ///
+                /// ```java
+                /// @Override
+                /// ```
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Broken {@link Foo\n\n```java\n@Override\n```",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(fencedAfterUnclosed),
+        )
+    }
+
+    @Test
+    fun `unclosed inline tag in ATX heading does not leak onto following lines`() {
+        val raw =
+            """
+                /// # Heading {@link Foo
+                /// @param x desc
+                /// }
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "# Heading {@link Foo",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x desc\n}",
+            ),
+            tokenize(raw),
+        )
+    }
+
+    @Test
     fun `basic description and block tags`() {
         val raw =
             """
@@ -652,6 +790,43 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `opaque inline code and literal tags ignore backticks and backslash escapes`() {
+        val withBacktickInCode =
+            """
+                /// Returns {@code `} for a backtick.
+                /// @param x a `quoted` value
+            """
+                .trimIndent()
+        val backtickIssues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Returns {@code `} for a backtick.",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x a `quoted` value",
+            ),
+            tokenize(withBacktickInCode, backtickIssues),
+        )
+        assertEquals(emptyList(), backtickIssues)
+
+        val nestedLiteralInSummary =
+            """
+                /// {@summary Returns {@literal `} for a backtick.}
+                /// @param x a `quoted` value
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "{@summary Returns {@literal `} for a backtick.}",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x a `quoted` value",
+            ),
+            tokenize(nestedLiteralInSummary),
+        )
+    }
+
+    @Test
     fun `unmatched backtick does not cross paragraph-interrupting block constructs`() {
         val beforeFence =
             """
@@ -820,6 +995,67 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `unclosed inline tag recovery uses balanced braces`() {
+        val unclosed =
+            """
+                /// Broken {@link Foo
+                /// @param x description
+            """
+                .trimIndent()
+        val unclosedIssues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Broken {@link Foo",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x description",
+            ),
+            tokenize(unclosed, unclosedIssues),
+        )
+        assertEquals(emptyList(), unclosedIssues)
+
+        // With balanced-`{}` lookahead (matching `DocCommentLexer`), a later unmatched `}` closes
+        // the open `{@link` and diagnoses the enclosed `@param`.
+        val closedLater =
+            """
+                /// Broken {@link Foo
+                /// @param x use } here
+            """
+                .trimIndent()
+        val closedIssues = mutableListOf<String>()
+        assertEquals(
+            listOf("DESCRIPTION" to "Broken {@link Foo\n@param x use } here"),
+            tokenize(closedLater, closedIssues),
+        )
+        assertEquals(1, closedIssues.size)
+        assertTrue(
+            closedIssues[0].contains("block tag '@param' cannot be used inside an inline tag")
+        )
+    }
+
+    @Test
+    fun `closing multi-line inline tag after blank line resumes paragraph state`() {
+        val raw =
+            """
+                /// See {@link
+                ///
+                /// Foo}
+                ///     @return bar
+            """
+                .trimIndent()
+
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "See {@link\n\nFoo}",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "bar",
+            ),
+            tokenize(raw),
+        )
+    }
+
+    @Test
     fun `empty list item closes after a second blank line`() {
         val emptyClosed =
             """
@@ -937,6 +1173,33 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
                 "DESCRIPTION" to "x a `quoted` value",
             ),
             tokenize(beforeBlockTag),
+        )
+
+        // Inside an inline tag, scanning uses raw balanced `{}` so a stray backtick on a later
+        // line neither hides the closing `}` during lookahead nor leaks past `}` onto `@return`.
+        val headingInBraceLookahead =
+            """
+                /// {@link Foo
+                /// @param x
+                /// # Heading with `
+                /// }
+                /// Unrelated `
+                /// @return ok
+            """
+                .trimIndent()
+        val lookaheadIssues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "{@link Foo\n@param x\n# Heading with `\n}\nUnrelated `",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(headingInBraceLookahead, lookaheadIssues),
+        )
+        assertEquals(1, lookaheadIssues.size)
+        assertTrue(
+            lookaheadIssues[0].contains("block tag '@param' cannot be used inside an inline tag")
         )
 
         // Matched code span on the heading line still closes before a trailing unmatched backtick.
@@ -1198,5 +1461,20 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
             ),
             tokenize(blankClosesDeferredQuote),
         )
+    }
+
+    @Test
+    fun `whitespace after inline tag opener does not start an inline tag`() {
+        for (opener in listOf("{@ foo", "{@\tcode")) {
+            val raw = "/// $opener\n/// @param x desc\n/// }"
+            val issues = mutableListOf<String>()
+            val tokens = tokenize(raw, issues)
+            assertEquals(emptyList(), issues, "opener=$opener")
+            assertEquals(
+                1,
+                tokens.count { it == ("BLOCK_TAG_NAME" to "param") },
+                "opener=$opener",
+            )
+        }
     }
 }

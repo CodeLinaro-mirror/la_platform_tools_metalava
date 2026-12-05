@@ -58,8 +58,8 @@ private sealed interface LexerContainer {
  * Markdown comments into main descriptions and block tag sections without allocating a normalized
  * copy or offset tables in Stage 1.
  *
- * Suppresses `@tag` recognition inside:
- * - Blockquotes (`>`).
+ * Suppresses `@tag` recognition inside matched blockquotes (`>`) and list items, and suppresses
+ * both `@tag` and `{@...}` recognition inside:
  * - Fenced code blocks (` ``` ` / `~~~`), including fences nested inside blockquotes or lists.
  * - Indented code blocks (`>= containerIndent + 4` columns when not continuing a paragraph,
  *   including after ATX headings, Setext heading underlines, thematic breaks, and closed HTML
@@ -70,7 +70,7 @@ private sealed interface LexerContainer {
  *   immediately following tags such as `<p>...</p>` without a blank line remain recognized.
  * - Multi-line inline backtick code spans (when a matching closing run exists before a blank line
  *   or paragraph-interrupting block construct).
- * - Backslash-escaped prefixes such as `\@param`.
+ * - Backslash-escaped prefixes such as `\@param` (outside `{@...}` inline tags).
  *
  * @param text raw `///` Markdown comment text (supporting `\r\n`, `\n`, and `\r` line endings).
  * @param startInclusive inclusive start offset in [text].
@@ -111,10 +111,13 @@ internal class MarkdownCommentLexer(
     /** Backtick count of an active multi-line inline code span (`0` when none). */
     private var scanCodeSpanTickCount: Int = 0
 
+    /** Nesting depth of open `{@...}` inline tags during [tokenizeDescription]. */
+    private var scanInlineTagBraceDepth: Int = 0
+
     /**
      * Scans description text until the next line-starting block tag (outside code blocks/spans) or
      * [endExclusive], respecting Markdown containers, fenced/indented code blocks, HTML blocks
-     * (Types 1–5), and multi-line inline code spans.
+     * (Types 1–5), multi-line inline code spans, and `{@...}` inline tags.
      */
     override fun tokenizeDescription(): Token {
         // `tokenizeIfAfterTrueBranch()` sets `atLineStart = true` after crossing a newline and
@@ -125,6 +128,7 @@ internal class MarkdownCommentLexer(
             }
         }
         val descStart = index
+        scanInlineTagBraceDepth = 0
         scanCodeSpanTickCount = 0
         var inParagraph = false
         var fenceChar = '\u0000'
@@ -145,6 +149,8 @@ internal class MarkdownCommentLexer(
                 }
             val cursor = lineCursor
             cursor.reset(contentStart, lineEnd)
+
+            var allowBlockStructure = scanInlineTagBraceDepth == 0
 
             // Match existing open Markdown containers (blockquotes and list items) from outer to
             // inner.
@@ -180,7 +186,7 @@ internal class MarkdownCommentLexer(
             }
 
             // Inside a fenced code block: only a matching closing fence can end it; all `@tag`
-            // characters inside are literal code.
+            // and `{@...}` characters inside are literal code.
             if (fenceChar != '\u0000') {
                 if (isClosingFenceLine(cursor, fenceChar, fenceLen, maxIndent = 3)) {
                     fenceChar = '\u0000'
@@ -192,7 +198,8 @@ internal class MarkdownCommentLexer(
             }
 
             // Inside a CommonMark §4.6 HTML block (Types 1–5): only its explicit closing delimiter
-            // ends it; blank lines do not close it, and `@tag` inside is literal HTML.
+            // ends it; blank lines do not close it, and `@tag` and `{@...}` inside are literal
+            // HTML.
             if (htmlBlockType != 0) {
                 if (matchesHtmlBlockEndType1To5(htmlBlockType, text, cursor.offset, lineEnd)) {
                     htmlBlockType = 0
@@ -215,6 +222,23 @@ internal class MarkdownCommentLexer(
                 continue
             }
 
+            // After a blank line, if an open inline tag has no closing `}` before `endExclusive`,
+            // recover before checking indented code or block starters so post-blank code blocks
+            // and containers are not bypassed (matching Stage 2 `maskInlineTagBlankLines()`).
+            if (
+                !isMidLineOpening &&
+                    !inParagraph &&
+                    scanCodeSpanTickCount == 0 &&
+                    scanInlineTagBraceDepth > 0 &&
+                    !allowBlockStructure &&
+                    !hasClosingInlineBrace(cursor.offset, scanInlineTagBraceDepth)
+            ) {
+                scanInlineTagBraceDepth = 0
+                popContainersTo(containers, matchedContainers)
+                unmatchedClosed = true
+                allowBlockStructure = true
+            }
+
             // Determine whether this line starts an indented code block relative to the active
             // container.
             val relativeIndent = cursor.indentToNextNonSpace()
@@ -222,10 +246,11 @@ internal class MarkdownCommentLexer(
                 !isMidLineOpening &&
                     !inParagraph &&
                     scanCodeSpanTickCount == 0 &&
+                    allowBlockStructure &&
                     relativeIndent >= 4
 
             if (isIndentedCodeLine) {
-                // Indented code block suppresses block tags.
+                // Indented code block suppresses block tags and inline tags.
                 advancePastLineEnd(lineEnd)
                 continue
             }
@@ -236,7 +261,42 @@ internal class MarkdownCommentLexer(
                 val firstNonSpace = cursor.nextNonSpaceOffset()
                 val atOffset = if (isBlockTagAt(firstNonSpace)) firstNonSpace else -1
 
-                if (atOffset >= 0) {
+                if (scanInlineTagBraceDepth > 0) {
+                    if (
+                        atOffset >= 0 &&
+                            !hasClosingInlineBrace(
+                                contentStart,
+                                scanInlineTagBraceDepth,
+                            )
+                    ) {
+                        // Unclosed `{@...` before a real block tag: reset inline tag state and
+                        // close any deferred unmatched containers so the following block tag is
+                        // recognized.
+                        scanInlineTagBraceDepth = 0
+                        popContainersTo(containers, 0)
+                        unmatchedClosed = true
+                        allowBlockStructure = true
+                    } else {
+                        if (atOffset >= 0) {
+                            popContainersTo(containers, 0)
+                            unmatchedClosed = true
+                            reportBlockTagInsideInlineTag(atOffset)
+                        }
+                        // Stay inside inline tag and scan the line. Mark `inParagraph = true`
+                        // because this line is non-blank.
+                        inParagraph = true
+                        index = contentStart
+                        scanInlineLine(
+                            lineEnd = lineEnd,
+                            containers = containers,
+                            codeSpanEndExclusive = endExclusive,
+                        )
+                        advancePastLineEnd(lineEnd)
+                        continue
+                    }
+                }
+
+                if (scanInlineTagBraceDepth == 0 && atOffset >= 0) {
                     val trimmedEnd = trimTrailingRawLines(descStart, lineStart)
                     index = atOffset
                     mode = BlockTagLexerMode.BLOCK_TAG_START
@@ -254,11 +314,11 @@ internal class MarkdownCommentLexer(
 
             // Open any new nested Markdown containers (`>` blockquotes and list items), fenced code
             // blocks, or HTML blocks (Types 1–5) on this line when not continuing a multi-line code
-            // span.
+            // span or inline tag.
             var openedFence = false
             var openedHtmlBlock = false
             var lineBreaksParagraph = false
-            if (scanCodeSpanTickCount == 0) {
+            if (scanCodeSpanTickCount == 0 && allowBlockStructure) {
                 fun closeUnmatchedIfNeeded() {
                     if (!unmatchedClosed) {
                         popContainersTo(containers, matchedContainers)
@@ -383,6 +443,7 @@ internal class MarkdownCommentLexer(
             // container, skip inline scanning.
             if (
                 scanCodeSpanTickCount == 0 &&
+                    allowBlockStructure &&
                     (cursor.isBlankFromHere() ||
                         (!inParagraph &&
                             (!isMidLineOpening || containers.isNotEmpty()) &&
@@ -395,7 +456,7 @@ internal class MarkdownCommentLexer(
 
             inParagraph = !lineBreaksParagraph
 
-            // Scan inline code spans and backslash escapes on the line. Bound
+            // Scan inline code spans, backslash escapes, and `{@...}` tags on the line. Bound
             // backtick lookahead to `lineEnd` on single-line leaf blocks (such as ATX headings) so
             // an unmatched backtick cannot cross onto subsequent lines.
             index = cursor.offset
@@ -405,6 +466,9 @@ internal class MarkdownCommentLexer(
                 containers = containers,
                 codeSpanEndExclusive = codeSpanEndExclusive,
             )
+            if (lineBreaksParagraph) {
+                scanInlineTagBraceDepth = 0
+            }
             advancePastLineEnd(lineEnd)
         }
 
@@ -421,8 +485,9 @@ internal class MarkdownCommentLexer(
     }
 
     /**
-     * Scans characters from [index] up to [lineEnd], updating [scanCodeSpanTickCount] in place.
-     * Backtick code-span lookahead is bounded by [codeSpanEndExclusive].
+     * Scans characters from [index] up to [lineEnd], updating [scanCodeSpanTickCount], and
+     * [scanInlineTagBraceDepth] in place. Backtick code-span lookahead is bounded by
+     * [codeSpanEndExclusive].
      */
     private fun scanInlineLine(
         lineEnd: Int,
@@ -448,29 +513,55 @@ internal class MarkdownCommentLexer(
 
             when (c) {
                 '\\' -> {
-                    // Backslash escapes ASCII punctuation (e.g. `` \` ``, `\@`).
-                    if (index + 1 < lineEnd && isAsciiPunctuation(text[index + 1])) {
+                    // Backslash escapes ASCII punctuation (e.g. `\{`, `` \` ``, `\@`) outside
+                    // `{@...}` inline tags, matching raw balanced-`{}` scanning in Stage 2.
+                    if (
+                        scanInlineTagBraceDepth == 0 &&
+                            index + 1 < lineEnd &&
+                            isAsciiPunctuation(text[index + 1])
+                    ) {
                         index += 2
                     } else {
                         index++
                     }
                 }
                 '`' -> {
-                    val runStart = index
-                    while (index < lineEnd && text[index] == '`') {
+                    if (scanInlineTagBraceDepth > 0) {
+                        index++
+                    } else {
+                        val runStart = index
+                        while (index < lineEnd && text[index] == '`') {
+                            index++
+                        }
+                        val tickCount = index - runStart
+                        if (
+                            hasMatchingBacktickRun(
+                                fromOffset = index,
+                                tickCount = tickCount,
+                                containers = containers,
+                                limit = codeSpanEndExclusive,
+                            )
+                        ) {
+                            scanCodeSpanTickCount = tickCount
+                        }
+                    }
+                }
+                '{' -> {
+                    if (scanInlineTagBraceDepth > 0) {
+                        scanInlineTagBraceDepth++
+                        index++
+                    } else if (isStrictInlineTagStartAt(text, index, endExclusive)) {
+                        scanInlineTagBraceDepth++
+                        index += 2
+                    } else {
                         index++
                     }
-                    val tickCount = index - runStart
-                    if (
-                        hasMatchingBacktickRun(
-                            fromOffset = index,
-                            tickCount = tickCount,
-                            containers = containers,
-                            limit = codeSpanEndExclusive,
-                        )
-                    ) {
-                        scanCodeSpanTickCount = tickCount
+                }
+                '}' -> {
+                    if (scanInlineTagBraceDepth > 0) {
+                        scanInlineTagBraceDepth--
                     }
+                    index++
                 }
                 else -> index++
             }
@@ -638,6 +729,43 @@ internal class MarkdownCommentLexer(
     /** Advance [index] past [lineEnd] and its `\r\n`, `\n`, or `\r` terminator if present. */
     private fun advancePastLineEnd(lineEnd: Int) {
         index = nextLineStartAfter(lineEnd)
+    }
+
+    /**
+     * Returns `true` if open inline tag(s) starting at normalized line content offset [fromIndex]
+     * have matching closing `}` brace(s) before [endExclusive], using balanced `{}` scanning
+     * matching `DocCommentLexer`.
+     */
+    private fun hasClosingInlineBrace(
+        fromIndex: Int,
+        currentInlineDepth: Int,
+    ): Boolean {
+        var depth = currentInlineDepth
+        var lineStart = fromIndex
+        var isFirstLine = true
+        while (lineStart < endExclusive) {
+            val lineEnd = findLineEnd(lineStart)
+            val contentStart =
+                if (isFirstLine) {
+                    isFirstLine = false
+                    lineStart
+                } else {
+                    findRawLineContentStart(text, lineStart, lineEnd, stripIndent)
+                }
+            var i = contentStart
+            while (i < lineEnd) {
+                when (text[i]) {
+                    '{' -> depth++
+                    '}' -> {
+                        depth--
+                        if (depth == 0) return true
+                    }
+                }
+                i++
+            }
+            lineStart = nextLineStartAfter(lineEnd)
+        }
+        return false
     }
 
     /**
