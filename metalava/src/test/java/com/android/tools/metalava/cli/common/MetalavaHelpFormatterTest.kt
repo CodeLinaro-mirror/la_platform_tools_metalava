@@ -19,10 +19,33 @@ package com.android.tools.metalava.cli.common
 import com.github.ajalt.clikt.core.BadParameterValue
 import com.github.ajalt.clikt.core.MultiUsageError
 import com.github.ajalt.clikt.core.NoSuchOption
+import com.github.ajalt.clikt.output.HelpFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MetalavaHelpFormatterTest {
+
+    /** Creates a [HelpFormatter.ParameterHelp.Option] with sensible defaults for layout tests. */
+    private fun createOptionHelpParam(
+        names: Set<String>,
+        secondaryNames: Set<String> = emptySet(),
+        metavar: String? = null,
+        help: String = "",
+        nvalues: Int = 0,
+        tags: Map<String, String> = emptyMap(),
+        groupName: String? = null,
+    ): HelpFormatter.ParameterHelp.Option =
+        HelpFormatter.ParameterHelp.Option(
+            names = names,
+            secondaryNames = secondaryNames,
+            metavar = metavar,
+            help = help,
+            nvalues = nvalues..nvalues,
+            tags = tags,
+            acceptsNumberValueWithoutName = false,
+            acceptsUnattachedValue = true,
+            groupName = groupName,
+        )
 
     @Test
     fun `aligns descriptions at fixed 41-column boundary`() {
@@ -34,11 +57,11 @@ class MetalavaHelpFormatterTest {
 
         val parameters =
             listOf(
-                createOptionHelpParamCompat(
+                createOptionHelpParam(
                     names = setOf(exactFitName),
                     help = "Fits on same line.",
                 ),
-                createOptionHelpParamCompat(
+                createOptionHelpParam(
                     names = setOf(overflowName),
                     help = "Starts on next line.",
                 ),
@@ -68,7 +91,7 @@ class MetalavaHelpFormatterTest {
         val formatter = MetalavaHelpFormatter({ stylingTerminal }, MetalavaLocalization())
         val parameters =
             listOf(
-                createOptionHelpParamCompat(
+                createOptionHelpParam(
                     names = setOf("-h", "--help"),
                     help = "Show this message and exit",
                 ),
@@ -103,7 +126,7 @@ class MetalavaHelpFormatterTest {
         val formatter = MetalavaHelpFormatter({ plainTerminal }, MetalavaLocalization())
         val parameters =
             listOf(
-                createOptionHelpParamCompat(
+                createOptionHelpParam(
                     names = setOf("--mode"),
                     metavar = "(alpha|beta)",
                     help = "Selects the mode.",

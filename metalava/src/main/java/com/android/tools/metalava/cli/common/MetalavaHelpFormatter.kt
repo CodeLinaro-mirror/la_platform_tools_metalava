@@ -320,7 +320,7 @@ internal open class MetalavaHelpFormatter(
             } else {
                 metavar
             }
-        return if (option.isRepeatableCompat) " $formattedMetavar..." else " $formattedMetavar"
+        return if (option.nvalues.last > 1) " $formattedMetavar..." else " $formattedMetavar"
     }
 
     /** Styles [help] for enum definitions and appends any visible help [tags]. */

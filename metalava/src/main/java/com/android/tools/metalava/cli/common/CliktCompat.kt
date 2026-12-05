@@ -21,19 +21,12 @@ import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.FileNotFound
 import com.github.ajalt.clikt.core.MultiUsageError
 import com.github.ajalt.clikt.core.NoSuchOption
-import com.github.ajalt.clikt.core.ParameterHolder
 import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.PrintMessage
 import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.output.HelpFormatter
 import com.github.ajalt.clikt.output.Localization
 import com.github.ajalt.clikt.output.ParameterFormatter
-import com.github.ajalt.clikt.parameters.options.Option as CliktOption
-import com.github.ajalt.clikt.parameters.options.OptionDelegate
-import com.github.ajalt.clikt.parameters.options.help
-import com.github.ajalt.clikt.parameters.options.option
-import com.github.ajalt.clikt.parameters.options.switch
-import com.github.ajalt.clikt.parameters.options.transformAll
 import com.github.ajalt.clikt.parsers.CommandLineParser
 import java.io.File
 import java.io.IOException
@@ -230,80 +223,3 @@ internal fun Context.Builder.configureJvmEnvironmentCompat(
     readEnvvar = System::getenv
     exitProcess = { kotlin.system.exitProcess(it) }
 }
-
-/**
- * Creates a switch option that is finalized eagerly in Clikt 5 so its value is available before
- * subcommand eager options (such as `--help`) run.
- *
- * In Clikt 3, parent commands finalize their options before subcommands are parsed, so a regular
- * [switch] option is already finalized before subcommand `--help` executes.
- */
-internal fun <T : Any> ParameterHolder.eagerSwitchOption(
-    name: String,
-    help: String = "",
-    vararg choices: Pair<String, T>,
-): OptionDelegate<T?> {
-    var cachedValue: Pair<Context, T>? = null
-    return option(name, help = help, eager = true).switch(*choices).transformAll { values ->
-        // Clikt 5's OptionGroup.finalize re-finalizes eager options with an empty invocation
-        // list during finalizeCommand after finalizeEagerOptions already processed them. Cache
-        // the eager result keyed by Context identity on this option instance so it is preserved
-        // within the same parse, does not leak across nested contexts (which share Context.data),
-        // and is cleared on the next parse's fresh Context.
-        val resolved = values.lastOrNull()
-        if (resolved != null) {
-            cachedValue = context to resolved
-            resolved
-        } else {
-            cachedValue?.takeIf { it.first === context }?.second
-        }
-    }
-}
-
-/**
- * Creates a [SideEffectOption] whose help text may depend on the Clikt [Context] (required in Clikt
- * 5 where `Option.optionHelp(context)` is a method rather than a property).
- */
-internal fun ParameterHolder.sideEffectOptionWithLazyHelp(
-    names: Array<out String>,
-    helpProvider: (Context?) -> String,
-    action: SideEffectAction,
-): SideEffectOption =
-    option(names = names)
-        .help { helpProvider(context) }
-        .copy(
-            transformValue = { this.action(it) },
-            transformEach = {},
-            transformAll = {},
-            validator = {},
-        )
-
-/** Returns the help text of this [CliktOption]. */
-internal fun CliktOption.optionHelpCompat(context: Context?): String =
-    optionHelp(requireNotNull(context))
-
-/** Returns `true` if this option accepts multiple values per invocation. */
-internal val HelpFormatter.ParameterHelp.Option.isRepeatableCompat: Boolean
-    get() = nvalues.last > 1
-
-/** Constructs a [HelpFormatter.ParameterHelp.Option] in tests across Clikt 3 and Clikt 5. */
-internal fun createOptionHelpParamCompat(
-    names: Set<String>,
-    secondaryNames: Set<String> = emptySet(),
-    metavar: String? = null,
-    help: String = "",
-    nvalues: Int = 0,
-    tags: Map<String, String> = emptyMap(),
-    groupName: String? = null,
-): HelpFormatter.ParameterHelp.Option =
-    HelpFormatter.ParameterHelp.Option(
-        names = names,
-        secondaryNames = secondaryNames,
-        metavar = metavar,
-        help = help,
-        nvalues = nvalues..nvalues,
-        tags = tags,
-        acceptsNumberValueWithoutName = false,
-        acceptsUnattachedValue = true,
-        groupName = groupName,
-    )

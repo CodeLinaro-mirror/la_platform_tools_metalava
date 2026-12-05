@@ -32,6 +32,7 @@ import com.github.ajalt.clikt.parameters.options.OptionWithValues
 import com.github.ajalt.clikt.parameters.options.RawOption
 import com.github.ajalt.clikt.parameters.options.convert
 import com.github.ajalt.clikt.parameters.options.default
+import com.github.ajalt.clikt.parameters.options.help
 import com.github.ajalt.clikt.parameters.options.multiple
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.split
@@ -600,19 +601,22 @@ fun ParameterHolder.compositeSideEffectOption(
             .flatMap { option -> option.names.map { it to option }.asSequence() }
             .toMap()
     val names = optionByName.keys.toTypedArray()
-    return sideEffectOptionWithLazyHelp(
-        names = names,
-        helpProvider = { context ->
+    return option(names = names)
+        .help {
             constructCompositeOptionHelp(
-                optionByName.values.map { it.optionHelpCompat(context) },
+                optionByName.values.map { it.optionHelp(context) },
             )
-        },
-        action = {
-            val option = optionByName[name]!!
-            val action = option.action
-            this.action(it)
-        },
-    )
+        }
+        .copy(
+            transformValue = {
+                val option = optionByName[name]!!
+                val action = option.action
+                this.action(it)
+            },
+            transformEach = {},
+            transformAll = {},
+            validator = {},
+        )
 }
 
 /**

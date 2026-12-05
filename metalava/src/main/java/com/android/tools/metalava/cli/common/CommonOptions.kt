@@ -16,9 +16,12 @@
 
 package com.android.tools.metalava.cli.common
 
+import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.parameters.options.deprecated
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parameters.options.switch
+import com.github.ajalt.clikt.parameters.options.transformAll
 
 const val ARG_COLOR = "--color"
 const val ARG_NO_COLOR = "--no-color"
@@ -39,6 +42,13 @@ const val ARG_REPEAT_ERRORS_MAX = "--repeat-errors-max"
 class CommonOptions : EarlyOptions() {
 
     /**
+     * Per-parse cache for [unsafeTerminal], keyed by [Context] identity so eager `--color` /
+     * `--no-color` results survive Clikt 5's `OptionGroup.finalize` without leaking across nested
+     * contexts (which share `Context.data`).
+     */
+    private var eagerTerminal: Pair<Context, Terminal>? = null
+
+    /**
      * Whether output should use terminal capabilities.
      *
      * This is unsafe to use when generating the help as the help may be being generated in response
@@ -48,17 +58,38 @@ class CommonOptions : EarlyOptions() {
      * instead.
      */
     internal val unsafeTerminal by
-        eagerSwitchOption(
-            "terminal",
-            help =
-                """
-                    Determine whether to use terminal capabilities to colorize and otherwise style
-                    the output. (default: true if ${"$"}TERM starts with `xterm` or ${"$"}COLORTERM is set)
-                """
-                    .trimIndent(),
-            ARG_COLOR to stylingTerminal,
-            ARG_NO_COLOR to plainTerminal,
-        )
+        option(
+                "terminal",
+                help =
+                    """
+                        Determine whether to use terminal capabilities to colorize and otherwise
+                        style the output. (default: true if ${"$"}TERM starts with `xterm` or
+                        ${"$"}COLORTERM is set)
+                    """
+                        .trimIndent(),
+
+                // Mark eager so root `--color` / `--no-color` is finalized before a subcommand's
+                // eager `--help` formats its help output.
+                eager = true,
+            )
+            .switch(
+                ARG_COLOR to stylingTerminal,
+                ARG_NO_COLOR to plainTerminal,
+            )
+            .transformAll { values ->
+                // Clikt 5's OptionGroup.finalize re-finalizes eager options with an empty
+                // invocation list during finalizeCommand after finalizeEagerOptions already
+                // processed them. Cache the eager result keyed by Context identity on this
+                // CommonOptions instance so it is preserved within the same parse and cleared on
+                // the next parse's fresh Context.
+                val resolved = values.lastOrNull()
+                if (resolved != null) {
+                    eagerTerminal = context to resolved
+                    resolved
+                } else {
+                    eagerTerminal?.takeIf { it.first === context }?.second
+                }
+            }
 
     /** A safe property for accessing the terminal. */
     val terminal by lazy {
