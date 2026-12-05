@@ -129,6 +129,174 @@ class CommonDocReferenceTest : BaseModelTest() {
 
     @SupportedInputFormats(InputFormat.JAVA)
     @Test
+    fun `Test @throws invalid non-Throwable classes`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Test {
+                            /**
+                             * @throws Object because object.
+                             * @throws String because string.
+                             * @throws PlainClass because class.
+                             * @throws MyInterface because interface.
+                             * @throws MyEnum because enum.
+                             * @throws MyAnnotation because annotation.
+                             * @throws MyRecord because record.
+                             * @throws HiddenPlainClass because hidden non-throwable.
+                             * @throws Throwable because throwable.
+                             * @throws CustomViolation because custom throwable.
+                             * @throws HiddenException because hidden throwable.
+                             * @exception PlainClass because exception alias.
+                             */
+                            public void method() {}
+
+                            public static class PlainClass {}
+                            public interface MyInterface {}
+                            public enum MyEnum { VALUE }
+                            public @interface MyAnnotation {}
+                            public record MyRecord(int x) {}
+                            /** @hide */
+                            public static class HiddenPlainClass {}
+                            public static class CustomViolation extends Throwable {}
+                            /** @hide */
+                            public static class HiddenException extends Exception {}
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(javaLanguageLevel = "17"),
+        ) {
+            val testClass = codebase.assertClass("test.pkg.Test")
+            val testMethod = testClass.methods.single()
+            testMethod.assertPrintedDocumentation(
+                // TODO(b/447588621): Non-Throwable classes should not be resolved and qualified.
+                expectedOutput =
+                    """
+                        /**
+                         * @throws java.lang.Object because object.
+                         * @throws java.lang.String because string.
+                         * @throws java.lang.Throwable because throwable.
+                         * @throws test.pkg.Test.CustomViolation because custom throwable.
+                         * @throws test.pkg.Test.HiddenException because hidden throwable.
+                         * @throws test.pkg.Test.HiddenPlainClass because hidden non-throwable.
+                         * @throws test.pkg.Test.MyAnnotation because annotation.
+                         * @throws test.pkg.Test.MyEnum because enum.
+                         * @throws test.pkg.Test.MyInterface because interface.
+                         * @throws test.pkg.Test.MyRecord because record.
+                         * @throws test.pkg.Test.PlainClass because class.
+                         * @throws test.pkg.Test.PlainClass because exception alias.
+                         */
+                    """,
+            )
+
+            // TODO(b/447588621): Should report InvalidDocThrowsType for non-Throwable classes
+            //  (and should not report HiddenDocReference for HiddenPlainClass).
+            assertAndRemoveReportedIssues(
+                """
+                    MAIN_SRC/src/test/pkg/Test.java:11:16: warning: Class test.pkg.Test.HiddenPlainClass is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:14:16: warning: Class test.pkg.Test.HiddenException is hidden (ErrorWhenNew) [HiddenDocReference]
+                """
+            )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test @throws valid and invalid type parameters`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        import java.io.IOException;
+                        public class Test<T, C extends CharSequence, E extends IOException> {
+                            /**
+                             * @throws T because unbounded.
+                             * @throws C because non-throwable bound.
+                             * @throws U because chained non-throwable bound.
+                             * @throws E because subclass of Throwable.
+                             * @throws F because chained throwable bound.
+                             * @throws I because intersection with Throwable.
+                             */
+                            public <U extends C, F extends E, I extends Exception & Runnable> void method() {}
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val testClass = codebase.assertClass("test.pkg.Test")
+            val testMethod = testClass.methods.single()
+            testMethod.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * @throws C because non-throwable bound.
+                         * @throws E because subclass of Throwable.
+                         * @throws F because chained throwable bound.
+                         * @throws I because intersection with Throwable.
+                         * @throws T because unbounded.
+                         * @throws U because chained non-throwable bound.
+                         */
+                    """,
+            )
+
+            // TODO(b/447588621): Should report InvalidDocThrowsType for T, C, and U.
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test @throws with unresolved external superclass or bound`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Test {
+                            /**
+                             * @throws MissingBaseException because external base class is not on classpath.
+                             * @throws M because external bound is not on classpath.
+                             * @throws M2 because unresolved leading bound with interface additional bound.
+                             * @throws A because non-throwable class bound with unresolved additional bound.
+                             * @throws B because interface bound with unresolved additional bound.
+                             */
+                            public <
+                                M extends external.MissingBase,
+                                M2 extends external.MissingBase & Runnable,
+                                A extends Number & external.MissingInterface,
+                                B extends CharSequence & external.MissingInterface>
+                            void method() {}
+
+                            public static class MissingBaseException extends external.MissingBase {}
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val testClass = codebase.assertClass("test.pkg.Test")
+            val testMethod = testClass.methods.single()
+            testMethod.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * @throws A because non-throwable class bound with unresolved additional bound.
+                         * @throws B because interface bound with unresolved additional bound.
+                         * @throws M because external bound is not on classpath.
+                         * @throws M2 because unresolved leading bound with interface additional bound.
+                         * @throws test.pkg.Test.MissingBaseException because external base class is not on classpath.
+                         */
+                    """,
+            )
+
+            // TODO(b/447588621): Should report InvalidDocThrowsType for A and B (while keeping
+            //  MissingBaseException, M, and M2 indeterminate).
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
     fun `Test link tag spread across multiple lines`() {
         runCodebaseTest(
             java(
