@@ -16,14 +16,14 @@
 
 package com.android.tools.metalava.cli.help
 
+import com.android.tools.metalava.cli.common.CompatCliktCommand
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.reporter.Issues.Issue
-import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.context
 import java.util.Locale
 
 class IssueCommand(val issue: Issue) :
-    CliktCommand(
+    CompatCliktCommand(
         name = issue.name,
         help =
             formatDataColumns(

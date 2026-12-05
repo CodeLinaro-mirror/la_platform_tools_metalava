@@ -18,7 +18,6 @@ package com.android.tools.metalava.cli.common
 
 import androidx.tracing.Tracer
 import com.android.tools.metalava.testing.BaseTemporaryFolderOwner
-import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
@@ -155,7 +154,7 @@ private class DependentGroupsProvider(
  *   [BaseOptionGroupTest.runTest] for more details.
  */
 private class MockCommand<O : OptionGroup>(factory: () -> O, includeDependentGroups: Boolean) :
-    CliktCommand() {
+    CompatCliktCommand() {
     val options by factory()
 
     /**

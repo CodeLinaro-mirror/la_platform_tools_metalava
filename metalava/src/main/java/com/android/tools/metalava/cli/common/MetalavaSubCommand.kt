@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.cli.common
 
-import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.context
 
 /** Base class for all sub-commands of [MetalavaCommand]. */
@@ -32,7 +31,7 @@ abstract class MetalavaSubCommand(
     /** Whether to allow more than one subcommand of this command to be run in one invocation. */
     allowMultipleSubcommands: Boolean = false,
 ) :
-    CliktCommand(
+    CompatCliktCommand(
         help = help,
         printHelpOnEmptyArgs = printHelpOnEmptyArgs,
         allowMultipleSubcommands = allowMultipleSubcommands,

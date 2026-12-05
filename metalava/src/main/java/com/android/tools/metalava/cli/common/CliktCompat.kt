@@ -26,3 +26,32 @@ import com.github.ajalt.clikt.core.CliktCommand
  * Clikt 5).
  */
 typealias MetalavaCliktCommand = CliktCommand
+
+/**
+ * Temporary base class bridging Clikt 3's [CliktCommand] constructor parameters to Clikt 5's
+ * `CoreCliktCommand` overridable methods and properties.
+ */
+abstract class CompatCliktCommand(
+    help: String = "",
+    epilog: String = "",
+    name: String? = null,
+    invokeWithoutSubcommand: Boolean = false,
+    printHelpOnEmptyArgs: Boolean = false,
+    helpTags: Map<String, String> = emptyMap(),
+    autoCompleteEnvvar: String? = "",
+    allowMultipleSubcommands: Boolean = false,
+    treatUnknownOptionsAsArgs: Boolean = false,
+    hiddenFromHelp: Boolean = false,
+) :
+    CliktCommand(
+        help = help,
+        epilog = epilog,
+        name = name,
+        invokeWithoutSubcommand = invokeWithoutSubcommand,
+        printHelpOnEmptyArgs = printHelpOnEmptyArgs,
+        helpTags = helpTags,
+        autoCompleteEnvvar = autoCompleteEnvvar,
+        allowMultipleSubcommands = allowMultipleSubcommands,
+        treatUnknownOptionsAsArgs = treatUnknownOptionsAsArgs,
+        hidden = hiddenFromHelp,
+    )

@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.cli.common
 
-import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
@@ -89,7 +88,7 @@ open class EarlyOptions : MetalavaOptionGroup() {
     }
 
     /** A command used to parse [EarlyOptions]. */
-    private class EarlyOptionCommand : CliktCommand(treatUnknownOptionsAsArgs = true) {
+    private class EarlyOptionCommand : CompatCliktCommand(treatUnknownOptionsAsArgs = true) {
         init {
             context {
                 // Ignore help options.

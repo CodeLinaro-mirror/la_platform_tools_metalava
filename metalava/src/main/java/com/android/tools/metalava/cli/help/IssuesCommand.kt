@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.cli.help
 
+import com.android.tools.metalava.cli.common.CompatCliktCommand
 import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
 import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.Terminal
@@ -23,7 +24,6 @@ import com.android.tools.metalava.cli.common.TerminalColor
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
 import com.android.tools.metalava.reporter.IssueRegistry
-import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.output.HelpFormatter
@@ -39,7 +39,7 @@ private const val NON_BREAKING_SPACE = "\u00A0"
 class IssuesCommand(
     private val issueRegistry: IssueRegistry = IssueRegistry.default,
 ) :
-    CliktCommand(
+    CompatCliktCommand(
         help = "Provides help related to issues and issue reporting",
         invokeWithoutSubcommand = true,
     ) {

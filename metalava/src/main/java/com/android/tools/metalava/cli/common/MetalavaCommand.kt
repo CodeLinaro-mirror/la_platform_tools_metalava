@@ -18,7 +18,6 @@ package com.android.tools.metalava.cli.common
 
 import androidx.tracing.Tracer
 import com.android.tools.metalava.trace
-import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.NoSuchOption
 import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.PrintMessage
@@ -52,7 +51,7 @@ open class MetalavaCommand(
     private val defaultCommandName: String? = null,
     internal val tracer: Tracer,
 ) :
-    CliktCommand(
+    CompatCliktCommand(
         // Gather all the options and arguments into a list so that they can be handled by some
         // non-Clikt option processor which it is assumed that the default command, if specified,
         // has.
@@ -64,7 +63,7 @@ open class MetalavaCommand(
             Extracts metadata from source code to generate artifacts such as the signature files,
             the SDK stub files, external annotations etc.
         """
-                .trimIndent()
+                .trimIndent(),
     ) {
 
     private val stdout = executionEnvironment.stdout

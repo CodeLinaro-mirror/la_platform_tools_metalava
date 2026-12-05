@@ -16,18 +16,18 @@
 
 package com.android.tools.metalava.cli.internal
 
+import com.android.tools.metalava.cli.common.CompatCliktCommand
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.cli.common.existingDir
 import com.android.tools.metalava.cli.common.newDir
-import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.parameters.arguments.argument
 import java.io.File
 
 /** See [RewriteAnnotations] for more details. */
 class MakeAnnotationsPackagePrivateCommand :
-    CliktCommand(
+    CompatCliktCommand(
         printHelpOnEmptyArgs = true,
-        hidden = true,
+        hiddenFromHelp = true,
         help =
             """
                 For a source directory full of annotation sources, generates corresponding package
