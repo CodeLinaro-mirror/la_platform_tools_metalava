@@ -16,6 +16,9 @@
 
 package com.android.tools.metalava.cli.common
 
+import com.github.ajalt.clikt.core.BadParameterValue
+import com.github.ajalt.clikt.core.MultiUsageError
+import com.github.ajalt.clikt.core.NoSuchOption
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -119,6 +122,35 @@ class MetalavaHelpFormatterTest {
                 prolog = "",
                 epilog = "",
                 parameters = parameters,
+                programName = "metalava",
+            ),
+        )
+    }
+
+    @Test
+    fun `formats MultiUsageError with one Error line per usage error`() {
+        val formatter = MetalavaHelpFormatter({ plainTerminal }, MetalavaLocalization())
+        val error =
+            MultiUsageError(
+                listOf(
+                    NoSuchOption("--unknown"),
+                    BadParameterValue("bad value"),
+                ),
+            )
+
+        assertEquals(
+            """
+                Usage: metalava
+
+                Error: no such option: "--unknown"
+                Error: Invalid value: bad value
+            """
+                .trimIndent(),
+            formatter.formatHelp(
+                error = error,
+                prolog = "",
+                epilog = "",
+                parameters = emptyList(),
                 programName = "metalava",
             ),
         )

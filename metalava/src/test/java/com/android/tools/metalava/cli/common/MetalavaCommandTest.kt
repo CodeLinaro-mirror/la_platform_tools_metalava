@@ -23,6 +23,7 @@ import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parameters.types.int
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -122,6 +123,46 @@ class MetalavaCommandTest :
 
         assertEquals("", stderr.toString())
         assertEquals("", stdout.toString())
+    }
+
+    /** Sub-command with two required arguments for testing `MultiUsageError` formatting. */
+    private class TwoArgCommand :
+        MetalavaSubCommand(help = "Sub-command.", printHelpOnEmptyArgs = false) {
+        val count by argument("<count>").int()
+        val target by argument("<target>")
+
+        override fun run() {
+            stdout.println("$count $target")
+        }
+    }
+
+    @Test
+    fun `Test sub-command MultiUsageError formats sub-command usage`() {
+        val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(TwoArgCommand())
+
+        val exception =
+            assertThrows(MetalavaCliException::class.java) {
+                command.processThrowCliException(arrayOf(ARG_NO_COLOR, "two-arg", "not-an-int"))
+            }
+
+        assertEquals(
+            """
+                Usage: metalava two-arg [options] <count> <target>
+
+                Error: Invalid value for "<count>": not-an-int is not a valid integer
+                Error: Missing argument "<target>"
+            """
+                .trimIndent(),
+            exception.stderr,
+        )
+        assertEquals("", stdout.toString())
+        assertEquals("", stderr.toString())
     }
 
     @Test
