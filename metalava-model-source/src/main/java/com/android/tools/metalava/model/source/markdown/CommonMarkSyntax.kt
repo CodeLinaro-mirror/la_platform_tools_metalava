@@ -393,6 +393,25 @@ internal fun matchListItemMarker(
 }
 
 /**
+ * Check if [offset] in [text] starts `{@if` (with no whitespace between `{@` and `if`, matching
+ * [com.android.tools.metalava.model.source.javadoc.JavadocLexer], and requiring a non-identifier
+ * character after `if`), returning the offset right after `if` or `-1`.
+ */
+internal fun matchInlineIfTagStart(text: String, offset: Int, limit: Int): Int =
+    if (
+        offset + 4 <= limit &&
+            text[offset] == '{' &&
+            text[offset + 1] == '@' &&
+            text[offset + 2] == 'i' &&
+            text[offset + 3] == 'f' &&
+            (offset + 4 == limit || !text[offset + 4].isJavaIdentifierPart())
+    ) {
+        offset + 4
+    } else {
+        -1
+    }
+
+/**
  * Advance through a parenthesized `@if (<expr>)` condition in `[start, limit)` of [text] starting
  * from [initialState] (`-1` when awaiting the opening `(`, or `> 0` for the active parenthesis
  * nesting depth).
