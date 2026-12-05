@@ -533,12 +533,15 @@ private class PostTransformDelegate<I, O>(
     override val value: O
         get() = transform(delegate.value)
 
+    // TODO(b/593758618): Remove suppression after upgrading to Clikt 5, which names the parameter
+    // `property`.
+    @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
     override fun provideDelegate(
         thisRef: ParameterHolder,
-        prop: KProperty<*>
+        property: KProperty<*>,
     ): ReadOnlyProperty<ParameterHolder, O> {
         // Make sure that the wrapped option has registered itself properly.
-        val providedDelegate = delegate.provideDelegate(thisRef, prop)
+        val providedDelegate = delegate.provideDelegate(thisRef, property)
         check(providedDelegate == delegate) {
             "expected $delegate to return itself but it returned $providedDelegate"
         }
@@ -689,14 +692,17 @@ private fun checkStructuredOptionNames(names: Set<String>) {
 class StructuredOptionName<T>(private val delegate: OptionDelegate<T>) :
     OptionDelegate<T> by delegate {
 
+    // TODO(b/593758618): Remove suppression after upgrading to Clikt 5, which names the parameter
+    // `property`.
+    @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
     override fun provideDelegate(
         thisRef: ParameterHolder,
-        prop: KProperty<*>
+        property: KProperty<*>,
     ): ReadOnlyProperty<ParameterHolder, T> {
         // If no names are provided then delegate this to the built-in method to infer the option
         // name as that name is guaranteed not to contain a ':'.
         if (names.isEmpty()) {
-            return delegate.provideDelegate(thisRef, prop)
+            return delegate.provideDelegate(thisRef, property)
         }
         require(secondaryNames.isEmpty()) {
             "Secondary option names are only allowed on flag options."
