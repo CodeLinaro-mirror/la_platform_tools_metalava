@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.model.doc.DocCommentOutputFormat
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
 import com.android.tools.metalava.model.doc.DocContentPredicate
@@ -84,12 +85,15 @@ interface ItemDocumentation {
     fun hasBlockTagOfType(blockTagType: String): Boolean
 
     /**
-     * Print the documentation to [writer].
+     * Print the documentation to [writer] using [outputFormat].
      *
      * The printed documentation will be suitable for use in a stub source file, i.e. references
      * will, where possible, be fully qualified.
      */
-    fun print(writer: PrintWriter)
+    fun print(
+        writer: PrintWriter,
+        outputFormat: DocCommentOutputFormat = DocCommentOutputFormat.HTML,
+    )
 
     /** Get the main description of the comment. */
     val mainDescription: DocContent?

@@ -18,7 +18,10 @@ package com.android.tools.metalava.model.source.doc
 
 import com.android.tools.metalava.model.api.flags.ApiFlagAction
 import com.android.tools.metalava.model.api.flags.FlagState
+import com.android.tools.metalava.model.doc.DocCommentOutputFormat
 import com.android.tools.metalava.model.source.javadoc.toOptionalJavadocContent
+import java.io.PrintWriter
+import java.io.StringWriter
 import kotlin.test.assertEquals
 import org.junit.Test
 
@@ -187,5 +190,19 @@ class DocCommentTest : BaseDocCommentTest() {
             ),
             context2.checkedReferences,
         )
+    }
+
+    @Test
+    fun `Test DocCommentOutputFormat print plumbing`() {
+        val (docComment, _) = createTestDocCommentAndContext("/** Simple Javadoc comment. */")
+
+        fun render(format: DocCommentOutputFormat): String {
+            val sw = StringWriter()
+            PrintWriter(sw).use { writer -> docComment.print(writer, format) }
+            return sw.toString().trim()
+        }
+
+        assertEquals("/** Simple Javadoc comment. */", render(DocCommentOutputFormat.HTML))
+        assertEquals("/** Simple Javadoc comment. */", render(DocCommentOutputFormat.PRESERVE))
     }
 }

@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.model.doc.DocCommentOutputFormat
 import com.android.tools.metalava.model.item.ClassMemberMask
 import com.android.tools.metalava.model.item.DefaultClassItem
 import com.android.tools.metalava.model.multiplatform.MultiplatformClassItem
@@ -363,9 +364,13 @@ interface Assertions {
     }
 
     /** Make sure when the documentation for [this] is printed that it matches [expectedOutput]. */
-    fun SelectableItem.assertPrintedDocumentation(expectedOutput: String, message: String? = null) {
+    fun SelectableItem.assertPrintedDocumentation(
+        expectedOutput: String,
+        message: String? = null,
+        outputFormat: DocCommentOutputFormat = DocCommentOutputFormat.HTML,
+    ) {
         val stringWriter = StringWriter()
-        PrintWriter(stringWriter).use { documentation?.print(it) }
+        PrintWriter(stringWriter).use { documentation?.print(it, outputFormat) }
         val actualOutput = stringWriter.toString().trimEnd()
         assertEquals(expectedOutput.trimIndent(), actualOutput, message)
     }

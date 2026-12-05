@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.source.doc
 
+import com.android.tools.metalava.model.doc.DocCommentOutputFormat
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocContentRewriter
@@ -111,6 +112,18 @@ internal interface DocComment {
      * it has been mutated since creation.
      */
     fun requiresSourceComment(): Boolean
+
+    /**
+     * Print this comment to [writer] using [outputFormat].
+     *
+     * If [mainDescriptionRewriter] is provided then it is applied to the [description] after fully
+     * qualifying but before printing.
+     */
+    fun print(
+        writer: PrintWriter,
+        outputFormat: DocCommentOutputFormat = DocCommentOutputFormat.HTML,
+        mainDescriptionRewriter: JavadocContentRewriter? = null,
+    ) = printAsJavadocComment(writer, mainDescriptionRewriter)
 
     /**
      * Print this as a Javadoc comment to [writer].

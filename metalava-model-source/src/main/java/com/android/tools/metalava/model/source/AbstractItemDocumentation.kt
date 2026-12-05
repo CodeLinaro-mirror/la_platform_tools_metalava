@@ -33,6 +33,7 @@ import com.android.tools.metalava.model.api.SurfaceSelectionRule
 import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
 import com.android.tools.metalava.model.api.surface.ReferenceKind
+import com.android.tools.metalava.model.doc.DocCommentOutputFormat
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
 import com.android.tools.metalava.model.doc.DocContentPredicate
@@ -396,7 +397,7 @@ internal abstract class AbstractItemDocumentation(
         return docComment.hasBlockTagOfType(blockTagType)
     }
 
-    override fun print(writer: PrintWriter) {
+    override fun print(writer: PrintWriter, outputFormat: DocCommentOutputFormat) {
         // Ensure [item.selectedApi] is initialized before stripping `@hide` tags below; otherwise,
         // if [print] is called before [item.selectedApi] has been accessed, resolving links while
         // printing would initialize [item.selectedApi] after `@hide` was removed.
@@ -410,11 +411,12 @@ internal abstract class AbstractItemDocumentation(
 
         checkDocumentationBeforePrinting()
 
-        // Print the docComment as Javadoc.
-        docComment.printAsJavadocComment(
-            writer,
+        // Print the docComment using the requested output format.
+        docComment.print(
+            writer = writer,
+            outputFormat = outputFormat,
             // Apply the [JavaSummaryTruncationWorkaround] to the main description.
-            mainDescriptionRewriter = JavaSummaryTruncationWorkaround.INSTANCE
+            mainDescriptionRewriter = JavaSummaryTruncationWorkaround.INSTANCE,
         )
     }
 
