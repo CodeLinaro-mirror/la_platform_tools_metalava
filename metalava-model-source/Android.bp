@@ -28,6 +28,7 @@ java_library_host {
         "metalava-api-model",
         "metalava-model",
         "metalava-reporter",
+        "prebuilts-metalava-commonmark",
         "prebuilts-metalava-tracing",
     ],
 }

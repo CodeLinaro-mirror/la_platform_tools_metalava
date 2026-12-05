@@ -26,6 +26,7 @@ plugins {
 dependencies {
     implementation(project(":metalava-reporter"))
     implementation(project(":metalava-model"))
+    implementation(libs.commonmark)
     api(libs.tracing)
 
     testFixturesImplementation(project(":metalava-model"))

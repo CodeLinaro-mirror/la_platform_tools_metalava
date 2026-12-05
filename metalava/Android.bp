@@ -47,6 +47,7 @@ java_library_host {
         "metalava-reporter",
 
         "prebuilts-metalava-clikt",
+        "prebuilts-metalava-commonmark",
         "prebuilts-metalava-gson",
         "prebuilts-metalava-tracing",
         "prebuilts-metalava-tracing-wire",
