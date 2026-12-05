@@ -35,6 +35,7 @@ import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.api.signature.SignatureInput
 import com.android.tools.metalava.api.signature.SignatureReader
 import com.google.common.truth.Truth.assertThat
@@ -1210,13 +1211,90 @@ class CodebaseApiDifferTest {
     }
 
     @Test
-    fun `modifier changes and implementation modifier filtering are tracked`() {
+    fun `visibility-only changes are tracked on classes constructors methods and fields`() {
         val oldApi =
             """
                 // Signature format: 5.0
                 package test.pkg {
-                  public class ModChange {
-                    ctor public ModChange();
+                  protected class VisClass {
+                    ctor protected VisClass();
+                  }
+                  public class CtorVisOnly {
+                    ctor protected CtorVisOnly();
+                  }
+                  public class MethodVisOnly {
+                    ctor public MethodVisOnly();
+                    method protected void run();
+                  }
+                  public class FieldVisOnly {
+                    ctor public FieldVisOnly();
+                    field public int value;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class VisClass {
+                    ctor protected VisClass();
+                  }
+                  public class CtorVisOnly {
+                    ctor public CtorVisOnly();
+                  }
+                  public class MethodVisOnly {
+                    ctor public MethodVisOnly();
+                    method public void run();
+                  }
+                  public class FieldVisOnly {
+                    ctor public FieldVisOnly();
+                    field protected int value;
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        val classVis = result.classChanges.getValue("VisClass").modifierChanges
+        assertThat(classVis.isEmpty).isFalse()
+        assertThat(classVis.addedModifiers).isEmpty()
+        assertThat(classVis.removedModifiers).isEmpty()
+        assertThat(classVis.hasVisibilityChanged()).isTrue()
+        assertThat(classVis.oldVisibility).isEqualTo(ApiVisibility.PROTECTED)
+        assertThat(classVis.newVisibility).isEqualTo(ApiVisibility.PUBLIC)
+
+        val ctorVis = result.constructorChanges.getValue("CtorVisOnly()").modifierChanges
+        assertThat(ctorVis.isEmpty).isFalse()
+        assertThat(ctorVis.addedModifiers).isEmpty()
+        assertThat(ctorVis.removedModifiers).isEmpty()
+        assertThat(ctorVis.hasVisibilityChanged()).isTrue()
+        assertThat(ctorVis.oldVisibility).isEqualTo(ApiVisibility.PROTECTED)
+        assertThat(ctorVis.newVisibility).isEqualTo(ApiVisibility.PUBLIC)
+
+        val methodVis = result.methodChanges.getValue("MethodVisOnly.run").modifierChanges
+        assertThat(methodVis.isEmpty).isFalse()
+        assertThat(methodVis.addedModifiers).isEmpty()
+        assertThat(methodVis.removedModifiers).isEmpty()
+        assertThat(methodVis.hasVisibilityChanged()).isTrue()
+        assertThat(methodVis.oldVisibility).isEqualTo(ApiVisibility.PROTECTED)
+        assertThat(methodVis.newVisibility).isEqualTo(ApiVisibility.PUBLIC)
+
+        val fieldVis = result.fieldChanges.getValue("FieldVisOnly.value").modifierChanges
+        assertThat(fieldVis.isEmpty).isFalse()
+        assertThat(fieldVis.addedModifiers).isEmpty()
+        assertThat(fieldVis.removedModifiers).isEmpty()
+        assertThat(fieldVis.hasVisibilityChanged()).isTrue()
+        assertThat(fieldVis.oldVisibility).isEqualTo(ApiVisibility.PUBLIC)
+        assertThat(fieldVis.newVisibility).isEqualTo(ApiVisibility.PROTECTED)
+    }
+
+    @Test
+    fun `modifier and visibility changes are tracked`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  protected class ModChange {
+                    ctor protected ModChange();
                   }
                   public class ImplMods {
                     ctor public ImplMods();
@@ -1229,7 +1307,7 @@ class CodebaseApiDifferTest {
                 // Signature format: 5.0
                 package test.pkg {
                   @Deprecated public final class ModChange {
-                    ctor public ModChange();
+                    ctor protected ModChange();
                   }
                   public class ImplMods {
                     ctor public ImplMods();
@@ -1243,6 +1321,9 @@ class CodebaseApiDifferTest {
         assertThat(defaultResult.classChanges).doesNotContainKey("ImplMods")
 
         val modChange = defaultResult.classChanges.getValue("ModChange")
+        assertThat(modChange.modifierChanges.hasVisibilityChanged()).isTrue()
+        assertThat(modChange.modifierChanges.oldVisibility).isEqualTo(ApiVisibility.PROTECTED)
+        assertThat(modChange.modifierChanges.newVisibility).isEqualTo(ApiVisibility.PUBLIC)
         assertThat(modChange.modifierChanges.addedModifiers)
             .containsExactly(ApiModifier.DEPRECATED, ApiModifier.FINAL)
 
@@ -1257,6 +1338,9 @@ class CodebaseApiDifferTest {
         val workChange = withImplMods.methodChanges.getValue("ImplMods.work")
         assertThat(workChange.modifierChanges.removedModifiers)
             .containsExactly(ApiModifier.SYNCHRONIZED)
+        assertThat(workChange.modifierChanges.hasVisibilityChanged()).isFalse()
+        assertThat(workChange.modifierChanges.oldVisibility).isNull()
+        assertThat(workChange.modifierChanges.newVisibility).isNull()
     }
 
     @Test

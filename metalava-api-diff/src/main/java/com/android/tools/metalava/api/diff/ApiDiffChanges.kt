@@ -19,8 +19,9 @@ package com.android.tools.metalava.api.diff
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiVisibility
 
-/** Modifier differences for a matched item. */
+/** Visibility and modifier differences for a matched item. */
 interface ApiModifierChanges {
     /** Non-visibility modifiers added in the new API. */
     val addedModifiers: Set<ApiModifier>
@@ -28,7 +29,16 @@ interface ApiModifierChanges {
     /** Non-visibility modifiers removed from the old API. */
     val removedModifiers: Set<ApiModifier>
 
-    /** `true` when no modifier difference is recorded. */
+    /** Returns `true` when [oldVisibility] differs from [newVisibility]. */
+    fun hasVisibilityChanged(): Boolean
+
+    /** Visibility in the old API when [hasVisibilityChanged] is `true`, or `null` otherwise. */
+    val oldVisibility: ApiVisibility?
+
+    /** Visibility in the new API when [hasVisibilityChanged] is `true`, or `null` otherwise. */
+    val newVisibility: ApiVisibility?
+
+    /** `true` when no modifier or visibility difference is recorded. */
     val isEmpty: Boolean
 }
 

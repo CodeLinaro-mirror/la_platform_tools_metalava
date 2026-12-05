@@ -119,10 +119,15 @@ package com.android.tools.metalava.api.diff {
 
   public interface ApiModifierChanges {
     method @InaccessibleFromKotlin public java.util.Set<com.android.tools.metalava.api.model.ApiModifier> getAddedModifiers();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiVisibility? getNewVisibility();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiVisibility? getOldVisibility();
     method @InaccessibleFromKotlin public java.util.Set<com.android.tools.metalava.api.model.ApiModifier> getRemovedModifiers();
+    method public boolean hasVisibilityChanged();
     method @InaccessibleFromKotlin public boolean isEmpty();
     property public abstract java.util.Set<com.android.tools.metalava.api.model.ApiModifier> addedModifiers;
     property public abstract boolean isEmpty;
+    property public abstract com.android.tools.metalava.api.model.ApiVisibility? newVisibility;
+    property public abstract com.android.tools.metalava.api.model.ApiVisibility? oldVisibility;
     property public abstract java.util.Set<com.android.tools.metalava.api.model.ApiModifier> removedModifiers;
   }
 

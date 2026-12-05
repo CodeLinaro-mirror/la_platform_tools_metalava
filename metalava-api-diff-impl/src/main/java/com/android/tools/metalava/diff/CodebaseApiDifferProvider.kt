@@ -39,6 +39,7 @@ import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Codebase
@@ -463,18 +464,21 @@ private class DiffEngine(
         )
     }
 
-    /** Computes modifier differences between [old] and [new]. */
+    /** Computes visibility and modifier differences between [old] and [new]. */
     private fun diffModifiers(old: ApiModifiers, new: ApiModifiers): ApiModifierChanges {
         val oldMods = filterModifiers(old.modifiers)
         val newMods = filterModifiers(new.modifiers)
         val added = (newMods - oldMods).sortedBy { it.name }.toSet().unmodifiable()
         val removed = (oldMods - newMods).sortedBy { it.name }.toSet().unmodifiable()
-        if (added.isEmpty() && removed.isEmpty()) {
+        val visibilityChanged = old.visibility != new.visibility
+        if (added.isEmpty() && removed.isEmpty() && !visibilityChanged) {
             return EMPTY_MODIFIER_CHANGES
         }
         return SimpleApiModifierChanges(
             addedModifiers = added,
             removedModifiers = removed,
+            oldVisibility = if (visibilityChanged) old.visibility else null,
+            newVisibility = if (visibilityChanged) new.visibility else null,
         )
     }
 
@@ -564,20 +568,26 @@ private fun <T> List<T>.unmodifiable(): List<T> =
 private fun <T> Set<T>.unmodifiable(): Set<T> =
     if (isEmpty()) emptySet() else Collections.unmodifiableSet(this)
 
-/** Shared empty [ApiModifierChanges] sentinel when no modifier change occurred. */
+/** Shared empty [ApiModifierChanges] sentinel when no modifier or visibility change occurred. */
 private val EMPTY_MODIFIER_CHANGES: ApiModifierChanges =
     SimpleApiModifierChanges(
         addedModifiers = emptySet(),
         removedModifiers = emptySet(),
+        oldVisibility = null,
+        newVisibility = null,
     )
 
 /** Concrete [ApiModifierChanges] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiModifierChanges(
     override val addedModifiers: Set<ApiModifier>,
     override val removedModifiers: Set<ApiModifier>,
+    override val oldVisibility: ApiVisibility?,
+    override val newVisibility: ApiVisibility?,
 ) : ApiModifierChanges {
+    override fun hasVisibilityChanged(): Boolean = oldVisibility != null || newVisibility != null
+
     override val isEmpty: Boolean
-        get() = addedModifiers.isEmpty() && removedModifiers.isEmpty()
+        get() = addedModifiers.isEmpty() && removedModifiers.isEmpty() && !hasVisibilityChanged()
 }
 
 /** Concrete [ApiPackageChange] implementation produced by [CodebaseApiDifferProvider]. */
