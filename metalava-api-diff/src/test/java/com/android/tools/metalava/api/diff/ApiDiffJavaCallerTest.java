@@ -31,6 +31,7 @@ public class ApiDiffJavaCallerTest {
     public void builderAndDefaultListenerMethodsWorkFromJava() {
         ApiDiffOptions options =
                 ApiDiffOptions.builder("35", "36")
+                        .setAnnotationFilter(ApiDiffOptions.DEFAULT_ANNOTATION_FILTER)
                         .setShouldTrackAnnotations(true)
                         .setShouldTrackImplementationModifiers(true)
                         .setShouldMergeSingleSignatureChanges(false)
@@ -39,6 +40,8 @@ public class ApiDiffJavaCallerTest {
 
         assertThat(options.getOldApiName()).isEqualTo("35");
         assertThat(options.getNewApiName()).isEqualTo("36");
+        assertThat(options.getAnnotationFilter())
+                .isSameInstanceAs(ApiDiffOptions.DEFAULT_ANNOTATION_FILTER);
         assertThat(options.shouldTrackAnnotations()).isTrue();
         assertThat(options.shouldTrackImplementationModifiers()).isTrue();
         assertThat(options.shouldMergeSingleSignatureChanges()).isFalse();

@@ -16,10 +16,13 @@
 
 package com.android.tools.metalava.api.diff
 
+import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.api.model.ApiValue
 import com.google.common.truth.Truth.assertThat
+import java.util.function.Predicate
 import kotlin.test.assertFailsWith
 import org.junit.Test
 
@@ -31,26 +34,75 @@ class ApiDiffApiTest {
         val defaults = ApiDiffOptions.builder("35", "36").build()
         assertThat(defaults.oldApiName).isEqualTo("35")
         assertThat(defaults.newApiName).isEqualTo("36")
+        assertThat(defaults.annotationFilter)
+            .isSameInstanceAs(ApiDiffOptions.DEFAULT_ANNOTATION_FILTER)
         assertThat(defaults.shouldTrackAnnotations).isTrue()
         assertThat(defaults.shouldTrackImplementationModifiers).isFalse()
         assertThat(defaults.shouldMergeSingleSignatureChanges).isTrue()
         assertThat(defaults.shouldTrackPackageAnnotations).isTrue()
 
+        val annFilter = Predicate<ApiAnnotation> { it.qualifiedName.startsWith("android.") }
         val custom =
             defaults
                 .toBuilder()
                 .setOldApiName("old")
                 .setNewApiName("new")
+                .setAnnotationFilter(annFilter)
                 .setShouldTrackAnnotations(false)
                 .setShouldTrackImplementationModifiers(true)
                 .setShouldMergeSingleSignatureChanges(false)
                 .setShouldTrackPackageAnnotations(false)
                 .build()
         assertThat(custom).isNotEqualTo(defaults)
+        assertThat(custom.annotationFilter).isSameInstanceAs(annFilter)
         assertThat(custom.toBuilder().build()).isEqualTo(custom)
         assertThat(custom.toBuilder().build().hashCode()).isEqualTo(custom.hashCode())
         assertThat(custom.toString()).contains("oldApiName=old")
     }
+
+    @Test
+    fun `DEFAULT_ANNOTATION_FILTER excludes nullability and bare or forRemoval-only Java Deprecated`() {
+        val filter = ApiDiffOptions.DEFAULT_ANNOTATION_FILTER
+        assertThat(filter.test(fakeAnnotation("java.lang.Deprecated"))).isFalse()
+        assertThat(filter.test(fakeAnnotation("java.lang.Deprecated", "forRemoval" to "true")))
+            .isFalse()
+        assertThat(filter.test(fakeAnnotation("java.lang.Deprecated", "since" to "\"35\"")))
+            .isTrue()
+        assertThat(
+                filter.test(
+                    fakeAnnotation(
+                        "java.lang.Deprecated",
+                        "since" to "\"35\"",
+                        "forRemoval" to "true",
+                    )
+                )
+            )
+            .isTrue()
+        assertThat(filter.test(fakeAnnotation("kotlin.Deprecated", "message" to "\"old\"")))
+            .isTrue()
+        assertThat(filter.test(fakeAnnotation("androidx.annotation.Nullable"))).isFalse()
+        assertThat(filter.test(fakeAnnotation("androidx.annotation.NonNull"))).isFalse()
+        assertThat(filter.test(fakeAnnotation("androidx.annotation.RecentlyNullable"))).isFalse()
+        assertThat(filter.test(fakeAnnotation("androidx.annotation.RecentlyNonNull"))).isFalse()
+        assertThat(filter.test(fakeAnnotation("android.annotation.FlaggedApi"))).isTrue()
+    }
+
+    private fun fakeAnnotation(
+        qualifiedName: String,
+        vararg attrs: Pair<String, String>,
+    ): ApiAnnotation =
+        object : ApiAnnotation {
+            override val qualifiedName: String = qualifiedName
+            override val explicitAttributes: Map<String, ApiValue> =
+                attrs.associate { (k, v) ->
+                    k to
+                        object : ApiValue {
+                            override fun toValueString(): String = v
+                        }
+                }
+
+            override fun attributeValue(name: String): ApiValue? = explicitAttributes[name]
+        }
 
     @Test
     fun `ApiDiffer fails clearly when no ApiDifferProvider is on classpath`() {

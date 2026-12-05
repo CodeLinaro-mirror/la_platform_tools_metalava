@@ -100,15 +100,23 @@ interface ApiParameterChange {
     /** Returns `true` when the parameter type changed. */
     fun hasTypeChanged(): Boolean
 
-    /** Annotation changes on this parameter (empty when annotation tracking is disabled). */
+    /** Modifier and deprecation changes on this parameter. */
+    val modifierChanges: ApiModifierChanges
+
+    /**
+     * Filtered annotation changes on this parameter (empty when annotation tracking is disabled).
+     */
     val annotationChanges: ApiAnnotationChanges
 }
 
 /** Declaration-level differences recorded for a matched package. */
 interface ApiPackageChange {
+    /** Deprecation and `forRemoval` modifier changes on the package. */
+    val modifierChanges: ApiModifierChanges
+
     /**
-     * Package-level annotation changes (empty when annotation or package-annotation tracking is
-     * disabled).
+     * Filtered package-level annotation changes (empty when annotation or package-annotation
+     * tracking is disabled).
      */
     val annotationChanges: ApiAnnotationChanges
 
@@ -145,7 +153,7 @@ interface ApiClassChange {
     /** Visibility, modifier, and `forRemoval` changes on the class. */
     val modifierChanges: ApiModifierChanges
 
-    /** Annotation changes on the class (empty when annotation tracking is disabled). */
+    /** Filtered annotation changes on the class (empty when annotation tracking is disabled). */
     val annotationChanges: ApiAnnotationChanges
 
     /** `true` when `!old.modifiers.isDeprecated && new.modifiers.isDeprecated`. */
@@ -178,7 +186,9 @@ interface ApiConstructorChange {
     /** Visibility, modifier, and `forRemoval` changes on the constructor. */
     val modifierChanges: ApiModifierChanges
 
-    /** Annotation changes on the constructor (empty when annotation tracking is disabled). */
+    /**
+     * Filtered annotation changes on the constructor (empty when annotation tracking is disabled).
+     */
     val annotationChanges: ApiAnnotationChanges
 }
 
@@ -208,7 +218,7 @@ interface ApiMethodChange {
     /** Visibility, modifier, and `forRemoval` changes on the method. */
     val modifierChanges: ApiModifierChanges
 
-    /** Annotation changes on the method (empty when annotation tracking is disabled). */
+    /** Filtered annotation changes on the method (empty when annotation tracking is disabled). */
     val annotationChanges: ApiAnnotationChanges
 }
 
@@ -228,6 +238,6 @@ interface ApiFieldChange {
     /** Visibility, modifier, and `forRemoval` changes on the field. */
     val modifierChanges: ApiModifierChanges
 
-    /** Annotation changes on the field (empty when annotation tracking is disabled). */
+    /** Filtered annotation changes on the field (empty when annotation tracking is disabled). */
     val annotationChanges: ApiAnnotationChanges
 }

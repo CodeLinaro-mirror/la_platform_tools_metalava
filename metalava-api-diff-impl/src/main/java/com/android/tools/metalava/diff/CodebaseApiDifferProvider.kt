@@ -450,13 +450,14 @@ private class DiffEngine(
 
     /** Computes declaration-level differences between matched packages [old] and [new]. */
     private fun diffPackage(old: PackageItem, new: PackageItem): ApiPackageChange {
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
         val annotationChanges =
             if (options.shouldTrackAnnotations && options.shouldTrackPackageAnnotations) {
                 diffAnnotations(old.modifiers, new.modifiers)
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
-        return SimpleApiPackageChange(annotationChanges)
+        return SimpleApiPackageChange(modifierChanges, annotationChanges)
     }
 
     /** Computes declaration-level differences between matched classes [old] and [new]. */
@@ -592,19 +593,21 @@ private class DiffEngine(
             if (typeChanged) {
                 anyTypeChanged = true
             }
+            val modifierChanges = diffModifiers(oldParam.modifiers, newParam.modifiers)
             val annotationChanges =
                 if (options.shouldTrackAnnotations) {
                     diffAnnotations(oldParam.modifiers, newParam.modifiers)
                 } else {
                     EMPTY_ANNOTATION_CHANGES
                 }
-            if (typeChanged || !annotationChanges.isEmpty) {
+            if (typeChanged || !modifierChanges.isEmpty || !annotationChanges.isEmpty) {
                 changes.add(
                     SimpleApiParameterChange(
                         index = index,
                         oldParameter = oldParam,
                         newParameter = newParam,
                         typeChanged = typeChanged,
+                        modifierChanges = modifierChanges,
                         annotationChanges = annotationChanges,
                     )
                 )
@@ -615,8 +618,8 @@ private class DiffEngine(
 
     /** Computes visibility, modifier, and `@Deprecated(forRemoval = ...)` differences. */
     private fun diffModifiers(old: ApiModifiers, new: ApiModifiers): ApiModifierChanges {
-        val oldMods = filterModifiers(old.modifiers)
-        val newMods = filterModifiers(new.modifiers)
+        val oldMods = effectiveModifiers(old)
+        val newMods = effectiveModifiers(new)
         val added = (newMods - oldMods).sortedBy { it.name }.toSet().unmodifiable()
         val removed = (oldMods - newMods).sortedBy { it.name }.toSet().unmodifiable()
         val visibilityChanged = old.visibility != new.visibility
@@ -641,24 +644,38 @@ private class DiffEngine(
         )
     }
 
-    /** Filters out implementation-only modifiers when disabled by [options]. */
-    private fun filterModifiers(modifiers: Set<ApiModifier>): Set<ApiModifier> =
-        if (options.shouldTrackImplementationModifiers) {
-            modifiers
+    /**
+     * Filters out implementation-only modifiers when disabled by [options], and synthesizes
+     * [ApiModifier.DEPRECATED] when `@java.lang.Deprecated` is present in [modifiers] (for example,
+     * on packages whose `ModifierList` does not set the `deprecated` flag).
+     */
+    private fun effectiveModifiers(modifiers: ApiModifiers): Set<ApiModifier> {
+        val filtered =
+            if (options.shouldTrackImplementationModifiers) {
+                modifiers.modifiers
+            } else {
+                modifiers.modifiers.filterNotTo(mutableSetOf()) { it in IMPLEMENTATION_MODIFIERS }
+            }
+        return if (
+            ApiModifier.DEPRECATED !in filtered &&
+                modifiers.findAnnotation(JAVA_LANG_DEPRECATED) != null
+        ) {
+            filtered + ApiModifier.DEPRECATED
         } else {
-            modifiers.filterNotTo(mutableSetOf()) { it in IMPLEMENTATION_MODIFIERS }
+            filtered
         }
+    }
 
-    /** Computes annotation additions, removals, and single-annotation attribute edits. */
+    /** Computes filtered annotation additions, removals, and single-annotation attribute edits. */
     private fun diffAnnotations(old: ApiModifiers, new: ApiModifiers): ApiAnnotationChanges {
-        val oldAnnotations = old.annotations
-        val newAnnotations = new.annotations
-        if (oldAnnotations.isEmpty() && newAnnotations.isEmpty()) {
+        val oldFiltered = old.annotations.filter { options.annotationFilter.test(it) }
+        val newFiltered = new.annotations.filter { options.annotationFilter.test(it) }
+        if (oldFiltered.isEmpty() && newFiltered.isEmpty()) {
             return EMPTY_ANNOTATION_CHANGES
         }
 
-        val oldByName = oldAnnotations.groupBy { it.qualifiedName }
-        val newByName = newAnnotations.groupBy { it.qualifiedName }
+        val oldByName = oldFiltered.groupBy { it.qualifiedName }
+        val newByName = newFiltered.groupBy { it.qualifiedName }
         val allNames = (oldByName.keys + newByName.keys).sorted()
 
         val removed = mutableListOf<ApiAnnotation>()
@@ -870,6 +887,7 @@ private class SimpleApiParameterChange(
     override val oldParameter: ApiParameter,
     override val newParameter: ApiParameter,
     private val typeChanged: Boolean,
+    override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
 ) : ApiParameterChange {
     override fun hasTypeChanged(): Boolean = typeChanged
@@ -877,9 +895,11 @@ private class SimpleApiParameterChange(
 
 /** Concrete [ApiPackageChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiPackageChange(
+    override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
 ) : ApiPackageChange {
-    override fun hasDeclarationChanges(): Boolean = !annotationChanges.isEmpty
+    override fun hasDeclarationChanges(): Boolean =
+        !modifierChanges.isEmpty || !annotationChanges.isEmpty
 }
 
 /** Concrete [ApiClassChange] implementation produced by [CodebaseApiDifferProvider]. */

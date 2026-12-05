@@ -16,7 +16,9 @@
 
 package com.android.tools.metalava.api.diff
 
+import com.android.tools.metalava.api.model.ApiAnnotation
 import java.util.Objects
+import java.util.function.Predicate
 
 /**
  * Immutable configuration options controlling how [ApiDiffer.diff] compares two APIs.
@@ -30,6 +32,9 @@ private constructor(
 
     /** Display name for the current/new API. */
     val newApiName: String,
+
+    /** Predicate selecting annotations included in annotation diffs. */
+    val annotationFilter: Predicate<ApiAnnotation>,
 
     /** When `true`, tracks annotation additions, removals, and attribute changes. */
     @get:JvmName("shouldTrackAnnotations") val shouldTrackAnnotations: Boolean,
@@ -51,6 +56,7 @@ private constructor(
     /** Returns a [Builder] pre-populated with this instance's option values. */
     fun toBuilder(): Builder =
         Builder(oldApiName, newApiName)
+            .setAnnotationFilter(annotationFilter)
             .setShouldTrackAnnotations(shouldTrackAnnotations)
             .setShouldTrackImplementationModifiers(shouldTrackImplementationModifiers)
             .setShouldMergeSingleSignatureChanges(shouldMergeSingleSignatureChanges)
@@ -61,6 +67,7 @@ private constructor(
             (other is ApiDiffOptions &&
                 oldApiName == other.oldApiName &&
                 newApiName == other.newApiName &&
+                annotationFilter == other.annotationFilter &&
                 shouldTrackAnnotations == other.shouldTrackAnnotations &&
                 shouldTrackImplementationModifiers == other.shouldTrackImplementationModifiers &&
                 shouldMergeSingleSignatureChanges == other.shouldMergeSingleSignatureChanges &&
@@ -70,6 +77,7 @@ private constructor(
         Objects.hash(
             oldApiName,
             newApiName,
+            annotationFilter,
             shouldTrackAnnotations,
             shouldTrackImplementationModifiers,
             shouldMergeSingleSignatureChanges,
@@ -80,6 +88,7 @@ private constructor(
         "ApiDiffOptions(" +
             "oldApiName=$oldApiName, " +
             "newApiName=$newApiName, " +
+            "annotationFilter=$annotationFilter, " +
             "shouldTrackAnnotations=$shouldTrackAnnotations, " +
             "shouldTrackImplementationModifiers=$shouldTrackImplementationModifiers, " +
             "shouldMergeSingleSignatureChanges=$shouldMergeSingleSignatureChanges, " +
@@ -91,6 +100,7 @@ private constructor(
         private var oldApiName: String,
         private var newApiName: String,
     ) {
+        private var annotationFilter: Predicate<ApiAnnotation> = DEFAULT_ANNOTATION_FILTER
         private var shouldTrackAnnotations: Boolean = true
         private var shouldTrackImplementationModifiers: Boolean = false
         private var shouldMergeSingleSignatureChanges: Boolean = true
@@ -101,6 +111,14 @@ private constructor(
 
         /** Sets the display name of the current/new API. */
         fun setNewApiName(newApiName: String): Builder = apply { this.newApiName = newApiName }
+
+        /**
+         * Sets the predicate selecting annotations included in annotation diffs (default:
+         * [DEFAULT_ANNOTATION_FILTER]).
+         */
+        fun setAnnotationFilter(annotationFilter: Predicate<ApiAnnotation>): Builder = apply {
+            this.annotationFilter = annotationFilter
+        }
 
         /** Controls whether annotation changes are tracked (default: `true`). */
         fun setShouldTrackAnnotations(shouldTrackAnnotations: Boolean): Builder = apply {
@@ -138,6 +156,7 @@ private constructor(
             ApiDiffOptions(
                 oldApiName = oldApiName,
                 newApiName = newApiName,
+                annotationFilter = annotationFilter,
                 shouldTrackAnnotations = shouldTrackAnnotations,
                 shouldTrackImplementationModifiers = shouldTrackImplementationModifiers,
                 shouldMergeSingleSignatureChanges = shouldMergeSingleSignatureChanges,
@@ -146,6 +165,41 @@ private constructor(
     }
 
     companion object {
+        private val DEFAULT_EXCLUDED_NULLABILITY_ANNOTATIONS =
+            setOf(
+                "androidx.annotation.NonNull",
+                "androidx.annotation.Nullable",
+                "androidx.annotation.RecentlyNonNull",
+                "androidx.annotation.RecentlyNullable",
+                "android.annotation.NonNull",
+                "android.annotation.Nullable",
+                "org.jetbrains.annotations.NotNull",
+                "org.jetbrains.annotations.Nullable",
+                "org.jspecify.annotations.NonNull",
+                "org.jspecify.annotations.Nullable",
+                "javax.annotation.Nonnull",
+                "javax.annotation.Nullable",
+                "libcore.util.NonNull",
+                "libcore.util.Nullable",
+            )
+
+        /**
+         * Default annotation filter accepting all annotations except common nullability markers and
+         * bare or `forRemoval`-only `@java.lang.Deprecated` annotations (which are represented by
+         * dedicated change fields on [ApiModifierChanges]). Attributed `@java.lang.Deprecated(since
+         * = ...)` and `@kotlin.Deprecated` annotations are included.
+         */
+        @JvmField
+        val DEFAULT_ANNOTATION_FILTER: Predicate<ApiAnnotation> = Predicate { annotation ->
+            val qualifiedName = annotation.qualifiedName
+            when {
+                qualifiedName in DEFAULT_EXCLUDED_NULLABILITY_ANNOTATIONS -> false
+                qualifiedName == "java.lang.Deprecated" ->
+                    annotation.explicitAttributes.keys.any { it != "forRemoval" }
+                else -> true
+            }
+        }
+
         /** Creates a new [Builder] initialized with [oldApiName] and [newApiName]. */
         @JvmStatic
         fun builder(oldApiName: String, newApiName: String): Builder =

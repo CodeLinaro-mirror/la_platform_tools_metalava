@@ -85,6 +85,7 @@ package com.android.tools.metalava.api.diff {
 
   public final class ApiDiffOptions {
     method public static com.android.tools.metalava.api.diff.ApiDiffOptions.Builder builder(String oldApiName, String newApiName);
+    method @InaccessibleFromKotlin public java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> getAnnotationFilter();
     method @InaccessibleFromKotlin public String getNewApiName();
     method @InaccessibleFromKotlin public String getOldApiName();
     method @InaccessibleFromKotlin public boolean shouldMergeSingleSignatureChanges();
@@ -92,6 +93,7 @@ package com.android.tools.metalava.api.diff {
     method @InaccessibleFromKotlin public boolean shouldTrackImplementationModifiers();
     method @InaccessibleFromKotlin public boolean shouldTrackPackageAnnotations();
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder toBuilder();
+    property public java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> annotationFilter;
     property public String newApiName;
     property public String oldApiName;
     property public boolean shouldMergeSingleSignatureChanges;
@@ -99,10 +101,12 @@ package com.android.tools.metalava.api.diff {
     property public boolean shouldTrackImplementationModifiers;
     property public boolean shouldTrackPackageAnnotations;
     field public static final com.android.tools.metalava.api.diff.ApiDiffOptions.Companion Companion;
+    field public static final java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> DEFAULT_ANNOTATION_FILTER;
   }
 
   public static final class ApiDiffOptions.Builder {
     method public com.android.tools.metalava.api.diff.ApiDiffOptions build();
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setAnnotationFilter(java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> annotationFilter);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setNewApiName(String newApiName);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setOldApiName(String oldApiName);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setShouldMergeSingleSignatureChanges(boolean shouldMergeSingleSignatureChanges);
@@ -113,6 +117,7 @@ package com.android.tools.metalava.api.diff {
 
   public static final class ApiDiffOptions.Companion {
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder builder(String oldApiName, String newApiName);
+    property public java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> DEFAULT_ANNOTATION_FILTER;
   }
 
   public interface ApiDiffSummary {
@@ -181,8 +186,10 @@ package com.android.tools.metalava.api.diff {
 
   public interface ApiPackageChange {
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.diff.ApiAnnotationChanges getAnnotationChanges();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.diff.ApiModifierChanges getModifierChanges();
     method public boolean hasDeclarationChanges();
     property public abstract com.android.tools.metalava.api.diff.ApiAnnotationChanges annotationChanges;
+    property public abstract com.android.tools.metalava.api.diff.ApiModifierChanges modifierChanges;
   }
 
   public interface ApiPackageDiffStats {
@@ -191,11 +198,13 @@ package com.android.tools.metalava.api.diff {
   public interface ApiParameterChange {
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.diff.ApiAnnotationChanges getAnnotationChanges();
     method @InaccessibleFromKotlin public int getIndex();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.diff.ApiModifierChanges getModifierChanges();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiParameter getNewParameter();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiParameter getOldParameter();
     method public boolean hasTypeChanged();
     property public abstract com.android.tools.metalava.api.diff.ApiAnnotationChanges annotationChanges;
     property public abstract int index;
+    property public abstract com.android.tools.metalava.api.diff.ApiModifierChanges modifierChanges;
     property public abstract com.android.tools.metalava.api.model.ApiParameter newParameter;
     property public abstract com.android.tools.metalava.api.model.ApiParameter oldParameter;
   }

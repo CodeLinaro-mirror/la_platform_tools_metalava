@@ -1638,7 +1638,7 @@ class CodebaseApiDifferTest {
     }
 
     @Test
-    fun `annotations track added removed paired changed and package options`() {
+    fun `annotations track added removed paired changed and filters`() {
         val oldApi =
             """
                 // Signature format: 5.0
@@ -1646,12 +1646,14 @@ class CodebaseApiDifferTest {
                   @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Ann {
                     method public String value();
                   }
+                  @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Ignored {
+                  }
                   @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface PkgAnn {
                     method public String value();
                   }
                   @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface RemovedAnn {
                   }
-                  @test.pkg.Ann("old") @test.pkg.RemovedAnn public class Target {
+                  @test.pkg.Ann("old") @test.pkg.RemovedAnn @test.pkg.Ignored public class Target {
                     ctor @test.pkg.Ann("c1") public Target();
                     method public void take(@test.pkg.Ann("p1") int x);
                     field @test.pkg.RemovedAnn public int value;
@@ -1667,6 +1669,8 @@ class CodebaseApiDifferTest {
                   @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Ann {
                     method public String value();
                   }
+                  @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Ignored {
+                  }
                   @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface PkgAnn {
                     method public String value();
                   }
@@ -1677,7 +1681,10 @@ class CodebaseApiDifferTest {
                   }
                 }
             """
-        val options = ApiDiffOptions.builder("1.0", "2.0").build()
+        val options =
+            ApiDiffOptions.builder("1.0", "2.0")
+                .setAnnotationFilter { it.qualifiedName != "test.pkg.Ignored" }
+                .build()
         val result = runDiff(oldApi, newApi, options)
 
         val pkgChange = result.packageChanges.getValue("test.pkg")
@@ -1804,6 +1811,77 @@ class CodebaseApiDifferTest {
             .containsExactly("start:1.0->2.0", "chgPkgStart:test.pkg", "chgPkgEnd:test.pkg", "end")
             .inOrder()
         assertThat(pkgOnly.packageChanges.getValue("test.pkg").hasDeclarationChanges()).isTrue()
+    }
+
+    @Test
+    fun `default annotation filter handles deprecation on packages parameters and attributed forms`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Sample {
+                    ctor public Sample();
+                    method public void bareDep();
+                    method public void paramDep(int x);
+                    method @Deprecated(since="34") public void sinceDep();
+                    method @kotlin.Deprecated(message="old") public void kotlinDep();
+                    method public void nullability(@androidx.annotation.NonNull String s);
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package @Deprecated test.pkg {
+                  public class Sample {
+                    ctor public Sample();
+                    method @Deprecated public void bareDep();
+                    method public void paramDep(@Deprecated int x);
+                    method @Deprecated(since="35") public void sinceDep();
+                    method @kotlin.Deprecated(message="new") public void kotlinDep();
+                    method public void nullability(@androidx.annotation.Nullable String s);
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        val pkgChange = result.packageChanges.getValue("test.pkg")
+        assertThat(pkgChange.hasDeclarationChanges()).isTrue()
+        assertThat(pkgChange.modifierChanges.addedModifiers).containsExactly(ApiModifier.DEPRECATED)
+        assertThat(pkgChange.annotationChanges.isEmpty).isTrue()
+
+        val bareDep = result.methodChanges.getValue("Sample.bareDep")
+        assertThat(bareDep.modifierChanges.addedModifiers).containsExactly(ApiModifier.DEPRECATED)
+        assertThat(bareDep.annotationChanges.isEmpty).isTrue()
+
+        val paramDep = result.methodChanges.getValue("Sample.paramDep")
+        assertThat(paramDep.parameterChanges).hasSize(1)
+        assertThat(paramDep.parameterChanges[0].modifierChanges.addedModifiers)
+            .containsExactly(ApiModifier.DEPRECATED)
+        assertThat(paramDep.parameterChanges[0].annotationChanges.isEmpty).isTrue()
+
+        val sinceDep = result.methodChanges.getValue("Sample.sinceDep")
+        assertThat(sinceDep.annotationChanges.changed).hasSize(1)
+        assertThat(
+                sinceDep.annotationChanges.changed[0]
+                    .newAnnotation
+                    .explicitAttributeValue("since")
+                    ?.asString()
+            )
+            .isEqualTo("35")
+
+        val kotlinDep = result.methodChanges.getValue("Sample.kotlinDep")
+        assertThat(kotlinDep.annotationChanges.changed).hasSize(1)
+        assertThat(
+                kotlinDep.annotationChanges.changed[0]
+                    .newAnnotation
+                    .explicitAttributeValue("message")
+                    ?.asString()
+            )
+            .isEqualTo("new")
+
+        // Nullability annotations are excluded from annotationChanges under default options.
+        assertThat(result.methodChanges).doesNotContainKey("Sample.nullability")
     }
 
     @Test
