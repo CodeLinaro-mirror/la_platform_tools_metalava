@@ -224,8 +224,8 @@ class ApiLintBaselineTest : DriverTest() {
             extraArguments =
                 hiddenIssues(
                     Issues.HIDDEN_SUPERCLASS,
-                    Issues.PROTECTED_MEMBER,
-                    Issues.GETTER_ON_BUILDER,
+                    ApiLintIssues.PROTECTED_MEMBER,
+                    ApiLintIssues.GETTER_ON_BUILDER,
                     Issues.INHERIT_CHANGES_SIGNATURE,
                 ),
             sourceFiles =

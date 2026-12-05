@@ -16,6 +16,9 @@
 
 package com.android.tools.metalava.lint
 
+import com.android.tools.metalava.lint.ApiLintIssues.FLAGGED_API_LITERAL
+import com.android.tools.metalava.lint.ApiLintIssues.UNEXPORTED_FLAGGED_API
+import com.android.tools.metalava.lint.ApiLintIssues.UNFLAGGED_API
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.AnnotationFormatter
 import com.android.tools.metalava.model.AnnotationTarget
@@ -53,10 +56,7 @@ import com.android.tools.metalava.model.text.SignatureWriter
 import com.android.tools.metalava.model.value.ValueKind
 import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.reporter.FileLocation
-import com.android.tools.metalava.reporter.Issues.FLAGGED_API_LITERAL
 import com.android.tools.metalava.reporter.Issues.Issue
-import com.android.tools.metalava.reporter.Issues.UNEXPORTED_FLAGGED_API
-import com.android.tools.metalava.reporter.Issues.UNFLAGGED_API
 import com.android.tools.metalava.reporter.Reporter
 import java.io.StringWriter
 

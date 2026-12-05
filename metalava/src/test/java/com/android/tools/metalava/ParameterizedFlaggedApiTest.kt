@@ -24,6 +24,7 @@ import com.android.tools.metalava.config.ApiFlagConfig
 import com.android.tools.metalava.config.ApiFlagsConfig
 import com.android.tools.metalava.config.Config
 import com.android.tools.metalava.config.writeTo
+import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.model.ANDROID_ANNOTATION_PACKAGE
 import com.android.tools.metalava.model.ANDROID_REQUIRES_FLAG
 import com.android.tools.metalava.model.text.FileFormat
@@ -283,7 +284,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
 
         val args =
             arrayOf(
-                *warningIssues(Issues.UNFLAGGED_API),
+                *warningIssues(ApiLintIssues.UNFLAGGED_API),
                 *config.extraArguments(temporaryFolder.root).toTypedArray(),
                 *extraArguments,
             )

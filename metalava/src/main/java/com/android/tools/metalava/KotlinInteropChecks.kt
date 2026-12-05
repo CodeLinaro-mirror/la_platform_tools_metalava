@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava
 
+import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassOrVariableTypeItem
 import com.android.tools.metalava.model.ConstructorItem
@@ -32,7 +33,6 @@ import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.TargetLanguageSet
 import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.hasAnnotation
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 
 // Enforces the interoperability guidelines outlined in
@@ -97,7 +97,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
                                 method.containingClass.qualifiedName}.${method.name
                                 }) should be last to improve Kotlin interoperability; see " +
                                 "https://kotlinlang.org/docs/reference/java-interop.html#sam-conversions"
-                        reporter.report(Issues.SAM_SHOULD_BE_LAST, method, message)
+                        reporter.report(ApiLintIssues.SAM_SHOULD_BE_LAST, method, message)
                         break
                     }
                 }
@@ -125,7 +125,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
                 method.property?.modifiers?.findAnnotation(JVM_STATIC) == null
         ) {
             reporter.report(
-                Issues.MISSING_JVMSTATIC,
+                ApiLintIssues.MISSING_JVMSTATIC,
                 method,
                 "Companion object methods like ${method.name} should be marked @JvmStatic for Java interoperability; see https://developer.android.com/kotlin/interop#companion_functions"
             )
@@ -153,13 +153,13 @@ class KotlinInteropChecks(val reporter: Reporter) {
         ) {
             if (property.modifiers.findAnnotation(JVM_STATIC) != null) {
                 reporter.report(
-                    Issues.MISSING_JVMSTATIC,
+                    ApiLintIssues.MISSING_JVMSTATIC,
                     property,
                     "Companion object constants like ${property.name} should be using @JvmField, not @JvmStatic; see https://developer.android.com/kotlin/interop#companion_constants"
                 )
             } else if (property.backingField?.modifiers?.findAnnotation(JVM_FIELD) == null) {
                 reporter.report(
-                    Issues.MISSING_JVMSTATIC,
+                    ApiLintIssues.MISSING_JVMSTATIC,
                     property,
                     "Companion object constants like ${property.name} should be marked @JvmField for Java interoperability; see https://developer.android.com/kotlin/interop#companion_constants"
                 )
@@ -240,7 +240,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
                 !method.modifiers.hasJvmSyntheticAnnotation()
         ) {
             reporter.report(
-                Issues.MISSING_JVMSTATIC,
+                ApiLintIssues.MISSING_JVMSTATIC,
                 method,
                 "A Kotlin method with default parameter values should be annotated with @JvmOverloads for better Java interoperability; see https://android.github.io/kotlin-guides/interop.html#function-overloads-for-defaults"
             )
@@ -263,13 +263,13 @@ class KotlinInteropChecks(val reporter: Reporter) {
     private fun checkKotlinKeyword(name: String, typeLabel: String, item: Item) {
         if (isKotlinHardKeyword(name)) {
             reporter.report(
-                Issues.KOTLIN_KEYWORD,
+                ApiLintIssues.KOTLIN_KEYWORD,
                 item,
                 "Avoid $typeLabel names that are Kotlin hard keywords (\"$name\"); see https://android.github.io/kotlin-guides/interop.html#no-hard-keywords"
             )
         } else if (isReservedJavaKeyword(name)) {
             reporter.report(
-                Issues.KOTLIN_KEYWORD,
+                ApiLintIssues.KOTLIN_KEYWORD,
                 item,
                 "Avoid $typeLabel names that are Java keywords (\"$name\"); this makes it harder to use the API from Java"
             )
@@ -298,7 +298,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
     private fun disallowValueClasses(cls: ClassItem) {
         if (cls.modifiers.isValue) {
             reporter.report(
-                Issues.VALUE_CLASS_DEFINITION,
+                ApiLintIssues.VALUE_CLASS_DEFINITION,
                 cls,
                 "Value classes should not be public in APIs targeting Java clients."
             )
@@ -328,7 +328,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
                 }
         ) {
             reporter.report(
-                Issues.FACADE_CLASS_JVM_NAME,
+                ApiLintIssues.FACADE_CLASS_JVM_NAME,
                 cls,
                 "Use `@file:JvmName` to provide a name for this file facade class for Java callers"
             )
@@ -358,7 +358,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             }
         if (missingJvmName(property.getter)) {
             reporter.report(
-                Issues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
+                ApiLintIssues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
                 property,
                 "Property ${property.name} with value class $description should use `@get:JvmName` to have a usable getter for Java clients"
             )
@@ -367,7 +367,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
             property.setterVisibility?.let { it > VisibilityLevel.INTERNAL } ?: false
         if (hasVisibleSetter && missingJvmName(property.setter)) {
             reporter.report(
-                Issues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
+                ApiLintIssues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
                 property,
                 "Property ${property.name} with value class $description should use `@set:JvmName` to have a usable setter for Java clients"
             )
@@ -380,7 +380,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
 
         if (method.returnType.isValueClassType) {
             reporter.report(
-                Issues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
+                ApiLintIssues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
                 method,
                 "Method ${method.name} returning value class type should use JvmName to be usable for Java clients"
             )
@@ -391,7 +391,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
         for (parameter in method.parameters) {
             if (parameter.type.isValueClassType) {
                 reporter.report(
-                    Issues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
+                    ApiLintIssues.VALUE_CLASS_USAGE_WITHOUT_JVM_NAME,
                     method,
                     "Method ${method.name} with parameter ${parameter.name} of value class type should use JvmName to be usable for Java clients"
                 )
@@ -407,7 +407,7 @@ class KotlinInteropChecks(val reporter: Reporter) {
         for (parameter in constructor.parameters) {
             if (parameter.type.isValueClassType) {
                 reporter.report(
-                    Issues.VALUE_CLASS_USAGE_FROM_CONSTRUCTOR,
+                    ApiLintIssues.VALUE_CLASS_USAGE_FROM_CONSTRUCTOR,
                     constructor,
                     "Constructor of class ${constructor.name} has parameter ${parameter.name} of value class type which makes it unusable for Java clients"
                 )

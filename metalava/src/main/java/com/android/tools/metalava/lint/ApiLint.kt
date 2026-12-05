@@ -18,6 +18,106 @@ package com.android.tools.metalava.lint
 
 import com.android.tools.metalava.KotlinInteropChecks
 import com.android.tools.metalava.lint.ApiLint.PackageRank.Companion.INVALID_RANK
+import com.android.tools.metalava.lint.ApiLintIssues.ABSTRACT_INNER
+import com.android.tools.metalava.lint.ApiLintIssues.ACRONYM_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.ACTION_VALUE
+import com.android.tools.metalava.lint.ApiLintIssues.ALL_UPPER
+import com.android.tools.metalava.lint.ApiLintIssues.ANDROID_URI
+import com.android.tools.metalava.lint.ApiLintIssues.ARRAY_RETURN
+import com.android.tools.metalava.lint.ApiLintIssues.ASYNC_SUFFIX_FUTURE
+import com.android.tools.metalava.lint.ApiLintIssues.AUTO_BOXING
+import com.android.tools.metalava.lint.ApiLintIssues.BAD_FUTURE
+import com.android.tools.metalava.lint.ApiLintIssues.BANNED_THROW
+import com.android.tools.metalava.lint.ApiLintIssues.BUILDER_SET_STYLE
+import com.android.tools.metalava.lint.ApiLintIssues.CALLBACK_INTERFACE
+import com.android.tools.metalava.lint.ApiLintIssues.CALLBACK_METHOD_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.CALLBACK_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.COMPILE_TIME_CONSTANT
+import com.android.tools.metalava.lint.ApiLintIssues.CONCRETE_COLLECTION
+import com.android.tools.metalava.lint.ApiLintIssues.CONCRETE_SEALED_CLASS
+import com.android.tools.metalava.lint.ApiLintIssues.CONFIG_FIELD_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.CONTEXT_FIRST
+import com.android.tools.metalava.lint.ApiLintIssues.CONTEXT_NAME_SUFFIX
+import com.android.tools.metalava.lint.ApiLintIssues.DATA_CLASS_DEFINITION
+import com.android.tools.metalava.lint.ApiLintIssues.EMPTY_BUILDER
+import com.android.tools.metalava.lint.ApiLintIssues.ENDS_WITH_IMPL
+import com.android.tools.metalava.lint.ApiLintIssues.ENUM
+import com.android.tools.metalava.lint.ApiLintIssues.EQUALS_AND_HASH_CODE
+import com.android.tools.metalava.lint.ApiLintIssues.EXCEPTION_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.EXECUTOR_REGISTRATION
+import com.android.tools.metalava.lint.ApiLintIssues.EXHAUSTIVE_SEALED_CLASS
+import com.android.tools.metalava.lint.ApiLintIssues.EXTENDS_ERROR
+import com.android.tools.metalava.lint.ApiLintIssues.FORBIDDEN_SUPER_CLASS
+import com.android.tools.metalava.lint.ApiLintIssues.FRACTION_FLOAT
+import com.android.tools.metalava.lint.ApiLintIssues.GENERIC_CALLBACKS
+import com.android.tools.metalava.lint.ApiLintIssues.GENERIC_EXCEPTION
+import com.android.tools.metalava.lint.ApiLintIssues.GETTER_ON_BUILDER
+import com.android.tools.metalava.lint.ApiLintIssues.GETTER_SETTER_NAMES
+import com.android.tools.metalava.lint.ApiLintIssues.HEAVY_BIT_SET
+import com.android.tools.metalava.lint.ApiLintIssues.INTENT_BUILDER_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.INTENT_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.INTERFACE_CONSTANT
+import com.android.tools.metalava.lint.ApiLintIssues.INTERNAL_CLASSES
+import com.android.tools.metalava.lint.ApiLintIssues.INTERNAL_FIELD
+import com.android.tools.metalava.lint.ApiLintIssues.INVALID_NULLABILITY_OVERRIDE
+import com.android.tools.metalava.lint.ApiLintIssues.INVALID_SDK_EXTENSION_API
+import com.android.tools.metalava.lint.ApiLintIssues.KOTLIN_DEFAULT_PARAMETER_ORDER
+import com.android.tools.metalava.lint.ApiLintIssues.KOTLIN_OPERATOR
+import com.android.tools.metalava.lint.ApiLintIssues.LISTENER_INTERFACE
+import com.android.tools.metalava.lint.ApiLintIssues.LISTENER_LAST
+import com.android.tools.metalava.lint.ApiLintIssues.MANAGER_CONSTRUCTOR
+import com.android.tools.metalava.lint.ApiLintIssues.MANAGER_LOOKUP
+import com.android.tools.metalava.lint.ApiLintIssues.MENTIONS_GOOGLE
+import com.android.tools.metalava.lint.ApiLintIssues.METHOD_NAME_TENSE
+import com.android.tools.metalava.lint.ApiLintIssues.METHOD_NAME_UNITS
+import com.android.tools.metalava.lint.ApiLintIssues.MIN_MAX_CONSTANT
+import com.android.tools.metalava.lint.ApiLintIssues.MISSING_BUILD_METHOD
+import com.android.tools.metalava.lint.ApiLintIssues.MISSING_GETTER_MATCHING_BUILDER
+import com.android.tools.metalava.lint.ApiLintIssues.MISSING_INNER_NULLABILITY
+import com.android.tools.metalava.lint.ApiLintIssues.MISSING_NULLABILITY
+import com.android.tools.metalava.lint.ApiLintIssues.MUTABLE_BARE_FIELD
+import com.android.tools.metalava.lint.ApiLintIssues.NOT_CLOSEABLE
+import com.android.tools.metalava.lint.ApiLintIssues.NO_BYTE_OR_SHORT
+import com.android.tools.metalava.lint.ApiLintIssues.NO_CLONE
+import com.android.tools.metalava.lint.ApiLintIssues.NO_SETTINGS_PROVIDER
+import com.android.tools.metalava.lint.ApiLintIssues.NULLABLE_COLLECTION
+import com.android.tools.metalava.lint.ApiLintIssues.NULLABLE_COLLECTION_ELEMENT
+import com.android.tools.metalava.lint.ApiLintIssues.ON_NAME_EXPECTED
+import com.android.tools.metalava.lint.ApiLintIssues.OPTIONAL_BUILDER_CONSTRUCTOR_ARGUMENT
+import com.android.tools.metalava.lint.ApiLintIssues.OVERLAPPING_CONSTANTS
+import com.android.tools.metalava.lint.ApiLintIssues.PACKAGE_LAYERING
+import com.android.tools.metalava.lint.ApiLintIssues.PAIRED_REGISTRATION
+import com.android.tools.metalava.lint.ApiLintIssues.PARCELABLE_LIST
+import com.android.tools.metalava.lint.ApiLintIssues.PARCEL_CONSTRUCTOR
+import com.android.tools.metalava.lint.ApiLintIssues.PARCEL_CREATOR
+import com.android.tools.metalava.lint.ApiLintIssues.PARCEL_NOT_FINAL
+import com.android.tools.metalava.lint.ApiLintIssues.PERCENTAGE_INT
+import com.android.tools.metalava.lint.ApiLintIssues.PROTECTED_MEMBER
+import com.android.tools.metalava.lint.ApiLintIssues.PUBLIC_TYPEDEF
+import com.android.tools.metalava.lint.ApiLintIssues.RAW_AIDL
+import com.android.tools.metalava.lint.ApiLintIssues.RESOURCE_FIELD_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.RESOURCE_STYLE_FIELD_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.RESOURCE_VALUE_FIELD_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.RETHROW_REMOTE_EXCEPTION
+import com.android.tools.metalava.lint.ApiLintIssues.SERVICE_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.SETTER_RETURNS_THIS
+import com.android.tools.metalava.lint.ApiLintIssues.SINGLETON_CONSTRUCTOR
+import com.android.tools.metalava.lint.ApiLintIssues.SINGLE_METHOD_INTERFACE
+import com.android.tools.metalava.lint.ApiLintIssues.SINGULAR_CALLBACK
+import com.android.tools.metalava.lint.ApiLintIssues.START_WITH_LOWER
+import com.android.tools.metalava.lint.ApiLintIssues.START_WITH_UPPER
+import com.android.tools.metalava.lint.ApiLintIssues.STATIC_FINAL_BUILDER
+import com.android.tools.metalava.lint.ApiLintIssues.STATIC_UTILS
+import com.android.tools.metalava.lint.ApiLintIssues.STREAM_FILES
+import com.android.tools.metalava.lint.ApiLintIssues.TOP_LEVEL_BUILDER
+import com.android.tools.metalava.lint.ApiLintIssues.TYPEALIAS_DEFINITION
+import com.android.tools.metalava.lint.ApiLintIssues.TYPE_PARAMETER_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.UNIQUE_KOTLIN_OPERATOR
+import com.android.tools.metalava.lint.ApiLintIssues.USER_HANDLE
+import com.android.tools.metalava.lint.ApiLintIssues.USER_HANDLE_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.USE_ICU
+import com.android.tools.metalava.lint.ApiLintIssues.USE_PARCEL_FILE_DESCRIPTOR
+import com.android.tools.metalava.lint.ApiLintIssues.VISIBLY_SYNCHRONIZED
 import com.android.tools.metalava.lint.ResourceType.AAPT
 import com.android.tools.metalava.lint.ResourceType.ANIM
 import com.android.tools.metalava.lint.ResourceType.ANIMATOR
@@ -99,108 +199,7 @@ import com.android.tools.metalava.model.value.ValueKind
 import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
 import com.android.tools.metalava.model.visitors.ApiType
 import com.android.tools.metalava.reporter.FileLocation
-import com.android.tools.metalava.reporter.Issues
-import com.android.tools.metalava.reporter.Issues.ABSTRACT_INNER
-import com.android.tools.metalava.reporter.Issues.ACRONYM_NAME
-import com.android.tools.metalava.reporter.Issues.ACTION_VALUE
-import com.android.tools.metalava.reporter.Issues.ALL_UPPER
-import com.android.tools.metalava.reporter.Issues.ANDROID_URI
-import com.android.tools.metalava.reporter.Issues.ARRAY_RETURN
-import com.android.tools.metalava.reporter.Issues.ASYNC_SUFFIX_FUTURE
-import com.android.tools.metalava.reporter.Issues.AUTO_BOXING
-import com.android.tools.metalava.reporter.Issues.BAD_FUTURE
-import com.android.tools.metalava.reporter.Issues.BANNED_THROW
-import com.android.tools.metalava.reporter.Issues.BUILDER_SET_STYLE
-import com.android.tools.metalava.reporter.Issues.CALLBACK_INTERFACE
-import com.android.tools.metalava.reporter.Issues.CALLBACK_METHOD_NAME
-import com.android.tools.metalava.reporter.Issues.CALLBACK_NAME
-import com.android.tools.metalava.reporter.Issues.COMPILE_TIME_CONSTANT
-import com.android.tools.metalava.reporter.Issues.CONCRETE_COLLECTION
-import com.android.tools.metalava.reporter.Issues.CONCRETE_SEALED_CLASS
-import com.android.tools.metalava.reporter.Issues.CONFIG_FIELD_NAME
-import com.android.tools.metalava.reporter.Issues.CONTEXT_FIRST
-import com.android.tools.metalava.reporter.Issues.CONTEXT_NAME_SUFFIX
-import com.android.tools.metalava.reporter.Issues.DATA_CLASS_DEFINITION
-import com.android.tools.metalava.reporter.Issues.EMPTY_BUILDER
-import com.android.tools.metalava.reporter.Issues.ENDS_WITH_IMPL
-import com.android.tools.metalava.reporter.Issues.ENUM
-import com.android.tools.metalava.reporter.Issues.EQUALS_AND_HASH_CODE
-import com.android.tools.metalava.reporter.Issues.EXCEPTION_NAME
-import com.android.tools.metalava.reporter.Issues.EXECUTOR_REGISTRATION
-import com.android.tools.metalava.reporter.Issues.EXHAUSTIVE_SEALED_CLASS
-import com.android.tools.metalava.reporter.Issues.EXTENDS_ERROR
-import com.android.tools.metalava.reporter.Issues.FORBIDDEN_SUPER_CLASS
-import com.android.tools.metalava.reporter.Issues.FRACTION_FLOAT
-import com.android.tools.metalava.reporter.Issues.GENERIC_CALLBACKS
-import com.android.tools.metalava.reporter.Issues.GENERIC_EXCEPTION
-import com.android.tools.metalava.reporter.Issues.GETTER_ON_BUILDER
-import com.android.tools.metalava.reporter.Issues.GETTER_SETTER_NAMES
-import com.android.tools.metalava.reporter.Issues.HEAVY_BIT_SET
-import com.android.tools.metalava.reporter.Issues.INTENT_BUILDER_NAME
-import com.android.tools.metalava.reporter.Issues.INTENT_NAME
-import com.android.tools.metalava.reporter.Issues.INTERFACE_CONSTANT
-import com.android.tools.metalava.reporter.Issues.INTERNAL_CLASSES
-import com.android.tools.metalava.reporter.Issues.INTERNAL_FIELD
-import com.android.tools.metalava.reporter.Issues.INVALID_NULLABILITY_OVERRIDE
-import com.android.tools.metalava.reporter.Issues.INVALID_SDK_EXTENSION_API
 import com.android.tools.metalava.reporter.Issues.Issue
-import com.android.tools.metalava.reporter.Issues.KOTLIN_DEFAULT_PARAMETER_ORDER
-import com.android.tools.metalava.reporter.Issues.KOTLIN_OPERATOR
-import com.android.tools.metalava.reporter.Issues.LISTENER_INTERFACE
-import com.android.tools.metalava.reporter.Issues.LISTENER_LAST
-import com.android.tools.metalava.reporter.Issues.MANAGER_CONSTRUCTOR
-import com.android.tools.metalava.reporter.Issues.MANAGER_LOOKUP
-import com.android.tools.metalava.reporter.Issues.MENTIONS_GOOGLE
-import com.android.tools.metalava.reporter.Issues.METHOD_NAME_TENSE
-import com.android.tools.metalava.reporter.Issues.METHOD_NAME_UNITS
-import com.android.tools.metalava.reporter.Issues.MIN_MAX_CONSTANT
-import com.android.tools.metalava.reporter.Issues.MISSING_BUILD_METHOD
-import com.android.tools.metalava.reporter.Issues.MISSING_GETTER_MATCHING_BUILDER
-import com.android.tools.metalava.reporter.Issues.MISSING_INNER_NULLABILITY
-import com.android.tools.metalava.reporter.Issues.MISSING_NULLABILITY
-import com.android.tools.metalava.reporter.Issues.MUTABLE_BARE_FIELD
-import com.android.tools.metalava.reporter.Issues.NOT_CLOSEABLE
-import com.android.tools.metalava.reporter.Issues.NO_BYTE_OR_SHORT
-import com.android.tools.metalava.reporter.Issues.NO_CLONE
-import com.android.tools.metalava.reporter.Issues.NO_SETTINGS_PROVIDER
-import com.android.tools.metalava.reporter.Issues.NULLABLE_COLLECTION
-import com.android.tools.metalava.reporter.Issues.NULLABLE_COLLECTION_ELEMENT
-import com.android.tools.metalava.reporter.Issues.ON_NAME_EXPECTED
-import com.android.tools.metalava.reporter.Issues.OPTIONAL_BUILDER_CONSTRUCTOR_ARGUMENT
-import com.android.tools.metalava.reporter.Issues.OVERLAPPING_CONSTANTS
-import com.android.tools.metalava.reporter.Issues.PACKAGE_LAYERING
-import com.android.tools.metalava.reporter.Issues.PAIRED_REGISTRATION
-import com.android.tools.metalava.reporter.Issues.PARCELABLE_LIST
-import com.android.tools.metalava.reporter.Issues.PARCEL_CONSTRUCTOR
-import com.android.tools.metalava.reporter.Issues.PARCEL_CREATOR
-import com.android.tools.metalava.reporter.Issues.PARCEL_NOT_FINAL
-import com.android.tools.metalava.reporter.Issues.PERCENTAGE_INT
-import com.android.tools.metalava.reporter.Issues.PROTECTED_MEMBER
-import com.android.tools.metalava.reporter.Issues.PUBLIC_TYPEDEF
-import com.android.tools.metalava.reporter.Issues.RAW_AIDL
-import com.android.tools.metalava.reporter.Issues.RESOURCE_FIELD_NAME
-import com.android.tools.metalava.reporter.Issues.RESOURCE_STYLE_FIELD_NAME
-import com.android.tools.metalava.reporter.Issues.RESOURCE_VALUE_FIELD_NAME
-import com.android.tools.metalava.reporter.Issues.RETHROW_REMOTE_EXCEPTION
-import com.android.tools.metalava.reporter.Issues.SERVICE_NAME
-import com.android.tools.metalava.reporter.Issues.SETTER_RETURNS_THIS
-import com.android.tools.metalava.reporter.Issues.SINGLETON_CONSTRUCTOR
-import com.android.tools.metalava.reporter.Issues.SINGLE_METHOD_INTERFACE
-import com.android.tools.metalava.reporter.Issues.SINGULAR_CALLBACK
-import com.android.tools.metalava.reporter.Issues.START_WITH_LOWER
-import com.android.tools.metalava.reporter.Issues.START_WITH_UPPER
-import com.android.tools.metalava.reporter.Issues.STATIC_FINAL_BUILDER
-import com.android.tools.metalava.reporter.Issues.STATIC_UTILS
-import com.android.tools.metalava.reporter.Issues.STREAM_FILES
-import com.android.tools.metalava.reporter.Issues.TOP_LEVEL_BUILDER
-import com.android.tools.metalava.reporter.Issues.TYPEALIAS_DEFINITION
-import com.android.tools.metalava.reporter.Issues.TYPE_PARAMETER_NAME
-import com.android.tools.metalava.reporter.Issues.UNIQUE_KOTLIN_OPERATOR
-import com.android.tools.metalava.reporter.Issues.USER_HANDLE
-import com.android.tools.metalava.reporter.Issues.USER_HANDLE_NAME
-import com.android.tools.metalava.reporter.Issues.USE_ICU
-import com.android.tools.metalava.reporter.Issues.USE_PARCEL_FILE_DESCRIPTOR
-import com.android.tools.metalava.reporter.Issues.VISIBLY_SYNCHRONIZED
 import com.android.tools.metalava.reporter.Reporter
 import com.android.tools.metalava.reporter.Severity
 import java.util.Locale
@@ -468,7 +467,7 @@ private constructor(
         )
         if (foundArrayType) {
             report(
-                Issues.ARRAY_RECORD_COMPONENT,
+                ApiLintIssues.ARRAY_RECORD_COMPONENT,
                 component,
                 "${component.describe(capitalize = true)} type '${type.toTypeString()}' contains an array type; they do not work correctly with Record methods"
             )
@@ -3353,7 +3352,7 @@ private constructor(
     private val javaLangRecordTypeChecker = JavaLangRecordTypeChecker()
 
     /**
-     * Reports [Issues.USING_JAVA_LANG_RECORD] if [type] uses the [JAVA_LANG_RECORD] type.
+     * Reports [ApiLintIssues.USING_JAVA_LANG_RECORD] if [type] uses the [JAVA_LANG_RECORD] type.
      *
      * This check is needed because Apps which target Android versions that do not support `record`
      * classes will have any `record` classes of their own desugared. That will add implementations
@@ -3387,7 +3386,7 @@ private constructor(
 
         if (javaLangRecordTypeChecker.typeReferencesJavaLangRecord(type)) {
             report(
-                Issues.USING_JAVA_LANG_RECORD,
+                ApiLintIssues.USING_JAVA_LANG_RECORD,
                 item,
                 "${typeUseSite.describe(item)} contains $JAVA_LANG_RECORD, that can cause issues for desugared record classes, please use $JAVA_LANG_OBJECT instead"
             )
@@ -3463,7 +3462,7 @@ private constructor(
             val getterTypeString = getterType.toTypeString(KOTLIN_NULLS_TYPE_STRING_CONFIGURATION)
             val setterTypeString = setterType.toTypeString(KOTLIN_NULLS_TYPE_STRING_CONFIGURATION)
             report(
-                Issues.GETTER_SETTER_NULLABILITY,
+                ApiLintIssues.GETTER_SETTER_NULLABILITY,
                 getter,
                 "Nullability of $getterTypeString in getter ${getter.describe()} does not match $setterTypeString in corresponding setter ${setter.describe()}"
             )

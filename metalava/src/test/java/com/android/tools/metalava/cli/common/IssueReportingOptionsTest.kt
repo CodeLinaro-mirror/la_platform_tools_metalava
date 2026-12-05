@@ -20,6 +20,7 @@ import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.config.IssueConfig
 import com.android.tools.metalava.config.IssueConfig.SeverityConfig
 import com.android.tools.metalava.config.IssuesConfig
+import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.reporter.IssueConfiguration
 import com.android.tools.metalava.reporter.IssueRegistry
@@ -91,15 +92,15 @@ class IssueReportingOptionsTest :
             val issueConfiguration = options.compute().issueConfiguration
 
             issueConfiguration.assertSeverity(
-                Issues.START_WITH_LOWER,
+                ApiLintIssues.START_WITH_LOWER,
                 expectedSeverity = Severity.HIDDEN,
             )
             issueConfiguration.assertSeverity(
-                Issues.START_WITH_UPPER,
+                ApiLintIssues.START_WITH_UPPER,
                 expectedSeverity = Severity.WARNING,
             )
             issueConfiguration.assertSeverity(
-                Issues.ARRAY_RETURN,
+                ApiLintIssues.ARRAY_RETURN,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -111,15 +112,15 @@ class IssueReportingOptionsTest :
         runTest("--hide", "StartWithLower ,StartWithUpper, ArrayReturn") {
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.START_WITH_LOWER,
+                ApiLintIssues.START_WITH_LOWER,
                 expectedSeverity = Severity.HIDDEN,
             )
             issueConfiguration.assertSeverity(
-                Issues.START_WITH_UPPER,
+                ApiLintIssues.START_WITH_UPPER,
                 expectedSeverity = Severity.HIDDEN,
             )
             issueConfiguration.assertSeverity(
-                Issues.ARRAY_RETURN,
+                ApiLintIssues.ARRAY_RETURN,
                 expectedSeverity = Severity.HIDDEN,
             )
         }
@@ -150,8 +151,8 @@ class IssueReportingOptionsTest :
             // Make sure that buffered state was reset and ARRAY_RETURN severity was not changed.
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.ARRAY_RETURN,
-                expectedSeverity = Issues.ARRAY_RETURN.defaultLevel,
+                ApiLintIssues.ARRAY_RETURN,
+                expectedSeverity = ApiLintIssues.ARRAY_RETURN.defaultLevel,
             )
         }
     }
@@ -254,9 +255,9 @@ class IssueReportingOptionsTest :
             val issueConfiguration = options.compute().issueConfiguration
             // If the default level of this issue is changed and this test fails, the test should
             // just be updated to use a different issue with default level WARNING
-            assertEquals(Severity.WARNING, Issues.ACRONYM_NAME.defaultLevel)
+            assertEquals(Severity.WARNING, ApiLintIssues.ACRONYM_NAME.defaultLevel)
             issueConfiguration.assertSeverity(
-                Issues.ACRONYM_NAME,
+                ApiLintIssues.ACRONYM_NAME,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -267,7 +268,7 @@ class IssueReportingOptionsTest :
         runTest(ARG_WARNINGS_AS_ERRORS, ARG_WARNING, "StartWithLower") {
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.START_WITH_LOWER,
+                ApiLintIssues.START_WITH_LOWER,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -302,10 +303,10 @@ class IssueReportingOptionsTest :
             // just be updated to use a different issue with default level WARNING_ERROR_WHEN_NEW
             assertEquals(
                 Severity.WARNING_ERROR_WHEN_NEW,
-                Issues.GETTER_SETTER_NULLABILITY.defaultLevel
+                ApiLintIssues.GETTER_SETTER_NULLABILITY.defaultLevel
             )
             issueConfiguration.assertSeverity(
-                Issues.GETTER_SETTER_NULLABILITY,
+                ApiLintIssues.GETTER_SETTER_NULLABILITY,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -378,14 +379,14 @@ class IssueReportingOptionsTest :
         ) {
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.START_WITH_LOWER,
+                ApiLintIssues.START_WITH_LOWER,
                 expectedSeverity = Severity.HIDDEN,
             )
 
             // Recompute the configuration, using a cleared state
             val resetIssueConfiguration = options.compute().issueConfiguration
             resetIssueConfiguration.assertSeverity(
-                Issues.START_WITH_LOWER,
+                ApiLintIssues.START_WITH_LOWER,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -483,11 +484,11 @@ class IssueReportingOptionsTest :
 
             val freshConfiguration = options.compute().issueConfiguration
             freshConfiguration.assertSeverity(
-                Issues.START_WITH_LOWER,
-                expectedSeverity = Issues.START_WITH_LOWER.defaultLevel,
+                ApiLintIssues.START_WITH_LOWER,
+                expectedSeverity = ApiLintIssues.START_WITH_LOWER.defaultLevel,
             )
             freshConfiguration.assertSeverity(
-                Issues.ACRONYM_NAME,
+                ApiLintIssues.ACRONYM_NAME,
                 expectedSeverity = Severity.WARNING,
             )
         }

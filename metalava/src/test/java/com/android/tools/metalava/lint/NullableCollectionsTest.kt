@@ -187,7 +187,7 @@ class NullableCollectionsTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.ARRAY_RETURN,
+                    ApiLintIssues.ARRAY_RETURN,
                 ),
             sourceFiles =
                 arrayOf(
@@ -217,8 +217,8 @@ class NullableCollectionsTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.ARRAY_RETURN,
-                    Issues.NULLABLE_COLLECTION_ELEMENT,
+                    ApiLintIssues.ARRAY_RETURN,
+                    ApiLintIssues.NULLABLE_COLLECTION_ELEMENT,
                 ),
             expectedIssues =
                 """
@@ -252,7 +252,7 @@ class NullableCollectionsTest : DriverTest() {
             extraArguments =
                 hiddenIssues(
                     Issues.HIDDEN_SUPERCLASS,
-                    Issues.NULLABLE_COLLECTION_ELEMENT,
+                    ApiLintIssues.NULLABLE_COLLECTION_ELEMENT,
                 ),
             expectedIssues =
                 """
@@ -307,7 +307,7 @@ class NullableCollectionsTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.ARRAY_RETURN,
+                    ApiLintIssues.ARRAY_RETURN,
                 ),
             expectedIssues =
                 """
@@ -338,7 +338,7 @@ class NullableCollectionsTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.ARRAY_RETURN,
+                    ApiLintIssues.ARRAY_RETURN,
                 ),
             expectedIssues =
                 """

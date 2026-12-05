@@ -17,11 +17,11 @@
 package com.android.tools.metalava
 
 import com.android.tools.metalava.cli.common.ARG_STUB_PACKAGES
+import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.ANDROID_SDK_EXTENSION_API
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownSourceFiles.flaggedApiSource
 import com.android.tools.metalava.testing.KnownSourceFiles.sdkExtensionApiSource
 import com.android.tools.metalava.testing.java
@@ -228,7 +228,8 @@ class SdkExtensionApiTest : DriverTest() {
     fun `Test unflagged SdkExtensionApi changes on previously released API`() {
         check(
             extraArguments =
-                arrayOf(ARG_STUB_PACKAGES, "test.pkg*") + warningIssues(Issues.UNFLAGGED_API),
+                arrayOf(ARG_STUB_PACKAGES, "test.pkg*") +
+                    warningIssues(ApiLintIssues.UNFLAGGED_API),
             apiLint =
                 """
                     // Signature format: 5.0
@@ -305,7 +306,8 @@ class SdkExtensionApiTest : DriverTest() {
 
         check(
             extraArguments =
-                arrayOf(ARG_STUB_PACKAGES, "test.pkg*") + warningIssues(Issues.UNFLAGGED_API),
+                arrayOf(ARG_STUB_PACKAGES, "test.pkg*") +
+                    warningIssues(ApiLintIssues.UNFLAGGED_API),
             configFiles =
                 arrayOf(
                     xml(

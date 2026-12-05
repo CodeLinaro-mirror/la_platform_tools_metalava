@@ -19,7 +19,6 @@ package com.android.tools.metalava.lint
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
@@ -32,7 +31,7 @@ class ArrayCheckTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.AUTO_BOXING,
+                    ApiLintIssues.AUTO_BOXING,
                 ),
             expectedIssues =
                 """

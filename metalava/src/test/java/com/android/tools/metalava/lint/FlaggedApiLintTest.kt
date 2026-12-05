@@ -89,7 +89,7 @@ class FlaggedApiLintTest : DriverTest() {
             classpath = arrayOf(KnownJarFiles.stubAnnotationsTestFile),
             extraArguments =
                 warningIssues(
-                    Issues.UNFLAGGED_API,
+                    ApiLintIssues.UNFLAGGED_API,
                 ) + extraArguments,
             expectedIssues = expectedIssues,
             expectedApiSignature = expectedApiSignature,
@@ -327,7 +327,7 @@ class FlaggedApiLintTest : DriverTest() {
                         """
                     ),
                 ),
-            extraArguments = warningIssues(Issues.UNFLAGGED_API),
+            extraArguments = warningIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -600,7 +600,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     flagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -677,7 +677,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     flagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -709,7 +709,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     flagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -765,7 +765,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     flagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -1464,7 +1464,7 @@ class FlaggedApiLintTest : DriverTest() {
                         """
                     ),
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -1604,7 +1604,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     flagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -1709,7 +1709,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     flagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -1819,7 +1819,7 @@ class FlaggedApiLintTest : DriverTest() {
                         """
                     ),
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -1932,7 +1932,7 @@ class FlaggedApiLintTest : DriverTest() {
                         """
                     ),
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -2085,7 +2085,7 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(Issues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
         )
     }
 
@@ -2237,7 +2237,7 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(Issues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
         )
     }
 
@@ -2330,7 +2330,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     hiddenFlagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -2384,7 +2384,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     hiddenFlagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -2589,7 +2589,7 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(Issues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
         )
     }
 
@@ -2709,7 +2709,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     hiddenFlagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
             javaLanguageLevel = "16",
         )
     }
@@ -2758,7 +2758,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     hiddenFlagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -2972,7 +2972,7 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(Issues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
         )
     }
 
@@ -3078,11 +3078,11 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(Issues.UNFLAGGED_API) +
-                    errorIssues(Issues.FLAGGED_API_LITERAL) +
+                errorIssues(ApiLintIssues.UNFLAGGED_API) +
+                    errorIssues(ApiLintIssues.FLAGGED_API_LITERAL) +
                     hiddenIssues(
                         CompatibilityIssues.CHANGED_SUPERCLASS,
-                        Issues.UNEXPORTED_FLAGGED_API
+                        ApiLintIssues.UNEXPORTED_FLAGGED_API
                     ),
         )
     }

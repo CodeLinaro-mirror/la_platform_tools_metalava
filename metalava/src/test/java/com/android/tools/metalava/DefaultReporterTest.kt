@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava
 
+import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.lint.DefaultLintErrorMessage
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
@@ -278,7 +279,7 @@ class DefaultReporterTest : DriverTest() {
 
             fun checkReportableMethod(maximum: Severity) {
                 reporter.report(
-                    Issues.MISSING_NULLABILITY,
+                    ApiLintIssues.MISSING_NULLABILITY,
                     nullReportable,
                     "reportable/maximum=$maximum",
                     maximumSeverity = maximum
@@ -292,7 +293,7 @@ class DefaultReporterTest : DriverTest() {
 
             fun checkFileMethod(maximum: Severity) {
                 reporter.report(
-                    Issues.MISSING_NULLABILITY,
+                    ApiLintIssues.MISSING_NULLABILITY,
                     nullFile,
                     "file/maximum=$maximum",
                     maximumSeverity = maximum

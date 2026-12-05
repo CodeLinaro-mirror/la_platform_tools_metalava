@@ -22,7 +22,6 @@ import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.createAndroidModuleDescription
 import com.android.tools.metalava.testing.createCommonModuleDescription
 import com.android.tools.metalava.testing.createModuleDescription
@@ -482,7 +481,7 @@ class MultiplatformLintTest : DriverTest() {
             expectedIssues = null,
             extraArguments =
                 hiddenIssues(
-                    Issues.TYPEALIAS_DEFINITION,
+                    ApiLintIssues.TYPEALIAS_DEFINITION,
                 ),
         )
     }

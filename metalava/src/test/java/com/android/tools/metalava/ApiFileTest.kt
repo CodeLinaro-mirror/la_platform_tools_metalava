@@ -20,6 +20,7 @@ package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFiles.base64gzip
 import com.android.tools.metalava.cli.common.ARG_KOTLIN_SOURCE
+import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_TYPE_USE_ANNOTATIONS
@@ -1802,7 +1803,7 @@ class ApiFileTest : DriverTest() {
                 """,
             extraArguments =
                 hiddenIssues(
-                    Issues.KOTLIN_KEYWORD,
+                    ApiLintIssues.KOTLIN_KEYWORD,
                 ),
         )
     }

@@ -16,6 +16,13 @@
 
 package com.android.tools.metalava.lint
 
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_DEPRECATION_MISMATCH
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_EXPERIMENTAL_MISMATCH
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_HIDE_SHOW_ANNOTATION_MISMATCH
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_MODIFIER_MISMATCH
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_REIFIED_MISMATCH
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_SIGNATURE_CLASH
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_VISIBILITY_MISMATCH
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.multiplatform.BaseMultiplatformItemVisitor
@@ -28,13 +35,6 @@ import com.android.tools.metalava.model.multiplatform.MultiplatformPropertyItem
 import com.android.tools.metalava.model.multiplatform.MultiplatformTypeParameterListOwner
 import com.android.tools.metalava.model.multiplatform.SourceSetDependent
 import com.android.tools.metalava.reporter.Issues.Issue
-import com.android.tools.metalava.reporter.Issues.KMP_DEPRECATION_MISMATCH
-import com.android.tools.metalava.reporter.Issues.KMP_EXPERIMENTAL_MISMATCH
-import com.android.tools.metalava.reporter.Issues.KMP_HIDE_SHOW_ANNOTATION_MISMATCH
-import com.android.tools.metalava.reporter.Issues.KMP_MODIFIER_MISMATCH
-import com.android.tools.metalava.reporter.Issues.KMP_REIFIED_MISMATCH
-import com.android.tools.metalava.reporter.Issues.KMP_SIGNATURE_CLASH
-import com.android.tools.metalava.reporter.Issues.KMP_VISIBILITY_MISMATCH
 import com.android.tools.metalava.reporter.Reporter
 
 class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor() {

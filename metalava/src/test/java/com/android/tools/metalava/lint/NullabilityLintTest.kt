@@ -85,7 +85,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.ENUM,
+                    ApiLintIssues.ENUM,
                 ),
             sourceFiles =
                 arrayOf(
@@ -118,7 +118,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.STATIC_UTILS,
+                    ApiLintIssues.STATIC_UTILS,
                 ),
             sourceFiles =
                 arrayOf(
@@ -152,7 +152,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.ARRAY_RETURN,
+                    ApiLintIssues.ARRAY_RETURN,
                 ),
             expectedIssues =
                 """
@@ -682,7 +682,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "",
             extraArguments =
                 errorIssues(
-                    Issues.MISSING_INNER_NULLABILITY,
+                    ApiLintIssues.MISSING_INNER_NULLABILITY,
                 ),
             expectedIssues =
                 """
@@ -719,7 +719,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "",
             extraArguments =
                 hiddenIssues(
-                    Issues.NULLABLE_COLLECTION_ELEMENT,
+                    ApiLintIssues.NULLABLE_COLLECTION_ELEMENT,
                 ),
             expectedIssues =
                 """
@@ -764,7 +764,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "",
             extraArguments =
                 hiddenIssues(
-                    Issues.NULLABLE_COLLECTION_ELEMENT,
+                    ApiLintIssues.NULLABLE_COLLECTION_ELEMENT,
                 ),
             sourceFiles =
                 arrayOf(
