@@ -12,6 +12,8 @@ package com.android.tools.metalava.api.diff {
     method public default void onAddedClass(com.android.tools.metalava.api.model.ApiClass newClass);
     method public default void onAddedPackageEnd(com.android.tools.metalava.api.model.ApiPackage newPackage);
     method public default void onAddedPackageStart(com.android.tools.metalava.api.model.ApiPackage newPackage);
+    method public default void onChangedPackageEnd(com.android.tools.metalava.api.model.ApiPackage oldPackage, com.android.tools.metalava.api.model.ApiPackage newPackage, com.android.tools.metalava.api.diff.ApiPackageDiffStats stats);
+    method public default void onChangedPackageStart(com.android.tools.metalava.api.model.ApiPackage oldPackage, com.android.tools.metalava.api.model.ApiPackage newPackage, com.android.tools.metalava.api.diff.ApiPackageChange changes);
     method public default void onDiffEnd(com.android.tools.metalava.api.diff.ApiDiffSummary summary);
     method public default void onDiffStart(com.android.tools.metalava.api.diff.ApiDiffContext context);
     method public default void onRemovedClass(com.android.tools.metalava.api.model.ApiClass oldClass);
@@ -57,6 +59,13 @@ package com.android.tools.metalava.api.diff {
 
   public interface ApiDifferProvider {
     method public void diff(com.android.tools.metalava.api.model.ApiCodebase oldCodebase, com.android.tools.metalava.api.model.ApiCodebase newCodebase, com.android.tools.metalava.api.diff.ApiDiffOptions options, com.android.tools.metalava.api.diff.ApiDiffListener listener);
+  }
+
+  public interface ApiPackageChange {
+    method public boolean hasDeclarationChanges();
+  }
+
+  public interface ApiPackageDiffStats {
   }
 
 }

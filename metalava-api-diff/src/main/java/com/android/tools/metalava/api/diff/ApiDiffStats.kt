@@ -16,6 +16,9 @@
 
 package com.android.tools.metalava.api.diff
 
+/** Summary metadata delivered to [ApiDiffListener.onChangedPackageEnd]. */
+interface ApiPackageDiffStats
+
 /** Summary delivered to [ApiDiffListener.onDiffEnd] at the end of a single [ApiDiffer.diff]. */
 interface ApiDiffSummary {
     /** Display name of the baseline/old API. */
