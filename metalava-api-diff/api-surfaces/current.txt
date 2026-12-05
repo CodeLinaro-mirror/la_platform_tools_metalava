@@ -249,6 +249,16 @@ package com.android.tools.metalava.api.diff {
   }
 
   public interface ApiPackageDiffStats {
+    method @InaccessibleFromKotlin public int getClassesAdded();
+    method @InaccessibleFromKotlin public int getClassesChanged();
+    method @InaccessibleFromKotlin public int getClassesRemoved();
+    method @InaccessibleFromKotlin public int getNewClassCount();
+    method @InaccessibleFromKotlin public int getOldClassCount();
+    property public abstract int classesAdded;
+    property public abstract int classesChanged;
+    property public abstract int classesRemoved;
+    property public abstract int newClassCount;
+    property public abstract int oldClassCount;
   }
 
   public interface ApiParameterChange {

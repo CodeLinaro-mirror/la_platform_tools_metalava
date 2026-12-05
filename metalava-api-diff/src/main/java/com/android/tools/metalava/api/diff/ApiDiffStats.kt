@@ -65,8 +65,23 @@ interface ApiClassDiffStats {
                 fieldsChanged
 }
 
-/** Summary metadata delivered to [ApiDiffListener.onChangedPackageEnd]. */
-interface ApiPackageDiffStats
+/** Summary counts for a changed package. */
+interface ApiPackageDiffStats {
+    /** Total classes in the old package (including unchanged classes). */
+    val oldClassCount: Int
+
+    /** Total classes in the new package (including unchanged classes). */
+    val newClassCount: Int
+
+    /** Number of removed classes in this package. */
+    val classesRemoved: Int
+
+    /** Number of added classes in this package. */
+    val classesAdded: Int
+
+    /** Number of changed classes in this package. */
+    val classesChanged: Int
+}
 
 /** Summary delivered to [ApiDiffListener.onDiffEnd] at the end of a single [ApiDiffer.diff]. */
 interface ApiDiffSummary {

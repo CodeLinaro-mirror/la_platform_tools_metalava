@@ -2154,6 +2154,12 @@ class CodebaseApiDifferTest {
                 "end",
             )
             .inOrder()
+        val keepPkgStats = result.packageStats.getValue("test.keep")
+        assertThat(keepPkgStats.oldClassCount).isEqualTo(1)
+        assertThat(keepPkgStats.newClassCount).isEqualTo(1)
+        assertThat(keepPkgStats.classesRemoved).isEqualTo(0)
+        assertThat(keepPkgStats.classesAdded).isEqualTo(0)
+        assertThat(keepPkgStats.classesChanged).isEqualTo(1)
 
         // Packages whose classes are all excluded by classFilter emit no empty callbacks.
         val classOnlyFilter =
@@ -2170,6 +2176,132 @@ class CodebaseApiDifferTest {
                 "end",
             )
             .inOrder()
+    }
+
+    @Test
+    fun `package diff statistics count unchanged nested removed added and declaration-only packages`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.mixed {
+                  public typealias IgnoredAlias = java.lang.String;
+                  public typealias AliasToClass = java.lang.String;
+                  public class ClassToAlias {
+                    ctor public ClassToAlias();
+                  }
+                  public class EmittedRemoved {
+                    ctor public EmittedRemoved();
+                  }
+                  public class EmittedAdded {
+                    ctor public EmittedAdded();
+                  }
+                  public class FilteredOut {
+                    ctor public FilteredOut();
+                  }
+                  public class UnchangedOuter {
+                    ctor public UnchangedOuter();
+                  }
+                  public static class UnchangedOuter.UnchangedInner {
+                    ctor public UnchangedOuter.UnchangedInner();
+                  }
+                  public class ChangedClass {
+                    ctor public ChangedClass();
+                  }
+                  public class WholeRemoved {
+                    ctor public WholeRemoved();
+                  }
+                }
+                package @test.declonly.PkgAnn("v1") test.declonly {
+                  public class Stable {
+                    ctor public Stable();
+                  }
+                  public static class Stable.Nested {
+                    ctor public Stable.Nested();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.mixed {
+                  public typealias IgnoredAlias = java.lang.String;
+                  public class AliasToClass {
+                    ctor public AliasToClass();
+                  }
+                  public typealias ClassToAlias = java.lang.String;
+                  public class EmittedRemoved {
+                    ctor public EmittedRemoved();
+                  }
+                  public class EmittedAdded {
+                    ctor public EmittedAdded();
+                  }
+                  public class FilteredOut {
+                    ctor public FilteredOut();
+                    method public void ignored();
+                  }
+                  public class UnchangedOuter {
+                    ctor public UnchangedOuter();
+                  }
+                  public static class UnchangedOuter.UnchangedInner {
+                    ctor public UnchangedOuter.UnchangedInner();
+                  }
+                  public class ChangedClass {
+                    ctor public ChangedClass();
+                    method public void added();
+                  }
+                  public class WholeAdded {
+                    ctor public WholeAdded();
+                  }
+                }
+                package @test.declonly.PkgAnn("v2") test.declonly {
+                  public class Stable {
+                    ctor public Stable();
+                  }
+                  public static class Stable.Nested {
+                    ctor public Stable.Nested();
+                  }
+                }
+            """
+        val oldCodebase = parse(oldApi, "old.txt") as Codebase
+        val newCodebase = parse(newApi, "new.txt") as Codebase
+        oldCodebase.findClass("test.mixed.EmittedAdded")!!.emit = false
+        newCodebase.findClass("test.mixed.EmittedRemoved")!!.emit = false
+
+        val listener = RecordingListener()
+        ApiDiffer.diff(
+            oldCodebase,
+            newCodebase,
+            ApiDiffOptions.builder("1.0", "2.0")
+                .setClassFilter { it != "test.mixed.FilteredOut" }
+                .build(),
+            listener,
+        )
+
+        // test.mixed old included classes (6): ClassToAlias, EmittedRemoved, UnchangedOuter,
+        //   UnchangedOuter.UnchangedInner, ChangedClass, WholeRemoved.
+        // test.mixed new included classes (6): AliasToClass, EmittedAdded, UnchangedOuter,
+        //   UnchangedOuter.UnchangedInner, ChangedClass, WholeAdded.
+        // Excluded: IgnoredAlias (typealias), FilteredOut (classFilter).
+        // Removed (3): ClassToAlias (typealias transition), EmittedRemoved (emit=false),
+        //   WholeRemoved (removedClassItem).
+        // Added (3): AliasToClass (typealias transition), EmittedAdded (emit=true),
+        //   WholeAdded (addedClassItem).
+        // Changed (1): ChangedClass.
+        val mixedStats = listener.packageStats.getValue("test.mixed")
+        assertThat(mixedStats.oldClassCount).isEqualTo(6)
+        assertThat(mixedStats.newClassCount).isEqualTo(6)
+        assertThat(mixedStats.classesRemoved).isEqualTo(3)
+        assertThat(mixedStats.classesAdded).isEqualTo(3)
+        assertThat(mixedStats.classesChanged).isEqualTo(1)
+
+        // test.declonly has only a package annotation change; its 2 unchanged classes (Stable and
+        // Stable.Nested) are still counted accurately in oldClassCount/newClassCount.
+        val declOnlyStats = listener.packageStats.getValue("test.declonly")
+        assertThat(declOnlyStats.oldClassCount).isEqualTo(2)
+        assertThat(declOnlyStats.newClassCount).isEqualTo(2)
+        assertThat(declOnlyStats.classesRemoved).isEqualTo(0)
+        assertThat(declOnlyStats.classesAdded).isEqualTo(0)
+        assertThat(declOnlyStats.classesChanged).isEqualTo(0)
     }
 
     @Test

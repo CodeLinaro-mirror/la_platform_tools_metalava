@@ -195,6 +195,8 @@ private class PackageFrame(
     val newPackage: PackageItem,
     val change: ApiPackageChange,
 ) {
+    var oldClassCount = 0
+    var newClassCount = 0
     val classEvents = mutableListOf<ClassEvent>()
 }
 
@@ -272,30 +274,50 @@ private class DiffEngine(
     override fun afterComparePackageItems(old: PackageItem, new: PackageItem) {
         val frame = activePackage ?: return
         activePackage = null
-        if (!frame.change.hasDeclarationChanges() && frame.classEvents.isEmpty()) {
+        val hasDeclarationChanges = frame.change.hasDeclarationChanges()
+        if (!hasDeclarationChanges && frame.classEvents.isEmpty()) {
             return
         }
 
         frame.classEvents.sortBy { it.fullName }
 
+        var pkgClassesRemoved = 0
+        var pkgClassesAdded = 0
+        var pkgClassesChanged = 0
+
         listener.onChangedPackageStart(frame.oldPackage, frame.newPackage, frame.change)
         for (event in frame.classEvents) {
             when (event) {
-                is ClassEvent.Removed -> listener.onRemovedClass(event.oldClass)
-                is ClassEvent.Added -> listener.onAddedClass(event.newClass)
-                is ClassEvent.Changed -> emitChangedClass(event)
+                is ClassEvent.Removed -> {
+                    pkgClassesRemoved++
+                    listener.onRemovedClass(event.oldClass)
+                }
+                is ClassEvent.Added -> {
+                    pkgClassesAdded++
+                    listener.onAddedClass(event.newClass)
+                }
+                is ClassEvent.Changed -> {
+                    pkgClassesChanged++
+                    emitChangedClass(event)
+                }
             }
         }
-        listener.onChangedPackageEnd(
-            frame.oldPackage,
-            frame.newPackage,
-            SimpleApiPackageDiffStats(),
-        )
+
+        val stats =
+            SimpleApiPackageDiffStats(
+                oldClassCount = frame.oldClassCount,
+                newClassCount = frame.newClassCount,
+                classesRemoved = pkgClassesRemoved,
+                classesAdded = pkgClassesAdded,
+                classesChanged = pkgClassesChanged,
+            )
+        listener.onChangedPackageEnd(frame.oldPackage, frame.newPackage, stats)
     }
 
     override fun removedClassItem(old: ClassItem, from: SelectableItem) {
         val pkgFrame = activePackage ?: return
         for (cls in old.allClasses().filter { isIncludedClass(it) }) {
+            pkgFrame.oldClassCount++
             pkgFrame.classEvents.add(ClassEvent.Removed(cls))
         }
     }
@@ -303,6 +325,7 @@ private class DiffEngine(
     override fun addedClassItem(new: ClassItem) {
         val pkgFrame = activePackage ?: return
         for (cls in new.allClasses().filter { isIncludedClass(it) }) {
+            pkgFrame.newClassCount++
             pkgFrame.classEvents.add(ClassEvent.Added(cls))
         }
     }
@@ -321,14 +344,20 @@ private class DiffEngine(
         when {
             !oldIncluded && !newIncluded -> classStack.addLast(null)
             oldIncluded && !newIncluded -> {
+                pkgFrame.oldClassCount++
                 pkgFrame.classEvents.add(ClassEvent.Removed(old))
                 classStack.addLast(null)
             }
             !oldIncluded && newIncluded -> {
+                pkgFrame.newClassCount++
                 pkgFrame.classEvents.add(ClassEvent.Added(new))
                 classStack.addLast(null)
             }
-            else -> classStack.addLast(ClassFrame(old, new, diffClass(old, new)))
+            else -> {
+                pkgFrame.oldClassCount++
+                pkgFrame.newClassCount++
+                classStack.addLast(ClassFrame(old, new, diffClass(old, new)))
+            }
         }
     }
 
@@ -1134,7 +1163,13 @@ private class SimpleApiClassDiffStats(
 ) : ApiClassDiffStats
 
 /** Concrete [ApiPackageDiffStats] implementation produced by [CodebaseApiDifferProvider]. */
-private class SimpleApiPackageDiffStats : ApiPackageDiffStats
+private class SimpleApiPackageDiffStats(
+    override val oldClassCount: Int,
+    override val newClassCount: Int,
+    override val classesRemoved: Int,
+    override val classesAdded: Int,
+    override val classesChanged: Int,
+) : ApiPackageDiffStats
 
 /** Concrete [ApiDiffSummary] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiDiffSummary(

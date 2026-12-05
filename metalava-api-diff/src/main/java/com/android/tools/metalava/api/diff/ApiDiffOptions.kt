@@ -39,7 +39,7 @@ private constructor(
     /** Optional predicate over package qualified names; excluded packages omit diffs. */
     val packageFilter: Predicate<String>?,
 
-    /** Optional predicate over class qualified names; excluded classes omit diffs. */
+    /** Optional predicate over class qualified names; excluded classes omit diffs and counts. */
     val classFilter: Predicate<String>?,
 
     /** When `true`, tracks annotation additions, removals, and attribute changes. */

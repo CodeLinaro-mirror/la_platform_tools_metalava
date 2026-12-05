@@ -96,6 +96,18 @@ public class ApiDiffJavaCallerTest {
                     }
 
                     @Override
+                    public void onChangedPackageEnd(
+                            ApiPackage oldPackage,
+                            ApiPackage newPackage,
+                            ApiPackageDiffStats stats) {
+                        stats.getOldClassCount();
+                        stats.getNewClassCount();
+                        stats.getClassesRemoved();
+                        stats.getClassesAdded();
+                        stats.getClassesChanged();
+                    }
+
+                    @Override
                     public void onChangedClassStart(
                             ApiClass oldClass, ApiClass newClass, ApiClassChange changes) {
                         changes.getDocChange();
