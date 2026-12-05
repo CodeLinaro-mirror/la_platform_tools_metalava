@@ -45,6 +45,7 @@ import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.JAVA_LANG_DEPRECATED
 import com.android.tools.metalava.model.JAVA_LANG_OBJECT
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
@@ -401,12 +402,14 @@ private class DiffEngine(
         val (removedInterfaces, addedInterfaces) =
             diffTypeLists(old.interfaceTypes, new.interfaceTypes)
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val isNewlyDeprecated = !old.modifiers.isDeprecated && new.modifiers.isDeprecated
         return SimpleApiClassChange(
             kindChanged = kindChanged,
             superClassChanged = superClassChanged,
             removedInterfaces = removedInterfaces,
             addedInterfaces = addedInterfaces,
             modifierChanges = modifierChanges,
+            isNewlyDeprecated = isNewlyDeprecated,
         )
     }
 
@@ -464,14 +467,22 @@ private class DiffEngine(
         )
     }
 
-    /** Computes visibility and modifier differences between [old] and [new]. */
+    /** Computes visibility, modifier, and `@Deprecated(forRemoval = ...)` differences. */
     private fun diffModifiers(old: ApiModifiers, new: ApiModifiers): ApiModifierChanges {
         val oldMods = filterModifiers(old.modifiers)
         val newMods = filterModifiers(new.modifiers)
         val added = (newMods - oldMods).sortedBy { it.name }.toSet().unmodifiable()
         val removed = (oldMods - newMods).sortedBy { it.name }.toSet().unmodifiable()
         val visibilityChanged = old.visibility != new.visibility
-        if (added.isEmpty() && removed.isEmpty() && !visibilityChanged) {
+        val oldForRemoval = isDeprecatedForRemoval(old)
+        val newForRemoval = isDeprecatedForRemoval(new)
+        if (
+            added.isEmpty() &&
+                removed.isEmpty() &&
+                !visibilityChanged &&
+                !oldForRemoval &&
+                !newForRemoval
+        ) {
             return EMPTY_MODIFIER_CHANGES
         }
         return SimpleApiModifierChanges(
@@ -479,6 +490,8 @@ private class DiffEngine(
             removedModifiers = removed,
             oldVisibility = if (visibilityChanged) old.visibility else null,
             newVisibility = if (visibilityChanged) new.visibility else null,
+            isOldDeprecatedForRemoval = oldForRemoval,
+            isNewDeprecatedForRemoval = newForRemoval,
         )
     }
 
@@ -560,6 +573,11 @@ private fun <T : ApiType> diffTypeLists(
     return Pair(removed, added)
 }
 
+/** Returns `true` when [modifiers] carries `@Deprecated(forRemoval = true)`. */
+private fun isDeprecatedForRemoval(modifiers: ApiModifiers): Boolean =
+    modifiers.findAnnotation(JAVA_LANG_DEPRECATED)?.attributeValue("forRemoval")?.asBoolean() ==
+        true
+
 /** Returns an unmodifiable view of this list (or [emptyList] when empty). */
 private fun <T> List<T>.unmodifiable(): List<T> =
     if (isEmpty()) emptyList() else Collections.unmodifiableList(this)
@@ -575,6 +593,8 @@ private val EMPTY_MODIFIER_CHANGES: ApiModifierChanges =
         removedModifiers = emptySet(),
         oldVisibility = null,
         newVisibility = null,
+        isOldDeprecatedForRemoval = false,
+        isNewDeprecatedForRemoval = false,
     )
 
 /** Concrete [ApiModifierChanges] implementation produced by [CodebaseApiDifferProvider]. */
@@ -583,11 +603,20 @@ private class SimpleApiModifierChanges(
     override val removedModifiers: Set<ApiModifier>,
     override val oldVisibility: ApiVisibility?,
     override val newVisibility: ApiVisibility?,
+    override val isOldDeprecatedForRemoval: Boolean,
+    override val isNewDeprecatedForRemoval: Boolean,
 ) : ApiModifierChanges {
     override fun hasVisibilityChanged(): Boolean = oldVisibility != null || newVisibility != null
 
+    override fun hasDeprecatedForRemovalChanged(): Boolean =
+        isOldDeprecatedForRemoval != isNewDeprecatedForRemoval
+
     override val isEmpty: Boolean
-        get() = addedModifiers.isEmpty() && removedModifiers.isEmpty() && !hasVisibilityChanged()
+        get() =
+            addedModifiers.isEmpty() &&
+                removedModifiers.isEmpty() &&
+                !hasVisibilityChanged() &&
+                !hasDeprecatedForRemovalChanged()
 }
 
 /** Concrete [ApiPackageChange] implementation produced by [CodebaseApiDifferProvider]. */
@@ -602,6 +631,7 @@ private class SimpleApiClassChange(
     override val removedInterfaces: List<ApiClassType>,
     override val addedInterfaces: List<ApiClassType>,
     override val modifierChanges: ApiModifierChanges,
+    override val isNewlyDeprecated: Boolean,
 ) : ApiClassChange {
     override fun hasKindChanged(): Boolean = kindChanged
 

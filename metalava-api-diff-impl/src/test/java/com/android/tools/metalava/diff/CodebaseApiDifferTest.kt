@@ -1288,13 +1288,16 @@ class CodebaseApiDifferTest {
     }
 
     @Test
-    fun `modifier and visibility changes are tracked`() {
+    fun `modifier visibility and deprecation changes are tracked`() {
         val oldApi =
             """
                 // Signature format: 5.0
                 package test.pkg {
                   protected class ModChange {
                     ctor protected ModChange();
+                  }
+                  @Deprecated public class AlreadyDeprecated {
+                    ctor public AlreadyDeprecated();
                   }
                   public class ImplMods {
                     ctor public ImplMods();
@@ -1308,6 +1311,9 @@ class CodebaseApiDifferTest {
                 package test.pkg {
                   @Deprecated public final class ModChange {
                     ctor protected ModChange();
+                  }
+                  @Deprecated(forRemoval=true) public class AlreadyDeprecated {
+                    ctor public AlreadyDeprecated();
                   }
                   public class ImplMods {
                     ctor public ImplMods();
@@ -1326,6 +1332,13 @@ class CodebaseApiDifferTest {
         assertThat(modChange.modifierChanges.newVisibility).isEqualTo(ApiVisibility.PUBLIC)
         assertThat(modChange.modifierChanges.addedModifiers)
             .containsExactly(ApiModifier.DEPRECATED, ApiModifier.FINAL)
+        assertThat(modChange.isNewlyDeprecated).isTrue()
+
+        val alreadyDeprecated = defaultResult.classChanges.getValue("AlreadyDeprecated")
+        assertThat(alreadyDeprecated.isNewlyDeprecated).isFalse()
+        assertThat(alreadyDeprecated.modifierChanges.hasDeprecatedForRemovalChanged()).isTrue()
+        assertThat(alreadyDeprecated.modifierChanges.isOldDeprecatedForRemoval).isFalse()
+        assertThat(alreadyDeprecated.modifierChanges.isNewDeprecatedForRemoval).isTrue()
 
         val withImplMods =
             runDiff(
@@ -1341,6 +1354,64 @@ class CodebaseApiDifferTest {
         assertThat(workChange.modifierChanges.hasVisibilityChanged()).isFalse()
         assertThat(workChange.modifierChanges.oldVisibility).isNull()
         assertThat(workChange.modifierChanges.newVisibility).isNull()
+    }
+
+    @Test
+    fun `forRemoval persistence and member transitions are tracked`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  @Deprecated(forRemoval=true) public class StillForRemovalUnchanged {
+                    ctor public StillForRemovalUnchanged();
+                  }
+                  @Deprecated(forRemoval=true) public class StillForRemovalChanged {
+                    ctor public StillForRemovalChanged();
+                  }
+                  public class MemberForRemoval {
+                    ctor public MemberForRemoval();
+                    method @Deprecated public void markForRemoval();
+                    field @Deprecated(forRemoval=true) public static final int CLEAR_FOR_REMOVAL = 1;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  @Deprecated(forRemoval=true) public class StillForRemovalUnchanged {
+                    ctor public StillForRemovalUnchanged();
+                  }
+                  @Deprecated(forRemoval=true) public final class StillForRemovalChanged {
+                    ctor public StillForRemovalChanged();
+                  }
+                  public class MemberForRemoval {
+                    ctor public MemberForRemoval();
+                    method @Deprecated(forRemoval=true) public void markForRemoval();
+                    field @Deprecated public static final int CLEAR_FOR_REMOVAL = 1;
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.classChanges).doesNotContainKey("StillForRemovalUnchanged")
+
+        val stillChanged = result.classChanges.getValue("StillForRemovalChanged")
+        assertThat(stillChanged.isNewlyDeprecated).isFalse()
+        assertThat(stillChanged.modifierChanges.addedModifiers).containsExactly(ApiModifier.FINAL)
+        assertThat(stillChanged.modifierChanges.isOldDeprecatedForRemoval).isTrue()
+        assertThat(stillChanged.modifierChanges.isNewDeprecatedForRemoval).isTrue()
+        assertThat(stillChanged.modifierChanges.hasDeprecatedForRemovalChanged()).isFalse()
+
+        val methodChange = result.methodChanges.getValue("MemberForRemoval.markForRemoval")
+        assertThat(methodChange.modifierChanges.isOldDeprecatedForRemoval).isFalse()
+        assertThat(methodChange.modifierChanges.isNewDeprecatedForRemoval).isTrue()
+        assertThat(methodChange.modifierChanges.hasDeprecatedForRemovalChanged()).isTrue()
+
+        val fieldChange = result.fieldChanges.getValue("MemberForRemoval.CLEAR_FOR_REMOVAL")
+        assertThat(fieldChange.modifierChanges.isOldDeprecatedForRemoval).isTrue()
+        assertThat(fieldChange.modifierChanges.isNewDeprecatedForRemoval).isFalse()
+        assertThat(fieldChange.modifierChanges.hasDeprecatedForRemovalChanged()).isTrue()
     }
 
     @Test

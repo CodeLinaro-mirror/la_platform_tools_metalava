@@ -8,7 +8,9 @@ package com.android.tools.metalava.api.diff {
     method public boolean hasDeclarationChanges();
     method public boolean hasKindChanged();
     method public boolean hasSuperClassChanged();
+    method @InaccessibleFromKotlin public boolean isNewlyDeprecated();
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> addedInterfaces;
+    property public abstract boolean isNewlyDeprecated;
     property public abstract com.android.tools.metalava.api.diff.ApiModifierChanges modifierChanges;
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> removedInterfaces;
   }
@@ -122,10 +124,15 @@ package com.android.tools.metalava.api.diff {
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiVisibility? getNewVisibility();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiVisibility? getOldVisibility();
     method @InaccessibleFromKotlin public java.util.Set<com.android.tools.metalava.api.model.ApiModifier> getRemovedModifiers();
+    method public boolean hasDeprecatedForRemovalChanged();
     method public boolean hasVisibilityChanged();
     method @InaccessibleFromKotlin public boolean isEmpty();
+    method @InaccessibleFromKotlin public boolean isNewDeprecatedForRemoval();
+    method @InaccessibleFromKotlin public boolean isOldDeprecatedForRemoval();
     property public abstract java.util.Set<com.android.tools.metalava.api.model.ApiModifier> addedModifiers;
     property public abstract boolean isEmpty;
+    property public abstract boolean isNewDeprecatedForRemoval;
+    property public abstract boolean isOldDeprecatedForRemoval;
     property public abstract com.android.tools.metalava.api.model.ApiVisibility? newVisibility;
     property public abstract com.android.tools.metalava.api.model.ApiVisibility? oldVisibility;
     property public abstract java.util.Set<com.android.tools.metalava.api.model.ApiModifier> removedModifiers;

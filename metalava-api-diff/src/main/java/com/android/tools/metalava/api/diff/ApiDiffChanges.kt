@@ -21,7 +21,7 @@ import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiVisibility
 
-/** Visibility and modifier differences for a matched item. */
+/** Visibility, modifier, and `@Deprecated(forRemoval = ...)` differences for a matched item. */
 interface ApiModifierChanges {
     /** Non-visibility modifiers added in the new API. */
     val addedModifiers: Set<ApiModifier>
@@ -38,7 +38,16 @@ interface ApiModifierChanges {
     /** Visibility in the new API when [hasVisibilityChanged] is `true`, or `null` otherwise. */
     val newVisibility: ApiVisibility?
 
-    /** `true` when no modifier or visibility difference is recorded. */
+    /** Returns `true` when `@Deprecated(forRemoval = true)` status changed. */
+    fun hasDeprecatedForRemovalChanged(): Boolean
+
+    /** `true` when the old item was marked `@Deprecated(forRemoval = true)`. */
+    val isOldDeprecatedForRemoval: Boolean
+
+    /** `true` when the new item is marked `@Deprecated(forRemoval = true)`. */
+    val isNewDeprecatedForRemoval: Boolean
+
+    /** `true` when no modifier, visibility, or `forRemoval` difference is recorded. */
     val isEmpty: Boolean
 }
 
@@ -74,8 +83,11 @@ interface ApiClassChange {
      */
     val addedInterfaces: List<ApiClassType>
 
-    /** Modifier changes on the class. */
+    /** Visibility, modifier, and `forRemoval` changes on the class. */
     val modifierChanges: ApiModifierChanges
+
+    /** `true` when `!old.modifiers.isDeprecated && new.modifiers.isDeprecated`. */
+    val isNewlyDeprecated: Boolean
 
     /** Returns `true` when the class header itself changed (ignoring member diffs). */
     fun hasDeclarationChanges(): Boolean
@@ -89,7 +101,7 @@ interface ApiConstructorChange {
     /** Exception types added to the `throws` clause. */
     val addedThrowsTypes: List<ApiType>
 
-    /** Modifier changes on the constructor. */
+    /** Visibility, modifier, and `forRemoval` changes on the constructor. */
     val modifierChanges: ApiModifierChanges
 }
 
@@ -104,7 +116,7 @@ interface ApiMethodChange {
     /** Exception types added to the `throws` clause. */
     val addedThrowsTypes: List<ApiType>
 
-    /** Modifier changes on the method. */
+    /** Visibility, modifier, and `forRemoval` changes on the method. */
     val modifierChanges: ApiModifierChanges
 }
 
@@ -121,6 +133,6 @@ interface ApiFieldChange {
     /** Returns `true` when the field changed between an enum constant and a regular field. */
     fun hasEnumConstantChanged(): Boolean
 
-    /** Modifier changes on the field. */
+    /** Visibility, modifier, and `forRemoval` changes on the field. */
     val modifierChanges: ApiModifierChanges
 }
