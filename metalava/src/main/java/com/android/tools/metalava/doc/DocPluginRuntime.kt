@@ -46,7 +46,6 @@ import com.android.tools.metalava.model.RecordComponentItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.annotation.binding.bindTo
 import com.android.tools.metalava.plugin.LoadedPlugins
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reportable
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
@@ -384,7 +383,7 @@ private class DocLookupContextImpl(
             ApiVersion.fromStringOrNull(apiVersion)
                 ?: run {
                     reporter.report(
-                        Issues.DOC_PLUGIN_ERROR,
+                        DocPluginIssues.DOC_PLUGIN_ERROR,
                         currentTarget as Reportable?,
                         "[$pluginId] Invalid API version '$apiVersion'",
                     )
@@ -425,12 +424,16 @@ private class DocLookupContextImpl(
         }
 
     override fun reportError(target: ApiItem, message: String) {
-        reporter.report(Issues.DOC_PLUGIN_ERROR, requireActiveItem(target), "[$pluginId] $message")
+        reporter.report(
+            DocPluginIssues.DOC_PLUGIN_ERROR,
+            requireActiveItem(target),
+            "[$pluginId] $message"
+        )
     }
 
     override fun reportWarning(target: ApiItem, message: String) {
         reporter.report(
-            Issues.DOC_PLUGIN_WARNING,
+            DocPluginIssues.DOC_PLUGIN_WARNING,
             requireActiveItem(target),
             "[$pluginId] $message",
         )
@@ -478,7 +481,7 @@ private class DocOutputSinkImpl(
                     }
                     else -> {
                         reporter.report(
-                            Issues.DOC_PLUGIN_ERROR,
+                            DocPluginIssues.DOC_PLUGIN_ERROR,
                             item,
                             "[$pluginId] Cannot append documentation to unsupported item: " +
                                 item.describe(),
@@ -491,7 +494,7 @@ private class DocOutputSinkImpl(
                     item.requiredDocumentation.appendReturnDoc(doc)
                 } else {
                     reporter.report(
-                        Issues.DOC_PLUGIN_ERROR,
+                        DocPluginIssues.DOC_PLUGIN_ERROR,
                         item,
                         "[$pluginId] DocPlacement.RETURN can only be used on methods, not on " +
                             item.describe(),

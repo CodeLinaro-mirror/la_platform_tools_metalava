@@ -20,10 +20,7 @@ object Issues : IssueSet() {
     val all: List<Issue>
         get() = IssueRegistry.default.all
 
-    // Issues in javadoc generation
     val IO_ERROR by issue(Severity.ERROR)
-    val DOC_PLUGIN_ERROR by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val DOC_PLUGIN_WARNING by issue(Severity.WARNING, Category.DOCUMENTATION)
 
     // Metalava warnings (not from doclava)
 

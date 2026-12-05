@@ -52,5 +52,6 @@ setUpVerifyPublishedArtifactsTask(
             "HiddenSuperclass",
             "Todo",
             "ForbiddenTag",
+            "DocPluginError",
         ),
 )
