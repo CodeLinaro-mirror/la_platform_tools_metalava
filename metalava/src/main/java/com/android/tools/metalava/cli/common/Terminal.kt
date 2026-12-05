@@ -16,6 +16,30 @@
 
 package com.android.tools.metalava.cli.common
 
+import java.text.BreakIterator
+
+/** Matches ANSI CSI escape sequences such as SGR color and text-styling codes. */
+private val ANSI_ESCAPE_REGEX = Regex("""\u001B\[[0-9;?]*[ -/]*[@-~]""")
+
+/** Returns this string with all ANSI CSI escape sequences removed. */
+internal fun String.stripAnsiEscapes(): String =
+    if ('\u001B' in this) replace(ANSI_ESCAPE_REGEX, "") else this
+
+/**
+ * Returns the number of visible grapheme clusters in this string, ignoring ANSI CSI escape
+ * sequences.
+ */
+internal fun String.visibleLength(): Int {
+    val plain = stripAnsiEscapes()
+    if (plain.isEmpty()) return 0
+    val breaks = BreakIterator.getCharacterInstance().also { it.setText(plain) }
+    var count = 0
+    while (breaks.next() != BreakIterator.DONE) {
+        count += 1
+    }
+    return count
+}
+
 enum class TerminalColor(val value: Int) {
     BLACK(0),
     RED(1),
