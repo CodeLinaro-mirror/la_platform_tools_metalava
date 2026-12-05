@@ -62,7 +62,7 @@ class MetalavaHelpFormatterTest {
                                                              Starts on next line.
             """
                 .trimIndent(),
-            formatter.formatHelp(
+            formatter.formatHelpOutput(
                 prolog = "",
                 epilog = "",
                 parameters = parameters,
@@ -88,7 +88,7 @@ class MetalavaHelpFormatterTest {
             )
 
         val rendered =
-            formatter.formatHelp(
+            formatter.formatHelpOutput(
                 prolog = "",
                 epilog = "",
                 parameters = parameters,

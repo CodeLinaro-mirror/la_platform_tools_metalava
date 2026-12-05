@@ -96,16 +96,16 @@ Available Issues                             $dataColumnHeaders
 private class IssueTableFormatter(terminalSupplier: () -> Terminal, localization: Localization) :
     MetalavaHelpFormatter(terminalSupplier = terminalSupplier, localization = localization) {
 
-    override fun formatHelp(
+    override fun formatHelpOutput(
         prolog: String,
         epilog: String,
         parameters: List<HelpFormatter.ParameterHelp>,
-        programName: String
+        programName: String,
     ): String {
         // Replace any non-breaking spaces with normal spaces, so it prints and
         // tests correctly. Colorize the table and the different severities to make
         // it easier to read.
-        val help = super.formatHelp(prolog, epilog, parameters, programName)
+        val help = super.formatHelpOutput(prolog, epilog, parameters, programName)
 
         return buildString {
             var inTable = false

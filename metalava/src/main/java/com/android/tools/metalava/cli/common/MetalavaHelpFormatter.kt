@@ -86,7 +86,20 @@ internal open class MetalavaHelpFormatter(
         prolog: String,
         epilog: String,
         parameters: List<HelpFormatter.ParameterHelp>,
-        programName: String
+        programName: String,
+    ): String = formatHelpOutput(prolog, epilog, parameters, programName)
+
+    /**
+     * Formats the full help output without an error header.
+     *
+     * Subclasses such as `IssueTableFormatter` override this hook instead of [formatHelp] so they
+     * stay decoupled from Clikt's [HelpFormatter.formatHelp] signature differences across versions.
+     */
+    internal open fun formatHelpOutput(
+        prolog: String,
+        epilog: String,
+        parameters: List<HelpFormatter.ParameterHelp>,
+        programName: String,
     ): String {
         // Color the program name, there is no override to do that.
         val formattedProgramName = terminal.colorize(programName, TerminalColor.BLUE)
