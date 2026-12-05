@@ -83,11 +83,67 @@ interface ApiPackageDiffStats {
     val classesChanged: Int
 }
 
-/** Summary delivered to [ApiDiffListener.onDiffEnd] at the end of a single [ApiDiffer.diff]. */
+/**
+ * Aggregate counts delivered to [ApiDiffListener.onDiffEnd].
+ *
+ * Class and member counts are highest-level counts matching JDiff statistics: classes inside added
+ * or removed packages and members inside added or removed classes are excluded.
+ */
 interface ApiDiffSummary {
     /** Display name of the baseline/old API. */
     val oldApiName: String
 
     /** Display name of the current/new API. */
     val newApiName: String
+
+    /** Total packages in the old API (including unchanged packages). */
+    val oldPackageCount: Int
+
+    /** Total packages in the new API (including unchanged packages). */
+    val newPackageCount: Int
+
+    /** Number of removed packages. */
+    val packagesRemoved: Int
+
+    /** Number of added packages. */
+    val packagesAdded: Int
+
+    /** Number of changed packages. */
+    val packagesChanged: Int
+
+    /** Number of removed classes inside changed packages. */
+    val classesRemoved: Int
+
+    /** Number of added classes inside changed packages. */
+    val classesAdded: Int
+
+    /** Number of changed classes inside changed packages. */
+    val classesChanged: Int
+
+    /** Number of removed constructors inside changed classes. */
+    val constructorsRemoved: Int
+
+    /** Number of added constructors inside changed classes. */
+    val constructorsAdded: Int
+
+    /** Number of changed constructors inside changed classes. */
+    val constructorsChanged: Int
+
+    /** Number of removed methods inside changed classes. */
+    val methodsRemoved: Int
+
+    /** Number of added methods inside changed classes. */
+    val methodsAdded: Int
+
+    /** Number of changed methods inside changed classes. */
+    val methodsChanged: Int
+
+    /** Number of removed fields inside changed classes. */
+    val fieldsRemoved: Int
+
+    /** Number of added fields inside changed classes. */
+    val fieldsAdded: Int
+
+    /** Number of changed fields inside changed classes. */
+    val fieldsChanged: Int
 }

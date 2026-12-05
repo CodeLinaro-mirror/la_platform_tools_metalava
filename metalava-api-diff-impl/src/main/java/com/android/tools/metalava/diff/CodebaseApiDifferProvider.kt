@@ -95,7 +95,7 @@ class CodebaseApiDifferProvider : ApiDifferProvider {
         val engine = DiffEngine(options, context, listener)
         CodebaseComparator.compare(engine, old, new)
 
-        listener.onDiffEnd(SimpleApiDiffSummary(options.oldApiName, options.newApiName))
+        listener.onDiffEnd(engine.buildSummary())
     }
 }
 
@@ -228,10 +228,34 @@ private class DiffEngine(
     private var activePackage: PackageFrame? = null
     private val classStack = ArrayDeque<ClassFrame?>()
 
+    private var oldPackageCount = 0
+    private var newPackageCount = 0
+    private var packagesRemoved = 0
+    private var packagesAdded = 0
+    private var packagesChanged = 0
+
+    private var classesRemoved = 0
+    private var classesAdded = 0
+    private var classesChanged = 0
+
+    private var constructorsRemoved = 0
+    private var constructorsAdded = 0
+    private var constructorsChanged = 0
+
+    private var methodsRemoved = 0
+    private var methodsAdded = 0
+    private var methodsChanged = 0
+
+    private var fieldsRemoved = 0
+    private var fieldsAdded = 0
+    private var fieldsChanged = 0
+
     override fun removedPackageItem(old: PackageItem, from: PackageItem?) {
         if (!matchesPackage(old)) return
         val classes = collectPackageClasses(old)
         if (classes.isEmpty()) return
+        oldPackageCount++
+        packagesRemoved++
         listener.onRemovedPackageStart(old)
         for (cls in classes) {
             listener.onRemovedClass(cls)
@@ -243,6 +267,8 @@ private class DiffEngine(
         if (!matchesPackage(new)) return
         val classes = collectPackageClasses(new)
         if (classes.isEmpty()) return
+        newPackageCount++
+        packagesAdded++
         listener.onAddedPackageStart(new)
         for (cls in classes) {
             listener.onAddedClass(cls)
@@ -275,6 +301,8 @@ private class DiffEngine(
         val frame = activePackage ?: return
         activePackage = null
         val hasDeclarationChanges = frame.change.hasDeclarationChanges()
+        oldPackageCount++
+        newPackageCount++
         if (!hasDeclarationChanges && frame.classEvents.isEmpty()) {
             return
         }
@@ -312,6 +340,11 @@ private class DiffEngine(
                 classesChanged = pkgClassesChanged,
             )
         listener.onChangedPackageEnd(frame.oldPackage, frame.newPackage, stats)
+
+        packagesChanged++
+        classesRemoved += pkgClassesRemoved
+        classesAdded += pkgClassesAdded
+        classesChanged += pkgClassesChanged
     }
 
     override fun removedClassItem(old: ClassItem, from: SelectableItem) {
@@ -499,6 +532,30 @@ private class DiffEngine(
         }
     }
 
+    /** Builds the aggregate [ApiDiffSummary] after traversal completes. */
+    fun buildSummary(): ApiDiffSummary =
+        SimpleApiDiffSummary(
+            oldApiName = options.oldApiName,
+            newApiName = options.newApiName,
+            oldPackageCount = oldPackageCount,
+            newPackageCount = newPackageCount,
+            packagesRemoved = packagesRemoved,
+            packagesAdded = packagesAdded,
+            packagesChanged = packagesChanged,
+            classesRemoved = classesRemoved,
+            classesAdded = classesAdded,
+            classesChanged = classesChanged,
+            constructorsRemoved = constructorsRemoved,
+            constructorsAdded = constructorsAdded,
+            constructorsChanged = constructorsChanged,
+            methodsRemoved = methodsRemoved,
+            methodsAdded = methodsAdded,
+            methodsChanged = methodsChanged,
+            fieldsRemoved = fieldsRemoved,
+            fieldsAdded = fieldsAdded,
+            fieldsChanged = fieldsChanged,
+        )
+
     /** Delivers buffered callbacks for a single changed class in canonical member order. */
     private fun emitChangedClass(event: ClassEvent.Changed) {
         listener.onChangedClassStart(event.oldClass, event.newClass, event.change)
@@ -530,6 +587,16 @@ private class DiffEngine(
             listener.onChangedField(entry.oldMember, entry.newMember, entry.change)
         }
         listener.onChangedClassEnd(event.oldClass, event.newClass, event.stats)
+
+        constructorsRemoved += event.stats.constructorsRemoved
+        constructorsAdded += event.stats.constructorsAdded
+        constructorsChanged += event.stats.constructorsChanged
+        methodsRemoved += event.stats.methodsRemoved
+        methodsAdded += event.stats.methodsAdded
+        methodsChanged += event.stats.methodsChanged
+        fieldsRemoved += event.stats.fieldsRemoved
+        fieldsAdded += event.stats.fieldsAdded
+        fieldsChanged += event.stats.fieldsChanged
     }
 
     /**
@@ -1175,4 +1242,21 @@ private class SimpleApiPackageDiffStats(
 private class SimpleApiDiffSummary(
     override val oldApiName: String,
     override val newApiName: String,
+    override val oldPackageCount: Int,
+    override val newPackageCount: Int,
+    override val packagesRemoved: Int,
+    override val packagesAdded: Int,
+    override val packagesChanged: Int,
+    override val classesRemoved: Int,
+    override val classesAdded: Int,
+    override val classesChanged: Int,
+    override val constructorsRemoved: Int,
+    override val constructorsAdded: Int,
+    override val constructorsChanged: Int,
+    override val methodsRemoved: Int,
+    override val methodsAdded: Int,
+    override val methodsChanged: Int,
+    override val fieldsRemoved: Int,
+    override val fieldsAdded: Int,
+    override val fieldsChanged: Int,
 ) : ApiDiffSummary

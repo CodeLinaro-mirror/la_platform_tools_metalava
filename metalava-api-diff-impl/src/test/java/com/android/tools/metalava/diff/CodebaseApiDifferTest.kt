@@ -138,6 +138,11 @@ class CodebaseApiDifferTest {
         val summary = result.summary!!
         assertThat(summary.oldApiName).isEqualTo("1.0")
         assertThat(summary.newApiName).isEqualTo("2.0")
+        assertThat(summary.oldPackageCount).isEqualTo(1)
+        assertThat(summary.newPackageCount).isEqualTo(1)
+        assertThat(summary.packagesRemoved).isEqualTo(0)
+        assertThat(summary.packagesAdded).isEqualTo(0)
+        assertThat(summary.packagesChanged).isEqualTo(0)
     }
 
     @Test
@@ -607,6 +612,17 @@ class CodebaseApiDifferTest {
                 "end",
             )
             .inOrder()
+
+        val summary = result.summary!!
+        assertThat(summary.oldPackageCount).isEqualTo(1)
+        assertThat(summary.newPackageCount).isEqualTo(1)
+        assertThat(summary.packagesRemoved).isEqualTo(1)
+        assertThat(summary.packagesAdded).isEqualTo(1)
+        assertThat(summary.packagesChanged).isEqualTo(0)
+
+        // Highest-level counts exclude classes inside added/removed packages.
+        assertThat(summary.classesRemoved).isEqualTo(0)
+        assertThat(summary.classesAdded).isEqualTo(0)
     }
 
     @Test
@@ -684,6 +700,11 @@ class CodebaseApiDifferTest {
                 "OuterChanged.InnerChanged",
                 "OuterUnchanged.InnerChanged",
             )
+        val summary = result.summary!!
+        assertThat(summary.packagesChanged).isEqualTo(1)
+        assertThat(summary.classesRemoved).isEqualTo(1)
+        assertThat(summary.classesAdded).isEqualTo(1)
+        assertThat(summary.classesChanged).isEqualTo(4)
     }
 
     @Test
@@ -1110,6 +1131,19 @@ class CodebaseApiDifferTest {
         assertThat(sampleStats.fieldsAdded).isEqualTo(1)
         assertThat(sampleStats.fieldsChanged).isEqualTo(5)
         assertThat(sampleStats.totalMemberChanges).isEqualTo(15)
+
+        val summary = result.summary!!
+        assertThat(summary.packagesChanged).isEqualTo(1)
+        assertThat(summary.classesChanged).isEqualTo(1)
+        assertThat(summary.constructorsRemoved).isEqualTo(1)
+        assertThat(summary.constructorsAdded).isEqualTo(2)
+        assertThat(summary.constructorsChanged).isEqualTo(1)
+        assertThat(summary.methodsRemoved).isEqualTo(1)
+        assertThat(summary.methodsAdded).isEqualTo(1)
+        assertThat(summary.methodsChanged).isEqualTo(2)
+        assertThat(summary.fieldsRemoved).isEqualTo(1)
+        assertThat(summary.fieldsAdded).isEqualTo(1)
+        assertThat(summary.fieldsChanged).isEqualTo(5)
     }
 
     @Test
@@ -2160,8 +2194,11 @@ class CodebaseApiDifferTest {
         assertThat(keepPkgStats.classesRemoved).isEqualTo(0)
         assertThat(keepPkgStats.classesAdded).isEqualTo(0)
         assertThat(keepPkgStats.classesChanged).isEqualTo(1)
+        assertThat(result.summary!!.oldPackageCount).isEqualTo(1)
+        assertThat(result.summary!!.newPackageCount).isEqualTo(1)
 
-        // Packages whose classes are all excluded by classFilter emit no empty callbacks.
+        // Packages whose classes are all excluded by classFilter emit no empty callbacks and do not
+        // inflate summary package counts.
         val classOnlyFilter =
             ApiDiffOptions.builder("1.0", "2.0").setClassFilter { it == "test.keep.Keep" }.build()
         val classFiltered = runDiff(oldApi, newApi, classOnlyFilter)
@@ -2176,6 +2213,10 @@ class CodebaseApiDifferTest {
                 "end",
             )
             .inOrder()
+        assertThat(classFiltered.summary!!.oldPackageCount).isEqualTo(1)
+        assertThat(classFiltered.summary!!.newPackageCount).isEqualTo(1)
+        assertThat(classFiltered.summary!!.packagesRemoved).isEqualTo(0)
+        assertThat(classFiltered.summary!!.packagesAdded).isEqualTo(0)
     }
 
     @Test

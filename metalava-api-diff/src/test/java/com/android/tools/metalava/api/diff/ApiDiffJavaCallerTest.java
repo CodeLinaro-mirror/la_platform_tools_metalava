@@ -139,6 +139,27 @@ public class ApiDiffJavaCallerTest {
                         stats.getFieldsChanged();
                         stats.getTotalMemberChanges();
                     }
+
+                    @Override
+                    public void onDiffEnd(ApiDiffSummary summary) {
+                        summary.getOldPackageCount();
+                        summary.getNewPackageCount();
+                        summary.getPackagesRemoved();
+                        summary.getPackagesAdded();
+                        summary.getPackagesChanged();
+                        summary.getClassesRemoved();
+                        summary.getClassesAdded();
+                        summary.getClassesChanged();
+                        summary.getConstructorsRemoved();
+                        summary.getConstructorsAdded();
+                        summary.getConstructorsChanged();
+                        summary.getMethodsRemoved();
+                        summary.getMethodsAdded();
+                        summary.getMethodsChanged();
+                        summary.getFieldsRemoved();
+                        summary.getFieldsAdded();
+                        summary.getFieldsChanged();
+                    }
                 };
         assertThat(listener).isNotNull();
         assertThat(events).isEmpty();

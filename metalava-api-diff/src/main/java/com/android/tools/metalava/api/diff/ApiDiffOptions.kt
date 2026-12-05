@@ -36,7 +36,7 @@ private constructor(
     /** Predicate selecting annotations included in annotation diffs. */
     val annotationFilter: Predicate<ApiAnnotation>,
 
-    /** Optional predicate over package qualified names; excluded packages omit diffs. */
+    /** Optional predicate over package qualified names; excluded packages omit diffs and counts. */
     val packageFilter: Predicate<String>?,
 
     /** Optional predicate over class qualified names; excluded classes omit diffs and counts. */

@@ -159,10 +159,44 @@ package com.android.tools.metalava.api.diff {
   }
 
   public interface ApiDiffSummary {
+    method @InaccessibleFromKotlin public int getClassesAdded();
+    method @InaccessibleFromKotlin public int getClassesChanged();
+    method @InaccessibleFromKotlin public int getClassesRemoved();
+    method @InaccessibleFromKotlin public int getConstructorsAdded();
+    method @InaccessibleFromKotlin public int getConstructorsChanged();
+    method @InaccessibleFromKotlin public int getConstructorsRemoved();
+    method @InaccessibleFromKotlin public int getFieldsAdded();
+    method @InaccessibleFromKotlin public int getFieldsChanged();
+    method @InaccessibleFromKotlin public int getFieldsRemoved();
+    method @InaccessibleFromKotlin public int getMethodsAdded();
+    method @InaccessibleFromKotlin public int getMethodsChanged();
+    method @InaccessibleFromKotlin public int getMethodsRemoved();
     method @InaccessibleFromKotlin public String getNewApiName();
+    method @InaccessibleFromKotlin public int getNewPackageCount();
     method @InaccessibleFromKotlin public String getOldApiName();
+    method @InaccessibleFromKotlin public int getOldPackageCount();
+    method @InaccessibleFromKotlin public int getPackagesAdded();
+    method @InaccessibleFromKotlin public int getPackagesChanged();
+    method @InaccessibleFromKotlin public int getPackagesRemoved();
+    property public abstract int classesAdded;
+    property public abstract int classesChanged;
+    property public abstract int classesRemoved;
+    property public abstract int constructorsAdded;
+    property public abstract int constructorsChanged;
+    property public abstract int constructorsRemoved;
+    property public abstract int fieldsAdded;
+    property public abstract int fieldsChanged;
+    property public abstract int fieldsRemoved;
+    property public abstract int methodsAdded;
+    property public abstract int methodsChanged;
+    property public abstract int methodsRemoved;
     property public abstract String newApiName;
+    property public abstract int newPackageCount;
     property public abstract String oldApiName;
+    property public abstract int oldPackageCount;
+    property public abstract int packagesAdded;
+    property public abstract int packagesChanged;
+    property public abstract int packagesRemoved;
   }
 
   public final class ApiDiffer {
