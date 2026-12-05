@@ -21,6 +21,12 @@ import com.android.tools.metalava.model.source.doc.AbstractBlockTagLexer
 import com.android.tools.metalava.model.source.doc.DocCommentTokenType
 import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
 
+/** Open Markdown block container tracked during Stage 1 block-tag lexing. */
+private sealed interface LexerContainer {
+    /** Blockquote container (`>`). */
+    data object BlockQuote : LexerContainer
+}
+
 /**
  * Zero-copy, code-block-aware Stage 1 coarse lexer operating directly on raw JEP 467 `///` Markdown
  * documentation comments.
@@ -32,9 +38,10 @@ import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
  * copy or offset tables in Stage 1.
  *
  * Suppresses `@tag` recognition inside:
- * - Fenced code blocks (` ``` ` / `~~~`).
- * - Indented code blocks (`>= 4` columns when not continuing a paragraph, including after ATX
- *   headings, Setext heading underlines, and thematic breaks).
+ * - Blockquotes (`>`).
+ * - Fenced code blocks (` ``` ` / `~~~`), including fences nested inside blockquotes.
+ * - Indented code blocks (`>= containerIndent + 4` columns when not continuing a paragraph,
+ *   including after ATX headings, Setext heading underlines, and thematic breaks).
  * - Multi-line inline backtick code spans (when a matching closing run exists before a blank line
  *   or paragraph-interrupting block construct).
  * - Backslash-escaped prefixes such as `\@param`.
@@ -80,8 +87,8 @@ internal class MarkdownCommentLexer(
 
     /**
      * Scans description text until the next line-starting block tag (outside code blocks/spans) or
-     * [endExclusive], respecting fenced/indented code blocks, headings, thematic breaks, and
-     * multi-line inline code spans.
+     * [endExclusive], respecting Markdown containers, fenced/indented code blocks, and multi-line
+     * inline code spans.
      */
     override fun tokenizeDescription(): Token {
         // `tokenizeIfAfterTrueBranch()` sets `atLineStart = true` after crossing a newline and
@@ -96,6 +103,7 @@ internal class MarkdownCommentLexer(
         var inParagraph = false
         var fenceChar = '\u0000'
         var fenceLen = 0
+        val containers = ArrayList<LexerContainer>()
 
         while (index < endExclusive) {
             val isMidLineOpening = !atLineStart
@@ -111,6 +119,31 @@ internal class MarkdownCommentLexer(
             val cursor = lineCursor
             cursor.reset(contentStart, lineEnd)
 
+            // Match existing open blockquote containers from outer to inner.
+            val matchedContainers =
+                if (isMidLineOpening) {
+                    0
+                } else {
+                    matchExistingContainers(
+                        cursor = cursor,
+                        containers = containers,
+                    )
+                }
+
+            // Defer popping unmatched inner containers on lazy paragraph continuation lines until
+            // a blank line, active fence closure, block tag, or new block starter closes the
+            // paragraph.
+            val allContainersMatched = matchedContainers == containers.size
+            var unmatchedClosed = allContainersMatched
+            if (!allContainersMatched && (!inParagraph || fenceChar != '\u0000')) {
+                if (fenceChar != '\u0000') {
+                    fenceChar = '\u0000'
+                    fenceLen = 0
+                }
+                popContainersTo(containers, matchedContainers)
+                unmatchedClosed = true
+            }
+
             // Inside a fenced code block: only a matching closing fence can end it; all `@tag`
             // characters inside are literal code.
             if (fenceChar != '\u0000') {
@@ -124,15 +157,20 @@ internal class MarkdownCommentLexer(
             }
 
             // Blank line resets paragraph and multi-line inline code span state (CommonMark code
-            // spans cannot cross paragraph boundaries).
+            // spans cannot cross paragraph boundaries) and closes any deferred unmatched
+            // containers.
             if (cursor.isBlankFromHere()) {
+                if (!unmatchedClosed) {
+                    popContainersTo(containers, matchedContainers)
+                }
                 inParagraph = false
                 scanCodeSpanTickCount = 0
                 advancePastLineEnd(lineEnd)
                 continue
             }
 
-            // Determine whether this line starts an indented code block.
+            // Determine whether this line starts an indented code block relative to the active
+            // container.
             val relativeIndent = cursor.indentToNextNonSpace()
             val isIndentedCodeLine =
                 !isMidLineOpening &&
@@ -146,8 +184,9 @@ internal class MarkdownCommentLexer(
                 continue
             }
 
-            // Check for top-level `@tag` block tags when not inside an inline code span.
-            if (!isMidLineOpening && scanCodeSpanTickCount == 0) {
+            // Check for top-level `@tag` block tags when no open container matched on this line and
+            // not inside an inline code span.
+            if (!isMidLineOpening && matchedContainers == 0 && scanCodeSpanTickCount == 0) {
                 val firstNonSpace = cursor.nextNonSpaceOffset()
                 val atOffset = if (isBlockTagAt(firstNonSpace)) firstNonSpace else -1
 
@@ -167,39 +206,98 @@ internal class MarkdownCommentLexer(
                 }
             }
 
-            // Check for thematic breaks, Setext heading underlines, fenced code blocks, and ATX
-            // headings when not continuing a multi-line code span.
+            // Open any new nested `>` blockquotes or leaf blocks (thematic breaks, Setext
+            // underlines, fenced code blocks, ATX headings) when not inside a code span.
             var openedFence = false
             var lineBreaksParagraph = false
             if (scanCodeSpanTickCount == 0) {
-                val indent = cursor.indentToNextNonSpace()
-                if (indent <= 3) {
+                fun closeUnmatchedIfNeeded() {
+                    if (!unmatchedClosed) {
+                        popContainersTo(containers, matchedContainers)
+                        unmatchedClosed = true
+                    }
+                }
+
+                while (true) {
+                    val indent = cursor.indentToNextNonSpace()
+                    if (indent > 3) break
+
                     val saved = cursor.save()
                     cursor.advanceToNextNonSpace()
-                    if (!cursor.isAtEnd) {
-                        if (isThematicBreak(cursor)) {
-                            inParagraph = false
-                            lineBreaksParagraph = true
-                        } else if (inParagraph && matchSetextUnderline(cursor) != 0) {
-                            inParagraph = false
-                            lineBreaksParagraph = true
-                        } else {
-                            val opened = matchOpeningFenceHeader(cursor)
-                            if (opened >= 0L) {
-                                fenceChar = (opened ushr 32).toInt().toChar()
-                                fenceLen = opened.toInt()
-                                inParagraph = false
-                                openedFence = true
-                            } else if (matchAtxHeadingLevel(cursor) != 0) {
-                                lineBreaksParagraph = true
-                            }
-                        }
+                    if (cursor.isAtEnd) {
+                        cursor.restore(saved)
+                        break
                     }
+
+                    val ch = cursor.peekChar()
+                    if (ch == '>') {
+                        closeUnmatchedIfNeeded()
+                        cursor.advanceOneChar()
+                        cursor.advanceSpacesUpTo(1)
+                        containers.add(LexerContainer.BlockQuote)
+                        inParagraph = false
+                        continue
+                    }
+
+                    // Check thematic break before Setext underline and other leaf blocks.
+                    if (isThematicBreak(cursor)) {
+                        closeUnmatchedIfNeeded()
+                        cursor.restore(saved)
+                        inParagraph = false
+                        lineBreaksParagraph = true
+                        break
+                    }
+
+                    // Check CommonMark §4.3 Setext heading underline (`=+` / `-+`,
+                    // https://spec.commonmark.org/0.30/#setext-headings) only when directly
+                    // continuing an open paragraph (not a lazy container continuation). Underlines
+                    // of 3+ `-` are already handled identically by `isThematicBreak(cursor)` above;
+                    // this catches `=+` and 1-2 `-` underlines.
+                    if (inParagraph && allContainersMatched && matchSetextUnderline(cursor) != 0) {
+                        cursor.restore(saved)
+                        inParagraph = false
+                        lineBreaksParagraph = true
+                        break
+                    }
+
+                    // Check fenced code block opening (` ``` ` or `~~~`).
+                    val opened = matchOpeningFenceHeader(cursor)
+                    if (opened >= 0L) {
+                        closeUnmatchedIfNeeded()
+                        fenceChar = (opened ushr 32).toInt().toChar()
+                        fenceLen = opened.toInt()
+                        inParagraph = false
+                        openedFence = true
+                        break
+                    }
+
+                    // ATX heading (`#`..`######` followed by space/tab/EOL) does not leave a
+                    // paragraph open for the next line.
+                    if (matchAtxHeadingLevel(cursor) != 0) {
+                        closeUnmatchedIfNeeded()
+                        lineBreaksParagraph = true
+                    }
+
                     cursor.restore(saved)
+                    break
                 }
             }
 
             if (openedFence) {
+                advancePastLineEnd(lineEnd)
+                continue
+            }
+
+            // If the rest of the line is now blank or an indented code block relative to the active
+            // container, skip inline scanning.
+            if (
+                scanCodeSpanTickCount == 0 &&
+                    (cursor.isBlankFromHere() ||
+                        (!inParagraph &&
+                            (!isMidLineOpening || containers.isNotEmpty()) &&
+                            cursor.indentToNextNonSpace() >= 4))
+            ) {
+                inParagraph = false
                 advancePastLineEnd(lineEnd)
                 continue
             }
@@ -213,6 +311,7 @@ internal class MarkdownCommentLexer(
             val codeSpanEndExclusive = if (lineBreaksParagraph) lineEnd else endExclusive
             scanInlineLine(
                 lineEnd = lineEnd,
+                containers = containers,
                 codeSpanEndExclusive = codeSpanEndExclusive,
             )
             advancePastLineEnd(lineEnd)
@@ -236,6 +335,7 @@ internal class MarkdownCommentLexer(
      */
     private fun scanInlineLine(
         lineEnd: Int,
+        containers: List<LexerContainer>,
         codeSpanEndExclusive: Int,
     ) {
         while (index < lineEnd) {
@@ -274,6 +374,7 @@ internal class MarkdownCommentLexer(
                         hasMatchingBacktickRun(
                             fromOffset = index,
                             tickCount = tickCount,
+                            containers = containers,
                             limit = codeSpanEndExclusive,
                         )
                     ) {
@@ -287,12 +388,13 @@ internal class MarkdownCommentLexer(
 
     /**
      * Returns `true` if a matching run of exactly [tickCount] backticks occurs starting at or after
-     * [fromOffset] before the next blank `///` line, paragraph-interrupting block construct, or
-     * [limit].
+     * [fromOffset] before the next blank `///` line, paragraph-interrupting block construct (after
+     * stripping active [containers]), or [limit].
      */
     private fun hasMatchingBacktickRun(
         fromOffset: Int,
         tickCount: Int,
+        containers: List<LexerContainer>,
         limit: Int,
     ): Boolean {
         var i = fromOffset
@@ -316,6 +418,11 @@ internal class MarkdownCommentLexer(
 
                 val cursor = lookaheadCursor
                 cursor.reset(nextContentStart, nextLineEnd)
+                val matched =
+                    matchExistingContainers(
+                        cursor = cursor,
+                        containers = containers,
+                    )
                 if (cursor.isBlankFromHere()) return false
 
                 // Stop at any paragraph-interrupting block construct because CommonMark parses
@@ -324,8 +431,9 @@ internal class MarkdownCommentLexer(
                     val saved = cursor.save()
                     cursor.advanceToNextNonSpace()
                     val interruptsParagraph =
-                        isThematicBreak(cursor) ||
-                            matchSetextUnderline(cursor) != 0 ||
+                        cursor.peekChar() == '>' ||
+                            isThematicBreak(cursor) ||
+                            (matched == containers.size && matchSetextUnderline(cursor) != 0) ||
                             matchOpeningFenceHeader(cursor) >= 0L ||
                             matchAtxHeadingLevel(cursor) != 0
                     cursor.restore(saved)
@@ -337,6 +445,43 @@ internal class MarkdownCommentLexer(
             }
         }
         return false
+    }
+
+    /**
+     * Matches as many open [containers] as possible from outer to inner on [cursor] (already reset
+     * to the current line's normalized content slice), returning the count of matched containers.
+     */
+    private fun matchExistingContainers(
+        cursor: LineCursor,
+        containers: List<LexerContainer>,
+    ): Int {
+        var matched = 0
+        while (matched < containers.size) {
+            when (containers[matched]) {
+                is LexerContainer.BlockQuote -> {
+                    if (cursor.indentToNextNonSpace() <= 3) {
+                        val saved = cursor.save()
+                        cursor.advanceToNextNonSpace()
+                        if (cursor.peekChar() == '>') {
+                            cursor.advanceOneChar()
+                            cursor.advanceSpacesUpTo(1)
+                            matched++
+                            continue
+                        }
+                        cursor.restore(saved)
+                    }
+                    break
+                }
+            }
+        }
+        return matched
+    }
+
+    /** Truncates [containers] so its size is at most [targetDepth]. */
+    private fun popContainersTo(containers: MutableList<LexerContainer>, targetDepth: Int) {
+        while (containers.size > targetDepth) {
+            containers.removeAt(containers.lastIndex)
+        }
     }
 
     /**

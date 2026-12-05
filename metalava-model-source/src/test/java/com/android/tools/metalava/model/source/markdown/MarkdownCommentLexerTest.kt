@@ -326,6 +326,52 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `handles tag-line blockquote, nested blockquotes, and partial tab after marker`() {
+        assertEquals(
+            listOf(
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "> `open\n> mid\n@Override `",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize("/// @return > `open\n/// > mid\n/// @Override `\n/// @since 1.0"),
+        )
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "> > @Override",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize("/// > > @Override\n/// @since 1.0"),
+        )
+        // `>` at col 0 followed by `\t` expands to col 4; after 1 optional space, 2 virtual spaces
+        // remain, so 2 extra spaces reach col 4 (indented code, suppressing `~~~` fence opening).
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to ">\t  ~~~\n> text",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize("/// >\t  ~~~\n/// > text\n/// @since 1.0"),
+        )
+        // With only 2 virtual spaces remaining (indent 2 < 4), `~~~` opens a blockquote fence;
+        // dropping `>` ends it cleanly before `@since`.
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to ">\t~~~\n> @Override",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize("/// >\t~~~\n/// > @Override\n/// @since 1.0"),
+        )
+    }
+
+    @Test
     fun `basic description and block tags`() {
         val raw =
             """
@@ -380,6 +426,39 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
                 "DESCRIPTION" to "value",
             ),
             tokens,
+        )
+    }
+
+    @Test
+    fun `tilde fences and fences nested inside blockquotes suppress block tags`() {
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "~~~java\n@Deprecated\n~~~",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize("/// ~~~java\n/// @Deprecated\n/// ~~~\n/// @since 1.0"),
+        )
+        // Dropping the blockquote marker tears down an unclosed nested fence immediately.
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "> ~~~java\n> code",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize("/// > ~~~java\n/// > code\n/// @since 1.0"),
+        )
+        // A top-level fence right after an unclosed blockquote fence opens fresh (does not close).
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "> ~~~\n~~~\n@Override\n~~~",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize("/// > ~~~\n/// ~~~\n/// @Override\n/// ~~~\n/// @since 1.0"),
         )
     }
 
@@ -478,6 +557,25 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
             ),
             tokenize(beforeAtxHeading),
         )
+
+        val beforeNestedBlockquoteFence =
+            """
+                /// > Stray ` backtick
+                /// > ```
+                /// > code
+                /// > ```
+                /// @return ok `
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "> Stray ` backtick\n> ```\n> code\n> ```",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok `",
+            ),
+            tokenize(beforeNestedBlockquoteFence),
+        )
     }
 
     @Test
@@ -501,6 +599,24 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
                 tokenize(raw),
             )
         }
+
+        // Lazy continuation of a blockquote is NOT a Setext heading underline (CommonMark §4.3).
+        val lazySetext =
+            """
+                /// > Heading
+                /// ===
+                ///     @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "> Heading\n===",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(lazySetext),
+        )
     }
 
     @Test
@@ -536,6 +652,66 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
                 "DESCRIPTION" to "ok `",
             ),
             tokenize(matchedThenUnmatched),
+        )
+    }
+
+    @Test
+    fun `lazy continuation lines preserve open containers until paragraph ends`() {
+        // Opening the code span on the lazy line requires retaining BlockQuote until paragraph end.
+        val backtickAcrossLazyBlockquote =
+            """
+                /// > foo
+                /// lazy `open
+                /// > mid
+                /// @Override `
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "> foo\nlazy `open\n> mid\n@Override `",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(backtickAcrossLazyBlockquote),
+        )
+
+        // Block tags still close an unmatched blockquote immediately.
+        val blockTagAfterQuote =
+            """
+                /// > foo
+                /// @param x ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "> foo",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x ok",
+            ),
+            tokenize(blockTagAfterQuote),
+        )
+
+        // Blank line closes the deferred container so a subsequent 4-space line is indented code.
+        val blankClosesDeferredQuote =
+            """
+                /// > foo
+                /// lazy
+                ///
+                ///     @Override
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "> foo\nlazy\n\n    @Override",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(blankClosesDeferredQuote),
         )
     }
 }
