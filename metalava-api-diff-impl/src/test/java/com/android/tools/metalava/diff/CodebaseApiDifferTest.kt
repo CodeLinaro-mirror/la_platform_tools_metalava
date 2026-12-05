@@ -114,7 +114,7 @@ class CodebaseApiDifferTest {
     }
 
     @Test
-    fun `removed packages emit nested classes flat without member callbacks`() {
+    fun `added and removed packages emit nested classes flat without member callbacks`() {
         val oldApi =
             """
                 // Signature format: 5.0
@@ -134,9 +134,16 @@ class CodebaseApiDifferTest {
         val newApi =
             """
                 // Signature format: 5.0
-                package test.kept {
-                  public class Kept {
-                    ctor public Kept();
+                package test.added {
+                  public class Zeta {
+                    ctor public Zeta();
+                  }
+                  public class Beta {
+                    ctor public Beta();
+                    field public int value;
+                  }
+                  public static class Beta.Child {
+                    ctor public Beta.Child();
                   }
                 }
             """
@@ -145,6 +152,11 @@ class CodebaseApiDifferTest {
         assertThat(result.events)
             .containsExactly(
                 "start:1.0->2.0",
+                "addPkgStart:test.added",
+                "addClass:Beta",
+                "addClass:Beta.Child",
+                "addClass:Zeta",
+                "addPkgEnd:test.added",
                 "remPkgStart:test.removed",
                 "remClass:Alpha",
                 "remClass:Outer",
@@ -201,8 +213,20 @@ class CodebaseApiDifferTest {
             events.add("remPkgEnd:${oldPackage.qualifiedName}")
         }
 
+        override fun onAddedPackageStart(newPackage: ApiPackage) {
+            events.add("addPkgStart:${newPackage.qualifiedName}")
+        }
+
+        override fun onAddedPackageEnd(newPackage: ApiPackage) {
+            events.add("addPkgEnd:${newPackage.qualifiedName}")
+        }
+
         override fun onRemovedClass(oldClass: ApiClass) {
             events.add("remClass:${oldClass.fullName}")
+        }
+
+        override fun onAddedClass(newClass: ApiClass) {
+            events.add("addClass:${newClass.fullName}")
         }
 
         override fun onDiffEnd(summary: ApiDiffSummary) {

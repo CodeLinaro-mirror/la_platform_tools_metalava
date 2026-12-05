@@ -30,8 +30,17 @@ interface ApiDiffListener {
     /** Called after all [onRemovedClass] calls for removed [oldPackage]. */
     fun onRemovedPackageEnd(oldPackage: ApiPackage) {}
 
+    /** Called when [newPackage] was added to the API; precedes its [onAddedClass] calls. */
+    fun onAddedPackageStart(newPackage: ApiPackage) {}
+
+    /** Called after all [onAddedClass] calls for added [newPackage]. */
+    fun onAddedPackageEnd(newPackage: ApiPackage) {}
+
     /** Called for a removed class inside a removed package. */
     fun onRemovedClass(oldClass: ApiClass) {}
+
+    /** Called for an added class inside an added package. */
+    fun onAddedClass(newClass: ApiClass) {}
 
     /** Called once after all diff callbacks with summary information for the invocation. */
     fun onDiffEnd(summary: ApiDiffSummary) {}

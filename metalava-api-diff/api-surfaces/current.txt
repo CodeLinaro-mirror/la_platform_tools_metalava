@@ -9,6 +9,9 @@ package com.android.tools.metalava.api.diff {
   }
 
   public interface ApiDiffListener {
+    method public default void onAddedClass(com.android.tools.metalava.api.model.ApiClass newClass);
+    method public default void onAddedPackageEnd(com.android.tools.metalava.api.model.ApiPackage newPackage);
+    method public default void onAddedPackageStart(com.android.tools.metalava.api.model.ApiPackage newPackage);
     method public default void onDiffEnd(com.android.tools.metalava.api.diff.ApiDiffSummary summary);
     method public default void onDiffStart(com.android.tools.metalava.api.diff.ApiDiffContext context);
     method public default void onRemovedClass(com.android.tools.metalava.api.model.ApiClass oldClass);

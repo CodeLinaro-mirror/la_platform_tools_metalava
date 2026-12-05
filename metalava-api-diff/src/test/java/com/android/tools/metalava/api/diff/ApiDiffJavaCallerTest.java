@@ -18,6 +18,7 @@ package com.android.tools.metalava.api.diff;
 
 import static com.google.common.truth.Truth.assertThat;
 
+import com.android.tools.metalava.api.model.ApiPackage;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
@@ -36,8 +37,8 @@ public class ApiDiffJavaCallerTest {
         ApiDiffListener listener =
                 new ApiDiffListener() {
                     @Override
-                    public void onDiffStart(ApiDiffContext context) {
-                        events.add(context.getOldApiName());
+                    public void onAddedPackageStart(ApiPackage newPackage) {
+                        events.add(newPackage.getQualifiedName());
                     }
                 };
         assertThat(listener).isNotNull();

@@ -82,6 +82,16 @@ private class DiffEngine(
         listener.onRemovedPackageEnd(old)
     }
 
+    override fun addedPackageItem(new: PackageItem) {
+        val classes = collectPackageClasses(new)
+        if (classes.isEmpty()) return
+        listener.onAddedPackageStart(new)
+        for (cls in classes) {
+            listener.onAddedClass(cls)
+        }
+        listener.onAddedPackageEnd(new)
+    }
+
     /** Returns emitted non-typealias classes in [pkg] sorted flat in ascending `fullName` order. */
     private fun collectPackageClasses(pkg: PackageItem): List<ClassItem> =
         pkg.allClasses
