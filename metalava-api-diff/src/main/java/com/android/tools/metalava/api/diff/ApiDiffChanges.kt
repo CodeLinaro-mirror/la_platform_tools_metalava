@@ -17,7 +17,20 @@
 package com.android.tools.metalava.api.diff
 
 import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiType
+
+/** Modifier differences for a matched item. */
+interface ApiModifierChanges {
+    /** Non-visibility modifiers added in the new API. */
+    val addedModifiers: Set<ApiModifier>
+
+    /** Non-visibility modifiers removed from the old API. */
+    val removedModifiers: Set<ApiModifier>
+
+    /** `true` when no modifier difference is recorded. */
+    val isEmpty: Boolean
+}
 
 /** Declaration-level differences recorded for a matched package. */
 interface ApiPackageChange {
@@ -51,6 +64,9 @@ interface ApiClassChange {
      */
     val addedInterfaces: List<ApiClassType>
 
+    /** Modifier changes on the class. */
+    val modifierChanges: ApiModifierChanges
+
     /** Returns `true` when the class header itself changed (ignoring member diffs). */
     fun hasDeclarationChanges(): Boolean
 }
@@ -62,6 +78,9 @@ interface ApiConstructorChange {
 
     /** Exception types added to the `throws` clause. */
     val addedThrowsTypes: List<ApiType>
+
+    /** Modifier changes on the constructor. */
+    val modifierChanges: ApiModifierChanges
 }
 
 /** Differences recorded for a matched method. */
@@ -74,6 +93,9 @@ interface ApiMethodChange {
 
     /** Exception types added to the `throws` clause. */
     val addedThrowsTypes: List<ApiType>
+
+    /** Modifier changes on the method. */
+    val modifierChanges: ApiModifierChanges
 }
 
 /** Differences recorded for a matched field or enum constant. */
@@ -88,4 +110,7 @@ interface ApiFieldChange {
 
     /** Returns `true` when the field changed between an enum constant and a regular field. */
     fun hasEnumConstantChanged(): Boolean
+
+    /** Modifier changes on the field. */
+    val modifierChanges: ApiModifierChanges
 }

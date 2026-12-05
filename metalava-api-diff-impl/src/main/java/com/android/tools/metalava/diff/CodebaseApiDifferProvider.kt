@@ -26,6 +26,7 @@ import com.android.tools.metalava.api.diff.ApiDiffSummary
 import com.android.tools.metalava.api.diff.ApiDifferProvider
 import com.android.tools.metalava.api.diff.ApiFieldChange
 import com.android.tools.metalava.api.diff.ApiMethodChange
+import com.android.tools.metalava.api.diff.ApiModifierChanges
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
 import com.android.tools.metalava.api.model.ApiCallable
@@ -35,6 +36,8 @@ import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiConstructor
 import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiMethod
+import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
@@ -75,7 +78,7 @@ class CodebaseApiDifferProvider : ApiDifferProvider {
         val context = CodebaseApiDiffContext(options.oldApiName, options.newApiName)
         listener.onDiffStart(context)
 
-        val engine = DiffEngine(listener)
+        val engine = DiffEngine(options, listener)
         CodebaseComparator.compare(engine, old, new)
 
         listener.onDiffEnd(SimpleApiDiffSummary(options.oldApiName, options.newApiName))
@@ -142,6 +145,7 @@ private class ClassFrame(
 
 /** [ComparisonVisitor] translating Metalava comparison events into [ApiDiffListener] callbacks. */
 private class DiffEngine(
+    private val options: ApiDiffOptions,
     private val listener: ApiDiffListener,
 ) : ComparisonVisitor() {
     private var activePackage: PackageFrame? = null
@@ -395,21 +399,27 @@ private class DiffEngine(
         val superClassChanged = effectiveSuperClassType(old) != effectiveSuperClassType(new)
         val (removedInterfaces, addedInterfaces) =
             diffTypeLists(old.interfaceTypes, new.interfaceTypes)
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
         return SimpleApiClassChange(
             kindChanged = kindChanged,
             superClassChanged = superClassChanged,
             removedInterfaces = removedInterfaces,
             addedInterfaces = addedInterfaces,
+            modifierChanges = modifierChanges,
         )
     }
 
     /** Computes declaration differences between matched constructors [old] and [new]. */
     private fun diffConstructor(old: ConstructorItem, new: ConstructorItem): ApiConstructorChange? {
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
-        if (removedThrows.isEmpty() && addedThrows.isEmpty()) return null
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        if (removedThrows.isEmpty() && addedThrows.isEmpty() && modifierChanges.isEmpty) {
+            return null
+        }
         return SimpleApiConstructorChange(
             removedThrowsTypes = removedThrows,
             addedThrowsTypes = addedThrows,
+            modifierChanges = modifierChanges,
         )
     }
 
@@ -417,11 +427,20 @@ private class DiffEngine(
     private fun diffMethod(old: MethodItem, new: MethodItem): ApiMethodChange? {
         val returnTypeChanged = old.returnType.toTypeString() != new.returnType.toTypeString()
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
-        if (!returnTypeChanged && removedThrows.isEmpty() && addedThrows.isEmpty()) return null
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        if (
+            !returnTypeChanged &&
+                removedThrows.isEmpty() &&
+                addedThrows.isEmpty() &&
+                modifierChanges.isEmpty
+        ) {
+            return null
+        }
         return SimpleApiMethodChange(
             returnTypeChanged = returnTypeChanged,
             removedThrowsTypes = removedThrows,
             addedThrowsTypes = addedThrows,
+            modifierChanges = modifierChanges,
         )
     }
 
@@ -430,14 +449,48 @@ private class DiffEngine(
         val typeChanged = old.type.toTypeString() != new.type.toTypeString()
         val constantValueChanged = old.constantValue != new.constantValue
         val enumConstantChanged = old.isEnumConstant != new.isEnumConstant
-        if (!typeChanged && !constantValueChanged && !enumConstantChanged) return null
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        if (
+            !typeChanged && !constantValueChanged && !enumConstantChanged && modifierChanges.isEmpty
+        ) {
+            return null
+        }
         return SimpleApiFieldChange(
             typeChanged = typeChanged,
             constantValueChanged = constantValueChanged,
             enumConstantChanged = enumConstantChanged,
+            modifierChanges = modifierChanges,
         )
     }
+
+    /** Computes modifier differences between [old] and [new]. */
+    private fun diffModifiers(old: ApiModifiers, new: ApiModifiers): ApiModifierChanges {
+        val oldMods = filterModifiers(old.modifiers)
+        val newMods = filterModifiers(new.modifiers)
+        val added = (newMods - oldMods).sortedBy { it.name }.toSet().unmodifiable()
+        val removed = (oldMods - newMods).sortedBy { it.name }.toSet().unmodifiable()
+        if (added.isEmpty() && removed.isEmpty()) {
+            return EMPTY_MODIFIER_CHANGES
+        }
+        return SimpleApiModifierChanges(
+            addedModifiers = added,
+            removedModifiers = removed,
+        )
+    }
+
+    /** Filters out implementation-only modifiers when disabled by [options]. */
+    private fun filterModifiers(modifiers: Set<ApiModifier>): Set<ApiModifier> =
+        if (options.shouldTrackImplementationModifiers) {
+            modifiers
+        } else {
+            modifiers.filterNotTo(mutableSetOf()) { it in IMPLEMENTATION_MODIFIERS }
+        }
 }
+
+/**
+ * Implementation-only modifiers excluded unless `shouldTrackImplementationModifiers` is enabled.
+ */
+private val IMPLEMENTATION_MODIFIERS = setOf(ApiModifier.NATIVE, ApiModifier.SYNCHRONIZED)
 
 /** Compares two string lists lexicographically element by element, then by size. */
 private fun compareStringLists(a: List<String>, b: List<String>): Int {
@@ -507,6 +560,26 @@ private fun <T : ApiType> diffTypeLists(
 private fun <T> List<T>.unmodifiable(): List<T> =
     if (isEmpty()) emptyList() else Collections.unmodifiableList(this)
 
+/** Returns an unmodifiable view of this set (or [emptySet] when empty). */
+private fun <T> Set<T>.unmodifiable(): Set<T> =
+    if (isEmpty()) emptySet() else Collections.unmodifiableSet(this)
+
+/** Shared empty [ApiModifierChanges] sentinel when no modifier change occurred. */
+private val EMPTY_MODIFIER_CHANGES: ApiModifierChanges =
+    SimpleApiModifierChanges(
+        addedModifiers = emptySet(),
+        removedModifiers = emptySet(),
+    )
+
+/** Concrete [ApiModifierChanges] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiModifierChanges(
+    override val addedModifiers: Set<ApiModifier>,
+    override val removedModifiers: Set<ApiModifier>,
+) : ApiModifierChanges {
+    override val isEmpty: Boolean
+        get() = addedModifiers.isEmpty() && removedModifiers.isEmpty()
+}
+
 /** Concrete [ApiPackageChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiPackageChange : ApiPackageChange {
     override fun hasDeclarationChanges(): Boolean = false
@@ -518,6 +591,7 @@ private class SimpleApiClassChange(
     private val superClassChanged: Boolean,
     override val removedInterfaces: List<ApiClassType>,
     override val addedInterfaces: List<ApiClassType>,
+    override val modifierChanges: ApiModifierChanges,
 ) : ApiClassChange {
     override fun hasKindChanged(): Boolean = kindChanged
 
@@ -527,13 +601,15 @@ private class SimpleApiClassChange(
         kindChanged ||
             superClassChanged ||
             removedInterfaces.isNotEmpty() ||
-            addedInterfaces.isNotEmpty()
+            addedInterfaces.isNotEmpty() ||
+            !modifierChanges.isEmpty
 }
 
 /** Concrete [ApiConstructorChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiConstructorChange(
     override val removedThrowsTypes: List<ApiType>,
     override val addedThrowsTypes: List<ApiType>,
+    override val modifierChanges: ApiModifierChanges,
 ) : ApiConstructorChange
 
 /** Concrete [ApiMethodChange] implementation produced by [CodebaseApiDifferProvider]. */
@@ -541,6 +617,7 @@ private class SimpleApiMethodChange(
     private val returnTypeChanged: Boolean,
     override val removedThrowsTypes: List<ApiType>,
     override val addedThrowsTypes: List<ApiType>,
+    override val modifierChanges: ApiModifierChanges,
 ) : ApiMethodChange {
     override fun hasReturnTypeChanged(): Boolean = returnTypeChanged
 }
@@ -550,6 +627,7 @@ private class SimpleApiFieldChange(
     private val typeChanged: Boolean,
     private val constantValueChanged: Boolean,
     private val enumConstantChanged: Boolean,
+    override val modifierChanges: ApiModifierChanges,
 ) : ApiFieldChange {
     override fun hasTypeChanged(): Boolean = typeChanged
 

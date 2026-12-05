@@ -33,6 +33,7 @@ import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiConstructor
 import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiMethod
+import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.signature.SignatureInput
 import com.android.tools.metalava.api.signature.SignatureReader
@@ -1141,6 +1142,121 @@ class CodebaseApiDifferTest {
         assertThat(countChange.hasTypeChanged()).isTrue()
         assertThat(countChange.hasConstantValueChanged()).isFalse()
         assertThat(countChange.hasEnumConstantChanged()).isFalse()
+    }
+
+    @Test
+    fun `constructor and field modifier changes and native filtering are tracked`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class CtorModOnly {
+                    ctor public CtorModOnly();
+                  }
+                  public class FieldModOnly {
+                    ctor public FieldModOnly();
+                    field public volatile int count;
+                  }
+                  public class NativeOnly {
+                    ctor public NativeOnly();
+                    method public native void nativeWork();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class CtorModOnly {
+                    ctor @Deprecated public CtorModOnly();
+                  }
+                  public class FieldModOnly {
+                    ctor public FieldModOnly();
+                    field public final int count;
+                  }
+                  public class NativeOnly {
+                    ctor public NativeOnly();
+                    method public void nativeWork();
+                  }
+                }
+            """
+        val defaultResult = runDiff(oldApi, newApi)
+
+        // native is ignored when shouldTrackImplementationModifiers == false.
+        assertThat(defaultResult.classChanges).doesNotContainKey("NativeOnly")
+
+        val ctorChange = defaultResult.constructorChanges.getValue("CtorModOnly()")
+        assertThat(ctorChange.modifierChanges.addedModifiers)
+            .containsExactly(ApiModifier.DEPRECATED)
+        assertThat(ctorChange.modifierChanges.removedModifiers).isEmpty()
+
+        val fieldChange = defaultResult.fieldChanges.getValue("FieldModOnly.count")
+        assertThat(fieldChange.modifierChanges.addedModifiers).containsExactly(ApiModifier.FINAL)
+        assertThat(fieldChange.modifierChanges.removedModifiers)
+            .containsExactly(ApiModifier.VOLATILE)
+
+        val withImplMods =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setShouldTrackImplementationModifiers(true)
+                    .build(),
+            )
+        val nativeChange = withImplMods.methodChanges.getValue("NativeOnly.nativeWork")
+        assertThat(nativeChange.modifierChanges.removedModifiers)
+            .containsExactly(ApiModifier.NATIVE)
+        assertThat(nativeChange.modifierChanges.addedModifiers).isEmpty()
+    }
+
+    @Test
+    fun `modifier changes and implementation modifier filtering are tracked`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class ModChange {
+                    ctor public ModChange();
+                  }
+                  public class ImplMods {
+                    ctor public ImplMods();
+                    method public synchronized void work();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  @Deprecated public final class ModChange {
+                    ctor public ModChange();
+                  }
+                  public class ImplMods {
+                    ctor public ImplMods();
+                    method public void work();
+                  }
+                }
+            """
+        val defaultResult = runDiff(oldApi, newApi)
+
+        // synchronized is ignored when shouldTrackImplementationModifiers == false.
+        assertThat(defaultResult.classChanges).doesNotContainKey("ImplMods")
+
+        val modChange = defaultResult.classChanges.getValue("ModChange")
+        assertThat(modChange.modifierChanges.addedModifiers)
+            .containsExactly(ApiModifier.DEPRECATED, ApiModifier.FINAL)
+
+        val withImplMods =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setShouldTrackImplementationModifiers(true)
+                    .build(),
+            )
+        val workChange = withImplMods.methodChanges.getValue("ImplMods.work")
+        assertThat(workChange.modifierChanges.removedModifiers)
+            .containsExactly(ApiModifier.SYNCHRONIZED)
     }
 
     @Test

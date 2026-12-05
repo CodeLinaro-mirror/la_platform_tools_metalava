@@ -31,8 +31,15 @@ class ApiDiffApiTest {
         val defaults = ApiDiffOptions.builder("35", "36").build()
         assertThat(defaults.oldApiName).isEqualTo("35")
         assertThat(defaults.newApiName).isEqualTo("36")
+        assertThat(defaults.shouldTrackImplementationModifiers).isFalse()
 
-        val custom = defaults.toBuilder().setOldApiName("old").setNewApiName("new").build()
+        val custom =
+            defaults
+                .toBuilder()
+                .setOldApiName("old")
+                .setNewApiName("new")
+                .setShouldTrackImplementationModifiers(true)
+                .build()
         assertThat(custom).isNotEqualTo(defaults)
         assertThat(custom.toBuilder().build()).isEqualTo(custom)
         assertThat(custom.toBuilder().build().hashCode()).isEqualTo(custom.hashCode())

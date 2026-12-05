@@ -18,6 +18,7 @@ package com.android.tools.metalava.api.diff;
 
 import static com.google.common.truth.Truth.assertThat;
 
+import com.android.tools.metalava.api.model.ApiField;
 import com.android.tools.metalava.api.model.ApiPackage;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,10 +29,14 @@ public class ApiDiffJavaCallerTest {
 
     @Test
     public void builderAndDefaultListenerMethodsWorkFromJava() {
-        ApiDiffOptions options = ApiDiffOptions.builder("35", "36").build();
+        ApiDiffOptions options =
+                ApiDiffOptions.builder("35", "36")
+                        .setShouldTrackImplementationModifiers(true)
+                        .build();
 
         assertThat(options.getOldApiName()).isEqualTo("35");
         assertThat(options.getNewApiName()).isEqualTo("36");
+        assertThat(options.shouldTrackImplementationModifiers()).isTrue();
 
         List<String> events = new ArrayList<>();
         ApiDiffListener listener =
@@ -39,6 +44,15 @@ public class ApiDiffJavaCallerTest {
                     @Override
                     public void onAddedPackageStart(ApiPackage newPackage) {
                         events.add(newPackage.getQualifiedName());
+                    }
+
+                    @Override
+                    public void onChangedField(
+                            ApiField oldField, ApiField newField, ApiFieldChange changes) {
+                        changes.hasTypeChanged();
+                        changes.hasConstantValueChanged();
+                        changes.hasEnumConstantChanged();
+                        changes.getModifierChanges();
                     }
                 };
         assertThat(listener).isNotNull();

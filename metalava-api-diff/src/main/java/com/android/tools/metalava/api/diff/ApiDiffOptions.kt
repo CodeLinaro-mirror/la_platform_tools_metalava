@@ -30,20 +30,31 @@ private constructor(
 
     /** Display name for the current/new API. */
     val newApiName: String,
+
+    /** When `true`, tracks `native` and `synchronized` modifier changes. */
+    @get:JvmName("shouldTrackImplementationModifiers")
+    val shouldTrackImplementationModifiers: Boolean,
 ) {
     /** Returns a [Builder] pre-populated with this instance's option values. */
-    fun toBuilder(): Builder = Builder(oldApiName, newApiName)
+    fun toBuilder(): Builder =
+        Builder(oldApiName, newApiName)
+            .setShouldTrackImplementationModifiers(shouldTrackImplementationModifiers)
 
     override fun equals(other: Any?): Boolean =
         this === other ||
             (other is ApiDiffOptions &&
                 oldApiName == other.oldApiName &&
-                newApiName == other.newApiName)
+                newApiName == other.newApiName &&
+                shouldTrackImplementationModifiers == other.shouldTrackImplementationModifiers)
 
-    override fun hashCode(): Int = Objects.hash(oldApiName, newApiName)
+    override fun hashCode(): Int =
+        Objects.hash(oldApiName, newApiName, shouldTrackImplementationModifiers)
 
     override fun toString(): String =
-        "ApiDiffOptions(oldApiName=$oldApiName, newApiName=$newApiName)"
+        "ApiDiffOptions(" +
+            "oldApiName=$oldApiName, " +
+            "newApiName=$newApiName, " +
+            "shouldTrackImplementationModifiers=$shouldTrackImplementationModifiers)"
 
     /** Mutable builder for constructing [ApiDiffOptions] from Java or Kotlin. */
     class Builder
@@ -51,17 +62,30 @@ private constructor(
         private var oldApiName: String,
         private var newApiName: String,
     ) {
+        private var shouldTrackImplementationModifiers: Boolean = false
+
         /** Sets the display name of the baseline/old API. */
         fun setOldApiName(oldApiName: String): Builder = apply { this.oldApiName = oldApiName }
 
         /** Sets the display name of the current/new API. */
         fun setNewApiName(newApiName: String): Builder = apply { this.newApiName = newApiName }
 
+        /**
+         * Controls whether `native` and `synchronized` modifier changes are tracked (default:
+         * `false`).
+         */
+        fun setShouldTrackImplementationModifiers(
+            shouldTrackImplementationModifiers: Boolean,
+        ): Builder = apply {
+            this.shouldTrackImplementationModifiers = shouldTrackImplementationModifiers
+        }
+
         /** Builds an immutable [ApiDiffOptions] instance. */
         fun build(): ApiDiffOptions =
             ApiDiffOptions(
                 oldApiName = oldApiName,
                 newApiName = newApiName,
+                shouldTrackImplementationModifiers = shouldTrackImplementationModifiers,
             )
     }
 
