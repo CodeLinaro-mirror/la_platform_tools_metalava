@@ -20,8 +20,6 @@ object Issues : IssueSet() {
     val all: List<Issue>
         get() = IssueRegistry.default.all
 
-    val PARSE_ERROR by issue(Severity.ERROR)
-
     // Issues in javadoc generation
     val HIDDEN_SUPERCLASS by issue(Severity.WARNING, Category.DOCUMENTATION)
     val DEPRECATED by issue(Severity.HIDDEN, Category.DOCUMENTATION)

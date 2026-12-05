@@ -21,6 +21,7 @@ import com.android.tools.metalava.config.IssueConfig
 import com.android.tools.metalava.config.IssueConfig.SeverityConfig
 import com.android.tools.metalava.config.IssuesConfig
 import com.android.tools.metalava.lint.ApiLintIssues
+import com.android.tools.metalava.manifest.ManifestIssues
 import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.reporter.IssueConfiguration
 import com.android.tools.metalava.reporter.IssueRegistry
@@ -317,7 +318,7 @@ class IssueReportingOptionsTest :
         runTest(ARG_TREAT_AS_ERROR, "hidden", ARG_HIDE, "ParseError") {
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.PARSE_ERROR,
+                ManifestIssues.PARSE_ERROR,
                 expectedSeverity = Severity.ERROR,
             )
         }

@@ -17,7 +17,6 @@
 package com.android.tools.metalava.manifest
 
 import com.android.tools.metalava.ATTR_NAME
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import com.android.tools.metalava.xml.getFirstSubTagByName
 import com.android.tools.metalava.xml.getNextTagByName
@@ -79,7 +78,7 @@ class Manifest(private val manifest: File?, private val reporter: Reporter?) {
             ManifestInfo(map, min)
         } catch (error: Throwable) {
             reporter?.report(
-                Issues.PARSE_ERROR,
+                ManifestIssues.PARSE_ERROR,
                 manifest,
                 "Failed to parse $manifest: ${error.message}"
             ) ?: throw error

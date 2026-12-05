@@ -48,5 +48,6 @@ setUpVerifyPublishedArtifactsTask(
             "InvalidJavadoc",
             "RemovedClass",
             "ArrayReturn",
+            "ParseError",
         ),
 )
