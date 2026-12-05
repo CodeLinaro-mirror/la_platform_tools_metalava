@@ -573,7 +573,7 @@ internal class MarkdownHtmlPrinter(
      *   [JavadocContentList] output (or all braces when [escapeInlineTagOpeners] is also `true`) so
      *   balanced nested `{@...}` tags stay intact without unbalancing the enclosing tag.
      * @param escapeInlineTagOpeners when `true` (used for invalid `ERROR[...]` labels), escapes
-     *   `{@` openers in [JavadocText] and fallback output so unparsed tags cannot become live.
+     *   `{@` openers in [JavadocText] so unparsed tags cannot become live.
      */
     private fun appendInlineTagContentWithSpace(
         content: JavadocContent?,
@@ -617,16 +617,15 @@ internal class MarkdownHtmlPrinter(
     ) {
         when (content) {
             is MarkdownContent -> {
-                val sw = StringWriter()
-                val printer = JavadocContentPrinter(PrintWriter(sw), context)
-                printer.print(content, addLeadingSpaceIfNeeded = false)
-                val rendered = stripJavadocMarginPrefixes(sw.toString())
-                appendJavadocTextSafe(
-                    rendered,
-                    sb,
-                    escapeBraces = escapeBraces,
-                    escapeInlineTagOpeners = escapeInlineTagOpeners,
-                )
+                if (!content.isEmpty) {
+                    renderBlocks(
+                        container = content.document,
+                        sb = sb,
+                        tight = false,
+                        unwrapSingleParagraph = content.soleParagraph != null,
+                        escapeBraces = escapeBraces,
+                    )
+                }
             }
             is JavadocText -> {
                 appendJavadocTextSafe(
@@ -792,6 +791,43 @@ internal class MarkdownHtmlPrinter(
             }
         }
 
+        /** Append plain text extracted from block children of [container] to [sb]. */
+        private fun appendBlockPlainText(container: Node, sb: StringBuilder) {
+            val baseLen = sb.length
+            container.forEachChild { block ->
+                appendSeparatedPlainText(sb, baseLen) {
+                    when (block) {
+                        is Paragraph,
+                        is Heading,
+                        is GfmTableCell -> appendPlainText(block, sb)
+                        is FencedCodeBlock -> sb.append(block.literal ?: "")
+                        is IndentedCodeBlock -> sb.append(block.literal ?: "")
+                        is HtmlBlock,
+                        is ThematicBreak -> Unit
+                        else -> appendBlockPlainText(block, sb)
+                    }
+                }
+            }
+        }
+
+        /**
+         * Invoke [append] to write plain text into [sb], inserting a single separating `' '` when
+         * text was already appended after [baseLen] and [append] writes non-empty text, so empty
+         * blocks, list items, or table cells never introduce leading, trailing, or double spaces.
+         */
+        private inline fun appendSeparatedPlainText(
+            sb: StringBuilder,
+            baseLen: Int,
+            append: () -> Unit,
+        ) {
+            val startLen = sb.length
+            val needsSpace = startLen > baseLen && sb[startLen - 1] != ' '
+            append()
+            if (needsSpace && sb.length > startLen && sb[startLen] != ' ') {
+                sb.insert(startLen, ' ')
+            }
+        }
+
         /** Append plain text extracted from [content] to [sb]. */
         private fun appendContentPlainText(content: JavadocContent, sb: StringBuilder) {
             content.accept(
@@ -811,7 +847,7 @@ internal class MarkdownHtmlPrinter(
                     }
 
                     override fun visit(markdown: MarkdownContent) {
-                        appendPlainText(markdown.document, sb)
+                        appendBlockPlainText(markdown.document, sb)
                     }
                 }
             )

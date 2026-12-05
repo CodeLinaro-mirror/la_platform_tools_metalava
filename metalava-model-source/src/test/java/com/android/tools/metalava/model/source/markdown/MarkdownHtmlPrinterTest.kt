@@ -33,19 +33,24 @@ import com.android.tools.metalava.model.source.javadoc.JavadocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocContentList
 import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
 import com.android.tools.metalava.model.source.javadoc.JavadocText
+import com.android.tools.metalava.model.source.markdown.GfmTableBlock.TableAlignment
 import java.io.PrintWriter
 import java.io.StringWriter
 import kotlin.test.assertEquals
+import org.commonmark.node.BulletList
 import org.commonmark.node.Document
 import org.commonmark.node.HtmlBlock
+import org.commonmark.node.ListItem
 import org.commonmark.node.Node
 import org.commonmark.node.Paragraph
 import org.commonmark.node.Text
+import org.commonmark.node.ThematicBreak
 import org.junit.Test
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 
 class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
+    /** Parse [rawMarkdown] and print it via [MarkdownHtmlPrinter.print]. */
     private fun parseAndPrint(
         rawMarkdown: String,
         headingLevelOffset: Int = 1,
@@ -558,6 +563,37 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `escapes literal braces inside linkplain labels and rich inline tags while preserving nested tags`() {
+        assertEquals(
+            "See {@linkplain resolved.String a &#125; b}, {@linkplain resolved.String a &#123; b}, {@linkplain resolved.String <code>&#125;</code>}, {@linkplain resolved.String <code>&#123;</code>}, {@linkplain resolved.String a <code>/* &#123; &#125; &#42;/</code> b}, {@linkplain resolved.String a <span title=\"&#125;\">x</span> b}, and {@linkplain resolved.String a {@code x} b}.",
+            parseAndPrint(
+                """
+                    /// See [a } b][String], [a { b][String], [`}`][String], [`{`][String], [a {@code /* { } */} b][String], [a <span title="}">x</span> b][String], and [a {@code x} b][String].
+                """
+            ),
+        )
+
+        assertEquals(
+            "{@summary See &#125; and &#123; with {@link resolved.Foo Foo} and {@link resolved.Bar Bar}.}",
+            parseAndPrint(
+                """
+                    /// {@summary See &#125; and &#123; with {@link Foo} and [Bar].}
+                """,
+            ),
+        )
+
+        // Counterfactual: top-level literal braces outside `{@...}` remain unescaped.
+        assertEquals(
+            "Braces { and } here.",
+            parseAndPrint(
+                """
+                    /// Braces { and } here.
+                """
+            ),
+        )
+    }
+
+    @Test
     fun `escapes decoded carriage returns and handles raw CR, CRLF, and form feed in Javadoc margin`() {
         assertEquals(
             "Hello&#13;@param evil and <a href=\"https://example.com\" title=\"a&#13;@param evil\">x</a>",
@@ -718,6 +754,42 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `extracts plain text from rich inline tags and unlabeled link tags for heading IDs and alt text`() {
+        assertEquals(
+            """
+                <h2 id="overview">{@index Overview}</h2>
+                 * <h2 id="using-foo">Using {@link resolved.Foo Foo}</h2>
+                 * <p><img src="img.png" alt="See Foo and Bar" /></p>
+            """
+                .trimIndent(),
+            parseAndPrint(
+                """
+                    /// # {@index Overview}
+                    ///
+                    /// # Using {@link Foo}
+                    ///
+                    /// ![See {@link Foo} and {@index Bar}](img.png)
+                """,
+            ),
+        )
+
+        val listTag =
+            JavadocInlineTagNode(
+                JavadocInlineTag(
+                    TagTypes.tagTypeOf("summary"),
+                    null,
+                    JavadocContentList(listOf(JavadocText("Alpha "), JavadocText("Beta"))),
+                ),
+                0..0,
+                null,
+            )
+        assertEquals(
+            "Alpha Beta",
+            MarkdownHtmlPrinter.extractPlainText(Paragraph().apply { appendChild(listTag) }),
+        )
+    }
+
+    @Test
     fun `escapes hazardous JLS unicode escapes in comment-safe HTML output`() {
         assertEquals(
             "&#92;u002a/ and &#92;u002f and &#92;uuuu002A and &#92;u0040 and &#92;u000d and &#92;u000a and &#92;u000c and &#92;u007b and &#92;u007d",
@@ -827,6 +899,56 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
         val sb = StringBuilder("\\")
         MarkdownHtmlPrinter.appendHtmlEscaped("u002a", sb)
         assertEquals("&#92;u002a", sb.toString())
+    }
+
+    @Test
+    fun `handles abrupt HTML comments, quoted comment openers, rich tag leading newlines, and margin stripping`() {
+        fun rawSafe(html: String): String =
+            StringBuilder()
+                .also { MarkdownHtmlPrinter.appendRawHtmlCommentSafe(html, it) }
+                .toString()
+
+        assertEquals("<!--> a &#42;/ b", rawSafe("<!--> a */ b"))
+        assertEquals("<!---> a &#42;/ b", rawSafe("<!---> a */ b"))
+        assertEquals(
+            "<div title=\"<!--\">a &#42;/ b</div>",
+            rawSafe("<div title=\"<!--\">a */ b</div>"),
+        )
+        assertEquals(
+            "<p>don't break <!-- a * / b --></p>",
+            rawSafe("<p>don't break <!-- a */ b --></p>"),
+        )
+
+        // Rich inline tag beginning with a newline omits the trailing space before `\n`.
+        assertEquals(
+            "{@summary\n * First line.}",
+            parseAndPrint(
+                """
+                    /// {@summary
+                    /// First line.}
+                """,
+            ),
+        )
+
+        // Direct `JavadocContentList` rendering preserves intentional leading space after `\n`.
+        val context = createDocContext("")
+        val fallbackContent =
+            paragraphContent(
+                JavadocInlineTagNode(
+                    JavadocInlineTag(
+                        TagTypes.tagTypeOf("summary"),
+                        null,
+                        JavadocContentList(listOf(JavadocText("first"), JavadocText("\n second"))),
+                    ),
+                    0..0,
+                    null,
+                )
+            )
+        val sw = StringWriter()
+        PrintWriter(sw).use { writer ->
+            MarkdownHtmlPrinter(writer, context).print(fallbackContent)
+        }
+        assertEquals("{@summary first\n *  second}", sw.toString())
     }
 
     @Test
@@ -1341,6 +1463,132 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
                     JavadocText("\rlabel"),
                 )
             ),
+        )
+    }
+
+    @Test
+    fun `handles standalone CR margins, nested ERROR tags, unbalanced code tags, and sparse plain text in nested MarkdownContent`() {
+        // Nested `MarkdownContent` inside `JavadocContentList` verifies direct nested
+        // `renderBlocks()` rendering under `writeWithJavadocMargin()` across `\r`, `\r\n`, and
+        // `\n`.
+        val context = createDocContext("")
+        val nestedMarkdown =
+            MarkdownContent(
+                document =
+                    Document().apply {
+                        appendChild(HtmlBlock().apply { literal = "<div>a\rb\r\nc\r\rd\ne</div>" })
+                    },
+                expandedSource = "<div>a\rb\r\nc\r\rd\ne</div>",
+            )
+        val nestedListContent =
+            paragraphContent(
+                JavadocInlineTagNode(
+                    JavadocInlineTag(
+                        TagTypes.tagTypeOf("summary"),
+                        null,
+                        JavadocContentList(listOf(JavadocText("pre "), nestedMarkdown)),
+                    ),
+                    0..0,
+                    null,
+                )
+            )
+        val sw = StringWriter()
+        PrintWriter(sw).use { writer ->
+            MarkdownHtmlPrinter(writer, context).print(nestedListContent)
+        }
+        assertEquals("{@summary pre <div>a\r * b\r\n * c\r *\r * d\n * e</div>}", sw.toString())
+
+        // Invalid `ERROR[...]` inside a rich inline tag escapes both `{` and `}` so neutralizing
+        // `{@` never leaves a closing brace unmatched.
+        val hiddenMap =
+            mapOf("resolved.Secret" to ReferenceCheckResult.Hidden(isPublicOrProtected = true))
+        assertEquals(
+            "{@summary ERROR[hidden: Secret a &#123;@inheritDoc&#125; b] and ERROR[hidden: Secret##a&#123;b&#125;c label]}",
+            parseAndPrint(
+                """
+                    /// {@summary {@link Secret a {@inheritDoc} b} and [label][Secret##a{b}c]}
+                """,
+                invalidReferences = hiddenMap,
+            ),
+        )
+
+        // Unbalanced `{@code` inside a rich inline tag downgrades to `<code>`; balanced `{@code`
+        // stays preserved.
+        assertEquals(
+            "{@summary <code>&#123;x</code>}",
+            parseAndPrint(
+                """
+                    /// {@summary {@code {x
+                """,
+                expectedIssues =
+                    """
+                        1:5: unclosed inline '@summary' tag [UnclosedInlineTag]
+                        1:15: unclosed inline '@code' tag [UnclosedInlineTag]
+                    """,
+            ),
+        )
+        assertEquals(
+            "{@summary {@code {x}}}",
+            parseAndPrint(
+                """
+                    /// {@summary {@code {x}}}
+                """,
+            ),
+        )
+
+        // `extractPlainText` omits leading, trailing, and double spaces around empty blocks, list
+        // items, and table headers/cells.
+        val sparseMarkdown =
+            MarkdownContent(
+                document =
+                    Document().apply {
+                        appendChild(ThematicBreak())
+                        appendChild(Paragraph().apply { appendChild(Text("First")) })
+                        appendChild(HtmlBlock().apply { literal = "<!-- ignored -->" })
+                        appendChild(
+                            BulletList().apply {
+                                isTight = true
+                                marker = "-"
+                                appendChild(ListItem())
+                                appendChild(
+                                    ListItem().apply {
+                                        appendChild(Paragraph().apply { appendChild(Text("Item")) })
+                                    }
+                                )
+                                appendChild(ListItem())
+                            }
+                        )
+                        appendChild(
+                            GfmTableBlock(listOf(TableAlignment.NONE, TableAlignment.NONE)).apply {
+                                appendChild(
+                                    GfmTableRow().apply {
+                                        appendChild(GfmTableCell(null))
+                                        appendChild(GfmTableCell(null))
+                                    }
+                                )
+                                appendChild(
+                                    GfmTableRow().apply {
+                                        appendChild(GfmTableCell(null))
+                                        appendChild(
+                                            GfmTableCell(null).apply { appendChild(Text("Cell")) }
+                                        )
+                                    }
+                                )
+                            }
+                        )
+                        appendChild(ThematicBreak())
+                    },
+                expandedSource = "",
+            )
+        val sparseTag =
+            JavadocInlineTagNode(
+                JavadocInlineTag(TagTypes.tagTypeOf("summary"), null, sparseMarkdown),
+                0..0,
+                null,
+            )
+        assertEquals(
+            "First Item Cell",
+            MarkdownHtmlPrinter.extractPlainText(Paragraph().apply { appendChild(sparseTag) }),
         )
     }
 }
