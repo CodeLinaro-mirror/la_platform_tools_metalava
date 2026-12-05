@@ -39,8 +39,8 @@ private const val COL_SPACING = 2
 /** Metalava specific implementation of [HelpFormatter]. */
 internal open class MetalavaHelpFormatter(
     terminalSupplier: () -> Terminal,
-    private val localization: Localization,
-) : HelpFormatter {
+    localization: Localization,
+) : CompatHelpFormatter(localization) {
 
     /**
      * Property for accessing the [Terminal] instance that should be used to style (or not) help
@@ -54,25 +54,12 @@ internal open class MetalavaHelpFormatter(
      */
     private val defaultOptionGroupName = localization.optionsTitle().removeSuffix(":")
 
-    override fun formatUsage(
+    override fun formatUsageOutput(
         parameters: List<ParameterHelp>,
         programName: String,
     ): String = buildString { addUsage(parameters, programName) }
 
-    override fun formatHelp(
-        prolog: String,
-        epilog: String,
-        parameters: List<ParameterHelp>,
-        programName: String,
-    ): String = formatHelpOutput(prolog, epilog, parameters, programName)
-
-    /**
-     * Formats the full help output without an error header.
-     *
-     * Subclasses such as `IssueTableFormatter` override this hook instead of [formatHelp] so they
-     * stay decoupled from Clikt's [HelpFormatter.formatHelp] signature differences across versions.
-     */
-    internal open fun formatHelpOutput(
+    override fun formatHelpOutput(
         prolog: String,
         epilog: String,
         parameters: List<ParameterHelp>,

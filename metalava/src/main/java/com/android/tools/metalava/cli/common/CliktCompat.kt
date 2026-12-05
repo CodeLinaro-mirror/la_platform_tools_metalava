@@ -104,6 +104,46 @@ internal fun MetalavaCliktCommand.formatNoSuchOptionErrorCompat(e: NoSuchOption)
     }
 
 /**
+ * Temporary base class bridging Clikt 3's [HelpFormatter] (`formatUsage` and 4-arg `formatHelp`) to
+ * Clikt 5's 5-arg `formatHelp(error, ...)`.
+ */
+internal abstract class CompatHelpFormatter(
+    protected val localization: Localization,
+) : HelpFormatter {
+
+    override fun formatUsage(
+        parameters: List<HelpFormatter.ParameterHelp>,
+        programName: String,
+    ): String = formatUsageOutput(parameters, programName)
+
+    override fun formatHelp(
+        prolog: String,
+        epilog: String,
+        parameters: List<HelpFormatter.ParameterHelp>,
+        programName: String,
+    ): String = formatHelpOutput(prolog, epilog, parameters, programName)
+
+    /** Formats the usage line for [parameters] and [programName]. */
+    protected abstract fun formatUsageOutput(
+        parameters: List<HelpFormatter.ParameterHelp>,
+        programName: String,
+    ): String
+
+    /**
+     * Formats the full help output without an error header.
+     *
+     * Subclasses override this hook instead of [HelpFormatter.formatHelp] so they stay decoupled
+     * from Clikt's `formatHelp` signature differences across versions.
+     */
+    internal abstract fun formatHelpOutput(
+        prolog: String,
+        epilog: String,
+        parameters: List<HelpFormatter.ParameterHelp>,
+        programName: String,
+    ): String
+}
+
+/**
  * Configures the [HelpFormatter] using a factory lambda, bridging Clikt 3's eager
  * `Context.Builder.helpFormatter` property to Clikt 5's lazy `(Context) -> HelpFormatter` lambda.
  */
