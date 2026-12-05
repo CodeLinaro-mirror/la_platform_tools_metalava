@@ -1096,6 +1096,20 @@ class CodebaseApiDifferTest {
         assertThat(widenedChange.hasTypeChanged()).isTrue()
         assertThat(widenedChange.hasConstantValueChanged()).isFalse()
         assertThat(widenedChange.hasEnumConstantChanged()).isFalse()
+
+        val sampleStats = result.classStats.getValue("Sample")
+        assertThat(sampleStats.oldLocalMemberCount).isEqualTo(11)
+        assertThat(sampleStats.newLocalMemberCount).isEqualTo(12)
+        assertThat(sampleStats.constructorsRemoved).isEqualTo(1)
+        assertThat(sampleStats.constructorsAdded).isEqualTo(2)
+        assertThat(sampleStats.constructorsChanged).isEqualTo(1)
+        assertThat(sampleStats.methodsRemoved).isEqualTo(1)
+        assertThat(sampleStats.methodsAdded).isEqualTo(1)
+        assertThat(sampleStats.methodsChanged).isEqualTo(2)
+        assertThat(sampleStats.fieldsRemoved).isEqualTo(1)
+        assertThat(sampleStats.fieldsAdded).isEqualTo(1)
+        assertThat(sampleStats.fieldsChanged).isEqualTo(5)
+        assertThat(sampleStats.totalMemberChanges).isEqualTo(15)
     }
 
     @Test
@@ -1984,6 +1998,72 @@ class CodebaseApiDifferTest {
     }
 
     @Test
+    fun `class diff statistics count unchanged local members merged signatures and exclude inherited members`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class LocalStats {
+                    ctor public LocalStats();
+                    method public void unchanged();
+                    method public void mergeMe(int);
+                    field public int kept;
+                  }
+                  public interface InheritedOnly {
+                    method public int fromHidden();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class LocalStats {
+                    ctor public LocalStats();
+                    method public void unchanged();
+                    method public void mergeMe(String);
+                    field public int kept;
+                  }
+                  public interface InheritedOnly {
+                    method public long fromHidden();
+                  }
+                }
+            """
+        val inherited = setOf("test.pkg.InheritedOnly#fromHidden")
+        val oldCodebase =
+            DocumentedCodebase(parse(oldApi, "old.txt") as Codebase, emptyMap(), inherited)
+        val newCodebase =
+            DocumentedCodebase(parse(newApi, "new.txt") as Codebase, emptyMap(), inherited)
+        val listener = RecordingListener()
+        ApiDiffer.diff(
+            oldCodebase,
+            newCodebase,
+            ApiDiffOptions.builder("1.0", "2.0").build(),
+            listener,
+        )
+
+        val localStats = listener.classStats.getValue("LocalStats")
+        assertThat(localStats.oldLocalMemberCount).isEqualTo(4)
+        assertThat(localStats.newLocalMemberCount).isEqualTo(4)
+        assertThat(localStats.constructorsRemoved).isEqualTo(0)
+        assertThat(localStats.constructorsAdded).isEqualTo(0)
+        assertThat(localStats.constructorsChanged).isEqualTo(0)
+        assertThat(localStats.methodsRemoved).isEqualTo(0)
+        assertThat(localStats.methodsAdded).isEqualTo(0)
+        assertThat(localStats.methodsChanged).isEqualTo(1)
+        assertThat(localStats.fieldsRemoved).isEqualTo(0)
+        assertThat(localStats.fieldsAdded).isEqualTo(0)
+        assertThat(localStats.fieldsChanged).isEqualTo(0)
+        assertThat(localStats.totalMemberChanges).isEqualTo(1)
+
+        val inheritedStats = listener.classStats.getValue("InheritedOnly")
+        assertThat(inheritedStats.oldLocalMemberCount).isEqualTo(0)
+        assertThat(inheritedStats.newLocalMemberCount).isEqualTo(0)
+        assertThat(inheritedStats.methodsChanged).isEqualTo(1)
+        assertThat(inheritedStats.totalMemberChanges).isEqualTo(1)
+    }
+
+    @Test
     fun `package and class filters exclude matching diffs`() {
         val oldApi =
             """
@@ -2562,9 +2642,12 @@ class CodebaseApiDifferTest {
     private class DocumentedCodebase(
         private val delegate: Codebase,
         docs: Map<String, TestItemDocumentation>,
+        inheritedMethods: Set<String> = emptySet(),
     ) : Codebase by delegate {
         private val wrappedPackages =
-            delegate.getPackages().packages.map { DocumentedPackageItem(it, this, docs) }
+            delegate.getPackages().packages.map {
+                DocumentedPackageItem(it, this, docs, inheritedMethods)
+            }
         private val classesByName =
             wrappedPackages.flatMap { it.allClasses() }.associateBy { it.qualifiedName }
 
@@ -2590,9 +2673,12 @@ class CodebaseApiDifferTest {
         private val delegate: PackageItem,
         override val codebase: Codebase,
         docs: Map<String, TestItemDocumentation>,
+        inheritedMethods: Set<String> = emptySet(),
     ) : PackageItem by delegate {
         private val wrappedTopLevel =
-            delegate.topLevelClasses.map { DocumentedClassItem(it, codebase, docs) }
+            delegate.topLevelClasses.map {
+                DocumentedClassItem(it, codebase, docs, inheritedMethods)
+            }
 
         override val documentation: ItemDocumentation? = docs[delegate.qualifiedName]
 
@@ -2618,13 +2704,14 @@ class CodebaseApiDifferTest {
         private val delegate: ClassItem,
         override val codebase: Codebase,
         docs: Map<String, TestItemDocumentation>,
+        inheritedMethods: Set<String> = emptySet(),
     ) : ClassItem by delegate {
         private val wrappedNested =
-            delegate.nestedClasses.map { DocumentedClassItem(it, codebase, docs) }
+            delegate.nestedClasses.map { DocumentedClassItem(it, codebase, docs, inheritedMethods) }
         private val wrappedConstructors =
             delegate.constructors.map { DocumentedConstructorItem(it, codebase, docs) }
         private val wrappedMethods =
-            delegate.methods.map { DocumentedMethodItem(it, codebase, docs) }
+            delegate.methods.map { DocumentedMethodItem(it, codebase, docs, inheritedMethods) }
         private val wrappedFields = delegate.fields.map { DocumentedFieldItem(it, codebase, docs) }
 
         override val documentation: ItemDocumentation? = docs[delegate.qualifiedName]
@@ -2660,14 +2747,19 @@ class CodebaseApiDifferTest {
         }
     }
 
-    /** Delegating [MethodItem] overriding [codebase] and [documentation]. */
+    /** Delegating [MethodItem] overriding [codebase], [documentation], and [inheritedFrom]. */
     private class DocumentedMethodItem(
         private val delegate: MethodItem,
         override val codebase: Codebase,
         docs: Map<String, TestItemDocumentation>,
+        inheritedMethods: Set<String> = emptySet(),
     ) : MethodItem by delegate {
-        override val documentation: ItemDocumentation? =
-            docs["${delegate.containingClass.qualifiedName}#${delegate.name}"]
+        private val memberKey = "${delegate.containingClass.qualifiedName}#${delegate.name}"
+
+        override val documentation: ItemDocumentation? = docs[memberKey]
+
+        override val inheritedFrom: ClassItem? =
+            if (memberKey in inheritedMethods) delegate.containingClass else delegate.inheritedFrom
 
         override fun accept(visitor: ItemVisitor) {
             visitor.visit(this)

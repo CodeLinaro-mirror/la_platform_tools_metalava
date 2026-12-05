@@ -110,6 +110,23 @@ public class ApiDiffJavaCallerTest {
                         changes.hasEnumConstantChanged();
                         changes.getModifierChanges();
                     }
+
+                    @Override
+                    public void onChangedClassEnd(
+                            ApiClass oldClass, ApiClass newClass, ApiClassDiffStats stats) {
+                        stats.getOldLocalMemberCount();
+                        stats.getNewLocalMemberCount();
+                        stats.getConstructorsRemoved();
+                        stats.getConstructorsAdded();
+                        stats.getConstructorsChanged();
+                        stats.getMethodsRemoved();
+                        stats.getMethodsAdded();
+                        stats.getMethodsChanged();
+                        stats.getFieldsRemoved();
+                        stats.getFieldsAdded();
+                        stats.getFieldsChanged();
+                        stats.getTotalMemberChanges();
+                    }
                 };
         assertThat(listener).isNotNull();
         assertThat(events).isEmpty();

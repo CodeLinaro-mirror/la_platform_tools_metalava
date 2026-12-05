@@ -204,6 +204,8 @@ private class ClassFrame(
     val newClass: ClassItem,
     val change: ApiClassChange,
 ) {
+    var oldLocalMemberCount = 0
+    var newLocalMemberCount = 0
     val removedConstructors = mutableListOf<ConstructorItem>()
     val addedConstructors = mutableListOf<ConstructorItem>()
     val changedConstructors = mutableListOf<ChangedMember<ApiConstructor, ApiConstructorChange>>()
@@ -352,43 +354,72 @@ private class DiffEngine(
             return
         }
 
+        val removedCtors = frame.removedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR)
+        val addedCtors = frame.addedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR)
+        val changedCtors =
+            frame.changedConstructors.sortedWith(
+                compareBy(CALLABLE_SIGNATURE_COMPARATOR) { it.newMember }
+            )
+
+        val removedMeths = frame.removedMethods.sortedWith(METHOD_COMPARATOR)
+        val addedMeths = frame.addedMethods.sortedWith(METHOD_COMPARATOR)
+        val changedMeths =
+            frame.changedMethods.sortedWith(compareBy(METHOD_COMPARATOR) { it.newMember })
+
+        val removedFlds = frame.removedFields.sortedBy { it.name }
+        val addedFlds = frame.addedFields.sortedBy { it.name }
+        val changedFlds = frame.changedFields.sortedBy { it.newMember.name }
+
+        val stats =
+            SimpleApiClassDiffStats(
+                oldLocalMemberCount = frame.oldLocalMemberCount,
+                newLocalMemberCount = frame.newLocalMemberCount,
+                constructorsRemoved = removedCtors.size,
+                constructorsAdded = addedCtors.size,
+                constructorsChanged = changedCtors.size,
+                methodsRemoved = removedMeths.size,
+                methodsAdded = addedMeths.size,
+                methodsChanged = changedMeths.size,
+                fieldsRemoved = removedFlds.size,
+                fieldsAdded = addedFlds.size,
+                fieldsChanged = changedFlds.size,
+            )
+
         pkgFrame.classEvents.add(
             ClassEvent.Changed(
                 oldClass = frame.oldClass,
                 newClass = frame.newClass,
                 change = frame.change,
-                stats = SimpleApiClassDiffStats(),
-                removedConstructors =
-                    frame.removedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR),
-                addedConstructors =
-                    frame.addedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR),
-                changedConstructors =
-                    frame.changedConstructors.sortedWith(
-                        compareBy(CALLABLE_SIGNATURE_COMPARATOR) { it.newMember }
-                    ),
-                removedMethods = frame.removedMethods.sortedWith(METHOD_COMPARATOR),
-                addedMethods = frame.addedMethods.sortedWith(METHOD_COMPARATOR),
-                changedMethods =
-                    frame.changedMethods.sortedWith(compareBy(METHOD_COMPARATOR) { it.newMember }),
-                removedFields = frame.removedFields.sortedBy { it.name },
-                addedFields = frame.addedFields.sortedBy { it.name },
-                changedFields = frame.changedFields.sortedBy { it.newMember.name },
+                stats = stats,
+                removedConstructors = removedCtors,
+                addedConstructors = addedCtors,
+                changedConstructors = changedCtors,
+                removedMethods = removedMeths,
+                addedMethods = addedMeths,
+                changedMethods = changedMeths,
+                removedFields = removedFlds,
+                addedFields = addedFlds,
+                changedFields = changedFlds,
             )
         )
     }
 
     override fun removedConstructorItem(old: ConstructorItem, from: ClassItem) {
         val frame = classStack.lastOrNull() ?: return
+        frame.oldLocalMemberCount++
         frame.removedConstructors.add(old)
     }
 
     override fun addedConstructorItem(new: ConstructorItem) {
         val frame = classStack.lastOrNull() ?: return
+        frame.newLocalMemberCount++
         frame.addedConstructors.add(new)
     }
 
     override fun compareConstructorItems(old: ConstructorItem, new: ConstructorItem) {
         val frame = classStack.lastOrNull() ?: return
+        frame.oldLocalMemberCount++
+        frame.newLocalMemberCount++
         val change = diffConstructor(old, new)
         if (change != null) {
             frame.changedConstructors.add(ChangedMember(old, new, change))
@@ -397,16 +428,20 @@ private class DiffEngine(
 
     override fun removedMethodItem(old: MethodItem, from: ClassItem) {
         val frame = classStack.lastOrNull() ?: return
+        if (old.inheritedFrom == null) frame.oldLocalMemberCount++
         frame.removedMethods.add(old)
     }
 
     override fun addedMethodItem(new: MethodItem) {
         val frame = classStack.lastOrNull() ?: return
+        if (new.inheritedFrom == null) frame.newLocalMemberCount++
         frame.addedMethods.add(new)
     }
 
     override fun compareMethodItems(old: MethodItem, new: MethodItem) {
         val frame = classStack.lastOrNull() ?: return
+        if (old.inheritedFrom == null) frame.oldLocalMemberCount++
+        if (new.inheritedFrom == null) frame.newLocalMemberCount++
         val change = diffMethod(old, new)
         if (change != null) {
             frame.changedMethods.add(ChangedMember(old, new, change))
@@ -415,16 +450,20 @@ private class DiffEngine(
 
     override fun removedFieldItem(old: FieldItem, from: ClassItem) {
         val frame = classStack.lastOrNull() ?: return
+        if (old.inheritedFrom == null) frame.oldLocalMemberCount++
         frame.removedFields.add(old)
     }
 
     override fun addedFieldItem(new: FieldItem) {
         val frame = classStack.lastOrNull() ?: return
+        if (new.inheritedFrom == null) frame.newLocalMemberCount++
         frame.addedFields.add(new)
     }
 
     override fun compareFieldItems(old: FieldItem, new: FieldItem) {
         val frame = classStack.lastOrNull() ?: return
+        if (old.inheritedFrom == null) frame.oldLocalMemberCount++
+        if (new.inheritedFrom == null) frame.newLocalMemberCount++
         val change = diffField(old, new)
         if (change != null) {
             frame.changedFields.add(ChangedMember(old, new, change))
@@ -1080,7 +1119,19 @@ private class SimpleApiFieldChange(
 }
 
 /** Concrete [ApiClassDiffStats] implementation produced by [CodebaseApiDifferProvider]. */
-private class SimpleApiClassDiffStats : ApiClassDiffStats
+private class SimpleApiClassDiffStats(
+    override val oldLocalMemberCount: Int,
+    override val newLocalMemberCount: Int,
+    override val constructorsRemoved: Int,
+    override val constructorsAdded: Int,
+    override val constructorsChanged: Int,
+    override val methodsRemoved: Int,
+    override val methodsAdded: Int,
+    override val methodsChanged: Int,
+    override val fieldsRemoved: Int,
+    override val fieldsAdded: Int,
+    override val fieldsChanged: Int,
+) : ApiClassDiffStats
 
 /** Concrete [ApiPackageDiffStats] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiPackageDiffStats : ApiPackageDiffStats

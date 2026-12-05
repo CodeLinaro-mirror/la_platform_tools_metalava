@@ -16,8 +16,54 @@
 
 package com.android.tools.metalava.api.diff
 
-/** Summary metadata delivered to [ApiDiffListener.onChangedClassEnd]. */
-interface ApiClassDiffStats
+/** Summary counts for a changed class. */
+interface ApiClassDiffStats {
+    /** Total local members on the old class (including unchanged members). */
+    val oldLocalMemberCount: Int
+
+    /** Total local members on the new class (including unchanged members). */
+    val newLocalMemberCount: Int
+
+    /** Number of removed constructors. */
+    val constructorsRemoved: Int
+
+    /** Number of added constructors. */
+    val constructorsAdded: Int
+
+    /** Number of changed constructors. */
+    val constructorsChanged: Int
+
+    /** Number of removed methods. */
+    val methodsRemoved: Int
+
+    /** Number of added methods. */
+    val methodsAdded: Int
+
+    /** Number of changed methods. */
+    val methodsChanged: Int
+
+    /** Number of removed fields and enum constants. */
+    val fieldsRemoved: Int
+
+    /** Number of added fields and enum constants. */
+    val fieldsAdded: Int
+
+    /** Number of changed fields and enum constants. */
+    val fieldsChanged: Int
+
+    /** Sum of all removed, added, and changed member counts on this class. */
+    val totalMemberChanges: Int
+        get() =
+            constructorsRemoved +
+                constructorsAdded +
+                constructorsChanged +
+                methodsRemoved +
+                methodsAdded +
+                methodsChanged +
+                fieldsRemoved +
+                fieldsAdded +
+                fieldsChanged
+}
 
 /** Summary metadata delivered to [ApiDiffListener.onChangedPackageEnd]. */
 interface ApiPackageDiffStats

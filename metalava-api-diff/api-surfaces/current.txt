@@ -38,6 +38,30 @@ package com.android.tools.metalava.api.diff {
   }
 
   public interface ApiClassDiffStats {
+    method @InaccessibleFromKotlin public int getConstructorsAdded();
+    method @InaccessibleFromKotlin public int getConstructorsChanged();
+    method @InaccessibleFromKotlin public int getConstructorsRemoved();
+    method @InaccessibleFromKotlin public int getFieldsAdded();
+    method @InaccessibleFromKotlin public int getFieldsChanged();
+    method @InaccessibleFromKotlin public int getFieldsRemoved();
+    method @InaccessibleFromKotlin public int getMethodsAdded();
+    method @InaccessibleFromKotlin public int getMethodsChanged();
+    method @InaccessibleFromKotlin public int getMethodsRemoved();
+    method @InaccessibleFromKotlin public int getNewLocalMemberCount();
+    method @InaccessibleFromKotlin public int getOldLocalMemberCount();
+    method @InaccessibleFromKotlin public default int getTotalMemberChanges();
+    property public abstract int constructorsAdded;
+    property public abstract int constructorsChanged;
+    property public abstract int constructorsRemoved;
+    property public abstract int fieldsAdded;
+    property public abstract int fieldsChanged;
+    property public abstract int fieldsRemoved;
+    property public abstract int methodsAdded;
+    property public abstract int methodsChanged;
+    property public abstract int methodsRemoved;
+    property public abstract int newLocalMemberCount;
+    property public abstract int oldLocalMemberCount;
+    property public default int totalMemberChanges;
   }
 
   public interface ApiConstructorChange {
