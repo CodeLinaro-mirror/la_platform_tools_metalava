@@ -17,6 +17,7 @@
 package com.android.tools.metalava.cli.common
 
 import com.github.ajalt.clikt.core.context
+import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
@@ -82,7 +83,7 @@ open class EarlyOptions : MetalavaOptionGroup() {
          */
         fun parse(args: Array<String>): EarlyOptions {
             val command = EarlyOptionCommand()
-            command.parseClikt(args)
+            command.parse(args)
             return command.earlyOptions
         }
     }
@@ -91,7 +92,7 @@ open class EarlyOptions : MetalavaOptionGroup() {
     private class EarlyOptionCommand : CompatCliktCommand(treatUnknownOptionsAsArgs = true) {
         init {
             context {
-                configureJvmEnvironmentCompat(expandArgFiles = true)
+                configureJvmEnvironment(expandArgFiles = true)
 
                 // Ignore help options.
                 helpOptionNames = emptySet()

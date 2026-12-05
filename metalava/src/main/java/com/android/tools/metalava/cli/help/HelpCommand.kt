@@ -29,7 +29,6 @@ import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
 import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.buildDefinitionListHelp
 import com.android.tools.metalava.cli.common.filterOptionTypoSuggestions
-import com.android.tools.metalava.cli.common.formattedHelpCompat
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
 import com.android.tools.metalava.model.text.CustomizableProperty
@@ -76,7 +75,7 @@ class HelpCommand :
 
     override fun run() {
         if (currentContext.invokedSubcommand == null) {
-            stdout.println(formattedHelpCompat())
+            stdout.println(getFormattedHelp().orEmpty())
         }
     }
 }

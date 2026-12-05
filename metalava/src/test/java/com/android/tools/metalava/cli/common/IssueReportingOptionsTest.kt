@@ -31,6 +31,7 @@ import com.android.tools.metalava.reporter.Issues.Category
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.Report
 import com.android.tools.metalava.reporter.Severity
+import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import java.nio.file.Path
 import kotlin.test.assertEquals
@@ -440,7 +441,7 @@ class IssueReportingOptionsTest :
 
                         override fun run() {}
                     }
-                    .apply { parseClikt(emptyArray()) }
+                    .apply { parse(emptyArray()) }
             val baselineOptions =
                 parsed.commonBaseline.compute(
                     sourceOptions = parsed.source,
@@ -508,7 +509,7 @@ class IssueReportingOptionsTest :
 
                     override fun run() {}
                 }
-                .parseClikt(arrayOf(*args))
+                .parse(arrayOf(*args))
         }
 
     @Test

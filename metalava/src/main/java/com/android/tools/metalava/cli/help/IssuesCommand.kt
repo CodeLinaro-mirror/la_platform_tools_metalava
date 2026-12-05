@@ -22,7 +22,6 @@ import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.Terminal
 import com.android.tools.metalava.cli.common.TerminalColor
 import com.android.tools.metalava.cli.common.filterOptionTypoSuggestions
-import com.android.tools.metalava.cli.common.formattedHelpCompat
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
 import com.android.tools.metalava.reporter.IssueRegistry
@@ -94,7 +93,7 @@ Available Issues                             $dataColumnHeaders
 
     override fun run() {
         if (currentContext.invokedSubcommand == null) {
-            stdout.println(formattedHelpCompat())
+            stdout.println(getFormattedHelp().orEmpty())
         }
     }
 }
