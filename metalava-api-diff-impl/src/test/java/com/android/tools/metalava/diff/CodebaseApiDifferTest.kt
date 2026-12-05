@@ -28,6 +28,7 @@ import com.android.tools.metalava.api.diff.ApiPackageDiffStats
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiConstructor
+import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.signature.SignatureInput
@@ -453,6 +454,88 @@ class CodebaseApiDifferTest {
     }
 
     @Test
+    fun `field and enum constant removals and additions emit sorted by name`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public enum Color {
+                    enum_constant public static final test.pkg.Color RED;
+                    enum_constant public static final test.pkg.Color BLUE;
+                  }
+                  public class Fields {
+                    ctor public Fields();
+                    field public int ZETA;
+                    field public int ALPHA;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public enum Color {
+                    enum_constant public static final test.pkg.Color YELLOW;
+                    enum_constant public static final test.pkg.Color GREEN;
+                  }
+                  public class Fields {
+                    ctor public Fields();
+                    field public int OMEGA;
+                    field public int BETA;
+                  }
+                }
+            """
+        val events = mutableListOf<String>()
+        ApiDiffer.diff(
+            parse(oldApi, "old.txt"),
+            parse(newApi, "new.txt"),
+            ApiDiffOptions.builder("1.0", "2.0").build(),
+            object : ApiDiffListener {
+                override fun onChangedClassStart(
+                    oldClass: ApiClass,
+                    newClass: ApiClass,
+                    changes: ApiClassChange,
+                ) {
+                    events.add("chgClassStart:${newClass.fullName}")
+                }
+
+                override fun onRemovedField(oldField: ApiField) {
+                    events.add("rem:${oldField.name}:enum=${oldField.isEnumConstant}")
+                }
+
+                override fun onAddedField(newField: ApiField) {
+                    events.add("add:${newField.name}:enum=${newField.isEnumConstant}")
+                }
+
+                override fun onChangedClassEnd(
+                    oldClass: ApiClass,
+                    newClass: ApiClass,
+                    stats: ApiClassDiffStats,
+                ) {
+                    events.add("chgClassEnd:${newClass.fullName}")
+                }
+            },
+        )
+
+        assertThat(events)
+            .containsExactly(
+                "chgClassStart:Color",
+                "rem:BLUE:enum=true",
+                "rem:RED:enum=true",
+                "add:GREEN:enum=true",
+                "add:YELLOW:enum=true",
+                "chgClassEnd:Color",
+                "chgClassStart:Fields",
+                "rem:ALPHA:enum=false",
+                "rem:ZETA:enum=false",
+                "add:BETA:enum=false",
+                "add:OMEGA:enum=false",
+                "chgClassEnd:Fields",
+            )
+            .inOrder()
+    }
+
+    @Test
     fun `added and removed packages emit nested classes flat without member callbacks`() {
         val oldApi =
             """
@@ -668,6 +751,7 @@ class CodebaseApiDifferTest {
                   }
                   public class HeaderChange implements java.io.Serializable {
                     ctor public HeaderChange();
+                    field public int goneField;
                   }
                   public class GenericIface implements java.lang.Comparable<java.lang.String> {
                     ctor public GenericIface();
@@ -690,6 +774,7 @@ class CodebaseApiDifferTest {
                     ctor public HeaderChange();
                     ctor public HeaderChange(int);
                     ctor public HeaderChange(int, int);
+                    field public int addedField;
                   }
                   public class GenericIface implements java.lang.Comparable<java.lang.Integer> {
                     ctor public GenericIface();
@@ -717,7 +802,14 @@ class CodebaseApiDifferTest {
         assertThrows(UnsupportedOperationException::class.java) {
             (headerChange.removedInterfaces as MutableList).clear()
         }
-        assertThat(result.events).containsAtLeast("addCtor:int", "addCtor:int,int").inOrder()
+        assertThat(result.events)
+            .containsAtLeast(
+                "addCtor:int",
+                "addCtor:int,int",
+                "remField:goneField",
+                "addField:addedField",
+            )
+            .inOrder()
 
         val genericIfaceChange = result.classChanges.getValue("GenericIface")
         assertThat(genericIfaceChange.removedInterfaces.map { it.toTypeString() })
@@ -842,6 +934,14 @@ class CodebaseApiDifferTest {
 
         override fun onAddedMethod(newMethod: ApiMethod) {
             events.add("addMethod:${newMethod.name}")
+        }
+
+        override fun onRemovedField(oldField: ApiField) {
+            events.add("remField:${oldField.name}")
+        }
+
+        override fun onAddedField(newField: ApiField) {
+            events.add("addField:${newField.name}")
         }
 
         override fun onDiffEnd(summary: ApiDiffSummary) {

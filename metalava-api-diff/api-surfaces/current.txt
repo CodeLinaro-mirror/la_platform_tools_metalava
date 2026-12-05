@@ -24,6 +24,7 @@ package com.android.tools.metalava.api.diff {
   public interface ApiDiffListener {
     method public default void onAddedClass(com.android.tools.metalava.api.model.ApiClass newClass);
     method public default void onAddedConstructor(com.android.tools.metalava.api.model.ApiConstructor newConstructor);
+    method public default void onAddedField(com.android.tools.metalava.api.model.ApiField newField);
     method public default void onAddedMethod(com.android.tools.metalava.api.model.ApiMethod newMethod);
     method public default void onAddedPackageEnd(com.android.tools.metalava.api.model.ApiPackage newPackage);
     method public default void onAddedPackageStart(com.android.tools.metalava.api.model.ApiPackage newPackage);
@@ -35,6 +36,7 @@ package com.android.tools.metalava.api.diff {
     method public default void onDiffStart(com.android.tools.metalava.api.diff.ApiDiffContext context);
     method public default void onRemovedClass(com.android.tools.metalava.api.model.ApiClass oldClass);
     method public default void onRemovedConstructor(com.android.tools.metalava.api.model.ApiConstructor oldConstructor);
+    method public default void onRemovedField(com.android.tools.metalava.api.model.ApiField oldField);
     method public default void onRemovedMethod(com.android.tools.metalava.api.model.ApiMethod oldMethod);
     method public default void onRemovedPackageEnd(com.android.tools.metalava.api.model.ApiPackage oldPackage);
     method public default void onRemovedPackageStart(com.android.tools.metalava.api.model.ApiPackage oldPackage);

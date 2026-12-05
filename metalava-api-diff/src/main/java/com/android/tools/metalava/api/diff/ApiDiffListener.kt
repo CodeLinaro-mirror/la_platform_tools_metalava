@@ -18,6 +18,7 @@ package com.android.tools.metalava.api.diff
 
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiConstructor
+import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiPackage
 
@@ -69,6 +70,12 @@ interface ApiDiffListener {
 
     /** Called for a method added to the enclosing changed class. */
     fun onAddedMethod(newMethod: ApiMethod) {}
+
+    /** Called for a field or enum constant removed from the enclosing changed class. */
+    fun onRemovedField(oldField: ApiField) {}
+
+    /** Called for a field or enum constant added to the enclosing changed class. */
+    fun onAddedField(newField: ApiField) {}
 
     /** Called after all member callbacks for the enclosing changed class. */
     fun onChangedClassEnd(

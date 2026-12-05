@@ -30,11 +30,13 @@ import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiConstructor
+import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
+import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.JAVA_LANG_OBJECT
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
@@ -97,6 +99,8 @@ private sealed class ClassEvent(val fullName: String) {
         val addedConstructors: List<ApiConstructor>,
         val removedMethods: List<ApiMethod>,
         val addedMethods: List<ApiMethod>,
+        val removedFields: List<ApiField>,
+        val addedFields: List<ApiField>,
     ) : ClassEvent(newClass.fullName)
 }
 
@@ -119,6 +123,8 @@ private class ClassFrame(
     val addedConstructors = mutableListOf<ConstructorItem>()
     val removedMethods = mutableListOf<MethodItem>()
     val addedMethods = mutableListOf<MethodItem>()
+    val removedFields = mutableListOf<FieldItem>()
+    val addedFields = mutableListOf<FieldItem>()
 }
 
 /** [ComparisonVisitor] translating Metalava comparison events into [ApiDiffListener] callbacks. */
@@ -231,11 +237,14 @@ private class DiffEngine(
     override fun afterCompareClassItems(old: ClassItem, new: ClassItem) {
         val frame = classStack.removeLastOrNull() ?: return
         val pkgFrame = activePackage ?: return
+
         val hasMemberChanges =
             frame.removedConstructors.isNotEmpty() ||
                 frame.addedConstructors.isNotEmpty() ||
                 frame.removedMethods.isNotEmpty() ||
-                frame.addedMethods.isNotEmpty()
+                frame.addedMethods.isNotEmpty() ||
+                frame.removedFields.isNotEmpty() ||
+                frame.addedFields.isNotEmpty()
         if (!frame.change.hasDeclarationChanges() && !hasMemberChanges) {
             return
         }
@@ -252,6 +261,8 @@ private class DiffEngine(
                     frame.addedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR),
                 removedMethods = frame.removedMethods.sortedWith(METHOD_COMPARATOR),
                 addedMethods = frame.addedMethods.sortedWith(METHOD_COMPARATOR),
+                removedFields = frame.removedFields.sortedBy { it.name },
+                addedFields = frame.addedFields.sortedBy { it.name },
             )
         )
     }
@@ -276,6 +287,16 @@ private class DiffEngine(
         frame.addedMethods.add(new)
     }
 
+    override fun removedFieldItem(old: FieldItem, from: ClassItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.removedFields.add(old)
+    }
+
+    override fun addedFieldItem(new: FieldItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.addedFields.add(new)
+    }
+
     /** Delivers buffered callbacks for a single changed class in canonical member order. */
     private fun emitChangedClass(event: ClassEvent.Changed) {
         listener.onChangedClassStart(event.oldClass, event.newClass, event.change)
@@ -290,6 +311,12 @@ private class DiffEngine(
         }
         for (method in event.addedMethods) {
             listener.onAddedMethod(method)
+        }
+        for (field in event.removedFields) {
+            listener.onRemovedField(field)
+        }
+        for (field in event.addedFields) {
+            listener.onAddedField(field)
         }
         listener.onChangedClassEnd(event.oldClass, event.newClass, event.stats)
     }
