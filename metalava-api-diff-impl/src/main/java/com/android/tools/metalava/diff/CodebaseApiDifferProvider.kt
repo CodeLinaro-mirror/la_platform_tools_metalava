@@ -29,6 +29,7 @@ import com.android.tools.metalava.api.diff.ApiMethodChange
 import com.android.tools.metalava.api.diff.ApiModifierChanges
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
+import com.android.tools.metalava.api.diff.ApiParameterChange
 import com.android.tools.metalava.api.model.ApiCallable
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassType
@@ -38,6 +39,7 @@ import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiModifiers
+import com.android.tools.metalava.api.model.ApiParameter
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.model.ClassItem
@@ -415,12 +417,19 @@ private class DiffEngine(
 
     /** Computes declaration differences between matched constructors [old] and [new]. */
     private fun diffConstructor(old: ConstructorItem, new: ConstructorItem): ApiConstructorChange? {
+        val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
-        if (removedThrows.isEmpty() && addedThrows.isEmpty() && modifierChanges.isEmpty) {
-            return null
-        }
+        val changed =
+            parameterTypesChanged ||
+                parameterChanges.isNotEmpty() ||
+                removedThrows.isNotEmpty() ||
+                addedThrows.isNotEmpty() ||
+                !modifierChanges.isEmpty
+        if (!changed) return null
         return SimpleApiConstructorChange(
+            parameterTypesChanged = parameterTypesChanged,
+            parameterChanges = parameterChanges,
             removedThrowsTypes = removedThrows,
             addedThrowsTypes = addedThrows,
             modifierChanges = modifierChanges,
@@ -430,18 +439,21 @@ private class DiffEngine(
     /** Computes declaration differences between matched methods [old] and [new]. */
     private fun diffMethod(old: MethodItem, new: MethodItem): ApiMethodChange? {
         val returnTypeChanged = old.returnType.toTypeString() != new.returnType.toTypeString()
+        val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
-        if (
-            !returnTypeChanged &&
-                removedThrows.isEmpty() &&
-                addedThrows.isEmpty() &&
-                modifierChanges.isEmpty
-        ) {
-            return null
-        }
+        val changed =
+            returnTypeChanged ||
+                parameterTypesChanged ||
+                parameterChanges.isNotEmpty() ||
+                removedThrows.isNotEmpty() ||
+                addedThrows.isNotEmpty() ||
+                !modifierChanges.isEmpty
+        if (!changed) return null
         return SimpleApiMethodChange(
             returnTypeChanged = returnTypeChanged,
+            parameterTypesChanged = parameterTypesChanged,
+            parameterChanges = parameterChanges,
             removedThrowsTypes = removedThrows,
             addedThrowsTypes = addedThrows,
             modifierChanges = modifierChanges,
@@ -465,6 +477,37 @@ private class DiffEngine(
             enumConstantChanged = enumConstantChanged,
             modifierChanges = modifierChanges,
         )
+    }
+
+    /** Computes parameter type changes and per-position diffs between [old] and [new]. */
+    private fun diffParameters(
+        old: ApiCallable,
+        new: ApiCallable,
+    ): Pair<Boolean, List<ApiParameterChange>> {
+        val oldParams = old.parameters
+        val newParams = new.parameters
+        if (oldParams.size != newParams.size) {
+            return Pair(true, emptyList())
+        }
+        var anyTypeChanged = false
+        val changes = mutableListOf<ApiParameterChange>()
+        for (index in oldParams.indices) {
+            val oldParam = oldParams[index]
+            val newParam = newParams[index]
+            val typeChanged = oldParam.type.toTypeString() != newParam.type.toTypeString()
+            if (typeChanged) {
+                anyTypeChanged = true
+                changes.add(
+                    SimpleApiParameterChange(
+                        index = index,
+                        oldParameter = oldParam,
+                        newParameter = newParam,
+                        typeChanged = true,
+                    )
+                )
+            }
+        }
+        return Pair(anyTypeChanged, changes.unmodifiable())
     }
 
     /** Computes visibility, modifier, and `@Deprecated(forRemoval = ...)` differences. */
@@ -619,6 +662,16 @@ private class SimpleApiModifierChanges(
                 !hasDeprecatedForRemovalChanged()
 }
 
+/** Concrete [ApiParameterChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiParameterChange(
+    override val index: Int,
+    override val oldParameter: ApiParameter,
+    override val newParameter: ApiParameter,
+    private val typeChanged: Boolean,
+) : ApiParameterChange {
+    override fun hasTypeChanged(): Boolean = typeChanged
+}
+
 /** Concrete [ApiPackageChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiPackageChange : ApiPackageChange {
     override fun hasDeclarationChanges(): Boolean = false
@@ -647,19 +700,27 @@ private class SimpleApiClassChange(
 
 /** Concrete [ApiConstructorChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiConstructorChange(
+    private val parameterTypesChanged: Boolean,
+    override val parameterChanges: List<ApiParameterChange>,
     override val removedThrowsTypes: List<ApiType>,
     override val addedThrowsTypes: List<ApiType>,
     override val modifierChanges: ApiModifierChanges,
-) : ApiConstructorChange
+) : ApiConstructorChange {
+    override fun hasParameterTypesChanged(): Boolean = parameterTypesChanged
+}
 
 /** Concrete [ApiMethodChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiMethodChange(
     private val returnTypeChanged: Boolean,
+    private val parameterTypesChanged: Boolean,
+    override val parameterChanges: List<ApiParameterChange>,
     override val removedThrowsTypes: List<ApiType>,
     override val addedThrowsTypes: List<ApiType>,
     override val modifierChanges: ApiModifierChanges,
 ) : ApiMethodChange {
     override fun hasReturnTypeChanged(): Boolean = returnTypeChanged
+
+    override fun hasParameterTypesChanged(): Boolean = parameterTypesChanged
 }
 
 /** Concrete [ApiFieldChange] implementation produced by [CodebaseApiDifferProvider]. */

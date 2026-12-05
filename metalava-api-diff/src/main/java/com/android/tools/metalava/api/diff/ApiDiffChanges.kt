@@ -18,6 +18,7 @@ package com.android.tools.metalava.api.diff
 
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiParameter
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiVisibility
 
@@ -49,6 +50,21 @@ interface ApiModifierChanges {
 
     /** `true` when no modifier, visibility, or `forRemoval` difference is recorded. */
     val isEmpty: Boolean
+}
+
+/** Differences recorded for a single positional parameter on a matched callable. */
+interface ApiParameterChange {
+    /** Zero-based parameter index. */
+    val index: Int
+
+    /** Parameter from the old callable. */
+    val oldParameter: ApiParameter
+
+    /** Parameter from the new callable. */
+    val newParameter: ApiParameter
+
+    /** Returns `true` when the parameter type changed. */
+    fun hasTypeChanged(): Boolean
 }
 
 /** Declaration-level differences recorded for a matched package. */
@@ -95,6 +111,18 @@ interface ApiClassChange {
 
 /** Differences recorded for a matched constructor. */
 interface ApiConstructorChange {
+    /**
+     * Returns `true` when the parameter list count or types changed (e.g. merged signature change).
+     */
+    fun hasParameterTypesChanged(): Boolean
+
+    /**
+     * Unmodifiable list of per-position changes containing only changed parameters in ascending
+     * [ApiParameterChange.index] order. Empty when parameter counts differ, even when
+     * [hasParameterTypesChanged] is `true`.
+     */
+    val parameterChanges: List<ApiParameterChange>
+
     /** Exception types removed from the `throws` clause. */
     val removedThrowsTypes: List<ApiType>
 
@@ -109,6 +137,18 @@ interface ApiConstructorChange {
 interface ApiMethodChange {
     /** Returns `true` when the return type changed. */
     fun hasReturnTypeChanged(): Boolean
+
+    /**
+     * Returns `true` when the parameter list count or types changed (e.g. merged signature change).
+     */
+    fun hasParameterTypesChanged(): Boolean
+
+    /**
+     * Unmodifiable list of per-position changes containing only changed parameters in ascending
+     * [ApiParameterChange.index] order. Empty when parameter counts differ, even when
+     * [hasParameterTypesChanged] is `true`.
+     */
+    val parameterChanges: List<ApiParameterChange>
 
     /** Exception types removed from the `throws` clause. */
     val removedThrowsTypes: List<ApiType>

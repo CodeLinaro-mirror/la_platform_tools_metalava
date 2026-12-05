@@ -1415,6 +1415,70 @@ class CodebaseApiDifferTest {
     }
 
     @Test
+    fun `parameter type changes are tracked on matched callables`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Box {
+                    ctor public Box(String[]);
+                    ctor public Box(int, String[]);
+                    method public void set(String[]);
+                    method public void setMulti(int, String[]);
+                    method public int returnOnly(int);
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Box {
+                    ctor public Box(String...);
+                    ctor public Box(int, String...);
+                    method public void set(String...);
+                    method public void setMulti(int, String...);
+                    method public long returnOnly(int);
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        val ctorChange = result.constructorChanges.getValue("Box(java.lang.String...)")
+        assertThat(ctorChange.hasParameterTypesChanged()).isTrue()
+        assertThat(ctorChange.parameterChanges).hasSize(1)
+        assertThat(ctorChange.parameterChanges[0].index).isEqualTo(0)
+        assertThat(ctorChange.parameterChanges[0].hasTypeChanged()).isTrue()
+        assertThat(ctorChange.parameterChanges[0].oldParameter.type.toTypeString())
+            .isEqualTo("java.lang.String[]")
+        assertThat(ctorChange.parameterChanges[0].newParameter.type.toTypeString())
+            .isEqualTo("java.lang.String...")
+
+        val multiCtorChange = result.constructorChanges.getValue("Box(int,java.lang.String...)")
+        assertThat(multiCtorChange.hasParameterTypesChanged()).isTrue()
+        assertThat(multiCtorChange.parameterChanges).hasSize(1)
+        assertThat(multiCtorChange.parameterChanges[0].index).isEqualTo(1)
+        assertThat(multiCtorChange.parameterChanges[0].hasTypeChanged()).isTrue()
+
+        val setChange = result.methodChanges.getValue("Box.set")
+        assertThat(setChange.hasParameterTypesChanged()).isTrue()
+        assertThat(setChange.parameterChanges).hasSize(1)
+        assertThat(setChange.parameterChanges[0].index).isEqualTo(0)
+        assertThat(setChange.parameterChanges[0].hasTypeChanged()).isTrue()
+
+        val multiSetChange = result.methodChanges.getValue("Box.setMulti")
+        assertThat(multiSetChange.hasParameterTypesChanged()).isTrue()
+        assertThat(multiSetChange.parameterChanges).hasSize(1)
+        assertThat(multiSetChange.parameterChanges[0].index).isEqualTo(1)
+        assertThat(multiSetChange.parameterChanges[0].hasTypeChanged()).isTrue()
+
+        val returnOnlyChange = result.methodChanges.getValue("Box.returnOnly")
+        assertThat(returnOnlyChange.hasReturnTypeChanged()).isTrue()
+        assertThat(returnOnlyChange.hasParameterTypesChanged()).isFalse()
+        assertThat(returnOnlyChange.parameterChanges).isEmpty()
+    }
+
+    @Test
     fun `rejects foreign codebase implementations`() {
         val valid =
             parse(
