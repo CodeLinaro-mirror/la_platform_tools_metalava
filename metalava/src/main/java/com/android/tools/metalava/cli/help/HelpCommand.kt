@@ -28,6 +28,7 @@ import com.android.tools.metalava.cli.common.MetalavaCliktCommand
 import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
 import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.buildDefinitionListHelp
+import com.android.tools.metalava.cli.common.filterOptionTypoSuggestions
 import com.android.tools.metalava.cli.common.formattedHelpCompat
 import com.android.tools.metalava.cli.common.setHelpFormatterCompat
 import com.android.tools.metalava.cli.common.stdout
@@ -45,6 +46,8 @@ class HelpCommand :
 
     init {
         context {
+            filterOptionTypoSuggestions()
+
             localization =
                 object : MetalavaLocalization() {
                     override fun commandsTitle(): String {

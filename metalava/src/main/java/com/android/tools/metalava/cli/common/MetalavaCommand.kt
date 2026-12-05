@@ -18,6 +18,7 @@ package com.android.tools.metalava.cli.common
 
 import androidx.tracing.Tracer
 import com.android.tools.metalava.trace
+import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.NoSuchOption
 import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.PrintMessage
@@ -77,6 +78,7 @@ open class MetalavaCommand(
                 executionEnvironment = executionEnvironment,
                 expandArgFiles = !isDispatchingDefaultCommand,
             )
+            filterOptionTypoSuggestions()
 
             localization = MetalavaLocalization()
 
@@ -389,4 +391,25 @@ val MetalavaCliktCommand.tracer
 
 fun MetalavaCliktCommand.registerPostCommandAction(action: () -> Unit) {
     metalavaCommand.registerPostCommandAction(action)
+}
+
+/**
+ * Configures typo correction suggestions so tokens that do not start with `-` ignore
+ * option-prefixed candidates.
+ *
+ * Clikt 5.2+ includes option names in sub-command typo candidates (Clikt #586), whereas Clikt 5.1.0
+ * only suggests sub-command names. Filtering option candidates keeps typo suggestions identical
+ * across AOSP (Clikt 5.1.0) and Google3 (Clikt 5.2.x).
+ */
+internal fun Context.Builder.filterOptionTypoSuggestions() {
+    val defaultSuggestor = suggestTypoCorrection
+    suggestTypoCorrection = { enteredValue, possibleValues ->
+        val filteredCandidates =
+            if (enteredValue.startsWith("-")) {
+                possibleValues
+            } else {
+                possibleValues.filterNot { it.startsWith("-") }
+            }
+        defaultSuggestor(enteredValue, filteredCandidates)
+    }
 }

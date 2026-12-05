@@ -44,6 +44,8 @@ abstract class MetalavaSubCommand(
             // subcommand dispatch.
             printExtraMessages = true
 
+            filterOptionTypoSuggestions()
+
             // Set the localization for this command.
             localization = MetalavaLocalization()
 

@@ -18,6 +18,8 @@ package com.android.tools.metalava.cli.common
 
 import androidx.tracing.Tracer
 import com.android.tools.metalava.Driver
+import com.android.tools.metalava.cli.help.HelpCommand
+import com.android.tools.metalava.cli.help.IssuesCommand
 import com.github.ajalt.clikt.core.findOrSetObject
 import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.parameters.arguments.argument
@@ -648,5 +650,32 @@ Sub-commands:
                 .trimIndent(),
             stderr.toString().trim(),
         )
+    }
+
+    @Test
+    fun `Test typo correction filters option names for non-option tokens`() {
+        val (executionEnvironment, _, _) = ExecutionEnvironment.forTest()
+        val subCommand =
+            object : MetalavaSubCommand(help = "A test sub-command.") {
+                override fun run() {}
+            }
+        val helpCommand = HelpCommand()
+        val issuesCommand =
+            helpCommand.registeredSubcommands().filterIsInstance<IssuesCommand>().single()
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(subCommand, helpCommand)
+        command.resetContext()
+
+        val candidates = listOf("main", "help", "--version", "--help")
+        for (target in listOf(command, subCommand, helpCommand, issuesCommand)) {
+            val suggestor = target.currentContext.suggestTypoCorrection
+            assertEquals(emptyList<String>(), suggestor("version", candidates))
+            assertEquals(listOf("main"), suggestor("mian", candidates))
+            assertEquals(listOf("--version"), suggestor("--versin", candidates))
+        }
     }
 }
