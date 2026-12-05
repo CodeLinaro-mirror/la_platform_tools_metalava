@@ -20,15 +20,8 @@ object Issues : IssueSet() {
     val all: List<Issue>
         get() = IssueRegistry.default.all
 
+    /** Reported when an I/O error occurs while reading or writing files. */
     val IO_ERROR by issue(Severity.ERROR)
-
-    // Metalava warnings (not from doclava)
-
-    /**
-     * Reported when an API element was added in an older SDK extension version but is missing from
-     * the latest SDK extension version and all platform SDK versions.
-     */
-    val INCONSISTENT_API_HISTORY by issue(Severity.ERROR)
 
     /** Returns the [Issue] registered under [id] in [IssueRegistry.default], or `null`. */
     fun findIssueById(id: String?): Issue? = IssueRegistry.default.findIssueById(id)

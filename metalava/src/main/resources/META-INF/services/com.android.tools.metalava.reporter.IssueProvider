@@ -23,3 +23,4 @@ com.android.tools.metalava.doc.DocAnalyzerIssueProvider
 com.android.tools.metalava.doc.DocPluginIssueProvider
 com.android.tools.metalava.annotation.AnnotationIssueProvider
 com.android.tools.metalava.stub.StubIssueProvider
+com.android.tools.metalava.apilevels.ApiLevelsIssueProvider

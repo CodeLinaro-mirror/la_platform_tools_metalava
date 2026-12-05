@@ -55,5 +55,6 @@ setUpVerifyPublishedArtifactsTask(
             "DocPluginError",
             "AnnotationExtraction",
             "MultipleFlagging",
+            "InconsistentApiHistory",
         ),
 )
