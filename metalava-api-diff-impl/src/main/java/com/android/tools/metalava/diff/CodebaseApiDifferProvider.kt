@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.diff
 
+import com.android.tools.metalava.api.diff.ApiAnnotationChange
+import com.android.tools.metalava.api.diff.ApiAnnotationChanges
 import com.android.tools.metalava.api.diff.ApiClassChange
 import com.android.tools.metalava.api.diff.ApiClassDiffStats
 import com.android.tools.metalava.api.diff.ApiConstructorChange
@@ -30,6 +32,7 @@ import com.android.tools.metalava.api.diff.ApiModifierChanges
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
 import com.android.tools.metalava.api.diff.ApiParameterChange
+import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiCallable
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassType
@@ -188,7 +191,7 @@ private class DiffEngine(
                 activePackage = null
                 addedPackageItem(new)
             }
-            else -> activePackage = PackageFrame(old, new, SimpleApiPackageChange())
+            else -> activePackage = PackageFrame(old, new, diffPackage(old, new))
         }
     }
 
@@ -445,6 +448,17 @@ private class DiffEngine(
     private fun collectPackageClasses(pkg: PackageItem): List<ClassItem> =
         pkg.allClasses().filter { isIncludedClass(it) }.sortedBy { it.fullName }.toList()
 
+    /** Computes declaration-level differences between matched packages [old] and [new]. */
+    private fun diffPackage(old: PackageItem, new: PackageItem): ApiPackageChange {
+        val annotationChanges =
+            if (options.shouldTrackAnnotations && options.shouldTrackPackageAnnotations) {
+                diffAnnotations(old.modifiers, new.modifiers)
+            } else {
+                EMPTY_ANNOTATION_CHANGES
+            }
+        return SimpleApiPackageChange(annotationChanges)
+    }
+
     /** Computes declaration-level differences between matched classes [old] and [new]. */
     private fun diffClass(old: ClassItem, new: ClassItem): ApiClassChange {
         val kindChanged = old.kind != new.kind
@@ -452,6 +466,12 @@ private class DiffEngine(
         val (removedInterfaces, addedInterfaces) =
             diffTypeLists(old.interfaceTypes, new.interfaceTypes)
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val annotationChanges =
+            if (options.shouldTrackAnnotations) {
+                diffAnnotations(old.modifiers, new.modifiers)
+            } else {
+                EMPTY_ANNOTATION_CHANGES
+            }
         val isNewlyDeprecated = !old.modifiers.isDeprecated && new.modifiers.isDeprecated
         return SimpleApiClassChange(
             kindChanged = kindChanged,
@@ -459,6 +479,7 @@ private class DiffEngine(
             removedInterfaces = removedInterfaces,
             addedInterfaces = addedInterfaces,
             modifierChanges = modifierChanges,
+            annotationChanges = annotationChanges,
             isNewlyDeprecated = isNewlyDeprecated,
         )
     }
@@ -468,12 +489,19 @@ private class DiffEngine(
         val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val annotationChanges =
+            if (options.shouldTrackAnnotations) {
+                diffAnnotations(old.modifiers, new.modifiers)
+            } else {
+                EMPTY_ANNOTATION_CHANGES
+            }
         val changed =
             parameterTypesChanged ||
                 parameterChanges.isNotEmpty() ||
                 removedThrows.isNotEmpty() ||
                 addedThrows.isNotEmpty() ||
-                !modifierChanges.isEmpty
+                !modifierChanges.isEmpty ||
+                !annotationChanges.isEmpty
         if (!changed) return null
         return SimpleApiConstructorChange(
             parameterTypesChanged = parameterTypesChanged,
@@ -481,6 +509,7 @@ private class DiffEngine(
             removedThrowsTypes = removedThrows,
             addedThrowsTypes = addedThrows,
             modifierChanges = modifierChanges,
+            annotationChanges = annotationChanges,
         )
     }
 
@@ -490,13 +519,20 @@ private class DiffEngine(
         val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val annotationChanges =
+            if (options.shouldTrackAnnotations) {
+                diffAnnotations(old.modifiers, new.modifiers)
+            } else {
+                EMPTY_ANNOTATION_CHANGES
+            }
         val changed =
             returnTypeChanged ||
                 parameterTypesChanged ||
                 parameterChanges.isNotEmpty() ||
                 removedThrows.isNotEmpty() ||
                 addedThrows.isNotEmpty() ||
-                !modifierChanges.isEmpty
+                !modifierChanges.isEmpty ||
+                !annotationChanges.isEmpty
         if (!changed) return null
         return SimpleApiMethodChange(
             returnTypeChanged = returnTypeChanged,
@@ -505,6 +541,7 @@ private class DiffEngine(
             removedThrowsTypes = removedThrows,
             addedThrowsTypes = addedThrows,
             modifierChanges = modifierChanges,
+            annotationChanges = annotationChanges,
         )
     }
 
@@ -514,16 +551,25 @@ private class DiffEngine(
         val constantValueChanged = old.constantValue != new.constantValue
         val enumConstantChanged = old.isEnumConstant != new.isEnumConstant
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
-        if (
-            !typeChanged && !constantValueChanged && !enumConstantChanged && modifierChanges.isEmpty
-        ) {
-            return null
-        }
+        val annotationChanges =
+            if (options.shouldTrackAnnotations) {
+                diffAnnotations(old.modifiers, new.modifiers)
+            } else {
+                EMPTY_ANNOTATION_CHANGES
+            }
+        val changed =
+            typeChanged ||
+                constantValueChanged ||
+                enumConstantChanged ||
+                !modifierChanges.isEmpty ||
+                !annotationChanges.isEmpty
+        if (!changed) return null
         return SimpleApiFieldChange(
             typeChanged = typeChanged,
             constantValueChanged = constantValueChanged,
             enumConstantChanged = enumConstantChanged,
             modifierChanges = modifierChanges,
+            annotationChanges = annotationChanges,
         )
     }
 
@@ -545,12 +591,21 @@ private class DiffEngine(
             val typeChanged = oldParam.type.toTypeString() != newParam.type.toTypeString()
             if (typeChanged) {
                 anyTypeChanged = true
+            }
+            val annotationChanges =
+                if (options.shouldTrackAnnotations) {
+                    diffAnnotations(oldParam.modifiers, newParam.modifiers)
+                } else {
+                    EMPTY_ANNOTATION_CHANGES
+                }
+            if (typeChanged || !annotationChanges.isEmpty) {
                 changes.add(
                     SimpleApiParameterChange(
                         index = index,
                         oldParameter = oldParam,
                         newParameter = newParam,
-                        typeChanged = true,
+                        typeChanged = typeChanged,
+                        annotationChanges = annotationChanges,
                     )
                 )
             }
@@ -593,6 +648,56 @@ private class DiffEngine(
         } else {
             modifiers.filterNotTo(mutableSetOf()) { it in IMPLEMENTATION_MODIFIERS }
         }
+
+    /** Computes annotation additions, removals, and single-annotation attribute edits. */
+    private fun diffAnnotations(old: ApiModifiers, new: ApiModifiers): ApiAnnotationChanges {
+        val oldAnnotations = old.annotations
+        val newAnnotations = new.annotations
+        if (oldAnnotations.isEmpty() && newAnnotations.isEmpty()) {
+            return EMPTY_ANNOTATION_CHANGES
+        }
+
+        val oldByName = oldAnnotations.groupBy { it.qualifiedName }
+        val newByName = newAnnotations.groupBy { it.qualifiedName }
+        val allNames = (oldByName.keys + newByName.keys).sorted()
+
+        val removed = mutableListOf<ApiAnnotation>()
+        val added = mutableListOf<ApiAnnotation>()
+        val changed = mutableListOf<ApiAnnotationChange>()
+
+        for (name in allNames) {
+            val oldList = oldByName[name].orEmpty()
+            val newList = newByName[name].orEmpty()
+            val remainingNew = newList.mapTo(mutableListOf()) { it to canonicalAttributeKey(it) }
+            val unmatchedOld = mutableListOf<Pair<ApiAnnotation, List<Pair<String, String>>>>()
+            for (oldAnn in oldList) {
+                val key = canonicalAttributeKey(oldAnn)
+                val matchIndex = remainingNew.indexOfFirst { it.second == key }
+                if (matchIndex >= 0) {
+                    remainingNew.removeAt(matchIndex)
+                } else {
+                    unmatchedOld.add(oldAnn to key)
+                }
+            }
+            if (unmatchedOld.size == 1 && remainingNew.size == 1) {
+                changed.add(SimpleApiAnnotationChange(unmatchedOld[0].first, remainingNew[0].first))
+            } else {
+                removed.addAll(
+                    unmatchedOld.sortedWith(ANNOTATION_ENTRY_COMPARATOR).map { it.first }
+                )
+                added.addAll(remainingNew.sortedWith(ANNOTATION_ENTRY_COMPARATOR).map { it.first })
+            }
+        }
+
+        if (removed.isEmpty() && added.isEmpty() && changed.isEmpty()) {
+            return EMPTY_ANNOTATION_CHANGES
+        }
+        return SimpleApiAnnotationChanges(
+            removed = removed.unmodifiable(),
+            added = added.unmodifiable(),
+            changed = changed.unmodifiable(),
+        )
+    }
 }
 
 /**
@@ -669,6 +774,31 @@ private fun isDeprecatedForRemoval(modifiers: ApiModifiers): Boolean =
     modifiers.findAnnotation(JAVA_LANG_DEPRECATED)?.attributeValue("forRemoval")?.asBoolean() ==
         true
 
+/** Returns a sorted list of explicit attribute `(name, value)` pairs for annotation matching. */
+private fun canonicalAttributeKey(annotation: ApiAnnotation): List<Pair<String, String>> =
+    annotation.explicitAttributes.entries
+        .sortedBy { it.key }
+        .map { (key, value) -> key to value.toValueString() }
+
+/**
+ * Deterministic comparator for unmatched repeatable annotations with the same qualified name,
+ * ordering lexicographically by sorted explicit `(attributeName, attributeValue)` pairs.
+ */
+private val ANNOTATION_ENTRY_COMPARATOR:
+    Comparator<Pair<ApiAnnotation, List<Pair<String, String>>>> =
+    Comparator { a, b ->
+        val aKey = a.second
+        val bKey = b.second
+        val minSize = minOf(aKey.size, bKey.size)
+        for (i in 0 until minSize) {
+            val nameCmp = aKey[i].first.compareTo(bKey[i].first)
+            if (nameCmp != 0) return@Comparator nameCmp
+            val valueCmp = aKey[i].second.compareTo(bKey[i].second)
+            if (valueCmp != 0) return@Comparator valueCmp
+        }
+        aKey.size.compareTo(bKey.size)
+    }
+
 /** Returns an unmodifiable view of this list (or [emptyList] when empty). */
 private fun <T> List<T>.unmodifiable(): List<T> =
     if (isEmpty()) emptyList() else Collections.unmodifiableList(this)
@@ -686,6 +816,14 @@ private val EMPTY_MODIFIER_CHANGES: ApiModifierChanges =
         newVisibility = null,
         isOldDeprecatedForRemoval = false,
         isNewDeprecatedForRemoval = false,
+    )
+
+/** Shared empty [ApiAnnotationChanges] sentinel when no tracked annotation changed. */
+private val EMPTY_ANNOTATION_CHANGES: ApiAnnotationChanges =
+    SimpleApiAnnotationChanges(
+        removed = emptyList(),
+        added = emptyList(),
+        changed = emptyList(),
     )
 
 /** Concrete [ApiModifierChanges] implementation produced by [CodebaseApiDifferProvider]. */
@@ -710,19 +848,38 @@ private class SimpleApiModifierChanges(
                 !hasDeprecatedForRemovalChanged()
 }
 
+/** Concrete [ApiAnnotationChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiAnnotationChange(
+    override val oldAnnotation: ApiAnnotation,
+    override val newAnnotation: ApiAnnotation,
+) : ApiAnnotationChange
+
+/** Concrete [ApiAnnotationChanges] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiAnnotationChanges(
+    override val removed: List<ApiAnnotation>,
+    override val added: List<ApiAnnotation>,
+    override val changed: List<ApiAnnotationChange>,
+) : ApiAnnotationChanges {
+    override val isEmpty: Boolean
+        get() = removed.isEmpty() && added.isEmpty() && changed.isEmpty()
+}
+
 /** Concrete [ApiParameterChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiParameterChange(
     override val index: Int,
     override val oldParameter: ApiParameter,
     override val newParameter: ApiParameter,
     private val typeChanged: Boolean,
+    override val annotationChanges: ApiAnnotationChanges,
 ) : ApiParameterChange {
     override fun hasTypeChanged(): Boolean = typeChanged
 }
 
 /** Concrete [ApiPackageChange] implementation produced by [CodebaseApiDifferProvider]. */
-private class SimpleApiPackageChange : ApiPackageChange {
-    override fun hasDeclarationChanges(): Boolean = false
+private class SimpleApiPackageChange(
+    override val annotationChanges: ApiAnnotationChanges,
+) : ApiPackageChange {
+    override fun hasDeclarationChanges(): Boolean = !annotationChanges.isEmpty
 }
 
 /** Concrete [ApiClassChange] implementation produced by [CodebaseApiDifferProvider]. */
@@ -732,6 +889,7 @@ private class SimpleApiClassChange(
     override val removedInterfaces: List<ApiClassType>,
     override val addedInterfaces: List<ApiClassType>,
     override val modifierChanges: ApiModifierChanges,
+    override val annotationChanges: ApiAnnotationChanges,
     override val isNewlyDeprecated: Boolean,
 ) : ApiClassChange {
     override fun hasKindChanged(): Boolean = kindChanged
@@ -743,7 +901,8 @@ private class SimpleApiClassChange(
             superClassChanged ||
             removedInterfaces.isNotEmpty() ||
             addedInterfaces.isNotEmpty() ||
-            !modifierChanges.isEmpty
+            !modifierChanges.isEmpty ||
+            !annotationChanges.isEmpty
 }
 
 /** Concrete [ApiConstructorChange] implementation produced by [CodebaseApiDifferProvider]. */
@@ -753,6 +912,7 @@ private class SimpleApiConstructorChange(
     override val removedThrowsTypes: List<ApiType>,
     override val addedThrowsTypes: List<ApiType>,
     override val modifierChanges: ApiModifierChanges,
+    override val annotationChanges: ApiAnnotationChanges,
 ) : ApiConstructorChange {
     override fun hasParameterTypesChanged(): Boolean = parameterTypesChanged
 }
@@ -765,6 +925,7 @@ private class SimpleApiMethodChange(
     override val removedThrowsTypes: List<ApiType>,
     override val addedThrowsTypes: List<ApiType>,
     override val modifierChanges: ApiModifierChanges,
+    override val annotationChanges: ApiAnnotationChanges,
 ) : ApiMethodChange {
     override fun hasReturnTypeChanged(): Boolean = returnTypeChanged
 
@@ -777,6 +938,7 @@ private class SimpleApiFieldChange(
     private val constantValueChanged: Boolean,
     private val enumConstantChanged: Boolean,
     override val modifierChanges: ApiModifierChanges,
+    override val annotationChanges: ApiAnnotationChanges,
 ) : ApiFieldChange {
     override fun hasTypeChanged(): Boolean = typeChanged
 

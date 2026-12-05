@@ -1638,6 +1638,175 @@ class CodebaseApiDifferTest {
     }
 
     @Test
+    fun `annotations track added removed paired changed and package options`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package @test.pkg.PkgAnn("v1") test.pkg {
+                  @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Ann {
+                    method public String value();
+                  }
+                  @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface PkgAnn {
+                    method public String value();
+                  }
+                  @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface RemovedAnn {
+                  }
+                  @test.pkg.Ann("old") @test.pkg.RemovedAnn public class Target {
+                    ctor @test.pkg.Ann("c1") public Target();
+                    method public void take(@test.pkg.Ann("p1") int x);
+                    field @test.pkg.RemovedAnn public int value;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package @test.pkg.PkgAnn("v2") test.pkg {
+                  @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface AddedAnn {
+                  }
+                  @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Ann {
+                    method public String value();
+                  }
+                  @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface PkgAnn {
+                    method public String value();
+                  }
+                  @test.pkg.Ann("new") @test.pkg.AddedAnn public class Target {
+                    ctor @test.pkg.Ann("c2") public Target();
+                    method public void take(@test.pkg.Ann("p2") int x);
+                    field @test.pkg.AddedAnn public int value;
+                  }
+                }
+            """
+        val options = ApiDiffOptions.builder("1.0", "2.0").build()
+        val result = runDiff(oldApi, newApi, options)
+
+        val pkgChange = result.packageChanges.getValue("test.pkg")
+        assertThat(pkgChange.hasDeclarationChanges()).isTrue()
+        assertThat(pkgChange.annotationChanges.changed.map { it.oldAnnotation.qualifiedName })
+            .containsExactly("test.pkg.PkgAnn")
+
+        val classAnn = result.classChanges.getValue("Target").annotationChanges
+        assertThat(classAnn.removed.map { it.qualifiedName }).containsExactly("test.pkg.RemovedAnn")
+        assertThat(classAnn.added.map { it.qualifiedName }).containsExactly("test.pkg.AddedAnn")
+        assertThat(classAnn.changed).hasSize(1)
+        assertThat(classAnn.changed[0].oldAnnotation.explicitAttributeValue("value")?.asString())
+            .isEqualTo("old")
+        assertThat(classAnn.changed[0].newAnnotation.explicitAttributeValue("value")?.asString())
+            .isEqualTo("new")
+
+        val ctorAnn = result.constructorChanges.getValue("Target()").annotationChanges
+        assertThat(ctorAnn.removed).isEmpty()
+        assertThat(ctorAnn.added).isEmpty()
+        assertThat(ctorAnn.changed).hasSize(1)
+        assertThat(ctorAnn.changed[0].oldAnnotation.explicitAttributeValue("value")?.asString())
+            .isEqualTo("c1")
+        assertThat(ctorAnn.changed[0].newAnnotation.explicitAttributeValue("value")?.asString())
+            .isEqualTo("c2")
+
+        val takeChange = result.methodChanges.getValue("Target.take")
+        assertThat(takeChange.hasParameterTypesChanged()).isFalse()
+        assertThat(takeChange.parameterChanges).hasSize(1)
+        assertThat(takeChange.parameterChanges[0].index).isEqualTo(0)
+        assertThat(takeChange.parameterChanges[0].hasTypeChanged()).isFalse()
+        assertThat(takeChange.parameterChanges[0].annotationChanges.changed).hasSize(1)
+
+        val fieldAnn = result.fieldChanges.getValue("Target.value").annotationChanges
+        assertThat(fieldAnn.removed.map { it.qualifiedName }).containsExactly("test.pkg.RemovedAnn")
+        assertThat(fieldAnn.added.map { it.qualifiedName }).containsExactly("test.pkg.AddedAnn")
+        assertThat(fieldAnn.changed).isEmpty()
+
+        val noPkgAnn =
+            runDiff(
+                oldApi,
+                newApi,
+                options.toBuilder().setShouldTrackPackageAnnotations(false).build(),
+            )
+        assertThat(noPkgAnn.packageChanges.getValue("test.pkg").hasDeclarationChanges()).isFalse()
+
+        val noAnn =
+            runDiff(
+                oldApi,
+                newApi,
+                options.toBuilder().setShouldTrackAnnotations(false).build(),
+            )
+        assertThat(noAnn.packageChanges.getValue("test.pkg").hasDeclarationChanges()).isFalse()
+        assertThat(noAnn.classChanges).doesNotContainKey("Target")
+        assertThat(noAnn.constructorChanges).isEmpty()
+        assertThat(noAnn.methodChanges).isEmpty()
+        assertThat(noAnn.fieldChanges).isEmpty()
+    }
+
+    @Test
+    fun `repeatable annotations pair sort canonically and ignore attribute order`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package @test.pkg.PkgOnly("v1") test.pkg {
+                  public class Stable {
+                    ctor public Stable();
+                    method @test.pkg.Pair(a=1, b=2) @test.pkg.Tag("a") @test.pkg.Tag("b") public void onePaired();
+                    method @test.pkg.Tag("z") @test.pkg.Tag("a") public void multiUnmatched();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package @test.pkg.PkgOnly("v2") test.pkg {
+                  public class Stable {
+                    ctor public Stable();
+                    method @test.pkg.Pair(b=2, a=1) @test.pkg.Tag("a") @test.pkg.Tag("c") public void onePaired();
+                    method @test.pkg.Tag("y") @test.pkg.Tag("b") public void multiUnmatched();
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        val onePaired = result.methodChanges.getValue("Stable.onePaired").annotationChanges
+        assertThat(onePaired.removed).isEmpty()
+        assertThat(onePaired.added).isEmpty()
+        assertThat(onePaired.changed).hasSize(1)
+        assertThat(onePaired.changed[0].oldAnnotation.explicitAttributeValue("value")?.asString())
+            .isEqualTo("b")
+        assertThat(onePaired.changed[0].newAnnotation.explicitAttributeValue("value")?.asString())
+            .isEqualTo("c")
+
+        val multi = result.methodChanges.getValue("Stable.multiUnmatched").annotationChanges
+        assertThat(multi.changed).isEmpty()
+        assertThat(multi.removed.map { it.explicitAttributeValue("value")?.asString() })
+            .containsExactly("a", "z")
+            .inOrder()
+        assertThat(multi.added.map { it.explicitAttributeValue("value")?.asString() })
+            .containsExactly("b", "y")
+            .inOrder()
+
+        // Package-annotation-only diff (all classes unchanged) still triggers package callback.
+        val pkgOnly =
+            runDiff(
+                """
+                    // Signature format: 5.0
+                    package @test.pkg.PkgOnly("v1") test.pkg {
+                      public class Stable {
+                        ctor public Stable();
+                      }
+                    }
+                """,
+                """
+                    // Signature format: 5.0
+                    package @test.pkg.PkgOnly("v2") test.pkg {
+                      public class Stable {
+                        ctor public Stable();
+                      }
+                    }
+                """,
+            )
+        assertThat(pkgOnly.events)
+            .containsExactly("start:1.0->2.0", "chgPkgStart:test.pkg", "chgPkgEnd:test.pkg", "end")
+            .inOrder()
+        assertThat(pkgOnly.packageChanges.getValue("test.pkg").hasDeclarationChanges()).isTrue()
+    }
+
+    @Test
     fun `rejects foreign codebase implementations`() {
         val valid =
             parse(

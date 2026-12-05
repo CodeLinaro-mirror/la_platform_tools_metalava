@@ -31,16 +31,20 @@ class ApiDiffApiTest {
         val defaults = ApiDiffOptions.builder("35", "36").build()
         assertThat(defaults.oldApiName).isEqualTo("35")
         assertThat(defaults.newApiName).isEqualTo("36")
+        assertThat(defaults.shouldTrackAnnotations).isTrue()
         assertThat(defaults.shouldTrackImplementationModifiers).isFalse()
         assertThat(defaults.shouldMergeSingleSignatureChanges).isTrue()
+        assertThat(defaults.shouldTrackPackageAnnotations).isTrue()
 
         val custom =
             defaults
                 .toBuilder()
                 .setOldApiName("old")
                 .setNewApiName("new")
+                .setShouldTrackAnnotations(false)
                 .setShouldTrackImplementationModifiers(true)
                 .setShouldMergeSingleSignatureChanges(false)
+                .setShouldTrackPackageAnnotations(false)
                 .build()
         assertThat(custom).isNotEqualTo(defaults)
         assertThat(custom.toBuilder().build()).isEqualTo(custom)

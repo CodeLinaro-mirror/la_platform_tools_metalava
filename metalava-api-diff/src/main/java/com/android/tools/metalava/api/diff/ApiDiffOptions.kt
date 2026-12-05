@@ -31,6 +31,9 @@ private constructor(
     /** Display name for the current/new API. */
     val newApiName: String,
 
+    /** When `true`, tracks annotation additions, removals, and attribute changes. */
+    @get:JvmName("shouldTrackAnnotations") val shouldTrackAnnotations: Boolean,
+
     /** When `true`, tracks `native` and `synchronized` modifier changes. */
     @get:JvmName("shouldTrackImplementationModifiers")
     val shouldTrackImplementationModifiers: Boolean,
@@ -41,35 +44,46 @@ private constructor(
      */
     @get:JvmName("shouldMergeSingleSignatureChanges")
     val shouldMergeSingleSignatureChanges: Boolean,
+
+    /** When `true` (and [shouldTrackAnnotations] is `true`), tracks package-level annotations. */
+    @get:JvmName("shouldTrackPackageAnnotations") val shouldTrackPackageAnnotations: Boolean,
 ) {
     /** Returns a [Builder] pre-populated with this instance's option values. */
     fun toBuilder(): Builder =
         Builder(oldApiName, newApiName)
+            .setShouldTrackAnnotations(shouldTrackAnnotations)
             .setShouldTrackImplementationModifiers(shouldTrackImplementationModifiers)
             .setShouldMergeSingleSignatureChanges(shouldMergeSingleSignatureChanges)
+            .setShouldTrackPackageAnnotations(shouldTrackPackageAnnotations)
 
     override fun equals(other: Any?): Boolean =
         this === other ||
             (other is ApiDiffOptions &&
                 oldApiName == other.oldApiName &&
                 newApiName == other.newApiName &&
+                shouldTrackAnnotations == other.shouldTrackAnnotations &&
                 shouldTrackImplementationModifiers == other.shouldTrackImplementationModifiers &&
-                shouldMergeSingleSignatureChanges == other.shouldMergeSingleSignatureChanges)
+                shouldMergeSingleSignatureChanges == other.shouldMergeSingleSignatureChanges &&
+                shouldTrackPackageAnnotations == other.shouldTrackPackageAnnotations)
 
     override fun hashCode(): Int =
         Objects.hash(
             oldApiName,
             newApiName,
+            shouldTrackAnnotations,
             shouldTrackImplementationModifiers,
             shouldMergeSingleSignatureChanges,
+            shouldTrackPackageAnnotations,
         )
 
     override fun toString(): String =
         "ApiDiffOptions(" +
             "oldApiName=$oldApiName, " +
             "newApiName=$newApiName, " +
+            "shouldTrackAnnotations=$shouldTrackAnnotations, " +
             "shouldTrackImplementationModifiers=$shouldTrackImplementationModifiers, " +
-            "shouldMergeSingleSignatureChanges=$shouldMergeSingleSignatureChanges)"
+            "shouldMergeSingleSignatureChanges=$shouldMergeSingleSignatureChanges, " +
+            "shouldTrackPackageAnnotations=$shouldTrackPackageAnnotations)"
 
     /** Mutable builder for constructing [ApiDiffOptions] from Java or Kotlin. */
     class Builder
@@ -77,14 +91,21 @@ private constructor(
         private var oldApiName: String,
         private var newApiName: String,
     ) {
+        private var shouldTrackAnnotations: Boolean = true
         private var shouldTrackImplementationModifiers: Boolean = false
         private var shouldMergeSingleSignatureChanges: Boolean = true
+        private var shouldTrackPackageAnnotations: Boolean = true
 
         /** Sets the display name of the baseline/old API. */
         fun setOldApiName(oldApiName: String): Builder = apply { this.oldApiName = oldApiName }
 
         /** Sets the display name of the current/new API. */
         fun setNewApiName(newApiName: String): Builder = apply { this.newApiName = newApiName }
+
+        /** Controls whether annotation changes are tracked (default: `true`). */
+        fun setShouldTrackAnnotations(shouldTrackAnnotations: Boolean): Builder = apply {
+            this.shouldTrackAnnotations = shouldTrackAnnotations
+        }
 
         /**
          * Controls whether `native` and `synchronized` modifier changes are tracked (default:
@@ -106,13 +127,21 @@ private constructor(
             this.shouldMergeSingleSignatureChanges = shouldMergeSingleSignatureChanges
         }
 
+        /** Controls whether package-level annotation changes are tracked (default: `true`). */
+        fun setShouldTrackPackageAnnotations(shouldTrackPackageAnnotations: Boolean): Builder =
+            apply {
+                this.shouldTrackPackageAnnotations = shouldTrackPackageAnnotations
+            }
+
         /** Builds an immutable [ApiDiffOptions] instance. */
         fun build(): ApiDiffOptions =
             ApiDiffOptions(
                 oldApiName = oldApiName,
                 newApiName = newApiName,
+                shouldTrackAnnotations = shouldTrackAnnotations,
                 shouldTrackImplementationModifiers = shouldTrackImplementationModifiers,
                 shouldMergeSingleSignatureChanges = shouldMergeSingleSignatureChanges,
+                shouldTrackPackageAnnotations = shouldTrackPackageAnnotations,
             )
     }
 

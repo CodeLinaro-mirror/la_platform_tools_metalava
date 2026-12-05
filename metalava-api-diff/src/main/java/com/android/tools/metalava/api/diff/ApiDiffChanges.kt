@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.api.diff
 
+import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiParameter
@@ -52,6 +53,39 @@ interface ApiModifierChanges {
     val isEmpty: Boolean
 }
 
+/** A paired annotation usage with the same qualified name whose attributes changed. */
+interface ApiAnnotationChange {
+    /** Annotation usage on the old item. */
+    val oldAnnotation: ApiAnnotation
+
+    /** Annotation usage on the new item. */
+    val newAnnotation: ApiAnnotation
+}
+
+/** Annotation additions, removals, and attribute changes on a matched item. */
+interface ApiAnnotationChanges {
+    /**
+     * Unmodifiable list of annotations removed from the old item, sorted by qualified name and
+     * canonical attribute order.
+     */
+    val removed: List<ApiAnnotation>
+
+    /**
+     * Unmodifiable list of annotations added on the new item, sorted by qualified name and
+     * canonical attribute order.
+     */
+    val added: List<ApiAnnotation>
+
+    /**
+     * Unmodifiable list of single removed + single added annotations paired by qualified name whose
+     * attributes differ, sorted by qualified name.
+     */
+    val changed: List<ApiAnnotationChange>
+
+    /** `true` when [removed], [added], and [changed] are all empty. */
+    val isEmpty: Boolean
+}
+
 /** Differences recorded for a single positional parameter on a matched callable. */
 interface ApiParameterChange {
     /** Zero-based parameter index. */
@@ -65,10 +99,19 @@ interface ApiParameterChange {
 
     /** Returns `true` when the parameter type changed. */
     fun hasTypeChanged(): Boolean
+
+    /** Annotation changes on this parameter (empty when annotation tracking is disabled). */
+    val annotationChanges: ApiAnnotationChanges
 }
 
 /** Declaration-level differences recorded for a matched package. */
 interface ApiPackageChange {
+    /**
+     * Package-level annotation changes (empty when annotation or package-annotation tracking is
+     * disabled).
+     */
+    val annotationChanges: ApiAnnotationChanges
+
     /** Returns `true` when the package declaration itself changed (ignoring class diffs). */
     fun hasDeclarationChanges(): Boolean
 }
@@ -102,6 +145,9 @@ interface ApiClassChange {
     /** Visibility, modifier, and `forRemoval` changes on the class. */
     val modifierChanges: ApiModifierChanges
 
+    /** Annotation changes on the class (empty when annotation tracking is disabled). */
+    val annotationChanges: ApiAnnotationChanges
+
     /** `true` when `!old.modifiers.isDeprecated && new.modifiers.isDeprecated`. */
     val isNewlyDeprecated: Boolean
 
@@ -131,6 +177,9 @@ interface ApiConstructorChange {
 
     /** Visibility, modifier, and `forRemoval` changes on the constructor. */
     val modifierChanges: ApiModifierChanges
+
+    /** Annotation changes on the constructor (empty when annotation tracking is disabled). */
+    val annotationChanges: ApiAnnotationChanges
 }
 
 /** Differences recorded for a matched method. */
@@ -158,6 +207,9 @@ interface ApiMethodChange {
 
     /** Visibility, modifier, and `forRemoval` changes on the method. */
     val modifierChanges: ApiModifierChanges
+
+    /** Annotation changes on the method (empty when annotation tracking is disabled). */
+    val annotationChanges: ApiAnnotationChanges
 }
 
 /** Differences recorded for a matched field or enum constant. */
@@ -175,4 +227,7 @@ interface ApiFieldChange {
 
     /** Visibility, modifier, and `forRemoval` changes on the field. */
     val modifierChanges: ApiModifierChanges
+
+    /** Annotation changes on the field (empty when annotation tracking is disabled). */
+    val annotationChanges: ApiAnnotationChanges
 }

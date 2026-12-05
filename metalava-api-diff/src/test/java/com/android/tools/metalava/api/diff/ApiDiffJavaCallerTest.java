@@ -31,14 +31,18 @@ public class ApiDiffJavaCallerTest {
     public void builderAndDefaultListenerMethodsWorkFromJava() {
         ApiDiffOptions options =
                 ApiDiffOptions.builder("35", "36")
+                        .setShouldTrackAnnotations(true)
                         .setShouldTrackImplementationModifiers(true)
                         .setShouldMergeSingleSignatureChanges(false)
+                        .setShouldTrackPackageAnnotations(false)
                         .build();
 
         assertThat(options.getOldApiName()).isEqualTo("35");
         assertThat(options.getNewApiName()).isEqualTo("36");
+        assertThat(options.shouldTrackAnnotations()).isTrue();
         assertThat(options.shouldTrackImplementationModifiers()).isTrue();
         assertThat(options.shouldMergeSingleSignatureChanges()).isFalse();
+        assertThat(options.shouldTrackPackageAnnotations()).isFalse();
 
         List<String> events = new ArrayList<>();
         ApiDiffListener listener =
