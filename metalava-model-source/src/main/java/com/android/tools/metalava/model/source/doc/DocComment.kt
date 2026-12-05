@@ -23,6 +23,7 @@ import com.android.tools.metalava.model.source.javadoc.JavadocContentRewriter
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.javadoc.TextContainsAnyVisitor
 import com.android.tools.metalava.model.source.markdown.GfmTableBlock
+import com.android.tools.metalava.model.source.markdown.MarkdownCommentPrinter
 import com.android.tools.metalava.model.source.markdown.MarkdownContent
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -215,6 +216,12 @@ internal val MULTI_LINE_CHECKER =
 private fun JavadocContent?.requiredSpace(): RequiredSpace =
     when {
         this == null -> RequiredSpace.EMPTY
+        this is MarkdownContent ->
+            when {
+                isEmpty -> RequiredSpace.EMPTY
+                soleParagraph != null && !isMultiLine() -> RequiredSpace.SINGLE_LINE
+                else -> RequiredSpace.MULTI_LINE
+            }
         isMultiLine() -> RequiredSpace.MULTI_LINE
         else -> RequiredSpace.SINGLE_LINE
     }
@@ -403,6 +410,26 @@ internal class DefaultDocComment(
      */
     override fun requiresSourceComment() =
         !noComment || description != null || blockTagSections.isNotEmpty()
+
+    override fun print(
+        writer: PrintWriter,
+        outputFormat: DocCommentOutputFormat,
+        mainDescriptionRewriter: JavadocContentRewriter?,
+    ) {
+        if (
+            outputFormat == DocCommentOutputFormat.PRESERVE && format == DocCommentFormat.MARKDOWN
+        ) {
+            val mainDescription = mainDescriptionRewriter?.rewrite(description) ?: description
+            MarkdownCommentPrinter(writer, context)
+                .printComment(
+                    mainDescription = mainDescription,
+                    blockTagSections = blockTagSections,
+                    noComment = noComment,
+                )
+        } else {
+            printAsJavadocComment(writer, mainDescriptionRewriter)
+        }
+    }
 
     override fun printAsJavadocComment(
         writer: PrintWriter,

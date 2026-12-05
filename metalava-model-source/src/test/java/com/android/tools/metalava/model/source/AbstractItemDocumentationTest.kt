@@ -910,9 +910,7 @@ class AbstractItemDocumentationTest {
                     get() = commentText
             }
 
-        // Use bare lines (no `/**` or `///`) so this test works both before and after Stage 1
-        // switches to MarkdownCommentLexer (before Stage 2 MarkdownContentSupplier strips `///`).
-        val commentWithDeprecated = "Summary.\n@deprecated use other"
+        val commentWithDeprecated = "/// Summary.\n/// @deprecated use other"
 
         // Un-annotated item with a Markdown `@deprecated` tag: reports DeprecationMismatch and
         // strips `@deprecated` before printing so converted `/** ... */` stubs match `javac` 23+.
@@ -1149,6 +1147,85 @@ class AbstractItemDocumentationTest {
         )
         assertEquals(
             "warning: Class test.pkg.HiddenAndroidIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]",
+            context.removeReportedIssues(),
+        )
+    }
+
+    @Test
+    fun `Test Markdown printing reports DeprecationMismatch and UnsupportedDocTag`() {
+        val context = TestContext()
+
+        // `/// @deprecated` without `@Deprecated`: not deprecated, reports DeprecationMismatch on
+        // print(), and strips the dangling `@deprecated` tag from the printed stub.
+        val missingAnno =
+            context.createClass(
+                "test.pkg.MissingAnno",
+                doc =
+                    """
+                        /// Summary.
+                        /// @deprecated Use other.
+                    """
+                        .trimIndent(),
+            )
+        missingAnno.selectedApi
+        assertFalse(missingAnno.originallyDeprecated)
+        assertEquals("", context.removeReportedIssues())
+        assertEquals("/** Summary. */\n", context.printDoc(missingAnno))
+        assertEquals(
+            "error: Class test.pkg.MissingAnno: @Deprecated annotation (not present) and @deprecated doc tag (present) do not match [DeprecationMismatch]",
+            context.removeReportedIssues(),
+        )
+
+        // Counterfactual: `@Deprecated` + `/// @deprecated` reports no error and keeps the tag.
+        val withAnno =
+            context.createClass(
+                "test.pkg.WithAnno",
+                doc =
+                    """
+                        /// Summary.
+                        /// @deprecated Use other.
+                    """
+                        .trimIndent(),
+            )
+        withAnno.mutateModifiers { setDeprecated(true) }
+        withAnno.selectedApi
+        assertTrue(withAnno.originallyDeprecated)
+        assertEquals(
+            """
+                /**
+                 * Summary.
+                 * @deprecated Use other.
+                 */
+            """
+                .trimIndent() + "\n",
+            context.printDoc(withAnno),
+        )
+        assertEquals("", context.removeReportedIssues())
+
+        // `/// @hide`, `/// @removed`, `/// @doconly`: report UnsupportedDocTag when printed and
+        // are stripped so downstream tools do not act on them.
+        val surfaceTags =
+            context.createClass(
+                "test.pkg.SurfaceTags",
+                doc =
+                    """
+                        /// Summary.
+                        /// @hide
+                        /// @removed
+                        /// @doconly
+                    """
+                        .trimIndent(),
+            )
+        surfaceTags.selectedApi
+        assertEquals("", context.removeReportedIssues())
+        assertEquals("/** Summary. */\n", context.printDoc(surfaceTags))
+        assertEquals(
+            """
+                error: Use of '@hide' is not supported in Markdown documentation comments [UnsupportedDocTag]
+                error: Use of '@removed' is not supported in Markdown documentation comments [UnsupportedDocTag]
+                error: Use of '@doconly' is no longer supported, use an <api-surfaces>/<doc-only> configured annotation [UnsupportedDocTag]
+            """
+                .trimIndent(),
             context.removeReportedIssues(),
         )
     }
