@@ -17,7 +17,9 @@
 package com.android.tools.metalava.model.source.doc
 
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.JAVA_LANG_THROWABLE
 import com.android.tools.metalava.model.ReferencableItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TypeParameterScope
@@ -177,7 +179,18 @@ internal class TestDocCommentContext(
                     on { constantValue } doReturn Value.createLiteralValue(null, sourceReference)
                 }
             }
-            NameClassification.TYPE,
+            NameClassification.TYPE -> {
+                val qualifiedName = qualifySourceReference(sourceReference)
+                val throwableSuperType =
+                    mock<ClassTypeItem>(stubOnly = true) {
+                        on { this.qualifiedName } doReturn JAVA_LANG_THROWABLE
+                    }
+                mock<ClassItem>(stubOnly = true) {
+                    on { this.qualifiedName } doReturn qualifiedName
+                    on { isClass } doReturn true
+                    on { superClassType } doReturn throwableSuperType
+                }
+            }
             NameClassification.AMBIGUOUS -> {
                 val qualifiedName = qualifySourceReference(sourceReference)
                 mock<ClassItem>(stubOnly = true) {

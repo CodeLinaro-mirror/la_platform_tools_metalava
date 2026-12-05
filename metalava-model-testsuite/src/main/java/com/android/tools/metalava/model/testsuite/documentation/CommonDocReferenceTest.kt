@@ -171,32 +171,37 @@ class CommonDocReferenceTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
-                // TODO(b/447588621): Non-Throwable classes should not be resolved and qualified.
                 expectedOutput =
                     """
                         /**
-                         * @throws java.lang.Object because object.
-                         * @throws java.lang.String because string.
+                         * @throws HiddenPlainClass because hidden non-throwable.
+                         * @throws MyAnnotation because annotation.
+                         * @throws MyEnum because enum.
+                         * @throws MyInterface because interface.
+                         * @throws MyRecord because record.
+                         * @throws Object because object.
+                         * @throws PlainClass because class.
+                         * @throws PlainClass because exception alias.
+                         * @throws String because string.
                          * @throws java.lang.Throwable because throwable.
                          * @throws test.pkg.Test.CustomViolation because custom throwable.
                          * @throws test.pkg.Test.HiddenException because hidden throwable.
-                         * @throws test.pkg.Test.HiddenPlainClass because hidden non-throwable.
-                         * @throws test.pkg.Test.MyAnnotation because annotation.
-                         * @throws test.pkg.Test.MyEnum because enum.
-                         * @throws test.pkg.Test.MyInterface because interface.
-                         * @throws test.pkg.Test.MyRecord because record.
-                         * @throws test.pkg.Test.PlainClass because class.
-                         * @throws test.pkg.Test.PlainClass because exception alias.
                          */
                     """,
             )
 
-            // TODO(b/447588621): Should report InvalidDocThrowsType for non-Throwable classes
-            //  (and should not report HiddenDocReference for HiddenPlainClass).
             assertAndRemoveReportedIssues(
                 """
-                    MAIN_SRC/src/test/pkg/Test.java:11:16: warning: Class test.pkg.Test.HiddenPlainClass is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:4:16: error: Invalid @throws type 'Object': class java.lang.Object does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:5:16: error: Invalid @throws type 'String': class java.lang.String does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:6:16: error: Invalid @throws type 'PlainClass': class test.pkg.Test.PlainClass does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:7:16: error: Invalid @throws type 'MyInterface': interface test.pkg.Test.MyInterface does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:8:16: error: Invalid @throws type 'MyEnum': enum class test.pkg.Test.MyEnum does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:9:16: error: Invalid @throws type 'MyAnnotation': annotation class test.pkg.Test.MyAnnotation does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:10:16: error: Invalid @throws type 'MyRecord': record class test.pkg.Test.MyRecord does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:11:16: error: Invalid @throws type 'HiddenPlainClass': class test.pkg.Test.HiddenPlainClass does not extend java.lang.Throwable [InvalidDocThrowsType]
                     MAIN_SRC/src/test/pkg/Test.java:14:16: warning: Class test.pkg.Test.HiddenException is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:15:19: error: Invalid @throws type 'PlainClass': class test.pkg.Test.PlainClass does not extend java.lang.Throwable [InvalidDocThrowsType]
                 """
             )
         }
@@ -242,7 +247,13 @@ class CommonDocReferenceTest : BaseModelTest() {
                     """,
             )
 
-            // TODO(b/447588621): Should report InvalidDocThrowsType for T, C, and U.
+            assertAndRemoveReportedIssues(
+                """
+                    MAIN_SRC/src/test/pkg/Test.java:5:16: error: Invalid @throws type 'T': type parameter 'T' does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:6:16: error: Invalid @throws type 'C': type parameter 'C extends java.lang.CharSequence' does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:7:16: error: Invalid @throws type 'U': type parameter 'U extends C' does not extend java.lang.Throwable [InvalidDocThrowsType]
+                """
+            )
         }
     }
 
@@ -290,8 +301,12 @@ class CommonDocReferenceTest : BaseModelTest() {
                     """,
             )
 
-            // TODO(b/447588621): Should report InvalidDocThrowsType for A and B (while keeping
-            //  MissingBaseException, M, and M2 indeterminate).
+            assertAndRemoveReportedIssues(
+                """
+                    MAIN_SRC/src/test/pkg/Test.java:7:16: error: Invalid @throws type 'A': type parameter 'A extends java.lang.Number & external.MissingInterface' does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:8:16: error: Invalid @throws type 'B': type parameter 'B extends java.lang.CharSequence & external.MissingInterface' does not extend java.lang.Throwable [InvalidDocThrowsType]
+                """
+            )
         }
     }
 
