@@ -30,11 +30,13 @@ import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiConstructor
+import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.JAVA_LANG_OBJECT
+import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.comparison.CodebaseComparator
@@ -93,6 +95,8 @@ private sealed class ClassEvent(val fullName: String) {
         val stats: ApiClassDiffStats,
         val removedConstructors: List<ApiConstructor>,
         val addedConstructors: List<ApiConstructor>,
+        val removedMethods: List<ApiMethod>,
+        val addedMethods: List<ApiMethod>,
     ) : ClassEvent(newClass.fullName)
 }
 
@@ -113,6 +117,8 @@ private class ClassFrame(
 ) {
     val removedConstructors = mutableListOf<ConstructorItem>()
     val addedConstructors = mutableListOf<ConstructorItem>()
+    val removedMethods = mutableListOf<MethodItem>()
+    val addedMethods = mutableListOf<MethodItem>()
 }
 
 /** [ComparisonVisitor] translating Metalava comparison events into [ApiDiffListener] callbacks. */
@@ -226,7 +232,10 @@ private class DiffEngine(
         val frame = classStack.removeLastOrNull() ?: return
         val pkgFrame = activePackage ?: return
         val hasMemberChanges =
-            frame.removedConstructors.isNotEmpty() || frame.addedConstructors.isNotEmpty()
+            frame.removedConstructors.isNotEmpty() ||
+                frame.addedConstructors.isNotEmpty() ||
+                frame.removedMethods.isNotEmpty() ||
+                frame.addedMethods.isNotEmpty()
         if (!frame.change.hasDeclarationChanges() && !hasMemberChanges) {
             return
         }
@@ -241,6 +250,8 @@ private class DiffEngine(
                     frame.removedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR),
                 addedConstructors =
                     frame.addedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR),
+                removedMethods = frame.removedMethods.sortedWith(METHOD_COMPARATOR),
+                addedMethods = frame.addedMethods.sortedWith(METHOD_COMPARATOR),
             )
         )
     }
@@ -255,6 +266,16 @@ private class DiffEngine(
         frame.addedConstructors.add(new)
     }
 
+    override fun removedMethodItem(old: MethodItem, from: ClassItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.removedMethods.add(old)
+    }
+
+    override fun addedMethodItem(new: MethodItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.addedMethods.add(new)
+    }
+
     /** Delivers buffered callbacks for a single changed class in canonical member order. */
     private fun emitChangedClass(event: ClassEvent.Changed) {
         listener.onChangedClassStart(event.oldClass, event.newClass, event.change)
@@ -263,6 +284,12 @@ private class DiffEngine(
         }
         for (ctor in event.addedConstructors) {
             listener.onAddedConstructor(ctor)
+        }
+        for (method in event.removedMethods) {
+            listener.onRemovedMethod(method)
+        }
+        for (method in event.addedMethods) {
+            listener.onAddedMethod(method)
         }
         listener.onChangedClassEnd(event.oldClass, event.newClass, event.stats)
     }
@@ -323,6 +350,10 @@ private val CALLABLE_SIGNATURE_COMPARATOR: Comparator<ApiCallable> = Comparator 
         )
     }
 }
+
+/** Canonical method ordering: ascending name, then [CALLABLE_SIGNATURE_COMPARATOR]. */
+private val METHOD_COMPARATOR: Comparator<ApiMethod> =
+    compareBy<ApiMethod> { it.name }.then(CALLABLE_SIGNATURE_COMPARATOR)
 
 /** Returns [cls]'s superclass type string, treating `java.lang.Object` as `null`. */
 private fun effectiveSuperClassType(cls: ApiClass): String? {

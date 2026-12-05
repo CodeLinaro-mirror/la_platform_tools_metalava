@@ -28,6 +28,7 @@ import com.android.tools.metalava.api.diff.ApiPackageDiffStats
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiConstructor
+import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.signature.SignatureInput
 import com.android.tools.metalava.api.signature.SignatureReader
@@ -374,6 +375,84 @@ class CodebaseApiDifferTest {
     }
 
     @Test
+    fun `overloaded method removals and additions sort by name then canonical signature`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Methods {
+                    ctor public Methods();
+                    method public void beta();
+                    method public void alpha(java.lang.CharSequence);
+                    method public void alpha(double, double);
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Methods {
+                    ctor public Methods();
+                    method public void zeta();
+                    method public void alpha(java.util.List<java.lang.String>);
+                    method public void alpha(java.util.List<java.lang.Integer>);
+                    method public void alpha(java.lang.String);
+                    method public void alpha(int, int);
+                  }
+                }
+            """
+        val events = mutableListOf<String>()
+        fun ApiMethod.sig(): String =
+            "$name(${parameters.joinToString(",") { it.type.toTypeString() }})"
+        ApiDiffer.diff(
+            parse(oldApi, "old.txt"),
+            parse(newApi, "new.txt"),
+            ApiDiffOptions.builder("1.0", "2.0").build(),
+            object : ApiDiffListener {
+                override fun onChangedClassStart(
+                    oldClass: ApiClass,
+                    newClass: ApiClass,
+                    changes: ApiClassChange,
+                ) {
+                    events.add("chgClassStart:${newClass.fullName}")
+                }
+
+                override fun onRemovedMethod(oldMethod: ApiMethod) {
+                    events.add("rem:${oldMethod.sig()}")
+                }
+
+                override fun onAddedMethod(newMethod: ApiMethod) {
+                    events.add("add:${newMethod.sig()}")
+                }
+
+                override fun onChangedClassEnd(
+                    oldClass: ApiClass,
+                    newClass: ApiClass,
+                    stats: ApiClassDiffStats,
+                ) {
+                    events.add("chgClassEnd:${newClass.fullName}")
+                }
+            },
+        )
+
+        assertThat(events)
+            .containsExactly(
+                "chgClassStart:Methods",
+                "rem:alpha(double,double)",
+                "rem:alpha(java.lang.CharSequence)",
+                "rem:beta()",
+                "add:alpha(int,int)",
+                "add:alpha(java.lang.String)",
+                "add:alpha(java.util.List<java.lang.Integer>)",
+                "add:alpha(java.util.List<java.lang.String>)",
+                "add:zeta()",
+                "chgClassEnd:Methods",
+            )
+            .inOrder()
+    }
+
+    @Test
     fun `added and removed packages emit nested classes flat without member callbacks`() {
         val oldApi =
             """
@@ -505,13 +584,18 @@ class CodebaseApiDifferTest {
     }
 
     @Test
-    fun `changed package emits added and removed nested classes flat in fullName order`() {
+    fun `nested classes emit flat in fullName order interleaved by status`() {
         val oldApi =
             """
                 // Signature format: 5.0
                 package test.pkg {
                   public class Outer {
                     ctor public Outer();
+                    method public void stay();
+                  }
+                  public static class Outer.Changed {
+                    ctor public Outer.Changed();
+                    method public void oldMethod();
                   }
                   public static class Outer.Removed {
                     ctor public Outer.Removed();
@@ -527,12 +611,18 @@ class CodebaseApiDifferTest {
                 package test.pkg {
                   public class Outer {
                     ctor public Outer();
+                    method public void stay();
+                    method public void extra();
                   }
                   public static class Outer.Added {
                     ctor public Outer.Added();
                   }
                   public static class Outer.Added.Deep {
                     ctor public Outer.Added.Deep();
+                  }
+                  public static class Outer.Changed {
+                    ctor public Outer.Changed();
+                    method public void newMethod();
                   }
                 }
             """
@@ -542,8 +632,15 @@ class CodebaseApiDifferTest {
             .containsExactly(
                 "start:1.0->2.0",
                 "chgPkgStart:test.pkg",
+                "chgClassStart:Outer",
+                "addMethod:extra",
+                "chgClassEnd:Outer",
                 "addClass:Outer.Added",
                 "addClass:Outer.Added.Deep",
+                "chgClassStart:Outer.Changed",
+                "remMethod:oldMethod",
+                "addMethod:newMethod",
+                "chgClassEnd:Outer.Changed",
                 "remClass:Outer.Removed",
                 "remClass:Outer.Removed.Deep",
                 "chgPkgEnd:test.pkg",
@@ -737,6 +834,14 @@ class CodebaseApiDifferTest {
 
         override fun onAddedConstructor(newConstructor: ApiConstructor) {
             events.add("addCtor:${paramSignature(newConstructor)}")
+        }
+
+        override fun onRemovedMethod(oldMethod: ApiMethod) {
+            events.add("remMethod:${oldMethod.name}")
+        }
+
+        override fun onAddedMethod(newMethod: ApiMethod) {
+            events.add("addMethod:${newMethod.name}")
         }
 
         override fun onDiffEnd(summary: ApiDiffSummary) {
