@@ -22,13 +22,6 @@ object Issues : IssueSet() {
 
     // Issues in javadoc generation
     val IO_ERROR by issue(Severity.ERROR)
-    val NULLABLE by issue(Severity.HIDDEN, Category.DOCUMENTATION)
-    val INT_DEF by issue(Severity.HIDDEN, Category.DOCUMENTATION)
-    val REQUIRES_PERMISSION by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val BROADCAST_BEHAVIOR by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val SDK_CONSTANT by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val TODO by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val INVALID_PARAM_OR_RETURN by issue(Severity.HIDDEN, Category.UNKNOWN)
     val DOC_PLUGIN_ERROR by issue(Severity.ERROR, Category.DOCUMENTATION)
     val DOC_PLUGIN_WARNING by issue(Severity.WARNING, Category.DOCUMENTATION)
 
@@ -53,7 +46,6 @@ object Issues : IssueSet() {
     val MISSING_COLUMN by issue(Severity.WARNING, Category.DOCUMENTATION)
 
     val MULTIPLE_FLAGGING by issue(Severity.ERROR, Category.API_LINT)
-    val CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED by issue(Severity.HIDDEN, Category.API_LINT)
     val MISSING_ENVIRONMENTS_VALUE by issue(Severity.ERROR, Category.API_LINT)
 
     /**

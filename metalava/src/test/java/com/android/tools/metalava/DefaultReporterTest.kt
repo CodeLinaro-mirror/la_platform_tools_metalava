@@ -26,7 +26,6 @@ import com.android.tools.metalava.reporter.DefaultReporter
 import com.android.tools.metalava.reporter.DefaultReporterEnvironment
 import com.android.tools.metalava.reporter.FileLocation
 import com.android.tools.metalava.reporter.IssueConfiguration
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reportable
 import com.android.tools.metalava.reporter.Severity
 import com.android.tools.metalava.testing.java
@@ -359,7 +358,7 @@ class DefaultReporterTest : DriverTest() {
                 )
 
                 reporter.report(
-                    Issues.BROADCAST_BEHAVIOR,
+                    AndroidApiCheckIssues.BROADCAST_BEHAVIOR,
                     fakeReportable,
                     "BROADCAST_BEHAVIOR",
                 )

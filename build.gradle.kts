@@ -50,5 +50,6 @@ setUpVerifyPublishedArtifactsTask(
             "ArrayReturn",
             "ParseError",
             "HiddenSuperclass",
+            "Todo",
         ),
 )
