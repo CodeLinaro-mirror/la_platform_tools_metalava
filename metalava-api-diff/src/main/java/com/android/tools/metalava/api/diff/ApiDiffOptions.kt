@@ -34,27 +34,42 @@ private constructor(
     /** When `true`, tracks `native` and `synchronized` modifier changes. */
     @get:JvmName("shouldTrackImplementationModifiers")
     val shouldTrackImplementationModifiers: Boolean,
+
+    /**
+     * When `true`, pairs a single removed and single added constructor or same-named method in the
+     * same class as a signature change rather than separate removal and addition callbacks.
+     */
+    @get:JvmName("shouldMergeSingleSignatureChanges")
+    val shouldMergeSingleSignatureChanges: Boolean,
 ) {
     /** Returns a [Builder] pre-populated with this instance's option values. */
     fun toBuilder(): Builder =
         Builder(oldApiName, newApiName)
             .setShouldTrackImplementationModifiers(shouldTrackImplementationModifiers)
+            .setShouldMergeSingleSignatureChanges(shouldMergeSingleSignatureChanges)
 
     override fun equals(other: Any?): Boolean =
         this === other ||
             (other is ApiDiffOptions &&
                 oldApiName == other.oldApiName &&
                 newApiName == other.newApiName &&
-                shouldTrackImplementationModifiers == other.shouldTrackImplementationModifiers)
+                shouldTrackImplementationModifiers == other.shouldTrackImplementationModifiers &&
+                shouldMergeSingleSignatureChanges == other.shouldMergeSingleSignatureChanges)
 
     override fun hashCode(): Int =
-        Objects.hash(oldApiName, newApiName, shouldTrackImplementationModifiers)
+        Objects.hash(
+            oldApiName,
+            newApiName,
+            shouldTrackImplementationModifiers,
+            shouldMergeSingleSignatureChanges,
+        )
 
     override fun toString(): String =
         "ApiDiffOptions(" +
             "oldApiName=$oldApiName, " +
             "newApiName=$newApiName, " +
-            "shouldTrackImplementationModifiers=$shouldTrackImplementationModifiers)"
+            "shouldTrackImplementationModifiers=$shouldTrackImplementationModifiers, " +
+            "shouldMergeSingleSignatureChanges=$shouldMergeSingleSignatureChanges)"
 
     /** Mutable builder for constructing [ApiDiffOptions] from Java or Kotlin. */
     class Builder
@@ -63,6 +78,7 @@ private constructor(
         private var newApiName: String,
     ) {
         private var shouldTrackImplementationModifiers: Boolean = false
+        private var shouldMergeSingleSignatureChanges: Boolean = true
 
         /** Sets the display name of the baseline/old API. */
         fun setOldApiName(oldApiName: String): Builder = apply { this.oldApiName = oldApiName }
@@ -80,12 +96,23 @@ private constructor(
             this.shouldTrackImplementationModifiers = shouldTrackImplementationModifiers
         }
 
+        /**
+         * Controls whether a single removed and single added constructor or same-named method in
+         * the same class are merged into one changed callback (default: `true`).
+         */
+        fun setShouldMergeSingleSignatureChanges(
+            shouldMergeSingleSignatureChanges: Boolean,
+        ): Builder = apply {
+            this.shouldMergeSingleSignatureChanges = shouldMergeSingleSignatureChanges
+        }
+
         /** Builds an immutable [ApiDiffOptions] instance. */
         fun build(): ApiDiffOptions =
             ApiDiffOptions(
                 oldApiName = oldApiName,
                 newApiName = newApiName,
                 shouldTrackImplementationModifiers = shouldTrackImplementationModifiers,
+                shouldMergeSingleSignatureChanges = shouldMergeSingleSignatureChanges,
             )
     }
 

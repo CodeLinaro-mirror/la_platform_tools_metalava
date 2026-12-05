@@ -32,6 +32,7 @@ class ApiDiffApiTest {
         assertThat(defaults.oldApiName).isEqualTo("35")
         assertThat(defaults.newApiName).isEqualTo("36")
         assertThat(defaults.shouldTrackImplementationModifiers).isFalse()
+        assertThat(defaults.shouldMergeSingleSignatureChanges).isTrue()
 
         val custom =
             defaults
@@ -39,6 +40,7 @@ class ApiDiffApiTest {
                 .setOldApiName("old")
                 .setNewApiName("new")
                 .setShouldTrackImplementationModifiers(true)
+                .setShouldMergeSingleSignatureChanges(false)
                 .build()
         assertThat(custom).isNotEqualTo(defaults)
         assertThat(custom.toBuilder().build()).isEqualTo(custom)

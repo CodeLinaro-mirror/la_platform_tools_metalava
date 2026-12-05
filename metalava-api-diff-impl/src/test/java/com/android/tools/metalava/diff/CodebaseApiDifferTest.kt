@@ -1442,7 +1442,14 @@ class CodebaseApiDifferTest {
                   }
                 }
             """
-        val result = runDiff(oldApi, newApi)
+        val result =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setShouldMergeSingleSignatureChanges(false)
+                    .build(),
+            )
 
         val ctorChange = result.constructorChanges.getValue("Box(java.lang.String...)")
         assertThat(ctorChange.hasParameterTypesChanged()).isTrue()
@@ -1465,6 +1472,10 @@ class CodebaseApiDifferTest {
         assertThat(setChange.parameterChanges).hasSize(1)
         assertThat(setChange.parameterChanges[0].index).isEqualTo(0)
         assertThat(setChange.parameterChanges[0].hasTypeChanged()).isTrue()
+        assertThat(setChange.parameterChanges[0].oldParameter.type.toTypeString())
+            .isEqualTo("java.lang.String[]")
+        assertThat(setChange.parameterChanges[0].newParameter.type.toTypeString())
+            .isEqualTo("java.lang.String...")
 
         val multiSetChange = result.methodChanges.getValue("Box.setMulti")
         assertThat(multiSetChange.hasParameterTypesChanged()).isTrue()
@@ -1476,6 +1487,154 @@ class CodebaseApiDifferTest {
         assertThat(returnOnlyChange.hasReturnTypeChanged()).isTrue()
         assertThat(returnOnlyChange.hasParameterTypesChanged()).isFalse()
         assertThat(returnOnlyChange.parameterChanges).isEmpty()
+    }
+
+    @Test
+    fun `single signature changes merge only when option is enabled`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Box {
+                    ctor public Box(int);
+                    method public void set(int);
+                    method public void resize(int);
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Box {
+                    ctor public Box(String);
+                    method public void set(String);
+                    method public void resize(int, int);
+                  }
+                }
+            """
+        val merged = runDiff(oldApi, newApi)
+        assertThat(merged.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:Box",
+                "chgCtor:java.lang.String",
+                "chgMethod:resize",
+                "chgMethod:set",
+                "chgClassEnd:Box",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+
+        val ctorChange = merged.constructorChanges.getValue("Box(java.lang.String)")
+        assertThat(ctorChange.hasParameterTypesChanged()).isTrue()
+        assertThat(ctorChange.parameterChanges).hasSize(1)
+        assertThat(ctorChange.parameterChanges[0].hasTypeChanged()).isTrue()
+
+        val setChange = merged.methodChanges.getValue("Box.set")
+        assertThat(setChange.hasParameterTypesChanged()).isTrue()
+        assertThat(setChange.parameterChanges).hasSize(1)
+        assertThat(setChange.parameterChanges[0].hasTypeChanged()).isTrue()
+
+        val resizeChange = merged.methodChanges.getValue("Box.resize")
+        assertThat(resizeChange.hasParameterTypesChanged()).isTrue()
+        assertThat(resizeChange.parameterChanges).isEmpty()
+
+        val unmerged =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setShouldMergeSingleSignatureChanges(false)
+                    .build(),
+            )
+        assertThat(unmerged.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:Box",
+                "remCtor:int",
+                "addCtor:java.lang.String",
+                "remMethod:resize",
+                "remMethod:set",
+                "addMethod:resize",
+                "addMethod:set",
+                "chgClassEnd:Box",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+    }
+
+    @Test
+    fun `single signature merge skips disjoint targetLanguages and multi-overload edits`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Sample {
+                    ctor @InaccessibleFromKotlin public Sample(int);
+                    method @InaccessibleFromKotlin public void splitLang(int);
+                    method public void keepOverload();
+                    method public void keepOverload(int);
+                    method public void twoToOne(int);
+                    method public void twoToOne(long);
+                    method public void oneToTwo(int);
+                    method public void twoToTwo(int);
+                    method public void twoToTwo(long);
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Sample {
+                    ctor @KotlinOnly public Sample(String);
+                    method @KotlinOnly public void splitLang(String);
+                    method public void keepOverload();
+                    method public void keepOverload(String);
+                    method public void twoToOne(String);
+                    method public void oneToTwo(String);
+                    method public void oneToTwo(boolean);
+                    method public void twoToTwo(String);
+                    method public void twoToTwo(boolean);
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:Sample",
+                "remCtor:int",
+                "addCtor:java.lang.String",
+                "remMethod:oneToTwo",
+                "remMethod:splitLang",
+                "remMethod:twoToOne",
+                "remMethod:twoToOne",
+                "remMethod:twoToTwo",
+                "remMethod:twoToTwo",
+                "addMethod:oneToTwo",
+                "addMethod:oneToTwo",
+                "addMethod:splitLang",
+                "addMethod:twoToOne",
+                "addMethod:twoToTwo",
+                "addMethod:twoToTwo",
+                "chgMethod:keepOverload",
+                "chgClassEnd:Sample",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+        assertThat(result.constructorChanges).isEmpty()
+        assertThat(result.methodChanges.keys).containsExactly("Sample.keepOverload")
+        assertThat(result.methodChanges.getValue("Sample.keepOverload").hasParameterTypesChanged())
+            .isTrue()
     }
 
     @Test

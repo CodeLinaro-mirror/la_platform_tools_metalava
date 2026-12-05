@@ -259,6 +259,10 @@ private class DiffEngine(
         val frame = classStack.removeLastOrNull() ?: return
         val pkgFrame = activePackage ?: return
 
+        if (options.shouldMergeSingleSignatureChanges) {
+            mergeSingleSignatureChanges(frame)
+        }
+
         val hasMemberChanges =
             frame.removedConstructors.isNotEmpty() ||
                 frame.addedConstructors.isNotEmpty() ||
@@ -383,6 +387,50 @@ private class DiffEngine(
             listener.onChangedField(entry.oldMember, entry.newMember, entry.change)
         }
         listener.onChangedClassEnd(event.oldClass, event.newClass, event.stats)
+    }
+
+    /**
+     * Merges a single removed and single added constructor or same-named method in [frame] into a
+     * single changed callable entry when their target languages intersect and they actually differ.
+     */
+    private fun mergeSingleSignatureChanges(frame: ClassFrame) {
+        if (frame.removedConstructors.size == 1 && frame.addedConstructors.size == 1) {
+            val oldCtor = frame.removedConstructors[0]
+            val newCtor = frame.addedConstructors[0]
+            if (oldCtor.targetLanguages.intersect(newCtor.targetLanguages).isNotEmpty()) {
+                val change = diffConstructor(oldCtor, newCtor)
+                if (change != null) {
+                    frame.removedConstructors.removeAt(0)
+                    frame.addedConstructors.removeAt(0)
+                    frame.changedConstructors.add(ChangedMember(oldCtor, newCtor, change))
+                }
+            }
+        }
+
+        val removedByName = frame.removedMethods.groupBy { it.name }
+        val addedByName = frame.addedMethods.groupBy { it.name }
+        val mergedRemoved = mutableSetOf<MethodItem>()
+        val mergedAdded = mutableSetOf<MethodItem>()
+        for ((name, removedList) in removedByName) {
+            val addedList = addedByName[name] ?: continue
+            if (removedList.size == 1 && addedList.size == 1) {
+                val oldMethod = removedList[0]
+                val newMethod = addedList[0]
+                if (oldMethod.targetLanguages.intersect(newMethod.targetLanguages).isEmpty()) {
+                    continue
+                }
+                val change = diffMethod(oldMethod, newMethod)
+                if (change != null) {
+                    mergedRemoved.add(oldMethod)
+                    mergedAdded.add(newMethod)
+                    frame.changedMethods.add(ChangedMember(oldMethod, newMethod, change))
+                }
+            }
+        }
+        if (mergedRemoved.isNotEmpty()) {
+            frame.removedMethods.removeAll(mergedRemoved)
+            frame.addedMethods.removeAll(mergedAdded)
+        }
     }
 
     /** Returns `true` when [cls] is an emitted non-typealias class included in diff output. */
