@@ -50,6 +50,7 @@ import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiParameter
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.model.ArrayTypeItem
 import com.android.tools.metalava.model.CallableItem
@@ -75,6 +76,7 @@ import com.android.tools.metalava.model.WildcardTypeItem
 import com.android.tools.metalava.model.comparison.CodebaseComparator
 import com.android.tools.metalava.model.comparison.ComparisonVisitor
 import com.android.tools.metalava.model.toTargetLanguage
+import com.android.tools.metalava.model.unwrapClassItem
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.util.Collections
@@ -141,12 +143,16 @@ private class CodebaseApiDiffContext(
     private val documentationCache = IdentityHashMap<SelectableItem, Any>()
 
     override fun documentationFor(item: ApiItem): ApiDocumentation? {
-        if (item !is Item || (item.codebase !== oldCodebase && item.codebase !== newCodebase)) {
+        val resolved = (item as? ApiTypeAlias)?.unwrapClassItem() ?: item
+        if (
+            resolved !is Item ||
+                (resolved.codebase !== oldCodebase && resolved.codebase !== newCodebase)
+        ) {
             throw IllegalArgumentException(
                 "Item does not belong to either codebase being diffed: ${item.itemDescription}"
             )
         }
-        val selectable = item as? SelectableItem ?: return null
+        val selectable = resolved as? SelectableItem ?: return null
         val cached = documentationCache[selectable]
         if (cached != null) {
             return cached as? ApiDocumentation

@@ -23,4 +23,7 @@ interface ApiPackage : ApiItem {
 
     /** All top-level and nested classes declared in this package. */
     val allClasses: List<ApiClass>
+
+    /** All Kotlin `typealias` declarations in this package. */
+    val allTypeAliases: List<ApiTypeAlias>
 }

@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.model.item.ResourceFile
 import com.android.tools.metalava.model.scope.QualifiedNameScope
 
@@ -55,6 +56,13 @@ interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, Ap
 
     override val allClasses: List<ClassItem>
         get() = allClasses().toList()
+
+    override val allTypeAliases: List<ApiTypeAlias>
+        get() =
+            allClasses()
+                .filter { it.emit && it.classKind == ClassKind.TYPEALIAS }
+                .map(::ClassItemTypeAliasAdapter)
+                .toList()
 
     override val type: TypeItem?
         get() = null

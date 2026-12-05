@@ -40,10 +40,12 @@ import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiTargetLanguage
+import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.api.signature.SignatureInput
 import com.android.tools.metalava.api.signature.SignatureReader
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.FieldItem
@@ -53,6 +55,7 @@ import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.PackageList
 import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.asApiTypeAlias
 import com.android.tools.metalava.model.doc.DocCommentOutputFormat
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
@@ -2681,6 +2684,47 @@ class CodebaseApiDifferTest {
     }
 
     @Test
+    fun `documentationFor unwraps ApiTypeAlias and rejects foreign typealiases`() {
+        val signature =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public typealias Alias = java.lang.String;
+                  public class Host {
+                    ctor public Host();
+                  }
+                }
+            """
+        val oldCodebase =
+            DocumentedCodebase(
+                parse(signature, "old.txt") as Codebase,
+                mapOf("test.pkg.Alias" to TestItemDocumentation("/** Alias doc. */")),
+            )
+        val newCodebase = DocumentedCodebase(parse(signature, "new.txt") as Codebase, emptyMap())
+        val unrelatedCodebase =
+            DocumentedCodebase(parse(signature, "other.txt") as Codebase, emptyMap())
+
+        val oldAlias = oldCodebase.findPackage("test.pkg")!!.allTypeAliases.single()
+        val foreignAlias = unrelatedCodebase.findPackage("test.pkg")!!.allTypeAliases.single()
+
+        var lookedUpDoc: String? = null
+        ApiDiffer.diff(
+            oldCodebase,
+            newCodebase,
+            ApiDiffOptions.builder("1.0", "2.0").build(),
+            object : ApiDiffListener {
+                override fun onDiffStart(context: ApiDiffContext) {
+                    lookedUpDoc = context.documentationFor(oldAlias)?.text
+                    assertThrows(IllegalArgumentException::class.java) {
+                        context.documentationFor(foreignAlias)
+                    }
+                }
+            },
+        )
+        assertThat(lookedUpDoc).isEqualTo("/** Alias doc. */")
+    }
+
+    @Test
     fun `sealed and non-sealed modifier changes are reported`() {
         val oldApi =
             """
@@ -3970,6 +4014,13 @@ class CodebaseApiDifferTest {
 
         override val allClasses: List<ClassItem>
             get() = allClasses().toList()
+
+        override val allTypeAliases: List<ApiTypeAlias>
+            get() =
+                allClasses()
+                    .filter { it.emit && it.classKind == ClassKind.TYPEALIAS }
+                    .map { it.asApiTypeAlias() }
+                    .toList()
 
         private fun flattenClasses(cls: ClassItem): Sequence<ClassItem> =
             sequenceOf(cls) + cls.nestedClasses.asSequence().flatMap { flattenClasses(it) }

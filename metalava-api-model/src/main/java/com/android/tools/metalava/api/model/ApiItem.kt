@@ -17,7 +17,8 @@
 package com.android.tools.metalava.api.model
 
 /**
- * Common read-only base interface for every API declaration (package, class, member, parameter).
+ * Common read-only base interface for every API declaration (package, class, typealias, member,
+ * parameter).
  */
 interface ApiItem {
     /** Modifiers, visibility, and annotations applied to this item. */

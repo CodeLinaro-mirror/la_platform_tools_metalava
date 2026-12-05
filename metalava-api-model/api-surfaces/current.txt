@@ -302,8 +302,10 @@ package com.android.tools.metalava.api.model {
 
   public interface ApiPackage extends com.android.tools.metalava.api.model.ApiItem {
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClass> getAllClasses();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiTypeAlias> getAllTypeAliases();
     method @InaccessibleFromKotlin public String getQualifiedName();
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClass> allClasses;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiTypeAlias> allTypeAliases;
     property public abstract String qualifiedName;
   }
 
@@ -338,6 +340,22 @@ package com.android.tools.metalava.api.model {
     method public String toTypeString(boolean spaceBetweenTypeArguments);
     property public abstract String jvmDescriptor;
     property public abstract com.android.tools.metalava.api.model.ApiNullability nullability;
+  }
+
+  public interface ApiTypeAlias extends com.android.tools.metalava.api.model.ApiItem com.android.tools.metalava.api.model.ApiTypeParameterOwner {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType getAliasedType();
+    method @InaccessibleFromKotlin public String getFullName();
+    method @InaccessibleFromKotlin public boolean getHasTypeParameters();
+    method @InaccessibleFromKotlin public String getQualifiedName();
+    method @InaccessibleFromKotlin public String getSimpleName();
+    method @InaccessibleFromKotlin public java.util.Set<com.android.tools.metalava.api.model.ApiTargetLanguage> getSupportedTargetLanguages();
+    property public abstract com.android.tools.metalava.api.model.ApiType aliasedType;
+    property public abstract com.android.tools.metalava.api.model.ApiPackage containingPackage;
+    property public abstract String fullName;
+    property public abstract boolean hasTypeParameters;
+    property public abstract String qualifiedName;
+    property public abstract String simpleName;
+    property public abstract java.util.Set<com.android.tools.metalava.api.model.ApiTargetLanguage> supportedTargetLanguages;
   }
 
   public interface ApiTypeParameter {

@@ -256,13 +256,34 @@ internal class FakeApiPackage(
     override val modifiers: ApiModifiers = FakeApiModifiers(),
 ) : ApiPackage {
     val classes = mutableListOf<ApiClass>()
+    val typeAliases = mutableListOf<ApiTypeAlias>()
     override val allClasses: List<ApiClass>
         get() = classes
+
+    override val allTypeAliases: List<ApiTypeAlias>
+        get() = typeAliases
 
     override val parent: ApiItem? = null
     override val containingClass: ApiClass? = null
     override val containingPackage: ApiPackage? = null
     override val itemDescription: String = "package $qualifiedName"
+}
+
+internal class FakeApiTypeAlias(
+    override val qualifiedName: String,
+    override val containingPackage: ApiPackage,
+    override val aliasedType: ApiType,
+    override val modifiers: ApiModifiers = FakeApiModifiers(),
+    override val containingClass: ApiClass? = null,
+    override val hasTypeParameters: Boolean = false,
+    override val supportedTargetLanguages: Set<ApiTargetLanguage> = setOf(ApiTargetLanguage.KOTLIN),
+) : ApiTypeAlias {
+    override val simpleName: String = qualifiedName.substringAfterLast('.')
+    override val fullName: String =
+        qualifiedName.removePrefix("${containingPackage.qualifiedName}.")
+    override val parent: ApiItem = containingClass ?: containingPackage
+    override val itemDescription: String = "typealias $qualifiedName"
+    override val typeParameters: List<ApiTypeParameter> = emptyList()
 }
 
 internal class FakeApiClass(

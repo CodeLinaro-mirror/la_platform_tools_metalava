@@ -31,6 +31,7 @@ import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiParameter
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiTypeParameter
 import com.android.tools.metalava.api.model.ApiValue
 import com.android.tools.metalava.model.ClassKind
@@ -53,13 +54,15 @@ import com.android.tools.metalava.reporter.FileLocation
 /**
  * Lightweight codebase-free [ApiPackage] reused across all classes emitted for the active package.
  *
- * [allClasses] is always empty because streaming does not retain parsed classes in memory.
+ * [allClasses] and [allTypeAliases] are always empty because streaming does not retain parsed
+ * declarations in memory.
  */
 internal class ParsedPackageStub(
     override val qualifiedName: String,
     override val modifiers: ApiModifiers,
 ) : ApiPackage {
     override val allClasses: List<ApiClass> = emptyList()
+    override val allTypeAliases: List<ApiTypeAlias> = emptyList()
     override val parent: ApiItem? = null
     override val containingClass: ApiClass? = null
     override val containingPackage: ApiPackage? = null

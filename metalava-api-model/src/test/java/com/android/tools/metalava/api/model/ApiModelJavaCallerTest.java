@@ -150,5 +150,26 @@ public class ApiModelJavaCallerTest {
                         false,
                         new FakeApiModifiers());
         assertThat(method.getDefaultValue()).isNull();
+
+        FakeApiTypeAlias alias =
+                new FakeApiTypeAlias(
+                        "test.java.StringList",
+                        pkg,
+                        new FakeApiClassType("java.util.List", Collections.emptyList()),
+                        new FakeApiModifiers(),
+                        null,
+                        true,
+                        Collections.singleton(ApiTargetLanguage.KOTLIN));
+        pkg.getTypeAliases().add(alias);
+        assertThat(apiPkg.getAllTypeAliases()).containsExactly(alias);
+        ApiTypeAlias apiAlias = apiPkg.getAllTypeAliases().get(0);
+        assertThat(apiAlias.getQualifiedName()).isEqualTo("test.java.StringList");
+        assertThat(apiAlias.getSimpleName()).isEqualTo("StringList");
+        assertThat(apiAlias.getFullName()).isEqualTo("StringList");
+        assertThat(apiAlias.getAliasedType().toErasedTypeString()).isEqualTo("java.util.List");
+        assertThat(apiAlias.getHasTypeParameters()).isTrue();
+        assertThat(apiAlias.getSupportedTargetLanguages())
+                .containsExactly(ApiTargetLanguage.KOTLIN);
+        assertThat(apiAlias.getContainingPackage()).isSameInstanceAs(apiPkg);
     }
 }

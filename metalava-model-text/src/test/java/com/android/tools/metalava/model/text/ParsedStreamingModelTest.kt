@@ -314,6 +314,7 @@ class ParsedStreamingModelTest {
         assertNull(iface.containingClass)
         assertSame(iface.containingPackage, iface.parent)
         assertThat(iface.containingPackage.allClasses).isEmpty()
+        assertThat(iface.containingPackage.allTypeAliases).isEmpty()
         assertTrue(iface.modifiers.hasModifier(ApiModifier.ABSTRACT))
         assertThat(iface.methods.map { it.name })
             .containsExactly("implAbstract", "hasDefault", "isStatic")
