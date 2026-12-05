@@ -50,9 +50,24 @@ public class ApiDiffJavaCallerTest {
         List<String> events = new ArrayList<>();
         ApiDiffListener listener =
                 new ApiDiffListener() {
+                    private ApiDiffContext diffContext;
+
+                    @Override
+                    public void onDiffStart(ApiDiffContext context) {
+                        this.diffContext = context;
+                        context.getOldApiName();
+                        context.getNewApiName();
+                    }
+
                     @Override
                     public void onAddedPackageStart(ApiPackage newPackage) {
                         events.add(newPackage.getQualifiedName());
+                        if (diffContext != null) {
+                            ApiDocumentation doc = diffContext.documentationFor(newPackage);
+                            if (doc != null) {
+                                doc.getText();
+                            }
+                        }
                     }
 
                     @Override

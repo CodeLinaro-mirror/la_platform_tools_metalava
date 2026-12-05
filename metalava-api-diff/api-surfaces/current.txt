@@ -53,6 +53,7 @@ package com.android.tools.metalava.api.diff {
   }
 
   public interface ApiDiffContext {
+    method public com.android.tools.metalava.api.diff.ApiDocumentation? documentationFor(com.android.tools.metalava.api.model.ApiItem item);
     method @InaccessibleFromKotlin public String getNewApiName();
     method @InaccessibleFromKotlin public String getOldApiName();
     property public abstract String newApiName;
@@ -138,6 +139,11 @@ package com.android.tools.metalava.api.diff {
 
   public interface ApiDifferProvider {
     method public void diff(com.android.tools.metalava.api.model.ApiCodebase oldCodebase, com.android.tools.metalava.api.model.ApiCodebase newCodebase, com.android.tools.metalava.api.diff.ApiDiffOptions options, com.android.tools.metalava.api.diff.ApiDiffListener listener);
+  }
+
+  public interface ApiDocumentation {
+    method @InaccessibleFromKotlin public String getText();
+    property public abstract String text;
   }
 
   public interface ApiFieldChange {

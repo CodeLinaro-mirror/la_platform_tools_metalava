@@ -38,7 +38,22 @@ import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.api.signature.SignatureInput
 import com.android.tools.metalava.api.signature.SignatureReader
+import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ConstructorItem
+import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.ItemDocumentation
+import com.android.tools.metalava.model.ItemVisitor
+import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.PackageItem
+import com.android.tools.metalava.model.PackageList
+import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.doc.DocCommentOutputFormat
+import com.android.tools.metalava.model.doc.DocContent
+import com.android.tools.metalava.model.doc.DocContentOwner
+import com.android.tools.metalava.model.doc.DocContentPredicate
 import com.google.common.truth.Truth.assertThat
+import java.io.PrintWriter
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -1893,6 +1908,7 @@ class CodebaseApiDifferTest {
                     package test.pkg {
                       public class Foo {
                         ctor public Foo();
+                        method public void take(int);
                       }
                     }
                 """
@@ -1912,6 +1928,110 @@ class CodebaseApiDifferTest {
         assertThrows(IllegalArgumentException::class.java) {
             ApiDiffer.diff(valid, foreignCodebase, options, listener)
         }
+
+        val unrelated =
+            parse(
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class Foo {
+                        ctor public Foo();
+                      }
+                    }
+                """
+            )
+        val validClass = valid.findApiClass("test.pkg.Foo")!!
+        val unrelatedClass = unrelated.findApiClass("test.pkg.Foo")!!
+        var capturedContext: ApiDiffContext? = null
+        ApiDiffer.diff(
+            valid,
+            valid,
+            options,
+            object : ApiDiffListener {
+                override fun onDiffStart(context: ApiDiffContext) {
+                    capturedContext = context
+                    assertThat(context.documentationFor(validClass)).isNull()
+                    val param = validClass.methods.single().parameters.single()
+                    assertThat(context.documentationFor(param)).isNull()
+                }
+            },
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            capturedContext!!.documentationFor(unrelatedClass)
+        }
+    }
+
+    @Test
+    fun `documentation lookup duplicates live docs caches lookups and treats blank text as null`() {
+        val signature =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Docs {
+                    ctor public Docs();
+                    method public void blankDoc();
+                    method public void emptyShellDoc();
+                    method public void undocumented();
+                  }
+                }
+            """
+        val classDoc = TestItemDocumentation("/** Class doc. */")
+        val blankDoc = TestItemDocumentation("   \n  ")
+        val emptyShellDoc = TestItemDocumentation("/** */\n")
+        val codebase =
+            DocumentedCodebase(
+                parse(signature, "old.txt") as Codebase,
+                mapOf(
+                    "test.pkg.Docs" to classDoc,
+                    "test.pkg.Docs#blankDoc" to blankDoc,
+                    "test.pkg.Docs#emptyShellDoc" to emptyShellDoc,
+                ),
+            )
+
+        var firstLookup: String? = null
+        var secondLookup: String? = null
+        var blankLookup1: String? = "sentinel"
+        var blankLookup2: String? = "sentinel"
+        var emptyShellLookup1: String? = "sentinel"
+        var emptyShellLookup2: String? = "sentinel"
+        var missingLookup: String? = "sentinel"
+        ApiDiffer.diff(
+            codebase,
+            codebase,
+            ApiDiffOptions.builder("1.0", "2.0").build(),
+            object : ApiDiffListener {
+                override fun onDiffStart(context: ApiDiffContext) {
+                    val cls = codebase.findApiClass("test.pkg.Docs")!!
+                    firstLookup = context.documentationFor(cls)?.text
+                    secondLookup = context.documentationFor(cls)?.text
+                    val blankMethod = cls.methods.first { it.name == "blankDoc" }
+                    blankLookup1 = context.documentationFor(blankMethod)?.text
+                    blankLookup2 = context.documentationFor(blankMethod)?.text
+                    val emptyShellMethod = cls.methods.first { it.name == "emptyShellDoc" }
+                    emptyShellLookup1 = context.documentationFor(emptyShellMethod)?.text
+                    emptyShellLookup2 = context.documentationFor(emptyShellMethod)?.text
+                    missingLookup =
+                        context
+                            .documentationFor(cls.methods.first { it.name == "undocumented" })
+                            ?.text
+                }
+            },
+        )
+
+        assertThat(firstLookup).isEqualTo("/** Class doc. */")
+        assertThat(secondLookup).isEqualTo("/** Class doc. */")
+        assertThat(blankLookup1).isNull()
+        assertThat(blankLookup2).isNull()
+        assertThat(emptyShellLookup1).isNull()
+        assertThat(emptyShellLookup2).isNull()
+        assertThat(missingLookup).isNull()
+        assertThat(classDoc.directPrintCount).isEqualTo(0)
+        assertThat(classDoc.duplicateCount).isEqualTo(1)
+        assertThat(classDoc.duplicatePrintCount).isEqualTo(1)
+        assertThat(blankDoc.directPrintCount).isEqualTo(0)
+        assertThat(blankDoc.duplicateCount).isEqualTo(1)
+        assertThat(emptyShellDoc.directPrintCount).isEqualTo(0)
+        assertThat(emptyShellDoc.duplicateCount).isEqualTo(1)
     }
 
     private class RecordingListener : ApiDiffListener {
@@ -2048,5 +2168,199 @@ class CodebaseApiDifferTest {
 
         private fun paramSignature(ctor: ApiConstructor): String =
             ctor.parameters.joinToString(",") { it.type.toTypeString() }
+    }
+
+    /**
+     * Test [ItemDocumentation] stub that rejects direct [print] calls on the live instance and
+     * counts [duplicate] and duplicated [print] invocations to verify non-mutating cached lookup.
+     */
+    private class TestItemDocumentation(
+        private val text: String,
+        private val parent: TestItemDocumentation? = null,
+    ) : ItemDocumentation {
+        var directPrintCount = 0
+        var duplicateCount = 0
+        var duplicatePrintCount = 0
+
+        override val isHidden: Boolean = false
+        override val isRemoved: Boolean = false
+        override val isDeprecated: Boolean = false
+        override val mainDescription: DocContent? = null
+        override val mainDescriptionOwner: DocContentOwner
+            get() = error("Unused in test")
+
+        override fun duplicate(item: SelectableItem): ItemDocumentation {
+            duplicateCount++
+            return TestItemDocumentation(text, parent = this)
+        }
+
+        override fun snapshot(item: SelectableItem): ItemDocumentation = duplicate(item)
+
+        override fun hasBlockTagOfType(blockTagType: String): Boolean = false
+
+        override fun print(writer: PrintWriter, outputFormat: DocCommentOutputFormat) {
+            if (parent == null) {
+                directPrintCount++
+                throw AssertionError("Live ItemDocumentation must be duplicated before printing")
+            }
+            parent.duplicatePrintCount++
+            writer.print(text)
+        }
+
+        override fun blockTagDescription(tagTypeName: String): DocContent? = null
+
+        override fun blockTagDescriptionOwner(tagTypeName: String): DocContentOwner =
+            error("Unused in test")
+
+        override fun paramTagDescription(name: String): DocContent? = null
+
+        override fun paramTagDescriptionOwner(name: String): DocContentOwner =
+            error("Unused in test")
+
+        override fun check(predicate: DocContentPredicate): Boolean = false
+
+        override fun requiresSourceComment(): Boolean = text.isNotBlank()
+
+        override fun removeDeprecatedSection() {}
+
+        override fun addUniqueBlockTagSectionWithSimpleText(tagTypeName: String, text: String) {}
+
+        override fun appendDocComment(text: String) {}
+
+        override fun appendReturnDoc(text: String) {}
+
+        override fun appendParamDoc(name: String, text: String) {}
+    }
+
+    /**
+     * Delegating [Codebase] attaching [TestItemDocumentation] entries to signature-parsed items.
+     */
+    private class DocumentedCodebase(
+        private val delegate: Codebase,
+        docs: Map<String, TestItemDocumentation>,
+    ) : Codebase by delegate {
+        private val wrappedPackages =
+            delegate.getPackages().packages.map { DocumentedPackageItem(it, this, docs) }
+        private val classesByName =
+            wrappedPackages.flatMap { it.allClasses() }.associateBy { it.qualifiedName }
+
+        override fun accept(visitor: ItemVisitor) {
+            visitor.visit(this)
+        }
+
+        override fun getPackages(): PackageList = PackageList(wrappedPackages)
+
+        override val allPackages: List<PackageItem>
+            get() = wrappedPackages
+
+        override fun findPackage(pkgName: String): PackageItem? =
+            wrappedPackages.firstOrNull { it.qualifiedName == pkgName }
+
+        override fun findClass(className: String): ClassItem? = classesByName[className]
+
+        override fun findApiClass(className: String): ClassItem? = classesByName[className]
+    }
+
+    /** Delegating [PackageItem] overriding [codebase], [documentation], and child wrappers. */
+    private class DocumentedPackageItem(
+        private val delegate: PackageItem,
+        override val codebase: Codebase,
+        docs: Map<String, TestItemDocumentation>,
+    ) : PackageItem by delegate {
+        private val wrappedTopLevel =
+            delegate.topLevelClasses.map { DocumentedClassItem(it, codebase, docs) }
+
+        override val documentation: ItemDocumentation? = docs[delegate.qualifiedName]
+
+        override fun accept(visitor: ItemVisitor) {
+            visitor.visit(this)
+        }
+
+        override val topLevelClasses: List<ClassItem>
+            get() = wrappedTopLevel
+
+        override fun allClasses(): Sequence<ClassItem> =
+            wrappedTopLevel.asSequence().flatMap { flattenClasses(it) }
+
+        override val allClasses: List<ClassItem>
+            get() = allClasses().toList()
+
+        private fun flattenClasses(cls: ClassItem): Sequence<ClassItem> =
+            sequenceOf(cls) + cls.nestedClasses.asSequence().flatMap { flattenClasses(it) }
+    }
+
+    /** Delegating [ClassItem] overriding [codebase], [documentation], and member wrappers. */
+    private class DocumentedClassItem(
+        private val delegate: ClassItem,
+        override val codebase: Codebase,
+        docs: Map<String, TestItemDocumentation>,
+    ) : ClassItem by delegate {
+        private val wrappedNested =
+            delegate.nestedClasses.map { DocumentedClassItem(it, codebase, docs) }
+        private val wrappedConstructors =
+            delegate.constructors.map { DocumentedConstructorItem(it, codebase, docs) }
+        private val wrappedMethods =
+            delegate.methods.map { DocumentedMethodItem(it, codebase, docs) }
+        private val wrappedFields = delegate.fields.map { DocumentedFieldItem(it, codebase, docs) }
+
+        override val documentation: ItemDocumentation? = docs[delegate.qualifiedName]
+
+        override fun accept(visitor: ItemVisitor) {
+            visitor.visit(this)
+        }
+
+        override val nestedClasses: List<ClassItem>
+            get() = wrappedNested
+
+        override val constructors: List<ConstructorItem>
+            get() = wrappedConstructors
+
+        override val methods: List<MethodItem>
+            get() = wrappedMethods
+
+        override val fields: List<FieldItem>
+            get() = wrappedFields
+    }
+
+    /** Delegating [ConstructorItem] overriding [codebase] and [documentation]. */
+    private class DocumentedConstructorItem(
+        private val delegate: ConstructorItem,
+        override val codebase: Codebase,
+        docs: Map<String, TestItemDocumentation>,
+    ) : ConstructorItem by delegate {
+        override val documentation: ItemDocumentation? =
+            docs["${delegate.containingClass.qualifiedName}#<init>"]
+
+        override fun accept(visitor: ItemVisitor) {
+            visitor.visit(this)
+        }
+    }
+
+    /** Delegating [MethodItem] overriding [codebase] and [documentation]. */
+    private class DocumentedMethodItem(
+        private val delegate: MethodItem,
+        override val codebase: Codebase,
+        docs: Map<String, TestItemDocumentation>,
+    ) : MethodItem by delegate {
+        override val documentation: ItemDocumentation? =
+            docs["${delegate.containingClass.qualifiedName}#${delegate.name}"]
+
+        override fun accept(visitor: ItemVisitor) {
+            visitor.visit(this)
+        }
+    }
+
+    /** Delegating [FieldItem] overriding [codebase] and [documentation]. */
+    private class DocumentedFieldItem(
+        private val delegate: FieldItem,
+        override val codebase: Codebase,
+        docs: Map<String, TestItemDocumentation>,
+    ) : FieldItem by delegate {
+        override val documentation: ItemDocumentation? =
+            docs["${delegate.containingClass.qualifiedName}#${delegate.name}"]
+
+        override fun accept(visitor: ItemVisitor) {
+            visitor.visit(this)
+        }
     }
 }

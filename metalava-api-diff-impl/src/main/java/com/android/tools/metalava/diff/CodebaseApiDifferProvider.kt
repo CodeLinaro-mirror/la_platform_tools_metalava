@@ -26,6 +26,7 @@ import com.android.tools.metalava.api.diff.ApiDiffListener
 import com.android.tools.metalava.api.diff.ApiDiffOptions
 import com.android.tools.metalava.api.diff.ApiDiffSummary
 import com.android.tools.metalava.api.diff.ApiDifferProvider
+import com.android.tools.metalava.api.diff.ApiDocumentation
 import com.android.tools.metalava.api.diff.ApiFieldChange
 import com.android.tools.metalava.api.diff.ApiMethodChange
 import com.android.tools.metalava.api.diff.ApiModifierChanges
@@ -39,6 +40,7 @@ import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.ApiConstructor
 import com.android.tools.metalava.api.model.ApiField
+import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiModifiers
@@ -50,6 +52,7 @@ import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.JAVA_LANG_DEPRECATED
 import com.android.tools.metalava.model.JAVA_LANG_OBJECT
 import com.android.tools.metalava.model.MethodItem
@@ -57,7 +60,10 @@ import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.comparison.CodebaseComparator
 import com.android.tools.metalava.model.comparison.ComparisonVisitor
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.util.Collections
+import java.util.IdentityHashMap
 
 /**
  * [ApiDifferProvider] implementation backed by [CodebaseComparator].
@@ -82,7 +88,7 @@ class CodebaseApiDifferProvider : ApiDifferProvider {
                     "Unsupported newCodebase implementation: ${newCodebase.javaClass.name}"
                 )
 
-        val context = CodebaseApiDiffContext(options.oldApiName, options.newApiName)
+        val context = CodebaseApiDiffContext(old, new, options.oldApiName, options.newApiName)
         listener.onDiffStart(context)
 
         val engine = DiffEngine(options, listener)
@@ -92,11 +98,69 @@ class CodebaseApiDifferProvider : ApiDifferProvider {
     }
 }
 
-/** [ApiDiffContext] backed by the Metalava [Codebase] instances being diffed. */
+/** Sentinel cached in [CodebaseApiDiffContext] when an item has no rendered documentation. */
+private val NO_DOCUMENTATION = Any()
+
+/** Concrete [ApiDocumentation] wrapper backed by rendered documentation text. */
+private class SimpleApiDocumentation(override val text: String) : ApiDocumentation
+
+/**
+ * [ApiDiffContext] backed by the two Metalava [Codebase] instances being diffed.
+ *
+ * Duplicates `ItemDocumentation` before printing so live source-backed documentation objects are
+ * never mutated in place, and caches rendered results per [SelectableItem] for the duration of the
+ * diff run.
+ */
 private class CodebaseApiDiffContext(
+    private val oldCodebase: Codebase,
+    private val newCodebase: Codebase,
     override val oldApiName: String,
     override val newApiName: String,
-) : ApiDiffContext
+) : ApiDiffContext {
+    private val documentationCache = IdentityHashMap<SelectableItem, Any>()
+
+    override fun documentationFor(item: ApiItem): ApiDocumentation? {
+        if (item !is Item || (item.codebase !== oldCodebase && item.codebase !== newCodebase)) {
+            throw IllegalArgumentException(
+                "Item does not belong to either codebase being diffed: ${item.itemDescription}"
+            )
+        }
+        val selectable = item as? SelectableItem ?: return null
+        val cached = documentationCache[selectable]
+        if (cached != null) {
+            return cached as? ApiDocumentation
+        }
+        val rendered = renderDocumentation(selectable)
+        documentationCache[selectable] = rendered ?: NO_DOCUMENTATION
+        return rendered
+    }
+
+    /** Duplicates and renders [selectable]'s documentation without mutating the live model. */
+    private fun renderDocumentation(selectable: SelectableItem): ApiDocumentation? {
+        val doc = selectable.documentation ?: return null
+        val writer = StringWriter()
+        PrintWriter(writer).use { doc.duplicate(selectable).print(it) }
+        val text = writer.toString()
+        return if (isEmptyDocComment(text)) null else SimpleApiDocumentation(text)
+    }
+}
+
+/**
+ * Returns `true` when [text] is blank or an empty Javadoc shell (such as `"/** */\n"` emitted by
+ * `AbstractItemDocumentation.print()` after stripping `@hide`/`@doconly`/`@removed` tags).
+ */
+private fun isEmptyDocComment(text: String): Boolean {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty() || trimmed == "/**/") return true
+    if (trimmed.length < 5 || !trimmed.startsWith("/**") || !trimmed.endsWith("*/")) {
+        return false
+    }
+    for (i in 3 until trimmed.length - 2) {
+        val ch = trimmed[i]
+        if (!ch.isWhitespace() && ch != '*') return false
+    }
+    return true
+}
 
 /** Buffered class-level event within a matched package, emitted flat in `fullName` order. */
 private sealed class ClassEvent(val fullName: String) {
