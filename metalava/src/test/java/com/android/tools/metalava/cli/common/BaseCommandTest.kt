@@ -20,6 +20,7 @@ import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.metalava.createTraceDriver
 import com.android.tools.metalava.testing.BaseTemporaryFolderOwner
 import com.android.tools.metalava.trace
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.subcommands
 import java.io.File
 import org.junit.Assert
@@ -32,7 +33,7 @@ import org.junit.rules.ErrorCollector
  * Tests that need to run command tests must extend this and call [commandTest] to configure the
  * test.
  */
-abstract class BaseCommandTest<C : MetalavaCliktCommand>(
+abstract class BaseCommandTest<C : CoreCliktCommand>(
     internal val commandFactory: (ExecutionEnvironment) -> C
 ) : BaseTemporaryFolderOwner() {
 
@@ -70,7 +71,7 @@ abstract class BaseCommandTest<C : MetalavaCliktCommand>(
  * * Extension functions could also be added for groups of options that are common to a number of
  *   different sub-commands.
  */
-class CommandTestConfig<C : MetalavaCliktCommand>(private val test: BaseCommandTest<C>) {
+class CommandTestConfig<C : CoreCliktCommand>(private val test: BaseCommandTest<C>) {
 
     /**
      * The args that will be passed to `Driver.`[run].

@@ -399,7 +399,7 @@ open class MetalavaCommand(
  * Resolving via ancestors rather than `Context.obj` avoids colliding with subcommand context
  * objects and works before [MetalavaCommand.run] executes (for example, during eager `--help`).
  */
-private val MetalavaCliktCommand.metalavaCommand: MetalavaCommand
+private val CoreCliktCommand.metalavaCommand: MetalavaCommand
     get() =
         if (this is MetalavaCommand) this
         else
@@ -409,34 +409,34 @@ private val MetalavaCliktCommand.metalavaCommand: MetalavaCommand
                 .first()
 
 /** The [ExecutionEnvironment] within which the command is being run. */
-val MetalavaCliktCommand.executionEnvironment
+val CoreCliktCommand.executionEnvironment
     get() = metalavaCommand.executionEnvironment
 
 /** The [PrintWriter] to use for error output from the command. */
-val MetalavaCliktCommand.stderr
+val CoreCliktCommand.stderr
     get() = executionEnvironment.stderr
 
 /** The [PrintWriter] to use for non-error output from the command. */
-val MetalavaCliktCommand.stdout
+val CoreCliktCommand.stdout
     get() = executionEnvironment.stdout
 
 /** The [InputStream] to use for input to the command. */
-val MetalavaCliktCommand.stdin
+val CoreCliktCommand.stdin
     get() = executionEnvironment.stdin
 
-val MetalavaCliktCommand.commonOptions
+val CoreCliktCommand.commonOptions
     // Retrieve the CommonOptions that is made available by the containing MetalavaCommand.
     get() = metalavaCommand.common
 
-val MetalavaCliktCommand.terminal
+val CoreCliktCommand.terminal
     // Retrieve the terminal from the CommonOptions.
     get() = commonOptions.terminal
 
-val MetalavaCliktCommand.tracer
+val CoreCliktCommand.tracer
     // Retrieve the Tracer that is made available by the containing MetalavaCommand.
     get() = metalavaCommand.tracer
 
-fun MetalavaCliktCommand.registerPostCommandAction(action: () -> Unit) {
+fun CoreCliktCommand.registerPostCommandAction(action: () -> Unit) {
     metalavaCommand.registerPostCommandAction(action)
 }
 

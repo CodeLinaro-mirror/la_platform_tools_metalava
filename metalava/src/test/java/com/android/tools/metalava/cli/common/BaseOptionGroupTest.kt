@@ -48,7 +48,7 @@ abstract class BaseOptionGroupTest<O : OptionGroup>(
      *   option properties are referenced from [optionGroup], need to be included in the test so
      *   that they are initialized properly. If this is `true` and [optionGroup] implements
      *   [RequiresOtherGroups] then [OptionGroup]s in [RequiresOtherGroups.requiredGroups] are added
-     *   to the [MetalavaCliktCommand] used for testing.
+     *   to the [CoreCliktCommand] used for testing.
      */
     protected fun runTest(
         vararg args: String,
@@ -109,20 +109,20 @@ abstract class BaseOptionGroupTest<O : OptionGroup>(
 
 /**
  * A [PropertyDelegateProvider] that will retrieve any [RequiresOtherGroups.requiredGroups] from
- * [optionGroup] and treat them as if they were property delegated of the [MetalavaCliktCommand] to
+ * [optionGroup] and treat them as if they were property delegated of the [CoreCliktCommand] to
  * which this belongs.
  */
 private class DependentGroupsProvider(
     private val optionGroup: OptionGroup,
     private val includeDependentGroups: Boolean
-) : PropertyDelegateProvider<MetalavaCliktCommand, DependentGroupsProvider> {
+) : PropertyDelegateProvider<CoreCliktCommand, DependentGroupsProvider> {
     /**
      * If [includeDependentGroups] is `true` and [optionGroup] is a [RequiresOtherGroups] then this
      * will invoke [OptionGroup.provideDelegate] on each [OptionGroup] in
      * [RequiresOtherGroups.requiredGroups].
      */
     override fun provideDelegate(
-        thisRef: MetalavaCliktCommand,
+        thisRef: CoreCliktCommand,
         property: KProperty<*>
     ): DependentGroupsProvider {
         if (includeDependentGroups) {
@@ -138,7 +138,7 @@ private class DependentGroupsProvider(
 
     /** Needed to be a property delegate; simply returns this. */
     operator fun getValue(
-        command: MetalavaCliktCommand,
+        command: CoreCliktCommand,
         property: KProperty<*>,
     ): DependentGroupsProvider {
         return this
@@ -146,8 +146,8 @@ private class DependentGroupsProvider(
 }
 
 /**
- * A [MetalavaCliktCommand] that is used to parse test arguments and initialize the [OptionGroup]
- * being tested.
+ * A [CoreCliktCommand] that is used to parse test arguments and initialize the [OptionGroup] being
+ * tested.
  *
  * @param O the type of [OptionGroup] being tested.
  * @param factory a factory for creating the [OptionGroup] to be tested.
