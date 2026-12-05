@@ -24,8 +24,6 @@ import com.github.ajalt.clikt.core.NoSuchOption
 import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.PrintMessage
 import com.github.ajalt.clikt.core.UsageError
-import com.github.ajalt.clikt.output.HelpFormatter
-import com.github.ajalt.clikt.output.Localization
 import com.github.ajalt.clikt.output.ParameterFormatter
 import com.github.ajalt.clikt.parsers.CommandLineParser
 import java.io.File
@@ -127,67 +125,6 @@ internal fun MetalavaCliktCommand.formatNoSuchOptionErrorCompat(e: NoSuchOption)
         append("\n\n")
         append(errorContext.command.getFormattedHelp().orEmpty())
     }
-
-/**
- * Temporary base class bridging Clikt 3's [HelpFormatter] (`formatUsage` and 4-arg `formatHelp`) to
- * Clikt 5's 5-arg `formatHelp(error, ...)`.
- */
-internal abstract class CompatHelpFormatter(
-    protected val localization: Localization,
-) : HelpFormatter {
-
-    override fun formatHelp(
-        error: UsageError?,
-        prolog: String,
-        epilog: String,
-        parameters: List<HelpFormatter.ParameterHelp>,
-        programName: String,
-    ): String {
-        if (error != null) {
-            return buildString {
-                append(formatUsageOutput(parameters, programName))
-                append("\n\n")
-                append(renderError(error))
-            }
-        }
-        return formatHelpOutput(prolog, epilog, parameters, programName)
-    }
-
-    /** Formats one or more [UsageError]s using [localization]. */
-    private fun renderError(error: UsageError): String {
-        val errors = (error as? MultiUsageError)?.errors ?: listOf(error)
-        return errors.joinToString("\n") {
-            "${localization.usageError()} ${it.formatMessage(localization, ParameterFormatter.Plain)}"
-        }
-    }
-
-    /** Formats the usage line for [parameters] and [programName]. */
-    protected abstract fun formatUsageOutput(
-        parameters: List<HelpFormatter.ParameterHelp>,
-        programName: String,
-    ): String
-
-    /**
-     * Formats the full help output without an error header.
-     *
-     * Subclasses override this hook instead of [HelpFormatter.formatHelp] so they stay decoupled
-     * from Clikt's `formatHelp` signature differences across versions.
-     */
-    internal abstract fun formatHelpOutput(
-        prolog: String,
-        epilog: String,
-        parameters: List<HelpFormatter.ParameterHelp>,
-        programName: String,
-    ): String
-}
-
-/**
- * Configures the [HelpFormatter] using a factory lambda, bridging Clikt 3's eager
- * `Context.Builder.helpFormatter` property to Clikt 5's lazy `(Context) -> HelpFormatter` lambda.
- */
-internal fun Context.Builder.setHelpFormatterCompat(factory: (Localization) -> HelpFormatter) {
-    helpFormatter = { context -> factory(context.localization) }
-}
 
 /**
  * Configures JVM console output and `@argfile` expansion, bridging Clikt 3's `CliktConsole` /

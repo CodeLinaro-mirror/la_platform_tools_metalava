@@ -92,10 +92,10 @@ open class MetalavaCommand(
             helpOptionNames = emptySet()
 
             // Override the help formatter to use Metalava's special formatter.
-            setHelpFormatterCompat { loc ->
+            helpFormatter = { context ->
                 MetalavaHelpFormatter(
                     { common.terminal },
-                    loc,
+                    context.localization,
                 )
             }
         }

@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.cli.common
 
+import com.github.ajalt.clikt.core.MultiUsageError
+import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.output.HelpFormatter
 import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp
 import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Argument
@@ -23,6 +25,7 @@ import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Group
 import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Option
 import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Subcommand
 import com.github.ajalt.clikt.output.Localization
+import com.github.ajalt.clikt.output.ParameterFormatter
 import java.util.TreeMap
 
 private const val MAX_LINE_WIDTH = 120
@@ -39,8 +42,8 @@ private const val COL_SPACING = 2
 /** Metalava specific implementation of [HelpFormatter]. */
 internal open class MetalavaHelpFormatter(
     terminalSupplier: () -> Terminal,
-    localization: Localization,
-) : CompatHelpFormatter(localization) {
+    private val localization: Localization,
+) : HelpFormatter {
 
     /**
      * Property for accessing the [Terminal] instance that should be used to style (or not) help
@@ -54,12 +57,33 @@ internal open class MetalavaHelpFormatter(
      */
     private val defaultOptionGroupName = localization.optionsTitle().removeSuffix(":")
 
-    override fun formatUsageOutput(
+    override fun formatHelp(
+        error: UsageError?,
+        prolog: String,
+        epilog: String,
         parameters: List<ParameterHelp>,
         programName: String,
-    ): String = buildString { addUsage(parameters, programName) }
+    ): String {
+        if (error != null) {
+            return buildString {
+                addUsage(parameters, programName)
+                append("\n\n")
+                append(renderError(error))
+            }
+        }
+        return formatHelpOutput(prolog, epilog, parameters, programName)
+    }
 
-    override fun formatHelpOutput(
+    /** Formats one or more [UsageError]s using [localization]. */
+    private fun renderError(error: UsageError): String {
+        val errors = (error as? MultiUsageError)?.errors ?: listOf(error)
+        return errors.joinToString("\n") {
+            "${localization.usageError()} ${it.formatMessage(localization, ParameterFormatter.Plain)}"
+        }
+    }
+
+    /** Formats the full help output without an error header. */
+    internal open fun formatHelpOutput(
         prolog: String,
         epilog: String,
         parameters: List<ParameterHelp>,

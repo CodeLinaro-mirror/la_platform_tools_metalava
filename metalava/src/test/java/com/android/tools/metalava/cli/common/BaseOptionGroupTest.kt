@@ -170,7 +170,9 @@ private class MockCommand<O : OptionGroup>(factory: () -> O, includeDependentGro
     init {
         context {
             localization = MetalavaLocalization()
-            setHelpFormatterCompat { loc -> MetalavaHelpFormatter(::plainTerminal, loc) }
+            helpFormatter = { context ->
+                MetalavaHelpFormatter(::plainTerminal, context.localization)
+            }
             helpOptionNames = setOf("--help")
         }
     }

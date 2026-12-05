@@ -23,7 +23,6 @@ import com.android.tools.metalava.cli.common.Terminal
 import com.android.tools.metalava.cli.common.TerminalColor
 import com.android.tools.metalava.cli.common.filterOptionTypoSuggestions
 import com.android.tools.metalava.cli.common.formattedHelpCompat
-import com.android.tools.metalava.cli.common.setHelpFormatterCompat
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
 import com.android.tools.metalava.reporter.IssueRegistry
@@ -83,7 +82,9 @@ Available Issues                             $dataColumnHeaders
                     }
                 }
 
-            setHelpFormatterCompat { loc -> IssueTableFormatter(this@IssuesCommand::terminal, loc) }
+            helpFormatter = { context ->
+                IssueTableFormatter(this@IssuesCommand::terminal, context.localization)
+            }
 
             // Help options make no sense on a help command.
             helpOptionNames = emptySet()
