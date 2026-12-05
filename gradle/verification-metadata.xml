@@ -23,7 +23,7 @@
          <trust file=".*-sources[.]jar" regex="true" reason="Needed for IDE syncing"/>
       </trusted-artifacts>
       <trusted-keys>
-         <trusted-key id="03C123038C20AAE9E286C857479D601F3A7B5C1A" group="com.github.ajalt.clikt" name="clikt-jvm"/>
+         <trusted-key id="03C123038C20AAE9E286C857479D601F3A7B5C1A" group="com.github.ajalt.clikt"/>
          <trusted-key id="04543577D6A9CC626239C50C7ECBD740FF06AEB5">
             <trusting group="org.glassfish.jaxb"/>
             <trusting group="org.jvnet.staxex" name="stax-ex" version="1.8.1"/>
