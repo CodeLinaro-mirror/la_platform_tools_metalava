@@ -90,6 +90,25 @@ internal class MarkdownHtmlPrinter(
     /** Heading IDs already emitted in the enclosing doc comment (shared for deduplication). */
     private val usedHeadingIds: MutableSet<String> = HashSet(),
 ) {
+    /**
+     * Active non-mutating [Text] replacement for the [MarkdownContent] currently being rendered.
+     */
+    private var activeTextReplacement: MarkdownTextHtmlReplacement? = null
+
+    /** Run [action] with [activeTextReplacement] temporarily set to [replacement]. */
+    private inline fun withTextReplacement(
+        replacement: MarkdownTextHtmlReplacement?,
+        action: () -> Unit,
+    ) {
+        val previous = activeTextReplacement
+        activeTextReplacement = replacement
+        try {
+            action()
+        } finally {
+            activeTextReplacement = previous
+        }
+    }
+
     /** Resolved reference name of the enclosing class for formatting member links, or `null`. */
     private val containingClassName: String?
         get() = context.containingClassItem?.let { context.resolveClassReferenceName(it) }
@@ -109,12 +128,14 @@ internal class MarkdownHtmlPrinter(
      */
     private fun renderHtml(markdown: MarkdownContent): String {
         val sb = StringBuilder()
-        renderBlocks(
-            container = markdown.document,
-            sb = sb,
-            tight = false,
-            unwrapSingleParagraph = markdown.soleParagraph != null,
-        )
+        withTextReplacement(markdown.textHtmlReplacement) {
+            renderBlocks(
+                container = markdown.document,
+                sb = sb,
+                tight = false,
+                unwrapSingleParagraph = markdown.soleParagraph != null,
+            )
+        }
         return sb.toString()
     }
 
@@ -355,7 +376,16 @@ internal class MarkdownHtmlPrinter(
     ) {
         when (inline) {
             is Text -> {
-                appendHtmlEscaped(inline.literal ?: "", sb, escapeBraces = escapeBraces)
+                val replacement = activeTextReplacement
+                if (replacement != null && inline === replacement.target) {
+                    appendHtmlEscaped(replacement.prefix, sb, escapeBraces = escapeBraces)
+                    appendRawHtmlCommentSafe(replacement.html, sb, escapeBraces = escapeBraces)
+                    if (replacement.suffix.isNotEmpty()) {
+                        appendHtmlEscaped(replacement.suffix, sb, escapeBraces = escapeBraces)
+                    }
+                } else {
+                    appendHtmlEscaped(inline.literal ?: "", sb, escapeBraces = escapeBraces)
+                }
             }
             is Code -> {
                 sb.append("<code>")
@@ -618,13 +648,15 @@ internal class MarkdownHtmlPrinter(
         when (content) {
             is MarkdownContent -> {
                 if (!content.isEmpty) {
-                    renderBlocks(
-                        container = content.document,
-                        sb = sb,
-                        tight = false,
-                        unwrapSingleParagraph = content.soleParagraph != null,
-                        escapeBraces = escapeBraces,
-                    )
+                    withTextReplacement(content.textHtmlReplacement) {
+                        renderBlocks(
+                            container = content.document,
+                            sb = sb,
+                            tight = false,
+                            unwrapSingleParagraph = content.soleParagraph != null,
+                            escapeBraces = escapeBraces,
+                        )
+                    }
                 }
             }
             is JavadocText -> {

@@ -26,6 +26,7 @@ import org.commonmark.node.Document
 import org.commonmark.node.Node
 import org.commonmark.node.Paragraph
 import org.commonmark.node.SourceSpan
+import org.commonmark.node.Text
 
 /** A targeted verbatim replacement over [MarkdownContent.expandedSource] for `PRESERVE` mode. */
 internal data class MarkdownSourcePatch(
@@ -34,6 +35,26 @@ internal data class MarkdownSourcePatch(
 
     /** Verbatim Markdown text substituted for [range] in `PRESERVE` mode. */
     val replacement: String,
+)
+
+/**
+ * Non-mutating HTML-rendering replacement for a single [Text] node (matched by identity) so
+ * rewriters such as `JavaSummaryTruncationWorkaround` can share the underlying [Document].
+ */
+internal data class MarkdownTextHtmlReplacement(
+    /**
+     * Exact [Text] node instance within [MarkdownContent.document] to replace when printing HTML.
+     */
+    val target: Text,
+
+    /** Plain-text prefix emitted HTML-escaped before [html]. */
+    val prefix: String,
+
+    /** Raw HTML snippet inserted between [prefix] and [suffix] (e.g. `"&nbsp;"`). */
+    val html: String,
+
+    /** Plain-text suffix emitted HTML-escaped after [html]. */
+    val suffix: String,
 )
 
 /**
@@ -65,6 +86,9 @@ internal class MarkdownContent(
      * whose AST nodes retain enclosing-document `expandedSource` coordinates.
      */
     val isNestedInlineContent: Boolean = false,
+
+    /** Optional non-mutating replacement applied to a single [Text] node during HTML rendering. */
+    val textHtmlReplacement: MarkdownTextHtmlReplacement? = null,
 ) : JavadocContent {
     override fun <R> accept(visitor: JavadocContentVisitor<R>): R = visitor.visit(this)
 
