@@ -253,9 +253,6 @@ open class MetalavaCommand(
      * invoked then this is called before the sub-commands parameters are parsed.
      */
     override fun run() {
-        // Make this available to all sub-commands.
-        currentContext.obj = this
-
         val subcommand = currentContext.invokedSubcommand
         if (subcommand == null) {
             showHelpAndExitIfRequested()
@@ -298,12 +295,19 @@ open class MetalavaCommand(
 }
 
 /**
- * Get the containing [MetalavaCommand].
+ * Get the containing [MetalavaCommand] by walking the context ancestor chain.
  *
- * It will always be set.
+ * Resolving via ancestors rather than `Context.obj` avoids colliding with subcommand context
+ * objects and works before [MetalavaCommand.run] executes (for example, during eager `--help`).
  */
-private val CliktCommand.metalavaCommand
-    get() = if (this is MetalavaCommand) this else currentContext.findObject()!!
+private val CliktCommand.metalavaCommand: MetalavaCommand
+    get() =
+        if (this is MetalavaCommand) this
+        else
+            generateSequence(currentContext) { it.parent }
+                .map { it.command }
+                .filterIsInstance<MetalavaCommand>()
+                .first()
 
 /** The [ExecutionEnvironment] within which the command is being run. */
 val CliktCommand.executionEnvironment
