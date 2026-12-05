@@ -193,4 +193,66 @@ class MarkdownNormalizerTest {
             findRawLineContentStart(line, 0, line.length, stripIndent = 8),
         )
     }
+
+    @Test
+    fun `normalizeSlice continuationDedentColumns dedents indented @if continuation lines and expands split tabs`() {
+        val raw =
+            "/// Summary.\n" +
+                "/// @if (flag(a)) {\n" +
+                "///     :@return first.\n" +
+                "///\n" +
+                "///     second paragraph\n" +
+                "///         indentedCode();\n" +
+                "/// }"
+        val stripIndent = NormalizedMarkdownText.computeStripIndent(raw)
+        val descStart = raw.indexOf("first.")
+        val descEnd = raw.indexOf("/// }")
+        val dedent = computeRawLineLeadingIndent(raw, raw.indexOf(":@return"), stripIndent)
+        assertEquals(4, dedent)
+
+        val slice =
+            NormalizedMarkdownText.normalizeSlice(
+                rawText = raw,
+                startInclusive = descStart,
+                endExclusive = descEnd,
+                stripIndent = stripIndent,
+                firstLineHasPrefix = false,
+                continuationDedentColumns = dedent,
+            )
+        assertEquals("first.\n\nsecond paragraph\n    indentedCode();\n", slice.text)
+        assertEquals(raw.indexOf("second"), slice.toRawOffset(slice.text.indexOf("second")))
+        assertEquals(
+            raw.indexOf("indentedCode"),
+            slice.toRawOffset(slice.text.indexOf("indentedCode")),
+        )
+
+        // Non-multiple-of-4 dedent (2 columns) across a leading tab expands virtual spaces while
+        // preserving exact `toRawOffset` on content characters.
+        val tabRaw =
+            "/// Summary.\n///   :@return first.\n/// \tprose\n///  \t\tcode();\n///   \taligned"
+        val tabStrip = NormalizedMarkdownText.computeStripIndent(tabRaw)
+        assertEquals(1, tabStrip)
+        val tabDedent = computeRawLineLeadingIndent(tabRaw, tabRaw.indexOf(":@return"), tabStrip)
+        assertEquals(2, tabDedent)
+        val tabSlice =
+            NormalizedMarkdownText.normalizeSlice(
+                rawText = tabRaw,
+                startInclusive = tabRaw.indexOf("first."),
+                endExclusive = tabRaw.length,
+                stripIndent = tabStrip,
+                firstLineHasPrefix = false,
+                continuationDedentColumns = tabDedent,
+            )
+        // Leading `" 		"` is at column 8; dedenting 2 columns places `code();` at column 6
+        // (6 virtual spaces rather than `"  	"`, which CommonMark would collapse to column 4).
+        assertEquals("first.\n  prose\n      code();\n  aligned", tabSlice.text)
+        assertEquals(tabRaw.indexOf("prose"), tabSlice.toRawOffset(tabSlice.text.indexOf("prose")))
+        assertEquals(tabRaw.indexOf("code"), tabSlice.toRawOffset(tabSlice.text.indexOf("code")))
+        assertEquals(
+            tabRaw.indexOf("aligned"),
+            tabSlice.toRawOffset(tabSlice.text.indexOf("aligned")),
+        )
+        // Virtual leading spaces map back to the last expanded leading whitespace character.
+        assertEquals(tabRaw.indexOf('\t'), tabSlice.toRawOffset(tabSlice.text.indexOf("  prose")))
+    }
 }

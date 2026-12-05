@@ -46,10 +46,19 @@ internal class NormalizedMarkdownText(
 
     /** Length of the original raw source comment text. */
     private val rawTextLength: Int,
+
+    /**
+     * Optional per-line count of virtual leading ASCII spaces inserted when dedenting a
+     * non-multiple-of-4 column count across a leading `'\t'` (so tab-stop alignment matches Stage
+     * 1). `null` when no line required virtual space expansion.
+     */
+    private val virtualLeadingSpaces: IntArray? = null,
 ) {
     /**
-     * Map a 0-based character offset in [text] back to its exact 0-based offset in the raw `///`
-     * source comment text.
+     * Map a 0-based character offset in [text] back to its 0-based offset in the raw `///` source
+     * comment text. Content characters map to their exact raw index; synthetic virtual leading
+     * spaces emitted during tab-stop expansion map to the last expanded leading whitespace
+     * character on that line.
      */
     fun toRawOffset(normOffset: Int): Int {
         if (normLineStarts.isEmpty()) return 0
@@ -59,7 +68,14 @@ internal class NormalizedMarkdownText(
             idx = -idx - 2
         }
         val delta = clamped - normLineStarts[idx]
-        return (rawContentStarts[idx] + delta).coerceAtMost(rawTextLength)
+        val virtual = virtualLeadingSpaces?.get(idx) ?: 0
+        val rawOffset =
+            if (delta < virtual) {
+                (rawContentStarts[idx] - 1).coerceAtLeast(0)
+            } else {
+                rawContentStarts[idx] + (delta - virtual)
+            }
+        return rawOffset.coerceAtMost(rawTextLength)
     }
 
     /**
@@ -142,8 +158,14 @@ internal class NormalizedMarkdownText(
 
         /**
          * Normalize a raw slice `[startInclusive, endExclusive)` of [rawText] using a precomputed
-         * comment-wide [stripIndent], preserving exact normalized-to-raw character offsets into
-         * [rawText].
+         * comment-wide [stripIndent] and optional per-section [continuationDedentColumns] (applied
+         * to every prefix-stripped line — used for block tag descriptions inside indented `@if`
+         * blocks so their continuation lines are not misread as CommonMark indented code blocks),
+         * preserving exact normalized-to-raw character offsets into [rawText].
+         *
+         * When [continuationDedentColumns] is not a multiple of 4, tab-stop expansion across
+         * leading tabs is line-local and also replaces leading `'\t'` characters with spaces inside
+         * fenced code blocks.
          *
          * @param firstLineHasPrefix `true` when [startInclusive] is at the start of a raw line (so
          *   line 0 begins with optional leading spaces/tabs, `///`, and [stripIndent]), or `false`
@@ -156,6 +178,7 @@ internal class NormalizedMarkdownText(
             endExclusive: Int,
             stripIndent: Int,
             firstLineHasPrefix: Boolean,
+            continuationDedentColumns: Int = 0,
         ): NormalizedMarkdownText {
             if (startInclusive >= endExclusive) {
                 val clampedStart = startInclusive.coerceIn(0, rawText.length)
@@ -169,6 +192,7 @@ internal class NormalizedMarkdownText(
 
             val normLineStarts = IntArrayList()
             val rawContentStarts = IntArrayList()
+            var virtualLeadingSpaces: IntArrayList? = null
             val sb = StringBuilder(endExclusive - startInclusive)
 
             var pos = startInclusive
@@ -182,6 +206,7 @@ internal class NormalizedMarkdownText(
                     sb.append('\n')
                 }
                 normLineStarts.add(sb.length)
+                var lineVirtualSpaces = 0
 
                 if (lineIndex == 0 && !firstLineHasPrefix) {
                     rawContentStarts.add(lineStart)
@@ -192,11 +217,66 @@ internal class NormalizedMarkdownText(
                     while (firstNonSpace < lineEnd && isAsciiSpaceOrTab(rawText[firstNonSpace])) {
                         firstNonSpace++
                     }
-                    // Strip up to `stripIndent` leading whitespace chars on whitespace-only lines
-                    // too, matching OpenJDK's `JavaTokenizer` inside fenced/indented code blocks.
-                    val contentStart = (afterSlash + stripIndent).coerceAtMost(firstNonSpace)
+                    // Strip up to `stripIndent` (and any `continuationDedentColumns`) on
+                    // whitespace-only lines too, matching OpenJDK's `JavaTokenizer` inside
+                    // fenced/indented code blocks.
+                    var contentStart = (afterSlash + stripIndent).coerceAtMost(firstNonSpace)
+                    if (continuationDedentColumns > 0 && contentStart < firstNonSpace) {
+                        var col = 0
+                        var splitTab = false
+                        while (contentStart < firstNonSpace && col < continuationDedentColumns) {
+                            when (rawText[contentStart]) {
+                                ' ' -> {
+                                    col++
+                                    contentStart++
+                                }
+                                '\t' -> {
+                                    val width = LineCursor.tabWidthAt(col)
+                                    if (col + width > continuationDedentColumns) {
+                                        splitTab = true
+                                        break
+                                    }
+                                    col += width
+                                    contentStart++
+                                }
+                                else -> break
+                            }
+                        }
+                        if (
+                            splitTab ||
+                                (col == continuationDedentColumns &&
+                                    col % 4 != 0 &&
+                                    containsTab(rawText, contentStart, firstNonSpace))
+                        ) {
+                            // Expanding remaining leading whitespace preserves CommonMark
+                            // 4-column tab stops after a non-multiple-of-4 dedent (matching
+                            // Stage 1) while keeping `toRawOffset` exact on content characters.
+                            while (contentStart < firstNonSpace) {
+                                col +=
+                                    if (rawText[contentStart] == '\t') {
+                                        LineCursor.tabWidthAt(col)
+                                    } else {
+                                        1
+                                    }
+                                contentStart++
+                            }
+                            lineVirtualSpaces = col - continuationDedentColumns
+                            repeat(lineVirtualSpaces) { sb.append(' ') }
+                        }
+                    }
                     rawContentStarts.add(contentStart)
                     sb.append(rawText, contentStart, lineEnd)
+                }
+                if (lineVirtualSpaces > 0) {
+                    val list =
+                        virtualLeadingSpaces
+                            ?: IntArrayList().also { created ->
+                                repeat(lineIndex) { created.add(0) }
+                                virtualLeadingSpaces = created
+                            }
+                    list.add(lineVirtualSpaces)
+                } else {
+                    virtualLeadingSpaces?.add(0)
                 }
                 lineIndex++
 
@@ -213,7 +293,16 @@ internal class NormalizedMarkdownText(
                 normLineStarts = normLineStarts.toIntArray(),
                 rawContentStarts = rawContentStarts.toIntArray(),
                 rawTextLength = rawText.length,
+                virtualLeadingSpaces = virtualLeadingSpaces?.toIntArray(),
             )
+        }
+
+        /** Returns `true` if `[startInclusive, endExclusive)` of [text] contains `'\t'`. */
+        private fun containsTab(text: String, startInclusive: Int, endExclusive: Int): Boolean {
+            for (i in startInclusive until endExclusive) {
+                if (text[i] == '\t') return true
+            }
+            return false
         }
     }
 }
@@ -293,4 +382,35 @@ internal fun findRawLineContentStart(
         return lineEnd
     }
     return (afterSlash + stripIndent).coerceAtMost(firstNonSpace)
+}
+
+/**
+ * Compute normalized leading visual indentation (with 4-column tab stops, after stripping `///` and
+ * [stripIndent]) of the raw line containing [offset] in `[startInclusive, endExclusive)` of
+ * [rawText].
+ */
+internal fun computeRawLineLeadingIndent(
+    rawText: String,
+    offset: Int,
+    stripIndent: Int,
+    startInclusive: Int = 0,
+    endExclusive: Int = rawText.length,
+): Int {
+    var lineStart = offset
+    while (
+        lineStart > startInclusive &&
+            rawText[lineStart - 1] != '\n' &&
+            rawText[lineStart - 1] != '\r'
+    ) {
+        lineStart--
+    }
+    val lineEnd = findLineEnd(rawText, offset, endExclusive)
+    val contentStart = findRawLineContentStart(rawText, lineStart, lineEnd, stripIndent)
+    var col = 0
+    var i = contentStart
+    while (i < offset && isAsciiSpaceOrTab(rawText[i])) {
+        col += if (rawText[i] == '\t') LineCursor.tabWidthAt(col) else 1
+        i++
+    }
+    return col
 }
