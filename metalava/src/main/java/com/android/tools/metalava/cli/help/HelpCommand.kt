@@ -23,6 +23,7 @@ import com.android.tools.metalava.ARG_SHOW_ANNOTATION
 import com.android.tools.metalava.ARG_SHOW_UNANNOTATED
 import com.android.tools.metalava.apilevels.PatternNode
 import com.android.tools.metalava.cli.common.ARG_STUB_PACKAGES
+import com.android.tools.metalava.cli.common.MetalavaCliktCommand
 import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
 import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.buildDefinitionListHelp
@@ -163,7 +164,7 @@ fun constructVersionHelp(version: FileFormat.Version): String = buildString {
     }
 }
 
-private fun signatureFileFormatsHelp(): CliktCommand {
+private fun signatureFileFormatsHelp(): MetalavaCliktCommand {
 
     /** Construct help for the different [FileFormat.Version]s. */
     fun versionHelp(): String {
@@ -219,7 +220,7 @@ ${versionHelp()}
     )
 }
 
-private fun historicalApiPatterns(): CliktCommand {
+private fun historicalApiPatterns(): MetalavaCliktCommand {
     /** Construct help for the different [PatternNode.Placeholder]s. */
     fun placeholderHelp(): String {
         fun PatternNode.Placeholder.labelGetter() = "`$label`"

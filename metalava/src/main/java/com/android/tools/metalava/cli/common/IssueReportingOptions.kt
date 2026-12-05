@@ -25,7 +25,6 @@ import com.android.tools.metalava.reporter.IssueConfiguration
 import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.Severity
 import com.android.tools.metalava.trace
-import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.parameters.options.default
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.multiple
@@ -227,7 +226,7 @@ class IssueReportingOptions() :
  * `finally` block, and repeat errors and throw a [MetalavaCliException] with exit code `-1` if any
  * errors were reported.
  */
-fun CliktCommand.runWithReporter(
+fun MetalavaCliktCommand.runWithReporter(
     issueReportingOptions: IssueReportingOptions,
     issuesConfig: IssuesConfig? = null,
     baselineOptionsMixin: BaselineOptionsMixin? = null,
