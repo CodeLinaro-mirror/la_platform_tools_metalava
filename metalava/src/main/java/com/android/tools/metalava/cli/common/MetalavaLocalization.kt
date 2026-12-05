@@ -19,7 +19,7 @@ package com.android.tools.metalava.cli.common
 import com.github.ajalt.clikt.output.Localization
 
 /** Metalava specific localizations of various help and error messages. */
-class MetalavaLocalization : Localization {
+open class MetalavaLocalization : Localization {
 
     override fun pathMetavar(): String {
         return "<file>"

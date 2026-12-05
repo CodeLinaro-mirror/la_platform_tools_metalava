@@ -17,6 +17,7 @@
 package com.android.tools.metalava.cli.help
 
 import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
+import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.Terminal
 import com.android.tools.metalava.cli.common.TerminalColor
 import com.android.tools.metalava.cli.common.stdout
@@ -46,7 +47,7 @@ class IssuesCommand(
     init {
         context {
             localization =
-                object : Localization {
+                object : MetalavaLocalization() {
                     override fun commandsTitle(): String {
                         val dataColumnHeaders = formatDataColumns("Category", "Default Severity")
                         return """

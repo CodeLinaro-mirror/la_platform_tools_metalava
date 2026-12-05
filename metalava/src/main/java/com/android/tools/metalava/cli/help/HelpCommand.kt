@@ -24,6 +24,7 @@ import com.android.tools.metalava.ARG_SHOW_UNANNOTATED
 import com.android.tools.metalava.apilevels.PatternNode
 import com.android.tools.metalava.cli.common.ARG_STUB_PACKAGES
 import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
+import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.buildDefinitionListHelp
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
@@ -32,7 +33,6 @@ import com.android.tools.metalava.model.text.FileFormat
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.subcommands
-import com.github.ajalt.clikt.output.Localization
 
 class HelpCommand :
     CliktCommand(
@@ -43,7 +43,7 @@ class HelpCommand :
     init {
         context {
             localization =
-                object : Localization {
+                object : MetalavaLocalization() {
                     override fun commandsTitle(): String {
                         return "Concepts"
                     }
