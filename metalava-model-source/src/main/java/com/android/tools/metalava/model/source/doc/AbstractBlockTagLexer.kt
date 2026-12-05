@@ -135,6 +135,28 @@ internal abstract class AbstractBlockTagLexer(
     protected abstract fun tokenizeDescription(): Token
 
     /**
+     * Invoked when [tokenizeBlockTagStart] matches a non-`@if` block tag starting at
+     * [tagStartOffset] (pointing to `:` or `@`), before advancing [index] to the tag name.
+     */
+    protected open fun onBlockTagStarted(tagStartOffset: Int) {}
+
+    /**
+     * Invoked when leaving an `@if` lexer mode back to [BlockTagLexerMode.DESCRIPTION] at top level
+     * ([ifDepth] == `0`), right before updating [atLineStart] and [mode].
+     */
+    protected open fun onIfTransitionToDescription() {}
+
+    /**
+     * Transitions from an `@if` lexer mode back to [BlockTagLexerMode.DESCRIPTION] at top level,
+     * invoking [onIfTransitionToDescription] before updating [atLineStart] and [mode].
+     */
+    private fun transitionFromIfToDescription(crossedNewline: Boolean) {
+        onIfTransitionToDescription()
+        atLineStart = crossedNewline
+        mode = BlockTagLexerMode.DESCRIPTION
+    }
+
+    /**
      * Emits [DocCommentTokenType.BLOCK_IF_TAG_START] (for `@if` / `:@if`) or
      * [DocCommentTokenType.BLOCK_TAG_START] (for `@` / `:@`), validating the `:` prefix rule
      * against [ifDepth].
@@ -185,6 +207,7 @@ internal abstract class AbstractBlockTagLexer(
                 index,
             )
         } else {
+            onBlockTagStarted(start)
             index = nameStart
             mode = BlockTagLexerMode.BLOCK_TAG_NAME
             createToken(
@@ -259,8 +282,7 @@ internal abstract class AbstractBlockTagLexer(
                     Token.NONE
                 } else {
                     index++
-                    mode = BlockTagLexerMode.DESCRIPTION
-                    atLineStart = false
+                    transitionFromIfToDescription(crossedNewline = false)
                     createToken(
                         DocCommentTokenType.BRACE_CLOSE,
                         start,
@@ -303,8 +325,7 @@ internal abstract class AbstractBlockTagLexer(
                     if (ifDepth > 0) {
                         mode = BlockTagLexerMode.IF_BRANCH
                     } else {
-                        mode = BlockTagLexerMode.DESCRIPTION
-                        atLineStart = false
+                        transitionFromIfToDescription(crossedNewline = false)
                     }
                 } else {
                     mode = BlockTagLexerMode.IF_AFTER_TRUE_BRANCH
@@ -361,8 +382,7 @@ internal abstract class AbstractBlockTagLexer(
         } else {
             // If lookahead crossed a newline (skipping the new line's leading margin), preserve
             // `atLineStart = true` so a top-level block tag on that line is still recognized.
-            atLineStart = crossedNewline
-            mode = BlockTagLexerMode.DESCRIPTION
+            transitionFromIfToDescription(crossedNewline)
         }
         return Token.NONE
     }
@@ -392,8 +412,7 @@ internal abstract class AbstractBlockTagLexer(
                     Token.NONE
                 } else {
                     index++
-                    mode = BlockTagLexerMode.DESCRIPTION
-                    atLineStart = false
+                    transitionFromIfToDescription(crossedNewline = false)
                     createToken(
                         DocCommentTokenType.BRACE_CLOSE,
                         start,

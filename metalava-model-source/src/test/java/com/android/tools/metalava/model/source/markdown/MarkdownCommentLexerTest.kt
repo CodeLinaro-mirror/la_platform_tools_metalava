@@ -17,10 +17,13 @@
 package com.android.tools.metalava.model.source.markdown
 
 import com.android.tools.metalava.model.source.doc.BaseDocCommentTest
+import com.android.tools.metalava.model.source.doc.DocCommentFormat
+import com.android.tools.metalava.model.source.doc.DocCommentParser
 import com.android.tools.metalava.model.source.doc.DocCommentTokenType
 import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
 import com.android.tools.metalava.reporter.Issues
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.Test
 
@@ -790,6 +793,169 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `conditional block @if with indented colon-prefixed tags and code fence`() {
+        val raw =
+            """
+                /// Main doc.
+                /// @if (flag(test.pkg.foo)) {
+                ///     :@param x the value
+                ///     ```java
+                ///     @Override
+                ///     void f() {}
+                ///     ```
+                ///     :@hide
+                /// } else {
+                ///     :@removed
+                /// }
+            """
+                .trimIndent()
+
+        val issues = mutableListOf<String>()
+        val tokens = tokenize(raw, issues)
+        assertEquals(emptyList(), issues)
+        assertTrue(tokens.any { it == ("BLOCK_IF_TAG_START" to "@if") })
+        assertTrue(tokens.any { it == ("BLOCK_TAG_NAME" to "param") })
+        assertTrue(tokens.any { it == ("BLOCK_TAG_NAME" to "hide") })
+        assertTrue(tokens.any { it == ("IF_TAG_ELSE" to "else") })
+        assertTrue(tokens.any { it == ("BLOCK_TAG_NAME" to "removed") })
+        assertFalse(tokens.any { it == ("BLOCK_TAG_NAME" to "Override") })
+    }
+
+    @Test
+    fun `DocCommentParser dispatches Markdown format and reports raw source line and column`() {
+        val raw =
+            "/// Main doc\n" +
+                "    /// @if (flag(test.pkg.enabled)) {\n" +
+                "    ///     @hide\n" +
+                "    /// }"
+
+        val context =
+            createDocContext(
+                text = raw,
+                flagToEnabledStatus = mapOf("test.pkg.enabled" to true),
+            )
+        val docComment =
+            DocCommentParser.parseText(
+                context = context,
+                text = raw,
+                reporter = context.reporter,
+                format = DocCommentFormat.MARKDOWN,
+            )
+
+        assertTrue(docComment.hasBlockTagOfType("hide"))
+
+        // Line 3 is "    ///     @hide": `@` is at 1-based column 13, `hide` starts at column 14.
+        assertJavadocParserIssues(
+            """
+                3:13: block tag '@hide' inside '@if' must be prefixed with ':' [InvalidJavadoc]
+                3:14: Use of '@hide' is not supported in Markdown documentation comments [UnsupportedDocTag]
+            """
+        )
+    }
+
+    @Test
+    fun `zero-copy lexer handles CRLF, stripIndent, blank lines, and multi-line @if expressions`() {
+        // 4 spaces after `///` on line 2, but only 1 space on line 7 -> stripIndent = 1,
+        // so line 2 has effective indent 3 (NOT an indented code block!) and `@if` is recognized.
+        val raw =
+            "    ///\r\n" +
+                "    ///    @if (flag(\r\n" +
+                "    ///        test.pkg.foo)) {\r\n" +
+                "    ///        :@param x first\r\n" +
+                "    ///          second\r\n" +
+                "    ///    }\r\n" +
+                "    /// @return done"
+
+        val issues = mutableListOf<String>()
+        val tokens = tokenize(raw, issues)
+        assertEquals(emptyList(), issues)
+        assertEquals(
+            listOf(
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "flag",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "test",
+                "DOT" to ".",
+                "IDENTIFIER" to "pkg",
+                "DOT" to ".",
+                "IDENTIFIER" to "foo",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x first\n         second",
+                "BRACE_CLOSE" to "}",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "done",
+            ),
+            tokens,
+        )
+    }
+
+    @Test
+    fun `indented @if block tag keeps sectionBaseIndent for post-container indented code check`() {
+        val raw =
+            """
+                /// @if (flag(test.pkg.foo)) {
+                ///     :@return
+                ///     {@code
+                ///     foo
+                ///     }
+                /// }
+            """
+                .trimIndent()
+
+        val issues = mutableListOf<String>()
+        val tokens = tokenize(raw, issues)
+        assertEquals(emptyList(), issues)
+        assertEquals("BLOCK_TAG_NAME" to "return", tokens[tokens.size - 3])
+        assertEquals("DESCRIPTION" to "\n    {@code\n    foo\n    }", tokens[tokens.size - 2])
+        assertEquals("BRACE_CLOSE" to "}", tokens.last())
+
+        // Counterfactual: a line indented 4+ columns past `sectionBaseIndent` (8 spaces) after an
+        // empty `:@return` IS an indented code block, so its `}` does not close `@if`.
+        val withIndentedCode =
+            """
+                /// @if (flag(test.pkg.foo)) {
+                ///     :@return
+                ///         }
+                ///     :@hide
+                /// }
+            """
+                .trimIndent()
+        val indentedIssues = mutableListOf<String>()
+        val indentedTokens = tokenize(withIndentedCode, indentedIssues)
+        assertEquals(emptyList(), indentedIssues)
+        assertTrue(indentedTokens.any { it == ("BLOCK_TAG_NAME" to "hide") })
+        assertEquals("BRACE_CLOSE" to "}", indentedTokens.last())
+    }
+
+    @Test
+    fun `indented blockquote inside @if preserves sectionBaseIndent across continuation lines`() {
+        val raw =
+            """
+                /// @if (flag(test.pkg.foo)) {
+                ///     :@param x
+                ///     > ```java
+                ///     > {
+                ///     > ```
+                ///     :@hide
+                /// }
+            """
+                .trimIndent()
+
+        val issues = mutableListOf<String>()
+        val tokens = tokenize(raw, issues)
+        assertEquals(emptyList(), issues)
+        assertTrue(tokens.any { it == ("BLOCK_TAG_NAME" to "param") })
+        assertTrue(tokens.any { it == ("BLOCK_TAG_NAME" to "hide") })
+        assertEquals("BRACE_CLOSE" to "}", tokens.last())
+    }
+
+    @Test
     fun `opaque inline code and literal tags ignore backticks and backslash escapes`() {
         val withBacktickInCode =
             """
@@ -808,6 +974,26 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
             tokenize(withBacktickInCode, backtickIssues),
         )
         assertEquals(emptyList(), backtickIssues)
+
+        val withEscapedBraceInCode =
+            """
+                /// @if (flag(a)) { :@return {@code \}}
+                /// @return fallback
+            """
+                .trimIndent()
+        val escapeIssues = mutableListOf<String>()
+        val escapeTokens = tokenize(withEscapedBraceInCode, escapeIssues)
+        assertEquals(emptyList(), escapeIssues)
+        assertTrue(escapeTokens.any { it == ("DESCRIPTION" to "{@code \\}") })
+        assertEquals(
+            listOf(
+                "BRACE_CLOSE" to "}",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "fallback",
+            ),
+            escapeTokens.takeLast(4),
+        )
 
         val nestedLiteralInSummary =
             """
@@ -995,6 +1181,32 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `same-line @if colon-prefixed tag uses line leading indentation for sectionBaseIndent`() {
+        val raw =
+            """
+                /// @if (flag(a)) { :@param x first line
+                ///
+                ///     @Override
+                /// }
+            """
+                .trimIndent()
+
+        val issues = mutableListOf<String>()
+        val tokens = tokenize(raw, issues)
+        assertEquals(emptyList(), issues)
+        assertFalse(tokens.any { it == ("BLOCK_TAG_NAME" to "Override") })
+        assertEquals(
+            listOf(
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x first line\n\n    @Override",
+                "BRACE_CLOSE" to "}",
+            ),
+            tokens.takeLast(4),
+        )
+    }
+
+    @Test
     fun `unclosed inline tag recovery uses balanced braces`() {
         val unclosed =
             """
@@ -1174,6 +1386,22 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
             ),
             tokenize(beforeBlockTag),
         )
+
+        val beforeIndentedCodeInIf =
+            """
+                /// @if (flag(a)) {
+                ///     :@param x
+                ///     # Heading with `
+                ///         ` }
+                ///     :@hide
+                /// }
+            """
+                .trimIndent()
+        val ifIssues = mutableListOf<String>()
+        val ifTokens = tokenize(beforeIndentedCodeInIf, ifIssues)
+        assertEquals(emptyList(), ifIssues)
+        assertTrue(ifTokens.any { it == ("BLOCK_TAG_NAME" to "hide") })
+        assertEquals("BRACE_CLOSE" to "}", ifTokens.last())
 
         // Inside an inline tag, scanning uses raw balanced `{}` so a stray backtick on a later
         // line neither hides the closing `}` during lookahead nor leaks past `}` onto `@return`.
@@ -1405,6 +1633,26 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
             tokenize(backtickAcrossLazyBlockquote),
         )
 
+        // Resuming a blockquote after a lazy line keeps paragraph state active so a 4-space
+        // indented line inside `>` is not misclassified as an indented code block.
+        val resumedQuoteAfterLazy =
+            """
+                /// @if (flag(a)) {
+                ///     :@return
+                ///     > foo
+                ///     lazy
+                ///     >     {@code
+                ///     > }
+                ///     :@hide
+                /// }
+            """
+                .trimIndent()
+        val resumedQuoteIssues = mutableListOf<String>()
+        val resumedQuoteTokens = tokenize(resumedQuoteAfterLazy, resumedQuoteIssues)
+        assertEquals(emptyList(), resumedQuoteIssues)
+        assertTrue(resumedQuoteTokens.any { it == ("BLOCK_TAG_NAME" to "hide") })
+        assertEquals("BRACE_CLOSE" to "}", resumedQuoteTokens.last())
+
         val siblingOrderedFenceAfterLazy =
             """
                 /// 1. foo
@@ -1425,7 +1673,7 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
             tokenize(siblingOrderedFenceAfterLazy),
         )
 
-        // Block tags still close an unmatched blockquote immediately.
+        // Block tags and `@if` closing `}` still close an unmatched blockquote immediately.
         val blockTagAfterQuote =
             """
                 /// > foo
@@ -1441,6 +1689,19 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
             ),
             tokenize(blockTagAfterQuote),
         )
+
+        val closeIfAfterQuote =
+            """
+                /// @if (flag(a)) {
+                ///     :@param x
+                ///     > foo
+                /// }
+            """
+                .trimIndent()
+        val closeIfIssues = mutableListOf<String>()
+        val closeIfTokens = tokenize(closeIfAfterQuote, closeIfIssues)
+        assertEquals(emptyList(), closeIfIssues)
+        assertEquals("BRACE_CLOSE" to "}", closeIfTokens.last())
 
         // Blank line closes the deferred container so a subsequent 4-space line is indented code.
         val blankClosesDeferredQuote =
@@ -1476,5 +1737,629 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
                 "opener=$opener",
             )
         }
+    }
+
+    @Test
+    fun `block and inline @if conditions tokenize and, not, parentheses, and rejected operators`() {
+        val blockCompound =
+            """
+                /// @if (not (flag(a.B) and surface("public"))) {
+                ///     :@see Foo
+                /// }
+            """
+                .trimIndent()
+        val compoundIssues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "not",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "flag",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "a",
+                "DOT" to ".",
+                "IDENTIFIER" to "B",
+                "PAREN_CLOSE" to ")",
+                "IDENTIFIER" to "and",
+                "IDENTIFIER" to "surface",
+                "PAREN_OPEN" to "(",
+                "STRING_LITERAL" to "\"public\"",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "Foo",
+                "BRACE_CLOSE" to "}",
+            ),
+            tokenize(blockCompound, compoundIssues),
+        )
+        assertEquals(emptyList(), compoundIssues)
+
+        // `&&` and `!` are emitted as dedicated tokens so ExprBuilder reports targeted diagnostics.
+        val blockRejectedOps =
+            """
+                /// @if (!flag(a) && flag(b)) {
+                ///     :@see Foo
+                /// }
+            """
+                .trimIndent()
+        val rejectedIssues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "EXCLAMATION" to "!",
+                "IDENTIFIER" to "flag",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "a",
+                "PAREN_CLOSE" to ")",
+                "DOUBLE_AMPERSAND" to "&&",
+                "IDENTIFIER" to "flag",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "b",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "Foo",
+                "BRACE_CLOSE" to "}",
+            ),
+            tokenize(blockRejectedOps, rejectedIssues),
+        )
+        assertEquals(emptyList(), rejectedIssues)
+    }
+
+    @Test
+    fun `mid-line colon block tags and nested @if inside @if match DocCommentLexer`() {
+        val raw =
+            """
+                /// @if (flag(pkg.Flags.MY_FLAG)) { :@throws IllegalArgumentException
+                ///     first reason. :@throws IllegalStateException
+                ///     second via {@link
+                ///     #helper(String)}. :@hide :@deprecated :@if (flag(pkg.Flags.INNER)) { :@see A :@see B } } else { :@see C :@see D }
+            """
+                .trimIndent()
+        val issues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "flag",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "pkg",
+                "DOT" to ".",
+                "IDENTIFIER" to "Flags",
+                "DOT" to ".",
+                "IDENTIFIER" to "MY_FLAG",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "throws",
+                "DESCRIPTION" to "IllegalArgumentException\n    first reason.",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "throws",
+                "DESCRIPTION" to
+                    "IllegalStateException\n    second via {@link\n    #helper(String)}.",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "hide",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "deprecated",
+                "BLOCK_IF_TAG_START" to ":@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "flag",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "pkg",
+                "DOT" to ".",
+                "IDENTIFIER" to "Flags",
+                "DOT" to ".",
+                "IDENTIFIER" to "INNER",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "A",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "B",
+                "BRACE_CLOSE" to "}",
+                "BRACE_CLOSE" to "}",
+                "IF_TAG_ELSE" to "else",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "C",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "D",
+                "BRACE_CLOSE" to "}",
+            ),
+            tokenize(raw, issues),
+        )
+        assertEquals(emptyList(), issues)
+
+        // Multi-line indented `:@throws` with empty opening line matches mid-line `:@see` on the
+        // following 4-space continuation line (same indent as `sectionBaseIndent`).
+        val indentedEmptyOpening =
+            """
+                /// @if (flag(pkg.Flags.MY_FLAG)) {
+                ///     :@throws
+                ///     IllegalArgumentException reason. :@see Next
+                /// }
+            """
+                .trimIndent()
+        val indentedIssues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "flag",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "pkg",
+                "DOT" to ".",
+                "IDENTIFIER" to "Flags",
+                "DOT" to ".",
+                "IDENTIFIER" to "MY_FLAG",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "throws",
+                "DESCRIPTION" to "\n    IllegalArgumentException reason.",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "Next",
+                "BRACE_CLOSE" to "}",
+            ),
+            tokenize(indentedEmptyOpening, indentedIssues),
+        )
+        assertEquals(emptyList(), indentedIssues)
+
+        // Counterfactuals: `user:@host`, bare `@Nullable`, `:@123`, backtick code spans,
+        // backslash-escaped `\:@see`, `{@code :@see}`, bare `{ :@see }`, and top-level ` :@see`
+        // must NOT split as mid-line block tags.
+        val nonMatching =
+            """
+                /// Top level :@see ignored.
+                ///
+                /// @if (flag(pkg.Flags.A)) {
+                ///     :@return user:@host @Nullable :@123 `:@see code` \:@see esc {@code :@see tag} { :@see brace } :@
+                /// }
+            """
+                .trimIndent()
+        val nonMatchingIssues = mutableListOf<String>()
+        val nonMatchingTokens = tokenize(nonMatching, nonMatchingIssues)
+        assertEquals(emptyList(), nonMatchingIssues)
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Top level :@see ignored.",
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "flag",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "pkg",
+                "DOT" to ".",
+                "IDENTIFIER" to "Flags",
+                "DOT" to ".",
+                "IDENTIFIER" to "A",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to
+                    "user:@host @Nullable :@123 `:@see code` \\:@see esc {@code :@see tag} { :@see brace } :@",
+                "BRACE_CLOSE" to "}",
+            ),
+            nonMatchingTokens,
+        )
+
+        // Counterfactuals inside open Markdown containers: continued blockquote, newly opened
+        // blockquote, continued list item, and lazy blockquote continuation must keep `:@see`
+        // inside `DESCRIPTION`, while line-start `:@see` or mid-line `:@see` after a blank line
+        // still splits.
+        val containerCases =
+            listOf(
+                """
+                    /// @if (surface("a")) {
+                    ///     :@return
+                    ///     > line 1
+                    ///     > :@see NotATag
+                    /// }
+                """
+                    .trimIndent() to "\n    > line 1\n    > :@see NotATag",
+                """
+                    /// @if (surface("a")) {
+                    ///     :@return
+                    ///     > :@see NotATag
+                    /// }
+                """
+                    .trimIndent() to "\n    > :@see NotATag",
+                """
+                    /// @if (surface("a")) {
+                    ///     :@return
+                    ///     - item 1
+                    ///       :@see NotATag
+                    /// }
+                """
+                    .trimIndent() to "\n    - item 1\n      :@see NotATag",
+            )
+        for ((containerRaw, expectedDescription) in containerCases) {
+            val containerIssues = mutableListOf<String>()
+            assertEquals(
+                listOf(
+                    "BLOCK_IF_TAG_START" to "@if",
+                    "PAREN_OPEN" to "(",
+                    "IDENTIFIER" to "surface",
+                    "PAREN_OPEN" to "(",
+                    "STRING_LITERAL" to "\"a\"",
+                    "PAREN_CLOSE" to ")",
+                    "PAREN_CLOSE" to ")",
+                    "BRACE_OPEN" to "{",
+                    "BLOCK_TAG_START" to ":@",
+                    "BLOCK_TAG_NAME" to "return",
+                    "DESCRIPTION" to expectedDescription,
+                    "BRACE_CLOSE" to "}",
+                ),
+                tokenize(containerRaw, containerIssues),
+            )
+            assertEquals(emptyList(), containerIssues)
+        }
+
+        val lazyAndAfterBlank =
+            """
+                /// @if (surface("a")) {
+                ///     :@return
+                ///     > line 1
+                ///     lazy :@see NotATag
+                ///
+                ///     after :@see RealTag
+                /// }
+            """
+                .trimIndent()
+        val lazyIssues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "surface",
+                "PAREN_OPEN" to "(",
+                "STRING_LITERAL" to "\"a\"",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "\n    > line 1\n    lazy :@see NotATag\n\n    after",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "RealTag",
+                "BRACE_CLOSE" to "}",
+            ),
+            tokenize(lazyAndAfterBlank, lazyIssues),
+        )
+        assertEquals(emptyList(), lazyIssues)
+
+        val lineStartAfterQuote =
+            """
+                /// @if (surface("a")) {
+                ///     :@return
+                ///     > line 1
+                ///     :@see RealTag
+                /// }
+            """
+                .trimIndent()
+        val lineStartAfterQuoteIssues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "surface",
+                "PAREN_OPEN" to "(",
+                "STRING_LITERAL" to "\"a\"",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "\n    > line 1",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "RealTag",
+                "BRACE_CLOSE" to "}",
+            ),
+            tokenize(lineStartAfterQuote, lineStartAfterQuoteIssues),
+        )
+        assertEquals(emptyList(), lineStartAfterQuoteIssues)
+
+        // Unclosed `{@link` before a line containing a mid-line `:@if` whose condition string
+        // holds `}` must not count the quoted `}` as closing `{@link`.
+        val unclosedInlineBeforeMidLineIf =
+            """
+                /// @if (surface("a")) {
+                ///     :@param x Broken {@link Foo
+                ///     :@param y ok :@if (surface("}")) { :@see A }
+                /// }
+            """
+                .trimIndent()
+        val unclosedInlineIssues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "surface",
+                "PAREN_OPEN" to "(",
+                "STRING_LITERAL" to "\"a\"",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x Broken {@link Foo",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "y ok",
+                "BLOCK_IF_TAG_START" to ":@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "surface",
+                "PAREN_OPEN" to "(",
+                "STRING_LITERAL" to "\"}\"",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "A",
+                "BRACE_CLOSE" to "}",
+                "BRACE_CLOSE" to "}",
+            ),
+            tokenize(unclosedInlineBeforeMidLineIf, unclosedInlineIssues),
+        )
+        assertEquals(emptyList(), unclosedInlineIssues)
+    }
+
+    @Test
+    fun `unclosed top-level inline tag skips mid-line colon @if conditions inside block @if`() {
+        val expectedNestedTokens =
+            listOf(
+                "DESCRIPTION" to "Broken {@link Foo",
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "surface",
+                "PAREN_OPEN" to "(",
+                "STRING_LITERAL" to "\"a\"",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "y ok",
+                "BLOCK_IF_TAG_START" to ":@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "surface",
+                "PAREN_OPEN" to "(",
+                "STRING_LITERAL" to "\"}\"",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "A",
+                "BRACE_CLOSE" to "}",
+                "BRACE_CLOSE" to "}",
+            )
+
+        val singleLineNestedIf =
+            """
+                /// Broken {@link Foo
+                /// @if (surface("a")) {
+                ///     :@param y ok :@if (surface("}")) { :@see A }
+                /// }
+            """
+                .trimIndent()
+
+        val multiLineNestedIf =
+            """
+                /// Broken {@link Foo
+                /// @if (surface("a")) {
+                ///     :@param y ok :@if (surface("}")) {
+                ///         :@see A
+                ///     }
+                /// }
+            """
+                .trimIndent()
+
+        val singleLineOuterIf =
+            """
+                /// Broken {@link Foo
+                /// @if (surface("a")) { :@param y ok :@if (surface("}")) { :@see A } }
+            """
+                .trimIndent()
+
+        for (raw in listOf(singleLineNestedIf, multiLineNestedIf, singleLineOuterIf)) {
+            val issues = mutableListOf<String>()
+            assertEquals(expectedNestedTokens, tokenize(raw, issues))
+            assertEquals(emptyList(), issues)
+        }
+
+        // `else` branch following a closed top-level `@if` true branch must re-enter block-`@if`
+        // tracking so mid-line `:@if` conditions inside `else` are also skipped.
+        val elseBranchNestedIf =
+            """
+                /// Broken {@link Foo
+                /// @if (surface("a")) {
+                ///     :@see B
+                /// } else {
+                ///     :@param y ok :@if (surface("}")) { :@see A }
+                /// }
+            """
+                .trimIndent()
+        val elseIssues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Broken {@link Foo",
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "surface",
+                "PAREN_OPEN" to "(",
+                "STRING_LITERAL" to "\"a\"",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "B",
+                "BRACE_CLOSE" to "}",
+                "IF_TAG_ELSE" to "else",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "y ok",
+                "BLOCK_IF_TAG_START" to ":@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "surface",
+                "PAREN_OPEN" to "(",
+                "STRING_LITERAL" to "\"}\"",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "A",
+                "BRACE_CLOSE" to "}",
+                "BRACE_CLOSE" to "}",
+            ),
+            tokenize(elseBranchNestedIf, elseIssues),
+        )
+        assertEquals(emptyList(), elseIssues)
+
+        // Two-level nested `:@if` inside a top-level `@if`: closing the inner `:@if` must leave the
+        // outer `@if` active for a subsequent mid-line `:@if`.
+        val twoLevelsDeepNestedIf =
+            """
+                /// Broken {@link Foo
+                /// @if (surface("a")) {
+                ///     :@if (surface("b")) {
+                ///         :@see B
+                ///     }
+                ///     :@param y ok :@if (surface("}")) { :@see A }
+                /// }
+            """
+                .trimIndent()
+        val nestedIssues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Broken {@link Foo",
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "surface",
+                "PAREN_OPEN" to "(",
+                "STRING_LITERAL" to "\"a\"",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_IF_TAG_START" to ":@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "surface",
+                "PAREN_OPEN" to "(",
+                "STRING_LITERAL" to "\"b\"",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "B",
+                "BRACE_CLOSE" to "}",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "y ok",
+                "BLOCK_IF_TAG_START" to ":@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "surface",
+                "PAREN_OPEN" to "(",
+                "STRING_LITERAL" to "\"}\"",
+                "PAREN_CLOSE" to ")",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BLOCK_TAG_START" to ":@",
+                "BLOCK_TAG_NAME" to "see",
+                "DESCRIPTION" to "A",
+                "BRACE_CLOSE" to "}",
+                "BRACE_CLOSE" to "}",
+            ),
+            tokenize(twoLevelsDeepNestedIf, nestedIssues),
+        )
+        assertEquals(emptyList(), nestedIssues)
+    }
+
+    @Test
+    fun `mid-line bare @if does not skip condition when checking for closing inline brace`() {
+        val raw =
+            """
+                /// {@link Foo
+                /// @param x see @if ("}")
+                /// @return ok
+            """
+                .trimIndent()
+        val issues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "{@link Foo\n@param x see @if (\"}\")",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(raw, issues),
+        )
+        assertEquals(1, issues.size)
+        assertTrue(issues[0].contains("block tag '@param' cannot be used inside an inline tag"))
+    }
+
+    @Test
+    fun `unbalanced closing brace inside blockquote or list item does not close block @if`() {
+        for (marker in listOf(">", "-")) {
+            val raw =
+                """
+                    /// @if (flag(a)) {
+                    ///     :@return
+                    ///     $marker }
+                    ///     :@hide
+                    /// }
+                """
+                    .trimIndent()
+            val issues = mutableListOf<String>()
+            val tokens = tokenize(raw, issues)
+            assertEquals(emptyList(), issues, "marker=$marker")
+            assertTrue(tokens.any { it == ("BLOCK_TAG_NAME" to "hide") }, "marker=$marker")
+            assertEquals("BRACE_CLOSE" to "}", tokens.last(), "marker=$marker")
+        }
+    }
+
+    @Test
+    fun `top-level colon @if does not skip condition when checking for closing inline brace`() {
+        val raw =
+            """
+                /// {@link Foo
+                /// @param x see :@if (surface("}"))
+                /// @return ok
+            """
+                .trimIndent()
+        val issues = mutableListOf<String>()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "{@link Foo\n@param x see :@if (surface(\"}\"))",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(raw, issues),
+        )
+        assertEquals(1, issues.size)
+        assertTrue(issues[0].contains("block tag '@param' cannot be used inside an inline tag"))
     }
 }

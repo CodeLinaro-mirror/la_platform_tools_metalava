@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.source.markdown
 
 import com.android.tools.metalava.model.source.doc.isAsciiLetter
+import com.android.tools.metalava.model.source.doc.isHorizontalWhitespace
 
 /**
  * Map [offset] using binary search over packed `[dstStart, srcStart, length]` triples in [segments]
@@ -389,6 +390,79 @@ internal fun matchListItemMarker(
         padding = padding,
         isBlankAfterMarker = isBlankAfterMarker,
     )
+}
+
+/**
+ * Advance through a parenthesized `@if (<expr>)` condition in `[start, limit)` of [text] starting
+ * from [initialState] (`-1` when awaiting the opening `(`, or `> 0` for the active parenthesis
+ * nesting depth).
+ *
+ * Tracks nested `()` and skips double-quoted string literals (with `\"` / `\\` escapes, terminated
+ * by `\n` or `\r`). Stops before unquoted `{`, `}`, or [limit], resetting state to `0` on `{` or
+ * `}` (or when a non-`(` follows optional horizontal whitespace in state `-1`).
+ *
+ * Returns the updated `(offset, state)` packed as `(offset.toLong() shl 32) or (state.toLong() and
+ * 0xFFFF_FFFFL)`.
+ */
+internal fun advanceIfConditionParens(
+    text: String,
+    start: Int,
+    limit: Int,
+    initialState: Int,
+): Long {
+    var p = start
+    var state = initialState
+    if (state == -1) {
+        while (p < limit && isHorizontalWhitespace(text[p])) {
+            p++
+        }
+        if (p < limit) {
+            if (text[p] != '(') {
+                state = 0
+            } else {
+                p++
+                state = 1
+            }
+        }
+    }
+    while (p < limit && state > 0) {
+        when (text[p]) {
+            '(' -> {
+                state++
+                p++
+            }
+            ')' -> {
+                state--
+                p++
+            }
+            '"' -> {
+                p++
+                while (p < limit) {
+                    val sc = text[p]
+                    if (sc == '"') {
+                        p++
+                        break
+                    } else if (sc == '\n' || sc == '\r') {
+                        break
+                    } else if (sc == '\\') {
+                        p++
+                        if (p < limit && text[p] != '\n' && text[p] != '\r') {
+                            p++
+                        }
+                    } else {
+                        p++
+                    }
+                }
+            }
+            '{',
+            '}' -> {
+                state = 0
+                break
+            }
+            else -> p++
+        }
+    }
+    return (p.toLong() shl 32) or (state.toLong() and 0xFFFF_FFFFL)
 }
 
 /** CommonMark 0.30/0.31 §4.6 Type 6 HTML block tag names (including 0.31's `"search"`). */
