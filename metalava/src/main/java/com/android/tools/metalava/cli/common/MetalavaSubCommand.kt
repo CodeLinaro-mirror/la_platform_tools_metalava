@@ -51,11 +51,12 @@ abstract class MetalavaSubCommand(
             helpOptionNames = setOf("-h", "--help", "-?")
 
             // Override the help formatter to use metalava styling of the help.
-            helpFormatter =
+            setHelpFormatterCompat { loc ->
                 MetalavaHelpFormatter(
                     this@MetalavaSubCommand::terminal,
-                    localization,
+                    loc,
                 )
+            }
         }
     }
 }

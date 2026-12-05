@@ -17,6 +17,9 @@
 package com.android.tools.metalava.cli.common
 
 import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.output.HelpFormatter
+import com.github.ajalt.clikt.output.Localization
 
 // Temporary compatibility layer for incremental Clikt 3 -> Clikt 5 migration.
 // TODO(b/593758618): Inline and remove once Metalava, Android, and Google3 are all on Clikt 5.
@@ -55,3 +58,26 @@ abstract class CompatCliktCommand(
         treatUnknownOptionsAsArgs = treatUnknownOptionsAsArgs,
         hidden = hiddenFromHelp,
     )
+
+/**
+ * Configures the [HelpFormatter] using a factory lambda, bridging Clikt 3's eager
+ * `Context.Builder.helpFormatter` property to Clikt 5's lazy `(Context) -> HelpFormatter` lambda.
+ */
+internal fun Context.Builder.setHelpFormatterCompat(factory: (Localization) -> HelpFormatter) {
+    helpFormatter = factory(localization)
+}
+
+/**
+ * Configures JVM console output and `@argfile` expansion, bridging Clikt 3's `CliktConsole` /
+ * `expandArgumentFiles` to Clikt 5 `CoreCliktCommand`'s explicit `echoMessage`, `readArgumentFile`,
+ * `readEnvvar`, and `exitProcess` callbacks.
+ */
+internal fun Context.Builder.configureJvmEnvironmentCompat(
+    executionEnvironment: ExecutionEnvironment? = null,
+    expandArgFiles: Boolean = true,
+) {
+    if (executionEnvironment != null) {
+        console = MetalavaConsole(executionEnvironment)
+    }
+    expandArgumentFiles = expandArgFiles
+}

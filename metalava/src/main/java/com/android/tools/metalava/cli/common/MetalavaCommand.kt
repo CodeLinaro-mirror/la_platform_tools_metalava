@@ -71,13 +71,15 @@ open class MetalavaCommand(
 
     init {
         context {
-            console = MetalavaConsole(executionEnvironment)
+            // Do not re-expand @argfiles or re-print already-emitted root deprecation messages
+            // during the second-pass default subcommand dispatch.
+            configureJvmEnvironmentCompat(
+                executionEnvironment = executionEnvironment,
+                expandArgFiles = !isDispatchingDefaultCommand,
+            )
 
             localization = MetalavaLocalization()
 
-            // Do not re-expand @argfiles or re-print already-emitted root deprecation messages
-            // during the second-pass default subcommand dispatch.
-            expandArgumentFiles = !isDispatchingDefaultCommand
             printExtraMessages = !isDispatchingDefaultCommand
 
             /**
@@ -88,11 +90,12 @@ open class MetalavaCommand(
             helpOptionNames = emptySet()
 
             // Override the help formatter to use Metalava's special formatter.
-            helpFormatter =
+            setHelpFormatterCompat { loc ->
                 MetalavaHelpFormatter(
                     { common.terminal },
-                    localization,
+                    loc,
                 )
+            }
         }
 
         // Print the version number if requested.

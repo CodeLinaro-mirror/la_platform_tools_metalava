@@ -91,6 +91,8 @@ open class EarlyOptions : MetalavaOptionGroup() {
     private class EarlyOptionCommand : CompatCliktCommand(treatUnknownOptionsAsArgs = true) {
         init {
             context {
+                configureJvmEnvironmentCompat(expandArgFiles = true)
+
                 // Ignore help options.
                 helpOptionNames = emptySet()
             }

@@ -28,6 +28,7 @@ import com.android.tools.metalava.cli.common.MetalavaCliktCommand
 import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
 import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.buildDefinitionListHelp
+import com.android.tools.metalava.cli.common.setHelpFormatterCompat
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
 import com.android.tools.metalava.model.text.CustomizableProperty
@@ -54,7 +55,7 @@ class HelpCommand :
                     }
                 }
 
-            helpFormatter = MetalavaHelpFormatter(this@HelpCommand::terminal, localization)
+            setHelpFormatterCompat { loc -> MetalavaHelpFormatter(this@HelpCommand::terminal, loc) }
 
             // Help options make no sense on a help command.
             helpOptionNames = emptySet()
