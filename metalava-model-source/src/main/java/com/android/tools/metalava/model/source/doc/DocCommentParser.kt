@@ -21,6 +21,8 @@ import com.android.tools.metalava.model.parser.TokenStream
 import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.javadoc.ExprBuilder
 import com.android.tools.metalava.model.source.javadoc.TokenIssueReporter
+import com.android.tools.metalava.model.source.markdown.MarkdownCommentLexer
+import com.android.tools.metalava.model.source.markdown.NormalizedMarkdownText
 import kotlin.text.isWhitespace
 
 /**
@@ -43,7 +45,10 @@ private constructor(
     /** Full source text containing the documentation comment. */
     private val text: String,
 
-    /** Coarse token stream produced by [DocCommentLexer] for the comment body. */
+    /**
+     * Coarse token stream produced by [DocCommentLexer] or [MarkdownCommentLexer] for the comment
+     * body.
+     */
     private val tokenStream: TokenStream,
 
     /** Reporter for documentation issues found while parsing block tags and descriptions. */
@@ -138,7 +143,7 @@ private constructor(
         blockTagSections: MutableList<BlockTagSection>,
         active: Boolean,
     ) {
-        // Skip BLOCK_TAG_START ('@' or ':@'); DocCommentLexer always pairs it with an immediately
+        // Skip BLOCK_TAG_START ('@' or ':@'); the lexer always pairs it with an immediately
         // following BLOCK_TAG_NAME token.
         tokenStream.consume()
 
@@ -378,6 +383,35 @@ private constructor(
             reporter: DocumentationIssueReporter,
             format: DocCommentFormat = DocCommentFormat.JAVADOC,
         ): DocComment {
+            if (format == DocCommentFormat.MARKDOWN) {
+                if (text.isBlank()) {
+                    return DefaultDocComment(
+                        context,
+                        ContentSupplier.NULL,
+                        emptyList(),
+                        noComment = true,
+                        format = DocCommentFormat.MARKDOWN,
+                    )
+                }
+                val stripIndent = NormalizedMarkdownText.computeStripIndent(text)
+                val lexer =
+                    MarkdownCommentLexer(
+                        text = text,
+                        startInclusive = 0,
+                        endExclusive = text.length,
+                        reporter = reporter,
+                        stripIndent = stripIndent,
+                    )
+                return DocCommentParser(
+                        context = context,
+                        text = text,
+                        tokenStream = lexer.tokenize(),
+                        reporter = reporter,
+                        format = DocCommentFormat.MARKDOWN,
+                    )
+                    .parse()
+            }
+
             val length = text.length
 
             // Trim any whitespace from the start as well as the start token `/**` (if any).
