@@ -51,5 +51,6 @@ setUpVerifyPublishedArtifactsTask(
             "ParseError",
             "HiddenSuperclass",
             "Todo",
+            "ForbiddenTag",
         ),
 )

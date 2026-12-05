@@ -27,10 +27,6 @@ object Issues : IssueSet() {
 
     // Metalava warnings (not from doclava)
 
-    val INVALID_FEATURE_ENFORCEMENT by issue(Severity.ERROR, Category.DOCUMENTATION)
-
-    val MISSING_PERMISSION by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val MULTIPLE_THREAD_ANNOTATIONS by issue(Severity.ERROR, Category.DOCUMENTATION)
     val ANNOTATION_EXTRACTION by issue(Severity.ERROR)
     val SUPERFLUOUS_PREFIX by issue(Severity.WARNING)
     val HIDDEN_TYPEDEF_CONSTANT by issue(Severity.ERROR)
@@ -42,11 +38,8 @@ object Issues : IssueSet() {
 
     val INVALID_NULLABILITY_ANNOTATION by issue(Severity.ERROR)
     val INVALID_NULLABILITY_ANNOTATION_WARNING by issue(Severity.WARNING)
-    val FORBIDDEN_TAG by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val MISSING_COLUMN by issue(Severity.WARNING, Category.DOCUMENTATION)
 
     val MULTIPLE_FLAGGING by issue(Severity.ERROR, Category.API_LINT)
-    val MISSING_ENVIRONMENTS_VALUE by issue(Severity.ERROR, Category.API_LINT)
 
     /**
      * Reported when an API element was added in an older SDK extension version but is missing from

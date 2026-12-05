@@ -182,7 +182,7 @@ class DocAnalyzer(
                     // don't occur yet, right?
                     if (findThreadAnnotations(annotations).size > 1) {
                         reporter.report(
-                            Issues.MULTIPLE_THREAD_ANNOTATIONS,
+                            DocAnalyzerIssues.MULTIPLE_THREAD_ANNOTATIONS,
                             item,
                             "Found more than one threading annotation on $item; " +
                                 "the auto-doc feature does not handle this correctly"
@@ -422,7 +422,7 @@ class DocAnalyzer(
                                 } else resolvedField
                             if (field == null) {
                                 reporter.report(
-                                    Issues.MISSING_PERMISSION,
+                                    DocAnalyzerIssues.MISSING_PERMISSION,
                                     item,
                                     "Cannot find permission field for ${value.toValueString()} required by $item (may be hidden or removed)"
                                 )
@@ -431,7 +431,7 @@ class DocAnalyzer(
                                 sb.append(
                                     linkToField(item, field) {
                                         reporter.report(
-                                            Issues.MISSING_PERMISSION,
+                                            DocAnalyzerIssues.MISSING_PERMISSION,
                                             item,
                                             "Permission $value required by $item is hidden or removed"
                                         )
@@ -526,7 +526,7 @@ class DocAnalyzer(
                     val featureField =
                         if (field == null) {
                             reporter.report(
-                                Issues.MISSING_PERMISSION,
+                                DocAnalyzerIssues.MISSING_PERMISSION,
                                 item,
                                 "Cannot find feature field for ${value.toValueString()} required by $item (may be hidden or removed)"
                             )
@@ -535,7 +535,7 @@ class DocAnalyzer(
                             val displayText = "${field.containingClass.simpleName}#${field.name}"
                             linkToField(item, field, label = displayText) {
                                 reporter.report(
-                                    Issues.MISSING_PERMISSION,
+                                    DocAnalyzerIssues.MISSING_PERMISSION,
                                     item,
                                     "Feature field ${value.toValueString()} required by $item is hidden or removed"
                                 )
@@ -553,7 +553,7 @@ class DocAnalyzer(
                     val (qualifiedClassName, className, methodName) =
                         if (match == null) {
                             reporter.report(
-                                Issues.INVALID_FEATURE_ENFORCEMENT,
+                                DocAnalyzerIssues.INVALID_FEATURE_ENFORCEMENT,
                                 item,
                                 "Invalid 'enforcement' value '$enforcement', must be of the form <qualified-class>#<method-name>, using default"
                             )
@@ -611,7 +611,7 @@ class DocAnalyzer(
 
                     if (environmentsValue == null) {
                         reporter.report(
-                            Issues.MISSING_ENVIRONMENTS_VALUE,
+                            DocAnalyzerIssues.MISSING_ENVIRONMENTS_VALUE,
                             item,
                             "Missing 'environments' value for @RestrictedForEnvironment annotation"
                         )
@@ -652,7 +652,7 @@ class DocAnalyzer(
                     sb.append("")
                     if (field == null) {
                         reporter.report(
-                            Issues.MISSING_COLUMN,
+                            DocAnalyzerIssues.MISSING_COLUMN,
                             item,
                             "Cannot find feature field for ${value.toValueString()} required by $item (may be hidden or removed)"
                         )
@@ -662,7 +662,7 @@ class DocAnalyzer(
                         sb.append(
                             linkToField(item, field, label = displayText) {
                                 reporter.report(
-                                    Issues.MISSING_COLUMN,
+                                    DocAnalyzerIssues.MISSING_COLUMN,
                                     item,
                                     "Feature field ${value.toValueString()} required by $item is hidden or removed"
                                 )
@@ -800,9 +800,9 @@ class DocAnalyzer(
     /**
      * Add [blockTagType] with [content] to the [item]'s [SelectableItem.documentation].
      *
-     * If there is an existing [blockTagType] then an [Issues.FORBIDDEN_TAG] error will be reported,
-     * and it will be removed. Irrespective of that a new [blockTagType] will be added with some
-     * simple textual content.
+     * If there is an existing [blockTagType] then a [DocAnalyzerIssues.FORBIDDEN_TAG] error will be
+     * reported, and it will be removed. Irrespective of that a new [blockTagType] will be added
+     * with some simple textual content.
      */
     private fun addUniqueVersionBlockTag(
         item: SelectableItem,
@@ -814,7 +814,7 @@ class DocAnalyzer(
         // Report an issue if [blockTagType] is present in the sources.
         if (documentation.hasBlockTagOfType(blockTagType)) {
             reporter.report(
-                Issues.FORBIDDEN_TAG,
+                DocAnalyzerIssues.FORBIDDEN_TAG,
                 item,
                 "Documentation should not specify @$blockTagType " +
                     "manually; it's computed and injected at build time by $PROGRAM_NAME"
