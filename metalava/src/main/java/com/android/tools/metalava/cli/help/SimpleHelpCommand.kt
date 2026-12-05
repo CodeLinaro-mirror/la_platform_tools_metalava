@@ -17,6 +17,7 @@
 package com.android.tools.metalava.cli.help
 
 import com.android.tools.metalava.cli.common.CompatCliktCommand
+import com.android.tools.metalava.cli.common.formattedHelpCompat
 import com.android.tools.metalava.cli.common.stdout
 import com.github.ajalt.clikt.core.context
 
@@ -33,6 +34,6 @@ class SimpleHelpCommand(name: String, help: String) :
     }
 
     override fun run() {
-        stdout.println(getFormattedHelp())
+        stdout.println(formattedHelpCompat())
     }
 }

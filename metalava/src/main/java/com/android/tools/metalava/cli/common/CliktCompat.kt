@@ -18,6 +18,10 @@ package com.android.tools.metalava.cli.common
 
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.NoSuchOption
+import com.github.ajalt.clikt.core.PrintHelpMessage
+import com.github.ajalt.clikt.core.PrintMessage
+import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.output.HelpFormatter
 import com.github.ajalt.clikt.output.Localization
 
@@ -58,6 +62,43 @@ abstract class CompatCliktCommand(
         treatUnknownOptionsAsArgs = treatUnknownOptionsAsArgs,
         hidden = hiddenFromHelp,
     )
+
+/**
+ * Parses [argv] and invokes this command.
+ *
+ * Uses a distinct name from `parse` because `parse` is a member method in Clikt 3 and an extension
+ * function in Clikt 5.
+ */
+internal fun MetalavaCliktCommand.parseClikt(argv: Array<String>) {
+    parse(argv)
+}
+
+/** Creates a [PrintHelpMessage] for this command. */
+internal fun MetalavaCliktCommand.printHelpMessageCompat(error: Boolean = false): PrintHelpMessage =
+    PrintHelpMessage(this, error)
+
+/** Returns the formatted help text for this command. */
+internal fun MetalavaCliktCommand.formattedHelpCompat(): String = getFormattedHelp()
+
+/** Returns the formatted help text for a caught [PrintHelpMessage]. */
+@Suppress("UNUSED_PARAMETER")
+internal fun PrintHelpMessage.formattedHelpCompat(fallbackCommand: MetalavaCliktCommand): String =
+    command.getFormattedHelp()
+
+/** Exit code associated with a caught [PrintMessage]. */
+internal val PrintMessage.exitCodeCompat: Int
+    get() = if (error) 1 else 0
+
+/** Formats a [UsageError] with its usage line and error message. */
+internal fun MetalavaCliktCommand.formatUsageErrorCompat(e: UsageError): String = e.helpMessage()
+
+/** Formats a [NoSuchOption] error along with the full help for the failing command. */
+internal fun MetalavaCliktCommand.formatNoSuchOptionErrorCompat(e: NoSuchOption): String =
+    buildString {
+        val errorContext = e.context ?: currentContext
+        e.message?.let { append(errorContext.localization.usageError(it)).append("\n\n") }
+        append(errorContext.command.getFormattedHelp())
+    }
 
 /**
  * Configures the [HelpFormatter] using a factory lambda, bridging Clikt 3's eager

@@ -82,7 +82,7 @@ open class EarlyOptions : MetalavaOptionGroup() {
          */
         fun parse(args: Array<String>): EarlyOptions {
             val command = EarlyOptionCommand()
-            command.parse(args)
+            command.parseClikt(args)
             return command.earlyOptions
         }
     }

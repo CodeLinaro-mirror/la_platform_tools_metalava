@@ -227,55 +227,43 @@ open class MetalavaCommand(
         try {
             pendingDefaultCommandArgs = null
             isDispatchingDefaultCommand = false
-            parse(args)
+            parseClikt(args)
 
             val defaultArgs = pendingDefaultCommandArgs
             if (defaultArgs != null) {
                 pendingDefaultCommandArgs = null
                 isDispatchingDefaultCommand = true
                 try {
-                    parse(defaultArgs)
+                    parseClikt(defaultArgs)
                 } finally {
                     isDispatchingDefaultCommand = false
                 }
             }
         } catch (e: PrintHelpMessage) {
             throw MetalavaCliException(
-                stdout = e.command.getFormattedHelp(),
-                exitCode = if (e.error) 1 else 0
+                stdout = e.formattedHelpCompat(this),
+                exitCode = if (e.error) 1 else 0,
             )
         } catch (e: PrintMessage) {
             throw MetalavaCliException(
                 stdout = e.message ?: "",
-                exitCode = if (e.error) 1 else 0,
+                exitCode = e.exitCodeCompat,
                 cause = e,
             )
         } catch (e: NoSuchOption) {
-            val message = createNoSuchOptionErrorMessage(e)
+            val message = formatNoSuchOptionErrorCompat(e)
             throw MetalavaCliException(
                 stderr = message,
                 exitCode = e.statusCode,
                 cause = e,
             )
         } catch (e: UsageError) {
-            val message = e.helpMessage()
+            val message = formatUsageErrorCompat(e)
             throw MetalavaCliException(
                 stderr = message,
                 exitCode = e.statusCode,
                 cause = e,
             )
-        }
-    }
-
-    /**
-     * Create an error message that incorporates the specific usage error as well as providing
-     * documentation for all the available options.
-     */
-    private fun createNoSuchOptionErrorMessage(e: UsageError): String {
-        return buildString {
-            val errorContext = e.context ?: currentContext
-            e.message?.let { append(errorContext.localization.usageError(it)).append("\n\n") }
-            append(errorContext.command.getFormattedHelp())
         }
     }
 
@@ -345,7 +333,7 @@ open class MetalavaCommand(
         val remainingArgs = flags.toTypedArray()
         // Output help and exit if requested.
         if (showHelp || remainingArgs.contains("-?")) {
-            throw PrintHelpMessage(this)
+            throw printHelpMessageCompat()
         }
     }
 

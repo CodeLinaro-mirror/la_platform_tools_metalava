@@ -433,7 +433,7 @@ class IssueReportingOptionsTest :
 
                         override fun run() {}
                     }
-                    .apply { parse(emptyArray()) }
+                    .apply { parseClikt(emptyArray()) }
             val baselineOptions =
                 parsed.commonBaseline.compute(
                     sourceOptions = parsed.source,

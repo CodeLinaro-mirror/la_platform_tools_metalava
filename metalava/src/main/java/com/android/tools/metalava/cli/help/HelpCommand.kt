@@ -28,6 +28,7 @@ import com.android.tools.metalava.cli.common.MetalavaCliktCommand
 import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
 import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.buildDefinitionListHelp
+import com.android.tools.metalava.cli.common.formattedHelpCompat
 import com.android.tools.metalava.cli.common.setHelpFormatterCompat
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
@@ -71,7 +72,7 @@ class HelpCommand :
 
     override fun run() {
         if (currentContext.invokedSubcommand == null) {
-            stdout.println(getFormattedHelp())
+            stdout.println(formattedHelpCompat())
         }
     }
 }
