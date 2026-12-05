@@ -600,15 +600,18 @@ fun ParameterHolder.compositeSideEffectOption(
             .flatMap { option -> option.names.map { it to option }.asSequence() }
             .toMap()
     val names = optionByName.keys.toTypedArray()
-    val help = constructCompositeOptionHelp(optionByName.values.map { it.optionHelp })
-    return sideEffectOption(
+    return sideEffectOptionWithLazyHelp(
         names = names,
-        help = help,
+        helpProvider = { context ->
+            constructCompositeOptionHelp(
+                optionByName.values.map { it.optionHelpCompat(context) },
+            )
+        },
         action = {
             val option = optionByName[name]!!
             val action = option.action
             this.action(it)
-        }
+        },
     )
 }
 

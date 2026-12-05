@@ -19,11 +19,13 @@ package com.android.tools.metalava.cli.common
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.NoSuchOption
+import com.github.ajalt.clikt.core.ParameterHolder
 import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.PrintMessage
 import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.output.HelpFormatter
 import com.github.ajalt.clikt.output.Localization
+import com.github.ajalt.clikt.parameters.options.Option as CliktOption
 
 // Temporary compatibility layer for incremental Clikt 3 -> Clikt 5 migration.
 // TODO(b/593758618): Inline and remove once Metalava, Android, and Google3 are all on Clikt 5.
@@ -122,3 +124,41 @@ internal fun Context.Builder.configureJvmEnvironmentCompat(
     }
     expandArgumentFiles = expandArgFiles
 }
+
+/**
+ * Creates a [SideEffectOption] whose help text may depend on the Clikt [Context] (required in Clikt
+ * 5 where `Option.optionHelp(context)` is a method rather than a property).
+ */
+internal fun ParameterHolder.sideEffectOptionWithLazyHelp(
+    names: Array<out String>,
+    helpProvider: (Context?) -> String,
+    action: SideEffectAction,
+): SideEffectOption = sideEffectOption(names = names, help = helpProvider(null), action = action)
+
+/** Returns the help text of this [CliktOption]. */
+@Suppress("UNUSED_PARAMETER")
+internal fun CliktOption.optionHelpCompat(context: Context?): String = optionHelp
+
+/** Returns `true` if this option accepts multiple values per invocation. */
+internal val HelpFormatter.ParameterHelp.Option.isRepeatableCompat: Boolean
+    get() = nvalues > 1
+
+/** Constructs a [HelpFormatter.ParameterHelp.Option] in tests across Clikt 3 and Clikt 5. */
+internal fun createOptionHelpParamCompat(
+    names: Set<String>,
+    secondaryNames: Set<String> = emptySet(),
+    metavar: String? = null,
+    help: String = "",
+    nvalues: Int = 0,
+    tags: Map<String, String> = emptyMap(),
+    groupName: String? = null,
+): HelpFormatter.ParameterHelp.Option =
+    HelpFormatter.ParameterHelp.Option(
+        names = names,
+        secondaryNames = secondaryNames,
+        metavar = metavar,
+        help = help,
+        nvalues = nvalues,
+        tags = tags,
+        groupName = groupName,
+    )

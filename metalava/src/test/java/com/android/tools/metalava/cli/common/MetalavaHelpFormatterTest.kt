@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.cli.common
 
-import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -32,23 +31,13 @@ class MetalavaHelpFormatterTest {
 
         val parameters =
             listOf(
-                ParameterHelp.Option(
+                createOptionHelpParamCompat(
                     names = setOf(exactFitName),
-                    secondaryNames = emptySet(),
-                    metavar = null,
                     help = "Fits on same line.",
-                    nvalues = 0,
-                    tags = emptyMap(),
-                    groupName = null,
                 ),
-                ParameterHelp.Option(
+                createOptionHelpParamCompat(
                     names = setOf(overflowName),
-                    secondaryNames = emptySet(),
-                    metavar = null,
                     help = "Starts on next line.",
-                    nvalues = 0,
-                    tags = emptyMap(),
-                    groupName = null,
                 ),
             )
 
@@ -76,14 +65,9 @@ class MetalavaHelpFormatterTest {
         val formatter = MetalavaHelpFormatter({ stylingTerminal }, MetalavaLocalization())
         val parameters =
             listOf(
-                ParameterHelp.Option(
+                createOptionHelpParamCompat(
                     names = setOf("-h", "--help"),
-                    secondaryNames = emptySet(),
-                    metavar = null,
                     help = "Show this message and exit",
-                    nvalues = 0,
-                    tags = emptyMap(),
-                    groupName = null,
                 ),
             )
 

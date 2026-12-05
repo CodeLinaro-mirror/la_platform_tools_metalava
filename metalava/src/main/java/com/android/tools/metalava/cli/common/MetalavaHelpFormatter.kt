@@ -324,7 +324,7 @@ internal open class MetalavaHelpFormatter(
     /** Formats the optional metavar suffix for an [Option]. */
     private fun optionMetavar(option: Option): String {
         val metavar = option.metavar ?: return ""
-        return if (option.nvalues > 1) " $metavar..." else " $metavar"
+        return if (option.isRepeatableCompat) " $metavar..." else " $metavar"
     }
 
     /** Styles [help] for enum definitions and appends any visible help [tags]. */
