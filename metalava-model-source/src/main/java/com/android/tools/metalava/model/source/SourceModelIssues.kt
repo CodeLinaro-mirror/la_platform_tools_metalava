@@ -235,13 +235,16 @@ object SourceModelIssues : IssueSet() {
             suppression = SuppressionMode.BASELINE_AND_CLI,
         )
 
-    /** Reported when using unsupported doc tags such as `@doconly`. */
+    /**
+     * Reported when using unsupported doc tags such as `@doconly`, or `@hide` / `@removed` in
+     * Markdown documentation comments.
+     */
     val UNSUPPORTED_DOC_TAG by
         issue(
             Severity.ERROR,
             Category.DOCUMENTATION,
             summary =
-                "Javadoc uses the removed `@doconly` block tag instead of a configured annotation",
+                "Doc comment uses the removed `@doconly` tag, or `@hide` / `@removed` in Markdown",
             suppression = SuppressionMode.BASELINE_AND_CLI,
         )
 }

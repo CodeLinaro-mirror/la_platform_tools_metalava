@@ -315,13 +315,24 @@ private constructor(
             )
         }
 
-        blockTagType.errorProvider?.let { errorProvider ->
-            errorProvider(tagTypeName).let { error ->
-                reporter.report(
-                    error.issue,
-                    error.message,
-                    position,
-                )
+        if (
+            format == DocCommentFormat.MARKDOWN &&
+                (tagTypeName == "hide" || tagTypeName == "removed")
+        ) {
+            reporter.report(
+                SourceModelIssues.UNSUPPORTED_DOC_TAG,
+                "Use of '@$tagTypeName' is not supported in Markdown documentation comments",
+                position,
+            )
+        } else {
+            blockTagType.errorProvider?.let { errorProvider ->
+                errorProvider(tagTypeName).let { error ->
+                    reporter.report(
+                        error.issue,
+                        error.message,
+                        position,
+                    )
+                }
             }
         }
 

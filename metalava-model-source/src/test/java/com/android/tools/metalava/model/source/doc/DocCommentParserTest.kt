@@ -1077,6 +1077,40 @@ class DocCommentParserTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `Test Markdown reports UnsupportedDocTag for surface tags`() {
+        val raw =
+            """
+                /// Summary.
+                ///
+                /// ```
+                /// @hide
+                /// @removed
+                /// ```
+                ///
+                /// @hide
+                /// @removed
+                /// @doconly
+            """
+                .trimIndent()
+
+        val context = createDocContext(text = raw)
+        DocCommentParser.parseText(
+            context = context,
+            text = raw,
+            reporter = context.reporter,
+            format = DocCommentFormat.MARKDOWN,
+        )
+
+        assertJavadocParserIssues(
+            """
+                8:6: Use of '@hide' is not supported in Markdown documentation comments [UnsupportedDocTag]
+                9:6: Use of '@removed' is not supported in Markdown documentation comments [UnsupportedDocTag]
+                10:6: Use of '@doconly' is no longer supported, use an <api-surfaces>/<doc-only> configured annotation [UnsupportedDocTag]
+            """
+        )
+    }
+
+    @Test
     fun `Test Markdown format Stage 1 dispatch`() {
         val emptyContext = createDocContext("")
         val emptyComment =

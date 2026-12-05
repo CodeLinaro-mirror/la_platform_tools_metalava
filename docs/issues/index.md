@@ -278,7 +278,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [Todo](Todo.md) | `error` | API documentation contains an unresolved `TODO` marker |
 | [UnclosedInlineTag](UnclosedInlineTag.md) | `error` | An inline Javadoc tag `{@...` is missing its closing brace `}` |
 | [UnresolvedLink](UnresolvedLink.md) | `warning_error_when_new` | A `{@link}`, `{@linkplain}`, `@see`, or `@throws` target cannot be resolved |
-| [UnsupportedDocTag](UnsupportedDocTag.md) | `error` | Javadoc uses the removed `@doconly` block tag instead of a configured annotation |
+| [UnsupportedDocTag](UnsupportedDocTag.md) | `error` | Doc comment uses the removed `@doconly` tag, or `@hide` / `@removed` in Markdown |
 
 ## Default
 
