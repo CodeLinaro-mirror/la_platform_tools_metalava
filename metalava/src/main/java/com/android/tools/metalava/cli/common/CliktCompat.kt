@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.cli.common
 
-import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.CoreCliktCommand
 
 // Temporary compatibility layer for incremental Clikt 3 -> Clikt 5 migration.
@@ -27,27 +26,3 @@ import com.github.ajalt.clikt.core.CoreCliktCommand
  * Clikt 5).
  */
 typealias MetalavaCliktCommand = CoreCliktCommand
-
-/**
- * Temporary base class bridging Clikt 3's `CliktCommand` constructor parameters to Clikt 5's
- * [CoreCliktCommand] overridable methods and properties.
- */
-abstract class CompatCliktCommand(
-    help: String = "",
-    epilog: String = "",
-    name: String? = null,
-    override val invokeWithoutSubcommand: Boolean = false,
-    override val printHelpOnEmptyArgs: Boolean = false,
-    override val helpTags: Map<String, String> = emptyMap(),
-    override val autoCompleteEnvvar: String? = "",
-    override val allowMultipleSubcommands: Boolean = false,
-    override val treatUnknownOptionsAsArgs: Boolean = false,
-    override val hiddenFromHelp: Boolean = false,
-) : CoreCliktCommand(name = name) {
-    private val commandHelpText: String = help
-    private val commandHelpEpilogText: String = epilog
-
-    override fun help(context: Context): String = commandHelpText
-
-    override fun helpEpilog(context: Context): String = commandHelpEpilogText
-}

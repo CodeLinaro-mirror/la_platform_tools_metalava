@@ -31,6 +31,7 @@ import com.android.tools.metalava.reporter.Issues.Category
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.Report
 import com.android.tools.metalava.reporter.Severity
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import java.nio.file.Path
@@ -435,7 +436,7 @@ class IssueReportingOptionsTest :
             // Verify CommonBaselineOptions forwards the computed IssueRegistry into
             // Baseline.Config.
             val parsed =
-                object : CompatCliktCommand() {
+                object : CoreCliktCommand() {
                         val commonBaseline by CommonBaselineOptions()
                         val source by SourceOptions()
 
@@ -504,7 +505,7 @@ class IssueReportingOptionsTest :
 
     private fun parseCommonOptions(vararg args: String): CommonOptions =
         CommonOptions().also {
-            object : CompatCliktCommand() {
+            object : CoreCliktCommand() {
                     val common by it
 
                     override fun run() {}

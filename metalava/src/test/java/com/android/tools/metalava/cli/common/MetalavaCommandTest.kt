@@ -20,6 +20,7 @@ import androidx.tracing.Tracer
 import com.android.tools.metalava.Driver
 import com.android.tools.metalava.cli.help.HelpCommand
 import com.android.tools.metalava.cli.help.IssuesCommand
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.findOrSetObject
 import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.parameters.arguments.argument
@@ -99,7 +100,7 @@ class MetalavaCommandTest :
         val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
 
         val subCommand =
-            object : CompatCliktCommand(name = "sub") {
+            object : CoreCliktCommand(name = "sub") {
                 override fun run() {
                     TODO("Not yet implemented")
                 }
@@ -212,7 +213,7 @@ $separator
         }
     }
 
-    private class FailCommand : CompatCliktCommand() {
+    private class FailCommand : CoreCliktCommand() {
         override fun run() {
             cliError("fail")
         }
@@ -285,12 +286,8 @@ Sub-commands:
 
     /** Test subcommand used to verify default-subcommand dispatch and context propagation. */
     private class RecordingDefaultCommand(
-        printHelpOnEmptyArgs: Boolean = false,
-    ) :
-        CompatCliktCommand(
-            name = "sub",
-            printHelpOnEmptyArgs = printHelpOnEmptyArgs,
-        ) {
+        override val printHelpOnEmptyArgs: Boolean = false,
+    ) : CoreCliktCommand(name = "sub") {
         val value by option("--value")
         val positionalArgs by argument().multiple()
 

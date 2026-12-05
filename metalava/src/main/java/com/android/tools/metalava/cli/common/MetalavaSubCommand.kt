@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.cli.common
 
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.context
 
 /** Base class for all sub-commands of [MetalavaCommand]. */
@@ -27,15 +29,14 @@ abstract class MetalavaSubCommand(
      * This is on by default as most sub-commands are expected to require some arguments, The only
      * exception is `version`.
      */
-    printHelpOnEmptyArgs: Boolean = true,
+    override val printHelpOnEmptyArgs: Boolean = true,
     /** Whether to allow more than one subcommand of this command to be run in one invocation. */
-    allowMultipleSubcommands: Boolean = false,
-) :
-    CompatCliktCommand(
-        help = help,
-        printHelpOnEmptyArgs = printHelpOnEmptyArgs,
-        allowMultipleSubcommands = allowMultipleSubcommands,
-    ) {
+    override val allowMultipleSubcommands: Boolean = false,
+) : CoreCliktCommand() {
+
+    private val commandHelp: String = help
+
+    override fun help(context: Context): String = commandHelp
 
     init {
         context {

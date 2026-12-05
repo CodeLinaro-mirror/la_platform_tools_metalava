@@ -59,21 +59,22 @@ open class MetalavaCommand(
      */
     private val defaultCommandName: String? = null,
     internal val tracer: Tracer,
-) :
-    CompatCliktCommand(
-        // Gather all the options and arguments into a list so that they can be handled by some
-        // non-Clikt option processor which it is assumed that the default command, if specified,
-        // has.
-        treatUnknownOptionsAsArgs = defaultCommandName != null,
-        // Call run on this command even if no sub-command is provided.
-        invokeWithoutSubcommand = true,
-        help =
-            """
+) : CoreCliktCommand() {
+
+    // Gather all the options and arguments into a list so that they can be handled by some
+    // non-Clikt option processor which it is assumed that the default command, if specified, has.
+    override val treatUnknownOptionsAsArgs: Boolean
+        get() = defaultCommandName != null
+
+    // Call run on this command even if no sub-command is provided.
+    override val invokeWithoutSubcommand: Boolean = true
+
+    override fun help(context: Context): String =
+        """
             Extracts metadata from source code to generate artifacts such as the signature files,
             the SDK stub files, external annotations etc.
         """
-                .trimIndent(),
-    ) {
+            .trimIndent()
 
     private val stdout = executionEnvironment.stdout
     private val stderr = executionEnvironment.stderr

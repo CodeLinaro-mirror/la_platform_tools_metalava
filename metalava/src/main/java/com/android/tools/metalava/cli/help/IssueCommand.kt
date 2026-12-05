@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.cli.help
 
-import com.android.tools.metalava.cli.common.CompatCliktCommand
 import com.android.tools.metalava.cli.common.Terminal
 import com.android.tools.metalava.cli.common.TerminalColor
 import com.android.tools.metalava.cli.common.stdout
@@ -26,6 +25,8 @@ import com.android.tools.metalava.reporter.Issues.Category
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.Severity
 import com.android.tools.metalava.reporter.SuppressionMode
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.context
 import java.util.Locale
 
@@ -33,16 +34,15 @@ import java.util.Locale
 class IssueCommand(
     val issue: Issue,
     private val issueRegistry: IssueRegistry = IssueRegistry.default,
-) :
-    CompatCliktCommand(
-        name = issue.name,
-        help =
-            formatDataColumns(
-                issue.category.name.lowercase(Locale.US),
-                issue.defaultLevel.name.lowercase(Locale.US),
-                useNonBreakingSpace = true,
-            ),
-    ) {
+) : CoreCliktCommand(name = issue.name) {
+
+    override fun help(context: Context): String =
+        formatDataColumns(
+            issue.category.name.lowercase(Locale.US),
+            issue.defaultLevel.name.lowercase(Locale.US),
+            useNonBreakingSpace = true,
+        )
+
     init {
         context {
             // Help options make no sense on a help command.

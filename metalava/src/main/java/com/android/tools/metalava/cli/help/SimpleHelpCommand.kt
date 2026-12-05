@@ -16,15 +16,17 @@
 
 package com.android.tools.metalava.cli.help
 
-import com.android.tools.metalava.cli.common.CompatCliktCommand
 import com.android.tools.metalava.cli.common.stdout
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.context
 
-class SimpleHelpCommand(name: String, help: String) :
-    CompatCliktCommand(
-        name = name,
-        help = help,
-    ) {
+class SimpleHelpCommand(name: String, help: String) : CoreCliktCommand(name = name) {
+
+    private val commandHelp: String = help
+
+    override fun help(context: Context): String = commandHelp
+
     init {
         context {
             // Help options make no sense on a help command.

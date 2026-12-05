@@ -16,25 +16,27 @@
 
 package com.android.tools.metalava.cli.internal
 
-import com.android.tools.metalava.cli.common.CompatCliktCommand
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.cli.common.existingDir
 import com.android.tools.metalava.cli.common.newDir
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.parameters.arguments.argument
 import java.io.File
 
 /** See [RewriteAnnotations] for more details. */
-class MakeAnnotationsPackagePrivateCommand :
-    CompatCliktCommand(
-        printHelpOnEmptyArgs = true,
-        hiddenFromHelp = true,
-        help =
-            """
-                For a source directory full of annotation sources, generates corresponding package
-                private versions of the same annotations in the target directory.
-            """
-                .trimIndent(),
-    ) {
+class MakeAnnotationsPackagePrivateCommand : CoreCliktCommand() {
+
+    override val printHelpOnEmptyArgs: Boolean = true
+
+    override val hiddenFromHelp: Boolean = true
+
+    override fun help(context: Context): String =
+        """
+            For a source directory full of annotation sources, generates corresponding package
+            private versions of the same annotations in the target directory.
+        """
+            .trimIndent()
 
     private val sourceDir by
         argument(
