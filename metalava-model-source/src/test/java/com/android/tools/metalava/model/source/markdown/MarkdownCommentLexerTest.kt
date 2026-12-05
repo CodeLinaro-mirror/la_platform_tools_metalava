@@ -748,6 +748,75 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
             ),
             tokenize(lazySetext),
         )
+
+        val htmlBlocks =
+            """
+                /// <!-- single line -->
+                ///     @Override
+                /// <!--
+                /// @Override
+                /// -->
+                /// <pre>
+                /// @Override
+                /// </pre>
+                /// <?xml
+                /// @Override
+                /// ?>
+                /// <!doctype html
+                /// @Override
+                /// >
+                ///     @Deprecated
+                /// <![CDATA[
+                /// @Override
+                /// ]]>
+                /// @param x ok
+            """
+                .trimIndent()
+        val expectedHtmlDesc =
+            htmlBlocks.lines().dropLast(1).joinToString("\n") { it.removePrefix("/// ") }
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to expectedHtmlDesc,
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x ok",
+            ),
+            tokenize(htmlBlocks),
+        )
+
+        // Counterfactual: HTML block Types 6-7 do not swallow a following block tag without a blank
+        // line.
+        val afterParagraphTag =
+            """
+                /// <p>Summary</p>
+                /// @param x ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "<p>Summary</p>",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x ok",
+            ),
+            tokenize(afterParagraphTag),
+        )
+
+        val afterSpan =
+            """
+                /// <span>
+                /// @param x ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "<span>",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "param",
+                "DESCRIPTION" to "x ok",
+            ),
+            tokenize(afterSpan),
+        )
     }
 
     @Test

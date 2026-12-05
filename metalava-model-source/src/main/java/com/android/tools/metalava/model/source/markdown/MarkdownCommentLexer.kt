@@ -62,7 +62,12 @@ private sealed interface LexerContainer {
  * - Blockquotes (`>`).
  * - Fenced code blocks (` ``` ` / `~~~`), including fences nested inside blockquotes or lists.
  * - Indented code blocks (`>= containerIndent + 4` columns when not continuing a paragraph,
- *   including after ATX headings, Setext heading underlines, and thematic breaks).
+ *   including after ATX headings, Setext heading underlines, thematic breaks, and closed HTML
+ *   blocks).
+ * - CommonMark §4.6 HTML block Types 1–5 (`<pre>`/`<script>`/`<style>`/`<textarea>`, `<!--`, `<?`,
+ *   `<!<ascii-letter>`, `<![CDATA[`), which have explicit closing delimiters. HTML block Types 6–7
+ *   and §4.7 link reference definitions are intentionally not suppressed in Stage 1 so block tags
+ *   immediately following tags such as `<p>...</p>` without a blank line remain recognized.
  * - Multi-line inline backtick code spans (when a matching closing run exists before a blank line
  *   or paragraph-interrupting block construct).
  * - Backslash-escaped prefixes such as `\@param`.
@@ -108,8 +113,8 @@ internal class MarkdownCommentLexer(
 
     /**
      * Scans description text until the next line-starting block tag (outside code blocks/spans) or
-     * [endExclusive], respecting Markdown containers, fenced/indented code blocks, and multi-line
-     * inline code spans.
+     * [endExclusive], respecting Markdown containers, fenced/indented code blocks, HTML blocks
+     * (Types 1–5), and multi-line inline code spans.
      */
     override fun tokenizeDescription(): Token {
         // `tokenizeIfAfterTrueBranch()` sets `atLineStart = true` after crossing a newline and
@@ -124,6 +129,7 @@ internal class MarkdownCommentLexer(
         var inParagraph = false
         var fenceChar = '\u0000'
         var fenceLen = 0
+        var htmlBlockType = 0
         val containers = ArrayList<LexerContainer>()
 
         while (index < endExclusive) {
@@ -154,14 +160,20 @@ internal class MarkdownCommentLexer(
                 }
 
             // Defer popping unmatched inner containers on lazy paragraph continuation lines until
-            // a blank line, active fence closure, block tag, or new block starter closes the
+            // a blank line, active fence/HTML closure, block tag, or new block starter closes the
             // paragraph.
             val allContainersMatched = matchedContainers == containers.size
             var unmatchedClosed = allContainersMatched
-            if (!allContainersMatched && (!inParagraph || fenceChar != '\u0000')) {
+            if (
+                !allContainersMatched &&
+                    (!inParagraph || fenceChar != '\u0000' || htmlBlockType != 0)
+            ) {
                 if (fenceChar != '\u0000') {
                     fenceChar = '\u0000'
                     fenceLen = 0
+                }
+                if (htmlBlockType != 0) {
+                    htmlBlockType = 0
                 }
                 popContainersTo(containers, matchedContainers)
                 unmatchedClosed = true
@@ -173,6 +185,17 @@ internal class MarkdownCommentLexer(
                 if (isClosingFenceLine(cursor, fenceChar, fenceLen, maxIndent = 3)) {
                     fenceChar = '\u0000'
                     fenceLen = 0
+                    inParagraph = false
+                }
+                advancePastLineEnd(lineEnd)
+                continue
+            }
+
+            // Inside a CommonMark §4.6 HTML block (Types 1–5): only its explicit closing delimiter
+            // ends it; blank lines do not close it, and `@tag` inside is literal HTML.
+            if (htmlBlockType != 0) {
+                if (matchesHtmlBlockEndType1To5(htmlBlockType, text, cursor.offset, lineEnd)) {
+                    htmlBlockType = 0
                     inParagraph = false
                 }
                 advancePastLineEnd(lineEnd)
@@ -229,9 +252,11 @@ internal class MarkdownCommentLexer(
                 }
             }
 
-            // Open any new nested Markdown containers (`>` blockquotes and list items) or fenced
-            // code blocks on this line when not continuing a multi-line code span.
+            // Open any new nested Markdown containers (`>` blockquotes and list items), fenced code
+            // blocks, or HTML blocks (Types 1–5) on this line when not continuing a multi-line code
+            // span.
             var openedFence = false
+            var openedHtmlBlock = false
             var lineBreaksParagraph = false
             if (scanCodeSpanTickCount == 0) {
                 fun closeUnmatchedIfNeeded() {
@@ -295,6 +320,25 @@ internal class MarkdownCommentLexer(
                         break
                     }
 
+                    // Check CommonMark §4.6 HTML block Types 1–5 (explicit closing delimiter).
+                    val matchedHtmlType = matchHtmlBlockStartType1To5(cursor)
+                    if (matchedHtmlType != 0) {
+                        closeUnmatchedIfNeeded()
+                        if (
+                            !matchesHtmlBlockEndType1To5(
+                                matchedHtmlType,
+                                text,
+                                cursor.offset,
+                                lineEnd
+                            )
+                        ) {
+                            htmlBlockType = matchedHtmlType
+                        }
+                        inParagraph = false
+                        openedHtmlBlock = true
+                        break
+                    }
+
                     // Check list item marker (`-`, `*`, `+`, or `1.` / `1)`), allowing sibling
                     // ordered (`2. `) and empty (`-`) items when the first unmatched container has
                     // the same list marker delimiter.
@@ -330,7 +374,7 @@ internal class MarkdownCommentLexer(
                 }
             }
 
-            if (openedFence) {
+            if (openedFence || openedHtmlBlock) {
                 advancePastLineEnd(lineEnd)
                 continue
             }
@@ -485,6 +529,7 @@ internal class MarkdownCommentLexer(
                             (matched == containers.size && matchSetextUnderline(cursor) != 0) ||
                             matchOpeningFenceHeader(cursor) >= 0L ||
                             matchAtxHeadingLevel(cursor) != 0 ||
+                            matchHtmlBlockStartType1To5(cursor) != 0 ||
                             matchListItemMarker(
                                 cursor = cursor,
                                 interruptingParagraph = true,

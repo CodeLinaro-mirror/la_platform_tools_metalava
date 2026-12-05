@@ -235,6 +235,55 @@ internal fun matchHtmlBlockStartType1To5(cursor: LineCursor): Int {
     return 0
 }
 
+/**
+ * Returns `true` if `[start, end)` of [text] satisfies the CommonMark §4.6 closing condition for
+ * HTML block [type] (`1..5`).
+ */
+internal fun matchesHtmlBlockEndType1To5(type: Int, text: String, start: Int, end: Int): Boolean =
+    when (type) {
+        1 ->
+            containsAsciiSubstring(text, start, end, "</pre>", ignoreCase = true) ||
+                containsAsciiSubstring(text, start, end, "</script>", ignoreCase = true) ||
+                containsAsciiSubstring(text, start, end, "</style>", ignoreCase = true) ||
+                containsAsciiSubstring(text, start, end, "</textarea>", ignoreCase = true)
+        2 -> containsAsciiSubstring(text, start, end, "-->")
+        3 -> containsAsciiSubstring(text, start, end, "?>")
+        4 -> containsAsciiSubstring(text, start, end, ">")
+        5 -> containsAsciiSubstring(text, start, end, "]]>")
+        else -> false
+    }
+
+/**
+ * Returns `true` if `[start, end)` of [text] contains lowercase ASCII [needle], matching ASCII
+ * letters case-insensitively when [ignoreCase] is `true`.
+ */
+private fun containsAsciiSubstring(
+    text: String,
+    start: Int,
+    end: Int,
+    needle: String,
+    ignoreCase: Boolean = false,
+): Boolean {
+    val needleLen = needle.length
+    val lastStart = end - needleLen
+    if (lastStart < start) return false
+    val first = needle[0]
+    for (i in start..lastStart) {
+        val c = text[i]
+        val firstMatches = if (ignoreCase) toAsciiLower(c) == first else c == first
+        if (!firstMatches) continue
+        var j = 1
+        while (j < needleLen) {
+            val tc = text[i + j]
+            val matches = if (ignoreCase) toAsciiLower(tc) == needle[j] else tc == needle[j]
+            if (!matches) break
+            j++
+        }
+        if (j == needleLen) return true
+    }
+    return false
+}
+
 /** Returns `true` if `[start, end)` of [text] equals lowercase ASCII string [lower]. */
 private fun equalsAsciiLower(text: String, start: Int, end: Int, lower: String): Boolean {
     val len = lower.length
