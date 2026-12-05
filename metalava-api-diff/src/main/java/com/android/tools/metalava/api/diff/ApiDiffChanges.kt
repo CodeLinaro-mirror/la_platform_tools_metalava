@@ -75,3 +75,17 @@ interface ApiMethodChange {
     /** Exception types added to the `throws` clause. */
     val addedThrowsTypes: List<ApiType>
 }
+
+/** Differences recorded for a matched field or enum constant. */
+interface ApiFieldChange {
+    /** Returns `true` when the field type changed. */
+    fun hasTypeChanged(): Boolean
+
+    /**
+     * Returns `true` when the compile-time constant value changed (including `null` <-> non-null).
+     */
+    fun hasConstantValueChanged(): Boolean
+
+    /** Returns `true` when the field changed between an enum constant and a regular field. */
+    fun hasEnumConstantChanged(): Boolean
+}

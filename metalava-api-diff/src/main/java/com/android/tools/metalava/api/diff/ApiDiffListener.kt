@@ -91,6 +91,13 @@ interface ApiDiffListener {
     /** Called for a field or enum constant added to the enclosing changed class. */
     fun onAddedField(newField: ApiField) {}
 
+    /** Called for a matched field or enum constant with declaration changes. */
+    fun onChangedField(
+        oldField: ApiField,
+        newField: ApiField,
+        changes: ApiFieldChange,
+    ) {}
+
     /** Called after all member callbacks for the enclosing changed class. */
     fun onChangedClassEnd(
         oldClass: ApiClass,

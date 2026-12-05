@@ -24,6 +24,7 @@ import com.android.tools.metalava.api.diff.ApiDiffListener
 import com.android.tools.metalava.api.diff.ApiDiffOptions
 import com.android.tools.metalava.api.diff.ApiDiffSummary
 import com.android.tools.metalava.api.diff.ApiDifferProvider
+import com.android.tools.metalava.api.diff.ApiFieldChange
 import com.android.tools.metalava.api.diff.ApiMethodChange
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
@@ -106,6 +107,7 @@ private sealed class ClassEvent(val fullName: String) {
         val changedMethods: List<ChangedMember<ApiMethod, ApiMethodChange>>,
         val removedFields: List<ApiField>,
         val addedFields: List<ApiField>,
+        val changedFields: List<ChangedMember<ApiField, ApiFieldChange>>,
     ) : ClassEvent(newClass.fullName)
 }
 
@@ -135,6 +137,7 @@ private class ClassFrame(
     val changedMethods = mutableListOf<ChangedMember<ApiMethod, ApiMethodChange>>()
     val removedFields = mutableListOf<FieldItem>()
     val addedFields = mutableListOf<FieldItem>()
+    val changedFields = mutableListOf<ChangedMember<ApiField, ApiFieldChange>>()
 }
 
 /** [ComparisonVisitor] translating Metalava comparison events into [ApiDiffListener] callbacks. */
@@ -256,7 +259,8 @@ private class DiffEngine(
                 frame.addedMethods.isNotEmpty() ||
                 frame.changedMethods.isNotEmpty() ||
                 frame.removedFields.isNotEmpty() ||
-                frame.addedFields.isNotEmpty()
+                frame.addedFields.isNotEmpty() ||
+                frame.changedFields.isNotEmpty()
         if (!frame.change.hasDeclarationChanges() && !hasMemberChanges) {
             return
         }
@@ -281,6 +285,7 @@ private class DiffEngine(
                     frame.changedMethods.sortedWith(compareBy(METHOD_COMPARATOR) { it.newMember }),
                 removedFields = frame.removedFields.sortedBy { it.name },
                 addedFields = frame.addedFields.sortedBy { it.name },
+                changedFields = frame.changedFields.sortedBy { it.newMember.name },
             )
         )
     }
@@ -331,6 +336,14 @@ private class DiffEngine(
         frame.addedFields.add(new)
     }
 
+    override fun compareFieldItems(old: FieldItem, new: FieldItem) {
+        val frame = classStack.lastOrNull() ?: return
+        val change = diffField(old, new)
+        if (change != null) {
+            frame.changedFields.add(ChangedMember(old, new, change))
+        }
+    }
+
     /** Delivers buffered callbacks for a single changed class in canonical member order. */
     private fun emitChangedClass(event: ClassEvent.Changed) {
         listener.onChangedClassStart(event.oldClass, event.newClass, event.change)
@@ -357,6 +370,9 @@ private class DiffEngine(
         }
         for (field in event.addedFields) {
             listener.onAddedField(field)
+        }
+        for (entry in event.changedFields) {
+            listener.onChangedField(entry.oldMember, entry.newMember, entry.change)
         }
         listener.onChangedClassEnd(event.oldClass, event.newClass, event.stats)
     }
@@ -406,6 +422,19 @@ private class DiffEngine(
             returnTypeChanged = returnTypeChanged,
             removedThrowsTypes = removedThrows,
             addedThrowsTypes = addedThrows,
+        )
+    }
+
+    /** Computes declaration differences between matched fields [old] and [new]. */
+    private fun diffField(old: FieldItem, new: FieldItem): ApiFieldChange? {
+        val typeChanged = old.type.toTypeString() != new.type.toTypeString()
+        val constantValueChanged = old.constantValue != new.constantValue
+        val enumConstantChanged = old.isEnumConstant != new.isEnumConstant
+        if (!typeChanged && !constantValueChanged && !enumConstantChanged) return null
+        return SimpleApiFieldChange(
+            typeChanged = typeChanged,
+            constantValueChanged = constantValueChanged,
+            enumConstantChanged = enumConstantChanged,
         )
     }
 }
@@ -514,6 +543,19 @@ private class SimpleApiMethodChange(
     override val addedThrowsTypes: List<ApiType>,
 ) : ApiMethodChange {
     override fun hasReturnTypeChanged(): Boolean = returnTypeChanged
+}
+
+/** Concrete [ApiFieldChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiFieldChange(
+    private val typeChanged: Boolean,
+    private val constantValueChanged: Boolean,
+    private val enumConstantChanged: Boolean,
+) : ApiFieldChange {
+    override fun hasTypeChanged(): Boolean = typeChanged
+
+    override fun hasConstantValueChanged(): Boolean = constantValueChanged
+
+    override fun hasEnumConstantChanged(): Boolean = enumConstantChanged
 }
 
 /** Concrete [ApiClassDiffStats] implementation produced by [CodebaseApiDifferProvider]. */

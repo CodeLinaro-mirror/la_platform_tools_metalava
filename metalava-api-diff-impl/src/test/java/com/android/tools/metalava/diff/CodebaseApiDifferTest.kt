@@ -24,6 +24,7 @@ import com.android.tools.metalava.api.diff.ApiDiffListener
 import com.android.tools.metalava.api.diff.ApiDiffOptions
 import com.android.tools.metalava.api.diff.ApiDiffSummary
 import com.android.tools.metalava.api.diff.ApiDiffer
+import com.android.tools.metalava.api.diff.ApiFieldChange
 import com.android.tools.metalava.api.diff.ApiMethodChange
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
@@ -967,7 +968,7 @@ class CodebaseApiDifferTest {
     }
 
     @Test
-    fun `constructor and method changes cover return types throws and canonical ordering`() {
+    fun `member changes cover return type throws constant values and canonical ordering`() {
         val oldApi =
             """
                 // Signature format: 5.0
@@ -978,6 +979,12 @@ class CodebaseApiDifferTest {
                     method public int compute() throws java.io.IOException;
                     method public <E extends java.io.IOException, F extends java.io.IOException> void fail() throws E;
                     method public void goneMethod();
+                    field public static final int CONST = 1;
+                    field public static final int DROPPED_CONST = 42;
+                    field public static final int GAINED_CONST;
+                    field public static final byte KIND_CONST = 1;
+                    field public int goneField;
+                    field public int widened;
                   }
                 }
             """
@@ -992,6 +999,12 @@ class CodebaseApiDifferTest {
                     method public void addedMethod();
                     method public long compute() throws java.lang.IllegalStateException;
                     method public <E extends java.io.IOException, F extends java.io.IOException> void fail() throws F;
+                    field public static final int CONST = 2;
+                    field public static final int DROPPED_CONST;
+                    field public static final int GAINED_CONST = 7;
+                    field public static final int KIND_CONST = 1;
+                    field public int addedField;
+                    field public long widened;
                   }
                 }
             """
@@ -1010,6 +1023,13 @@ class CodebaseApiDifferTest {
                 "addMethod:addedMethod",
                 "chgMethod:compute",
                 "chgMethod:fail",
+                "remField:goneField",
+                "addField:addedField",
+                "chgField:CONST",
+                "chgField:DROPPED_CONST",
+                "chgField:GAINED_CONST",
+                "chgField:KIND_CONST",
+                "chgField:widened",
                 "chgClassEnd:Sample",
                 "chgPkgEnd:test.pkg",
                 "end",
@@ -1034,6 +1054,93 @@ class CodebaseApiDifferTest {
         assertThat(failChange.hasReturnTypeChanged()).isFalse()
         assertThat(failChange.removedThrowsTypes.map { it.toTypeString() }).containsExactly("E")
         assertThat(failChange.addedThrowsTypes.map { it.toTypeString() }).containsExactly("F")
+
+        val constChange = result.fieldChanges.getValue("Sample.CONST")
+        assertThat(constChange.hasTypeChanged()).isFalse()
+        assertThat(constChange.hasConstantValueChanged()).isTrue()
+        assertThat(constChange.hasEnumConstantChanged()).isFalse()
+
+        val droppedConstChange = result.fieldChanges.getValue("Sample.DROPPED_CONST")
+        assertThat(droppedConstChange.hasTypeChanged()).isFalse()
+        assertThat(droppedConstChange.hasConstantValueChanged()).isTrue()
+        assertThat(droppedConstChange.hasEnumConstantChanged()).isFalse()
+
+        val gainedConstChange = result.fieldChanges.getValue("Sample.GAINED_CONST")
+        assertThat(gainedConstChange.hasTypeChanged()).isFalse()
+        assertThat(gainedConstChange.hasConstantValueChanged()).isTrue()
+        assertThat(gainedConstChange.hasEnumConstantChanged()).isFalse()
+
+        val kindConstChange = result.fieldChanges.getValue("Sample.KIND_CONST")
+        assertThat(kindConstChange.hasTypeChanged()).isTrue()
+        assertThat(kindConstChange.hasConstantValueChanged()).isTrue()
+        assertThat(kindConstChange.hasEnumConstantChanged()).isFalse()
+
+        val widenedChange = result.fieldChanges.getValue("Sample.widened")
+        assertThat(widenedChange.hasTypeChanged()).isTrue()
+        assertThat(widenedChange.hasConstantValueChanged()).isFalse()
+        assertThat(widenedChange.hasEnumConstantChanged()).isFalse()
+    }
+
+    @Test
+    fun `field-only class changes and enum constant transitions are reported`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public enum Color {
+                    enum_constant public static final test.pkg.Color RED;
+                    field public static final test.pkg.Color GREEN;
+                  }
+                  public class FieldOnly {
+                    field public int count;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public enum Color {
+                    field public static final test.pkg.Color RED;
+                    enum_constant public static final test.pkg.Color GREEN;
+                  }
+                  public class FieldOnly {
+                    field public long count;
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:Color",
+                "chgField:GREEN",
+                "chgField:RED",
+                "chgClassEnd:Color",
+                "chgClassStart:FieldOnly",
+                "chgField:count",
+                "chgClassEnd:FieldOnly",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+
+        val redChange = result.fieldChanges.getValue("Color.RED")
+        assertThat(redChange.hasTypeChanged()).isFalse()
+        assertThat(redChange.hasConstantValueChanged()).isFalse()
+        assertThat(redChange.hasEnumConstantChanged()).isTrue()
+
+        val greenChange = result.fieldChanges.getValue("Color.GREEN")
+        assertThat(greenChange.hasTypeChanged()).isFalse()
+        assertThat(greenChange.hasConstantValueChanged()).isFalse()
+        assertThat(greenChange.hasEnumConstantChanged()).isTrue()
+
+        val countChange = result.fieldChanges.getValue("FieldOnly.count")
+        assertThat(countChange.hasTypeChanged()).isTrue()
+        assertThat(countChange.hasConstantValueChanged()).isFalse()
+        assertThat(countChange.hasEnumConstantChanged()).isFalse()
     }
 
     @Test
@@ -1074,6 +1181,7 @@ class CodebaseApiDifferTest {
         val classStats = mutableMapOf<String, ApiClassDiffStats>()
         val constructorChanges = mutableMapOf<String, ApiConstructorChange>()
         val methodChanges = mutableMapOf<String, ApiMethodChange>()
+        val fieldChanges = mutableMapOf<String, ApiFieldChange>()
         var summary: ApiDiffSummary? = null
 
         override fun onDiffStart(context: ApiDiffContext) {
@@ -1181,6 +1289,15 @@ class CodebaseApiDifferTest {
 
         override fun onAddedField(newField: ApiField) {
             events.add("addField:${newField.name}")
+        }
+
+        override fun onChangedField(
+            oldField: ApiField,
+            newField: ApiField,
+            changes: ApiFieldChange,
+        ) {
+            events.add("chgField:${newField.name}")
+            fieldChanges["${newField.containingClass.fullName}.${newField.name}"] = changes
         }
 
         override fun onDiffEnd(summary: ApiDiffSummary) {
