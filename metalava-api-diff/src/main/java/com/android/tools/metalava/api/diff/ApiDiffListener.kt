@@ -49,6 +49,20 @@ interface ApiDiffListener {
     /** Called for an added class inside either an added package or a changed package. */
     fun onAddedClass(newClass: ApiClass) {}
 
+    /** Called before visiting member diffs inside a changed class. */
+    fun onChangedClassStart(
+        oldClass: ApiClass,
+        newClass: ApiClass,
+        changes: ApiClassChange,
+    ) {}
+
+    /** Called after all member callbacks for the enclosing changed class. */
+    fun onChangedClassEnd(
+        oldClass: ApiClass,
+        newClass: ApiClass,
+        stats: ApiClassDiffStats,
+    ) {}
+
     /** Called after all class callbacks for the enclosing changed package. */
     fun onChangedPackageEnd(
         oldPackage: ApiPackage,

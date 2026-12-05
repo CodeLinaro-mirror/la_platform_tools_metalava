@@ -16,6 +16,9 @@
 
 package com.android.tools.metalava.api.diff
 
+/** Summary metadata delivered to [ApiDiffListener.onChangedClassEnd]. */
+interface ApiClassDiffStats
+
 /** Summary metadata delivered to [ApiDiffListener.onChangedPackageEnd]. */
 interface ApiPackageDiffStats
 

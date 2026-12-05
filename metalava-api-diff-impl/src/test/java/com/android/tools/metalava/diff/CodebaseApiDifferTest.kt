@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.diff
 
+import com.android.tools.metalava.api.diff.ApiClassChange
+import com.android.tools.metalava.api.diff.ApiClassDiffStats
 import com.android.tools.metalava.api.diff.ApiDiffContext
 import com.android.tools.metalava.api.diff.ApiDiffListener
 import com.android.tools.metalava.api.diff.ApiDiffOptions
@@ -380,6 +382,83 @@ class CodebaseApiDifferTest {
     }
 
     @Test
+    fun `changed classes bracket events interleave flat and buffer nested frames`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class OuterUnchanged {
+                    ctor public OuterUnchanged();
+                  }
+                  public static class OuterUnchanged.InnerChanged {
+                    ctor public OuterUnchanged.InnerChanged();
+                  }
+                  public class Beta {
+                    ctor public Beta();
+                  }
+                  public class OuterChanged {
+                    ctor public OuterChanged();
+                  }
+                  public static interface OuterChanged.InnerChanged {
+                  }
+                  public class Alpha {
+                    ctor public Alpha();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Gamma {
+                    ctor public Gamma();
+                  }
+                  public class OuterUnchanged {
+                    ctor public OuterUnchanged();
+                  }
+                  public static class OuterUnchanged.InnerChanged implements java.lang.Cloneable {
+                    ctor public OuterUnchanged.InnerChanged();
+                  }
+                  public class Beta implements java.io.Serializable {
+                    ctor public Beta();
+                  }
+                  public class OuterChanged implements java.io.Serializable {
+                    ctor public OuterChanged();
+                  }
+                  public static interface OuterChanged.InnerChanged extends java.io.Serializable {
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "remClass:Alpha",
+                "chgClassStart:Beta",
+                "chgClassEnd:Beta",
+                "addClass:Gamma",
+                "chgClassStart:OuterChanged",
+                "chgClassEnd:OuterChanged",
+                "chgClassStart:OuterChanged.InnerChanged",
+                "chgClassEnd:OuterChanged.InnerChanged",
+                "chgClassStart:OuterUnchanged.InnerChanged",
+                "chgClassEnd:OuterUnchanged.InnerChanged",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+        assertThat(result.classStats.keys)
+            .containsExactly(
+                "Beta",
+                "OuterChanged",
+                "OuterChanged.InnerChanged",
+                "OuterUnchanged.InnerChanged",
+            )
+    }
+
+    @Test
     fun `changed package emits added and removed nested classes flat in fullName order`() {
         val oldApi =
             """
@@ -430,6 +509,78 @@ class CodebaseApiDifferTest {
     }
 
     @Test
+    fun `class header changes cover kind superclass and interfaces`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Base {
+                    ctor public Base();
+                  }
+                  public class ExplicitObject extends java.lang.Object {
+                    ctor public ExplicitObject();
+                  }
+                  public class KindChange {
+                    ctor public KindChange();
+                  }
+                  public class HeaderChange implements java.io.Serializable {
+                    ctor public HeaderChange();
+                  }
+                  public class GenericIface implements java.lang.Comparable<java.lang.String> {
+                    ctor public GenericIface();
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Base {
+                    ctor public Base();
+                  }
+                  public class ExplicitObject {
+                    ctor public ExplicitObject();
+                  }
+                  public interface KindChange {
+                  }
+                  public class HeaderChange extends test.pkg.Base implements java.lang.Cloneable {
+                    ctor public HeaderChange();
+                  }
+                  public class GenericIface implements java.lang.Comparable<java.lang.Integer> {
+                    ctor public GenericIface();
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        // Explicit and omitted java.lang.Object superclasses on a class produce no diff.
+        assertThat(result.classChanges).doesNotContainKey("ExplicitObject")
+
+        // Class (java.lang.Object) -> interface (null) normalizes effective superclass to equal.
+        val kindChange = result.classChanges.getValue("KindChange")
+        assertThat(kindChange.hasKindChanged()).isTrue()
+        assertThat(kindChange.hasSuperClassChanged()).isFalse()
+        assertThat(kindChange.hasDeclarationChanges()).isTrue()
+
+        val headerChange = result.classChanges.getValue("HeaderChange")
+        assertThat(headerChange.hasKindChanged()).isFalse()
+        assertThat(headerChange.hasSuperClassChanged()).isTrue()
+        assertThat(headerChange.removedInterfaces.map { it.qualifiedName })
+            .containsExactly("java.io.Serializable")
+        assertThat(headerChange.addedInterfaces.map { it.qualifiedName })
+            .containsExactly("java.lang.Cloneable")
+        assertThrows(UnsupportedOperationException::class.java) {
+            (headerChange.removedInterfaces as MutableList).clear()
+        }
+
+        val genericIfaceChange = result.classChanges.getValue("GenericIface")
+        assertThat(genericIfaceChange.removedInterfaces.map { it.toTypeString() })
+            .containsExactly("java.lang.Comparable<java.lang.String>")
+        assertThat(genericIfaceChange.addedInterfaces.map { it.toTypeString() })
+            .containsExactly("java.lang.Comparable<java.lang.Integer>")
+    }
+
+    @Test
     fun `rejects foreign codebase implementations`() {
         val valid =
             parse(
@@ -463,6 +614,8 @@ class CodebaseApiDifferTest {
         val events = mutableListOf<String>()
         val packageChanges = mutableMapOf<String, ApiPackageChange>()
         val packageStats = mutableMapOf<String, ApiPackageDiffStats>()
+        val classChanges = mutableMapOf<String, ApiClassChange>()
+        val classStats = mutableMapOf<String, ApiClassDiffStats>()
         var summary: ApiDiffSummary? = null
 
         override fun onDiffStart(context: ApiDiffContext) {
@@ -509,6 +662,24 @@ class CodebaseApiDifferTest {
         ) {
             events.add("chgPkgEnd:${newPackage.qualifiedName}")
             packageStats[newPackage.qualifiedName] = stats
+        }
+
+        override fun onChangedClassStart(
+            oldClass: ApiClass,
+            newClass: ApiClass,
+            changes: ApiClassChange,
+        ) {
+            events.add("chgClassStart:${newClass.fullName}")
+            classChanges[newClass.fullName] = changes
+        }
+
+        override fun onChangedClassEnd(
+            oldClass: ApiClass,
+            newClass: ApiClass,
+            stats: ApiClassDiffStats,
+        ) {
+            events.add("chgClassEnd:${newClass.fullName}")
+            classStats[newClass.fullName] = stats
         }
 
         override fun onDiffEnd(summary: ApiDiffSummary) {

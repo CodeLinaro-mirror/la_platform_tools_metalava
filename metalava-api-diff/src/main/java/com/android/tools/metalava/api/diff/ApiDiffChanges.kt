@@ -16,8 +16,40 @@
 
 package com.android.tools.metalava.api.diff
 
+import com.android.tools.metalava.api.model.ApiClassType
+
 /** Declaration-level differences recorded for a matched package. */
 interface ApiPackageChange {
     /** Returns `true` when the package declaration itself changed (ignoring class diffs). */
+    fun hasDeclarationChanges(): Boolean
+}
+
+/**
+ * Declaration-level differences recorded for a matched class, interface, enum, annotation, or
+ * record.
+ */
+interface ApiClassChange {
+    /** Returns `true` when [com.android.tools.metalava.api.model.ApiClass.kind] changed. */
+    fun hasKindChanged(): Boolean
+
+    /**
+     * Returns `true` when effective superclass changed (treating `null` and `java.lang.Object`
+     * equal).
+     */
+    fun hasSuperClassChanged(): Boolean
+
+    /**
+     * Unmodifiable list of direct interfaces removed from the class declaration, sorted in
+     * ascending full type-string order.
+     */
+    val removedInterfaces: List<ApiClassType>
+
+    /**
+     * Unmodifiable list of direct interfaces added to the class declaration, sorted in ascending
+     * full type-string order.
+     */
+    val addedInterfaces: List<ApiClassType>
+
+    /** Returns `true` when the class header itself changed (ignoring member diffs). */
     fun hasDeclarationChanges(): Boolean
 }
