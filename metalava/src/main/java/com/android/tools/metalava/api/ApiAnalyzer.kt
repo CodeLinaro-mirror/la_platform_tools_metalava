@@ -45,6 +45,7 @@ import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.model.api.surface.ReferenceKind
 import com.android.tools.metalava.model.doc.DocContentPredicate
 import com.android.tools.metalava.model.hasAnnotation
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.SourceParser
 import com.android.tools.metalava.model.source.doc.DocContentPredicates
 import com.android.tools.metalava.model.visitors.ApiFilters
@@ -436,7 +437,7 @@ class ApiAnalyzer(
                             !item.isKotlin()
                     ) {
                         reporter.report(
-                            Issues.DEPRECATION_MISMATCH,
+                            SourceModelIssues.DEPRECATION_MISMATCH,
                             item,
                             "${item.toString().capitalize()}: @Deprecated annotation (present) and @deprecated doc tag (not present) do not match"
                         )

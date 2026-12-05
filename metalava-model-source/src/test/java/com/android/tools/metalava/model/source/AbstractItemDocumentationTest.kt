@@ -78,7 +78,7 @@ class AbstractItemDocumentationTest {
     ) {
         private val apiSurfaceRules = TestableApiSurfaces.publicStandaloneRules
         private val codebaseReporter =
-            RecordingReporter(excludedIssues = setOf(Issues.DEPRECATED_SURFACE_DOC_TAG))
+            RecordingReporter(excludedIssues = setOf(SourceModelIssues.DEPRECATED_SURFACE_DOC_TAG))
         val reportedReportables = mutableListOf<Reportable?>()
         private val capturingReporter: Reporter =
             object : Reporter by codebaseReporter {

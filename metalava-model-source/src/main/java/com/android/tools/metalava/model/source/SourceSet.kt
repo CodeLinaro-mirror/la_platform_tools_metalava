@@ -110,7 +110,7 @@ class SourceSet(val sources: List<File>, val sourcePath: List<File>) {
                 }
                 if (Files.isSymbolicLink(file.toPath())) {
                     reporter.report(
-                        Issues.IGNORING_SYMLINK,
+                        SourceModelIssues.IGNORING_SYMLINK,
                         file,
                         "Ignoring symlink during source file discovery directory traversal"
                     )

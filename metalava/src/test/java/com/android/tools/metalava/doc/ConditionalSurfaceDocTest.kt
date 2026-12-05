@@ -18,7 +18,7 @@ package com.android.tools.metalava.doc
 
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.xml
 import org.junit.Test
@@ -94,7 +94,7 @@ class ConditionalSurfaceDocTest : DriverTest() {
         }
         check(
             apiSurface = apiSurface,
-            extraArguments = errorIssues(Issues.HIDDEN_DOC_REFERENCE),
+            extraArguments = errorIssues(SourceModelIssues.HIDDEN_DOC_REFERENCE),
             sourceFiles = HIERARCHY_SOURCES,
             docStubs = true,
             expectedIssues = expectedIssues,

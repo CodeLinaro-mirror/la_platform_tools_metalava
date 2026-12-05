@@ -83,23 +83,8 @@ object Issues : IssueSet() {
     val ADDED_SOURCE_SET by issue(Severity.INFO, Category.SOURCE_COMPATIBILITY_ONLY)
 
     // Issues in javadoc generation
-    val INVALID_JAVADOC by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.DOCUMENTATION)
-    val INVALID_IF_TAG by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val INVALID_JAVADOC_EXPR by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val MALFORMED_DOC_REFERENCE by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.DOCUMENTATION)
-    val INVALID_BLOCK_TAG_USE by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val INVALID_TAG_FORM by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.DOCUMENTATION)
-    val UNCLOSED_INLINE_TAG by issue(Severity.ERROR, Category.DOCUMENTATION)
-    val UNRESOLVED_LINK by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.DOCUMENTATION)
-
-    // Reported when documentation on a documented API item references a hidden, removed, or
-    // otherwise inaccessible item.
-    val HIDDEN_DOC_REFERENCE by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.DOCUMENTATION)
-
-    val INVALID_DOC_THROWS_TYPE by issue(Severity.ERROR, Category.DOCUMENTATION)
     val HIDDEN_SUPERCLASS by issue(Severity.WARNING, Category.DOCUMENTATION)
     val DEPRECATED by issue(Severity.HIDDEN, Category.DOCUMENTATION)
-    val DEPRECATION_MISMATCH by issue(Severity.ERROR, Category.DOCUMENTATION)
     val IO_ERROR by issue(Severity.ERROR)
     val PRIVATE_SUPERCLASS by issue(Severity.WARNING, Category.DOCUMENTATION)
     val NULLABLE by issue(Severity.HIDDEN, Category.DOCUMENTATION)
@@ -147,8 +132,6 @@ object Issues : IssueSet() {
     val SUPERFLUOUS_PREFIX by issue(Severity.WARNING)
     val HIDDEN_TYPEDEF_CONSTANT by issue(Severity.ERROR)
     val INTERNAL_ERROR by issue(Severity.ERROR)
-    val BOTH_PACKAGE_INFO_AND_HTML by issue(Severity.WARNING, Category.DOCUMENTATION)
-    val INVALID_SOURCES by issue(Severity.ERROR, Category.UNKNOWN)
 
     val MISSING_ANNOTATIONS_XML_ITEM by issue(Severity.HIDDEN, Category.API_LINT)
     val UNMATCHED_MERGE_ANNOTATION by issue(Severity.ERROR, Category.API_LINT)
@@ -158,27 +141,14 @@ object Issues : IssueSet() {
     // and (2) the principle is adopted by the API council
     val REFERENCES_DEPRECATED by issue(Severity.HIDDEN, Category.API_LINT)
 
-    // Reported when using @hide doc tag. It is UNKNOWN because it does not fit into any other
-    // category. There is an argument that it should be DOCUMENTATION but that causes issues
-    // downstream as it treats all documentation issues as errors and just because it is the
-    // Javadoc does not mean it is an issue with the documentation.
-    val DEPRECATED_SURFACE_DOC_TAG by issue(Severity.HIDDEN, Category.UNKNOWN)
-
-    // Reported when using unsupported doc tags like @doconly.
-    val UNSUPPORTED_DOC_TAG by issue(Severity.ERROR, Category.DOCUMENTATION)
-
     val INVALID_NULLABILITY_ANNOTATION by issue(Severity.ERROR)
     val REFERENCES_HIDDEN by issue(Severity.ERROR, Category.API_LINT)
-    val IGNORING_SYMLINK by issue(Severity.INFO)
     val INVALID_NULLABILITY_ANNOTATION_WARNING by issue(Severity.WARNING)
     // The plan is for this to be set as an error once (1) existing code is marked as @deprecated
     // and (2) the principle is adopted by the API council
     val EXTENDS_DEPRECATED by issue(Severity.HIDDEN, Category.API_LINT)
     val FORBIDDEN_TAG by issue(Severity.ERROR, Category.DOCUMENTATION)
     val MISSING_COLUMN by issue(Severity.WARNING, Category.DOCUMENTATION)
-    val INVALID_SYNTAX by issue(Severity.ERROR)
-    val INVALID_PACKAGE by issue(Severity.ERROR)
-    val UNRESOLVED_IMPORT by issue(Severity.INFO)
     val HIDDEN_ABSTRACT_METHOD by issue(Severity.ERROR, Category.API_LINT)
     val HIDDEN_ABSTRACT_METHOD_IN_INTERFACE by issue(Severity.HIDDEN, Category.API_LINT)
 

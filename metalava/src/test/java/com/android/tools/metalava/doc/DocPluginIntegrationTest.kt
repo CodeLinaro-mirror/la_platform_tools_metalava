@@ -39,9 +39,9 @@ import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiValue
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.plugin.PluginLoader
 import com.android.tools.metalava.plugin.requirePluginLoadingSupported
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.xml
 import com.google.common.truth.Truth.assertThat
@@ -653,7 +653,7 @@ class DocPluginIntegrationTest : DriverTest() {
         check(
             docStubs = true,
             docPlugins = listOf(plugin),
-            extraArguments = arrayOf("--warning", Issues.HIDDEN_DOC_REFERENCE.name),
+            extraArguments = arrayOf("--warning", SourceModelIssues.HIDDEN_DOC_REFERENCE.name),
             expectedIssues =
                 """
                     src/test/pkg/Foo.java:8: warning: Class test.pkg.HiddenHelper is hidden [HiddenDocReference]

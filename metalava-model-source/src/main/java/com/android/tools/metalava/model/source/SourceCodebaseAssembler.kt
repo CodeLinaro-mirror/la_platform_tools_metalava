@@ -39,7 +39,6 @@ import com.android.tools.metalava.model.source.utils.findPackage
 import com.android.tools.metalava.model.source.utils.packageHtmlToJavadoc
 import com.android.tools.metalava.model.typeNullability
 import com.android.tools.metalava.reporter.FileLocation
-import com.android.tools.metalava.reporter.Issues
 import java.io.File
 
 /** Provides support for assembling a [Codebase] from source files. */
@@ -123,7 +122,7 @@ abstract class SourceCodebaseAssembler : DefaultCodebaseAssembler() {
                 val prefix = sortedSourceRoots.firstOrNull { file.startsWith(it) }?.path
                 if (prefix == null) {
                     codebase.reporter.report(
-                        Issues.INVALID_SOURCES,
+                        SourceModelIssues.INVALID_SOURCES,
                         file,
                         "Could not find source root for $file",
                     )
@@ -197,7 +196,7 @@ abstract class SourceCodebaseAssembler : DefaultCodebaseAssembler() {
 
         if (packageDoc.commentFactory != null && sourcePackageInfo.commentFactory != null) {
             codebase.reporter.report(
-                Issues.BOTH_PACKAGE_INFO_AND_HTML,
+                SourceModelIssues.BOTH_PACKAGE_INFO_AND_HTML,
                 null,
                 "It is illegal to provide both a package-info.java file and " +
                     "a package.html file for the same package",

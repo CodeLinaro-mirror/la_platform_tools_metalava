@@ -249,7 +249,7 @@ internal abstract class AbstractItemDocumentation(
         // Report `HiddenDocReference` with the strategy's human-readable reason (e.g. "hidden").
         if (result is ReferenceCheckResult.Invalid) {
             reporter.report(
-                Issues.HIDDEN_DOC_REFERENCE,
+                SourceModelIssues.HIDDEN_DOC_REFERENCE,
                 "${targetItem.describe(capitalize = true)} is ${result.reasonLabel}",
             )
         }
@@ -407,7 +407,7 @@ internal abstract class AbstractItemDocumentation(
     private fun checkDocumentationBeforePrinting() {
         if (docComment.check(InvalidBlockUseVisitor.INSTANCE)) {
             item.codebase.reporter.report(
-                Issues.INVALID_BLOCK_TAG_USE,
+                SourceModelIssues.INVALID_BLOCK_TAG_USE,
                 item,
                 "Documentation contains '@hide', `@removed` or '@doconly' that is not used as a block tag; that could cause unexpected behavior downstream.",
                 fileLocation,
@@ -424,7 +424,7 @@ internal abstract class AbstractItemDocumentation(
                 docComment.hasBlockTagOfType("deprecated")
         ) {
             item.codebase.reporter.report(
-                Issues.DEPRECATION_MISMATCH,
+                SourceModelIssues.DEPRECATION_MISMATCH,
                 item,
                 "${item.describe(capitalize = true)}: @Deprecated annotation (not present) and @deprecated doc tag (present) do not match",
             )

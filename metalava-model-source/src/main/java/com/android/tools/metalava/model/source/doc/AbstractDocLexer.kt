@@ -20,6 +20,7 @@ import com.android.tools.metalava.model.parser.AbstractLexer
 import com.android.tools.metalava.model.parser.SharedTokenType
 import com.android.tools.metalava.model.parser.Token
 import com.android.tools.metalava.model.parser.TokenType
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.reporter.Issues
 
 /** Shared token type for the `else` keyword in conditional `@if` inline and block tags. */
@@ -37,7 +38,7 @@ internal val DOUBLE_AMPERSAND_TOKEN = TokenType("DOUBLE_AMPERSAND")
  *
  * Provides common support for:
  * - Accumulating consecutive unexpected characters and reporting them as a single
- *   [Issues.INVALID_JAVADOC] diagnostic once a valid token or explicit issue is reached.
+ *   [SourceModelIssues.INVALID_JAVADOC] diagnostic once a valid token or explicit issue is reached.
  * - Skipping horizontal whitespace, line breaks, and leading `*` continuation margins within
  *   conditional `@if` tags and expressions.
  * - Tokenizing parenthesized conditional expressions (`(<expr>)`) into [SharedTokenType] tokens.
@@ -117,7 +118,7 @@ internal abstract class AbstractDocLexer(
         if (unexpectedStartIndex != unexpectedEndIndex) {
             val chunk = text.substring(unexpectedStartIndex, unexpectedEndIndex)
             reporter.report(
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "unexpected '$chunk' $unexpectedContext",
                 unexpectedStartIndex,
             )

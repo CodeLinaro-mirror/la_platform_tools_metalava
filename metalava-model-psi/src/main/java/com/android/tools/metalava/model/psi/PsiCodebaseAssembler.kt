@@ -34,9 +34,9 @@ import com.android.tools.metalava.model.item.DefaultItemFactory
 import com.android.tools.metalava.model.mapIfNotSameNotNull
 import com.android.tools.metalava.model.psi.kotlin.KaCodebaseAssembler
 import com.android.tools.metalava.model.source.SourceCodebaseAssembler
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.SourcePackageInfo
 import com.android.tools.metalava.model.source.SourceSet
-import com.android.tools.metalava.reporter.Issues
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.StandardFileSystems
 import com.intellij.psi.JavaPsiFacade
@@ -624,7 +624,7 @@ internal class PsiCodebaseAssembler(
                         super.visitImportStatement(element)
                         if (element.resolve() == null) {
                             reporter.report(
-                                Issues.UNRESOLVED_IMPORT,
+                                SourceModelIssues.UNRESOLVED_IMPORT,
                                 element,
                                 "Unresolved import: `${element.qualifiedName}`"
                             )
@@ -651,7 +651,7 @@ internal class PsiCodebaseAssembler(
                 override fun visitErrorElement(element: PsiErrorElement) {
                     super.visitErrorElement(element)
                     reporter.report(
-                        Issues.INVALID_SYNTAX,
+                        SourceModelIssues.INVALID_SYNTAX,
                         element,
                         "Syntax error: `${element.errorDescription}`"
                     )

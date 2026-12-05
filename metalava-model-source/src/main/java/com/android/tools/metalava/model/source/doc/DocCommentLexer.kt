@@ -19,7 +19,7 @@ package com.android.tools.metalava.model.source.doc
 import com.android.tools.metalava.model.parser.SharedTokenType
 import com.android.tools.metalava.model.parser.Token
 import com.android.tools.metalava.model.parser.TokenType
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.model.source.SourceModelIssues
 
 /** Token types produced by [DocCommentLexer]. */
 internal object DocCommentTokenType {
@@ -116,7 +116,7 @@ private enum class DocCommentLexerMode {
  * `:@see`, `:@deprecated`) so external tools such as `javac` and Error Prone do not interpret them
  * as standalone top-level block tags. Unprefixed block tags inside `@if`, `:`-prefixed block tags
  * outside `@if`, and block tags placed inside inline `{@...}` tags are reported via [reporter] as
- * [Issues.INVALID_JAVADOC] and recovered.
+ * [SourceModelIssues.INVALID_JAVADOC] and recovered.
  *
  * @param text the full documentation comment text.
  * @param startInclusive the start offset of the comment body (after `/**`, if present).
@@ -390,14 +390,14 @@ internal class DocCommentLexer(
         if (ifDepth > 0 && !hasColonPrefix) {
             val tagName = text.substring(nameStart, nameEnd)
             reportIssue(
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "block tag '@$tagName' inside '@if' must be prefixed with ':'",
                 start,
             )
         } else if (ifDepth == 0 && hasColonPrefix) {
             val tagName = text.substring(nameStart, nameEnd)
             reportIssue(
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "block tag '@$tagName' outside '@if' must not be prefixed with ':'",
                 start,
             )
@@ -566,7 +566,7 @@ internal class DocCommentLexer(
                 val trimmedEnd = trimTrailingWhitespace(start, index)
                 val chunk = text.substring(start, trimmedEnd)
                 reportIssue(
-                    Issues.INVALID_JAVADOC,
+                    SourceModelIssues.INVALID_JAVADOC,
                     "unexpected '$chunk' in '@if' block, expected block tag prefixed with ':' or '}'",
                     start,
                 )
@@ -735,8 +735,8 @@ internal class DocCommentLexer(
     }
 
     /**
-     * Reports [Issues.INVALID_JAVADOC] for a block tag starting at [atOffset] (`@<name>` or
-     * `:@<name>`) inside an inline `{@...}` tag.
+     * Reports [SourceModelIssues.INVALID_JAVADOC] for a block tag starting at [atOffset] (`@<name>`
+     * or `:@<name>`) inside an inline `{@...}` tag.
      */
     private fun reportBlockTagInsideInlineTag(atOffset: Int) {
         val nameStart = if (text[atOffset] == ':') atOffset + 2 else atOffset + 1
@@ -746,7 +746,7 @@ internal class DocCommentLexer(
         }
         val rawTag = text.substring(atOffset, nameEnd)
         reportIssue(
-            Issues.INVALID_JAVADOC,
+            SourceModelIssues.INVALID_JAVADOC,
             "block tag '$rawTag' cannot be used inside an inline tag",
             atOffset,
         )

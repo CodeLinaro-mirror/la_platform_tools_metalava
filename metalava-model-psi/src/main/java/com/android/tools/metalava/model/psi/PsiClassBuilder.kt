@@ -54,11 +54,11 @@ import com.android.tools.metalava.model.isNonNullAnnotation
 import com.android.tools.metalava.model.isRetention
 import com.android.tools.metalava.model.item.ClassMemberInitializer
 import com.android.tools.metalava.model.item.ClassMemberMask
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.type.MethodFingerprint
 import com.android.tools.metalava.model.type.TypeParameterListAndFactory
 import com.android.tools.metalava.model.value.OptionalValueProvider
 import com.android.tools.metalava.model.value.ValueUseSite
-import com.android.tools.metalava.reporter.Issues
 import com.intellij.psi.PsiCallExpression
 import com.intellij.psi.PsiClass
 import com.intellij.psi.PsiClassType
@@ -132,7 +132,7 @@ internal class PsiClassBuilder(
                 val directory =
                     psiClass.containingFile.containingDirectory.virtualFile.canonicalPath
                 codebase.reporter.report(
-                    Issues.INVALID_PACKAGE,
+                    SourceModelIssues.INVALID_PACKAGE,
                     psiClass,
                     "Could not find package $packageName for class ${psiClass.qualifiedName}." +
                         " This is most likely due to a mismatch between the package statement" +

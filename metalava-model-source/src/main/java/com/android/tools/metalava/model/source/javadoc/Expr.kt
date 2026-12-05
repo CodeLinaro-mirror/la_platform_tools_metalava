@@ -26,10 +26,10 @@ import com.android.tools.metalava.model.parser.Token
 import com.android.tools.metalava.model.parser.TokenStream
 import com.android.tools.metalava.model.parser.parseStringLiteralValue
 import com.android.tools.metalava.model.scope.NameClassification
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.doc.DOUBLE_AMPERSAND_TOKEN
 import com.android.tools.metalava.model.value.StringValue
 import com.android.tools.metalava.model.value.Value
-import com.android.tools.metalava.reporter.Issues
 
 /** Context that is made available when evaluating [Expr]. */
 internal interface ExprContext {
@@ -163,7 +163,7 @@ internal class ExprBuilder(
             if (opToken.type == DOUBLE_AMPERSAND_TOKEN) {
                 reporter.report(
                     opToken,
-                    Issues.INVALID_JAVADOC,
+                    SourceModelIssues.INVALID_JAVADOC,
                     "unexpected '&&' in expression, use 'and' instead",
                 )
             }
@@ -186,7 +186,7 @@ internal class ExprBuilder(
             if (opToken.type == SharedTokenType.EXCLAMATION) {
                 reporter.report(
                     opToken,
-                    Issues.INVALID_JAVADOC,
+                    SourceModelIssues.INVALID_JAVADOC,
                     "unexpected '!' in expression, use 'not' instead",
                 )
             }
@@ -209,7 +209,7 @@ internal class ExprBuilder(
                     val unexpected = tokens.peek()
                     reporter.report(
                         unexpected,
-                        Issues.INVALID_JAVADOC,
+                        SourceModelIssues.INVALID_JAVADOC,
                         "expected ')', found '${unexpected.text(text)}'",
                     )
                     skipBeforeParenClose(tokens)
@@ -224,7 +224,7 @@ internal class ExprBuilder(
             else -> {
                 reporter.report(
                     token,
-                    Issues.INVALID_JAVADOC,
+                    SourceModelIssues.INVALID_JAVADOC,
                     "expected expression, found '${token.text(text)}'",
                 )
                 skipBeforeExprDelimiter(tokens)
@@ -296,7 +296,7 @@ internal class ExprBuilder(
             else -> {
                 reporter.report(
                     functionNameToken,
-                    Issues.INVALID_JAVADOC_EXPR,
+                    SourceModelIssues.INVALID_JAVADOC_EXPR,
                     "unknown function '$name', expected 'flag' or 'surface'",
                 )
                 skipUntilParenClose(tokens)
@@ -332,7 +332,7 @@ internal class ExprBuilder(
             val token = tokens.peek()
             reporter.report(
                 token,
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "expected field reference, found '${token.text(text)}'",
             )
             skipBeforeParenClose(tokens)
@@ -364,7 +364,7 @@ internal class ExprBuilder(
                 val token = tokens.peek()
                 reporter.report(
                     token,
-                    Issues.INVALID_JAVADOC,
+                    SourceModelIssues.INVALID_JAVADOC,
                     "expected string literal, found '${token.text(text)}'",
                 )
                 skipBeforeParenClose(tokens)
@@ -435,8 +435,8 @@ internal class ExprBuilder(
      * Build a [FlagFunctionCall] from [fieldReferenceTokens].
      *
      * Resolves the field reference to a [FieldItem] and extracts its constant string value to use
-     * as the flag name, reporting [Issues.INVALID_JAVADOC_EXPR] if the field reference cannot be
-     * resolved to a constant string value.
+     * as the flag name, reporting [SourceModelIssues.INVALID_JAVADOC_EXPR] if the field reference
+     * cannot be resolved to a constant string value.
      *
      * @param fieldReferenceTokens the list of tokens representing the qualified field reference.
      * @return a [FlagFunctionCall] expression with the resolved flag name, or `null` if invalid.
@@ -470,14 +470,14 @@ internal class ExprBuilder(
                                 null -> {
                                     reporter.report(
                                         fieldSymbol,
-                                        Issues.INVALID_JAVADOC_EXPR,
+                                        SourceModelIssues.INVALID_JAVADOC_EXPR,
                                         "invalid flag field '$fieldReference', it does not have a constant value"
                                     )
                                 }
                                 else -> {
                                     reporter.report(
                                         fieldSymbol,
-                                        Issues.INVALID_JAVADOC_EXPR,
+                                        SourceModelIssues.INVALID_JAVADOC_EXPR,
                                         "invalid flag field '$fieldReference', expected a string value, found ${value.toValueString()} of type ${value.kind}"
                                     )
                                 }
@@ -489,14 +489,18 @@ internal class ExprBuilder(
                 is ExternalReferencableItem -> {
                     reporter.report(
                         fieldSymbol,
-                        Issues.INVALID_JAVADOC_EXPR,
+                        SourceModelIssues.INVALID_JAVADOC_EXPR,
                         "invalid flag field '$fieldReference', cannot reference field in external package"
                     )
                     null
                 }
                 // Did not find any item.
                 is InvalidReferencableItem -> {
-                    reporter.report(fieldSymbol, Issues.INVALID_JAVADOC_EXPR, resolved.message)
+                    reporter.report(
+                        fieldSymbol,
+                        SourceModelIssues.INVALID_JAVADOC_EXPR,
+                        resolved.message
+                    )
                     null
                 }
                 // This should never happen as passing in NameClassification.FIELD above should
@@ -511,18 +515,19 @@ internal class ExprBuilder(
     /**
      * Build a [SurfaceFunctionCall] from [surfaceNameToken].
      *
-     * Extracts and unescapes the string value (reporting [Issues.INVALID_JAVADOC] if malformed) and
-     * validates that it matches `[a-z-]+`, reporting [Issues.INVALID_JAVADOC_EXPR] if invalid.
+     * Extracts and unescapes the string value (reporting [SourceModelIssues.INVALID_JAVADOC] if
+     * malformed) and validates that it matches `[a-z-]+`, reporting
+     * [SourceModelIssues.INVALID_JAVADOC_EXPR] if invalid.
      */
     private fun buildSurfaceFunctionCall(surfaceNameToken: Token): Expr? {
         val surfaceName =
             parseStringLiteralValue(surfaceNameToken.text(text)) { message ->
-                reporter.report(surfaceNameToken, Issues.INVALID_JAVADOC, message)
+                reporter.report(surfaceNameToken, SourceModelIssues.INVALID_JAVADOC, message)
             } ?: return null
         if (!isValidSurfaceName(surfaceName)) {
             reporter.report(
                 surfaceNameToken,
-                Issues.INVALID_JAVADOC_EXPR,
+                SourceModelIssues.INVALID_JAVADOC_EXPR,
                 "invalid surface name '$surfaceName', must match '[a-z-]+'",
             )
             return null

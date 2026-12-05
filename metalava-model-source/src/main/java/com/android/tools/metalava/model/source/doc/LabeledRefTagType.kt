@@ -38,6 +38,7 @@ import com.android.tools.metalava.model.parser.SharedTokenType
 import com.android.tools.metalava.model.parser.TokenStream
 import com.android.tools.metalava.model.scope.NameClassification
 import com.android.tools.metalava.model.scope.ReferencableNameScope
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.doc.CallableSourceReference.SourceParameter
 import com.android.tools.metalava.model.source.javadoc.JavadocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
@@ -87,7 +88,7 @@ internal open class LabeledRefTagType(name: String, form: TagTypeForm) :
         val tagData =
             if (parsedReference == null) {
                 reporter.report(
-                    Issues.MALFORMED_DOC_REFERENCE,
+                    SourceModelIssues.MALFORMED_DOC_REFERENCE,
                     malformedReferenceMessage(sourceReference),
                 )
                 LabeledRefTagData(name, sourceReference, null)
@@ -111,8 +112,8 @@ internal open class LabeledRefTagType(name: String, form: TagTypeForm) :
     }
 
     /**
-     * Build the [Issues.MALFORMED_DOC_REFERENCE] message for an unparseable [sourceReference],
-     * providing a `<a href="...">` hint when [sourceReference] is a URL.
+     * Build the [SourceModelIssues.MALFORMED_DOC_REFERENCE] message for an unparseable
+     * [sourceReference], providing a `<a href="...">` hint when [sourceReference] is a URL.
      */
     private fun malformedReferenceMessage(sourceReference: String): String {
         if (!sourceReference.isUrlReference()) {
@@ -183,7 +184,7 @@ internal open class LabeledRefTagType(name: String, form: TagTypeForm) :
                         val hashIndex = sourceReference.indexOf('#', lastDotIndex)
                         if (hashIndex == -1) {
                             reporter.report(
-                                Issues.MALFORMED_DOC_REFERENCE,
+                                SourceModelIssues.MALFORMED_DOC_REFERENCE,
                                 "Malformed reference `$sourceReference`, missing '#', should be '${
                                     sourceReference.replaceRange(
                                         lastDotIndex,
@@ -739,7 +740,7 @@ internal data class CurrentClassSourceReference(val member: ClassMemberSourceRef
         val classItem = context.containingClassItem
         if (classItem == null && member !is UriFragmentSourceReference) {
             reporter.report(
-                Issues.UNRESOLVED_LINK,
+                SourceModelIssues.UNRESOLVED_LINK,
                 "Could not resolve '$normalizedForm' as there is no containing class",
             )
         }
@@ -888,7 +889,10 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
             } else {
                 ""
             }
-        reporter.report(Issues.UNRESOLVED_LINK, "Could not resolve '$name' in '$classItem'$hint")
+        reporter.report(
+            SourceModelIssues.UNRESOLVED_LINK,
+            "Could not resolve '$name' in '$classItem'$hint"
+        )
 
         // If the member could not be found then fallback to a field reference so that at least
         // the resolved class will be fully qualified.
@@ -1301,8 +1305,8 @@ internal data class LabeledRefTagData(
     private val rawSourceReference: String = sourceReference,
 ) : TagData {
     /**
-     * Report [Issues.MALFORMED_DOC_REFERENCE] if this references a [UriFragmentReference] without a
-     * label ([remainder] is `null`).
+     * Report [SourceModelIssues.MALFORMED_DOC_REFERENCE] if this references a
+     * [UriFragmentReference] without a label ([remainder] is `null`).
      */
     override fun checkExtractedContent(
         reporter: LocationSpecificReporter,
@@ -1310,7 +1314,7 @@ internal data class LabeledRefTagData(
     ) {
         if (resolvedReference is UriFragmentReference && remainder == null) {
             reporter.report(
-                Issues.MALFORMED_DOC_REFERENCE,
+                SourceModelIssues.MALFORMED_DOC_REFERENCE,
                 "Malformed reference `$rawSourceReference`, URI fragment reference requires a label",
             )
         }

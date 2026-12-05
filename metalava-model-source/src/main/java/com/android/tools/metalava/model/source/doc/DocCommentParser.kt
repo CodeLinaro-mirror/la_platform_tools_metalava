@@ -18,9 +18,9 @@ package com.android.tools.metalava.model.source.doc
 
 import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.parser.TokenStream
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.javadoc.ExprBuilder
 import com.android.tools.metalava.model.source.javadoc.TokenIssueReporter
-import com.android.tools.metalava.reporter.Issues
 import kotlin.text.isWhitespace
 
 /**
@@ -123,7 +123,7 @@ private constructor(
                 val token = tokenStream.consume()
                 tokenIssueReporter.report(
                     token,
-                    Issues.INVALID_JAVADOC,
+                    SourceModelIssues.INVALID_JAVADOC,
                     "unexpected '${token.text(text)}' in block tag section",
                 )
             }
@@ -182,11 +182,15 @@ private constructor(
         val ifStartToken = tokenStream.consume()
 
         if (tokenStream.peekType() != DocCommentTokenType.PAREN_OPEN) {
-            tokenIssueReporter.report(ifStartToken, Issues.INVALID_IF_TAG, "missing <expr>")
+            tokenIssueReporter.report(
+                ifStartToken,
+                SourceModelIssues.INVALID_IF_TAG,
+                "missing <expr>"
+            )
             val token = tokenStream.peek()
             tokenIssueReporter.report(
                 token,
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "expected '(', found '${token.text(text)}'",
             )
 
@@ -214,7 +218,7 @@ private constructor(
             val token = tokenStream.peek()
             tokenIssueReporter.report(
                 token,
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "expected ')', found '${token.text(text)}'",
             )
         }
@@ -225,7 +229,7 @@ private constructor(
             val token = tokenStream.peek()
             tokenIssueReporter.report(
                 token,
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "expected '{', found '${token.text(text)}'",
             )
             if (tokenStream.peekType() == DocCommentTokenType.BRACE_CLOSE) {
@@ -248,7 +252,7 @@ private constructor(
                 val token = tokenStream.peek()
                 tokenIssueReporter.report(
                     token,
-                    Issues.INVALID_JAVADOC,
+                    SourceModelIssues.INVALID_JAVADOC,
                     "expected '{' after 'else', found '${token.text(text)}'",
                 )
                 if (tokenStream.peekType() == DocCommentTokenType.BRACE_CLOSE) {
@@ -300,7 +304,7 @@ private constructor(
         val blockTagType = TagTypes.tagTypeOf(tagTypeName)
         if (!blockTagType.form.supportsBlockTag) {
             reporter.report(
-                Issues.INVALID_TAG_FORM,
+                SourceModelIssues.INVALID_TAG_FORM,
                 "Cannot use '$tagTypeName' as a block tag",
                 position,
             )

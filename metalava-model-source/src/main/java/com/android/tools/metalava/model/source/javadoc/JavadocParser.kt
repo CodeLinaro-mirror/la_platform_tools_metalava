@@ -20,12 +20,12 @@ import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.parser.Token
 import com.android.tools.metalava.model.parser.TokenStream
 import com.android.tools.metalava.model.parser.TokenType
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.doc.DocCommentContext
 import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
 import com.android.tools.metalava.model.source.doc.TagTypes
 import com.android.tools.metalava.model.source.doc.skipBackwardsOverTrailingWhitespace
 import com.android.tools.metalava.model.source.doc.skipForwardsOverLeadingWhitespace
-import com.android.tools.metalava.reporter.Issues
 
 /**
  * Parses a block of text into a [JavadocContent].
@@ -202,8 +202,8 @@ private constructor(
 
     /**
      * Consumes and returns the current token in [tokens] if its type equals [type]. Otherwise,
-     * reports an [Issues.INVALID_JAVADOC] issue with [errorMessage] at the token's location and
-     * returns [Token.NONE].
+     * reports a [SourceModelIssues.INVALID_JAVADOC] issue with [errorMessage] at the token's
+     * location and returns [Token.NONE].
      */
     private fun expect(type: TokenType, errorMessage: String): Token =
         tokenIssueReporter.expect(tokens, type, errorMessage)
@@ -301,7 +301,7 @@ private constructor(
         if (!tagType.form.supportsInlineTag) {
             tokenIssueReporter.report(
                 nameToken,
-                Issues.INVALID_TAG_FORM,
+                SourceModelIssues.INVALID_TAG_FORM,
                 "Cannot use '$tagTypeName' as an inline tag"
             )
         }
@@ -338,7 +338,7 @@ private constructor(
         if (!closed) {
             tokenIssueReporter.report(
                 startToken,
-                Issues.UNCLOSED_INLINE_TAG,
+                SourceModelIssues.UNCLOSED_INLINE_TAG,
                 "unclosed inline '@${tagTypeName}' tag",
             )
         }
@@ -388,7 +388,7 @@ private constructor(
         if (!closed) {
             tokenIssueReporter.report(
                 startToken,
-                Issues.UNCLOSED_INLINE_TAG,
+                SourceModelIssues.UNCLOSED_INLINE_TAG,
                 "unclosed inline '@${text(nameToken)}' tag",
             )
         }
@@ -478,11 +478,15 @@ private constructor(
         if (peekType() != JavadocTokenType.PAREN_OPEN) {
             // Missing '(': report error and attempt error recovery by skipping true branch if
             // present.
-            tokenIssueReporter.report(ifStartToken, Issues.INVALID_IF_TAG, "missing <expr>")
+            tokenIssueReporter.report(
+                ifStartToken,
+                SourceModelIssues.INVALID_IF_TAG,
+                "missing <expr>"
+            )
             val token = peek()
             tokenIssueReporter.report(
                 token,
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "expected '(', found '${text(token)}'",
             )
 
@@ -511,7 +515,7 @@ private constructor(
             val token = peek()
             tokenIssueReporter.report(
                 token,
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "expected ')', found '${text(token)}'",
             )
         }
@@ -526,7 +530,7 @@ private constructor(
             val token = peek()
             tokenIssueReporter.report(
                 token,
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "expected '{', found '${text(token)}'",
             )
             if (peekType() == JavadocTokenType.BRACE_CLOSE) {
@@ -561,7 +565,7 @@ private constructor(
                 val token = peek()
                 tokenIssueReporter.report(
                     token,
-                    Issues.INVALID_JAVADOC,
+                    SourceModelIssues.INVALID_JAVADOC,
                     "expected '{' after 'else', found '${text(token)}'",
                 )
                 if (peekType() == JavadocTokenType.BRACE_CLOSE) {
