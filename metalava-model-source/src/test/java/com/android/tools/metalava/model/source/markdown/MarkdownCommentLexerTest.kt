@@ -148,6 +148,125 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `recognizes fenced code block opening on block tag line`() {
+        for (fence in listOf("```java" to "```", "~~~java" to "~~~")) {
+            val raw =
+                """
+                    /// @return ${fence.first}
+                    /// @Override
+                    /// ${fence.second}
+                    /// @since 1.0
+                """
+                    .trimIndent()
+            assertEquals(
+                listOf(
+                    "BLOCK_TAG_START" to "@",
+                    "BLOCK_TAG_NAME" to "return",
+                    "DESCRIPTION" to "${fence.first}\n@Override\n${fence.second}",
+                    "BLOCK_TAG_START" to "@",
+                    "BLOCK_TAG_NAME" to "since",
+                    "DESCRIPTION" to "1.0",
+                ),
+                tokenize(raw),
+            )
+        }
+    }
+
+    @Test
+    fun `preserves indented code block immediately after empty if block`() {
+        val raw =
+            """
+                /// @if (flag) {
+                /// }
+                ///     @Override
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "BLOCK_IF_TAG_START" to "@if",
+                "PAREN_OPEN" to "(",
+                "IDENTIFIER" to "flag",
+                "PAREN_CLOSE" to ")",
+                "BRACE_OPEN" to "{",
+                "BRACE_CLOSE" to "}",
+                "DESCRIPTION" to "    @Override",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(raw),
+        )
+    }
+
+    @Test
+    fun `covers indented code blocks, paragraph continuation, backtick spans, and closing fences`() {
+        // 4-space and tab indented lines after a blank line suppress block tags.
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Intro\n\n    @Override\n\t@Deprecated",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize("/// Intro\n///\n///     @Override\n/// \t@Deprecated\n/// @since 1.0"),
+        )
+
+        // A 4-space indented line immediately continuing a paragraph still starts a block tag.
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Intro",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize("/// Intro\n///     @since 1.0"),
+        )
+
+        // Multi-backtick span ignores shorter inner runs; escaped opening backtick does not open.
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "``open `\n@Override ``",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize("/// ``open `\n/// @Override ``\n/// @return ok"),
+        )
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "\\`not code",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok `",
+            ),
+            tokenize("/// \\`not code\n/// @return ok `"),
+        )
+
+        // Closing fence requires length >= opening, no info string, and indent <= 3.
+        val fenceRaw =
+            """
+                /// ````
+                /// ```
+                /// ````info
+                ///     ````
+                /// @Override
+                /// ````
+                /// @since 1.0
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "````\n```\n````info\n    ````\n@Override\n````",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "since",
+                "DESCRIPTION" to "1.0",
+            ),
+            tokenize(fenceRaw),
+        )
+    }
+
+    @Test
     fun `basic description and block tags`() {
         val raw =
             """
@@ -178,6 +297,34 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `fenced code block suppresses block tags`() {
+        val raw =
+            """
+                /// Example:
+                ///
+                /// ```java
+                /// @Override
+                /// @hide
+                /// public void foo() {}
+                /// ```
+                ///
+                /// @return value
+            """
+                .trimIndent()
+
+        val tokens = tokenize(raw)
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Example:\n\n```java\n@Override\n@hide\npublic void foo() {}\n```",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "value",
+            ),
+            tokens,
+        )
+    }
+
+    @Test
     fun `backslash escaped at-sign is not a block tag`() {
         val raw =
             """
@@ -196,6 +343,64 @@ class MarkdownCommentLexerTest : BaseDocCommentTest() {
                 "DESCRIPTION" to "real tag",
             ),
             tokens,
+        )
+    }
+
+    @Test
+    fun `multi-line inline code span suppresses block tag while unmatched backtick does not`() {
+        val withClosedSpan =
+            """
+                /// Use `foo
+                /// @param bar` here.
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Use `foo\n@param bar` here.",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(withClosedSpan),
+        )
+
+        val withUnmatchedBacktick =
+            """
+                /// Stray ` backtick
+                /// @return ok
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Stray ` backtick",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "ok",
+            ),
+            tokenize(withUnmatchedBacktick),
+        )
+    }
+
+    @Test
+    fun `unmatched backtick does not cross paragraph-interrupting block constructs`() {
+        val beforeFence =
+            """
+                /// Stray ` backtick
+                /// ```
+                /// `
+                /// ```
+                /// @return lost
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "DESCRIPTION" to "Stray ` backtick\n```\n`\n```",
+                "BLOCK_TAG_START" to "@",
+                "BLOCK_TAG_NAME" to "return",
+                "DESCRIPTION" to "lost",
+            ),
+            tokenize(beforeFence),
         )
     }
 }

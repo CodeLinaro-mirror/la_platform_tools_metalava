@@ -31,9 +31,12 @@ import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
  * Markdown comments into main descriptions and block tag sections without allocating a normalized
  * copy or offset tables in Stage 1.
  *
- * Recognizes line-starting `@tag` block tags while leaving backslash-escaped prefixes such as
- * `\@param` as description text. Construct-specific suppression (code blocks/spans, headings,
- * containers, HTML blocks, and inline tags) is layered on incrementally in subsequent commits.
+ * Suppresses `@tag` recognition inside:
+ * - Fenced code blocks (` ``` ` / `~~~`).
+ * - Indented code blocks (`>= 4` columns when not continuing a paragraph).
+ * - Multi-line inline backtick code spans (when a matching closing run exists before a blank line
+ *   or paragraph-interrupting block construct).
+ * - Backslash-escaped prefixes such as `\@param`.
  *
  * @param text raw `///` Markdown comment text (supporting `\r\n`, `\n`, and `\r` line endings).
  * @param startInclusive inclusive start offset in [text].
@@ -68,7 +71,16 @@ internal class MarkdownCommentLexer(
     /** Reusable line cursor reset on each line scanned by [tokenizeDescription]. */
     private val lineCursor: LineCursor = LineCursor(text)
 
-    /** Scans description text until the next line-starting block tag or [endExclusive]. */
+    /** Reusable line cursor used by [hasMatchingBacktickRun] for lookahead. */
+    private val lookaheadCursor: LineCursor = LineCursor(text)
+
+    /** Backtick count of an active multi-line inline code span (`0` when none). */
+    private var scanCodeSpanTickCount: Int = 0
+
+    /**
+     * Scans description text until the next line-starting block tag (outside code blocks/spans) or
+     * [endExclusive], respecting fenced/indented code blocks and multi-line inline code spans.
+     */
     override fun tokenizeDescription(): Token {
         // `tokenizeIfAfterTrueBranch()` sets `atLineStart = true` after crossing a newline and
         // consuming the line margin and horizontal whitespace; rewind to the true raw line start.
@@ -78,42 +90,114 @@ internal class MarkdownCommentLexer(
             }
         }
         val descStart = index
-
-        // If entering description mid-line (immediately after `@tagName `), skip to the next line
-        // start so only line-leading block tags are recognized.
-        if (!atLineStart && index < endExclusive) {
-            advancePastLineEnd(findLineEnd(index))
-            atLineStart = true
-        }
+        scanCodeSpanTickCount = 0
+        var inParagraph = false
+        var fenceChar = '\u0000'
+        var fenceLen = 0
 
         while (index < endExclusive) {
+            val isMidLineOpening = !atLineStart
+            atLineStart = true
             val lineStart = index
             val lineEnd = findLineEnd(lineStart)
-            val contentStart = findRawLineContentStart(text, lineStart, lineEnd, stripIndent)
+            val contentStart =
+                if (isMidLineOpening) {
+                    lineStart
+                } else {
+                    findRawLineContentStart(text, lineStart, lineEnd, stripIndent)
+                }
             val cursor = lineCursor
             cursor.reset(contentStart, lineEnd)
 
-            if (cursor.isBlankFromHere()) {
+            // Inside a fenced code block: only a matching closing fence can end it; all `@tag`
+            // characters inside are literal code.
+            if (fenceChar != '\u0000') {
+                if (isClosingFenceLine(cursor, fenceChar, fenceLen, maxIndent = 3)) {
+                    fenceChar = '\u0000'
+                    fenceLen = 0
+                    inParagraph = false
+                }
                 advancePastLineEnd(lineEnd)
                 continue
             }
 
-            val firstNonSpace = cursor.nextNonSpaceOffset()
-            if (isBlockTagAt(firstNonSpace)) {
-                val trimmedEnd = trimTrailingRawLines(descStart, lineStart)
-                index = firstNonSpace
-                mode = BlockTagLexerMode.BLOCK_TAG_START
-                return if (trimmedEnd > descStart) {
-                    createToken(
-                        DocCommentTokenType.DESCRIPTION,
-                        descStart,
-                        trimmedEnd,
-                    )
-                } else {
-                    tokenizeBlockTagStart()
+            // Blank line resets paragraph and multi-line inline code span state (CommonMark code
+            // spans cannot cross paragraph boundaries).
+            if (cursor.isBlankFromHere()) {
+                inParagraph = false
+                scanCodeSpanTickCount = 0
+                advancePastLineEnd(lineEnd)
+                continue
+            }
+
+            // Determine whether this line starts an indented code block.
+            val relativeIndent = cursor.indentToNextNonSpace()
+            val isIndentedCodeLine =
+                !isMidLineOpening &&
+                    !inParagraph &&
+                    scanCodeSpanTickCount == 0 &&
+                    relativeIndent >= 4
+
+            if (isIndentedCodeLine) {
+                // Indented code block suppresses block tags.
+                advancePastLineEnd(lineEnd)
+                continue
+            }
+
+            // Check for top-level `@tag` block tags when not inside an inline code span.
+            if (!isMidLineOpening && scanCodeSpanTickCount == 0) {
+                val firstNonSpace = cursor.nextNonSpaceOffset()
+                val atOffset = if (isBlockTagAt(firstNonSpace)) firstNonSpace else -1
+
+                if (atOffset >= 0) {
+                    val trimmedEnd = trimTrailingRawLines(descStart, lineStart)
+                    index = atOffset
+                    mode = BlockTagLexerMode.BLOCK_TAG_START
+                    return if (trimmedEnd > descStart) {
+                        createToken(
+                            DocCommentTokenType.DESCRIPTION,
+                            descStart,
+                            trimmedEnd,
+                        )
+                    } else {
+                        tokenizeBlockTagStart()
+                    }
                 }
             }
 
+            // Check for fenced code block openings when not continuing a multi-line code span.
+            var openedFence = false
+            if (scanCodeSpanTickCount == 0) {
+                val indent = cursor.indentToNextNonSpace()
+                if (indent <= 3) {
+                    val saved = cursor.save()
+                    cursor.advanceToNextNonSpace()
+                    if (!cursor.isAtEnd) {
+                        val opened = matchOpeningFenceHeader(cursor)
+                        if (opened >= 0L) {
+                            fenceChar = (opened ushr 32).toInt().toChar()
+                            fenceLen = opened.toInt()
+                            inParagraph = false
+                            openedFence = true
+                        }
+                    }
+                    cursor.restore(saved)
+                }
+            }
+
+            if (openedFence) {
+                advancePastLineEnd(lineEnd)
+                continue
+            }
+
+            inParagraph = true
+
+            // Scan inline code spans and backslash escapes on the line.
+            index = cursor.offset
+            scanInlineLine(
+                lineEnd = lineEnd,
+                codeSpanEndExclusive = endExclusive,
+            )
             advancePastLineEnd(lineEnd)
         }
 
@@ -127,6 +211,111 @@ internal class MarkdownCommentLexer(
         } else {
             Token.NONE
         }
+    }
+
+    /**
+     * Scans characters from [index] up to [lineEnd], updating [scanCodeSpanTickCount] in place.
+     * Backtick code-span lookahead is bounded by [codeSpanEndExclusive].
+     */
+    private fun scanInlineLine(
+        lineEnd: Int,
+        codeSpanEndExclusive: Int,
+    ) {
+        while (index < lineEnd) {
+            val c = text[index]
+            if (scanCodeSpanTickCount > 0) {
+                if (c == '`') {
+                    val runStart = index
+                    while (index < lineEnd && text[index] == '`') {
+                        index++
+                    }
+                    if (index - runStart == scanCodeSpanTickCount) {
+                        scanCodeSpanTickCount = 0
+                    }
+                } else {
+                    index++
+                }
+                continue
+            }
+
+            when (c) {
+                '\\' -> {
+                    // Backslash escapes ASCII punctuation (e.g. `` \` ``, `\@`).
+                    if (index + 1 < lineEnd && isAsciiPunctuation(text[index + 1])) {
+                        index += 2
+                    } else {
+                        index++
+                    }
+                }
+                '`' -> {
+                    val runStart = index
+                    while (index < lineEnd && text[index] == '`') {
+                        index++
+                    }
+                    val tickCount = index - runStart
+                    if (
+                        hasMatchingBacktickRun(
+                            fromOffset = index,
+                            tickCount = tickCount,
+                            limit = codeSpanEndExclusive,
+                        )
+                    ) {
+                        scanCodeSpanTickCount = tickCount
+                    }
+                }
+                else -> index++
+            }
+        }
+    }
+
+    /**
+     * Returns `true` if a matching run of exactly [tickCount] backticks occurs starting at or after
+     * [fromOffset] before the next blank `///` line, paragraph-interrupting block construct, or
+     * [limit].
+     */
+    private fun hasMatchingBacktickRun(
+        fromOffset: Int,
+        tickCount: Int,
+        limit: Int,
+    ): Boolean {
+        var i = fromOffset
+        while (i < limit) {
+            val c = text[i]
+            if (c == '`') {
+                val runStart = i
+                while (i < limit && text[i] == '`') {
+                    i++
+                }
+                if (i - runStart == tickCount) return true
+            } else if (c == '\n' || c == '\r') {
+                val nextLineStart = nextLineStartAfter(i)
+                if (nextLineStart >= limit) return false
+                val nextLineEnd = minOf(findLineEnd(nextLineStart), limit)
+                val nextContentStart =
+                    findRawLineContentStart(text, nextLineStart, nextLineEnd, stripIndent)
+
+                // Stop at a blank line because CommonMark code spans cannot span paragraphs.
+                if (nextContentStart == nextLineEnd) return false
+
+                val cursor = lookaheadCursor
+                cursor.reset(nextContentStart, nextLineEnd)
+                if (cursor.isBlankFromHere()) return false
+
+                // Stop at any paragraph-interrupting block construct because CommonMark parses
+                // block structure before inline code spans.
+                if (cursor.indentToNextNonSpace() <= 3) {
+                    val saved = cursor.save()
+                    cursor.advanceToNextNonSpace()
+                    val interruptsParagraph = matchOpeningFenceHeader(cursor) >= 0L
+                    cursor.restore(saved)
+                    if (interruptsParagraph) return false
+                }
+                i = cursor.offset
+            } else {
+                i++
+            }
+        }
+        return false
     }
 
     /**

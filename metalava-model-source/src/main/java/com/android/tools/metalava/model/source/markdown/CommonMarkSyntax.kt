@@ -51,6 +51,17 @@ internal fun lookupPackedSegmentOffset(segments: IntArray, offset: Int, fallback
 }
 
 /**
+ * Returns `true` if every character in `[start, end)` of [text] is an ASCII space or horizontal
+ * tab.
+ */
+internal fun isBlankAsciiRange(text: String, start: Int, end: Int): Boolean {
+    for (i in start until end) {
+        if (!isAsciiSpaceOrTab(text[i])) return false
+    }
+    return true
+}
+
+/**
  * Find the exclusive end offset of the line containing [from] in [text] (stopping at `\n`, `\r`, or
  * [limit]).
  */
@@ -84,6 +95,31 @@ internal fun matchOpeningFenceHeader(cursor: LineCursor): Long {
         }
     }
     return (ch.code.toLong() shl 32) or count.toLong()
+}
+
+/**
+ * Check whether [cursor] (at container start) matches a CommonMark §4.5 closing fence
+ * (`0..maxIndent` columns indent, at least [fenceLen] copies of [fenceChar], followed only by ASCII
+ * spaces or tabs to end of line). Restores [cursor] before returning.
+ */
+internal fun isClosingFenceLine(
+    cursor: LineCursor,
+    fenceChar: Char,
+    fenceLen: Int,
+    maxIndent: Int = 3,
+): Boolean {
+    if (cursor.indentToNextNonSpace() > maxIndent) return false
+    val saved = cursor.save()
+    cursor.advanceToNextNonSpace()
+    val text = cursor.text
+    var pos = cursor.offset
+    while (pos < cursor.lineEnd && text[pos] == fenceChar) {
+        pos++
+    }
+    val count = pos - cursor.offset
+    val valid = count >= fenceLen && isBlankAsciiRange(text, pos, cursor.lineEnd)
+    cursor.restore(saved)
+    return valid
 }
 
 /**
