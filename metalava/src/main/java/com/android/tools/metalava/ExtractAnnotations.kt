@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava
 
+import com.android.tools.metalava.annotation.AnnotationIssues
 import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PREFIX
 import com.android.tools.metalava.model.ANDROIDX_REQUIRES_PERMISSION_READ
 import com.android.tools.metalava.model.ANDROIDX_REQUIRES_PERMISSION_WRITE
@@ -45,7 +46,6 @@ import com.android.tools.metalava.model.value.Value
 import com.android.tools.metalava.model.value.ValueStringConfiguration
 import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import com.android.tools.metalava.xml.AMP_ENTITY
 import com.android.tools.metalava.xml.APOS_ENTITY
@@ -227,7 +227,7 @@ class ExtractAnnotations(
                     // Make sure it has the right retention
                     if (typeDefClass.annotationClass.retention != AnnotationRetention.SOURCE) {
                         reporter.report(
-                            Issues.ANNOTATION_EXTRACTION,
+                            AnnotationIssues.ANNOTATION_EXTRACTION,
                             typeDefClass,
                             "This typedef annotation class should have @Retention(RetentionPolicy.SOURCE)"
                         )
@@ -333,7 +333,7 @@ class ExtractAnnotations(
                     ("prefix" == name || "suffix" == name) && annotationItem.isTypeDefAnnotation()
                 ) {
                     reporter.report(
-                        Issues.SUPERFLUOUS_PREFIX,
+                        AnnotationIssues.SUPERFLUOUS_PREFIX,
                         item,
                         "Superfluous $name attribute on typedef"
                     )
@@ -350,7 +350,7 @@ class ExtractAnnotations(
                                 val fieldItem = value.resolve()
                                 if (fieldItem == null) {
                                     reporter.report(
-                                        Issues.INTERNAL_ERROR,
+                                        AnnotationIssues.INTERNAL_ERROR,
                                         reportable = null,
                                         "Unexpected reference to ${value.toValueString()}",
                                         location = annotationItem.fileLocation,
@@ -364,7 +364,7 @@ class ExtractAnnotations(
                                     if (!filterReference.testOrTrue(fieldItem)) {
                                         // This field is not visible: remove from typedef
                                         reporter.report(
-                                            Issues.HIDDEN_TYPEDEF_CONSTANT,
+                                            AnnotationIssues.HIDDEN_TYPEDEF_CONSTANT,
                                             fieldItem,
                                             "Typedef class references hidden field $fieldItem: removed from typedef metadata"
                                         )

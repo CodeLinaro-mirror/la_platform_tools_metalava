@@ -22,6 +22,7 @@ import com.android.tools.metalava.ComparisonVisitor
 import com.android.tools.metalava.DOT_JAR
 import com.android.tools.metalava.DOT_XML
 import com.android.tools.metalava.DOT_ZIP
+import com.android.tools.metalava.annotation.AnnotationIssues
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.model.ANDROIDX_INT_DEF
 import com.android.tools.metalava.model.ANDROIDX_INT_RANGE
@@ -54,7 +55,6 @@ import com.android.tools.metalava.model.typeNullability
 import com.android.tools.metalava.model.value.Value
 import com.android.tools.metalava.model.value.ValueParser
 import com.android.tools.metalava.reporter.FileLocation
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import com.android.tools.metalava.xml.AMP_ENTITY
 import com.android.tools.metalava.xml.APOS_ENTITY
@@ -274,7 +274,7 @@ class AnnotationsMerger(
                     }
 
                     reporter.report(
-                        Issues.UNMATCHED_MERGE_ANNOTATION,
+                        AnnotationIssues.UNMATCHED_MERGE_ANNOTATION,
                         old,
                         "qualifier annotations were given for $old but no matching item was found"
                     )
@@ -308,7 +308,7 @@ class AnnotationsMerger(
                         item.findCorrespondingItemIn(codebase)
                             ?: run {
                                 reporter.report(
-                                    Issues.UNMATCHED_MERGE_ANNOTATION,
+                                    AnnotationIssues.UNMATCHED_MERGE_ANNOTATION,
                                     item,
                                     "inclusion annotations were given for $item but no matching item was found"
                                 )
@@ -340,14 +340,14 @@ class AnnotationsMerger(
         externalCodebase.accept(visitor)
     }
 
-    /** Report an [Issues.INTERNAL_ERROR] without any location information. */
+    /** Report an [AnnotationIssues.INTERNAL_ERROR] without any location information. */
     private fun reportError(message: String) {
-        reporter.report(Issues.INTERNAL_ERROR, reportable = null, message)
+        reporter.report(AnnotationIssues.INTERNAL_ERROR, reportable = null, message)
     }
 
     /** Called when an `item` referenced in an `annotations.xml` file could not be found. */
     internal fun missingAnnotationsXmlItem(message: String) {
-        reporter.report(Issues.MISSING_ANNOTATIONS_XML_ITEM, reportable = null, message)
+        reporter.report(AnnotationIssues.MISSING_ANNOTATIONS_XML_ITEM, reportable = null, message)
     }
 
     @Suppress("PrivatePropertyName")
@@ -739,14 +739,14 @@ class AnnotationsMerger(
                 when (nullabilityBefore) {
                     TypeNullability.NULLABLE ->
                         reporter.report(
-                            Issues.INCONSISTENT_MERGE_ANNOTATION,
+                            AnnotationIssues.INCONSISTENT_MERGE_ANNOTATION,
                             item,
                             "Merge conflict, has @Nullable (or equivalent) attempting to merge" +
                                 " @NonNull (or equivalent)"
                         )
                     TypeNullability.NONNULL ->
                         reporter.report(
-                            Issues.INCONSISTENT_MERGE_ANNOTATION,
+                            AnnotationIssues.INCONSISTENT_MERGE_ANNOTATION,
                             item,
                             "Merge conflict, has @NonNull (or equivalent) attempting to merge" +
                                 " @Nullable (or equivalent)"

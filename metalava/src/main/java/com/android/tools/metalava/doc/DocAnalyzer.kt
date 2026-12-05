@@ -17,6 +17,7 @@
 package com.android.tools.metalava.doc
 
 import com.android.tools.metalava.PROGRAM_NAME
+import com.android.tools.metalava.annotation.AnnotationIssues
 import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.containsNullWord
@@ -51,7 +52,6 @@ import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
 import com.android.tools.metalava.model.visitors.ApiSurfaceVisitor
 import com.android.tools.metalava.permission.getRequiresPermissionProxy
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
 
@@ -507,7 +507,7 @@ class DocAnalyzer(
                             // Typedef annotation references field which isn't part of the API:
                             // don't try to link to it.
                             reporter.report(
-                                Issues.HIDDEN_TYPEDEF_CONSTANT,
+                                AnnotationIssues.HIDDEN_TYPEDEF_CONSTANT,
                                 item,
                                 "Typedef references constant which isn't part of the API, skipping in documentation: " +
                                     "${field.containingClass.qualifiedName}#${field.name}"

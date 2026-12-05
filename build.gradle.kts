@@ -53,5 +53,6 @@ setUpVerifyPublishedArtifactsTask(
             "Todo",
             "ForbiddenTag",
             "DocPluginError",
+            "AnnotationExtraction",
         ),
 )

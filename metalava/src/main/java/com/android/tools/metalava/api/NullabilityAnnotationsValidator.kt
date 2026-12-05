@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.api
 
+import com.android.tools.metalava.annotation.AnnotationIssues
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ArrayTypeItem
@@ -30,7 +31,6 @@ import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.visitors.ApiSurfaceVisitor
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
 import java.io.PrintWriter
@@ -234,7 +234,11 @@ class NullabilityAnnotationsValidator(
         // Fatal issues are thrown.
         if (fatalIssues.isNotEmpty()) {
             fatalIssues.forEach {
-                reporter.report(Issues.INVALID_NULLABILITY_ANNOTATION, it.callable, it.toString())
+                reporter.report(
+                    AnnotationIssues.INVALID_NULLABILITY_ANNOTATION,
+                    it.callable,
+                    it.toString()
+                )
             }
         }
 
@@ -246,7 +250,7 @@ class NullabilityAnnotationsValidator(
         } else {
             nonFatalIssues.forEach {
                 reporter.report(
-                    Issues.INVALID_NULLABILITY_ANNOTATION_WARNING,
+                    AnnotationIssues.INVALID_NULLABILITY_ANNOTATION_WARNING,
                     it.callable,
                     "Nullability issue: $it"
                 )

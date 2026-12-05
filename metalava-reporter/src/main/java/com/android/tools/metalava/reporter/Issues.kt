@@ -24,18 +24,6 @@ object Issues : IssueSet() {
 
     // Metalava warnings (not from doclava)
 
-    val ANNOTATION_EXTRACTION by issue(Severity.ERROR)
-    val SUPERFLUOUS_PREFIX by issue(Severity.WARNING)
-    val HIDDEN_TYPEDEF_CONSTANT by issue(Severity.ERROR)
-    val INTERNAL_ERROR by issue(Severity.ERROR)
-
-    val MISSING_ANNOTATIONS_XML_ITEM by issue(Severity.HIDDEN, Category.API_LINT)
-    val UNMATCHED_MERGE_ANNOTATION by issue(Severity.ERROR, Category.API_LINT)
-    val INCONSISTENT_MERGE_ANNOTATION by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.API_LINT)
-
-    val INVALID_NULLABILITY_ANNOTATION by issue(Severity.ERROR)
-    val INVALID_NULLABILITY_ANNOTATION_WARNING by issue(Severity.WARNING)
-
     val MULTIPLE_FLAGGING by issue(Severity.ERROR, Category.API_LINT)
 
     /**
