@@ -24,6 +24,11 @@ import org.junit.Test
 private val NULL_REPORTABLE: Reportable? = null
 
 class RecordingReporterTest {
+    private object TestIssues : IssueSet() {
+        val ALPHA_ERROR by issue(Severity.ERROR)
+        val BETA_ERROR by issue(Severity.ERROR)
+    }
+
     /** Context object used to supply [reporter] to the lambda in [checkReporter]. */
     private class Context(val reporter: Reporter)
 
@@ -47,19 +52,24 @@ class RecordingReporterTest {
     @Test
     fun `Test reporter with unknown file location`() {
         checkReporter(
-            expectedOutput = "error: message [InvalidSyntax]",
+            expectedOutput = "error: message [AlphaError]",
         ) {
-            reporter.report(Issues.INVALID_SYNTAX, NULL_REPORTABLE, "message", FileLocation.UNKNOWN)
+            reporter.report(
+                TestIssues.ALPHA_ERROR,
+                NULL_REPORTABLE,
+                "message",
+                FileLocation.UNKNOWN
+            )
         }
     }
 
     @Test
     fun `Test reporter with file location with path only`() {
         checkReporter(
-            expectedOutput = "file.txt: error: message [InvalidSyntax]",
+            expectedOutput = "file.txt: error: message [AlphaError]",
         ) {
             reporter.report(
-                Issues.INVALID_SYNTAX,
+                TestIssues.ALPHA_ERROR,
                 NULL_REPORTABLE,
                 "message",
                 FileLocation.forFile(File("file.txt"))
@@ -70,10 +80,10 @@ class RecordingReporterTest {
     @Test
     fun `Test reporter with file location with path and line number`() {
         checkReporter(
-            expectedOutput = "file.txt:9: error: message [InvalidSyntax]",
+            expectedOutput = "file.txt:9: error: message [AlphaError]",
         ) {
             reporter.report(
-                Issues.INVALID_SYNTAX,
+                TestIssues.ALPHA_ERROR,
                 NULL_REPORTABLE,
                 "message",
                 FileLocation.createLocation(Paths.get("file.txt"), line = 9)
@@ -84,10 +94,10 @@ class RecordingReporterTest {
     @Test
     fun `Test reporter with file location with path and line number and character position`() {
         checkReporter(
-            expectedOutput = "file.txt:9:12: error: message [InvalidSyntax]",
+            expectedOutput = "file.txt:9:12: error: message [AlphaError]",
         ) {
             reporter.report(
-                Issues.INVALID_SYNTAX,
+                TestIssues.ALPHA_ERROR,
                 NULL_REPORTABLE,
                 "message",
                 FileLocation.createLocation(Paths.get("file.txt"), line = 9, characterPosition = 12)
@@ -101,55 +111,60 @@ class RecordingReporterTest {
             sortIssues = true,
             expectedOutput =
                 """
-                    error: message [InvalidSyntax]
-                    file1.txt:9:12: error: message 1 [InvalidSyntax]
-                    file1.txt:9:12: error: message 2 [InvalidSyntax]
-                    file1.txt:9:12: error: message [ParseError]
-                    file1.txt:9:15: error: message [InvalidSyntax]
-                    file1.txt:10:1: error: message [InvalidSyntax]
-                    file2.txt:1:1: error: message [InvalidSyntax]
+                    error: message [AlphaError]
+                    file1.txt:9:12: error: message 1 [AlphaError]
+                    file1.txt:9:12: error: message 2 [AlphaError]
+                    file1.txt:9:12: error: message [BetaError]
+                    file1.txt:9:15: error: message [AlphaError]
+                    file1.txt:10:1: error: message [AlphaError]
+                    file2.txt:1:1: error: message [AlphaError]
                 """
                     .trimIndent(),
         ) {
             val file1 = Paths.get("file1.txt")
             val file2 = Paths.get("file2.txt")
             reporter.report(
-                Issues.INVALID_SYNTAX,
+                TestIssues.ALPHA_ERROR,
                 NULL_REPORTABLE,
                 "message",
                 FileLocation.createLocation(file2, line = 1, characterPosition = 1)
             )
             reporter.report(
-                Issues.INVALID_SYNTAX,
+                TestIssues.ALPHA_ERROR,
                 NULL_REPORTABLE,
                 "message",
                 FileLocation.createLocation(file1, line = 10, characterPosition = 1)
             )
             reporter.report(
-                Issues.INVALID_SYNTAX,
+                TestIssues.ALPHA_ERROR,
                 NULL_REPORTABLE,
                 "message",
                 FileLocation.createLocation(file1, line = 9, characterPosition = 15)
             )
             reporter.report(
-                Issues.PARSE_ERROR,
+                TestIssues.BETA_ERROR,
                 NULL_REPORTABLE,
                 "message",
                 FileLocation.createLocation(file1, line = 9, characterPosition = 12)
             )
             reporter.report(
-                Issues.INVALID_SYNTAX,
+                TestIssues.ALPHA_ERROR,
                 NULL_REPORTABLE,
                 "message 2",
                 FileLocation.createLocation(file1, line = 9, characterPosition = 12)
             )
             reporter.report(
-                Issues.INVALID_SYNTAX,
+                TestIssues.ALPHA_ERROR,
                 NULL_REPORTABLE,
                 "message 1",
                 FileLocation.createLocation(file1, line = 9, characterPosition = 12)
             )
-            reporter.report(Issues.INVALID_SYNTAX, NULL_REPORTABLE, "message", FileLocation.UNKNOWN)
+            reporter.report(
+                TestIssues.ALPHA_ERROR,
+                NULL_REPORTABLE,
+                "message",
+                FileLocation.UNKNOWN
+            )
         }
     }
 }

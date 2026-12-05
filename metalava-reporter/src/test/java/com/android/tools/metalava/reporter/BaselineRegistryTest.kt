@@ -38,8 +38,8 @@ class BaselineRegistryTest {
                 CustomBaselineIssue: test.pkg.Foo#bar():
                     Custom baseline message
 
-                ParseError: test.pkg.Foo#baz():
-                    Core parse error message
+                IoError: test.pkg.Foo#baz():
+                    Core IO error message
 
                 CompletelyUnknownIssue: test.pkg.Foo#qux():
                     Unknown issue message
@@ -48,7 +48,7 @@ class BaselineRegistryTest {
         )
 
         val customKey = BaselineKey.forElementId("test.pkg.Foo#bar()")
-        val parseKey = BaselineKey.forElementId("test.pkg.Foo#baz()")
+        val ioKey = BaselineKey.forElementId("test.pkg.Foo#baz()")
 
         val withCustomRegistry =
             Baseline.Builder()
@@ -67,8 +67,8 @@ class BaselineRegistryTest {
 
         assertThat(withCustomRegistry.mark(customKey, "msg", CustomIssues.CUSTOM_BASELINE_ISSUE))
             .isTrue()
-        // ParseError is in global Issues but intentionally excluded from the custom registry.
-        assertThat(withCustomRegistry.mark(parseKey, "msg", Issues.PARSE_ERROR)).isFalse()
+        // IoError is in global Issues but intentionally excluded from the custom registry.
+        assertThat(withCustomRegistry.mark(ioKey, "msg", Issues.IO_ERROR)).isFalse()
 
         val withDefaultRegistry =
             Baseline.Builder()
@@ -86,6 +86,6 @@ class BaselineRegistryTest {
 
         assertThat(withDefaultRegistry.mark(customKey, "msg", CustomIssues.CUSTOM_BASELINE_ISSUE))
             .isFalse()
-        assertThat(withDefaultRegistry.mark(parseKey, "msg", Issues.PARSE_ERROR)).isTrue()
+        assertThat(withDefaultRegistry.mark(ioKey, "msg", Issues.IO_ERROR)).isTrue()
     }
 }

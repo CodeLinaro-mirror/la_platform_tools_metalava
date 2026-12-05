@@ -61,7 +61,7 @@ class IssueRegistryTest {
         assertThat(reversed.all).containsExactlyElementsIn(forward.all).inOrder()
 
         assertThat(forward.findIssueById("AlphaIssue")).isSameInstanceAs(providerA.ALPHA_ISSUE)
-        assertThat(forward.findIssueById("ParseError")).isNull()
+        assertThat(forward.findIssueById(Issues.IO_ERROR.name)).isNull()
         assertThat(forward.findIssueById(null)).isNull()
 
         assertThat(forward.findCategoryById("Compatibility")).isEqualTo(Category.COMPATIBILITY)
@@ -257,11 +257,7 @@ class IssueRegistryTest {
                     startLatch.await()
                     val dynamicSet =
                         object : IssueSet() {
-                            val CONCURRENT_CHILD by
-                                issue(
-                                    Issues.REMOVED_CLASS,
-                                    Category.BINARY_AND_SOURCE_COMPATIBILITY
-                                )
+                            val CONCURRENT_CHILD by issue(Issues.IO_ERROR, Category.UNKNOWN)
                         }
                     dynamicSet.CONCURRENT_CHILD
                 }
@@ -270,7 +266,7 @@ class IssueRegistryTest {
             assertThat(registryFuture.get(10, TimeUnit.SECONDS))
                 .containsAtLeastElementsIn(Issues.issues)
             assertThat(customSetFuture.get(10, TimeUnit.SECONDS).parent)
-                .isSameInstanceAs(Issues.REMOVED_CLASS)
+                .isSameInstanceAs(Issues.IO_ERROR)
         } finally {
             executor.shutdownNow()
         }
