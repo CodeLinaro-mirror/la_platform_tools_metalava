@@ -324,7 +324,16 @@ internal open class MetalavaHelpFormatter(
     /** Formats the optional metavar suffix for an [Option]. */
     private fun optionMetavar(option: Option): String {
         val metavar = option.metavar ?: return ""
-        return if (option.isRepeatableCompat) " $metavar..." else " $metavar"
+
+        // Clikt 5's choice() formats metavars as `(a|b)` instead of Clikt 3's `[a|b]`. Preserve
+        // `[a|b]` to keep Metalava's CLI help format consistent across the upgrade.
+        val formattedMetavar =
+            if (metavar.startsWith("(") && metavar.endsWith(")") && "|" in metavar) {
+                "[${metavar.substring(1, metavar.length - 1)}]"
+            } else {
+                metavar
+            }
+        return if (option.isRepeatableCompat) " $formattedMetavar..." else " $formattedMetavar"
     }
 
     /** Styles [help] for enum definitions and appends any visible help [tags]. */

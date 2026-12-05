@@ -94,4 +94,33 @@ class MetalavaHelpFormatterTest {
             rendered.lines().first(),
         )
     }
+
+    @Test
+    fun `formats choice metavars with square brackets`() {
+        val formatter = MetalavaHelpFormatter({ plainTerminal }, MetalavaLocalization())
+        val parameters =
+            listOf(
+                createOptionHelpParamCompat(
+                    names = setOf("--mode"),
+                    metavar = "(alpha|beta)",
+                    help = "Selects the mode.",
+                ),
+            )
+
+        assertEquals(
+            """
+                Usage: metalava [options]
+
+                Options:
+                  --mode [alpha|beta]                        Selects the mode.
+            """
+                .trimIndent(),
+            formatter.formatHelpOutput(
+                prolog = "",
+                epilog = "",
+                parameters = parameters,
+                programName = "metalava",
+            ),
+        )
+    }
 }
