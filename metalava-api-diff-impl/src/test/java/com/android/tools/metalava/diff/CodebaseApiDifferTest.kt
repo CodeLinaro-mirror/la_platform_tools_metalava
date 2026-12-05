@@ -27,6 +27,7 @@ import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiCodebase
+import com.android.tools.metalava.api.model.ApiConstructor
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.signature.SignatureInput
 import com.android.tools.metalava.api.signature.SignatureReader
@@ -328,6 +329,51 @@ class CodebaseApiDifferTest {
     }
 
     @Test
+    fun `constructor removals and additions emit bracketed in canonical parameter order`() {
+        // CodebaseComparator orders fewer parameters first, so (double, double) vs.
+        // (java.lang.CharSequence) and (int, int) vs. (java.lang.String) verify that
+        // CALLABLE_SIGNATURE_COMPARATOR sorts element-wise by erased parameter type.
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Ctors {
+                    ctor public Ctors();
+                    ctor public Ctors(java.lang.CharSequence);
+                    ctor public Ctors(double, double);
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Ctors {
+                    ctor public Ctors();
+                    ctor public Ctors(java.lang.String);
+                    ctor public Ctors(int, int);
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:Ctors",
+                "remCtor:double,double",
+                "remCtor:java.lang.CharSequence",
+                "addCtor:int,int",
+                "addCtor:java.lang.String",
+                "chgClassEnd:Ctors",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+    }
+
+    @Test
     fun `added and removed packages emit nested classes flat without member callbacks`() {
         val oldApi =
             """
@@ -545,6 +591,8 @@ class CodebaseApiDifferTest {
                   }
                   public class HeaderChange extends test.pkg.Base implements java.lang.Cloneable {
                     ctor public HeaderChange();
+                    ctor public HeaderChange(int);
+                    ctor public HeaderChange(int, int);
                   }
                   public class GenericIface implements java.lang.Comparable<java.lang.Integer> {
                     ctor public GenericIface();
@@ -572,6 +620,7 @@ class CodebaseApiDifferTest {
         assertThrows(UnsupportedOperationException::class.java) {
             (headerChange.removedInterfaces as MutableList).clear()
         }
+        assertThat(result.events).containsAtLeast("addCtor:int", "addCtor:int,int").inOrder()
 
         val genericIfaceChange = result.classChanges.getValue("GenericIface")
         assertThat(genericIfaceChange.removedInterfaces.map { it.toTypeString() })
@@ -682,9 +731,20 @@ class CodebaseApiDifferTest {
             classStats[newClass.fullName] = stats
         }
 
+        override fun onRemovedConstructor(oldConstructor: ApiConstructor) {
+            events.add("remCtor:${paramSignature(oldConstructor)}")
+        }
+
+        override fun onAddedConstructor(newConstructor: ApiConstructor) {
+            events.add("addCtor:${paramSignature(newConstructor)}")
+        }
+
         override fun onDiffEnd(summary: ApiDiffSummary) {
             events.add("end")
             this.summary = summary
         }
+
+        private fun paramSignature(ctor: ApiConstructor): String =
+            ctor.parameters.joinToString(",") { it.type.toTypeString() }
     }
 }

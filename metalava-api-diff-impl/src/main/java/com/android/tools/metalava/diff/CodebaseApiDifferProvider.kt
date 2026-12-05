@@ -25,12 +25,15 @@ import com.android.tools.metalava.api.diff.ApiDiffSummary
 import com.android.tools.metalava.api.diff.ApiDifferProvider
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
+import com.android.tools.metalava.api.model.ApiCallable
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiCodebase
+import com.android.tools.metalava.api.model.ApiConstructor
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.JAVA_LANG_OBJECT
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.SelectableItem
@@ -88,6 +91,8 @@ private sealed class ClassEvent(val fullName: String) {
         val newClass: ClassItem,
         val change: ApiClassChange,
         val stats: ApiClassDiffStats,
+        val removedConstructors: List<ApiConstructor>,
+        val addedConstructors: List<ApiConstructor>,
     ) : ClassEvent(newClass.fullName)
 }
 
@@ -105,7 +110,10 @@ private class ClassFrame(
     val oldClass: ClassItem,
     val newClass: ClassItem,
     val change: ApiClassChange,
-)
+) {
+    val removedConstructors = mutableListOf<ConstructorItem>()
+    val addedConstructors = mutableListOf<ConstructorItem>()
+}
 
 /** [ComparisonVisitor] translating Metalava comparison events into [ApiDiffListener] callbacks. */
 private class DiffEngine(
@@ -217,7 +225,9 @@ private class DiffEngine(
     override fun afterCompareClassItems(old: ClassItem, new: ClassItem) {
         val frame = classStack.removeLastOrNull() ?: return
         val pkgFrame = activePackage ?: return
-        if (!frame.change.hasDeclarationChanges()) {
+        val hasMemberChanges =
+            frame.removedConstructors.isNotEmpty() || frame.addedConstructors.isNotEmpty()
+        if (!frame.change.hasDeclarationChanges() && !hasMemberChanges) {
             return
         }
 
@@ -227,13 +237,33 @@ private class DiffEngine(
                 newClass = frame.newClass,
                 change = frame.change,
                 stats = SimpleApiClassDiffStats(),
+                removedConstructors =
+                    frame.removedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR),
+                addedConstructors =
+                    frame.addedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR),
             )
         )
     }
 
-    /** Delivers buffered callbacks for a single changed class. */
+    override fun removedConstructorItem(old: ConstructorItem, from: ClassItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.removedConstructors.add(old)
+    }
+
+    override fun addedConstructorItem(new: ConstructorItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.addedConstructors.add(new)
+    }
+
+    /** Delivers buffered callbacks for a single changed class in canonical member order. */
     private fun emitChangedClass(event: ClassEvent.Changed) {
         listener.onChangedClassStart(event.oldClass, event.newClass, event.change)
+        for (ctor in event.removedConstructors) {
+            listener.onRemovedConstructor(ctor)
+        }
+        for (ctor in event.addedConstructors) {
+            listener.onAddedConstructor(ctor)
+        }
         listener.onChangedClassEnd(event.oldClass, event.newClass, event.stats)
     }
 
@@ -260,6 +290,36 @@ private class DiffEngine(
             superClassChanged = superClassChanged,
             removedInterfaces = removedInterfaces,
             addedInterfaces = addedInterfaces,
+        )
+    }
+}
+
+/** Compares two string lists lexicographically element by element, then by size. */
+private fun compareStringLists(a: List<String>, b: List<String>): Int {
+    val minSize = minOf(a.size, b.size)
+    for (i in 0 until minSize) {
+        val cmp = a[i].compareTo(b[i])
+        if (cmp != 0) return cmp
+    }
+    return a.size.compareTo(b.size)
+}
+
+/**
+ * Canonical signature ordering for constructors and overloaded methods: compares erased parameter
+ * type lists first, breaking ties by full (generic) parameter type lists.
+ */
+private val CALLABLE_SIGNATURE_COMPARATOR: Comparator<ApiCallable> = Comparator { a, b ->
+    val erasedCmp =
+        compareStringLists(
+            a.parameters.map { it.type.toErasedTypeString() },
+            b.parameters.map { it.type.toErasedTypeString() },
+        )
+    if (erasedCmp != 0) {
+        erasedCmp
+    } else {
+        compareStringLists(
+            a.parameters.map { it.type.toTypeString() },
+            b.parameters.map { it.type.toTypeString() },
         )
     }
 }

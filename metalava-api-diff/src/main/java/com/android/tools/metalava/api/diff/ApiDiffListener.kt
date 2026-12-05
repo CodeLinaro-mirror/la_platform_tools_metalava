@@ -17,6 +17,7 @@
 package com.android.tools.metalava.api.diff
 
 import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiConstructor
 import com.android.tools.metalava.api.model.ApiPackage
 
 /** Receives strictly bracketed, diff-only callbacks in deterministic sorted order. */
@@ -55,6 +56,12 @@ interface ApiDiffListener {
         newClass: ApiClass,
         changes: ApiClassChange,
     ) {}
+
+    /** Called for a constructor removed from the enclosing changed class. */
+    fun onRemovedConstructor(oldConstructor: ApiConstructor) {}
+
+    /** Called for a constructor added to the enclosing changed class. */
+    fun onAddedConstructor(newConstructor: ApiConstructor) {}
 
     /** Called after all member callbacks for the enclosing changed class. */
     fun onChangedClassEnd(
