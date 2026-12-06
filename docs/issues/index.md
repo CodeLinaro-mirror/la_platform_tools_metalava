@@ -51,7 +51,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [ExceptionName](ExceptionName.md) | `error` | — |
 | [ExecutorRegistration](ExecutorRegistration.md) | `warning` | — |
 | [ExhaustiveSealedClass](ExhaustiveSealedClass.md) | `warning` | — |
-| [ExtendsDeprecated](ExtendsDeprecated.md) | `hidden` | — |
+| [ExtendsDeprecated](ExtendsDeprecated.md) | `hidden` | A non-deprecated API class extends or implements a deprecated type |
 | [ExtendsError](ExtendsError.md) | `error` | — |
 | [FacadeClassJvmName](FacadeClassJvmName.md) | `hidden` | — |
 | [FlaggedApiLiteral](FlaggedApiLiteral.md) | `error` | — |
@@ -63,8 +63,8 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [GetterSetterNames](GetterSetterNames.md) | `error` | — |
 | [GetterSetterNullability](GetterSetterNullability.md) | `warning_error_when_new` | — |
 | [HeavyBitSet](HeavyBitSet.md) | `error` | — |
-| [HiddenAbstractMethod](HiddenAbstractMethod.md) | `error` | — |
-| [HiddenAbstractMethodInInterface](HiddenAbstractMethodInInterface.md) | `hidden` | — |
+| [HiddenAbstractMethod](HiddenAbstractMethod.md) | `error` | An externally subclassable class declares a hidden or removed abstract method |
+| [HiddenAbstractMethodInInterface](HiddenAbstractMethodInInterface.md) | `hidden` | A non-sealed API interface declares a hidden or removed abstract method |
 | [HiddenShowAnnotation](HiddenShowAnnotation.md) | `warning_error_when_new` | — |
 | [HidingApiMethodOverride](HidingApiMethodOverride.md) | `hidden` | — |
 | [HidingApiMethodOverrideClasspath](HidingApiMethodOverrideClasspath.md) | `hidden` | — |
@@ -128,8 +128,8 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [ProtectedMember](ProtectedMember.md) | `error` | — |
 | [PublicTypedef](PublicTypedef.md) | `error` | — |
 | [RawAidl](RawAidl.md) | `error` | — |
-| [ReferencesDeprecated](ReferencesDeprecated.md) | `hidden` | — |
-| [ReferencesHidden](ReferencesHidden.md) | `error` | — |
+| [ReferencesDeprecated](ReferencesDeprecated.md) | `hidden` | A non-deprecated API method references a deprecated class |
+| [ReferencesHidden](ReferencesHidden.md) | `error` | An API signature references a hidden, removed, or unavailable class |
 | [ResourceFieldName](ResourceFieldName.md) | `error` | — |
 | [ResourceStyleFieldName](ResourceStyleFieldName.md) | `error` | — |
 | [ResourceValueFieldName](ResourceValueFieldName.md) | `error` | — |
@@ -250,13 +250,13 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | --- | --- | --- |
 | [BothPackageInfoAndHtml](BothPackageInfoAndHtml.md) | `warning` | — |
 | [BroadcastBehavior](BroadcastBehavior.md) | `error` | Broadcast action constant is missing `@BroadcastBehavior` |
-| [Deprecated](Deprecated.md) | `hidden` | — |
+| [Deprecated](Deprecated.md) | `hidden` | An explicitly `@Deprecated` element is emitted into the API surface |
 | [DeprecationMismatch](DeprecationMismatch.md) | `error` | — |
 | [DocPluginError](DocPluginError.md) | `error` | A documentation plugin emitted an error or produced invalid documentation |
 | [DocPluginWarning](DocPluginWarning.md) | `warning` | A documentation plugin emitted a warning diagnostic on an API element |
 | [ForbiddenTag](ForbiddenTag.md) | `error` | Source documentation manually specifies a Metalava-generated API level tag |
 | [HiddenDocReference](HiddenDocReference.md) | `warning_error_when_new` | Documentation on a public API item references a hidden or inaccessible item |
-| [HiddenSuperclass](HiddenSuperclass.md) | `warning` | — |
+| [HiddenSuperclass](HiddenSuperclass.md) | `warning` | An API class directly extends or implements a hidden supertype |
 | [IntDef](IntDef.md) | `hidden` | Documentation for an `int` API mentions constants without an `@IntDef` |
 | [InvalidBlockTagUse](InvalidBlockTagUse.md) | `error` | — |
 | [InvalidDocThrowsType](InvalidDocThrowsType.md) | `error` | — |
@@ -270,9 +270,9 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [MissingPermission](MissingPermission.md) | `error` | `@RequiresPermission` or `@RequiresFeature` references an unresolved or hidden constant |
 | [MultipleThreadAnnotations](MultipleThreadAnnotations.md) | `error` | API element declares more than one conflicting thread annotation |
 | [Nullable](Nullable.md) | `hidden` | Documentation mentions `null` on a type without a nullability annotation |
-| [PrivateSuperclass](PrivateSuperclass.md) | `warning` | — |
+| [PrivateSuperclass](PrivateSuperclass.md) | `warning` | An API class extends a private source superclass or interface |
 | [RequiresPermission](RequiresPermission.md) | `error` | Documentation mentions a permission without `@RequiresPermission` or duplicates auto-generated permission docs |
-| [RequiresSystemPermission](RequiresSystemPermission.md) | `hidden` | — |
+| [RequiresSystemPermission](RequiresSystemPermission.md) | `hidden` | A `@SystemService` method on the `system` surface lacks a system permission |
 | [SdkConstant](SdkConstant.md) | `error` | Broadcast or activity `ACTION` constant is missing `@SdkConstant` |
 | [Todo](Todo.md) | `error` | API documentation contains an unresolved `TODO` marker |
 | [UnclosedInlineTag](UnclosedInlineTag.md) | `error` | — |
@@ -289,7 +289,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [HiddenTypedefConstant](HiddenTypedefConstant.md) | `error` | Typedef annotation references a constant hidden from the API surface |
 | [IgnoringSymlink](IgnoringSymlink.md) | `info` | — |
 | [InconsistentApiHistory](InconsistentApiHistory.md) | `error` | API element appeared in an older SDK extension but is missing from latest extension and platform SDKs |
-| [InheritChangesSignature](InheritChangesSignature.md) | `warning_error_when_new` | — |
+| [InheritChangesSignature](InheritChangesSignature.md) | `warning_error_when_new` | Inlining a method from a hidden superclass changes its JVM erased signature |
 | [InternalError](InternalError.md) | `error` | An unexpected error occurred while extracting or merging annotations |
 | [InvalidNullabilityAnnotation](InvalidNullabilityAnnotation.md) | `error` | Nullability validator detected a fatal nullability annotation error |
 | [InvalidNullabilityAnnotationWarning](InvalidNullabilityAnnotationWarning.md) | `warning` | Nullability validator detected a non-fatal nullability annotation issue |
