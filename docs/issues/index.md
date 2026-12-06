@@ -39,7 +39,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [CompileTimeConstant](CompileTimeConstant.md) | `error` | — |
 | [ConcreteCollection](ConcreteCollection.md) | `error` | — |
 | [ConcreteSealedClass](ConcreteSealedClass.md) | `warning` | — |
-| [ConditionalRequiresPermissionNotExplained](ConditionalRequiresPermissionNotExplained.md) | `hidden` | — |
+| [ConditionalRequiresPermissionNotExplained](ConditionalRequiresPermissionNotExplained.md) | `hidden` | `@RequiresPermission(conditional = true)` is not explained in documentation |
 | [ConfigFieldName](ConfigFieldName.md) | `error` | — |
 | [ContextFirst](ContextFirst.md) | `error` | — |
 | [ContextNameSuffix](ContextNameSuffix.md) | `error` | — |
@@ -249,7 +249,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | Issue | Default Severity | Summary |
 | --- | --- | --- |
 | [BothPackageInfoAndHtml](BothPackageInfoAndHtml.md) | `warning` | — |
-| [BroadcastBehavior](BroadcastBehavior.md) | `error` | — |
+| [BroadcastBehavior](BroadcastBehavior.md) | `error` | Broadcast action constant is missing `@BroadcastBehavior` |
 | [Deprecated](Deprecated.md) | `hidden` | — |
 | [DeprecationMismatch](DeprecationMismatch.md) | `error` | — |
 | [DocPluginError](DocPluginError.md) | `error` | A documentation plugin emitted an error or produced invalid documentation |
@@ -257,7 +257,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [ForbiddenTag](ForbiddenTag.md) | `error` | Source documentation manually specifies a Metalava-generated API level tag |
 | [HiddenDocReference](HiddenDocReference.md) | `warning_error_when_new` | Documentation on a public API item references a hidden or inaccessible item |
 | [HiddenSuperclass](HiddenSuperclass.md) | `warning` | — |
-| [IntDef](IntDef.md) | `hidden` | — |
+| [IntDef](IntDef.md) | `hidden` | Documentation for an `int` API mentions constants without an `@IntDef` |
 | [InvalidBlockTagUse](InvalidBlockTagUse.md) | `error` | — |
 | [InvalidDocThrowsType](InvalidDocThrowsType.md) | `error` | — |
 | [InvalidFeatureEnforcement](InvalidFeatureEnforcement.md) | `error` | `@RequiresFeature(enforcement = ...)` does not use `<qualified-class>#<method>` format |
@@ -269,12 +269,12 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [MissingColumn](MissingColumn.md) | `warning` | `@Column` references an unresolved or hidden column constant |
 | [MissingPermission](MissingPermission.md) | `error` | `@RequiresPermission` or `@RequiresFeature` references an unresolved or hidden constant |
 | [MultipleThreadAnnotations](MultipleThreadAnnotations.md) | `error` | API element declares more than one conflicting thread annotation |
-| [Nullable](Nullable.md) | `hidden` | — |
+| [Nullable](Nullable.md) | `hidden` | Documentation mentions `null` on a type without a nullability annotation |
 | [PrivateSuperclass](PrivateSuperclass.md) | `warning` | — |
-| [RequiresPermission](RequiresPermission.md) | `error` | — |
+| [RequiresPermission](RequiresPermission.md) | `error` | Documentation mentions a permission without `@RequiresPermission` or duplicates auto-generated permission docs |
 | [RequiresSystemPermission](RequiresSystemPermission.md) | `hidden` | — |
-| [SdkConstant](SdkConstant.md) | `error` | — |
-| [Todo](Todo.md) | `error` | — |
+| [SdkConstant](SdkConstant.md) | `error` | Broadcast or activity `ACTION` constant is missing `@SdkConstant` |
+| [Todo](Todo.md) | `error` | API documentation contains an unresolved `TODO` marker |
 | [UnclosedInlineTag](UnclosedInlineTag.md) | `error` | — |
 | [UnresolvedLink](UnresolvedLink.md) | `warning_error_when_new` | — |
 | [UnsupportedDocTag](UnsupportedDocTag.md) | `error` | — |
@@ -294,7 +294,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [InvalidNullabilityAnnotation](InvalidNullabilityAnnotation.md) | `error` | — |
 | [InvalidNullabilityAnnotationWarning](InvalidNullabilityAnnotationWarning.md) | `warning` | — |
 | [InvalidPackage](InvalidPackage.md) | `error` | — |
-| [InvalidParamOrReturn](InvalidParamOrReturn.md) | `hidden` | — |
+| [InvalidParamOrReturn](InvalidParamOrReturn.md) | `hidden` | `@param` or `@return` summary violates style rules |
 | [InvalidSources](InvalidSources.md) | `error` | — |
 | [InvalidSyntax](InvalidSyntax.md) | `error` | — |
 | [IoError](IoError.md) | `error` | An I/O error occurred while reading or writing files |
