@@ -961,7 +961,7 @@ class MetalavaApiTrackingPluginTest {
     companion object {
         /**
          * Minimal deterministic fake `com.android.tools.metalava.Driver` enforcing the Metalava and
-         * Clikt 3.5.3 CLI contracts exercised by the API-tracking tasks (including Clikt `@file`
+         * Clikt CLI contracts exercised by the API-tracking tasks (including Clikt `@file`
          * quoting/comment rules and failing fast on unrecognized `-` options).
          */
         private val FAKE_METALAVA_DRIVER =
@@ -1253,7 +1253,7 @@ class MetalavaApiTrackingPluginTest {
                         }
                     }
 
-                    /** Mirrors Clikt 3.5.3 loadArgFile quoting and '#' comment rules. */
+                    /** Mirrors Clikt argfile quoting and '#' comment rules. */
                     private static void expandArgFile(File rsp, List<String> out) throws Exception {
                         String text = new String(Files.readAllBytes(rsp.toPath()), StandardCharsets.UTF_8);
                         StringBuilder current = new StringBuilder();
