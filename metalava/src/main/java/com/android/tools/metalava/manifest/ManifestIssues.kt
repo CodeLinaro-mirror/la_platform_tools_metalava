@@ -19,11 +19,17 @@ package com.android.tools.metalava.manifest
 import com.android.tools.metalava.reporter.IssueProvider
 import com.android.tools.metalava.reporter.IssueSet
 import com.android.tools.metalava.reporter.Severity
+import com.android.tools.metalava.reporter.SuppressionMode
 
 /** Diagnostic issues reported when parsing Android manifest files in `:metalava`. */
 object ManifestIssues : IssueSet() {
     /** Reported when an input file such as `AndroidManifest.xml` cannot be parsed. */
-    val PARSE_ERROR by issue(Severity.ERROR)
+    val PARSE_ERROR by
+        issue(
+            Severity.ERROR,
+            summary = "An `AndroidManifest.xml` file passed via `--manifest` could not be parsed",
+            suppression = SuppressionMode.BASELINE_AND_CLI,
+        )
 }
 
 /**

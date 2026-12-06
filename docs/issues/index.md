@@ -298,7 +298,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [InvalidSources](InvalidSources.md) | `error` | — |
 | [InvalidSyntax](InvalidSyntax.md) | `error` | — |
 | [IoError](IoError.md) | `error` | An I/O error occurred while reading or writing files |
-| [ParseError](ParseError.md) | `error` | — |
+| [ParseError](ParseError.md) | `error` | An `AndroidManifest.xml` file passed via `--manifest` could not be parsed |
 | [SignatureFileError](SignatureFileError.md) | `error` | A signature file contains invalid or inconsistent constructs |
 | [SuperfluousPrefix](SuperfluousPrefix.md) | `warning` | — |
 | [TypeParseError](TypeParseError.md) | `error` | — |

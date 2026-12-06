@@ -1,0 +1,25 @@
+## Why This Happens
+
+Metalava failed to parse an `AndroidManifest.xml` file passed via `--manifest`.
+This occurs when the XML is malformed or unreadable, or when a `<uses-sdk>`
+`android:minSdkVersion` attribute cannot be parsed as an integer (for example, a
+codename or placeholder value that Metalava does not map to a numeric SDK
+level).
+
+Metalava reads the manifest to inspect `<permission>` protection levels (used by
+permission checks) and `minSdkVersion` (used to gate API lint checks such as
+`NotCloseable` and `UseIcu`).
+
+## How to Fix
+
+- Fix XML syntax errors in the `AndroidManifest.xml` file passed to `--manifest`.
+- Ensure `android:minSdkVersion` is a valid integer SDK version when using
+  manifest-based checks.
+- Verify that the path passed to `--manifest` points to the intended manifest
+  file rather than an unmerged template containing unresolved placeholders.
+
+## Limitations
+
+Metalava only inspects `<permission>` elements and `<uses-sdk
+android:minSdkVersion>` from `AndroidManifest.xml`; it does not perform full
+Android manifest schema or `<meta-data>` validation.
