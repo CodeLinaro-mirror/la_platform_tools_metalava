@@ -26,7 +26,8 @@ internal class TerminalReportFormatter
 private constructor(
     /** Whether output should be colorized */
     val terminal: Terminal = plainTerminal,
-) : DefaultReportFormatter() {
+    issueDocUrlTemplate: String? = null,
+) : DefaultReportFormatter(issueDocUrlTemplate) {
 
     override fun beginImportantSection(builder: StringBuilder) {
         builder.append(terminal.attributes(bold = true))
@@ -53,6 +54,13 @@ private constructor(
     }
 
     companion object {
-        fun forTerminal(terminal: Terminal): ReportFormatter = TerminalReportFormatter(terminal)
+        /**
+         * Creates a [ReportFormatter] styled for [terminal], optionally appending a documentation
+         * link derived from [issueDocUrlTemplate] to each diagnostic.
+         */
+        fun forTerminal(
+            terminal: Terminal,
+            issueDocUrlTemplate: String? = null,
+        ): ReportFormatter = TerminalReportFormatter(terminal, issueDocUrlTemplate)
     }
 }

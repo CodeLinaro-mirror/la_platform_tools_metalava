@@ -17,6 +17,7 @@
 package com.android.tools.metalava
 
 import com.android.tools.metalava.api.ApiAnalysisIssues
+import com.android.tools.metalava.cli.common.ARG_ISSUE_DOC_URL_TEMPLATE
 import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.lint.DefaultLintErrorMessage
 import com.android.tools.metalava.model.provider.Capability
@@ -382,6 +383,39 @@ class DefaultReporterTest : DriverTest() {
             "error: BROADCAST_BEHAVIOR [BroadcastBehavior]",
             stringWriter.toString().trimEnd(),
             message = "intercepted stdout"
+        )
+    }
+
+    @Test
+    fun `Test issue-doc-url-template appends single-line documentation link`() {
+        check(
+            apiLint = "",
+            extraArguments =
+                arrayOf(
+                    ARG_ISSUE_DOC_URL_TEMPLATE,
+                    "http://go/metalava-issue/{issue}",
+                ),
+            expectedIssues =
+                """
+                    src/test/pkg/foo.java:2: error: Class must start with uppercase char: foo [StartWithUpper] (see http://go/metalava-issue/StartWithUpper)
+                    src/test/pkg/foo.java:4: warning: If min/max could change in future, make them dynamic methods: test.pkg.foo#MAX_BAR [MinMaxConstant] (see http://go/metalava-issue/MinMaxConstant)
+                """,
+            errorSeverityExpectedIssues =
+                """
+                    src/test/pkg/foo.java:2: error: Class must start with uppercase char: foo [StartWithUpper] (see http://go/metalava-issue/StartWithUpper)
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            public class foo {
+                                private foo() {}
+                                public static final int MAX_BAR = 0;
+                            }
+                        """
+                    ),
+                ),
         )
     }
 }

@@ -19,6 +19,7 @@ package com.android.tools.metalava.cli.common
 import com.android.tools.metalava.PROGRAM_NAME
 import com.android.tools.metalava.config.IssuesConfig
 import com.android.tools.metalava.reporter.Baseline
+import com.android.tools.metalava.reporter.DefaultReportFormatter
 import com.android.tools.metalava.reporter.DefaultReporter
 import com.android.tools.metalava.reporter.ERROR_WHEN_NEW_SUFFIX
 import com.android.tools.metalava.reporter.IssueConfiguration
@@ -48,6 +49,7 @@ const val ARG_WARNINGS_AS_ERRORS = "--warnings-as-errors"
 const val ARG_TREAT_AS_ERROR = "--treat-as-error"
 
 const val ARG_REPORT_EVEN_IF_SUPPRESSED = "--report-even-if-suppressed"
+const val ARG_ISSUE_DOC_URL_TEMPLATE = "--issue-doc-url-template"
 
 /** The name of the group, can be used in help text to refer to the options in this group. */
 const val REPORTING_OPTIONS_GROUP = "Issue Reporting"
@@ -189,6 +191,27 @@ class IssueReportingOptions() :
             .default(0)
 
     /**
+     * Optional URL template containing `{issue}` used to append ` (see <url>)` to each reported
+     * diagnostic.
+     */
+    val issueDocUrlTemplate by
+        option(
+                ARG_ISSUE_DOC_URL_TEMPLATE,
+                metavar = "<url-template>",
+                help =
+                    """
+                        Optional URL template containing `${DefaultReportFormatter.ISSUE_PLACEHOLDER}`
+                        to append a documentation link `(see <url>)` to each reported diagnostic
+                        (for example, `https://example.com/issues/{issue}.md`). When omitted, no
+                        documentation link is appended.
+                    """
+                        .trimIndent(),
+            )
+            .validate { template ->
+                DefaultReportFormatter.validateIssueDocUrlTemplateError(template)?.let(::fail)
+            }
+
+    /**
      * Returns a [ComputedIssueReportingOptions] instance by resolving buffered severity directives
      * and [issuesConfig] against [issueRegistry].
      */
@@ -216,6 +239,7 @@ class IssueReportingOptions() :
             issueRegistry,
             { reportEvenIfSuppressedFile },
             commonOptions.terminal,
+            issueDocUrlTemplate,
         )
     }
 }
@@ -320,6 +344,7 @@ internal constructor(
     val issueRegistry: IssueRegistry,
     reportEvenIfSuppressedFile: () -> File?,
     terminal: Terminal,
+    private val issueDocUrlTemplate: String? = null,
 ) {
     init {
         issuesConfig?.let { issuesConfig ->
@@ -343,7 +368,8 @@ internal constructor(
             val reportEvenIfSuppressedWriter = reportEvenIfSuppressedFile()?.printWriter()
 
             DefaultReporter.Config(
-                outputReportFormatter = TerminalReportFormatter.forTerminal(terminal),
+                outputReportFormatter =
+                    TerminalReportFormatter.forTerminal(terminal, issueDocUrlTemplate),
                 reportEvenIfSuppressedWriter = reportEvenIfSuppressedWriter,
             )
         }

@@ -29,6 +29,7 @@ import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.IssueSet
 import com.android.tools.metalava.reporter.Issues.Category
 import com.android.tools.metalava.reporter.Issues.Issue
+import com.android.tools.metalava.reporter.Report
 import com.android.tools.metalava.reporter.Severity
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import java.nio.file.Path
@@ -64,6 +65,10 @@ Issue Reporting:
   --report-even-if-suppressed <file>         Write all issues into the given file, even if suppressed (via annotation or
                                              baseline) but not if hidden (by '--hide' or '--hide-category').
   --repeat-errors-max <n>                    When specified, repeat at most N errors before finishing. (default: 0)
+  --issue-doc-url-template <url-template>    Optional URL template containing `{issue}` to append a documentation link
+                                             `(see <url>)` to each reported diagnostic (for example,
+                                             `https://example.com/issues/{issue}.md`). When omitted, no documentation
+                                             link is appended.
     """
         .trimIndent()
 
@@ -490,6 +495,99 @@ class IssueReportingOptionsTest :
             freshConfiguration.assertSeverity(
                 ApiLintIssues.ACRONYM_NAME,
                 expectedSeverity = Severity.WARNING,
+            )
+        }
+    }
+
+    private fun parseCommonOptions(vararg args: String): CommonOptions =
+        CommonOptions().also {
+            object : CompatCliktCommand() {
+                    val common by it
+
+                    override fun run() {}
+                }
+                .parseClikt(arrayOf(*args))
+        }
+
+    @Test
+    fun `Test issue-doc-url-template defaults to null and omits link suffix`() {
+        runTest {
+            assertEquals(null, options.issueDocUrlTemplate)
+            val formatter =
+                options
+                    .compute(commonOptions = parseCommonOptions(ARG_NO_COLOR))
+                    .reporterConfig
+                    .outputReportFormatter
+            val report =
+                Report(
+                    severity = Severity.ERROR,
+                    relativePath = "src/Foo.java",
+                    line = 12,
+                    message = "Missing nullability",
+                    issue = ApiLintIssues.MISSING_NULLABILITY,
+                )
+            assertEquals(
+                "src/Foo.java:12: error: Missing nullability [MissingNullability]",
+                formatter.format(report),
+            )
+        }
+    }
+
+    @Test
+    fun `Test issue-doc-url-template appends single-line suffix for plain and color terminals`() {
+        runTest(ARG_ISSUE_DOC_URL_TEMPLATE, "http://go/metalava-issue/{issue}") {
+            assertEquals("http://go/metalava-issue/{issue}", options.issueDocUrlTemplate)
+            val report =
+                Report(
+                    severity = Severity.ERROR,
+                    relativePath = "src/Foo.java",
+                    line = 12,
+                    message = "Missing nullability",
+                    issue = ApiLintIssues.MISSING_NULLABILITY,
+                )
+
+            val plainFormatter =
+                options
+                    .compute(commonOptions = parseCommonOptions(ARG_NO_COLOR))
+                    .reporterConfig
+                    .outputReportFormatter
+            assertEquals(
+                "src/Foo.java:12: error: Missing nullability [MissingNullability] " +
+                    "(see http://go/metalava-issue/MissingNullability)",
+                plainFormatter.format(report),
+            )
+
+            val colorFormatter =
+                options
+                    .compute(commonOptions = parseCommonOptions(ARG_COLOR))
+                    .reporterConfig
+                    .outputReportFormatter
+            val colorFormatted = colorFormatter.format(report)
+            assertEquals(true, colorFormatted.contains("\u001B["))
+            assertEquals(
+                plainFormatter.format(report),
+                colorFormatted.replace(Regex("\u001B\\[[0-9;]*m"), ""),
+            )
+        }
+    }
+
+    @Test
+    fun `Test invalid issue-doc-url-template fails validation`() {
+        runTest(ARG_ISSUE_DOC_URL_TEMPLATE, "https://example.com/issues/") {
+            assertEquals(
+                "Invalid value for \"--issue-doc-url-template\": " +
+                    "Issue documentation URL template must contain '{issue}': " +
+                    "'https://example.com/issues/'",
+                stderr,
+            )
+        }
+
+        runTest(ARG_ISSUE_DOC_URL_TEMPLATE, "go/metalava-issue/{issue}") {
+            assertEquals(
+                "Invalid value for \"--issue-doc-url-template\": " +
+                    "Issue documentation URL template must start with 'http://' or 'https://': " +
+                    "'go/metalava-issue/{issue}'",
+                stderr,
             )
         }
     }
