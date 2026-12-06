@@ -17,6 +17,7 @@
 import com.android.tools.metalava.apitracking.METALAVA_DISTRIBUTION_CATEGORY
 import com.android.tools.metalava.apitracking.METALAVA_DISTRIBUTION_CONFIGURATION
 import org.gradle.api.attributes.Category
+import org.gradle.process.CommandLineArgumentProvider
 
 plugins {
     id("application")
@@ -100,4 +101,17 @@ configurations.consumable(METALAVA_DISTRIBUTION_CONFIGURATION) {
         attribute(Category.CATEGORY_ATTRIBUTE, objects.named(METALAVA_DISTRIBUTION_CATEGORY))
     }
     outgoing.artifact(tasks.named("installDist"))
+}
+
+val issueDocsDir = isolated.rootProject.projectDirectory.dir("docs/issues")
+
+tasks.register<JavaExec>("generateIssueDocs") {
+    group = "documentation"
+    description = "Generates checked-in Markdown issue documentation under docs/issues/."
+    classpath = sourceSets.getByName("main").runtimeClasspath
+    mainClass.set("com.android.tools.metalava.cli.help.IssueDocGenerator")
+    outputs.dir(issueDocsDir)
+    outputs.cacheIf { false }
+    val outputDir = issueDocsDir.asFile
+    argumentProviders.add(CommandLineArgumentProvider { listOf(outputDir.absolutePath) })
 }
