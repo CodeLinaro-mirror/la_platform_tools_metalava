@@ -85,7 +85,8 @@ const val VERIFY_PUBLISHED_ARTIFACTS_TASK = "verifyPublishedArtifacts"
  *    isolated [URLClassLoader] succeeds with code sources strictly inside [m2RepositoryDirectory].
  * 5. Executing [cliMainClass] with [cliArgs] on the published [cliArtifactId] runtime classpath
  *    succeeds with output containing [expectedCliOutputSubstring], `help issues` lists every issue
- *    in [expectedHelpIssues] when configured, and `ServiceLoader` discovers
+ *    in [expectedHelpIssues] when configured, `help issues <name>` contains every expected snippet
+ *    in [expectedHelpIssueDetails] when configured, and `ServiceLoader` discovers
  *    [expectedToolProviderName] when configured.
  */
 @DisableCachingByDefault(because = "Verifies published artifacts in the shared dist directory")
@@ -153,6 +154,14 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
      * `IssueProvider`s).
      */
     @get:Input abstract val expectedHelpIssues: ListProperty<String>
+
+    /**
+     * Map of issue name to a non-blank substring that must appear in the stdout of
+     * `--no-color help issues <issueName>` when running [cliMainClass] against the published
+     * [cliArtifactId] classpath (used to verify bundled `META-INF/metalava/issues/<Name>.md`
+     * resources across published JARs).
+     */
+    @get:Input abstract val expectedHelpIssueDetails: MapProperty<String, String>
 
     /** Whether IntelliJ Gradle sync (`-Didea.sync.active=true`) is active for this build. */
     @get:Input abstract val ideaSyncActive: Property<Boolean>
@@ -246,6 +255,7 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
         val mainClass = cliMainClass.orNull?.takeIf { it.isNotEmpty() }
         val expectedOutput = expectedCliOutputSubstring.orNull?.takeIf { it.isNotEmpty() }
         val helpIssuesToVerify = expectedHelpIssues.get()
+        val helpIssueDetailsToVerify = expectedHelpIssueDetails.get()
         if ((toolProviderName != null || mainClass != null) && cliId == null) {
             throw GradleException(
                 "CLI smoke check (cliMainClass / expectedToolProviderName) was configured " +
@@ -263,6 +273,17 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
         }
         if (helpIssuesToVerify.isNotEmpty() && mainClass == null) {
             throw GradleException("expectedHelpIssues was configured without cliMainClass.")
+        }
+        if (helpIssueDetailsToVerify.isNotEmpty() && mainClass == null) {
+            throw GradleException("expectedHelpIssueDetails was configured without cliMainClass.")
+        }
+        for ((issueName, expectedSnippet) in helpIssueDetailsToVerify.toSortedMap()) {
+            if (issueName.isBlank() || expectedSnippet.isBlank()) {
+                throw GradleException(
+                    "expectedHelpIssueDetails entries must have non-blank issue names and " +
+                        "expected snippets (got '$issueName' -> '$expectedSnippet')."
+                )
+            }
         }
 
         if (!m2Repo.isDirectory) {
@@ -443,6 +464,22 @@ abstract class VerifyPublishedArtifactsTask : DefaultTask() {
                             expectedOutput = null,
                         )
                     verifyHelpIssuesOutput(helpOutput, helpIssuesToVerify)
+                }
+                for ((issueName, expectedSnippet) in helpIssueDetailsToVerify.toSortedMap()) {
+                    val detailOutput =
+                        verifyCliExecution(
+                            cliClasspath = cliClasspath,
+                            mainClass = mainClass,
+                            args = listOf("--no-color", "help", "issues", issueName),
+                            expectedOutput = null,
+                        )
+                    if (!detailOutput.stdout.contains(expectedSnippet)) {
+                        throw GradleException(
+                            "Published CLI 'help issues $issueName' output did not contain " +
+                                "'$expectedSnippet'.\nstdout:\n${detailOutput.stdout}\n" +
+                                "stderr:\n${detailOutput.stderr}"
+                        )
+                    }
                 }
             }
         }
@@ -1658,6 +1695,7 @@ fun Project.setUpVerifyPublishedArtifactsTask(
     cliArgs: List<String> = listOf("--version"),
     expectedToolProviderName: String? = if (cliArtifactId != null) "metalava" else null,
     expectedHelpIssues: List<String> = emptyList(),
+    expectedHelpIssueDetails: Map<String, String> = emptyMap(),
 ) {
     val subprojectPaths = subprojects.map { it.path }
     val rootProjectName = name
@@ -1739,6 +1777,7 @@ fun Project.setUpVerifyPublishedArtifactsTask(
             task.expectedToolProviderName.set(expectedToolProviderName)
         }
         task.expectedHelpIssues.set(expectedHelpIssues)
+        task.expectedHelpIssueDetails.set(expectedHelpIssueDetails)
         task.ideaSyncActive.set(
             providers.systemProperty("idea.sync.active").map { it.toBoolean() }.orElse(false)
         )

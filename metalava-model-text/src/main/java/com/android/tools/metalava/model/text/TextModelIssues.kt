@@ -19,11 +19,17 @@ package com.android.tools.metalava.model.text
 import com.android.tools.metalava.reporter.IssueProvider
 import com.android.tools.metalava.reporter.IssueSet
 import com.android.tools.metalava.reporter.Severity
+import com.android.tools.metalava.reporter.SuppressionMode
 
 /** Diagnostic issues owned by `:metalava-model-text`. */
 object TextModelIssues : IssueSet() {
     /** Reported when a signature file contains invalid or inconsistent constructs. */
-    val SIGNATURE_FILE_ERROR by issue(Severity.ERROR)
+    val SIGNATURE_FILE_ERROR by
+        issue(
+            Severity.ERROR,
+            summary = "A signature file contains invalid or inconsistent constructs",
+            suppression = SuppressionMode.BASELINE_AND_CLI,
+        )
 }
 
 /**

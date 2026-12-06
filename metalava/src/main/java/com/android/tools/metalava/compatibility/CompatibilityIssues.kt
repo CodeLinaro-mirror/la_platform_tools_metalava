@@ -20,6 +20,7 @@ import com.android.tools.metalava.reporter.IssueProvider
 import com.android.tools.metalava.reporter.IssueSet
 import com.android.tools.metalava.reporter.Issues.Category
 import com.android.tools.metalava.reporter.Severity
+import com.android.tools.metalava.reporter.SuppressionMode
 
 /** Diagnostic issues reported during API compatibility checking in `:metalava`. */
 object CompatibilityIssues : IssueSet() {
@@ -66,7 +67,13 @@ object CompatibilityIssues : IssueSet() {
     val REMOVED_PACKAGE by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
 
     /** Reported when a previously released class is removed from the API. */
-    val REMOVED_CLASS by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)
+    val REMOVED_CLASS by
+        issue(
+            Severity.ERROR,
+            Category.BINARY_AND_SOURCE_COMPATIBILITY,
+            summary = "A previously released class was removed from the API",
+            suppression = SuppressionMode.BASELINE_AND_CLI,
+        )
 
     /** Reported when a previously released method or constructor is removed from the API. */
     val REMOVED_METHOD by issue(Severity.ERROR, Category.BINARY_AND_SOURCE_COMPATIBILITY)

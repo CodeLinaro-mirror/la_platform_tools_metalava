@@ -92,7 +92,7 @@ object ApiLintIssues : IssueSet() {
     /**
      * Reported when a callback is defined as an interface rather than an abstract class.
      *
-     * Obsolete per https://s.android.com/api-guidelines.
+     * Obsolete per https://source.android.com/docs/setup/contribute/api-guidelines.
      */
     val CALLBACK_INTERFACE by issue(Severity.HIDDEN, Category.API_LINT)
 
@@ -355,7 +355,14 @@ object ApiLintIssues : IssueSet() {
     /**
      * Reported when a Java API type is missing an explicit `@NonNull` or `@Nullable` annotation.
      */
-    val MISSING_NULLABILITY by issue(Severity.ERROR, Category.API_LINT)
+    val MISSING_NULLABILITY by
+        issue(
+            Severity.ERROR,
+            Category.API_LINT,
+            summary = "A Java API type is missing an explicit `@NonNull` or `@Nullable` annotation",
+            guidelineUrl =
+                "https://source.android.com/docs/setup/contribute/api-guidelines#annotations-nullability",
+        )
 
     /**
      * Reported when a generic type argument or array element lacks explicit nullability.

@@ -57,4 +57,13 @@ setUpVerifyPublishedArtifactsTask(
             "MultipleFlagging",
             "InconsistentApiHistory",
         ),
+    expectedHelpIssueDetails =
+        mapOf(
+            "IoError" to "filesystem I/O error",
+            "SignatureFileError" to "kotlin-style-nulls=yes",
+            "InvalidFlagNesting" to "FLAG_DISABLED_OUTER",
+            "HiddenDocReference" to "INTERNAL_MODE",
+            "RemovedClass" to "NoClassDefFoundError",
+            "MissingNullability" to "formatName(@NonNull String firstName)",
+        ),
 )

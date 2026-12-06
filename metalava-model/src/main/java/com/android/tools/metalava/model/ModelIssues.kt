@@ -78,7 +78,12 @@ object ModelIssues : IssueSet() {
     val SHOWING_MEMBER_IN_HIDDEN_CLASS by issue(Severity.ERROR, Category.API_LINT)
 
     /** Reported when `@FlaggedApi` annotations are nested inconsistently. */
-    val INVALID_FLAG_NESTING by issue(Severity.ERROR, Category.API_LINT)
+    val INVALID_FLAG_NESTING by
+        issue(
+            Severity.ERROR,
+            Category.API_LINT,
+            summary = "Nested `@FlaggedApi` annotations have incompatible flag states",
+        )
 
     /** Reported when previously released API files are required but none were provided. */
     val NO_PREVIOUSLY_RELEASED_API by issue(Severity.ERROR, Category.API_LINT)

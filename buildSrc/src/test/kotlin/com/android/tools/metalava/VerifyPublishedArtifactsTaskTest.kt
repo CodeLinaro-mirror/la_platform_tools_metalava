@@ -988,6 +988,43 @@ class VerifyPublishedArtifactsTaskTest {
     }
 
     @Test
+    fun `verifyPublishedArtifacts verifies expectedHelpIssueDetails from help issues name output`() {
+        sharedWorkspace.runWithEnv(
+            extraEnv = mapOf("TERM" to "xterm-256color", "COLORTERM" to "truecolor"),
+            "verifyPublishedArtifacts",
+            "-PtestExpectedHelpIssueDetails=SignatureFileError=Incompatible format headers",
+            "-x",
+            "publishMetalavaPublicationToMavenRepository",
+        )
+
+        val missingSnippetResult =
+            sharedWorkspace.runAndFail(
+                "verifyPublishedArtifacts",
+                "-PtestExpectedHelpIssueDetails=SignatureFileError=NotInHelpOutput",
+                "-x",
+                "publishMetalavaPublicationToMavenRepository",
+            )
+        assertThat(missingSnippetResult.output)
+            .contains(
+                "Published CLI 'help issues SignatureFileError' output did not contain " +
+                    "'NotInHelpOutput'"
+            )
+
+        val blankSnippetResult =
+            sharedWorkspace.runAndFail(
+                "verifyPublishedArtifacts",
+                "-PtestExpectedHelpIssueDetails=SignatureFileError=   ",
+                "-x",
+                "publishMetalavaPublicationToMavenRepository",
+            )
+        assertThat(blankSnippetResult.output)
+            .contains(
+                "expectedHelpIssueDetails entries must have non-blank issue names and expected " +
+                    "snippets"
+            )
+    }
+
+    @Test
     fun `verifyPublishedArtifacts fails when run under IDE sync`() {
         val result =
             sharedWorkspace.runAndFail(
@@ -1030,6 +1067,17 @@ class VerifyPublishedArtifactsTaskTest {
                         cliMainClass = null,
                         expectedToolProviderName = "metalava",
                         expectedHelpIssues = listOf("SignatureFileError"),
+                    )
+                } else if (
+                    providers.gradleProperty("testHelpIssueDetailsWithoutMainClass").orNull ==
+                        "true"
+                ) {
+                    setUpVerifyPublishedArtifactsTask(
+                        modelArtifactId = null,
+                        cliArtifactId = "simple-lib",
+                        cliMainClass = null,
+                        expectedToolProviderName = "metalava",
+                        expectedHelpIssueDetails = mapOf("SignatureFileError" to "snippet"),
                     )
                 } else {
                     // Omitting modelArtifactId and cliArtifactId must cleanly disable both smoke
@@ -1085,6 +1133,16 @@ class VerifyPublishedArtifactsTaskTest {
             )
         assertThat(badHelpIssuesResult.output)
             .contains("expectedHelpIssues was configured without cliMainClass.")
+
+        val badHelpIssueDetailsResult =
+            workspace.runAndFail(
+                "verifyPublishedArtifacts",
+                "-PtestHelpIssueDetailsWithoutMainClass=true",
+                "-x",
+                "publishMetalavaPublicationToMavenRepository",
+            )
+        assertThat(badHelpIssueDetailsResult.output)
+            .contains("expectedHelpIssueDetails was configured without cliMainClass.")
     }
 
     /** Executes [block] with [file]'s original UTF-8 text and restores [file] in `finally`. */
@@ -1151,6 +1209,15 @@ class VerifyPublishedArtifactsTaskTest {
                             ?.split(",")
                             ?.filter { it.isNotBlank() }
                             ?: emptyList()
+                    val expectedHelpIssueDetailsOverride =
+                        providers.gradleProperty("testExpectedHelpIssueDetails").orNull
+                            ?.split(";")
+                            ?.filter { it.isNotEmpty() }
+                            ?.associate { entry ->
+                                val sep = entry.indexOf('=')
+                                entry.substring(0, sep) to entry.substring(sep + 1)
+                            }
+                            ?: emptyMap()
 
                     setUpVerifyPublishedArtifactsTask(
                         modelArtifactId = "metalava-model",
@@ -1165,6 +1232,7 @@ class VerifyPublishedArtifactsTaskTest {
                         cliArgs = listOf("--version"),
                         expectedToolProviderName = toolProviderOverride ?: "metalava",
                         expectedHelpIssues = expectedHelpIssuesOverride,
+                        expectedHelpIssueDetails = expectedHelpIssueDetailsOverride,
                     )
                     if (expectedOutputOverride != null) {
                         tasks.named(
@@ -1369,6 +1437,15 @@ class VerifyPublishedArtifactsTaskTest {
                                         check(term == null && colorTerm == null) {
                                             "Expected TERM and COLORTERM to be unset, got " +
                                                 "TERM=${'$'}term COLORTERM=${'$'}colorTerm"
+                                        }
+                                        if (args.toList() == listOf("--no-color", "help", "issues", "SignatureFileError")) {
+                                            println("SignatureFileError")
+                                            println("  Category:         Default (Unknown)")
+                                            println("  Default Severity: error")
+                                            println()
+                                            println("Why This Happens")
+                                            println("  Incompatible format headers across files.")
+                                            return
                                         }
                                         if (args.toList() == listOf("--no-color", "help", "issues")) {
                                             println("Available Issues   | Category | Severity")

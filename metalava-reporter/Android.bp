@@ -25,4 +25,5 @@ java_library {
         "src/main/java/**/*.java",
         "src/main/java/**/*.kt",
     ],
+    java_resource_dirs: ["src/main/resources/"],
 }

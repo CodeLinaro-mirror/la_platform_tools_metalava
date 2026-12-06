@@ -76,7 +76,12 @@ object SourceModelIssues : IssueSet() {
      * Reported when documentation on a documented API item references a hidden, removed, or
      * otherwise inaccessible item.
      */
-    val HIDDEN_DOC_REFERENCE by issue(Severity.WARNING_ERROR_WHEN_NEW, Category.DOCUMENTATION)
+    val HIDDEN_DOC_REFERENCE by
+        issue(
+            Severity.WARNING_ERROR_WHEN_NEW,
+            Category.DOCUMENTATION,
+            summary = "Documentation on a public API item references a hidden or inaccessible item",
+        )
 
     /** Reported when a `@throws` or `@exception` tag references a non-throwable type. */
     val INVALID_DOC_THROWS_TYPE by issue(Severity.ERROR, Category.DOCUMENTATION)
