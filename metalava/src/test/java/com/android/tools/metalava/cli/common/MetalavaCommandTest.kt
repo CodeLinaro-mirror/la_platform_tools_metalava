@@ -22,9 +22,12 @@ import com.github.ajalt.clikt.core.findOrSetObject
 import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
+import com.github.ajalt.clikt.parameters.groups.provideDelegate
+import com.github.ajalt.clikt.parameters.options.deprecated
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.int
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -520,6 +523,130 @@ Sub-commands:
         assertEquals(
             "Error: no such option: \"--value\". hint: \"sub\" has an option \"--value\"",
             exception.stderr.lineSequence().first(),
+        )
+    }
+
+    /** Sub-command registering its own [CommonOptions] to verify per-instance option isolation. */
+    private class NestedCommonCommand :
+        MetalavaSubCommand(help = "Nested common options.", printHelpOnEmptyArgs = false) {
+        val nestedCommon by CommonOptions()
+        var observedParentTerminal: Terminal? = null
+        var observedNestedTerminal: Terminal? = null
+
+        override fun run() {
+            observedParentTerminal = commonOptions.unsafeTerminal
+            observedNestedTerminal = nestedCommon.unsafeTerminal
+        }
+    }
+
+    @Test
+    fun `Test nested CommonOptions does not inherit parent eager terminal`() {
+        run {
+            val (executionEnvironment, _, stderr) = ExecutionEnvironment.forTest()
+            val subCommand = NestedCommonCommand()
+            val command =
+                MetalavaCommand(
+                    executionEnvironment = executionEnvironment,
+                    tracer = Tracer.getStubTracer(),
+                )
+            command.subcommands(subCommand)
+
+            val exitCode = command.process(arrayOf(ARG_COLOR, subCommand.commandName))
+
+            assertEquals(0, exitCode)
+            assertEquals("", stderr.toString())
+            assertEquals(stylingTerminal, subCommand.observedParentTerminal)
+            assertNull(subCommand.observedNestedTerminal)
+        }
+
+        run {
+            val (executionEnvironment, _, stderr) = ExecutionEnvironment.forTest()
+            val subCommand = NestedCommonCommand()
+            val command =
+                MetalavaCommand(
+                    executionEnvironment = executionEnvironment,
+                    tracer = Tracer.getStubTracer(),
+                )
+            command.subcommands(subCommand)
+
+            val exitCode = command.process(arrayOf(ARG_COLOR, subCommand.commandName, ARG_NO_COLOR))
+
+            assertEquals(0, exitCode)
+            assertEquals("", stderr.toString())
+            assertEquals(stylingTerminal, subCommand.observedParentTerminal)
+            assertEquals(plainTerminal, subCommand.observedNestedTerminal)
+        }
+    }
+
+    /** Parent sub-command allowing multiple invocations of [RepeatableItemCommand]. */
+    private class RepeatableParentCommand :
+        MetalavaSubCommand(
+            help = "Repeatable parent.",
+            printHelpOnEmptyArgs = true,
+            allowMultipleSubcommands = true,
+        ) {
+        override fun run() {}
+    }
+
+    /** Repeatable child sub-command with a deprecated option. */
+    private class RepeatableItemCommand :
+        MetalavaSubCommand(help = "Repeatable item.", printHelpOnEmptyArgs = false) {
+        val legacy by option("--legacy").deprecated("use --label instead")
+        val label by option("--label")
+
+        override fun run() {
+            stdout.println("legacy=$legacy label=$label")
+        }
+    }
+
+    @Test
+    fun `Test repeated sub-command invocations do not duplicate deprecation warnings`() {
+        val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
+        val itemCommand = RepeatableItemCommand()
+        val parentCommand = RepeatableParentCommand()
+        parentCommand.subcommands(itemCommand)
+
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(parentCommand)
+
+        val exitCode =
+            command.process(
+                arrayOf(
+                    ARG_NO_COLOR,
+                    parentCommand.commandName,
+                    itemCommand.commandName,
+                    "--legacy",
+                    "a",
+                    itemCommand.commandName,
+                    "--label",
+                    "b",
+                    itemCommand.commandName,
+                    "--legacy",
+                    "c",
+                ),
+            )
+
+        assertEquals(0, exitCode)
+        assertEquals(
+            """
+                legacy=a label=null
+                legacy=null label=b
+                legacy=c label=null
+            """
+                .trimIndent(),
+            stdout.toString().trim(),
+        )
+        assertEquals(
+            """
+                use --label instead
+                use --label instead
+            """
+                .trimIndent(),
+            stderr.toString().trim(),
         )
     }
 }
