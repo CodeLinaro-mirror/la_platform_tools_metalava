@@ -167,82 +167,82 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 
 | Issue | Default Severity | Summary |
 | --- | --- | --- |
-| [AddedAbstractMethod](AddedAbstractMethod.md) | `error` | — |
-| [AddedFinal](AddedFinal.md) | `error` | — |
-| [AddedRecordComponent](AddedRecordComponent.md) | `error` | — |
-| [ChangedAbstract](ChangedAbstract.md) | `error` | — |
-| [ChangedClass](ChangedClass.md) | `error` | — |
-| [ChangedDefault](ChangedDefault.md) | `error` | — |
-| [ChangedRecordComponent](ChangedRecordComponent.md) | `error` | — |
-| [ChangedScope](ChangedScope.md) | `error` | — |
-| [ChangedStatic](ChangedStatic.md) | `error` | — |
-| [ChangedSuperclass](ChangedSuperclass.md) | `error` | — |
-| [ChangedType](ChangedType.md) | `error` | — |
+| [AddedAbstractMethod](AddedAbstractMethod.md) | `error` | An `abstract` method was added to an externally extensible class or interface |
+| [AddedFinal](AddedFinal.md) | `error` | The `final` modifier was added to an extensible class, method, property, or field |
+| [AddedRecordComponent](AddedRecordComponent.md) | `error` | A new component was added to a previously released Java `record` class |
+| [ChangedAbstract](ChangedAbstract.md) | `error` | A previously concrete class, method, or Kotlin property became `abstract` |
+| [ChangedClass](ChangedClass.md) | `error` | An existing type changed kind, such as between class, interface, enum, or annotation |
+| [ChangedDefault](ChangedDefault.md) | `error` | A `default` interface or annotation method or property became `abstract` |
+| [ChangedRecordComponent](ChangedRecordComponent.md) | `error` | A Java `record` component changed its positional index or declared type |
+| [ChangedScope](ChangedScope.md) | `error` | The visibility of an API element was narrowed or changed incompatibly |
+| [ChangedStatic](ChangedStatic.md) | `error` | The `static` modifier was added to or removed from an existing API element |
+| [ChangedSuperclass](ChangedSuperclass.md) | `error` | An existing class no longer extends its previously released superclass |
+| [ChangedType](ChangedType.md) | `error` | A return type, field type, `typealias` target, or generic parameter count changed |
 | [RemovedClass](RemovedClass.md) | `error` | A previously released class was removed from the API |
-| [RemovedDeprecatedClass](RemovedDeprecatedClass.md) | `inherit` | — |
-| [RemovedDeprecatedField](RemovedDeprecatedField.md) | `inherit` | — |
-| [RemovedDeprecatedMethod](RemovedDeprecatedMethod.md) | `inherit` | — |
-| [RemovedField](RemovedField.md) | `error` | — |
-| [RemovedInterface](RemovedInterface.md) | `error` | — |
-| [RemovedMethod](RemovedMethod.md) | `error` | — |
-| [RemovedPackage](RemovedPackage.md) | `error` | — |
-| [RemovedRecordComponent](RemovedRecordComponent.md) | `error` | — |
-| [VarargRemoval](VarargRemoval.md) | `error` | — |
+| [RemovedDeprecatedClass](RemovedDeprecatedClass.md) | `inherit` | A previously deprecated class was hard-removed from the API surface |
+| [RemovedDeprecatedField](RemovedDeprecatedField.md) | `inherit` | A previously deprecated field was hard-removed from the API surface |
+| [RemovedDeprecatedMethod](RemovedDeprecatedMethod.md) | `inherit` | A previously deprecated method or constructor was hard-removed from the API |
+| [RemovedField](RemovedField.md) | `error` | A previously released field was removed from the API surface |
+| [RemovedInterface](RemovedInterface.md) | `error` | A previously released interface was removed or dropped from a type's hierarchy |
+| [RemovedMethod](RemovedMethod.md) | `error` | A previously released method or constructor was removed from the API |
+| [RemovedPackage](RemovedPackage.md) | `error` | A previously released package was removed from the API surface |
+| [RemovedRecordComponent](RemovedRecordComponent.md) | `error` | A component was removed from a previously released Java `record` class |
+| [VarargRemoval](VarargRemoval.md) | `error` | A `vararg` or `...` parameter was changed to a non-vararg array parameter |
 
 ## Source Compatibility Breaking
 
 | Issue | Default Severity | Summary |
 | --- | --- | --- |
-| [AddedAbstractProperty](AddedAbstractProperty.md) | `error` | — |
+| [AddedAbstractProperty](AddedAbstractProperty.md) | `error` | An `abstract` Kotlin property was added to an externally extensible type |
 | [AddedSealed](AddedSealed.md) | `error` | The `sealed` modifier was added incompatibly or cannot be written in the target format |
-| [AddedSourceSet](AddedSourceSet.md) | `info` | — |
-| [AddedSubclassToSealedClass](AddedSubclassToSealedClass.md) | `error` | — |
-| [ChangedDeprecated](ChangedDeprecated.md) | `hidden` | — |
-| [ChangedThrows](ChangedThrows.md) | `error` | — |
-| [DefaultValueChange](DefaultValueChange.md) | `error` | — |
-| [FunRemoval](FunRemoval.md) | `error` | — |
-| [InfixRemoval](InfixRemoval.md) | `error` | — |
-| [InvalidNullConversion](InvalidNullConversion.md) | `error` | — |
-| [OperatorRemoval](OperatorRemoval.md) | `error` | — |
-| [ParameterKindChange](ParameterKindChange.md) | `error` | — |
-| [ParameterNameChange](ParameterNameChange.md) | `error` | — |
-| [RemovedFromJava](RemovedFromJava.md) | `error` | — |
-| [RemovedFromKotlin](RemovedFromKotlin.md) | `error` | — |
-| [RemovedProperty](RemovedProperty.md) | `error` | — |
-| [RemovedSourceSet](RemovedSourceSet.md) | `error` | — |
-| [RemovedTypeAlias](RemovedTypeAlias.md) | `error` | — |
-| [SealedClassExhaustivityChanged](SealedClassExhaustivityChanged.md) | `error` | — |
+| [AddedSourceSet](AddedSourceSet.md) | `info` | A new Kotlin Multiplatform source set was added compared to the previous release |
+| [AddedSubclassToSealedClass](AddedSubclassToSealedClass.md) | `error` | A new direct subclass was added to an exhaustively matchable `sealed` type |
+| [ChangedDeprecated](ChangedDeprecated.md) | `hidden` | The effective deprecation status of an existing API element changed |
+| [ChangedThrows](ChangedThrows.md) | `error` | A callable's declared `throws` exception list changed incompatibly |
+| [DefaultValueChange](DefaultValueChange.md) | `error` | A Kotlin parameter's default value was removed without a compatible overload |
+| [FunRemoval](FunRemoval.md) | `error` | The Kotlin `fun` modifier was removed from a functional (SAM) interface |
+| [InfixRemoval](InfixRemoval.md) | `error` | The Kotlin `infix` modifier was removed from an existing callable |
+| [InvalidNullConversion](InvalidNullConversion.md) | `error` | An API type removed nullability annotations or flipped nullability incompatibly |
+| [OperatorRemoval](OperatorRemoval.md) | `error` | The Kotlin `operator` modifier was removed from an existing callable |
+| [ParameterKindChange](ParameterKindChange.md) | `error` | A Kotlin parameter changed kind, such as between value, receiver, and context |
+| [ParameterNameChange](ParameterNameChange.md) | `error` | A Kotlin value parameter was renamed or lost its public name |
+| [RemovedFromJava](RemovedFromJava.md) | `error` | An API element is no longer accessible from Java source without a compatible overload |
+| [RemovedFromKotlin](RemovedFromKotlin.md) | `error` | An API element is no longer accessible from Kotlin source without a compatible overload |
+| [RemovedProperty](RemovedProperty.md) | `error` | A previously released Kotlin property was removed from the API |
+| [RemovedSourceSet](RemovedSourceSet.md) | `error` | A previously released Kotlin Multiplatform source set was removed from the API |
+| [RemovedTypeAlias](RemovedTypeAlias.md) | `error` | A previously released Kotlin `typealias` was removed from the API |
+| [SealedClassExhaustivityChanged](SealedClassExhaustivityChanged.md) | `error` | An exhaustive `sealed` class or interface became non-exhaustive |
 
 ## Binary Compatibility Breaking
 
 | Issue | Default Severity | Summary |
 | --- | --- | --- |
-| [AddedReified](AddedReified.md) | `error` | — |
-| [ChangedValue](ChangedValue.md) | `error` | — |
-| [RemovedFinal](RemovedFinal.md) | `error` | — |
-| [RemovedFromBytecode](RemovedFromBytecode.md) | `error` | — |
-| [RemovedJvmDefaultWithCompatibility](RemovedJvmDefaultWithCompatibility.md) | `error` | — |
+| [AddedReified](AddedReified.md) | `error` | A type parameter of an existing Kotlin `inline` function became `reified` |
+| [ChangedValue](ChangedValue.md) | `error` | A constant field's value or an annotation method's default value changed |
+| [RemovedFinal](RemovedFinal.md) | `error` | The `final` modifier was removed from a `static` compile-time constant field |
+| [RemovedFromBytecode](RemovedFromBytecode.md) | `error` | An API element is no longer emitted to JVM bytecode without a compatible overload |
+| [RemovedJvmDefaultWithCompatibility](RemovedJvmDefaultWithCompatibility.md) | `error` | `@JvmDefaultWithCompatibility` was removed from an existing Kotlin interface |
 
 ## Other Compatibility
 
 | Issue | Default Severity | Summary |
 | --- | --- | --- |
-| [AddedAnnotation](AddedAnnotation.md) | `error` | — |
-| [AddedClass](AddedClass.md) | `hidden` | — |
-| [AddedField](AddedField.md) | `hidden` | — |
-| [AddedFinalUninstantiable](AddedFinalUninstantiable.md) | `hidden` | — |
-| [AddedInterface](AddedInterface.md) | `hidden` | — |
-| [AddedMethod](AddedMethod.md) | `hidden` | — |
-| [AddedPackage](AddedPackage.md) | `hidden` | — |
-| [AddedProperty](AddedProperty.md) | `hidden` | — |
-| [BecameUnchecked](BecameUnchecked.md) | `error` | — |
-| [ChangedAbstractToConcrete](ChangedAbstractToConcrete.md) | `hidden` | — |
-| [ChangedAnnotationRetention](ChangedAnnotationRetention.md) | `error` | — |
-| [ChangedNative](ChangedNative.md) | `hidden` | — |
-| [ChangedSdkExtensionApi](ChangedSdkExtensionApi.md) | `warning` | — |
-| [ChangedVolatile](ChangedVolatile.md) | `error` | — |
-| [RemovedAnnotation](RemovedAnnotation.md) | `error` | — |
-| [RemovedFinalStrict](RemovedFinalStrict.md) | `error` | — |
+| [AddedAnnotation](AddedAnnotation.md) | `error` | An `--api-compat-annotation` annotation was added to an existing API element |
+| [AddedClass](AddedClass.md) | `hidden` | A new non-interface class was added to the checked API surface |
+| [AddedField](AddedField.md) | `hidden` | A new field was added to an existing class or interface in the API |
+| [AddedFinalUninstantiable](AddedFinalUninstantiable.md) | `hidden` | The `final` modifier was added to a non-extensible class or its method |
+| [AddedInterface](AddedInterface.md) | `hidden` | A new interface was added to the API or newly implemented by an existing type |
+| [AddedMethod](AddedMethod.md) | `hidden` | A new non-abstract method or constructor was added to an existing API type |
+| [AddedPackage](AddedPackage.md) | `hidden` | A new package was added to the checked API surface compared to the previous release |
+| [AddedProperty](AddedProperty.md) | `hidden` | A new non-abstract Kotlin property was added to an existing API type |
+| [BecameUnchecked](BecameUnchecked.md) | `error` | A compatibility-checked API element moved onto an unchecked opt-in surface |
+| [ChangedAbstractToConcrete](ChangedAbstractToConcrete.md) | `hidden` | A previously `abstract` method or Kotlin property on a class became concrete |
+| [ChangedAnnotationRetention](ChangedAnnotationRetention.md) | `error` | An annotation type narrowed its explicit `@Retention` policy incompatibly |
+| [ChangedNative](ChangedNative.md) | `hidden` | The `native` modifier was added to or removed from an existing method |
+| [ChangedSdkExtensionApi](ChangedSdkExtensionApi.md) | `warning` | An API element's effective `@SdkExtensionApi` floor was removed or changed |
+| [ChangedVolatile](ChangedVolatile.md) | `error` | The `volatile` modifier was added to or removed from an existing field |
+| [RemovedAnnotation](RemovedAnnotation.md) | `error` | An `--api-compat-annotation` annotation was removed from an existing API element |
+| [RemovedFinalStrict](RemovedFinalStrict.md) | `error` | A non-static method stopped being effectively `final`, risking forward-compat breaks |
 
 ## Documentation
 
