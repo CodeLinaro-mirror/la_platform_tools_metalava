@@ -33,6 +33,7 @@ import com.github.ajalt.clikt.parameters.options.convert
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.multiple
 import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parameters.options.toMap
 import com.github.ajalt.clikt.parameters.types.file
 import java.io.File
 
@@ -295,8 +296,8 @@ class StubGenerationOptions :
                         .trimIndent(),
             )
             .apiVersionToLabel()
-            .multiple(default = emptyList())
-            .map { it.toMap() }
+            .multiple()
+            .toMap()
 
     /** Convert an option value to a [Pair] of [ApiVersion] and [String]. */
     private fun OptionWithValues<String?, String, String>.apiVersionToLabel() = convert { text ->
