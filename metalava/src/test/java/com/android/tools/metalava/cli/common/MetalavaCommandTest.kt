@@ -477,6 +477,86 @@ Sub-commands:
     }
 
     @Test
+    fun `Test default sub-command invokes root command run only once`() {
+        val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
+        val subCommand = RecordingDefaultCommand()
+        var rootRunCount = 0
+        val command =
+            object :
+                MetalavaCommand(
+                    executionEnvironment = executionEnvironment,
+                    defaultCommandName = subCommand.commandName,
+                    tracer = Tracer.getStubTracer(),
+                ) {
+                override fun run() {
+                    rootRunCount++
+                    super.run()
+                }
+            }
+        command.subcommands(subCommand)
+
+        val exitCode =
+            command.process(
+                arrayOf(ARG_NO_COLOR, ARG_QUIET, "--value", "once"),
+            )
+
+        assertEquals(0, exitCode)
+        assertEquals("", stderr.toString())
+        assertEquals(1, rootRunCount)
+        assertEquals("state=subcommand-local-state value=once args=[]", stdout.toString().trim())
+    }
+
+    @Test
+    fun `Test default sub-command preserves --print-stack-trace`() {
+        val (executionEnvironment, _, stderr) = ExecutionEnvironment.forTest()
+        val failCommand = FailCommand()
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                defaultCommandName = failCommand.commandName,
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(failCommand)
+
+        val exitCode = command.process(arrayOf(ARG_NO_COLOR, "--print-stack-trace"))
+
+        assertEquals(-1, exitCode)
+        val output = stderr.toString()
+        assertTrue(
+            "Expected stack trace in stderr, got:\n$output",
+            output.contains("com.android.tools.metalava.cli.common.MetalavaCliException: fail") &&
+                output.contains("FailCommand.run"),
+        )
+    }
+
+    @Test
+    fun `Test default sub-command does not swallow missing root option value`() {
+        val (executionEnvironment, _, _) = ExecutionEnvironment.forTest()
+        val subCommand = RecordingDefaultCommand()
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                defaultCommandName = subCommand.commandName,
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(subCommand)
+
+        val exception =
+            assertThrows(MetalavaCliException::class.java) {
+                command.processThrowCliException(arrayOf(ARG_NO_COLOR, ARG_TRACE_FILE))
+            }
+        assertEquals(
+            """
+                Usage: metalava [options] [flags]... <sub-command>? ...
+
+                Error: option $ARG_TRACE_FILE requires a value
+            """
+                .trimIndent(),
+            exception.stderr,
+        )
+    }
+
+    @Test
     fun `Test color and no-color apply to sub-command help`() {
         fun renderSubCommandHelp(colorArg: String): String {
             val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()

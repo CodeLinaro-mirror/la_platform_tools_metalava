@@ -40,11 +40,6 @@ abstract class MetalavaSubCommand(
 
     init {
         context {
-            // Always print subcommand extra messages (such as deprecated option warnings), even
-            // when the root MetalavaCommand suppressed re-printing its own messages on default
-            // subcommand dispatch.
-            printExtraMessages = true
-
             filterOptionTypoSuggestions()
 
             // Set the help option names to the standard metalava help options.

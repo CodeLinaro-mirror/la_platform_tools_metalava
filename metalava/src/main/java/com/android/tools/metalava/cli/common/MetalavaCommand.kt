@@ -34,6 +34,7 @@ import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import com.github.ajalt.clikt.parameters.options.eagerOption
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parsers.CommandInvocation
 import com.github.ajalt.clikt.parsers.CommandLineParser
 import java.io.File
 import java.io.IOException
@@ -46,9 +47,9 @@ const val ARG_VERSION = "--version"
 /**
  * Main metalava command.
  *
- * If no subcommand is specified in the arguments that are passed to [parseAndRun] then this will
- * invoke the subcommand called [defaultCommandName] passing in all the arguments not already
- * consumed by Clikt options.
+ * If no subcommand is specified in the arguments that are passed to [processThrowCliException] then
+ * this will invoke the subcommand called [defaultCommandName] passing in all the arguments not
+ * already consumed by Clikt options.
  */
 open class MetalavaCommand(
     internal val executionEnvironment: ExecutionEnvironment,
@@ -81,8 +82,7 @@ open class MetalavaCommand(
 
     init {
         context {
-            // Do not re-expand @argfiles or re-print already-emitted root deprecation messages
-            // during the second-pass default subcommand dispatch.
+            // Do not re-expand @argfiles when re-parsing for default subcommand dispatch.
             configureJvmEnvironment(
                 executionEnvironment = executionEnvironment,
                 expandArgFiles = !isDispatchingDefaultCommand,
@@ -90,8 +90,6 @@ open class MetalavaCommand(
             filterOptionTypoSuggestions()
 
             localization = MetalavaLocalization()
-
-            printExtraMessages = !isDispatchingDefaultCommand
 
             /**
              * Disable built in help.
@@ -170,15 +168,8 @@ open class MetalavaCommand(
     private val postCommandActions = mutableListOf<() -> Unit>()
 
     /**
-     * Arguments constructed by [run] when no subcommand was explicitly supplied and
-     * [defaultCommandName] is configured, to be dispatched by a second root [parseAndRun] in
-     * [processThrowCliException].
-     */
-    private var pendingDefaultCommandArgs: Array<String>? = null
-
-    /**
-     * True while executing the second-pass [parseAndRun] for [defaultCommandName], preventing
-     * already expanded or escaped `@` arguments from being expanded again.
+     * True while re-parsing arguments for [defaultCommandName], preventing already expanded or
+     * escaped `@` arguments from being expanded again.
      */
     private var isDispatchingDefaultCommand: Boolean = false
 
@@ -236,20 +227,32 @@ open class MetalavaCommand(
     /** Process the command, throwing [MetalavaCliException]s. */
     fun processThrowCliException(args: Array<String>) {
         try {
-            pendingDefaultCommandArgs = null
             isDispatchingDefaultCommand = false
-            parseAndRun(args)
+            val firstParse = CommandLineParser.parse(this, args.asList())
+            val invocation =
+                if (shouldDispatchToDefaultCommand(firstParse.invocation)) {
+                    val targetCommandName = defaultCommandName!!
 
-            val defaultArgs = pendingDefaultCommandArgs
-            if (defaultArgs != null) {
-                pendingDefaultCommandArgs = null
-                isDispatchingDefaultCommand = true
-                try {
-                    parseAndRun(defaultArgs)
-                } finally {
-                    isDispatchingDefaultCommand = false
+                    // Validate that the configured default subcommand exists before dispatching.
+                    if (registeredSubcommands().none { it.commandName == targetCommandName }) {
+                        cliError(
+                            "Invalid default command name '$targetCommandName', expected one of '${registeredSubcommandNames().joinToString("', '")}'"
+                        )
+                    }
+
+                    val dispatchArgs =
+                        buildDefaultCommandArgs(targetCommandName, firstParse.invocation)
+                    isDispatchingDefaultCommand = true
+                    try {
+                        CommandLineParser.parse(this, dispatchArgs).invocation
+                    } finally {
+                        isDispatchingDefaultCommand = false
+                    }
+                } else {
+                    firstParse.invocation
                 }
-            }
+
+            runInvocation(invocation)
         } catch (e: PrintHelpMessage) {
             throw MetalavaCliException(
                 stdout = (e.context?.command ?: this).getFormattedHelp().orEmpty(),
@@ -284,11 +287,10 @@ open class MetalavaCommand(
         }
     }
 
-    /** Parses [argv], emits any extra messages when enabled, and invokes matched commands. */
-    private fun parseAndRun(argv: Array<String>) {
-        val result = CommandLineParser.parse(this, argv.asList())
+    /** Finalizes [invocation], emits any extra messages when enabled, and invokes commands. */
+    private fun runInvocation(invocation: CommandInvocation<CoreCliktCommand>) {
         val emittedMessageCounts = IdentityHashMap<CoreCliktCommand, Int>()
-        CommandLineParser.run(result.invocation) { command ->
+        CommandLineParser.run(invocation) { command ->
             // Clikt 5's CoreCliktCommand / CommandLineParser.run records extra messages (such as
             // deprecation warnings) in BaseCliktCommand.messages without automatically printing or
             // clearing them between repeated subcommand invocations. Track emitted counts per
@@ -303,6 +305,60 @@ open class MetalavaCommand(
             }
             emittedMessageCounts[command] = messages.size
             command.run()
+        }
+    }
+
+    /**
+     * Returns `true` if [invocation] parsed no explicit subcommand, had no parse errors or
+     * root-only control flags (`-h`, `--help`, `-?`, `--version`), and has a [defaultCommandName]
+     * to dispatch to.
+     */
+    private fun shouldDispatchToDefaultCommand(
+        invocation: CommandInvocation<CoreCliktCommand>,
+    ): Boolean {
+        if (defaultCommandName == null) return false
+        if (invocation.subcommandInvocations.isNotEmpty()) return false
+        if (invocation.errors.isNotEmpty()) return false
+
+        // Do not dispatch if any root option has an invalid value count (such as a missing value
+        // for `--trace-file` or an unexpected attached value like `--quiet=foo`); let finalization
+        // report the root option error rather than letting it misparse or consume the inserted
+        // default command name.
+        val hasInvalidOptionValueCount =
+            invocation.optionInvocations.any { (option, invocations) ->
+                invocations.any { it.values.size !in option.nvalues }
+            }
+        if (hasInvalidOptionValueCount) return false
+
+        // Do not dispatch if root help or version was requested.
+        val invokedOptionNames =
+            invocation.optionInvocations.values.asSequence().flatten().map { it.name }
+        if (invokedOptionNames.any { it == "-h" || it == "--help" || it == ARG_VERSION }) {
+            return false
+        }
+        if (invocation.argumentInvocations.any { "-?" in it.values }) {
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Builds the argument list for re-parsing on the root command with [defaultCommandName]
+     * inserted between the root options and the remaining arguments from [invocation].
+     */
+    private fun buildDefaultCommandArgs(
+        defaultCommandName: String,
+        invocation: CommandInvocation<CoreCliktCommand>,
+    ): List<String> = buildList {
+        for (optionInvocations in invocation.optionInvocations.values) {
+            for (optionInvocation in optionInvocations) {
+                add(optionInvocation.name)
+                addAll(optionInvocation.values)
+            }
+        }
+        add(defaultCommandName)
+        for (argumentInvocation in invocation.argumentInvocations) {
+            addAll(argumentInvocation.values)
         }
     }
 
@@ -323,55 +379,10 @@ open class MetalavaCommand(
      * invoked then this is called before the sub-commands parameters are parsed.
      */
     override fun run() {
-        val subcommand = currentContext.invokedSubcommand
-        if (subcommand == null) {
+        if (currentContext.invokedSubcommand == null) {
             showHelpAndExitIfRequested()
-
-            if (defaultCommandName != null) {
-                // Validate that the configured default subcommand exists before dispatching.
-                if (registeredSubcommands().none { it.commandName == defaultCommandName }) {
-                    cliError(
-                        "Invalid default command name '$defaultCommandName', expected one of '${registeredSubcommandNames().joinToString("', '")}'"
-                    )
-                }
-
-                // Dispatch to the default subcommand by re-parsing on the root command with the
-                // default subcommand name inserted after the parsed common options.
-                pendingDefaultCommandArgs = buildDefaultCommandArgs(defaultCommandName, flags)
-            }
         }
     }
-
-    /**
-     * Builds the argument array for dispatching to [defaultCommandName] on a second root
-     * [parseAndRun], preserving the non-deprecated [CommonOptions] parsed in the first pass.
-     */
-    private fun buildDefaultCommandArgs(
-        defaultCommandName: String,
-        remainingArgs: List<String>,
-    ): Array<String> =
-        buildList {
-                when (common.verbosity) {
-                    Verbosity.QUIET -> add(ARG_QUIET)
-                    Verbosity.VERBOSE -> add(ARG_VERBOSE)
-                    Verbosity.NORMAL -> Unit
-                }
-                common.traceFile?.let { traceFile ->
-                    add(ARG_TRACE_FILE)
-                    add(traceFile)
-                }
-                when (val configuredTerminal = common.unsafeTerminal) {
-                    stylingTerminal -> add(ARG_COLOR)
-                    plainTerminal -> add(ARG_NO_COLOR)
-                    null -> Unit
-                    else -> error("Unexpected terminal: $configuredTerminal")
-                }
-
-                // Omit ARG_NO_BANNER so its deprecation warning is not emitted a second time.
-                add(defaultCommandName)
-                addAll(remainingArgs)
-            }
-            .toTypedArray()
 
     /**
      * Show help and exit if requested.
