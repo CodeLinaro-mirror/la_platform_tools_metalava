@@ -21,48 +21,48 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 
 | Issue | Default Severity | Summary |
 | --- | --- | --- |
-| [AbstractInner](AbstractInner.md) | `warning` | — |
-| [AcronymName](AcronymName.md) | `warning` | — |
-| [ActionValue](ActionValue.md) | `error` | — |
-| [AllUpper](AllUpper.md) | `error` | — |
-| [AndroidUri](AndroidUri.md) | `error` | — |
-| [ArrayRecordComponent](ArrayRecordComponent.md) | `error` | — |
-| [ArrayReturn](ArrayReturn.md) | `warning` | — |
-| [AsyncSuffixFuture](AsyncSuffixFuture.md) | `error` | — |
-| [AutoBoxing](AutoBoxing.md) | `error` | — |
-| [BadFuture](BadFuture.md) | `error` | — |
-| [BannedThrow](BannedThrow.md) | `error` | — |
-| [BuilderSetStyle](BuilderSetStyle.md) | `warning` | — |
-| [CallbackInterface](CallbackInterface.md) | `hidden` | — |
-| [CallbackMethodName](CallbackMethodName.md) | `error` | — |
-| [CallbackName](CallbackName.md) | `warning` | — |
-| [CompileTimeConstant](CompileTimeConstant.md) | `error` | — |
-| [ConcreteCollection](ConcreteCollection.md) | `error` | — |
-| [ConcreteSealedClass](ConcreteSealedClass.md) | `warning` | — |
+| [AbstractInner](AbstractInner.md) | `warning` | An `abstract` inner class is not declared `static` |
+| [AcronymName](AcronymName.md) | `warning` | Class or method name capitalizes an acronym instead of using camelCase |
+| [ActionValue](ActionValue.md) | `error` | Intent `ACTION_*` or `EXTRA_*` constant value does not match the expected package-qualified pattern |
+| [AllUpper](AllUpper.md) | `error` | Java constant field name is not `UPPER_SNAKE_CASE`, or an `UPPER_SNAKE_CASE` field is not `static final` |
+| [AndroidUri](AndroidUri.md) | `error` | API uses `java.net.URI`, `java.net.URL`, or `android.net.URL` instead of `android.net.Uri` |
+| [ArrayRecordComponent](ArrayRecordComponent.md) | `error` | Java `record` component exposes an array type |
+| [ArrayReturn](ArrayReturn.md) | `warning` | An API return type, parameter, or field uses a raw array instead of a `Collection` |
+| [AsyncSuffixFuture](AsyncSuffixFuture.md) | `error` | A method returning `ListenableFuture` does not end with the `Async` suffix |
+| [AutoBoxing](AutoBoxing.md) | `error` | An API signature uses a boxed primitive type or `java.lang.Number` |
+| [BadFuture](BadFuture.md) | `error` | An API uses, extends, or implements `java.util.concurrent.Future` or `CompletableFuture` |
+| [BannedThrow](BannedThrow.md) | `error` | A method or constructor lists an unchecked `RuntimeException` or `Error` subclass in its `throws` clause |
+| [BuilderSetStyle](BuilderSetStyle.md) | `warning` | Mutator method on a `*Builder` class does not start with `set`, `add`, or `clear` |
+| [CallbackInterface](CallbackInterface.md) | `hidden` | Obsolete check reporting `*Callback` types defined as interfaces instead of abstract classes |
+| [CallbackMethodName](CallbackMethodName.md) | `error` | Method in a non-`final` `*Callback` or `*Listener` type does not follow `on<Event>` naming |
+| [CallbackName](CallbackName.md) | `warning` | Type name ends with `Observer` instead of `Callback` |
+| [CompileTimeConstant](CompileTimeConstant.md) | `error` | Java `static final` primitive or `String` field is not a compile-time constant |
+| [ConcreteCollection](ConcreteCollection.md) | `error` | An API signature exposes a concrete collection class instead of a collection interface |
+| [ConcreteSealedClass](ConcreteSealedClass.md) | `warning` | Java `sealed` class is concrete rather than `abstract` |
 | [ConditionalRequiresPermissionNotExplained](ConditionalRequiresPermissionNotExplained.md) | `hidden` | `@RequiresPermission(conditional = true)` is not explained in documentation |
-| [ConfigFieldName](ConfigFieldName.md) | `error` | — |
-| [ContextFirst](ContextFirst.md) | `error` | — |
-| [ContextNameSuffix](ContextNameSuffix.md) | `error` | — |
-| [DataClassDefinition](DataClassDefinition.md) | `hidden` | — |
-| [EmptyBuilder](EmptyBuilder.md) | `warning` | — |
-| [EndsWithImpl](EndsWithImpl.md) | `error` | — |
-| [Enum](Enum.md) | `error` | — |
-| [EqualsAndHashCode](EqualsAndHashCode.md) | `error` | — |
-| [ExceptionName](ExceptionName.md) | `error` | — |
-| [ExecutorRegistration](ExecutorRegistration.md) | `warning` | — |
-| [ExhaustiveSealedClass](ExhaustiveSealedClass.md) | `warning` | — |
+| [ConfigFieldName](ConfigFieldName.md) | `error` | Resource field starting with `config_` in a file-style `android.R.*` class is not `config_fooBarBaz` |
+| [ContextFirst](ContextFirst.md) | `error` | Method or constructor places `Context` or `ContentResolver` after the first value parameter |
+| [ContextNameSuffix](ContextNameSuffix.md) | `error` | Subclass of `Service`, `ContentProvider`, `BroadcastReceiver`, or `Activity` lacks the matching class name suffix |
+| [DataClassDefinition](DataClassDefinition.md) | `hidden` | A Kotlin `data class` is exposed in the public API |
+| [EmptyBuilder](EmptyBuilder.md) | `warning` | Class named `*Builder` declares only `build` with no setter or configuration methods |
+| [EndsWithImpl](EndsWithImpl.md) | `error` | Public class or interface name ends with `Impl` |
+| [Enum](Enum.md) | `error` | API exposes a Java or Kotlin `enum` class |
+| [EqualsAndHashCode](EqualsAndHashCode.md) | `error` | Class overrides only one of `equals` or `hashCode` |
+| [ExceptionName](ExceptionName.md) | `error` | A class directly extends an `*Exception` superclass without ending in `Exception` |
+| [ExecutorRegistration](ExecutorRegistration.md) | `warning` | Callback registration method lacks an overload accepting an `Executor` |
+| [ExhaustiveSealedClass](ExhaustiveSealedClass.md) | `warning` | Java `sealed` class permits exhaustive matching without a hidden subclass |
 | [ExtendsDeprecated](ExtendsDeprecated.md) | `hidden` | A non-deprecated API class extends or implements a deprecated type |
-| [ExtendsError](ExtendsError.md) | `error` | — |
-| [FacadeClassJvmName](FacadeClassJvmName.md) | `hidden` | — |
-| [FlaggedApiLiteral](FlaggedApiLiteral.md) | `error` | — |
-| [ForbiddenSuperClass](ForbiddenSuperClass.md) | `error` | — |
-| [FractionFloat](FractionFloat.md) | `error` | — |
-| [GenericCallbacks](GenericCallbacks.md) | `error` | — |
-| [GenericException](GenericException.md) | `error` | — |
-| [GetterOnBuilder](GetterOnBuilder.md) | `warning` | — |
-| [GetterSetterNames](GetterSetterNames.md) | `error` | — |
-| [GetterSetterNullability](GetterSetterNullability.md) | `warning_error_when_new` | — |
-| [HeavyBitSet](HeavyBitSet.md) | `error` | — |
+| [ExtendsError](ExtendsError.md) | `error` | A class directly extends a superclass whose name ends with `Error` |
+| [FacadeClassJvmName](FacadeClassJvmName.md) | `hidden` | A Kotlin file facade with Java-visible non-`suspend` members lacks `@file:JvmName` |
+| [FlaggedApiLiteral](FlaggedApiLiteral.md) | `error` | A `@FlaggedApi` annotation uses a raw string literal instead of an aconfig-generated flag constant |
+| [ForbiddenSuperClass](ForbiddenSuperClass.md) | `error` | An API class extends a forbidden superclass (`AsyncTask` or `Activity`) |
+| [FractionFloat](FractionFloat.md) | `error` | A `*Fraction` method uses an integer type instead of `float` |
+| [GenericCallbacks](GenericCallbacks.md) | `error` | Two-method `*Callback` or `*Listener` with an error method should be replaced by a generic async type |
+| [GenericException](GenericException.md) | `error` | A method or constructor declares throwing generic `Exception`, `Throwable`, or `Error` |
+| [GetterOnBuilder](GetterOnBuilder.md) | `warning` | Class named `*Builder` exposes a `get*` or `is*` getter method |
+| [GetterSetterNames](GetterSetterNames.md) | `error` | Boolean getters, setters, or Kotlin boolean properties violate naming conventions |
+| [GetterSetterNullability](GetterSetterNullability.md) | `warning_error_when_new` | A matching `get*` and `set*` pair disagree on nullability |
+| [HeavyBitSet](HeavyBitSet.md) | `error` | An API signature uses `java.util.BitSet` instead of primitive flags or collections |
 | [HiddenAbstractMethod](HiddenAbstractMethod.md) | `error` | An externally subclassable class declares a hidden or removed abstract method |
 | [HiddenAbstractMethodInInterface](HiddenAbstractMethodInInterface.md) | `hidden` | A non-sealed API interface declares a hidden or removed abstract method |
 | [HiddenShowAnnotation](HiddenShowAnnotation.md) | `warning_error_when_new` | An API item with a show annotation also carries a redundant `@hide` Javadoc tag |
@@ -70,98 +70,98 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [HidingApiMethodOverrideClasspath](HidingApiMethodOverrideClasspath.md) | `hidden` | A hidden or removed source method overrides a visible classpath API method |
 | [HidingRecordComponent](HidingRecordComponent.md) | `error` | A Java `record` component, getter, or canonical constructor is hidden |
 | [InconsistentMergeAnnotation](InconsistentMergeAnnotation.md) | `warning_error_when_new` | Merged nullability annotation conflicts with existing source nullability |
-| [IntentBuilderName](IntentBuilderName.md) | `warning` | — |
-| [IntentName](IntentName.md) | `error` | — |
-| [InterfaceConstant](InterfaceConstant.md) | `error` | — |
-| [InternalClasses](InternalClasses.md) | `error` | — |
-| [InternalField](InternalField.md) | `error` | — |
+| [IntentBuilderName](IntentBuilderName.md) | `warning` | Method returning `android.content.Intent` is not named `create<Foo>Intent` |
+| [IntentName](IntentName.md) | `error` | Intent action or extra string constant does not start with `ACTION_` or `EXTRA_` |
+| [InterfaceConstant](InterfaceConstant.md) | `error` | Service `SERVICE_INTERFACE` or provider `PROVIDER_INTERFACE` constant value does not match the declaring class name |
+| [InternalClasses](InternalClasses.md) | `error` | Public class is in the `com.android.` package namespace |
+| [InternalField](InternalField.md) | `error` | An API exposes a field using Hungarian-notation `m` or `s` prefix naming |
 | [InvalidAnnotationBinding](InvalidAnnotationBinding.md) | `error` | An annotation instance cannot be bound to its expected schema or target |
 | [InvalidFlagNesting](InvalidFlagNesting.md) | `error` | Nested `@FlaggedApi` annotations have incompatible flag states |
-| [InvalidNullabilityOverride](InvalidNullabilityOverride.md) | `error` | — |
-| [InvalidSdkExtensionApi](InvalidSdkExtensionApi.md) | `error` | — |
-| [KmpDeprecationMismatch](KmpDeprecationMismatch.md) | `error` | — |
-| [KmpExperimentalMismatch](KmpExperimentalMismatch.md) | `error` | — |
-| [KmpHideShowAnnotationMismatch](KmpHideShowAnnotationMismatch.md) | `error` | — |
-| [KmpModifierMismatch](KmpModifierMismatch.md) | `error` | — |
-| [KmpReifiedMismatch](KmpReifiedMismatch.md) | `error` | — |
-| [KmpSignatureClash](KmpSignatureClash.md) | `error` | — |
-| [KmpVisibilityMismatch](KmpVisibilityMismatch.md) | `error` | — |
-| [KotlinDefaultParameterOrder](KotlinDefaultParameterOrder.md) | `error` | — |
-| [KotlinKeyword](KotlinKeyword.md) | `error` | — |
-| [KotlinOperator](KotlinOperator.md) | `info` | — |
-| [ListenerInterface](ListenerInterface.md) | `error` | — |
-| [ListenerLast](ListenerLast.md) | `warning` | — |
-| [ManagerConstructor](ManagerConstructor.md) | `error` | — |
-| [ManagerLookup](ManagerLookup.md) | `error` | — |
-| [MentionsGoogle](MentionsGoogle.md) | `error` | — |
-| [MethodNameTense](MethodNameTense.md) | `warning` | — |
-| [MethodNameUnits](MethodNameUnits.md) | `error` | — |
-| [MinMaxConstant](MinMaxConstant.md) | `warning` | — |
+| [InvalidNullabilityOverride](InvalidNullabilityOverride.md) | `error` | An overriding method has nullability incompatible with its super method |
+| [InvalidSdkExtensionApi](InvalidSdkExtensionApi.md) | `error` | An `@SdkExtensionApi` annotation uses a literal, invalid SDK floor, or conflicts with an enclosing class |
+| [KmpDeprecationMismatch](KmpDeprecationMismatch.md) | `error` | A Kotlin Multiplatform API element is deprecated in some source sets and not others |
+| [KmpExperimentalMismatch](KmpExperimentalMismatch.md) | `error` | Kotlin Multiplatform source sets disagree on experimental opt-in annotations for an API element |
+| [KmpHideShowAnnotationMismatch](KmpHideShowAnnotationMismatch.md) | `error` | Kotlin Multiplatform source sets disagree on hide or show annotations for an API element |
+| [KmpModifierMismatch](KmpModifierMismatch.md) | `error` | Kotlin Multiplatform source sets disagree on a class `final` modifier or a method `operator`/`infix` modifier |
+| [KmpReifiedMismatch](KmpReifiedMismatch.md) | `error` | Kotlin Multiplatform source sets disagree on a type parameter's `reified` modifier |
+| [KmpSignatureClash](KmpSignatureClash.md) | `error` | A non-`expect`/`actual` class is declared with the same signature in multiple unrelated Kotlin Multiplatform source sets |
+| [KmpVisibilityMismatch](KmpVisibilityMismatch.md) | `error` | A Kotlin Multiplatform API element has different effective visibilities across source sets |
+| [KotlinDefaultParameterOrder](KotlinDefaultParameterOrder.md) | `error` | A Kotlin callable places a parameter with a default value before a required non-trailing-lambda parameter |
+| [KotlinKeyword](KotlinKeyword.md) | `error` | A Java API name collides with a Kotlin hard keyword or a Kotlin field name collides with a Java keyword |
+| [KotlinOperator](KotlinOperator.md) | `info` | A Java method matches a Kotlin operator signature or a Kotlin method omits the `operator` modifier |
+| [ListenerInterface](ListenerInterface.md) | `error` | Type named `*Listener` is declared as a class instead of an interface |
+| [ListenerLast](ListenerLast.md) | `warning` | Method or constructor does not place a `*Callback` or `*Listener` parameter last |
+| [ManagerConstructor](ManagerConstructor.md) | `error` | Class named `*Manager` exposes a visible constructor |
+| [ManagerLookup](ManagerLookup.md) | `error` | Class named `*Manager` declares a method whose return type references itself |
+| [MentionsGoogle](MentionsGoogle.md) | `error` | Class, method, or field name contains `Google` |
+| [MethodNameTense](MethodNameTense.md) | `warning` | A method name ends with `Enable` instead of `Enabled` |
+| [MethodNameUnits](MethodNameUnits.md) | `error` | A method name uses an abbreviated or non-standard unit suffix |
+| [MinMaxConstant](MinMaxConstant.md) | `warning` | Java non-`String` constant name starts with `MIN_` or `MAX_` |
 | [MissingAnnotationsXmlItem](MissingAnnotationsXmlItem.md) | `hidden` | External `annotations.xml` references an API item missing from the codebase |
-| [MissingBuildMethod](MissingBuildMethod.md) | `warning` | — |
+| [MissingBuildMethod](MissingBuildMethod.md) | `warning` | Class named `*Builder` does not declare a `build()` method |
 | [MissingEnvironmentsValue](MissingEnvironmentsValue.md) | `error` | `@RestrictedForEnvironment` specifies an empty `environments` array |
-| [MissingGetterMatchingBuilder](MissingGetterMatchingBuilder.md) | `warning` | — |
-| [MissingInnerNullability](MissingInnerNullability.md) | `hidden` | — |
-| [MissingJvmstatic](MissingJvmstatic.md) | `warning` | — |
+| [MissingGetterMatchingBuilder](MissingGetterMatchingBuilder.md) | `warning` | Built class lacks a getter matching a `set*` or `add*` method on its `*Builder` |
+| [MissingInnerNullability](MissingInnerNullability.md) | `hidden` | A generic type argument or array component type in a Java API is missing explicit nullability |
+| [MissingJvmstatic](MissingJvmstatic.md) | `warning` | A Kotlin companion member lacks `@JvmStatic`/`@JvmField` (or misuses `@JvmStatic`), or a function with defaults lacks `@JvmOverloads` |
 | [MissingNullability](MissingNullability.md) | `error` | A Java API type is missing an explicit `@NonNull` or `@Nullable` annotation |
 | [MissingRequiredAttribute](MissingRequiredAttribute.md) | `error` | An annotation instance omits a required attribute with no default value |
 | [MultipleFlagging](MultipleFlagging.md) | `error` | API element is annotated with both `@FlaggedApi` and `@RequiresFlag` |
-| [MutableBareField](MutableBareField.md) | `error` | — |
-| [NoByteOrShort](NoByteOrShort.md) | `warning` | — |
-| [NoClone](NoClone.md) | `error` | — |
+| [MutableBareField](MutableBareField.md) | `error` | An API exposes a non-`final` bare field instead of making it `final` or using accessors |
+| [NoByteOrShort](NoByteOrShort.md) | `warning` | An API uses a bare `byte` or `short` type instead of `int` |
+| [NoClone](NoClone.md) | `error` | An API declares a zero-argument `clone()` method |
 | [NoPreviouslyReleasedApi](NoPreviouslyReleasedApi.md) | `error` | Reverting a disabled `@FlaggedApi` requires a previously released API file |
-| [NoSettingsProvider](NoSettingsProvider.md) | `hidden` | — |
-| [NotCloseable](NotCloseable.md) | `warning` | — |
-| [NullableCollection](NullableCollection.md) | `warning` | — |
-| [NullableCollectionElement](NullableCollectionElement.md) | `warning` | — |
-| [OnNameExpected](OnNameExpected.md) | `warning` | — |
-| [OptionalBuilderConstructorArgument](OptionalBuilderConstructorArgument.md) | `warning` | — |
+| [NoSettingsProvider](NoSettingsProvider.md) | `hidden` | API adds a `static final String` key to `Settings.Global`, `Settings.Secure`, or `Settings.System` |
+| [NotCloseable](NotCloseable.md) | `warning` | A class with a resource-releasing method does not implement `AutoCloseable` |
+| [NullableCollection](NullableCollection.md) | `warning` | An API return type, field, or callback parameter exposes a nullable collection or non-primitive array |
+| [NullableCollectionElement](NullableCollectionElement.md) | `warning` | A collection or non-primitive array in an API return type, field, or callback parameter has a nullable element type |
+| [OnNameExpected](OnNameExpected.md) | `warning` | Non-`final`, non-`static` method on an Android component subclass does not follow `on<Event>` naming |
+| [OptionalBuilderConstructorArgument](OptionalBuilderConstructorArgument.md) | `warning` | Constructor on a `*Builder` class accepts a `@Nullable` parameter |
 | [OverlappingApiSurfaces](OverlappingApiSurfaces.md) | `warning_error_when_new` | An API item carries redundant show annotations for overlapping API surfaces |
-| [OverlappingConstants](OverlappingConstants.md) | `warning` | — |
-| [PackageLayering](PackageLayering.md) | `warning` | — |
-| [PairedRegistration](PairedRegistration.md) | `error` | — |
-| [ParcelConstructor](ParcelConstructor.md) | `error` | — |
-| [ParcelCreator](ParcelCreator.md) | `error` | — |
-| [ParcelNotFinal](ParcelNotFinal.md) | `error` | — |
-| [ParcelableList](ParcelableList.md) | `warning` | — |
-| [PercentageInt](PercentageInt.md) | `error` | — |
-| [ProtectedMember](ProtectedMember.md) | `error` | — |
-| [PublicTypedef](PublicTypedef.md) | `error` | — |
-| [RawAidl](RawAidl.md) | `error` | — |
+| [OverlappingConstants](OverlappingConstants.md) | `warning` | Two `int` flag constants in the same prefix scope have overlapping bit values |
+| [PackageLayering](PackageLayering.md) | `warning` | Lower-layer `android.*` package references a type from a higher-layer `android.*` package |
+| [PairedRegistration](PairedRegistration.md) | `error` | Callback or listener registration method lacks a matching unregistration method |
+| [ParcelConstructor](ParcelConstructor.md) | `error` | Type implementing `Parcelable` exposes a public constructor taking a `Parcel` |
+| [ParcelCreator](ParcelCreator.md) | `error` | Type implementing `Parcelable` is missing `CREATOR`, `writeToParcel`, or `describeContents` |
+| [ParcelNotFinal](ParcelNotFinal.md) | `error` | Type implementing `Parcelable` is not declared `final` |
+| [ParcelableList](ParcelableList.md) | `warning` | Method in a `*Manager` class returns an `android.*` array instead of a `List` |
+| [PercentageInt](PercentageInt.md) | `error` | A `*Percentage` method uses a floating-point type instead of `int` |
+| [ProtectedMember](ProtectedMember.md) | `error` | API exposes a `protected` method or field |
+| [PublicTypedef](PublicTypedef.md) | `error` | An `@IntDef`, `@LongDef`, or `@StringDef` annotation interface is exposed in the public API |
+| [RawAidl](RawAidl.md) | `error` | Class directly extends `Binder` or directly implements `IInterface` |
 | [ReferencesDeprecated](ReferencesDeprecated.md) | `hidden` | A non-deprecated API method references a deprecated class |
 | [ReferencesHidden](ReferencesHidden.md) | `error` | An API signature references a hidden, removed, or unavailable class |
-| [ResourceFieldName](ResourceFieldName.md) | `error` | — |
-| [ResourceStyleFieldName](ResourceStyleFieldName.md) | `error` | — |
-| [ResourceValueFieldName](ResourceValueFieldName.md) | `error` | — |
-| [RethrowRemoteException](RethrowRemoteException.md) | `error` | — |
-| [SamShouldBeLast](SamShouldBeLast.md) | `warning` | — |
-| [ServiceName](ServiceName.md) | `error` | — |
-| [SetterReturnsThis](SetterReturnsThis.md) | `warning` | — |
+| [ResourceFieldName](ResourceFieldName.md) | `error` | Resource field in a snake_case `android.R.*` class does not use `foo_bar_baz` style |
+| [ResourceStyleFieldName](ResourceStyleFieldName.md) | `error` | Resource field in `android.R.style` does not use `FooBar_Baz` style |
+| [ResourceValueFieldName](ResourceValueFieldName.md) | `error` | Resource field in a value `android.R.*` class does not use `fooBarBaz` (or `config_`/`layout_`/`state_`) style |
+| [RethrowRemoteException](RethrowRemoteException.md) | `error` | A method or constructor declares throwing `android.os.RemoteException` |
+| [SamShouldBeLast](SamShouldBeLast.md) | `warning` | A Java method places a SAM-convertible parameter before the final parameter |
+| [ServiceName](ServiceName.md) | `error` | Constant `String` field on `android.content.Context` violates `FOO_SERVICE` naming or value conventions |
+| [SetterReturnsThis](SetterReturnsThis.md) | `warning` | Mutator method on a `*Builder` class does not return a non-null builder instance |
 | [ShowingMemberInHiddenClass](ShowingMemberInHiddenClass.md) | `error` | A member carries a show annotation while its enclosing class is hidden |
-| [SingleMethodInterface](SingleMethodInterface.md) | `error` | — |
-| [SingletonConstructor](SingletonConstructor.md) | `error` | — |
-| [SingularCallback](SingularCallback.md) | `error` | — |
-| [StartWithLower](StartWithLower.md) | `error` | — |
-| [StartWithUpper](StartWithUpper.md) | `error` | — |
-| [StaticFinalBuilder](StaticFinalBuilder.md) | `warning` | — |
-| [StaticUtils](StaticUtils.md) | `error` | — |
-| [StreamFiles](StreamFiles.md) | `warning` | — |
-| [TopLevelBuilder](TopLevelBuilder.md) | `warning` | — |
-| [TypeParameterName](TypeParameterName.md) | `warning_error_when_new` | — |
-| [TypealiasDefinition](TypealiasDefinition.md) | `error` | — |
-| [UnexportedFlaggedApi](UnexportedFlaggedApi.md) | `warning_error_when_new` | — |
-| [UnflaggedApi](UnflaggedApi.md) | `hidden` | — |
-| [UniqueKotlinOperator](UniqueKotlinOperator.md) | `error` | — |
+| [SingleMethodInterface](SingleMethodInterface.md) | `error` | Single-method `*Listener` interface name does not match its listener method name |
+| [SingletonConstructor](SingletonConstructor.md) | `error` | A class with a `static get*Instance()` method also exposes a visible constructor |
+| [SingularCallback](SingularCallback.md) | `error` | Callback type name uses plural `Callbacks` instead of singular `Callback` |
+| [StartWithLower](StartWithLower.md) | `error` | Method or non-static field name does not start with a lowercase ASCII letter |
+| [StartWithUpper](StartWithUpper.md) | `error` | Class or interface name does not start with an uppercase ASCII letter |
+| [StaticFinalBuilder](StaticFinalBuilder.md) | `warning` | Class named `*Builder` is not `final` or, when nested, is not `static` |
+| [StaticUtils](StaticUtils.md) | `error` | A static-only utility class exposes a default or public no-argument constructor |
+| [StreamFiles](StreamFiles.md) | `warning` | A method or constructor accepts `java.io.File` without a stream or file descriptor overload |
+| [TopLevelBuilder](TopLevelBuilder.md) | `warning` | Class named `*Builder` is declared at top level instead of nested in its built class |
+| [TypeParameterName](TypeParameterName.md) | `warning_error_when_new` | Class or method type parameter name does not follow naming conventions |
+| [TypealiasDefinition](TypealiasDefinition.md) | `error` | A Kotlin `typealias` is exposed in the public API |
+| [UnexportedFlaggedApi](UnexportedFlaggedApi.md) | `warning_error_when_new` | A `@FlaggedApi` annotation references a flag that is not marked exported |
+| [UnflaggedApi](UnflaggedApi.md) | `hidden` | A new API element or API change is not guarded by `@FlaggedApi` |
+| [UniqueKotlinOperator](UniqueKotlinOperator.md) | `error` | A class defines both a binary Kotlin operator method and its `*Assign` compound-assignment counterpart |
 | [UnmatchedMergeAnnotation](UnmatchedMergeAnnotation.md) | `error` | Merged qualifier or inclusion annotation targets a missing API item |
-| [UseIcu](UseIcu.md) | `warning` | — |
-| [UseParcelFileDescriptor](UseParcelFileDescriptor.md) | `error` | — |
-| [UserHandle](UserHandle.md) | `warning` | — |
-| [UserHandleName](UserHandleName.md) | `warning` | — |
-| [UsingJavaLangRecord](UsingJavaLangRecord.md) | `error` | — |
-| [ValueClassDefinition](ValueClassDefinition.md) | `error` | — |
-| [ValueClassUsageFromConstructor](ValueClassUsageFromConstructor.md) | `hidden` | — |
-| [ValueClassUsageWithoutJvmName](ValueClassUsageWithoutJvmName.md) | `hidden` | — |
-| [VisiblySynchronized](VisiblySynchronized.md) | `error` | — |
+| [UseIcu](UseIcu.md) | `warning` | An API uses a legacy `java.util` or `java.text` type instead of `android.icu` |
+| [UseParcelFileDescriptor](UseParcelFileDescriptor.md) | `error` | An API uses `java.io.FileDescriptor` or a raw `int` file descriptor instead of `ParcelFileDescriptor` |
+| [UserHandle](UserHandle.md) | `warning` | Non-callback method on a `*Manager` class accepts a `UserHandle` parameter |
+| [UserHandleName](UserHandleName.md) | `warning` | Non-manager method taking `UserHandle` lacks `AsUser`/`ForUser` suffix, or a parameter-holder class is not named `*Params` |
+| [UsingJavaLangRecord](UsingJavaLangRecord.md) | `error` | API references `java.lang.Record` directly instead of `java.lang.Object` |
+| [ValueClassDefinition](ValueClassDefinition.md) | `error` | A Kotlin `value class` is exposed in the public API |
+| [ValueClassUsageFromConstructor](ValueClassUsageFromConstructor.md) | `hidden` | A Kotlin constructor accepts a `value class` parameter, making it unusable from Java |
+| [ValueClassUsageWithoutJvmName](ValueClassUsageWithoutJvmName.md) | `hidden` | A Kotlin method or property uses a `value class` type without `@JvmName` for Java callers |
+| [VisiblySynchronized](VisiblySynchronized.md) | `error` | Public method exposes the `synchronized` modifier in its signature |
 
 ## Binary and Source Compatibility Breaking
 

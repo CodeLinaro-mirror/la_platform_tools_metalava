@@ -32,3 +32,18 @@ public String formatName(@NonNull String firstName) {
 - For already-released APIs, be aware that tightening nullability is
   source-breaking for Kotlin callers; follow the platform or library migration
   guidance when annotating legacy APIs.
+
+## Limitations
+
+- Metalava checks declared API signatures only and cannot verify that Java
+  method bodies enforce `@NonNull` parameters at runtime (for example, with
+  `Objects.requireNonNull()`).
+- This check applies only to top-level types on legacy type-use sites (return
+  types, parameters, and fields) and skips type variables (`T`), inherited
+  non-overridden members, and synthetic non-Kotlin methods; missing nullability
+  on generic type arguments and array component types is reported separately by
+  `MissingInnerNullability` (which is `hidden` by default).
+- When an overriding method omits a nullability annotation on a type whose super
+  method is explicitly annotated, Metalava reports `MissingNullability` rather
+  than `InvalidNullabilityOverride`; suppressing `MissingNullability` on that
+  override therefore also bypasses override nullability checking for that type.
