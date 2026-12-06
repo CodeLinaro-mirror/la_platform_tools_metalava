@@ -105,7 +105,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [MissingJvmstatic](MissingJvmstatic.md) | `warning` | — |
 | [MissingNullability](MissingNullability.md) | `error` | A Java API type is missing an explicit `@NonNull` or `@Nullable` annotation |
 | [MissingRequiredAttribute](MissingRequiredAttribute.md) | `error` | — |
-| [MultipleFlagging](MultipleFlagging.md) | `error` | — |
+| [MultipleFlagging](MultipleFlagging.md) | `error` | API element is annotated with both `@FlaggedApi` and `@RequiresFlag` |
 | [MutableBareField](MutableBareField.md) | `error` | — |
 | [NoByteOrShort](NoByteOrShort.md) | `warning` | — |
 | [NoClone](NoClone.md) | `error` | — |

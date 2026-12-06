@@ -27,7 +27,12 @@ object StubIssues : IssueSet() {
      * Reported when `@RequiresFlag` is applied to an API that is already annotated with
      * `@FlaggedApi`.
      */
-    val MULTIPLE_FLAGGING by issue(Severity.ERROR, Category.API_LINT)
+    val MULTIPLE_FLAGGING by
+        issue(
+            Severity.ERROR,
+            Category.API_LINT,
+            summary = "API element is annotated with both `@FlaggedApi` and `@RequiresFlag`",
+        )
 }
 
 /** [IssueProvider] registered in `META-INF/services/` for automatic discovery of [StubIssues]. */
