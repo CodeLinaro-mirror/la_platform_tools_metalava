@@ -145,7 +145,7 @@ object IssueDocGenerator {
             append("| --- | --- | --- |\n")
             for (issue in categoryIssues) {
                 val severity = issue.defaultLevel.name.lowercase(Locale.US)
-                val summary = if (issue.summary.isEmpty()) "—" else escapeTableCell(issue.summary)
+                val summary = escapeTableCell(issue.summary)
                 append("| [${issue.name}](${issue.name}.md) | `$severity` | $summary |\n")
             }
         }
@@ -160,10 +160,7 @@ object IssueDocGenerator {
                     "edit META-INF/metalava/issues/$name.md instead. -->\n\n"
             )
             append("# $name\n\n")
-
-            if (issue.summary.isNotEmpty()) {
-                append("**${issue.summary}**\n\n")
-            }
+            append("**${issue.summary}**\n\n")
 
             val severity = issue.defaultLevel.name.lowercase(Locale.US)
             append("| Property | Value |\n")

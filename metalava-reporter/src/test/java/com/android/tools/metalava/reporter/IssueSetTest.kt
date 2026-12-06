@@ -26,10 +26,13 @@ class IssueSetTest {
     fun `declares issues with PascalCase names, parent inheritance, and unmodifiable view`() {
         val set =
             object : IssueSet() {
-                val SAMPLE_ERROR by issue(Severity.ERROR, Category.API_LINT)
-                val DEFAULT_CATEGORY_WARNING by issue(Severity.WARNING)
-                val ALPHA_2_BETA by issue(Severity.INFO, Category.DOCUMENTATION)
-                val CHILD_ERROR by issue(SAMPLE_ERROR, Category.API_LINT)
+                val SAMPLE_ERROR by
+                    issue(Severity.ERROR, Category.API_LINT, summary = "Sample error")
+                val DEFAULT_CATEGORY_WARNING by
+                    issue(Severity.WARNING, summary = "Default category warning")
+                val ALPHA_2_BETA by
+                    issue(Severity.INFO, Category.DOCUMENTATION, summary = "Alpha 2 beta")
+                val CHILD_ERROR by issue(SAMPLE_ERROR, Category.API_LINT, summary = "Child error")
             }
 
         assertThat(set.SAMPLE_ERROR.name).isEqualTo("SampleError")
@@ -66,7 +69,7 @@ class IssueSetTest {
         val doubleUnderscore =
             assertThrows(IllegalArgumentException::class.java) {
                 object : IssueSet() {
-                    val FOO__BAR by issue(Severity.ERROR)
+                    val FOO__BAR by issue(Severity.ERROR, summary = "Invalid name")
                 }
             }
         assertThat(doubleUnderscore).hasMessageThat().contains("empty segment")
@@ -74,7 +77,7 @@ class IssueSetTest {
         val leadingUnderscore =
             assertThrows(IllegalArgumentException::class.java) {
                 object : IssueSet() {
-                    val _FOO by issue(Severity.ERROR)
+                    val _FOO by issue(Severity.ERROR, summary = "Invalid name")
                 }
             }
         assertThat(leadingUnderscore).hasMessageThat().contains("empty segment")
@@ -82,7 +85,7 @@ class IssueSetTest {
         val trailingUnderscore =
             assertThrows(IllegalArgumentException::class.java) {
                 object : IssueSet() {
-                    val FOO_ by issue(Severity.ERROR)
+                    val FOO_ by issue(Severity.ERROR, summary = "Invalid name")
                 }
             }
         assertThat(trailingUnderscore).hasMessageThat().contains("empty segment")
@@ -90,7 +93,7 @@ class IssueSetTest {
         val lowercaseStart =
             assertThrows(IllegalArgumentException::class.java) {
                 object : IssueSet() {
-                    val fooBar by issue(Severity.ERROR)
+                    val fooBar by issue(Severity.ERROR, summary = "Invalid name")
                 }
             }
         assertThat(lowercaseStart).hasMessageThat().contains("must use UPPER_SNAKE_CASE")
@@ -98,7 +101,7 @@ class IssueSetTest {
         val pascalCase =
             assertThrows(IllegalArgumentException::class.java) {
                 object : IssueSet() {
-                    val FooBar by issue(Severity.ERROR)
+                    val FooBar by issue(Severity.ERROR, summary = "Invalid name")
                 }
             }
         assertThat(pascalCase).hasMessageThat().contains("must use UPPER_SNAKE_CASE")
@@ -106,7 +109,7 @@ class IssueSetTest {
         val mixedCase =
             assertThrows(IllegalArgumentException::class.java) {
                 object : IssueSet() {
-                    val FOO_bar by issue(Severity.ERROR)
+                    val FOO_bar by issue(Severity.ERROR, summary = "Invalid name")
                 }
             }
         assertThat(mixedCase).hasMessageThat().contains("must use UPPER_SNAKE_CASE")
@@ -122,6 +125,7 @@ class IssueSetTest {
                         defaultLevel = Severity.ERROR,
                         parent = null,
                         category = Category.UNKNOWN,
+                        summary = "Bad name test",
                     )
                 }
             assertThat(error).hasMessageThat().contains("Invalid issue name '$badName'")
@@ -133,8 +137,8 @@ class IssueSetTest {
         val error =
             assertThrows(IllegalStateException::class.java) {
                 object : IssueSet() {
-                    val FOO2 by issue(Severity.ERROR)
-                    val FOO_2 by issue(Severity.WARNING)
+                    val FOO2 by issue(Severity.ERROR, summary = "First foo 2")
+                    val FOO_2 by issue(Severity.WARNING, summary = "Second foo 2")
                 }
             }
         assertThat(error).hasMessageThat().contains("Duplicate issue 'Foo2'")
@@ -145,7 +149,12 @@ class IssueSetTest {
         val error =
             assertThrows(IllegalArgumentException::class.java) {
                 object : IssueSet() {
-                    val BAD_COMPAT by issue(Severity.ERROR, Category.COMPATIBILITY)
+                    val BAD_COMPAT by
+                        issue(
+                            Severity.ERROR,
+                            Category.COMPATIBILITY,
+                            summary = "Bad compatibility category",
+                        )
                 }
             }
         assertThat(error).hasMessageThat().contains("sub-category of compatibility")
@@ -156,7 +165,8 @@ class IssueSetTest {
         val error =
             assertThrows(IllegalArgumentException::class.java) {
                 object : IssueSet() {
-                    val ORPHAN_INHERIT by issue(Severity.INHERIT, Category.API_LINT)
+                    val ORPHAN_INHERIT by
+                        issue(Severity.INHERIT, Category.API_LINT, summary = "Orphan inherit")
                 }
             }
         assertThat(error).hasMessageThat().contains("Severity.INHERIT must specify a parent issue")
@@ -170,6 +180,7 @@ class IssueSetTest {
                 defaultLevel = Severity.ERROR,
                 parent = null,
                 category = Category.API_LINT,
+                summary = "Parent issue",
             )
         val error =
             assertThrows(IllegalArgumentException::class.java) {
@@ -178,6 +189,7 @@ class IssueSetTest {
                     defaultLevel = Severity.WARNING,
                     parent = parent,
                     category = Category.API_LINT,
+                    summary = "Child issue",
                 )
             }
         assertThat(error).hasMessageThat().contains("must use Severity.INHERIT")
@@ -189,10 +201,15 @@ class IssueSetTest {
     }
 
     @Test
-    fun `preserves optional summary, guidelineUrl, and suppression metadata`() {
+    fun `preserves summary, guidelineUrl, and suppression metadata`() {
         val set =
             object : IssueSet() {
-                val DEFAULT_META by issue(Severity.WARNING, Category.DOCUMENTATION)
+                val DEFAULT_META by
+                    issue(
+                        Severity.WARNING,
+                        Category.DOCUMENTATION,
+                        summary = "Default metadata summary",
+                    )
                 val FULL_META by
                     issue(
                         defaultLevel = Severity.ERROR,
@@ -220,7 +237,7 @@ class IssueSetTest {
                     )
             }
 
-        assertThat(set.DEFAULT_META.summary).isEmpty()
+        assertThat(set.DEFAULT_META.summary).isEqualTo("Default metadata summary")
         assertThat(set.DEFAULT_META.guidelineUrl).isNull()
         assertThat(set.DEFAULT_META.suppression).isEqualTo(SuppressionMode.STANDARD)
 
@@ -242,6 +259,14 @@ class IssueSetTest {
 
     @Test
     fun `rejects malformed summary and guidelineUrl metadata`() {
+        val empty =
+            assertThrows(IllegalArgumentException::class.java) {
+                object : IssueSet() {
+                    val BAD_EMPTY by issue(Severity.ERROR, summary = "")
+                }
+            }
+        assertThat(empty).hasMessageThat().contains("must not be empty")
+
         val multiline =
             assertThrows(IllegalArgumentException::class.java) {
                 object : IssueSet() {
@@ -282,6 +307,7 @@ class IssueSetTest {
                         defaultLevel = Severity.ERROR,
                         parent = null,
                         category = Category.UNKNOWN,
+                        summary = "Bad URL issue",
                         guidelineUrl = badUrl,
                     )
                 }
@@ -293,12 +319,13 @@ class IssueSetTest {
     fun `loadDocumentation reads companion resource only for owned issues`() {
         val owner =
             object : IssueSet() {
-                val TEST_DOCUMENTED_ISSUE by issue(Severity.WARNING)
-                val UNDOCUMENTED_ISSUE by issue(Severity.WARNING)
+                val TEST_DOCUMENTED_ISSUE by
+                    issue(Severity.WARNING, summary = "Test documented issue")
+                val UNDOCUMENTED_ISSUE by issue(Severity.WARNING, summary = "Undocumented issue")
             }
         val unrelated =
             object : IssueSet() {
-                val OTHER_ISSUE by issue(Severity.WARNING)
+                val OTHER_ISSUE by issue(Severity.WARNING, summary = "Other issue")
             }
 
         assertThat(owner.loadDocumentation(owner.TEST_DOCUMENTED_ISSUE))
@@ -378,5 +405,5 @@ class IssueSetTest {
 }
 
 internal class IsolatedUndocumentedIssueSet : IssueSet() {
-    val TEST_DOCUMENTED_ISSUE by issue(Severity.WARNING)
+    val TEST_DOCUMENTED_ISSUE by issue(Severity.WARNING, summary = "Isolated test issue")
 }

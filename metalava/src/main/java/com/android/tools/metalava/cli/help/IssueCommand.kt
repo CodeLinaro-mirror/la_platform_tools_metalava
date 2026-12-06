@@ -90,10 +90,8 @@ internal fun formatIssueHelp(
     }
     sections.add(header)
 
-    // 2. Summary sentence (when populated).
-    if (issue.summary.isNotEmpty()) {
-        sections.add(terminal.bold(issue.summary))
-    }
+    // 2. Summary sentence.
+    sections.add(terminal.bold(issue.summary))
 
     // 3. Companion Markdown details (emitted verbatim when bundled).
     val normalizedDoc =

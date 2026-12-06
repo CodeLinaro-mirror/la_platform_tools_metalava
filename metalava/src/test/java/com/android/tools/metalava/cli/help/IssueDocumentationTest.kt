@@ -18,11 +18,6 @@ package com.android.tools.metalava.cli.help
 
 import com.android.tools.metalava.cli.common.plainTerminal
 import com.android.tools.metalava.cli.common.stylingTerminal
-import com.android.tools.metalava.compatibility.CompatibilityIssues
-import com.android.tools.metalava.lint.ApiLintIssues
-import com.android.tools.metalava.model.ModelIssues
-import com.android.tools.metalava.model.source.SourceModelIssues
-import com.android.tools.metalava.model.text.TextModelIssues
 import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.Issues
 import com.google.common.truth.Truth.assertThat
@@ -135,24 +130,19 @@ class IssueDocumentationTest {
     }
 
     @Test
-    fun `Phase 1 seeded issues have summaries and bundled companion docs`() {
+    fun `Every registered issue has a non-empty summary and bundled companion Markdown doc`() {
         val registry = IssueRegistry.default
-        val seededIssues =
-            listOf(
-                Issues.IO_ERROR,
-                TextModelIssues.SIGNATURE_FILE_ERROR,
-                ModelIssues.INVALID_FLAG_NESTING,
-                SourceModelIssues.HIDDEN_DOC_REFERENCE,
-                CompatibilityIssues.REMOVED_CLASS,
-                ApiLintIssues.MISSING_NULLABILITY,
-            )
+        assertThat(registry.all).isNotEmpty()
 
-        for (issue in seededIssues) {
-            assertWithMessage("Seeded issue ${issue.name} must have a non-empty summary")
+        for (issue in registry.all) {
+            assertWithMessage("Issue ${issue.name} must have a non-empty summary")
                 .that(issue.summary)
                 .isNotEmpty()
             val doc = registry.loadDocumentation(issue)
-            assertWithMessage("Seeded issue ${issue.name} must bundle companion Markdown")
+            assertWithMessage(
+                    "Issue ${issue.name} must bundle companion Markdown at " +
+                        "META-INF/metalava/issues/${issue.name}.md"
+                )
                 .that(doc)
                 .isNotNull()
         }

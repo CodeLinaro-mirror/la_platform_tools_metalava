@@ -28,7 +28,7 @@ package com.android.tools.metalava.reporter
  * singleton [IssueSet] object and register a thin delegating class:
  * ```kotlin
  * object ExampleIssues : IssueSet() {
- *     val EXAMPLE_ERROR by issue(Severity.ERROR)
+ *     val EXAMPLE_ERROR by issue(Severity.ERROR, summary = "Example diagnostic error")
  * }
  *
  * internal class ExampleIssueProvider : IssueProvider by ExampleIssues

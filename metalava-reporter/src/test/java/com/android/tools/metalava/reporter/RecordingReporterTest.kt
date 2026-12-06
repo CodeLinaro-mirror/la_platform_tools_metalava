@@ -25,8 +25,8 @@ private val NULL_REPORTABLE: Reportable? = null
 
 class RecordingReporterTest {
     private object TestIssues : IssueSet() {
-        val ALPHA_ERROR by issue(Severity.ERROR)
-        val BETA_ERROR by issue(Severity.ERROR)
+        val ALPHA_ERROR by issue(Severity.ERROR, summary = "Alpha test error")
+        val BETA_ERROR by issue(Severity.ERROR, summary = "Beta test error")
     }
 
     /** Context object used to supply [reporter] to the lambda in [checkReporter]. */

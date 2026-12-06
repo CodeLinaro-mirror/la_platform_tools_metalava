@@ -38,13 +38,24 @@ class IssueRegistryTest {
     fun `of isolates registry from core Issues and sorts deterministically`() {
         val providerZ =
             object : IssueSet() {
-                val ZEBRA_ISSUE by issue(Severity.WARNING, Category.DOCUMENTATION)
-                val MIDDLE_COMPAT by issue(Severity.ERROR, Category.BINARY_COMPATIBILITY_ONLY)
+                val ZEBRA_ISSUE by
+                    issue(Severity.WARNING, Category.DOCUMENTATION, summary = "Zebra issue")
+                val MIDDLE_COMPAT by
+                    issue(
+                        Severity.ERROR,
+                        Category.BINARY_COMPATIBILITY_ONLY,
+                        summary = "Middle compat",
+                    )
             }
         val providerA =
             object : IssueSet() {
-                val ALPHA_ISSUE by issue(Severity.ERROR, Category.API_LINT)
-                val BETA_COMPAT by issue(Severity.ERROR, Category.SOURCE_COMPATIBILITY_ONLY)
+                val ALPHA_ISSUE by issue(Severity.ERROR, Category.API_LINT, summary = "Alpha issue")
+                val BETA_COMPAT by
+                    issue(
+                        Severity.ERROR,
+                        Category.SOURCE_COMPATIBILITY_ONLY,
+                        summary = "Beta compat",
+                    )
             }
 
         val forward = IssueRegistry.of(providerZ, providerA)
@@ -111,6 +122,7 @@ class IssueRegistryTest {
                 defaultLevel = Severity.ERROR,
                 parent = null,
                 category = Category.UNKNOWN,
+                summary = "Repeated issue",
             )
         val badProvider =
             object : IssueProvider {
@@ -125,11 +137,13 @@ class IssueRegistryTest {
     fun `rejects dangling unregistered parent issue`() {
         val parentSet =
             object : IssueSet() {
-                val MISSING_PARENT by issue(Severity.ERROR, Category.API_LINT)
+                val MISSING_PARENT by
+                    issue(Severity.ERROR, Category.API_LINT, summary = "Missing parent")
             }
         val childSet =
             object : IssueSet() {
-                val ORPHAN_CHILD by issue(parentSet.MISSING_PARENT, Category.API_LINT)
+                val ORPHAN_CHILD by
+                    issue(parentSet.MISSING_PARENT, Category.API_LINT, summary = "Orphan child")
             }
 
         val error = assertThrows(IllegalStateException::class.java) { IssueRegistry.of(childSet) }
@@ -141,15 +155,21 @@ class IssueRegistryTest {
     fun `rejects parent issue with matching name but different instance`() {
         val registeredParentSet =
             object : IssueSet() {
-                val BASE_ISSUE by issue(Severity.ERROR, Category.API_LINT)
+                val BASE_ISSUE by issue(Severity.ERROR, Category.API_LINT, summary = "Base issue")
             }
         val unregisteredParentSet =
             object : IssueSet() {
-                val BASE_ISSUE by issue(Severity.ERROR, Category.API_LINT)
+                val BASE_ISSUE by
+                    issue(Severity.ERROR, Category.API_LINT, summary = "Unregistered base issue")
             }
         val childSet =
             object : IssueSet() {
-                val CHILD_ISSUE by issue(unregisteredParentSet.BASE_ISSUE, Category.API_LINT)
+                val CHILD_ISSUE by
+                    issue(
+                        unregisteredParentSet.BASE_ISSUE,
+                        Category.API_LINT,
+                        summary = "Child issue",
+                    )
             }
 
         val error =
@@ -164,12 +184,15 @@ class IssueRegistryTest {
     fun `withAdditionalProviders preserves original registry and supports cross-provider parent`() {
         val baseSet =
             object : IssueSet() {
-                val GRANDPARENT_ISSUE by issue(Severity.ERROR, Category.API_LINT)
-                val PARENT_ISSUE by issue(GRANDPARENT_ISSUE, Category.API_LINT)
+                val GRANDPARENT_ISSUE by
+                    issue(Severity.ERROR, Category.API_LINT, summary = "Grandparent issue")
+                val PARENT_ISSUE by
+                    issue(GRANDPARENT_ISSUE, Category.API_LINT, summary = "Parent issue")
             }
         val extraSet =
             object : IssueSet() {
-                val CHILD_ISSUE by issue(baseSet.PARENT_ISSUE, Category.API_LINT)
+                val CHILD_ISSUE by
+                    issue(baseSet.PARENT_ISSUE, Category.API_LINT, summary = "Child issue")
             }
 
         val baseRegistry = IssueRegistry.of(baseSet)
@@ -257,7 +280,12 @@ class IssueRegistryTest {
                     startLatch.await()
                     val dynamicSet =
                         object : IssueSet() {
-                            val CONCURRENT_CHILD by issue(Issues.IO_ERROR, Category.UNKNOWN)
+                            val CONCURRENT_CHILD by
+                                issue(
+                                    Issues.IO_ERROR,
+                                    Category.UNKNOWN,
+                                    summary = "Concurrent child issue",
+                                )
                         }
                     dynamicSet.CONCURRENT_CHILD
                 }
@@ -279,7 +307,7 @@ class IssueRegistryTest {
             object : IssueProvider {
                 private val delegate =
                     object : IssueSet() {
-                        val CUSTOM_DOC_ISSUE by issue(Severity.WARNING)
+                        val CUSTOM_DOC_ISSUE by issue(Severity.WARNING, summary = "Custom doc")
                     }
                 val customIssue = delegate.CUSTOM_DOC_ISSUE
                 override val issues: List<Issues.Issue> = delegate.issues
@@ -312,6 +340,7 @@ class IssueRegistryTest {
                 defaultLevel = Severity.WARNING,
                 parent = null,
                 category = Category.UNKNOWN,
+                summary = "Unregistered test issue",
             )
         assertThat(registry.providerFor(unregisteredSameName)).isNull()
         assertThrows(IllegalArgumentException::class.java) {
@@ -335,11 +364,11 @@ class IssueRegistryTest {
     }
 
     private object DuplicateIssuesOne : IssueSet() {
-        val SHARED_NAME by issue(Severity.ERROR)
+        val SHARED_NAME by issue(Severity.ERROR, summary = "Shared name one")
     }
 
     private object DuplicateIssuesTwo : IssueSet() {
-        val SHARED_NAME by issue(Severity.WARNING)
+        val SHARED_NAME by issue(Severity.WARNING, summary = "Shared name two")
     }
 
     private class DuplicateProviderOne : IssueProvider by DuplicateIssuesOne
@@ -347,7 +376,7 @@ class IssueRegistryTest {
     private class DuplicateProviderTwo : IssueProvider by DuplicateIssuesTwo
 
     private object SharedInstanceIssues : IssueSet() {
-        val SHARED_INSTANCE by issue(Severity.ERROR)
+        val SHARED_INSTANCE by issue(Severity.ERROR, summary = "Shared instance")
     }
 
     private class SameInstanceProviderOne : IssueProvider by SharedInstanceIssues
@@ -355,24 +384,26 @@ class IssueRegistryTest {
     private class SameInstanceProviderTwo : IssueProvider by SharedInstanceIssues
 
     internal object JarTestIssues : IssueSet() {
-        val JAR_PROVIDED_ISSUE by issue(Severity.WARNING, Category.DOCUMENTATION)
+        val JAR_PROVIDED_ISSUE by
+            issue(Severity.WARNING, Category.DOCUMENTATION, summary = "JAR provided issue")
     }
 
     internal class JarTestIssueProvider : IssueProvider by JarTestIssues
 
     internal object SecondaryJarTestIssues : IssueSet() {
-        val SECONDARY_JAR_ISSUE by issue(Severity.INFO, Category.API_LINT)
+        val SECONDARY_JAR_ISSUE by
+            issue(Severity.INFO, Category.API_LINT, summary = "Secondary JAR issue")
     }
 
     internal class SecondaryJarTestIssueProvider : IssueProvider by SecondaryJarTestIssues
 
     internal object UninstantiableObjectIssues : IssueSet() {
-        val NEVER_LOADED by issue(Severity.ERROR)
+        val NEVER_LOADED by issue(Severity.ERROR, summary = "Never loaded")
     }
 
     private object DocumentedTestIssues : IssueSet() {
-        val TEST_DOCUMENTED_ISSUE by issue(Severity.WARNING)
-        val UNDOCUMENTED_TEST_ISSUE by issue(Severity.WARNING)
+        val TEST_DOCUMENTED_ISSUE by issue(Severity.WARNING, summary = "Test documented issue")
+        val UNDOCUMENTED_TEST_ISSUE by issue(Severity.WARNING, summary = "Undocumented test issue")
     }
 
     private class DelegatingDocumentedProvider : IssueProvider by DocumentedTestIssues

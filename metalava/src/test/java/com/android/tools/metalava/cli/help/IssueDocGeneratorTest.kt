@@ -55,6 +55,7 @@ class IssueDocGeneratorTest {
             issue(
                 defaultLevel = Severity.ERROR,
                 category = Category.BINARY_AND_SOURCE_COMPATIBILITY,
+                summary = "Incompatible API change detected",
                 suppression = SuppressionMode.BASELINE_AND_CLI,
             )
     }
@@ -96,7 +97,10 @@ class IssueDocGeneratorTest {
             .contains(
                 "| [ChildCheck](ChildCheck.md) | `inherit` | Child issue with pipe \\| character |"
             )
-        assertThat(index).contains("| [CompatBreak](CompatBreak.md) | `error` | — |")
+        assertThat(index)
+            .contains(
+                "| [CompatBreak](CompatBreak.md) | `error` | Incompatible API change detected |"
+            )
 
         // Empty categories such as Documentation should be omitted from index.
         assertThat(index).doesNotContain("## Documentation")

@@ -24,7 +24,7 @@ import org.junit.Test
 
 class BasicReporterTest {
     private object TestIssues : IssueSet() {
-        val TEST_ERROR by issue(Severity.ERROR)
+        val TEST_ERROR by issue(Severity.ERROR, summary = "Test error")
     }
 
     @Test

@@ -398,8 +398,10 @@ class IssueReportingOptionsTest :
     }
 
     private object CustomOptionsIssues : IssueSet() {
-        val CUSTOM_DOC_ISSUE by issue(Severity.ERROR, Category.DOCUMENTATION)
-        val CUSTOM_LINT_ISSUE by issue(Severity.ERROR, Category.API_LINT)
+        val CUSTOM_DOC_ISSUE by
+            issue(Severity.ERROR, Category.DOCUMENTATION, summary = "Custom doc issue")
+        val CUSTOM_LINT_ISSUE by
+            issue(Severity.ERROR, Category.API_LINT, summary = "Custom lint issue")
     }
 
     @Test

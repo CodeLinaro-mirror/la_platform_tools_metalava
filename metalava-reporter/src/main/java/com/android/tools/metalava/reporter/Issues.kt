@@ -40,7 +40,8 @@ object Issues : IssueSet() {
 
     /**
      * A diagnostic issue definition with a unique PascalCase [name], [defaultLevel], [category],
-     * and optional documentation metadata ([summary], [guidelineUrl], [suppression]).
+     * required one-line [summary], and optional documentation metadata ([guidelineUrl],
+     * [suppression]).
      */
     class Issue
     internal constructor(
@@ -60,9 +61,9 @@ object Issues : IssueSet() {
         val category: Category,
         /**
          * Single-line sentence (plain text with optional inline code spans) summarizing when this
-         * issue is reported, or empty.
+         * issue is reported.
          */
-        val summary: String = "",
+        val summary: String,
         /** Optional `https://` URL pointing to authoritative API guidelines for this issue. */
         val guidelineUrl: String? = null,
         /** How this issue can be suppressed by callers. */
@@ -83,19 +84,18 @@ object Issues : IssueSet() {
                         "was $defaultLevel"
                 }
             }
-            if (summary.isNotEmpty()) {
-                require(summary.none { it == '\n' || it == '\r' }) {
-                    "Invalid summary for issue '$name': must be a single line"
-                }
-                require(summary == summary.trim()) {
-                    "Invalid summary for issue '$name': must not have leading or trailing whitespace"
-                }
-                require(summary[0] in 'A'..'Z' || summary[0] == '`') {
-                    "Invalid summary for issue '$name': must start with an uppercase letter or '`'"
-                }
-                require(!summary.endsWith('.')) {
-                    "Invalid summary for issue '$name': must not end with a period"
-                }
+            require(summary.isNotEmpty()) { "Invalid summary for issue '$name': must not be empty" }
+            require(summary.none { it == '\n' || it == '\r' }) {
+                "Invalid summary for issue '$name': must be a single line"
+            }
+            require(summary == summary.trim()) {
+                "Invalid summary for issue '$name': must not have leading or trailing whitespace"
+            }
+            require(summary[0] in 'A'..'Z' || summary[0] == '`') {
+                "Invalid summary for issue '$name': must start with an uppercase letter or '`'"
+            }
+            require(!summary.endsWith('.')) {
+                "Invalid summary for issue '$name': must not end with a period"
             }
             if (guidelineUrl != null) {
                 require(

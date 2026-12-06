@@ -73,13 +73,13 @@ abstract class IssueSet : IssueProvider {
 
     /**
      * Declares an [Issues.Issue] with an explicit [defaultLevel] (must not be [Severity.INHERIT]),
-     * [category] (must not be [Issues.Category.COMPATIBILITY]), and optional documentation metadata
-     * ([summary], [guidelineUrl], [suppression]).
+     * [category] (must not be [Issues.Category.COMPATIBILITY]), required one-line [summary], and
+     * optional documentation metadata ([guidelineUrl], [suppression]).
      */
     protected fun issue(
         defaultLevel: Severity,
         category: Issues.Category = Issues.Category.UNKNOWN,
-        summary: String = "",
+        summary: String,
         guidelineUrl: String? = null,
         suppression: SuppressionMode = SuppressionMode.STANDARD,
     ): PropertyDelegateProvider<IssueSet, ReadOnlyProperty<IssueSet, Issues.Issue>> =
@@ -94,13 +94,13 @@ abstract class IssueSet : IssueProvider {
 
     /**
      * Declares an [Issues.Issue] in [category] whose default severity is [Severity.INHERIT],
-     * inheriting its effective default severity from [parent], with optional documentation metadata
-     * ([summary], [guidelineUrl], [suppression]).
+     * inheriting its effective default severity from [parent], with a required one-line [summary]
+     * and optional documentation metadata ([guidelineUrl], [suppression]).
      */
     protected fun issue(
         parent: Issues.Issue,
         category: Issues.Category,
-        summary: String = "",
+        summary: String,
         guidelineUrl: String? = null,
         suppression: SuppressionMode = SuppressionMode.STANDARD,
     ): PropertyDelegateProvider<IssueSet, ReadOnlyProperty<IssueSet, Issues.Issue>> =

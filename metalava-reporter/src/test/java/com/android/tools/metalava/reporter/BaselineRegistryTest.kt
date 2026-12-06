@@ -26,7 +26,8 @@ class BaselineRegistryTest {
     @get:Rule val temporaryFolder = TemporaryFolder()
 
     private object CustomIssues : IssueSet() {
-        val CUSTOM_BASELINE_ISSUE by issue(Severity.ERROR, Category.API_LINT)
+        val CUSTOM_BASELINE_ISSUE by
+            issue(Severity.ERROR, Category.API_LINT, summary = "Custom baseline issue")
     }
 
     @Test

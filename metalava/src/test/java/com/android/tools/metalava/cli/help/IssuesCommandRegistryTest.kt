@@ -27,8 +27,9 @@ class IssuesCommandRegistryTest :
     BaseCommandTest<IssuesCommand>({ IssuesCommand(IssueRegistry.of(CustomHelpIssues)) }) {
 
     private object CustomHelpIssues : IssueSet() {
-        val ZEBRA_CUSTOM by issue(Severity.WARNING, Category.DOCUMENTATION)
-        val ALPHA_CUSTOM by issue(Severity.ERROR, Category.API_LINT)
+        val ZEBRA_CUSTOM by
+            issue(Severity.WARNING, Category.DOCUMENTATION, summary = "Zebra custom issue")
+        val ALPHA_CUSTOM by issue(Severity.ERROR, Category.API_LINT, summary = "Alpha custom issue")
     }
 
     @Test
