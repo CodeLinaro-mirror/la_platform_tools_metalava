@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.cli.surface
 
+import androidx.tracing.Tracer
 import com.android.tools.metalava.API_LEVELS_GENERATION_OPTIONS_HELP
 import com.android.tools.metalava.API_SELECTION_OPTIONS_HELP
 import com.android.tools.metalava.CONFIG_FILE_OPTIONS_HELP
@@ -27,15 +28,25 @@ import com.android.tools.metalava.PROGUARD_OPTIONS_HELP
 import com.android.tools.metalava.SIGNATURE_FILE_OPTIONS_HELP
 import com.android.tools.metalava.STUB_GENERATION_OPTIONS_HELP
 import com.android.tools.metalava.cli.common.COMMON_BASELINE_OPTIONS_HELP
+import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.cli.common.ISSUE_REPORTING_OPTIONS_HELP
 import com.android.tools.metalava.cli.common.MULTIPLATFORM_OPTIONS_HELP
+import com.android.tools.metalava.cli.common.MetalavaCommand
 import com.android.tools.metalava.cli.common.SOURCE_OPTIONS_HELP
 import com.android.tools.metalava.cli.compatibility.COMPATIBILITY_CHECK_OPTIONS_HELP
 import com.android.tools.metalava.cli.lint.API_LINT_OPTIONS_HELP
 import com.android.tools.metalava.cli.signature.SIGNATURE_FORMAT_OPTIONS_HELP
 import com.android.tools.metalava.cli.util.SingleSurfaceOptions.Companion.optionsForSurface
 import com.android.tools.metalava.testing.java
+import com.github.ajalt.clikt.core.CoreCliktCommand
+import com.github.ajalt.clikt.core.requireObject
+import com.github.ajalt.clikt.core.subcommands
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.junit.Test
 
 /**
@@ -217,5 +228,76 @@ class MultiSurfaceCommandTest : BaseMultiSurfaceCommandTest() {
             optionsForSurface(KnownApiSurface.TEST_SYSTEM_API_SURFACE),
             enableTracing = true,
         )
+    }
+
+    @Test
+    fun `Test shared options closed on context exit across multiple subcommands`() {
+        val observedStates = mutableListOf<Boolean>()
+        val probeSubcommand =
+            object : CoreCliktCommand(name = "probe") {
+                private val sharedOptions by requireObject<MultiSurfaceCommand.SharedOptions>()
+
+                override fun run() {
+                    observedStates += sharedOptions.isClosed
+                }
+            }
+
+        val multiSurfaceCommand = MultiSurfaceCommand().subcommands(probeSubcommand)
+        val (executionEnvironment, _, _) = ExecutionEnvironment.forTest()
+        val rootCommand =
+            MetalavaCommand(
+                    executionEnvironment = executionEnvironment,
+                    tracer = Tracer.getStubTracer(),
+                )
+                .subcommands(multiSurfaceCommand)
+
+        // Run directly via processThrowCliException without calling performPostCommandActions() to
+        // verify SharedOptions is closed by Clikt's context lifecycle after all subcommands finish.
+        rootCommand.processThrowCliException(arrayOf("multi-surface", "probe", "probe"))
+
+        assertEquals(listOf(false, false), observedStates)
+        val sharedOptions =
+            assertNotNull(
+                multiSurfaceCommand.currentContext.findObject<MultiSurfaceCommand.SharedOptions>()
+            )
+        assertTrue(sharedOptions.isClosed)
+        val closedError =
+            assertFailsWith<IllegalStateException> {
+                sharedOptions.getOrCreateEnvironment { error("should not be called after close") }
+            }
+        assertEquals("SharedOptions has already been closed", closedError.message)
+    }
+
+    @Test
+    fun `Test shared options closed when a subcommand throws`() {
+        val failingSubcommand =
+            object : CoreCliktCommand(name = "fail") {
+                private val sharedOptions by requireObject<MultiSurfaceCommand.SharedOptions>()
+
+                override fun run() {
+                    assertFalse(sharedOptions.isClosed)
+                    throw IllegalStateException("boom")
+                }
+            }
+
+        val multiSurfaceCommand = MultiSurfaceCommand().subcommands(failingSubcommand)
+        val (executionEnvironment, _, _) = ExecutionEnvironment.forTest()
+        val rootCommand =
+            MetalavaCommand(
+                    executionEnvironment = executionEnvironment,
+                    tracer = Tracer.getStubTracer(),
+                )
+                .subcommands(multiSurfaceCommand)
+
+        val exception =
+            assertFailsWith<IllegalStateException> {
+                rootCommand.processThrowCliException(arrayOf("multi-surface", "fail"))
+            }
+        assertEquals("boom", exception.message)
+        val sharedOptions =
+            assertNotNull(
+                multiSurfaceCommand.currentContext.findObject<MultiSurfaceCommand.SharedOptions>()
+            )
+        assertTrue(sharedOptions.isClosed)
     }
 }
