@@ -252,8 +252,8 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [BroadcastBehavior](BroadcastBehavior.md) | `error` | — |
 | [Deprecated](Deprecated.md) | `hidden` | — |
 | [DeprecationMismatch](DeprecationMismatch.md) | `error` | — |
-| [DocPluginError](DocPluginError.md) | `error` | — |
-| [DocPluginWarning](DocPluginWarning.md) | `warning` | — |
+| [DocPluginError](DocPluginError.md) | `error` | A documentation plugin emitted an error or produced invalid documentation |
+| [DocPluginWarning](DocPluginWarning.md) | `warning` | A documentation plugin emitted a warning diagnostic on an API element |
 | [ForbiddenTag](ForbiddenTag.md) | `error` | — |
 | [HiddenDocReference](HiddenDocReference.md) | `warning_error_when_new` | Documentation on a public API item references a hidden or inaccessible item |
 | [HiddenSuperclass](HiddenSuperclass.md) | `warning` | — |

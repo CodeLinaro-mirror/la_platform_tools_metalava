@@ -24,10 +24,20 @@ import com.android.tools.metalava.reporter.Severity
 /** Diagnostic issues reported by documentation plugins in `:metalava`. */
 object DocPluginIssues : IssueSet() {
     /** Reported when a documentation plugin emits an error diagnostic or fails during execution. */
-    val DOC_PLUGIN_ERROR by issue(Severity.ERROR, Category.DOCUMENTATION)
+    val DOC_PLUGIN_ERROR by
+        issue(
+            Severity.ERROR,
+            Category.DOCUMENTATION,
+            summary = "A documentation plugin emitted an error or produced invalid documentation",
+        )
 
     /** Reported when a documentation plugin emits a warning diagnostic. */
-    val DOC_PLUGIN_WARNING by issue(Severity.WARNING, Category.DOCUMENTATION)
+    val DOC_PLUGIN_WARNING by
+        issue(
+            Severity.WARNING,
+            Category.DOCUMENTATION,
+            summary = "A documentation plugin emitted a warning diagnostic on an API element",
+        )
 }
 
 /**
