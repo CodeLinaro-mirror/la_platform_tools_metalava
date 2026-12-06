@@ -21,7 +21,12 @@ object Issues : IssueSet() {
         get() = IssueRegistry.default.all
 
     /** Reported when an I/O error occurs while reading or writing files. */
-    val IO_ERROR by issue(Severity.ERROR)
+    val IO_ERROR by
+        issue(
+            Severity.ERROR,
+            summary = "An I/O error occurred while reading or writing files",
+            suppression = SuppressionMode.BASELINE_AND_CLI,
+        )
 
     /** Returns the [Issue] registered under [id] in [IssueRegistry.default], or `null`. */
     fun findIssueById(id: String?): Issue? = IssueRegistry.default.findIssueById(id)
@@ -34,8 +39,8 @@ object Issues : IssueSet() {
         IssueRegistry.default.findIssuesByCategory(category)
 
     /**
-     * A diagnostic issue definition with a unique PascalCase [name], [defaultLevel], and
-     * [category].
+     * A diagnostic issue definition with a unique PascalCase [name], [defaultLevel], [category],
+     * and optional documentation metadata ([summary], [guidelineUrl], [suppression]).
      */
     class Issue
     internal constructor(
@@ -53,6 +58,15 @@ object Issues : IssueSet() {
         val parent: Issue?,
         /** Applicable category */
         val category: Category,
+        /**
+         * Single-line sentence (plain text with optional inline code spans) summarizing when this
+         * issue is reported, or empty.
+         */
+        val summary: String = "",
+        /** Optional `https://` URL pointing to authoritative API guidelines for this issue. */
+        val guidelineUrl: String? = null,
+        /** How this issue can be suppressed by callers. */
+        val suppression: SuppressionMode = SuppressionMode.STANDARD,
     ) {
         init {
             require(ISSUE_NAME_REGEX.matches(name)) {
@@ -67,6 +81,30 @@ object Issues : IssueSet() {
                 } else {
                     "Issue '$name' with parent '${parent?.name}' must use Severity.INHERIT, " +
                         "was $defaultLevel"
+                }
+            }
+            if (summary.isNotEmpty()) {
+                require(summary.none { it == '\n' || it == '\r' }) {
+                    "Invalid summary for issue '$name': must be a single line"
+                }
+                require(summary == summary.trim()) {
+                    "Invalid summary for issue '$name': must not have leading or trailing whitespace"
+                }
+                require(summary[0] in 'A'..'Z' || summary[0] == '`') {
+                    "Invalid summary for issue '$name': must start with an uppercase letter or '`'"
+                }
+                require(!summary.endsWith('.')) {
+                    "Invalid summary for issue '$name': must not end with a period"
+                }
+            }
+            if (guidelineUrl != null) {
+                require(
+                    guidelineUrl.startsWith("https://") &&
+                        guidelineUrl.length > "https://".length &&
+                        guidelineUrl.none { it.isWhitespace() }
+                ) {
+                    "Invalid guidelineUrl for issue '$name': '$guidelineUrl' must be a valid " +
+                        "https:// URL without whitespace"
                 }
             }
         }

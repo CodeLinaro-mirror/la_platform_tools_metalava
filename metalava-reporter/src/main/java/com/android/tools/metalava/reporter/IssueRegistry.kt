@@ -33,7 +33,7 @@ private constructor(
     /** Unmodifiable list of all registered issues, sorted deterministically by name. */
     val all: List<Issues.Issue>,
     private val nameToIssue: Map<String, Issues.Issue>,
-    private val providersByIssueName: Map<String, String>,
+    private val providersByIssueName: Map<String, IssueProvider>,
 ) {
     /** Returns the [Issues.Issue] registered under [id], or `null` if none is registered. */
     fun findIssueById(id: String?): Issues.Issue? = if (id == null) null else nameToIssue[id]
@@ -55,6 +55,28 @@ private constructor(
         }
 
     /**
+     * Loads the optional portable CommonMark documentation body for [issue] from its registering
+     * [IssueProvider], normalizing line endings to `\n` and trimming surrounding whitespace, or
+     * returns `null` if none is bundled or the content is blank.
+     *
+     * Throws [IllegalArgumentException] if [issue] is not the registered instance in this registry.
+     */
+    fun loadDocumentation(issue: Issues.Issue): String? {
+        require(nameToIssue[issue.name] === issue) {
+            "Issue '${issue.name}' is not registered in this IssueRegistry"
+        }
+        val raw = providersByIssueName.getValue(issue.name).loadDocumentation(issue) ?: return null
+        return raw.replace("\r\n", "\n").replace("\r", "\n").trim().ifEmpty { null }
+    }
+
+    /**
+     * Returns the [IssueProvider] that registered [issue], or `null` if [issue] is not the
+     * registered instance in this registry.
+     */
+    fun providerFor(issue: Issues.Issue): IssueProvider? =
+        if (nameToIssue[issue.name] === issue) providersByIssueName[issue.name] else null
+
+    /**
      * Returns a new [IssueRegistry] containing all issues from this registry plus [extraProviders],
      * validating uniqueness and parent references across the combined set. Returns `this` if
      * [extraProviders] is empty.
@@ -64,7 +86,7 @@ private constructor(
         if (extras.isEmpty()) return this
         return buildFromEntries(
             existing = nameToIssue,
-            existingSources = providersByIssueName,
+            existingProviders = providersByIssueName,
             newProviders = extras,
         )
     }
@@ -89,7 +111,7 @@ private constructor(
         fun of(providers: Iterable<IssueProvider>): IssueRegistry =
             buildFromEntries(
                 existing = emptyMap(),
-                existingSources = emptyMap(),
+                existingProviders = emptyMap(),
                 newProviders = providers,
             )
 
@@ -149,19 +171,18 @@ private constructor(
 
         private fun buildFromEntries(
             existing: Map<String, Issues.Issue>,
-            existingSources: Map<String, String>,
+            existingProviders: Map<String, IssueProvider>,
             newProviders: Iterable<IssueProvider>,
         ): IssueRegistry {
             val nameToIssue = LinkedHashMap(existing)
-            val providersByIssueName = LinkedHashMap(existingSources)
+            val providersByIssueName = LinkedHashMap(existingProviders)
 
             for (provider in newProviders) {
-                val source = provider.javaClass.name
                 for (issue in provider.issues) {
-                    val existingSource = providersByIssueName.putIfAbsent(issue.name, source)
-                    check(existingSource == null) {
-                        "Duplicate issue '${issue.name}' registered by both '$existingSource' " +
-                            "and '$source'"
+                    val existingProvider = providersByIssueName.putIfAbsent(issue.name, provider)
+                    check(existingProvider == null) {
+                        "Duplicate issue '${issue.name}' registered by both " +
+                            "'${existingProvider?.javaClass?.name}' and '${provider.javaClass.name}'"
                     }
                     nameToIssue[issue.name] = issue
                 }

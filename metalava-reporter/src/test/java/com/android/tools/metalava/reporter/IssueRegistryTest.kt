@@ -272,6 +272,53 @@ class IssueRegistryTest {
         }
     }
 
+    @Test
+    fun `loadDocumentation delegates through delegating IssueProvider and rejects unregistered`() {
+        val delegatingProvider = DelegatingDocumentedProvider()
+        val customDocProvider =
+            object : IssueProvider {
+                private val delegate =
+                    object : IssueSet() {
+                        val CUSTOM_DOC_ISSUE by issue(Severity.WARNING)
+                    }
+                val customIssue = delegate.CUSTOM_DOC_ISSUE
+                override val issues: List<Issues.Issue> = delegate.issues
+
+                override fun loadDocumentation(issue: Issues.Issue): String? =
+                    if (issue === customIssue) "\r\n  Custom provider doc\r\nLine two  \r" else null
+            }
+
+        val baseRegistry = IssueRegistry.of(delegatingProvider)
+        val registry = baseRegistry.withAdditionalProviders(listOf(customDocProvider))
+
+        assertThat(registry.loadDocumentation(DocumentedTestIssues.TEST_DOCUMENTED_ISSUE))
+            .isEqualTo(
+                "First paragraph explaining `TestDocumentedIssue`.\n\n" +
+                    "Second paragraph with details."
+            )
+        assertThat(registry.loadDocumentation(DocumentedTestIssues.UNDOCUMENTED_TEST_ISSUE))
+            .isNull()
+        assertThat(registry.loadDocumentation(customDocProvider.customIssue))
+            .isEqualTo("Custom provider doc\nLine two")
+
+        assertThat(registry.providerFor(DocumentedTestIssues.TEST_DOCUMENTED_ISSUE))
+            .isSameInstanceAs(delegatingProvider)
+        assertThat(registry.providerFor(customDocProvider.customIssue))
+            .isSameInstanceAs(customDocProvider)
+
+        val unregisteredSameName =
+            Issues.Issue(
+                name = DocumentedTestIssues.TEST_DOCUMENTED_ISSUE.name,
+                defaultLevel = Severity.WARNING,
+                parent = null,
+                category = Category.UNKNOWN,
+            )
+        assertThat(registry.providerFor(unregisteredSameName)).isNull()
+        assertThrows(IllegalArgumentException::class.java) {
+            registry.loadDocumentation(unregisteredSameName)
+        }
+    }
+
     private fun createServiceJar(fileName: String, vararg providerClassNames: String): File {
         val jarFile = temporaryFolder.newFile(fileName)
         JarOutputStream(jarFile.outputStream()).use { jar ->
@@ -322,4 +369,11 @@ class IssueRegistryTest {
     internal object UninstantiableObjectIssues : IssueSet() {
         val NEVER_LOADED by issue(Severity.ERROR)
     }
+
+    private object DocumentedTestIssues : IssueSet() {
+        val TEST_DOCUMENTED_ISSUE by issue(Severity.WARNING)
+        val UNDOCUMENTED_TEST_ISSUE by issue(Severity.WARNING)
+    }
+
+    private class DelegatingDocumentedProvider : IssueProvider by DocumentedTestIssues
 }

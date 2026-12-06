@@ -187,4 +187,196 @@ class IssueSetTest {
     fun `enumConstantToCamelCase rejects empty string`() {
         assertThrows(IllegalArgumentException::class.java) { enumConstantToCamelCase("") }
     }
+
+    @Test
+    fun `preserves optional summary, guidelineUrl, and suppression metadata`() {
+        val set =
+            object : IssueSet() {
+                val DEFAULT_META by issue(Severity.WARNING, Category.DOCUMENTATION)
+                val FULL_META by
+                    issue(
+                        defaultLevel = Severity.ERROR,
+                        category = Category.API_LINT,
+                        summary = "Method parameter lacks nullability annotation",
+                        guidelineUrl =
+                            "https://source.android.com/docs/setup/contribute/api-guidelines#missing-nullability",
+                        suppression = SuppressionMode.STANDARD,
+                    )
+                val BACKTICK_SUMMARY by
+                    issue(
+                        defaultLevel = Severity.ERROR,
+                        category = Category.OTHER_COMPATIBILITY,
+                        summary = "`@FlaggedApi` usage is incompatible",
+                        suppression = SuppressionMode.BASELINE_AND_CLI,
+                    )
+                val INHERITED_META by
+                    issue(
+                        parent = FULL_META,
+                        category = Category.API_LINT,
+                        summary = "Inherited child issue summary",
+                        guidelineUrl =
+                            "https://source.android.com/docs/setup/contribute/api-guidelines#child",
+                        suppression = SuppressionMode.BASELINE_AND_CLI,
+                    )
+            }
+
+        assertThat(set.DEFAULT_META.summary).isEmpty()
+        assertThat(set.DEFAULT_META.guidelineUrl).isNull()
+        assertThat(set.DEFAULT_META.suppression).isEqualTo(SuppressionMode.STANDARD)
+
+        assertThat(set.FULL_META.summary).isEqualTo("Method parameter lacks nullability annotation")
+        assertThat(set.FULL_META.guidelineUrl)
+            .isEqualTo(
+                "https://source.android.com/docs/setup/contribute/api-guidelines#missing-nullability"
+            )
+        assertThat(set.FULL_META.suppression).isEqualTo(SuppressionMode.STANDARD)
+
+        assertThat(set.BACKTICK_SUMMARY.summary).isEqualTo("`@FlaggedApi` usage is incompatible")
+        assertThat(set.BACKTICK_SUMMARY.suppression).isEqualTo(SuppressionMode.BASELINE_AND_CLI)
+
+        assertThat(set.INHERITED_META.summary).isEqualTo("Inherited child issue summary")
+        assertThat(set.INHERITED_META.guidelineUrl)
+            .isEqualTo("https://source.android.com/docs/setup/contribute/api-guidelines#child")
+        assertThat(set.INHERITED_META.suppression).isEqualTo(SuppressionMode.BASELINE_AND_CLI)
+    }
+
+    @Test
+    fun `rejects malformed summary and guidelineUrl metadata`() {
+        val multiline =
+            assertThrows(IllegalArgumentException::class.java) {
+                object : IssueSet() {
+                    val BAD_MULTILINE by issue(Severity.ERROR, summary = "Line one\nLine two")
+                }
+            }
+        assertThat(multiline).hasMessageThat().contains("single line")
+
+        val padded =
+            assertThrows(IllegalArgumentException::class.java) {
+                object : IssueSet() {
+                    val BAD_PADDED by issue(Severity.ERROR, summary = " Leading space")
+                }
+            }
+        assertThat(padded).hasMessageThat().contains("leading or trailing whitespace")
+
+        val lowercase =
+            assertThrows(IllegalArgumentException::class.java) {
+                object : IssueSet() {
+                    val BAD_LOWER by issue(Severity.ERROR, summary = "starts with lowercase")
+                }
+            }
+        assertThat(lowercase).hasMessageThat().contains("uppercase letter")
+
+        val trailingPeriod =
+            assertThrows(IllegalArgumentException::class.java) {
+                object : IssueSet() {
+                    val BAD_PERIOD by issue(Severity.ERROR, summary = "Ends with period.")
+                }
+            }
+        assertThat(trailingPeriod).hasMessageThat().contains("must not end with a period")
+
+        for (badUrl in listOf("", "http://example.com", "https://", "https://example.com/a b")) {
+            val error =
+                assertThrows(IllegalArgumentException::class.java) {
+                    Issues.Issue(
+                        name = "BadUrlIssue",
+                        defaultLevel = Severity.ERROR,
+                        parent = null,
+                        category = Category.UNKNOWN,
+                        guidelineUrl = badUrl,
+                    )
+                }
+            assertThat(error).hasMessageThat().contains("Invalid guidelineUrl")
+        }
+    }
+
+    @Test
+    fun `loadDocumentation reads companion resource only for owned issues`() {
+        val owner =
+            object : IssueSet() {
+                val TEST_DOCUMENTED_ISSUE by issue(Severity.WARNING)
+                val UNDOCUMENTED_ISSUE by issue(Severity.WARNING)
+            }
+        val unrelated =
+            object : IssueSet() {
+                val OTHER_ISSUE by issue(Severity.WARNING)
+            }
+
+        assertThat(owner.loadDocumentation(owner.TEST_DOCUMENTED_ISSUE))
+            .isEqualTo(
+                "First paragraph explaining `TestDocumentedIssue`.\n\n" +
+                    "Second paragraph with details."
+            )
+        assertThat(owner.loadDocumentation(owner.UNDOCUMENTED_ISSUE)).isNull()
+
+        // Must not load documentation for an issue declared by a different IssueSet.
+        assertThat(unrelated.loadDocumentation(owner.TEST_DOCUMENTED_ISSUE)).isNull()
+    }
+
+    @Test
+    fun `loadDocumentation does not leak system classpath resource for isolated ClassLoader`() {
+        val targetClassName = IsolatedUndocumentedIssueSet::class.java.name
+        val classResourcePath = "${targetClassName.replace('.', '/')}.class"
+        val classBytes =
+            requireNotNull(
+                    IssueSetTest::class.java.classLoader.getResourceAsStream(classResourcePath)
+                )
+                .use { it.readBytes() }
+
+        // Confirm the resource does exist on the system/test classpath so the test catches leaks.
+        val docPath = "${IssueSet.ISSUE_DOCUMENTATION_RESOURCE_PREFIX}TestDocumentedIssue.md"
+        assertThat(ClassLoader.getSystemResourceAsStream(docPath)?.use { it.readBytes() })
+            .isNotNull()
+
+        val isolatedLoader =
+            object : ClassLoader(IssueSet::class.java.classLoader) {
+                fun loadIsolated(): Class<*> =
+                    defineClass(targetClassName, classBytes, 0, classBytes.size)
+
+                override fun getResourceAsStream(name: String): java.io.InputStream? =
+                    if (name.startsWith(IssueSet.ISSUE_DOCUMENTATION_RESOURCE_PREFIX)) {
+                        null
+                    } else {
+                        super.getResourceAsStream(name)
+                    }
+            }
+
+        val isolatedSet =
+            isolatedLoader.loadIsolated().getDeclaredConstructor().newInstance() as IssueSet
+        assertThat(isolatedSet.javaClass.classLoader).isSameInstanceAs(isolatedLoader)
+        assertThat(isolatedSet.loadDocumentation(isolatedSet.issues.single())).isNull()
+    }
+
+    @Test
+    fun `loadDocumentation returns null for empty and whitespace-only companion resources`() {
+        val targetClassName = IsolatedUndocumentedIssueSet::class.java.name
+        val classResourcePath = "${targetClassName.replace('.', '/')}.class"
+        val classBytes =
+            requireNotNull(
+                    IssueSetTest::class.java.classLoader.getResourceAsStream(classResourcePath)
+                )
+                .use { it.readBytes() }
+        val docPath = "${IssueSet.ISSUE_DOCUMENTATION_RESOURCE_PREFIX}TestDocumentedIssue.md"
+
+        for (blankContent in listOf("", "   \n\t\n  \n")) {
+            val loader =
+                object : ClassLoader(IssueSet::class.java.classLoader) {
+                    fun loadIsolated(): Class<*> =
+                        defineClass(targetClassName, classBytes, 0, classBytes.size)
+
+                    override fun getResourceAsStream(name: String): java.io.InputStream? =
+                        if (name == docPath) {
+                            blankContent.toByteArray(Charsets.UTF_8).inputStream()
+                        } else {
+                            super.getResourceAsStream(name)
+                        }
+                }
+            val isolatedSet =
+                loader.loadIsolated().getDeclaredConstructor().newInstance() as IssueSet
+            assertThat(isolatedSet.loadDocumentation(isolatedSet.issues.single())).isNull()
+        }
+    }
+}
+
+internal class IsolatedUndocumentedIssueSet : IssueSet() {
+    val TEST_DOCUMENTED_ISSUE by issue(Severity.WARNING)
 }

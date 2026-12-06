@@ -40,6 +40,7 @@ val ISSUE_NAME_REGEX = Regex("([A-Z][a-z0-9]*)+")
 abstract class IssueSet : IssueProvider {
     private val mutableIssues = mutableListOf<Issues.Issue>()
     private val seenNames = mutableSetOf<String>()
+    private val ownedIssues = HashSet<Issues.Issue>()
 
     /**
      * Unmodifiable live view over all [Issues.Issue]s declared in this set.
@@ -50,37 +51,75 @@ abstract class IssueSet : IssueProvider {
     final override val issues: List<Issues.Issue> = Collections.unmodifiableList(mutableIssues)
 
     /**
-     * Declares an [Issues.Issue] with an explicit [defaultLevel] (must not be [Severity.INHERIT])
-     * and [category] (must not be [Issues.Category.COMPATIBILITY]).
+     * Loads the optional companion CommonMark file at `META-INF/metalava/issues/<IssueName>.md`
+     * from this [IssueSet]'s defining [ClassLoader], normalizing line endings to `\n` and trimming
+     * surrounding whitespace. Returns `null` if [issue] is not declared by this set, if no resource
+     * exists, or if the resource is blank.
+     */
+    override fun loadDocumentation(issue: Issues.Issue): String? {
+        if (issue !in ownedIssues) return null
+        val path = "$ISSUE_DOCUMENTATION_RESOURCE_PREFIX${issue.name}.md"
+        val classLoader = javaClass.classLoader
+        val stream =
+            (if (classLoader != null) {
+                classLoader.getResourceAsStream(path)
+            } else {
+                ClassLoader.getSystemResourceAsStream(path)
+            }) ?: return null
+        val content = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val normalized = content.replace("\r\n", "\n").replace("\r", "\n").trim()
+        return normalized.ifEmpty { null }
+    }
+
+    /**
+     * Declares an [Issues.Issue] with an explicit [defaultLevel] (must not be [Severity.INHERIT]),
+     * [category] (must not be [Issues.Category.COMPATIBILITY]), and optional documentation metadata
+     * ([summary], [guidelineUrl], [suppression]).
      */
     protected fun issue(
         defaultLevel: Severity,
         category: Issues.Category = Issues.Category.UNKNOWN,
+        summary: String = "",
+        guidelineUrl: String? = null,
+        suppression: SuppressionMode = SuppressionMode.STANDARD,
     ): PropertyDelegateProvider<IssueSet, ReadOnlyProperty<IssueSet, Issues.Issue>> =
         createDelegate(
             defaultLevel = defaultLevel,
             parent = null,
             category = category,
+            summary = summary,
+            guidelineUrl = guidelineUrl,
+            suppression = suppression,
         )
 
     /**
      * Declares an [Issues.Issue] in [category] whose default severity is [Severity.INHERIT],
-     * inheriting its effective default severity from [parent].
+     * inheriting its effective default severity from [parent], with optional documentation metadata
+     * ([summary], [guidelineUrl], [suppression]).
      */
     protected fun issue(
         parent: Issues.Issue,
         category: Issues.Category,
+        summary: String = "",
+        guidelineUrl: String? = null,
+        suppression: SuppressionMode = SuppressionMode.STANDARD,
     ): PropertyDelegateProvider<IssueSet, ReadOnlyProperty<IssueSet, Issues.Issue>> =
         createDelegate(
             defaultLevel = Severity.INHERIT,
             parent = parent,
             category = category,
+            summary = summary,
+            guidelineUrl = guidelineUrl,
+            suppression = suppression,
         )
 
     private fun createDelegate(
         defaultLevel: Severity,
         parent: Issues.Issue?,
         category: Issues.Category,
+        summary: String,
+        guidelineUrl: String?,
+        suppression: SuppressionMode,
     ): PropertyDelegateProvider<IssueSet, ReadOnlyProperty<IssueSet, Issues.Issue>> =
         PropertyDelegateProvider { _, property ->
             val name = enumConstantToCamelCase(property.name)
@@ -90,6 +129,9 @@ abstract class IssueSet : IssueProvider {
                     defaultLevel = defaultLevel,
                     parent = parent,
                     category = category,
+                    summary = summary,
+                    guidelineUrl = guidelineUrl,
+                    suppression = suppression,
                 )
             register(created)
             ReadOnlyProperty { _, _ -> created }
@@ -99,7 +141,13 @@ abstract class IssueSet : IssueProvider {
         check(seenNames.add(issue.name)) {
             "Duplicate issue '${issue.name}' declared in ${javaClass.name}"
         }
+        ownedIssues.add(issue)
         mutableIssues.add(issue)
+    }
+
+    companion object {
+        /** Classpath directory prefix where companion `<IssueName>.md` files live. */
+        const val ISSUE_DOCUMENTATION_RESOURCE_PREFIX = "META-INF/metalava/issues/"
     }
 }
 

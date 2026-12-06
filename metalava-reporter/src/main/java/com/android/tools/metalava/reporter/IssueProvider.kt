@@ -42,4 +42,10 @@ interface IssueProvider {
      * this property must be cheap and side-effect-free.
      */
     val issues: List<Issues.Issue>
+
+    /**
+     * Loads the optional portable CommonMark documentation body for [issue], or returns `null` if
+     * this provider does not bundle companion documentation for [issue].
+     */
+    fun loadDocumentation(issue: Issues.Issue): String? = null
 }
