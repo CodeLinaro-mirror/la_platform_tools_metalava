@@ -2,15 +2,29 @@
 
 # BothPackageInfoAndHtml
 
+**A package provides both `package-info.java` and `package.html`**
+
 | Property | Value |
 | --- | --- |
 | Category | Documentation (`Documentation`) |
 | Default Severity | `warning` |
 | Provider | `SourceModelIssueProvider` |
 
+## Why This Happens
+
+A single Java package directory contains both a `package-info.java` file and a
+legacy `package.html` file. Providing package documentation in both files is
+ambiguous because Javadoc tooling and Metalava expect a single source of truth
+per package.
+
+## How to Fix
+
+- Migrate any package documentation from `package.html` into the Javadoc
+  comment of `package-info.java` and delete `package.html`.
+
 ## Suppression and Configuration
 
-- **Java / Kotlin annotation:** `@SuppressLint("BothPackageInfoAndHtml")` (Android), `@SuppressWarnings("BothPackageInfoAndHtml")` (Java), or `@Suppress("BothPackageInfoAndHtml")` (Kotlin)
+- **Source annotations:** Not supported for this issue; use baselines, CLI flags, or XML configuration.
 - **Baseline file:** Pass `--baseline:api-lint <file>` (update via `--update-baseline:api-lint <file>`), or `--baseline <file>` / `--update-baseline <file>`
 - **CLI flags:** `--hide BothPackageInfoAndHtml`, `--warning BothPackageInfoAndHtml`, `--error-when-new BothPackageInfoAndHtml`, or `--error BothPackageInfoAndHtml`
 - **XML config:** `<issue name="BothPackageInfoAndHtml" severity="hidden"/>`

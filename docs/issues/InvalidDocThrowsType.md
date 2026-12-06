@@ -2,15 +2,57 @@
 
 # InvalidDocThrowsType
 
+**A `@throws` or `@exception` tag references a type that does not extend `Throwable`**
+
 | Property | Value |
 | --- | --- |
 | Category | Documentation (`Documentation`) |
 | Default Severity | `error` |
+| API Guideline | <https://source.android.com/docs/setup/contribute/api-guidelines#docs-throws> |
 | Provider | `SourceModelIssueProvider` |
+
+## Why This Happens
+
+A Java `@throws` or `@exception` Javadoc tag names a class or type parameter
+that does not extend `java.lang.Throwable`. Only `Throwable` subtypes (checked
+and unchecked exceptions) can be thrown in Java.
+
+## Example
+
+```java
+// Invalid: String is not a Throwable.
+/**
+ * Parses the input.
+ *
+ * @throws String if the input is empty
+ */
+```
+
+```java
+// Valid: references a Throwable subclass.
+/**
+ * Parses the input.
+ *
+ * @throws IllegalArgumentException if the input is empty
+ */
+```
+
+## How to Fix
+
+- Replace the type in `@throws` / `@exception` with the actual `Throwable`
+  subclass thrown by the method.
+
+## Limitations
+
+Metalava skips `@throws` type validation for Kotlin KDoc comments. In addition,
+while this check validates that every `@throws` tag names a `Throwable`,
+Metalava does not verify that all declared checked `throws` exceptions or
+runtime unchecked exceptions thrown inside method bodies are documented with
+`@throws` tags (as required by `#docs-throws`).
 
 ## Suppression and Configuration
 
-- **Java / Kotlin annotation:** `@SuppressLint("InvalidDocThrowsType")` (Android), `@SuppressWarnings("InvalidDocThrowsType")` (Java), or `@Suppress("InvalidDocThrowsType")` (Kotlin)
+- **Source annotations:** Not supported for this issue; use baselines, CLI flags, or XML configuration.
 - **Baseline file:** Pass `--baseline:api-lint <file>` (update via `--update-baseline:api-lint <file>`), or `--baseline <file>` / `--update-baseline <file>`
 - **CLI flags:** `--hide InvalidDocThrowsType`, `--warning InvalidDocThrowsType`, `--error-when-new InvalidDocThrowsType`, or `--error InvalidDocThrowsType`
 - **XML config:** `<issue name="InvalidDocThrowsType" severity="hidden"/>`

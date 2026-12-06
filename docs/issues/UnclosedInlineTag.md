@@ -2,15 +2,48 @@
 
 # UnclosedInlineTag
 
+**An inline Javadoc tag `{@...` is missing its closing brace `}`**
+
 | Property | Value |
 | --- | --- |
 | Category | Documentation (`Documentation`) |
 | Default Severity | `error` |
+| API Guideline | <https://source.android.com/docs/setup/contribute/api-guidelines#docs-update-api> |
 | Provider | `SourceModelIssueProvider` |
+
+## Why This Happens
+
+An inline Javadoc tag (such as `{@code ...}`, `{@link ...}`, or `{@literal ...}`)
+reaches the end of its Javadoc section or comment without a matching closing
+brace `}`.
+
+Unclosed inline tags corrupt downstream HTML/Doclava/Dokka rendering and can
+cause subsequent text or block tags to be swallowed into the inline tag.
+
+## Example
+
+```java
+// Invalid: missing closing '}' on {@code ...}.
+/**
+ * Returns {@code true if enabled.
+ */
+```
+
+```java
+// Valid: balanced closing brace.
+/**
+ * Returns {@code true} if enabled.
+ */
+```
+
+## How to Fix
+
+- Add the missing `}` to close the inline tag, or balance any literal braces
+  inside the tag.
 
 ## Suppression and Configuration
 
-- **Java / Kotlin annotation:** `@SuppressLint("UnclosedInlineTag")` (Android), `@SuppressWarnings("UnclosedInlineTag")` (Java), or `@Suppress("UnclosedInlineTag")` (Kotlin)
+- **Source annotations:** Not supported for this issue; use baselines, CLI flags, or XML configuration.
 - **Baseline file:** Pass `--baseline:api-lint <file>` (update via `--update-baseline:api-lint <file>`), or `--baseline <file>` / `--update-baseline <file>`
 - **CLI flags:** `--hide UnclosedInlineTag`, `--warning UnclosedInlineTag`, `--error-when-new UnclosedInlineTag`, or `--error UnclosedInlineTag`
 - **XML config:** `<issue name="UnclosedInlineTag" severity="hidden"/>`

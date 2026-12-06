@@ -248,24 +248,24 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 
 | Issue | Default Severity | Summary |
 | --- | --- | --- |
-| [BothPackageInfoAndHtml](BothPackageInfoAndHtml.md) | `warning` | — |
+| [BothPackageInfoAndHtml](BothPackageInfoAndHtml.md) | `warning` | A package provides both `package-info.java` and `package.html` |
 | [BroadcastBehavior](BroadcastBehavior.md) | `error` | Broadcast action constant is missing `@BroadcastBehavior` |
 | [Deprecated](Deprecated.md) | `hidden` | An explicitly `@Deprecated` element is emitted into the API surface |
-| [DeprecationMismatch](DeprecationMismatch.md) | `error` | — |
+| [DeprecationMismatch](DeprecationMismatch.md) | `error` | An item's `@Deprecated` annotation and `@deprecated` Javadoc tag disagree |
 | [DocPluginError](DocPluginError.md) | `error` | A documentation plugin emitted an error or produced invalid documentation |
 | [DocPluginWarning](DocPluginWarning.md) | `warning` | A documentation plugin emitted a warning diagnostic on an API element |
 | [ForbiddenTag](ForbiddenTag.md) | `error` | Source documentation manually specifies a Metalava-generated API level tag |
 | [HiddenDocReference](HiddenDocReference.md) | `warning_error_when_new` | Documentation on a public API item references a hidden or inaccessible item |
 | [HiddenSuperclass](HiddenSuperclass.md) | `warning` | An API class directly extends or implements a hidden supertype |
 | [IntDef](IntDef.md) | `hidden` | Documentation for an `int` API mentions constants without an `@IntDef` |
-| [InvalidBlockTagUse](InvalidBlockTagUse.md) | `error` | — |
-| [InvalidDocThrowsType](InvalidDocThrowsType.md) | `error` | — |
+| [InvalidBlockTagUse](InvalidBlockTagUse.md) | `error` | A surface block tag (`@hide`, `@removed`, or `@doconly`) is used inline |
+| [InvalidDocThrowsType](InvalidDocThrowsType.md) | `error` | A `@throws` or `@exception` tag references a type that does not extend `Throwable` |
 | [InvalidFeatureEnforcement](InvalidFeatureEnforcement.md) | `error` | `@RequiresFeature(enforcement = ...)` does not use `<qualified-class>#<method>` format |
-| [InvalidIfTag](InvalidIfTag.md) | `error` | — |
-| [InvalidJavadoc](InvalidJavadoc.md) | `warning_error_when_new` | — |
-| [InvalidJavadocExpr](InvalidJavadocExpr.md) | `error` | — |
-| [InvalidTagForm](InvalidTagForm.md) | `warning_error_when_new` | — |
-| [MalformedDocReference](MalformedDocReference.md) | `warning_error_when_new` | — |
+| [InvalidIfTag](InvalidIfTag.md) | `error` | A conditional `@if` or `{@if}` documentation tag is missing its condition |
+| [InvalidJavadoc](InvalidJavadoc.md) | `warning_error_when_new` | A Javadoc comment or conditional `@if` tag contains invalid syntax |
+| [InvalidJavadocExpr](InvalidJavadocExpr.md) | `error` | A conditional `@if` expression uses an unknown function, invalid flag, or invalid surface name |
+| [InvalidTagForm](InvalidTagForm.md) | `warning_error_when_new` | A Javadoc tag uses block form for an inline tag or inline form for a block tag |
+| [MalformedDocReference](MalformedDocReference.md) | `warning_error_when_new` | A `{@link}`, `{@linkplain}`, or `@see` reference is syntactically malformed |
 | [MissingColumn](MissingColumn.md) | `warning` | `@Column` references an unresolved or hidden column constant |
 | [MissingPermission](MissingPermission.md) | `error` | `@RequiresPermission` or `@RequiresFeature` references an unresolved or hidden constant |
 | [MultipleThreadAnnotations](MultipleThreadAnnotations.md) | `error` | API element declares more than one conflicting thread annotation |
@@ -275,32 +275,32 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [RequiresSystemPermission](RequiresSystemPermission.md) | `hidden` | A `@SystemService` method on the `system` surface lacks a system permission |
 | [SdkConstant](SdkConstant.md) | `error` | Broadcast or activity `ACTION` constant is missing `@SdkConstant` |
 | [Todo](Todo.md) | `error` | API documentation contains an unresolved `TODO` marker |
-| [UnclosedInlineTag](UnclosedInlineTag.md) | `error` | — |
-| [UnresolvedLink](UnresolvedLink.md) | `warning_error_when_new` | — |
-| [UnsupportedDocTag](UnsupportedDocTag.md) | `error` | — |
+| [UnclosedInlineTag](UnclosedInlineTag.md) | `error` | An inline Javadoc tag `{@...` is missing its closing brace `}` |
+| [UnresolvedLink](UnresolvedLink.md) | `warning_error_when_new` | A `{@link}`, `{@linkplain}`, `@see`, or `@throws` target cannot be resolved |
+| [UnsupportedDocTag](UnsupportedDocTag.md) | `error` | Javadoc uses the removed `@doconly` block tag instead of a configured annotation |
 
 ## Default
 
 | Issue | Default Severity | Summary |
 | --- | --- | --- |
 | [AnnotationExtraction](AnnotationExtraction.md) | `error` | Typedef annotation class lacks `@Retention(RetentionPolicy.SOURCE)` |
-| [DeprecatedSurfaceDocTag](DeprecatedSurfaceDocTag.md) | `hidden` | — |
+| [DeprecatedSurfaceDocTag](DeprecatedSurfaceDocTag.md) | `hidden` | Javadoc uses a deprecated `@hide` or `@removed` doc tag instead of an annotation |
 | [DuplicateSourceClass](DuplicateSourceClass.md) | `warning` | Two source classes declare the same fully qualified name |
 | [HiddenTypedefConstant](HiddenTypedefConstant.md) | `error` | Typedef annotation references a constant hidden from the API surface |
-| [IgnoringSymlink](IgnoringSymlink.md) | `info` | — |
+| [IgnoringSymlink](IgnoringSymlink.md) | `info` | A symlinked directory was skipped during source file discovery |
 | [InconsistentApiHistory](InconsistentApiHistory.md) | `error` | API element appeared in an older SDK extension but is missing from latest extension and platform SDKs |
 | [InheritChangesSignature](InheritChangesSignature.md) | `warning_error_when_new` | Inlining a method from a hidden superclass changes its JVM erased signature |
 | [InternalError](InternalError.md) | `error` | An unexpected error occurred while extracting or merging annotations |
 | [InvalidNullabilityAnnotation](InvalidNullabilityAnnotation.md) | `error` | Nullability validator detected a fatal nullability annotation error |
 | [InvalidNullabilityAnnotationWarning](InvalidNullabilityAnnotationWarning.md) | `warning` | Nullability validator detected a non-fatal nullability annotation issue |
-| [InvalidPackage](InvalidPackage.md) | `error` | — |
+| [InvalidPackage](InvalidPackage.md) | `error` | A source class's declared package could not be resolved |
 | [InvalidParamOrReturn](InvalidParamOrReturn.md) | `hidden` | `@param` or `@return` summary violates style rules |
-| [InvalidSources](InvalidSources.md) | `error` | — |
-| [InvalidSyntax](InvalidSyntax.md) | `error` | — |
+| [InvalidSources](InvalidSources.md) | `error` | A package or overview documentation file lies outside configured source roots |
+| [InvalidSyntax](InvalidSyntax.md) | `error` | A Java or Kotlin source file contains a syntax error |
 | [IoError](IoError.md) | `error` | An I/O error occurred while reading or writing files |
 | [ParseError](ParseError.md) | `error` | An `AndroidManifest.xml` file passed via `--manifest` could not be parsed |
 | [SignatureFileError](SignatureFileError.md) | `error` | A signature file contains invalid or inconsistent constructs |
 | [SuperfluousPrefix](SuperfluousPrefix.md) | `warning` | Typedef annotation specifies a superfluous `prefix` or `suffix` attribute |
 | [TypeParseError](TypeParseError.md) | `error` | A type expression in a signature file or documentation reference cannot be parsed |
 | [UnqualifiedTypeError](UnqualifiedTypeError.md) | `hidden` | A signature file references an unqualified type name outside `java.lang` |
-| [UnresolvedImport](UnresolvedImport.md) | `info` | — |
+| [UnresolvedImport](UnresolvedImport.md) | `info` | A Java `import` statement could not be resolved |

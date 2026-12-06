@@ -2,15 +2,28 @@
 
 # UnsupportedDocTag
 
+**Javadoc uses the removed `@doconly` block tag instead of a configured annotation**
+
 | Property | Value |
 | --- | --- |
 | Category | Documentation (`Documentation`) |
 | Default Severity | `error` |
 | Provider | `SourceModelIssueProvider` |
 
+## Why This Happens
+
+A Javadoc comment uses the removed `@doconly` block tag instead of an
+annotation configured under `<api-surfaces>/<doc-only>` in Metalava's XML
+configuration.
+
+## How to Fix
+
+- Remove the `@doconly` Javadoc tag and replace it with the doc-only annotation
+  configured for your project's API surfaces.
+
 ## Suppression and Configuration
 
-- **Java / Kotlin annotation:** `@SuppressLint("UnsupportedDocTag")` (Android), `@SuppressWarnings("UnsupportedDocTag")` (Java), or `@Suppress("UnsupportedDocTag")` (Kotlin)
+- **Source annotations:** Not supported for this issue; use baselines, CLI flags, or XML configuration.
 - **Baseline file:** Pass `--baseline:api-lint <file>` (update via `--update-baseline:api-lint <file>`), or `--baseline <file>` / `--update-baseline <file>`
 - **CLI flags:** `--hide UnsupportedDocTag`, `--warning UnsupportedDocTag`, `--error-when-new UnsupportedDocTag`, or `--error UnsupportedDocTag`
 - **XML config:** `<issue name="UnsupportedDocTag" severity="hidden"/>`

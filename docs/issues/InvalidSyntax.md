@@ -2,15 +2,30 @@
 
 # InvalidSyntax
 
+**A Java or Kotlin source file contains a syntax error**
+
 | Property | Value |
 | --- | --- |
 | Category | Default (`Unknown`) |
 | Default Severity | `error` |
 | Provider | `SourceModelIssueProvider` |
 
+## Why This Happens
+
+Metalava's Java or Kotlin source parser (PSI or Turbine) encountered a syntax
+error while parsing an input source file. Syntax errors prevent Metalava from
+accurately modeling the API declarations in that file.
+
+## How to Fix
+
+- Fix the Java or Kotlin syntax error at the reported file and line number,
+  and verify that the module compiles cleanly with `javac` or `kotlinc`.
+- Ensure the language level configured for Metalava matches the Java or Kotlin
+  syntax features used in the source file.
+
 ## Suppression and Configuration
 
-- **Java / Kotlin annotation:** `@SuppressLint("InvalidSyntax")` (Android), `@SuppressWarnings("InvalidSyntax")` (Java), or `@Suppress("InvalidSyntax")` (Kotlin)
+- **Source annotations:** Not supported for this issue; use baselines, CLI flags, or XML configuration.
 - **Baseline file:** Pass `--baseline <file>` (update via `--update-baseline <file>`)
 - **CLI flags:** `--hide InvalidSyntax`, `--warning InvalidSyntax`, `--error-when-new InvalidSyntax`, or `--error InvalidSyntax`
 - **XML config:** `<issue name="InvalidSyntax" severity="hidden"/>`

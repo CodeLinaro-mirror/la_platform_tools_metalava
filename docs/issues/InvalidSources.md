@@ -2,15 +2,30 @@
 
 # InvalidSources
 
+**A package or overview documentation file lies outside configured source roots**
+
 | Property | Value |
 | --- | --- |
 | Category | Default (`Unknown`) |
 | Default Severity | `error` |
 | Provider | `SourceModelIssueProvider` |
 
+## Why This Happens
+
+A package or overview documentation file (such as `package.html` or
+`overview.html`) was passed directly to Metalava, but its path does not lie
+under any directory listed in `--source-path`. Metalava needs the containing
+source root to determine the file's package name.
+
+## How to Fix
+
+- Add the root directory containing the `package.html` or `overview.html` file
+  to `--source-path`, or pass the file from inside an existing configured source
+  root.
+
 ## Suppression and Configuration
 
-- **Java / Kotlin annotation:** `@SuppressLint("InvalidSources")` (Android), `@SuppressWarnings("InvalidSources")` (Java), or `@Suppress("InvalidSources")` (Kotlin)
+- **Source annotations:** Not supported for this issue; use baselines, CLI flags, or XML configuration.
 - **Baseline file:** Pass `--baseline <file>` (update via `--update-baseline <file>`)
 - **CLI flags:** `--hide InvalidSources`, `--warning InvalidSources`, `--error-when-new InvalidSources`, or `--error InvalidSources`
 - **XML config:** `<issue name="InvalidSources" severity="hidden"/>`
