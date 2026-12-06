@@ -297,7 +297,19 @@ Available Issues                             |  Category                        
         commandTest {
             args += arrayOf("help", "issues", CompatibilityIssues.ADDED_FINAL.name)
 
-            expectedStdout = "Under construction. No additional help available at the moment."
+            expectedStdout =
+                """
+                    AddedFinal
+                      Category:         Binary and Source Compatibility Breaking (BinaryAndSourceCompatibility)
+                      Default Severity: error
+
+                    Suppression & Configuration
+                      - Annotation: @SuppressLint("AddedFinal") (Android), @SuppressWarnings("AddedFinal") (Java), or @Suppress("AddedFinal") (Kotlin)
+                      - Baseline:   --baseline:compatibility:released / --update-baseline:compatibility:released (or --baseline / --update-baseline)
+                      - CLI flags:  --hide AddedFinal | --warning AddedFinal | --error-when-new AddedFinal | --error AddedFinal
+                      - XML config: <issue name="AddedFinal" severity="hidden"/>
+                """
+                    .trimIndent()
         }
     }
 

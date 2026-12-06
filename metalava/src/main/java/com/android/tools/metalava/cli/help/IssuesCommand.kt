@@ -85,7 +85,7 @@ Available Issues                             $dataColumnHeaders
             // Help options make no sense on a help command.
             helpOptionNames = emptySet()
         }
-        subcommands(issueRegistry.all.map { IssueCommand(it) })
+        subcommands(issueRegistry.all.map { IssueCommand(it, issueRegistry) })
     }
 
     override fun run() {
