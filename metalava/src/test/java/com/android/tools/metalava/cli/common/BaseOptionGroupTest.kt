@@ -53,7 +53,7 @@ abstract class BaseOptionGroupTest<O : OptionGroup>(
         val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
         val rootCommand = MetalavaCommand(executionEnvironment, null, Tracer.getStubTracer())
         rootCommand.subcommands(command)
-        rootCommand.process(arrayOf("mock") + args)
+        rootCommand.process(arrayOf(ARG_NO_COLOR, "mock") + args)
         val result =
             Result(
                 options = command.options,
@@ -106,12 +106,6 @@ private class MockCommand<O : OptionGroup>(factory: () -> O) : CoreNoOpCliktComm
     val options by factory()
 
     init {
-        context {
-            localization = MetalavaLocalization()
-            helpFormatter = { context ->
-                MetalavaHelpFormatter(::plainTerminal, context.localization)
-            }
-            helpOptionNames = setOf("--help")
-        }
+        context { helpOptionNames = setOf("--help") }
     }
 }

@@ -23,12 +23,10 @@ import com.android.tools.metalava.ARG_SHOW_ANNOTATION
 import com.android.tools.metalava.ARG_SHOW_UNANNOTATED
 import com.android.tools.metalava.apilevels.PatternNode
 import com.android.tools.metalava.cli.common.ARG_STUB_PACKAGES
-import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
 import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.buildDefinitionListHelp
 import com.android.tools.metalava.cli.common.filterOptionTypoSuggestions
 import com.android.tools.metalava.cli.common.stdout
-import com.android.tools.metalava.cli.common.terminal
 import com.android.tools.metalava.model.text.CustomizableProperty
 import com.android.tools.metalava.model.text.FileFormat
 import com.github.ajalt.clikt.core.Context
@@ -56,10 +54,6 @@ class HelpCommand : CoreCliktCommand() {
                         return "<concept>..."
                     }
                 }
-
-            helpFormatter = { context ->
-                MetalavaHelpFormatter(this@HelpCommand::terminal, context.localization)
-            }
 
             // Help options make no sense on a help command.
             helpOptionNames = emptySet()

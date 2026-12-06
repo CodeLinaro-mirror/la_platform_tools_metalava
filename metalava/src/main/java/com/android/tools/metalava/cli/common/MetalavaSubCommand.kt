@@ -47,19 +47,8 @@ abstract class MetalavaSubCommand(
 
             filterOptionTypoSuggestions()
 
-            // Set the localization for this command.
-            localization = MetalavaLocalization()
-
             // Set the help option names to the standard metalava help options.
             helpOptionNames = setOf("-h", "--help", "-?")
-
-            // Override the help formatter to use metalava styling of the help.
-            helpFormatter = { context ->
-                MetalavaHelpFormatter(
-                    this@MetalavaSubCommand::terminal,
-                    context.localization,
-                )
-            }
         }
     }
 }
