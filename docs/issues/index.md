@@ -69,7 +69,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [HidingApiMethodOverride](HidingApiMethodOverride.md) | `hidden` | — |
 | [HidingApiMethodOverrideClasspath](HidingApiMethodOverrideClasspath.md) | `hidden` | — |
 | [HidingRecordComponent](HidingRecordComponent.md) | `error` | — |
-| [InconsistentMergeAnnotation](InconsistentMergeAnnotation.md) | `warning_error_when_new` | — |
+| [InconsistentMergeAnnotation](InconsistentMergeAnnotation.md) | `warning_error_when_new` | Merged nullability annotation conflicts with existing source nullability |
 | [IntentBuilderName](IntentBuilderName.md) | `warning` | — |
 | [IntentName](IntentName.md) | `error` | — |
 | [InterfaceConstant](InterfaceConstant.md) | `error` | — |
@@ -97,7 +97,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [MethodNameTense](MethodNameTense.md) | `warning` | — |
 | [MethodNameUnits](MethodNameUnits.md) | `error` | — |
 | [MinMaxConstant](MinMaxConstant.md) | `warning` | — |
-| [MissingAnnotationsXmlItem](MissingAnnotationsXmlItem.md) | `hidden` | — |
+| [MissingAnnotationsXmlItem](MissingAnnotationsXmlItem.md) | `hidden` | External `annotations.xml` references an API item missing from the codebase |
 | [MissingBuildMethod](MissingBuildMethod.md) | `warning` | — |
 | [MissingEnvironmentsValue](MissingEnvironmentsValue.md) | `error` | `@RestrictedForEnvironment` specifies an empty `environments` array |
 | [MissingGetterMatchingBuilder](MissingGetterMatchingBuilder.md) | `warning` | — |
@@ -152,7 +152,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [UnexportedFlaggedApi](UnexportedFlaggedApi.md) | `warning_error_when_new` | — |
 | [UnflaggedApi](UnflaggedApi.md) | `hidden` | — |
 | [UniqueKotlinOperator](UniqueKotlinOperator.md) | `error` | — |
-| [UnmatchedMergeAnnotation](UnmatchedMergeAnnotation.md) | `error` | — |
+| [UnmatchedMergeAnnotation](UnmatchedMergeAnnotation.md) | `error` | Merged qualifier or inclusion annotation targets a missing API item |
 | [UseIcu](UseIcu.md) | `warning` | — |
 | [UseParcelFileDescriptor](UseParcelFileDescriptor.md) | `error` | — |
 | [UserHandle](UserHandle.md) | `warning` | — |
@@ -283,16 +283,16 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 
 | Issue | Default Severity | Summary |
 | --- | --- | --- |
-| [AnnotationExtraction](AnnotationExtraction.md) | `error` | — |
+| [AnnotationExtraction](AnnotationExtraction.md) | `error` | Typedef annotation class lacks `@Retention(RetentionPolicy.SOURCE)` |
 | [DeprecatedSurfaceDocTag](DeprecatedSurfaceDocTag.md) | `hidden` | — |
 | [DuplicateSourceClass](DuplicateSourceClass.md) | `warning` | — |
-| [HiddenTypedefConstant](HiddenTypedefConstant.md) | `error` | — |
+| [HiddenTypedefConstant](HiddenTypedefConstant.md) | `error` | Typedef annotation references a constant hidden from the API surface |
 | [IgnoringSymlink](IgnoringSymlink.md) | `info` | — |
 | [InconsistentApiHistory](InconsistentApiHistory.md) | `error` | API element appeared in an older SDK extension but is missing from latest extension and platform SDKs |
 | [InheritChangesSignature](InheritChangesSignature.md) | `warning_error_when_new` | — |
-| [InternalError](InternalError.md) | `error` | — |
-| [InvalidNullabilityAnnotation](InvalidNullabilityAnnotation.md) | `error` | — |
-| [InvalidNullabilityAnnotationWarning](InvalidNullabilityAnnotationWarning.md) | `warning` | — |
+| [InternalError](InternalError.md) | `error` | An unexpected error occurred while extracting or merging annotations |
+| [InvalidNullabilityAnnotation](InvalidNullabilityAnnotation.md) | `error` | Nullability validator detected a fatal nullability annotation error |
+| [InvalidNullabilityAnnotationWarning](InvalidNullabilityAnnotationWarning.md) | `warning` | Nullability validator detected a non-fatal nullability annotation issue |
 | [InvalidPackage](InvalidPackage.md) | `error` | — |
 | [InvalidParamOrReturn](InvalidParamOrReturn.md) | `hidden` | `@param` or `@return` summary violates style rules |
 | [InvalidSources](InvalidSources.md) | `error` | — |
@@ -300,7 +300,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [IoError](IoError.md) | `error` | An I/O error occurred while reading or writing files |
 | [ParseError](ParseError.md) | `error` | An `AndroidManifest.xml` file passed via `--manifest` could not be parsed |
 | [SignatureFileError](SignatureFileError.md) | `error` | A signature file contains invalid or inconsistent constructs |
-| [SuperfluousPrefix](SuperfluousPrefix.md) | `warning` | — |
+| [SuperfluousPrefix](SuperfluousPrefix.md) | `warning` | Typedef annotation specifies a superfluous `prefix` or `suffix` attribute |
 | [TypeParseError](TypeParseError.md) | `error` | — |
 | [UnqualifiedTypeError](UnqualifiedTypeError.md) | `hidden` | — |
 | [UnresolvedImport](UnresolvedImport.md) | `info` | — |

@@ -2,15 +2,33 @@
 
 # UnmatchedMergeAnnotation
 
+**Merged qualifier or inclusion annotation targets a missing API item**
+
 | Property | Value |
 | --- | --- |
 | Category | API Lint (`ApiLint`) |
 | Default Severity | `error` |
 | Provider | `AnnotationIssueProvider` |
 
+## Why This Happens
+
+An external annotations file supplied via `--merge-qualifier-annotations` or
+`--merge-inclusion-annotations` contains annotations for a class, method,
+constructor, parameter, or field that does not exist in the target codebase.
+
+Stale merge entries often indicate that an annotated API was renamed, moved, or
+deleted while the external stub/annotations file still references the old
+signature.
+
+## How to Fix
+
+- Update the external qualifier or inclusion annotations source so its signatures
+  match the current codebase.
+- Remove entries for APIs that have been deleted or moved out of this module.
+
 ## Suppression and Configuration
 
-- **Java / Kotlin annotation:** `@SuppressLint("UnmatchedMergeAnnotation")` (Android), `@SuppressWarnings("UnmatchedMergeAnnotation")` (Java), or `@Suppress("UnmatchedMergeAnnotation")` (Kotlin)
+- **Source annotations:** Not supported for this issue; use baselines, CLI flags, or XML configuration.
 - **Baseline file:** Pass `--baseline:api-lint <file>` (update via `--update-baseline:api-lint <file>`), or `--baseline <file>` / `--update-baseline <file>`
 - **CLI flags:** `--hide UnmatchedMergeAnnotation`, `--warning UnmatchedMergeAnnotation`, `--error-when-new UnmatchedMergeAnnotation`, or `--error UnmatchedMergeAnnotation`
 - **XML config:** `<issue name="UnmatchedMergeAnnotation" severity="hidden"/>`
