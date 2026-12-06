@@ -65,17 +65,17 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [HeavyBitSet](HeavyBitSet.md) | `error` | — |
 | [HiddenAbstractMethod](HiddenAbstractMethod.md) | `error` | An externally subclassable class declares a hidden or removed abstract method |
 | [HiddenAbstractMethodInInterface](HiddenAbstractMethodInInterface.md) | `hidden` | A non-sealed API interface declares a hidden or removed abstract method |
-| [HiddenShowAnnotation](HiddenShowAnnotation.md) | `warning_error_when_new` | — |
-| [HidingApiMethodOverride](HidingApiMethodOverride.md) | `hidden` | — |
-| [HidingApiMethodOverrideClasspath](HidingApiMethodOverrideClasspath.md) | `hidden` | — |
-| [HidingRecordComponent](HidingRecordComponent.md) | `error` | — |
+| [HiddenShowAnnotation](HiddenShowAnnotation.md) | `warning_error_when_new` | An API item with a show annotation also carries a redundant `@hide` Javadoc tag |
+| [HidingApiMethodOverride](HidingApiMethodOverride.md) | `hidden` | A hidden or removed source method overrides a visible source API method |
+| [HidingApiMethodOverrideClasspath](HidingApiMethodOverrideClasspath.md) | `hidden` | A hidden or removed source method overrides a visible classpath API method |
+| [HidingRecordComponent](HidingRecordComponent.md) | `error` | A Java `record` component, getter, or canonical constructor is hidden |
 | [InconsistentMergeAnnotation](InconsistentMergeAnnotation.md) | `warning_error_when_new` | Merged nullability annotation conflicts with existing source nullability |
 | [IntentBuilderName](IntentBuilderName.md) | `warning` | — |
 | [IntentName](IntentName.md) | `error` | — |
 | [InterfaceConstant](InterfaceConstant.md) | `error` | — |
 | [InternalClasses](InternalClasses.md) | `error` | — |
 | [InternalField](InternalField.md) | `error` | — |
-| [InvalidAnnotationBinding](InvalidAnnotationBinding.md) | `error` | — |
+| [InvalidAnnotationBinding](InvalidAnnotationBinding.md) | `error` | An annotation instance cannot be bound to its expected schema or target |
 | [InvalidFlagNesting](InvalidFlagNesting.md) | `error` | Nested `@FlaggedApi` annotations have incompatible flag states |
 | [InvalidNullabilityOverride](InvalidNullabilityOverride.md) | `error` | — |
 | [InvalidSdkExtensionApi](InvalidSdkExtensionApi.md) | `error` | — |
@@ -104,19 +104,19 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [MissingInnerNullability](MissingInnerNullability.md) | `hidden` | — |
 | [MissingJvmstatic](MissingJvmstatic.md) | `warning` | — |
 | [MissingNullability](MissingNullability.md) | `error` | A Java API type is missing an explicit `@NonNull` or `@Nullable` annotation |
-| [MissingRequiredAttribute](MissingRequiredAttribute.md) | `error` | — |
+| [MissingRequiredAttribute](MissingRequiredAttribute.md) | `error` | An annotation instance omits a required attribute with no default value |
 | [MultipleFlagging](MultipleFlagging.md) | `error` | API element is annotated with both `@FlaggedApi` and `@RequiresFlag` |
 | [MutableBareField](MutableBareField.md) | `error` | — |
 | [NoByteOrShort](NoByteOrShort.md) | `warning` | — |
 | [NoClone](NoClone.md) | `error` | — |
-| [NoPreviouslyReleasedApi](NoPreviouslyReleasedApi.md) | `error` | — |
+| [NoPreviouslyReleasedApi](NoPreviouslyReleasedApi.md) | `error` | Reverting a disabled `@FlaggedApi` requires a previously released API file |
 | [NoSettingsProvider](NoSettingsProvider.md) | `hidden` | — |
 | [NotCloseable](NotCloseable.md) | `warning` | — |
 | [NullableCollection](NullableCollection.md) | `warning` | — |
 | [NullableCollectionElement](NullableCollectionElement.md) | `warning` | — |
 | [OnNameExpected](OnNameExpected.md) | `warning` | — |
 | [OptionalBuilderConstructorArgument](OptionalBuilderConstructorArgument.md) | `warning` | — |
-| [OverlappingApiSurfaces](OverlappingApiSurfaces.md) | `warning_error_when_new` | — |
+| [OverlappingApiSurfaces](OverlappingApiSurfaces.md) | `warning_error_when_new` | An API item carries redundant show annotations for overlapping API surfaces |
 | [OverlappingConstants](OverlappingConstants.md) | `warning` | — |
 | [PackageLayering](PackageLayering.md) | `warning` | — |
 | [PairedRegistration](PairedRegistration.md) | `error` | — |
@@ -137,7 +137,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [SamShouldBeLast](SamShouldBeLast.md) | `warning` | — |
 | [ServiceName](ServiceName.md) | `error` | — |
 | [SetterReturnsThis](SetterReturnsThis.md) | `warning` | — |
-| [ShowingMemberInHiddenClass](ShowingMemberInHiddenClass.md) | `error` | — |
+| [ShowingMemberInHiddenClass](ShowingMemberInHiddenClass.md) | `error` | A member carries a show annotation while its enclosing class is hidden |
 | [SingleMethodInterface](SingleMethodInterface.md) | `error` | — |
 | [SingletonConstructor](SingletonConstructor.md) | `error` | — |
 | [SingularCallback](SingularCallback.md) | `error` | — |
@@ -194,7 +194,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | Issue | Default Severity | Summary |
 | --- | --- | --- |
 | [AddedAbstractProperty](AddedAbstractProperty.md) | `error` | — |
-| [AddedSealed](AddedSealed.md) | `error` | — |
+| [AddedSealed](AddedSealed.md) | `error` | The `sealed` modifier was added incompatibly or cannot be written in the target format |
 | [AddedSourceSet](AddedSourceSet.md) | `info` | — |
 | [AddedSubclassToSealedClass](AddedSubclassToSealedClass.md) | `error` | — |
 | [ChangedDeprecated](ChangedDeprecated.md) | `hidden` | — |
@@ -285,7 +285,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | --- | --- | --- |
 | [AnnotationExtraction](AnnotationExtraction.md) | `error` | Typedef annotation class lacks `@Retention(RetentionPolicy.SOURCE)` |
 | [DeprecatedSurfaceDocTag](DeprecatedSurfaceDocTag.md) | `hidden` | — |
-| [DuplicateSourceClass](DuplicateSourceClass.md) | `warning` | — |
+| [DuplicateSourceClass](DuplicateSourceClass.md) | `warning` | Two source classes declare the same fully qualified name |
 | [HiddenTypedefConstant](HiddenTypedefConstant.md) | `error` | Typedef annotation references a constant hidden from the API surface |
 | [IgnoringSymlink](IgnoringSymlink.md) | `info` | — |
 | [InconsistentApiHistory](InconsistentApiHistory.md) | `error` | API element appeared in an older SDK extension but is missing from latest extension and platform SDKs |
@@ -301,6 +301,6 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [ParseError](ParseError.md) | `error` | An `AndroidManifest.xml` file passed via `--manifest` could not be parsed |
 | [SignatureFileError](SignatureFileError.md) | `error` | A signature file contains invalid or inconsistent constructs |
 | [SuperfluousPrefix](SuperfluousPrefix.md) | `warning` | Typedef annotation specifies a superfluous `prefix` or `suffix` attribute |
-| [TypeParseError](TypeParseError.md) | `error` | — |
-| [UnqualifiedTypeError](UnqualifiedTypeError.md) | `hidden` | — |
+| [TypeParseError](TypeParseError.md) | `error` | A type expression in a signature file or documentation reference cannot be parsed |
+| [UnqualifiedTypeError](UnqualifiedTypeError.md) | `hidden` | A signature file references an unqualified type name outside `java.lang` |
 | [UnresolvedImport](UnresolvedImport.md) | `info` | — |
