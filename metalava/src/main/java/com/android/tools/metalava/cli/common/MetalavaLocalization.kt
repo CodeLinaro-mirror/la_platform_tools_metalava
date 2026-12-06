@@ -57,6 +57,9 @@ open class MetalavaLocalization : Localization {
                 else -> possibilities.joinToString(prefix = ". (Possible options: ", postfix = ")")
             }
 
+    override fun noSuchOptionWithSubCommandPossibility(name: String, subcommand: String): String =
+        "no such option: \"$name\". hint: \"$subcommand\" has an option \"$name\""
+
     override fun extraArgumentOne(name: String): String = "Got unexpected extra argument $name"
 
     override fun extraArgumentMany(name: String, count: Int): String =

@@ -502,4 +502,24 @@ Sub-commands:
         )
         assertEquals(plainHelp, styledHelp.stripAnsiEscapes())
     }
+
+    @Test
+    fun `Test no such option with sub-command hint uses Metalava localization`() {
+        val (executionEnvironment, _, _) = ExecutionEnvironment.forTest()
+        val command =
+            MetalavaCommand(
+                executionEnvironment = executionEnvironment,
+                tracer = Tracer.getStubTracer(),
+            )
+        command.subcommands(RecordingDefaultCommand())
+
+        val exception =
+            assertThrows(MetalavaCliException::class.java) {
+                command.processThrowCliException(arrayOf(ARG_NO_COLOR, "--value", "hello"))
+            }
+        assertEquals(
+            "Error: no such option: \"--value\". hint: \"sub\" has an option \"--value\"",
+            exception.stderr.lineSequence().first(),
+        )
+    }
 }
