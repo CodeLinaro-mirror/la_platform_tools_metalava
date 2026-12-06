@@ -99,7 +99,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [MinMaxConstant](MinMaxConstant.md) | `warning` | — |
 | [MissingAnnotationsXmlItem](MissingAnnotationsXmlItem.md) | `hidden` | — |
 | [MissingBuildMethod](MissingBuildMethod.md) | `warning` | — |
-| [MissingEnvironmentsValue](MissingEnvironmentsValue.md) | `error` | — |
+| [MissingEnvironmentsValue](MissingEnvironmentsValue.md) | `error` | `@RestrictedForEnvironment` specifies an empty `environments` array |
 | [MissingGetterMatchingBuilder](MissingGetterMatchingBuilder.md) | `warning` | — |
 | [MissingInnerNullability](MissingInnerNullability.md) | `hidden` | — |
 | [MissingJvmstatic](MissingJvmstatic.md) | `warning` | — |
@@ -254,21 +254,21 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [DeprecationMismatch](DeprecationMismatch.md) | `error` | — |
 | [DocPluginError](DocPluginError.md) | `error` | A documentation plugin emitted an error or produced invalid documentation |
 | [DocPluginWarning](DocPluginWarning.md) | `warning` | A documentation plugin emitted a warning diagnostic on an API element |
-| [ForbiddenTag](ForbiddenTag.md) | `error` | — |
+| [ForbiddenTag](ForbiddenTag.md) | `error` | Source documentation manually specifies a Metalava-generated API level tag |
 | [HiddenDocReference](HiddenDocReference.md) | `warning_error_when_new` | Documentation on a public API item references a hidden or inaccessible item |
 | [HiddenSuperclass](HiddenSuperclass.md) | `warning` | — |
 | [IntDef](IntDef.md) | `hidden` | — |
 | [InvalidBlockTagUse](InvalidBlockTagUse.md) | `error` | — |
 | [InvalidDocThrowsType](InvalidDocThrowsType.md) | `error` | — |
-| [InvalidFeatureEnforcement](InvalidFeatureEnforcement.md) | `error` | — |
+| [InvalidFeatureEnforcement](InvalidFeatureEnforcement.md) | `error` | `@RequiresFeature(enforcement = ...)` does not use `<qualified-class>#<method>` format |
 | [InvalidIfTag](InvalidIfTag.md) | `error` | — |
 | [InvalidJavadoc](InvalidJavadoc.md) | `warning_error_when_new` | — |
 | [InvalidJavadocExpr](InvalidJavadocExpr.md) | `error` | — |
 | [InvalidTagForm](InvalidTagForm.md) | `warning_error_when_new` | — |
 | [MalformedDocReference](MalformedDocReference.md) | `warning_error_when_new` | — |
-| [MissingColumn](MissingColumn.md) | `warning` | — |
-| [MissingPermission](MissingPermission.md) | `error` | — |
-| [MultipleThreadAnnotations](MultipleThreadAnnotations.md) | `error` | — |
+| [MissingColumn](MissingColumn.md) | `warning` | `@Column` references an unresolved or hidden column constant |
+| [MissingPermission](MissingPermission.md) | `error` | `@RequiresPermission` or `@RequiresFeature` references an unresolved or hidden constant |
+| [MultipleThreadAnnotations](MultipleThreadAnnotations.md) | `error` | API element declares more than one conflicting thread annotation |
 | [Nullable](Nullable.md) | `hidden` | — |
 | [PrivateSuperclass](PrivateSuperclass.md) | `warning` | — |
 | [RequiresPermission](RequiresPermission.md) | `error` | — |

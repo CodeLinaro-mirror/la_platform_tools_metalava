@@ -24,25 +24,63 @@ import com.android.tools.metalava.reporter.Severity
 /** Diagnostic issues reported by [DocAnalyzer] in `:metalava`. */
 object DocAnalyzerIssues : IssueSet() {
     /** Reported when a `@RequiresFeature` enforcement annotation is invalid. */
-    val INVALID_FEATURE_ENFORCEMENT by issue(Severity.ERROR, Category.DOCUMENTATION)
+    val INVALID_FEATURE_ENFORCEMENT by
+        issue(
+            Severity.ERROR,
+            Category.DOCUMENTATION,
+            summary =
+                "`@RequiresFeature(enforcement = ...)` does not use `<qualified-class>#<method>` " +
+                    "format",
+        )
 
     /**
      * Reported when a permission (`@RequiresPermission`) or feature (`@RequiresFeature`) constant
      * field cannot be resolved in the codebase or is hidden/removed.
      */
-    val MISSING_PERMISSION by issue(Severity.ERROR, Category.DOCUMENTATION)
+    val MISSING_PERMISSION by
+        issue(
+            Severity.ERROR,
+            Category.DOCUMENTATION,
+            summary =
+                "`@RequiresPermission` or `@RequiresFeature` references an unresolved or hidden " +
+                    "constant",
+            guidelineUrl =
+                "https://source.android.com/docs/setup/contribute/api-guidelines#docs-links",
+        )
 
     /** Reported when an element specifies conflicting threading annotations. */
-    val MULTIPLE_THREAD_ANNOTATIONS by issue(Severity.ERROR, Category.DOCUMENTATION)
+    val MULTIPLE_THREAD_ANNOTATIONS by
+        issue(
+            Severity.ERROR,
+            Category.DOCUMENTATION,
+            summary = "API element declares more than one conflicting thread annotation",
+        )
 
     /** Reported when public documentation contains a forbidden Javadoc tag. */
-    val FORBIDDEN_TAG by issue(Severity.ERROR, Category.DOCUMENTATION)
+    val FORBIDDEN_TAG by
+        issue(
+            Severity.ERROR,
+            Category.DOCUMENTATION,
+            summary = "Source documentation manually specifies a Metalava-generated API level tag",
+        )
 
     /** Reported when a `@Column` annotation references an unknown or missing column constant. */
-    val MISSING_COLUMN by issue(Severity.WARNING, Category.DOCUMENTATION)
+    val MISSING_COLUMN by
+        issue(
+            Severity.WARNING,
+            Category.DOCUMENTATION,
+            summary = "`@Column` references an unresolved or hidden column constant",
+            guidelineUrl =
+                "https://source.android.com/docs/setup/contribute/api-guidelines#docs-links",
+        )
 
     /** Reported when `@RestrictedForEnvironment` is missing a required environment value. */
-    val MISSING_ENVIRONMENTS_VALUE by issue(Severity.ERROR, Category.API_LINT)
+    val MISSING_ENVIRONMENTS_VALUE by
+        issue(
+            Severity.ERROR,
+            Category.API_LINT,
+            summary = "`@RestrictedForEnvironment` specifies an empty `environments` array",
+        )
 }
 
 /**
