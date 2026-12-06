@@ -288,7 +288,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [DuplicateSourceClass](DuplicateSourceClass.md) | `warning` | — |
 | [HiddenTypedefConstant](HiddenTypedefConstant.md) | `error` | — |
 | [IgnoringSymlink](IgnoringSymlink.md) | `info` | — |
-| [InconsistentApiHistory](InconsistentApiHistory.md) | `error` | — |
+| [InconsistentApiHistory](InconsistentApiHistory.md) | `error` | API element appeared in an older SDK extension but is missing from latest extension and platform SDKs |
 | [InheritChangesSignature](InheritChangesSignature.md) | `warning_error_when_new` | — |
 | [InternalError](InternalError.md) | `error` | — |
 | [InvalidNullabilityAnnotation](InvalidNullabilityAnnotation.md) | `error` | — |

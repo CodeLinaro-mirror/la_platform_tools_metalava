@@ -19,6 +19,7 @@ package com.android.tools.metalava.apilevels
 import com.android.tools.metalava.reporter.IssueProvider
 import com.android.tools.metalava.reporter.IssueSet
 import com.android.tools.metalava.reporter.Severity
+import com.android.tools.metalava.reporter.SuppressionMode
 
 /** Diagnostic issues reported during API level history generation in `:metalava`. */
 object ApiLevelsIssues : IssueSet() {
@@ -26,7 +27,14 @@ object ApiLevelsIssues : IssueSet() {
      * Reported when an API element was added in an older SDK extension version but is missing from
      * the latest SDK extension version and all platform SDK versions.
      */
-    val INCONSISTENT_API_HISTORY by issue(Severity.ERROR)
+    val INCONSISTENT_API_HISTORY by
+        issue(
+            Severity.ERROR,
+            summary =
+                "API element appeared in an older SDK extension but is missing from latest " +
+                    "extension and platform SDKs",
+            suppression = SuppressionMode.BASELINE_AND_CLI,
+        )
 }
 
 /**
