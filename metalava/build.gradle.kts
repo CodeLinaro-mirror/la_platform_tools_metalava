@@ -62,8 +62,28 @@ dependencies {
 }
 
 val testDataDir = layout.projectDirectory.dir("src/testdata")
-val stubAnnotationsSrcDir =
-    isolated.rootProject.projectDirectory.dir("stub-annotations/src/main/java")
+val repoRootDir = isolated.rootProject.projectDirectory
+val stubAnnotationsSrcDir = repoRootDir.dir("stub-annotations/src/main/java")
+val issueDocsDir = repoRootDir.dir("docs/issues")
+val issueResourceDocFiles =
+    fileTree(repoRootDir) {
+        include("metalava*/src/main/resources/META-INF/metalava/issues/**")
+        include(
+            "metalava*/src/main/resources/META-INF/services/com.android.tools.metalava.reporter.IssueProvider"
+        )
+    }
+
+val generateIssueDocs =
+    tasks.register<JavaExec>("generateIssueDocs") {
+        group = "documentation"
+        description = "Generates checked-in Markdown issue documentation under docs/issues/."
+        classpath = sourceSets.getByName("main").runtimeClasspath
+        mainClass.set("com.android.tools.metalava.cli.help.IssueDocGenerator")
+        outputs.dir(issueDocsDir)
+        outputs.cacheIf { false }
+        val outputDir = issueDocsDir.asFile
+        argumentProviders.add(CommandLineArgumentProvider { listOf(outputDir.absolutePath) })
+    }
 
 tasks.named<Test>("test").configure {
     // Add some additional environment variables to pass in some directories needed by the test.
@@ -73,15 +93,34 @@ tasks.named<Test>("test").configure {
         )
     )
 
-    // Track stub-annotations sources with relative path sensitivity and pass the absolute path at
-    // execution time so it is not baked into the build cache key.
+    // Track repository directories with relative path sensitivity and pass absolute paths at
+    // execution time so they are not baked into the build cache key.
     inputs
         .dir(stubAnnotationsSrcDir)
         .withPropertyName("stubAnnotationsSrcDir")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(issueDocsDir)
+        .withPropertyName("issueDocsDir")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .files(issueResourceDocFiles)
+        .withPropertyName("issueResourceDocFiles")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 
     val stubAnnotationsSrcDirPath = stubAnnotationsSrcDir.asFile.absolutePath
-    doFirst { environment["METALAVA_STUB_ANNOTATIONS_SRC_DIR"] = stubAnnotationsSrcDirPath }
+    val issueDocsDirPath = issueDocsDir.asFile.absolutePath
+    val repoRootDirPath = repoRootDir.asFile.absolutePath
+    doFirst {
+        environment["METALAVA_STUB_ANNOTATIONS_SRC_DIR"] = stubAnnotationsSrcDirPath
+        environment["METALAVA_ISSUE_DOCS_DIR"] = issueDocsDirPath
+        environment["METALAVA_REPO_ROOT_DIR"] = repoRootDirPath
+    }
+
+    // Do not auto-run generateIssueDocs during test (checked-in docs must already be fresh),
+    // but if both are requested in the same invocation, generate first so Gradle's task-graph
+    // validation sees the explicit ordering.
+    mustRunAfter(generateIssueDocs)
 }
 
 // Copy the version.properties from the root project into its own directory.
@@ -101,17 +140,4 @@ configurations.consumable(METALAVA_DISTRIBUTION_CONFIGURATION) {
         attribute(Category.CATEGORY_ATTRIBUTE, objects.named(METALAVA_DISTRIBUTION_CATEGORY))
     }
     outgoing.artifact(tasks.named("installDist"))
-}
-
-val issueDocsDir = isolated.rootProject.projectDirectory.dir("docs/issues")
-
-tasks.register<JavaExec>("generateIssueDocs") {
-    group = "documentation"
-    description = "Generates checked-in Markdown issue documentation under docs/issues/."
-    classpath = sourceSets.getByName("main").runtimeClasspath
-    mainClass.set("com.android.tools.metalava.cli.help.IssueDocGenerator")
-    outputs.dir(issueDocsDir)
-    outputs.cacheIf { false }
-    val outputDir = issueDocsDir.asFile
-    argumentProviders.add(CommandLineArgumentProvider { listOf(outputDir.absolutePath) })
 }
