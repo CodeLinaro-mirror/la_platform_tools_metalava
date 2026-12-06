@@ -74,11 +74,10 @@ class MultiSurfaceCommand :
          * Lazily initialized [EnvironmentManager] to be used by [SingleSurfaceCommand]s.
          *
          * Created on first use via [getOrCreateEnvironment] so invocations that never execute a
-         * [SingleSurfaceCommand] (such as `multi-surface single-surface --help`) do not resolve a
-         * `SourceModelProvider` or allocate an [EnvironmentManager].
+         * [SingleSurfaceCommand] (such as sub-command parse or validation failures) do not resolve
+         * a `SourceModelProvider` or allocate an [EnvironmentManager].
          */
-        internal var environmentManager: EnvironmentManager? = null
-            private set
+        private var environmentManager: EnvironmentManager? = null
 
         private var environment: Environment? = null
 
