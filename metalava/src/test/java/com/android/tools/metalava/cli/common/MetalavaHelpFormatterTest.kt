@@ -17,10 +17,15 @@
 package com.android.tools.metalava.cli.common
 
 import com.github.ajalt.clikt.core.BadParameterValue
+import com.github.ajalt.clikt.core.CoreNoOpCliktCommand
+import com.github.ajalt.clikt.core.MissingArgument
 import com.github.ajalt.clikt.core.MultiUsageError
 import com.github.ajalt.clikt.core.NoSuchOption
+import com.github.ajalt.clikt.core.NoSuchSubcommand
 import com.github.ajalt.clikt.output.HelpFormatter
+import com.github.ajalt.clikt.parameters.arguments.argument
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class MetalavaHelpFormatterTest {
@@ -176,6 +181,63 @@ class MetalavaHelpFormatterTest {
                 parameters = emptyList(),
                 programName = "metalava",
             ),
+        )
+    }
+
+    @Test
+    fun `styles UsageError parameter names with ANSI bold without double-wrapping`() {
+        val styledFormatter = MetalavaHelpFormatter({ stylingTerminal }, MetalavaLocalization())
+        val plainFormatter = MetalavaHelpFormatter({ plainTerminal }, MetalavaLocalization())
+        val argCommand =
+            object : CoreNoOpCliktCommand() {
+                @Suppress("unused") val file by argument(name = "<file>")
+            }
+        val fileArgument = argCommand.registeredArguments().single()
+        val error =
+            MultiUsageError(
+                listOf(
+                    NoSuchOption("--unknown"),
+                    NoSuchOption("--value", subcommand = "sub"),
+                    NoSuchSubcommand("bad-cmd", listOf("good-cmd")),
+                    MissingArgument(fileArgument),
+                ),
+            )
+
+        val styled =
+            styledFormatter.formatHelp(
+                error = error,
+                prolog = "",
+                epilog = "",
+                parameters = emptyList(),
+                programName = "metalava",
+            )
+        val plain =
+            plainFormatter.formatHelp(
+                error = error,
+                prolog = "",
+                epilog = "",
+                parameters = emptyList(),
+                programName = "metalava",
+            )
+
+        assertEquals(plain, styled.stripAnsiEscapes())
+        assertFalse(
+            "Expected no double ANSI bold escapes in styled error:\n$styled",
+            styled.contains("\u001B[1m\u001B[1m"),
+        )
+        assertEquals(
+            listOf(
+                "${stylingTerminal.colorize("Usage:", TerminalColor.YELLOW)} metalava",
+                "",
+                "Error: no such option: \"${stylingTerminal.bold("--unknown")}\"",
+                "Error: no such option: \"${stylingTerminal.bold("--value")}\". " +
+                    "hint: \"${stylingTerminal.bold("sub")}\" has an option " +
+                    "\"${stylingTerminal.bold("--value")}\"",
+                "Error: no such subcommand: \"${stylingTerminal.bold("bad-cmd")}\". " +
+                    "Did you mean \"${stylingTerminal.bold("good-cmd")}\"?",
+                "Error: Missing argument \"${stylingTerminal.bold("<file>")}\"",
+            ),
+            styled.lines(),
         )
     }
 }

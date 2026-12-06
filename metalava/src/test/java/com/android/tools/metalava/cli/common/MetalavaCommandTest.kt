@@ -659,6 +659,36 @@ Sub-commands:
         )
     }
 
+    @Test
+    fun `Test no such option with sub-command hint styles names when --color is passed`() {
+        fun renderError(colorArg: String): String {
+            val (executionEnvironment, _, _) = ExecutionEnvironment.forTest()
+            val command =
+                MetalavaCommand(
+                    executionEnvironment = executionEnvironment,
+                    tracer = Tracer.getStubTracer(),
+                )
+            command.subcommands(RecordingDefaultCommand())
+            val exception =
+                assertThrows(MetalavaCliException::class.java) {
+                    command.processThrowCliException(arrayOf(colorArg, "--value", "hello"))
+                }
+            return exception.stderr
+        }
+
+        val styled = renderError(ARG_COLOR)
+        val plain = renderError(ARG_NO_COLOR)
+        val styledFirstLine = styled.lineSequence().first()
+
+        assertEquals(
+            "Error: no such option: \"${stylingTerminal.bold("--value")}\". " +
+                "hint: \"${stylingTerminal.bold("sub")}\" has an option " +
+                "\"${stylingTerminal.bold("--value")}\"",
+            styledFirstLine,
+        )
+        assertEquals(plain, styled.stripAnsiEscapes())
+    }
+
     /** Sub-command registering its own [CommonOptions] to verify per-instance option isolation. */
     private class NestedCommonCommand :
         MetalavaSubCommand(help = "Nested common options.", printHelpOnEmptyArgs = false) {

@@ -27,7 +27,6 @@ import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.PrintMessage
 import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.core.context
-import com.github.ajalt.clikt.output.ParameterFormatter
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
@@ -365,9 +364,10 @@ open class MetalavaCommand(
     /** Formats a [NoSuchOption] error along with the full help for the failing command. */
     private fun formatNoSuchOptionError(e: NoSuchOption): String = buildString {
         val errorContext = e.context ?: currentContext
+        val parameterFormatter = TerminalParameterFormatter { errorContext.terminal }
         append(errorContext.localization.usageError())
         append(" ")
-        append(e.formatMessage(errorContext.localization, ParameterFormatter.Plain))
+        append(e.formatMessage(errorContext.localization, parameterFormatter))
         append("\n\n")
         append(errorContext.command.getFormattedHelp().orEmpty())
     }

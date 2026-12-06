@@ -50,6 +50,9 @@ internal open class MetalavaHelpFormatter(
      */
     protected val terminal: Terminal by lazy { terminalSupplier() }
 
+    /** Formats option, argument, and subcommand names in [UsageError] messages. */
+    private val parameterFormatter = TerminalParameterFormatter { terminal }
+
     /**
      * The name of the group to which options will be added if they do not belong to another group.
      * This has to match the name of the default options title minus the trailing `:`.
@@ -77,7 +80,7 @@ internal open class MetalavaHelpFormatter(
     private fun renderError(error: UsageError): String {
         val errors = (error as? MultiUsageError)?.errors ?: listOf(error)
         return errors.joinToString("\n") {
-            "${localization.usageError()} ${it.formatMessage(localization, ParameterFormatter.Plain)}"
+            "${localization.usageError()} ${it.formatMessage(localization, parameterFormatter)}"
         }
     }
 
@@ -387,4 +390,38 @@ internal open class MetalavaHelpFormatter(
 
     /** A single row in a two-column help definition list. */
     private data class DefinitionRow(val col1: String, val col2: String)
+}
+
+/**
+ * A [ParameterFormatter] backed by a [Terminal] that styles option, argument, and subcommand names
+ * in bold to match [MetalavaHelpFormatter].
+ */
+internal class TerminalParameterFormatter(
+    private val terminalSupplier: () -> Terminal,
+) : ParameterFormatter {
+
+    /**
+     * Styles [name] in bold unless it is already wrapped in this terminal's bold escape sequence.
+     *
+     * Guards against Clikt 5's `NoSuchOption.formatMessage` double-wrapping subcommand names via
+     * `formatter.formatSubcommand(formatter.formatSubcommand(subcommand))`.
+     */
+    private fun boldIfUnstyled(name: String): String {
+        val terminal = terminalSupplier()
+        val boldPrefix = terminal.attributes(bold = true)
+        val resetSuffix = terminal.reset()
+        return if (
+            boldPrefix.isNotEmpty() && name.startsWith(boldPrefix) && name.endsWith(resetSuffix)
+        ) {
+            name
+        } else {
+            terminal.bold(name)
+        }
+    }
+
+    override fun formatOption(name: String): String = boldIfUnstyled(name)
+
+    override fun formatArgument(name: String): String = boldIfUnstyled(name)
+
+    override fun formatSubcommand(name: String): String = boldIfUnstyled(name)
 }
