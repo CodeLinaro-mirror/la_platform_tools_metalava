@@ -76,6 +76,16 @@ Further background and tips can be found at `go/metalava-hints-and-tips`.
   `ApiReferenceStrategy` is the single source of truth for reference validity across API surfaces,
   variants (`CORE`, `DOC_ONLY`, `REMOVED`), and `@FlaggedApi` addition/removal states.
 
+## Adding or Updating Diagnostic Issues
+
+- **Follow the `add-metalava-issue` skill**: Whenever adding, renaming, modifying, or documenting a
+  diagnostic `Issues.Issue` or `IssueSet`, read and follow
+  `.agents/skills/add-metalava-issue/SKILL.md`.
+- Every registered issue must declare a required one-line `summary`, an accurate `SuppressionMode`,
+  a bundled portable CommonMark companion doc under
+  `<module>/src/main/resources/META-INF/metalava/issues/<IssueName>.md`, regenerated `docs/issues/`
+  files (`./gradlew generateIssueDocs`), and an updated `IssuesCommandTest` table.
+
 ## Documentation and Comments
 
 - **KDoc required on declarations**: All new or modified classes, interfaces, objects, methods,
