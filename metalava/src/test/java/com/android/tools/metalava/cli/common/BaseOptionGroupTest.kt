@@ -19,6 +19,7 @@ package com.android.tools.metalava.cli.common
 import androidx.tracing.Tracer
 import com.android.tools.metalava.testing.BaseTemporaryFolderOwner
 import com.github.ajalt.clikt.core.CoreCliktCommand
+import com.github.ajalt.clikt.core.CoreNoOpCliktCommand
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
@@ -155,7 +156,7 @@ private class DependentGroupsProvider(
  *   [BaseOptionGroupTest.runTest] for more details.
  */
 private class MockCommand<O : OptionGroup>(factory: () -> O, includeDependentGroups: Boolean) :
-    CoreCliktCommand() {
+    CoreNoOpCliktCommand() {
     val options by factory()
 
     /**
@@ -177,6 +178,4 @@ private class MockCommand<O : OptionGroup>(factory: () -> O, includeDependentGro
             helpOptionNames = setOf("--help")
         }
     }
-
-    override fun run() {}
 }

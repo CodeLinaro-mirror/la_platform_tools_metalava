@@ -16,7 +16,7 @@
 
 package com.android.tools.metalava.cli.common
 
-import com.github.ajalt.clikt.core.CoreCliktCommand
+import com.github.ajalt.clikt.core.CoreNoOpCliktCommand
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.arguments.argument
@@ -90,7 +90,7 @@ open class EarlyOptions : MetalavaOptionGroup() {
     }
 
     /** A command used to parse [EarlyOptions]. */
-    private class EarlyOptionCommand : CoreCliktCommand() {
+    private class EarlyOptionCommand : CoreNoOpCliktCommand() {
         override val treatUnknownOptionsAsArgs: Boolean = true
 
         init {
@@ -109,7 +109,5 @@ open class EarlyOptions : MetalavaOptionGroup() {
         @Suppress("unused") private val ignored by argument().multiple()
 
         val earlyOptions by EarlyOptions()
-
-        override fun run() {}
     }
 }
