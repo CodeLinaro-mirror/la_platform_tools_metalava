@@ -16,7 +16,17 @@
 
 package com.android.tools.metalava.cli.help
 
+import androidx.tracing.Tracer
+import com.android.tools.metalava.cli.common.ARG_COLOR
+import com.android.tools.metalava.cli.common.ARG_NO_COLOR
 import com.android.tools.metalava.cli.common.BaseCommandTest
+import com.android.tools.metalava.cli.common.ExecutionEnvironment
+import com.android.tools.metalava.cli.common.MetalavaCommand
+import com.android.tools.metalava.cli.common.stripAnsiEscapes
+import com.android.tools.metalava.cli.common.stylingTerminal
+import com.github.ajalt.clikt.core.subcommands
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HelpCommandTest : BaseCommandTest<HelpCommand>({ HelpCommand() }) {
@@ -253,6 +263,36 @@ Usage: metalava help signature-file-formats
                 """
                     .trimIndent()
         }
+    }
+
+    @Test
+    fun `Test help signature-file-formats with color`() {
+        fun render(colorArg: String): String {
+            val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
+            val command =
+                MetalavaCommand(
+                    executionEnvironment = executionEnvironment,
+                    tracer = Tracer.getStubTracer(),
+                )
+            command.subcommands(HelpCommand())
+            val exitCode = command.process(arrayOf(colorArg, "help", "signature-file-formats"))
+            assertEquals(0, exitCode)
+            assertEquals("", stderr.toString())
+            return stdout.toString()
+        }
+
+        val styled = render(ARG_COLOR)
+        val plain = render(ARG_NO_COLOR)
+
+        assertTrue(
+            "Expected bold property term in --color help, got:\n$styled",
+            styled.contains("* ${stylingTerminal.bold("`add-additional-overrides = yes|no`")} -"),
+        )
+        assertTrue(
+            "Expected bold version term in --color help, got:\n$styled",
+            styled.contains("* ${stylingTerminal.bold("`2.0`")} -"),
+        )
+        assertEquals(plain, styled.stripAnsiEscapes())
     }
 
     @Test

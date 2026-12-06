@@ -21,11 +21,21 @@ import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.context
 
-class SimpleHelpCommand(name: String, help: String) : CoreCliktCommand(name = name) {
+/**
+ * A help sub-command whose help text is computed lazily from its [Context] when rendered.
+ *
+ * @param name the sub-command name.
+ * @param helpProvider returns the help text for the given [Context].
+ */
+class SimpleHelpCommand(
+    name: String,
+    private val helpProvider: (Context) -> String,
+) : CoreCliktCommand(name = name) {
 
-    private val commandHelp: String = help
+    /** Creates a [SimpleHelpCommand] with static [help] text. */
+    constructor(name: String, help: String) : this(name = name, helpProvider = { help })
 
-    override fun help(context: Context): String = commandHelp
+    override fun help(context: Context): String = helpProvider(context)
 
     init {
         context {

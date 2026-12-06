@@ -26,7 +26,6 @@ import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Option
 import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Subcommand
 import com.github.ajalt.clikt.output.Localization
 import com.github.ajalt.clikt.output.ParameterFormatter
-import java.util.TreeMap
 
 private const val MAX_LINE_WIDTH = 120
 
@@ -117,12 +116,9 @@ internal open class MetalavaHelpFormatter(
                 .sortedBy { (it as? Option)?.groupName != defaultOptionGroupName }
                 .toList()
 
-        // Scan for enum help text and style for the terminal.
-        val styledProlog = styleEnumHelpTextIfNeeded(prolog, mutableMapOf(), terminal)
-
         return buildString {
             addUsage(transformedParameters, formattedProgramName)
-            addProlog(styledProlog)
+            addProlog(prolog)
             addOptions(transformedParameters)
             addArguments(transformedParameters)
             addCommands(transformedParameters)
@@ -347,20 +343,17 @@ internal open class MetalavaHelpFormatter(
         return if (option.nvalues.last > 1) " $formattedMetavar..." else " $formattedMetavar"
     }
 
-    /** Styles [help] for enum definitions and appends any visible help [tags]. */
+    /** Appends any visible help [tags] to [help]. */
     private fun renderHelpText(help: String, tags: Map<String, String>): String {
-        // Copy the tags as they may be modified when styling enum defaults.
-        val mutableTags = TreeMap(tags)
-        val styledHelp = styleEnumHelpTextIfNeeded(help, mutableTags, terminal)
         val renderedTags =
-            mutableTags
-                .asSequence()
+            tags.entries
+                .sortedBy { it.key }
                 .filter { (k, v) -> shouldShowTag(k, v) }
                 .joinToString(" ") { (k, v) -> renderTag(k, v) }
         return when {
-            renderedTags.isEmpty() -> styledHelp
-            styledHelp.isEmpty() -> renderedTags
-            else -> "$styledHelp $renderedTags"
+            renderedTags.isEmpty() -> help
+            help.isEmpty() -> renderedTags
+            else -> "$help $renderedTags"
         }
     }
 

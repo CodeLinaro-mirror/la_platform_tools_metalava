@@ -394,6 +394,17 @@ open class MetalavaCommand(
 }
 
 /**
+ * Get the containing [MetalavaCommand] by walking the context ancestor chain, or `null` if this
+ * context is not attached to a [MetalavaCommand].
+ */
+private val Context.metalavaCommand: MetalavaCommand?
+    get() =
+        generateSequence(this) { it.parent }
+            .map { it.command }
+            .filterIsInstance<MetalavaCommand>()
+            .firstOrNull()
+
+/**
  * Get the containing [MetalavaCommand] by walking the context ancestor chain.
  *
  * Resolving via ancestors rather than `Context.obj` avoids colliding with subcommand context
@@ -403,10 +414,8 @@ private val CoreCliktCommand.metalavaCommand: MetalavaCommand
     get() =
         if (this is MetalavaCommand) this
         else
-            generateSequence(currentContext) { it.parent }
-                .map { it.command }
-                .filterIsInstance<MetalavaCommand>()
-                .first()
+            currentContext.metalavaCommand
+                ?: error("Command $commandName is not attached to a MetalavaCommand")
 
 /** The [ExecutionEnvironment] within which the command is being run. */
 val CoreCliktCommand.executionEnvironment
@@ -431,6 +440,13 @@ val CoreCliktCommand.commonOptions
 val CoreCliktCommand.terminal
     // Retrieve the terminal from the CommonOptions.
     get() = commonOptions.terminal
+
+/**
+ * The [Terminal] from the containing [MetalavaCommand]'s [CommonOptions], or [plainTerminal] if
+ * this context is not attached to a [MetalavaCommand].
+ */
+internal val Context.terminal: Terminal
+    get() = metalavaCommand?.common?.terminal ?: plainTerminal
 
 val CoreCliktCommand.tracer
     // Retrieve the Tracer that is made available by the containing MetalavaCommand.

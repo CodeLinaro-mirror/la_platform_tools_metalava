@@ -30,6 +30,7 @@ import com.github.ajalt.clikt.parameters.options.deprecated
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.int
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -501,6 +502,59 @@ Sub-commands:
         assertTrue(
             "Expected ANSI styling in --color sub-command help, got:\n$styledHelp",
             styledHelp.contains("\u001B["),
+        )
+        assertEquals(plainHelp, styledHelp.stripAnsiEscapes())
+    }
+
+    /** Sample enum used to verify context-aware lazy styling in [enumOption] help text. */
+    private enum class SampleChoice(val help: String) {
+        FIRST("First option."),
+        SECOND("Second option."),
+    }
+
+    @Test
+    fun `Test enumOption styles choice labels lazily based on terminal`() {
+        fun renderEnumHelp(colorArg: String): String {
+            val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
+            val subCommand =
+                object : MetalavaSubCommand(help = "Enum help test.") {
+                    @Suppress("unused")
+                    val choice by
+                        enumOption(
+                            "--choice",
+                            help = "Pick a choice.",
+                            enumValueHelpGetter = { it.help },
+                            default = SampleChoice.FIRST,
+                        )
+
+                    override fun run() {}
+                }
+            val command =
+                MetalavaCommand(
+                    executionEnvironment = executionEnvironment,
+                    tracer = Tracer.getStubTracer(),
+                )
+            command.subcommands(subCommand)
+            val exitCode = command.process(arrayOf(colorArg, subCommand.commandName, "--help"))
+            assertEquals(0, exitCode)
+            assertEquals("", stderr.toString())
+            return stdout.toString()
+        }
+
+        val styledHelp = renderEnumHelp(ARG_COLOR)
+        val plainHelp = renderEnumHelp(ARG_NO_COLOR)
+
+        assertTrue(
+            "Expected bold default enum label in --color help, got:\n$styledHelp",
+            styledHelp.contains("${stylingTerminal.bold("first")} (default) - First option."),
+        )
+        assertTrue(
+            "Expected bold non-default enum label in --color help, got:\n$styledHelp",
+            styledHelp.contains("${stylingTerminal.bold("second")} - Second option."),
+        )
+        assertFalse(
+            "Expected no redundant (default: first) tag in help, got:\n$plainHelp",
+            plainHelp.contains("(default: first)"),
         )
         assertEquals(plainHelp, styledHelp.stripAnsiEscapes())
     }

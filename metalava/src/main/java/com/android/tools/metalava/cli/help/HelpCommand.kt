@@ -24,9 +24,11 @@ import com.android.tools.metalava.ARG_SHOW_UNANNOTATED
 import com.android.tools.metalava.apilevels.PatternNode
 import com.android.tools.metalava.cli.common.ARG_STUB_PACKAGES
 import com.android.tools.metalava.cli.common.MetalavaLocalization
+import com.android.tools.metalava.cli.common.Terminal
 import com.android.tools.metalava.cli.common.buildDefinitionListHelp
 import com.android.tools.metalava.cli.common.filterOptionTypoSuggestions
 import com.android.tools.metalava.cli.common.stdout
+import com.android.tools.metalava.cli.common.terminal
 import com.android.tools.metalava.model.text.CustomizableProperty
 import com.android.tools.metalava.model.text.FileFormat
 import com.github.ajalt.clikt.core.Context
@@ -166,7 +168,7 @@ fun constructVersionHelp(version: FileFormat.Version): String = buildString {
 private fun signatureFileFormatsHelp(): CoreCliktCommand {
 
     /** Construct help for the different [FileFormat.Version]s. */
-    fun versionHelp(): String {
+    fun versionHelp(terminal: Terminal): String {
         /** Generate a label for a [FileFormat.Version]. */
         fun FileFormat.Version.labelGetter() = buildString {
             append('`')
@@ -177,15 +179,16 @@ private fun signatureFileFormatsHelp(): CoreCliktCommand {
         return buildDefinitionListHelp(
             FileFormat.versions.map { it.labelGetter() to constructVersionHelp(it) },
             termPrefix = "* ",
+            terminal = terminal,
         )
     }
 
     /**
      * Construct help for the different [CustomizableProperty]s.
      *
-     * @param filter filter the properties for which help will be provided.
+     * @param terminal the [Terminal] used to style property labels.
      */
-    fun customizablePropertyHelp(): String {
+    fun customizablePropertyHelp(terminal: Terminal): String {
         fun CustomizableProperty<*>.labelGetter() = "`$propertyName = $valueSyntax`"
         return buildDefinitionListHelp(
             sortedCustomizableProperties.map { property ->
@@ -194,12 +197,14 @@ private fun signatureFileFormatsHelp(): CoreCliktCommand {
                 property.labelGetter() to help.trimIndent()
             },
             termPrefix = "* ",
+            terminal = terminal,
         )
     }
 
     return SimpleHelpCommand(
         name = "signature-file-formats",
-        help =
+        helpProvider = { context ->
+            val terminal = context.terminal
             """
 Describes the different signature file formats.
 
@@ -210,18 +215,19 @@ that will be output to the API signature file and how it is represented. A forma
 a set of defaults for those properties.
 
 The supported properties are:
-${customizablePropertyHelp()}
+${customizablePropertyHelp(terminal)}
 
 Currently, metalava supports the following versions:
-${versionHelp()}
+${versionHelp(terminal)}
             """
                 .trimIndent()
+        },
     )
 }
 
 private fun historicalApiPatterns(): CoreCliktCommand {
     /** Construct help for the different [PatternNode.Placeholder]s. */
-    fun placeholderHelp(): String {
+    fun placeholderHelp(terminal: Terminal): String {
         fun PatternNode.Placeholder.labelGetter() = "`$label`"
         return buildDefinitionListHelp(
             PatternNode.Placeholder.entries.mapNotNull {
@@ -231,11 +237,12 @@ private fun historicalApiPatterns(): CoreCliktCommand {
                     "Placeholder for property `${it.property}`. ${help.trimIndent()}"
             },
             termPrefix = "* ",
+            terminal = terminal,
         )
     }
 
     /** Construct help for the different [PatternNode.Property]s. */
-    fun propertyHelp(): String {
+    fun propertyHelp(terminal: Terminal): String {
         fun PatternNode.Property.labelGetter() = "`$propertyName`"
         return buildDefinitionListHelp(
             PatternNode.Property.entries.mapNotNull {
@@ -244,12 +251,14 @@ private fun historicalApiPatterns(): CoreCliktCommand {
                 it.labelGetter() to help.trimIndent()
             },
             termPrefix = "* ",
+            terminal = terminal,
         )
     }
 
     return SimpleHelpCommand(
         name = "historical-api-patterns",
-        help =
+        helpProvider = { context ->
+            val terminal = context.terminal
             """
 Explains the syntax and behavior of historical API patterns used in options like `api-history --pattern`.
 
@@ -281,12 +290,13 @@ Patterns can also include any number of wildcards:
   name. e.g. `!**/*-removed.txt` will match `foo-removed.txt` and `a/b/foo-removed.txt`.
 
 The supported properties are:
-${propertyHelp()}
+${propertyHelp(terminal)}
 
 The supported placeholders are:
-${placeholderHelp()}
+${placeholderHelp(terminal)}
             """
                 .trimIndent()
+        },
     )
 }
 
