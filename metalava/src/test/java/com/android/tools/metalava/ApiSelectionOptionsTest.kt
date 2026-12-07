@@ -37,7 +37,7 @@ Api Selection:
   Options that select which parts of the source files will be part of the generated API.
 
   --api-surface <surface>                    The API surface currently being generated. Must correspond to an
-                                             <api-surface> element in a --config-file.
+                                             `<api-surface>` element in a --config-file.
   --show-unannotated                         Include un-annotated public APIs in the signature file as well. (default:
                                              true if no --show*-annotation options specified) (deprecated)
   --show-annotation <annotation-filter>      Unhide any hidden elements that are also annotated with the given

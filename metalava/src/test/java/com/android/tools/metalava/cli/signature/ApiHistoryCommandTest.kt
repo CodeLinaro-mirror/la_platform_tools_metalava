@@ -63,7 +63,7 @@ Options:
   --current-files <files>                    Current API signature files (separated by `${File.pathSeparator}`) for the API version
                                              specified by --current-version.
   --api-surface <surface>                    The API surface currently being generated. Must correspond to an
-                                             <api-surface> element in a --config-file.
+                                             `<api-surface>` element in a --config-file.
   --sdk-extensions-info <sdk-info-file>      Points to map of extension SDK APIs to include, if any. The file is an XML
                                              file and describes, per extension SDK, what APIs from that extension to
                                              include in the file created via --output-file.

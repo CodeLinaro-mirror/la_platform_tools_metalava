@@ -86,7 +86,7 @@ class SignatureFormatOptions(
                     """
                         Specifies the output signature file format.
 
-                        <specifier> - which has the following syntax:
+                        `<specifier>` - which has the following syntax:
                         ```
                         <version>[:<property>=<value>[,<property>=<value>]*]
                         ```

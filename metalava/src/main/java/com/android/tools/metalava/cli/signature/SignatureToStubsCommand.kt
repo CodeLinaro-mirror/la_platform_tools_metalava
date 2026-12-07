@@ -81,7 +81,7 @@ class SignatureToStubsCommand :
                 help =
                     """
                         One or more signature files (separated by `${File.pathSeparator}`) defining
-                        APIs that may be referenced by the <files> signature files but for which
+                        APIs that may be referenced by the `<files>` signature files but for which
                         stubs should not be generated.
                     """
                         .trimIndent(),
@@ -99,7 +99,7 @@ class SignatureToStubsCommand :
             metavar = "<surface>",
             help =
                 """
-                    The API surface currently being generated. Must correspond to an <api-surface>
+                    The API surface currently being generated. Must correspond to an `<api-surface>`
                     element in a $ARG_CONFIG_FILE.
                 """
                     .trimIndent(),
