@@ -299,6 +299,53 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
         assertJavadocParserIssues("")
         assertEquals("\nhi", capturedBodyText)
         assertEquals(listOf(FlagStateSpan(1, 3, flagB)), capturedSpans)
+
+        // Escaped `\|` in a GFM table cell splits into two source runs without shifting flag spans.
+        val tableText = "| Col |\n| --- |\n| {@link Foo a \\| b} |"
+        val tableCtx =
+            createDocContext(tableText, flagActions = mapOf("Flags.B" to ApiFlagAction.KEEP))
+        val bIndex = tableText.indexOf("b}")
+        val tableDoc =
+            CommonMarkParser.parseDocument(
+                expandedMarkdown =
+                    ExpandedMarkdown(
+                        text = tableText,
+                        flagStateSpans = listOf(FlagStateSpan(bIndex, bIndex + 1, flagB)),
+                        offsetMap = ExpandedOffsetMap.identity(0),
+                    ),
+                context = tableCtx,
+                expandedReporter = tableCtx.reporter,
+            )
+        assertJavadocParserIssues("")
+        assertEquals(listOf("resolved.Foo" to FlagState.NONE), tableCtx.checkedReferences)
+        val table = assertIs<GfmTableBlock>(tableDoc.document.childList().single())
+        val tableTag =
+            assertIs<JavadocInlineTagNode>(table.bodyRowCells()[0][0].childList().single())
+        val labelText = assertIs<JavadocText>(tableTag.inlineTag.content)
+        assertEquals("a | b", labelText.contents)
+        assertEquals(FlagState.NONE, labelText.flagStateForRange(0, 4))
+        assertEquals(FlagState.NONE, labelText.flagStateForRange(3, 5))
+        assertEquals(flagB, labelText.flagStateForRange(4, 5))
+    }
+
+    @Test
+    fun `records referenceSourceRange only for LabeledRefTagData inline tags`() {
+        val (doc, _) =
+            parseMarkdown(
+                """
+                    /// | Col |
+                    /// | --- |
+                    /// | {@link Foo a \| b} and {@code x} |
+                """
+            )
+        val table = assertIs<GfmTableBlock>(doc.document.childList().single())
+        val tags = table.bodyRowCells()[0][0].childList().filterIsInstance<JavadocInlineTagNode>()
+        assertEquals(2, tags.size)
+        assertEquals(
+            "Foo",
+            doc.expandedSource.substring(assertNotNull(tags[0].referenceSourceRange)),
+        )
+        assertNull(tags[1].referenceSourceRange)
     }
 
     @Test
@@ -940,3 +987,9 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
 
 /** Return the direct children of this [Node] in sibling order. */
 internal fun Node.childList(): List<Node> = buildList { forEachChild { add(it) } }
+
+/** Return the body rows' [GfmTableCell] lists (excluding the leading header row). */
+internal fun GfmTableBlock.bodyRowCells(): List<List<GfmTableCell>> =
+    childList().filterIsInstance<GfmTableRow>().drop(1).map {
+        it.childList().filterIsInstance<GfmTableCell>()
+    }

@@ -98,8 +98,8 @@ internal class CommonMarkParseState(
     val richInlineTagContentFactory: ((Document, String, List<FlagStateSpan>) -> JavadocContent?)?,
 ) {
     /**
-     * Active packed `[localOffset, targetOffset, length]` offset map when parsing a nested rich
-     * inline tag body, or `null` for document coordinates.
+     * Active packed `[localOffset, targetOffset, length]` offset map when parsing a GFM table cell
+     * containing `\|` or a nested rich inline tag body, or `null` for document coordinates.
      */
     var activeOffsetMap: IntArray? = null
         private set
@@ -390,6 +390,9 @@ internal object CommonMarkParser {
     /** Cached reusable full-document CommonMark parser configured with Metalava extensions. */
     private val documentParser: Parser =
         Parser.builder()
+            .customBlockParserFactory(
+                GfmTableBlockParser.Factory { checkNotNull(activeState.get()) }
+            )
             .customInlineContentParserFactory(JavadocInlineTagParserFactory())
             .linkProcessor(Jep467LinkProcessor())
             .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
@@ -859,7 +862,8 @@ internal object CommonMarkParser {
 
     /**
      * Normalize block children of [container] in place: unlink link reference definitions,
-     * translate source spans to `expandedSource` coordinates, and normalize inline descendants.
+     * translate source spans to `expandedSource` coordinates, and normalize inline descendants
+     * (applying each [GfmTableCell.cellOffsetMap] where present).
      */
     private fun normalizeBlocks(container: Node, state: CommonMarkParseState) {
         container.forEachChild { node ->
@@ -877,6 +881,19 @@ internal object CommonMarkParser {
                 is ListItem -> {
                     node.setExpandedSourceRange(state.toExpandedRange(node.sourceSpans, 0..0))
                     normalizeBlocks(node, state)
+                }
+                is GfmTableBlock -> {
+                    val fallbackRange = state.toExpandedRange(node.sourceSpans, 0..0)
+                    node.setExpandedSourceRange(fallbackRange)
+                    node.forEachChild { row ->
+                        row.forEachChild { cell ->
+                            if (cell is GfmTableCell) {
+                                state.withOffsetMap(cell.cellOffsetMap) {
+                                    normalizeInlines(cell, state, fallbackRange)
+                                }
+                            }
+                        }
+                    }
                 }
                 else -> node.setExpandedSourceRange(state.toExpandedRange(node.sourceSpans, 0..0))
             }
