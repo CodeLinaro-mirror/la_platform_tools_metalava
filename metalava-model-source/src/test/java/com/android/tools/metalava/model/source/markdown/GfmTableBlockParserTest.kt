@@ -223,4 +223,92 @@ class GfmTableBlockParserTest : BaseDocCommentTest() {
         assertEquals("val", valText.literal)
         assertEquals(tabQuoteNorm.text.indexOf("val"), valText.expandedSourceRange().first)
     }
+
+    @Test
+    fun `stops table on interrupting blocks and continues on non-interrupting lines`() {
+        val interruptingLines =
+            listOf(
+                "> quote",
+                "# Heading",
+                "---",
+                "***",
+                "___",
+                "```",
+                "~~~",
+                "<pre>",
+                "<!-- comment -->",
+                "<?xml version=\"1.0\"?>",
+                "<!DOCTYPE html>",
+                "<![CDATA[x]]>",
+                "<div>",
+                "</div>",
+                "<p/>",
+                "- item",
+                "1. item",
+            )
+        for (line in interruptingLines) {
+            val (_, doc) = parseDoc("/// | H |\n/// | --- |\n/// | v |\n/// $line")
+            val table = assertIs<GfmTableBlock>(doc.document.firstChild, "line=$line")
+            assertEquals(2, table.rows().size, "Expected interruption on: $line")
+            assertNotNull(table.next, "Expected sibling block after interruption on: $line")
+        }
+
+        val continuingLines =
+            listOf(
+                "    indented",
+                "2. item",
+                "-",
+                "<span>inline</span>",
+                "```info`tick",
+            )
+        for (line in continuingLines) {
+            val (_, doc) = parseDoc("/// | H |\n/// | --- |\n/// | v |\n/// $line")
+            val table = assertIs<GfmTableBlock>(doc.document.firstChild, "line=$line")
+            assertEquals(3, table.rows().size, "Expected continuation on: $line")
+            assertNull(table.next, "Expected no sibling block on: $line")
+        }
+    }
+
+    @Test
+    fun `matchListItemMarker enforces sameListDelimiter, padding clamp, and 9-digit limit`() {
+        val ordered2 = "2. item"
+        assertNull(
+            matchListItemMarker(
+                LineCursor(ordered2, 0, ordered2.length),
+                interruptingParagraph = true
+            )
+        )
+        val sameDelim =
+            matchListItemMarker(
+                LineCursor(ordered2, 0, ordered2.length),
+                interruptingParagraph = true,
+                sameListDelimiter = '.',
+            )
+        assertNotNull(sameDelim)
+        assertEquals('.', sameDelim.markerChar)
+
+        val widePadding = "-     indentedCode"
+        val wideMarker =
+            matchListItemMarker(
+                LineCursor(widePadding, 0, widePadding.length),
+                interruptingParagraph = false
+            )
+        assertNotNull(wideMarker)
+        assertEquals(1, wideMarker.padding)
+
+        val nineDigits = "123456789. ok"
+        assertNotNull(
+            matchListItemMarker(
+                LineCursor(nineDigits, 0, nineDigits.length),
+                interruptingParagraph = false
+            )
+        )
+        val tenDigits = "1234567890. tooLong"
+        assertNull(
+            matchListItemMarker(
+                LineCursor(tenDigits, 0, tenDigits.length),
+                interruptingParagraph = false
+            )
+        )
+    }
 }

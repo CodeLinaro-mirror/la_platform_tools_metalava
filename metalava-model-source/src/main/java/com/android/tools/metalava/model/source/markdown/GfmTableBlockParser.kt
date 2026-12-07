@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.source.markdown
 
 import com.android.tools.metalava.model.source.doc.isAsciiLetter
 import com.android.tools.metalava.model.source.markdown.GfmTableBlock.TableAlignment
+import java.util.Locale
 import org.commonmark.node.Block
 import org.commonmark.node.CustomBlock
 import org.commonmark.node.CustomNode
@@ -115,6 +116,12 @@ private constructor(
 
     override fun tryContinue(state: ParserState): BlockContinue? {
         if (state.isBlank) return BlockContinue.none()
+        if (state.indent < 4) {
+            val content = state.line.content.toString()
+            if (startsInterruptingBlock(content, state.nextNonSpaceIndex)) {
+                return BlockContinue.none()
+            }
+        }
         // Advance to `nextNonSpaceIndex` rather than `state.index` so partially-consumed tabs
         // (e.g. `>\t| ... |`) always clear `columnIsInTab` identically across `commonmark` 0.31.0+
         // and Google3-patched 0.33.0 (where `atIndex(state.index)` behavior diverges on commit
@@ -548,6 +555,55 @@ private constructor(
                 }
             }
             return matches
+        }
+
+        /**
+         * Return `true` if [line] starting at [nonSpace] (bounded by [lineEnd]) begins a CommonMark
+         * block construct that interrupts a paragraph or GFM §4.10 table (blockquote, ATX heading,
+         * thematic break, fenced code block, HTML block Types 1–6, or interrupting list item).
+         */
+        private fun startsInterruptingBlock(
+            line: String,
+            nonSpace: Int,
+            lineEnd: Int = line.length,
+        ): Boolean {
+            if (nonSpace >= lineEnd) return true
+            val cursor = LineCursor(line, nonSpace, lineEnd)
+            val ch = cursor.peekChar()
+            if (ch == '>') return true
+            if (matchAtxHeadingLevel(cursor) > 0) return true
+            if (isThematicBreak(cursor)) return true
+            if (matchOpeningFenceHeader(cursor) != -1L) return true
+            if (ch == '<') {
+                if (matchHtmlBlockStartType1To5(cursor) > 0) return true
+                if (matchesHtmlBlockType6(line, nonSpace, lineEnd)) return true
+            }
+            if (matchListItemMarker(cursor, interruptingParagraph = true) != null) return true
+            return false
+        }
+
+        /**
+         * Return `true` if [line] at [start] (bounded by [len]) begins a CommonMark §4.6 Type 6
+         * HTML block.
+         */
+        private fun matchesHtmlBlockType6(
+            line: String,
+            start: Int,
+            len: Int = line.length,
+        ): Boolean {
+            if (start + 1 >= len || line[start] != '<') return false
+            var p = start + 1
+            if (line[p] == '/') p++
+            val nameStart = p
+            while (p < len && isHtmlTagNameChar(line[p])) p++
+            if (p == nameStart) return false
+            val tagName = line.substring(nameStart, p).lowercase(Locale.ROOT)
+            if (tagName !in HTML_TYPE_6_TAGS) return false
+            if (p == len) return true
+            val next = line[p]
+            return next == '>' ||
+                isAsciiSpaceOrTab(next) ||
+                (next == '/' && p + 1 < len && line[p + 1] == '>')
         }
     }
 }
