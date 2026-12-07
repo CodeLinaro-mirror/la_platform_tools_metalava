@@ -200,16 +200,18 @@ internal open class MetalavaHelpFormatter(
         }
     }
 
-    /** Formats and appends the prolog text, if non-empty. */
-    protected open fun StringBuilder.addProlog(prolog: String) {
+    /** Renders and appends the CommonMark prolog text, if non-empty. */
+    protected fun StringBuilder.addProlog(prolog: String) {
         if (prolog.isNotEmpty()) {
             append("\n\n")
-            wrapHelpText(
-                text = prolog,
-                sb = this,
-                width = lineWidth,
-                initialIndent = INDENT,
-                subsequentIndent = INDENT,
+            append(
+                renderMarkdownToTerminal(
+                    markdown = prolog,
+                    terminal = terminal,
+                    width = lineWidth,
+                    initialIndent = INDENT,
+                    subsequentIndent = INDENT,
+                )
             )
         }
     }
@@ -231,7 +233,7 @@ internal open class MetalavaHelpFormatter(
             }
     }
 
-    /** Formats and appends a single option group section. */
+    /** Formats a single option group section, rendering any group help text as CommonMark. */
     private fun StringBuilder.addOptionGroup(
         title: String,
         help: String?,
@@ -253,12 +255,14 @@ internal open class MetalavaHelpFormatter(
             section(title)
             if (help != null) {
                 append("\n")
-                wrapHelpText(
-                    text = help,
-                    sb = this,
-                    width = lineWidth,
-                    initialIndent = INDENT,
-                    subsequentIndent = INDENT,
+                append(
+                    renderMarkdownToTerminal(
+                        markdown = help,
+                        terminal = terminal,
+                        width = lineWidth,
+                        initialIndent = INDENT,
+                        subsequentIndent = INDENT,
+                    )
                 )
                 append("\n\n")
             }
@@ -298,15 +302,17 @@ internal open class MetalavaHelpFormatter(
         }
     }
 
-    /** Formats and appends the epilog text, if non-empty. */
+    /** Renders and appends the CommonMark epilog text, if non-empty. */
     private fun StringBuilder.addEpilog(epilog: String) {
         if (epilog.isNotEmpty()) {
             append("\n\n")
-            wrapHelpText(text = epilog, sb = this, width = lineWidth)
+            append(
+                renderMarkdownToTerminal(markdown = epilog, terminal = terminal, width = lineWidth)
+            )
         }
     }
 
-    /** Formats and appends a two-column definition list using [columnWidth]. */
+    /** Formats a two-column definition list using [columnWidth], rendering values as CommonMark. */
     private fun StringBuilder.appendDefinitionList(rows: List<DefinitionRow>) {
         if (rows.isEmpty()) return
         val firstColWidth = columnWidth
@@ -332,12 +338,14 @@ internal open class MetalavaHelpFormatter(
                         }
                     }
 
-                wrapHelpText(
-                    text = col2,
-                    sb = this,
-                    width = lineWidth,
-                    initialIndent = initialIndent,
-                    subsequentIndent = subsequentIndent,
+                append(
+                    renderMarkdownToTerminal(
+                        markdown = col2,
+                        terminal = terminal,
+                        width = lineWidth,
+                        initialIndent = initialIndent,
+                        subsequentIndent = subsequentIndent,
+                    )
                 )
             }
         }

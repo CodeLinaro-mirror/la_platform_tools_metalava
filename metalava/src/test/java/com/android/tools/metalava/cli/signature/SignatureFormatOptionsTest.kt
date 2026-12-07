@@ -65,7 +65,7 @@ Signature Format Output:
 
                                              `<specifier>` - which has the following syntax:
 
-                                             <version>[:<property>=<value>[,<property>=<value>]*]
+                                               <version>[:<property>=<value>[,<property>=<value>]*]
 
                                              See `metalava help signature-file-formats` for more help including a list
                                              of the available `<version>`s and `<property>=<value>`s.$defaultSuffix

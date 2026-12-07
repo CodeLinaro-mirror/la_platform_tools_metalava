@@ -369,6 +369,7 @@ internal fun <T : Enum<T>> ParameterHolder.nonInlineEnumOption(
                         },
                     terminal = context.terminal,
                     defaultTerm = if (defaultInDefinitionList) defaultForHelp else null,
+                    useMarkdownBold = true,
                 )
             }
         }

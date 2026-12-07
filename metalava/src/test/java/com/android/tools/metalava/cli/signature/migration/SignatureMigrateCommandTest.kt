@@ -39,10 +39,10 @@ Usage: metalava signature-migrate [options] <files>...
   updating signature files from one version to the next. It assumes a number of things:
 
   1. That API signature files are checked into some version control system and need to be updated to reflect changes to
-  the API. If they are not then this is not needed.
+     the API. If they are not then this is not needed.
 
   2. The build uses the --use-same-format-as to pass the checked in API signature file so that its format will be used
-  as the output for the file that the build generates to replace it.
+     as the output for the file that the build generates to replace it.
 
   If those assumptions are met then updating the format version of the API file (and its corresponding removed API file
   if needed) simply involves running this command on the API files that need migrating, specifying the target format.

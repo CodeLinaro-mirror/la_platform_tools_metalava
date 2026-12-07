@@ -17,7 +17,6 @@
 package com.android.tools.metalava.cli.help
 
 import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
-import com.android.tools.metalava.cli.common.renderMarkdownToTerminal
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
 import com.github.ajalt.clikt.core.Context
@@ -44,26 +43,10 @@ class SimpleHelpCommand(
     init {
         context {
             helpFormatter = { context ->
-                object :
-                    MetalavaHelpFormatter(
-                        terminalSupplier = this@SimpleHelpCommand::terminal,
-                        localization = context.localization,
-                    ) {
-                    override fun StringBuilder.addProlog(prolog: String) {
-                        if (prolog.isNotEmpty()) {
-                            append("\n\n")
-                            append(
-                                renderMarkdownToTerminal(
-                                    markdown = prolog,
-                                    terminal = terminal,
-                                    width = lineWidth,
-                                    initialIndent = "  ",
-                                    subsequentIndent = "  ",
-                                )
-                            )
-                        }
-                    }
-                }
+                MetalavaHelpFormatter(
+                    terminalSupplier = this@SimpleHelpCommand::terminal,
+                    localization = context.localization,
+                )
             }
 
             // Help options make no sense on a help command.

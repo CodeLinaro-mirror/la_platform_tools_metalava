@@ -26,6 +26,7 @@ import com.github.ajalt.clikt.output.HelpFormatter
 import com.github.ajalt.clikt.parameters.arguments.argument
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MetalavaHelpFormatterTest {
@@ -278,5 +279,42 @@ class MetalavaHelpFormatterTest {
                 .trimIndent(),
             output,
         )
+    }
+
+    @Test
+    fun `renders CommonMark markup in help sections and preserves plain round-trip`() {
+        val localization = MetalavaLocalization()
+        val styledFormatter = MetalavaHelpFormatter({ stylingTerminal }, localization)
+        val plainFormatter = MetalavaHelpFormatter({ plainTerminal }, localization)
+        val parameters =
+            listOf(
+                HelpFormatter.ParameterHelp.Group(name = "Custom", help = "Group with `code`."),
+                createOptionHelpParam(
+                    names = setOf("--flag"),
+                    help = "Uses **bold** and `inline`.",
+                    groupName = "Custom",
+                ),
+            )
+        val styled =
+            styledFormatter.formatHelpOutput(
+                prolog = "Intro with `prolog`.",
+                epilog = "Footer with *emphasis*.",
+                parameters = parameters,
+                programName = "metalava",
+            )
+        val plain =
+            plainFormatter.formatHelpOutput(
+                prolog = "Intro with `prolog`.",
+                epilog = "Footer with *emphasis*.",
+                parameters = parameters,
+                programName = "metalava",
+            )
+
+        assertEquals(plain, styled.stripAnsiEscapes())
+        assertTrue(styled.contains(stylingTerminal.colorize("`prolog`", TerminalColor.CYAN)))
+        assertTrue(styled.contains(stylingTerminal.colorize("`code`", TerminalColor.CYAN)))
+        assertTrue(styled.contains(stylingTerminal.bold("bold")))
+        assertTrue(styled.contains(stylingTerminal.colorize("`inline`", TerminalColor.CYAN)))
+        assertTrue(styled.contains(stylingTerminal.italic("emphasis")))
     }
 }
