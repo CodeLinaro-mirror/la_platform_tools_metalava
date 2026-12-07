@@ -202,4 +202,69 @@ class HelpTextWrapperTest {
             wrap("text", width = 4, initialIndent = "  ", subsequentIndent = "    ")
         }
     }
+
+    @Test
+    fun `closes and reopens active ANSI styling and OSC 8 hyperlinks across line breaks`() {
+        val linkTerminal = createTerminal(color = true, hyperlinks = true)
+        val url = "https://example.com"
+        val styledLink =
+            TerminalStyleBuilder(linkTerminal)
+                .withStyle(TerminalStyle(underline = true, foreground = TerminalColor.BLUE)) {
+                    withHyperlink(url) { append("alpha beta gamma delta") }
+                }
+                .build()
+
+        val wrapped = wrap(styledLink, width = 14, initialIndent = "  ", subsequentIndent = "  ")
+        assertEquals("  alpha beta\n  gamma delta", wrapped.stripAnsiEscapes())
+        assertEquals(
+            "  \u001B[34;4m\u001B]8;;$url\u001B\\alpha beta\u001B]8;;\u001B\\\u001B[0m\n" +
+                "  \u001B[34;4m\u001B]8;;$url\u001B\\gamma delta\u001B]8;;\u001B\\\u001b[0m",
+            wrapped,
+        )
+    }
+
+    @Test
+    fun `closes and reopens active styling and hyperlinks across HARD_NEWLINE and paragraphs`() {
+        val linkTerminal = createTerminal(color = true, hyperlinks = true)
+        val url = "https://example.com"
+        val open = "\u001B[34;4m\u001B]8;;$url\u001B\\"
+        val close = "\u001B]8;;\u001B\\\u001B[0m"
+        fun styled(body: String): String =
+            TerminalStyleBuilder(linkTerminal)
+                .withStyle(TerminalStyle(underline = true, foreground = TerminalColor.BLUE)) {
+                    withHyperlink(url) { append(body) }
+                }
+                .build()
+
+        val withHardBreaks =
+            wrap(
+                styled("one${HARD_NEWLINE}two${HARD_NEWLINE}${HARD_NEWLINE}three"),
+                width = 40,
+                initialIndent = "  ",
+                subsequentIndent = "  ",
+            )
+        assertEquals("  one\n  two\n\n  three", withHardBreaks.stripAnsiEscapes())
+        assertEquals(
+            "  ${open}one$close\n  ${open}two$close\n\n  ${open}three\u001B]8;;\u001B\\\u001b[0m",
+            withHardBreaks,
+        )
+
+        val multiParagraph =
+            wrap(
+                styled("first line\n\nsecond paragraph wraps"),
+                width = 18,
+                initialIndent = "  ",
+                subsequentIndent = "  ",
+            )
+        assertEquals(
+            "  first line\n\n  second paragraph\n  wraps",
+            multiParagraph.stripAnsiEscapes()
+        )
+        assertEquals(
+            "  ${open}first line$close\n\n" +
+                "  ${open}second paragraph$close\n" +
+                "  ${open}wraps\u001B]8;;\u001B\\\u001b[0m",
+            multiParagraph,
+        )
+    }
 }
