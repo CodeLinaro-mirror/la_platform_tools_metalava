@@ -39,7 +39,9 @@ const val ARG_REPEAT_ERRORS_MAX = "--repeat-errors-max"
  *
  * Extending [EarlyOptions] solves both of those issues.
  */
-class CommonOptions : EarlyOptions() {
+class CommonOptions(
+    private val isUnderTest: Boolean = false,
+) : EarlyOptions() {
 
     /**
      * Per-parse cache for [unsafeTerminal], keyed by [Context] identity so eager `--color` /
@@ -63,8 +65,8 @@ class CommonOptions : EarlyOptions() {
                 help =
                     """
                         Determine whether to use terminal capabilities to colorize and otherwise
-                        style the output. (default: true if ${"$"}TERM starts with `xterm` or
-                        ${"$"}COLORTERM is set)
+                        style the output. (default: auto-detected for interactive terminals; honors
+                        ${"$"}NO_COLOR and ${"$"}FORCE_COLOR)
                     """
                         .trimIndent(),
 
@@ -100,14 +102,10 @@ class CommonOptions : EarlyOptions() {
                 null
             }
 
-        configuredTerminal
-            ?: run {
-                val colorDefaultValue: Boolean =
-                    System.getenv("TERM")?.startsWith("xterm")
-                        ?: (System.getenv("COLORTERM") != null)
-
-                if (colorDefaultValue) stylingTerminal else plainTerminal
-            }
+        val colorOverride = configuredTerminal?.supportsStyling
+        val env: (String) -> String? = if (isUnderTest) ({ null }) else System::getenv
+        val interactive = !isUnderTest && System.console() != null
+        detectTerminal(env = env, isInteractive = interactive, colorOverride = colorOverride)
     }
 
     @Suppress("unused")

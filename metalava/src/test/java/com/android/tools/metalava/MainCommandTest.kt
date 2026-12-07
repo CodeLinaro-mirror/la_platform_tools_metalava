@@ -35,7 +35,7 @@ import org.junit.Test
 class MainCommandTest :
     BaseCommandTest<MainCommand>({ executionEnvironment ->
         MainCommand(
-            commonOptions = CommonOptions(),
+            commonOptions = CommonOptions(isUnderTest = executionEnvironment.isUnderTest()),
             executionEnvironment = executionEnvironment,
         )
     }) {

@@ -37,7 +37,10 @@ abstract class BaseMultiSurfaceCommandTest :
         // `single-surface` can only be run as a subcommand of `multi-surface`
         MultiSurfaceCommand()
             .subcommands(
-                SingleSurfaceCommand(commonOptions = CommonOptions(), executionEnvironment = it)
+                SingleSurfaceCommand(
+                    commonOptions = CommonOptions(isUnderTest = it.isUnderTest()),
+                    executionEnvironment = it,
+                )
             )
     }) {
 
