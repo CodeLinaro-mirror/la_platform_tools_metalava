@@ -19,11 +19,11 @@ package com.android.tools.metalava.model.turbine
 import androidx.tracing.Tracer
 import com.android.tools.metalava.model.ClassPathResolver
 import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.api.SelectedApi
 import com.android.tools.metalava.model.item.DefaultCodebase
 import com.android.tools.metalava.model.multiplatform.MultiplatformCodebase
 import com.android.tools.metalava.model.source.AbstractSourceParser
+import com.android.tools.metalava.model.source.PackageFilter
 import java.io.File
 
 internal class TurbineSourceParser(

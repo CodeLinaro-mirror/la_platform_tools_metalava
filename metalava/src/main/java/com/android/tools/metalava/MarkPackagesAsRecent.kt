@@ -17,10 +17,10 @@
 package com.android.tools.metalava
 
 import com.android.tools.metalava.model.Item
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.visitors.ApiSurfaceVisitor
 
 /**

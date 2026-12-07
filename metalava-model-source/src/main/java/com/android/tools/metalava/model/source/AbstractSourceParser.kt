@@ -19,7 +19,6 @@ package com.android.tools.metalava.model.source
 import androidx.tracing.Tracer
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
 

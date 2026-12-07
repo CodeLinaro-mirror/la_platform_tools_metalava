@@ -33,7 +33,6 @@ import com.android.tools.metalava.model.KOTLIN_DEPRECATED
 import com.android.tools.metalava.model.KOTLIN_PUBLISHED_API
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.MutableModifierList
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.ParameterItem
 import com.android.tools.metalava.model.ParameterKind
@@ -64,6 +63,7 @@ import com.android.tools.metalava.model.psi.isKotlin
 import com.android.tools.metalava.model.psi.isMappedCollectionMethod
 import com.android.tools.metalava.model.psi.kotlin.KaCodebaseAssembler.Companion.assembleMultiplatform
 import com.android.tools.metalava.model.psi.trace
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.source.toItemDocumentationFactory
 import com.android.tools.metalava.model.type.MethodFingerprint
 import com.android.tools.metalava.model.type.TypeParameterListAndFactory

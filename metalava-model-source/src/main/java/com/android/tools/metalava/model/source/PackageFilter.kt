@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-package com.android.tools.metalava.model
+package com.android.tools.metalava.model.source
 
+import com.android.tools.metalava.model.PackageItem
 import java.io.File
 import java.util.function.Predicate
 

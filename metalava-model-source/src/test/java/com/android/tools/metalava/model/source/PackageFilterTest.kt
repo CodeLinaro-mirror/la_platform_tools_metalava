@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.tools.metalava.model
+package com.android.tools.metalava.model.source
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test

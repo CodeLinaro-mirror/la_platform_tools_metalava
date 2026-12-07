@@ -35,9 +35,9 @@ import com.android.tools.metalava.cli.common.splitMultiple
 import com.android.tools.metalava.cli.common.tracer
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.text.SignatureFile
 import com.android.tools.metalava.stub.StubGenerator
 import com.android.tools.metalava.stub.StubWriterConfig
