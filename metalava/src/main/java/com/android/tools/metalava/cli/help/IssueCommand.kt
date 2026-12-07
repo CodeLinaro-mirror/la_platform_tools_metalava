@@ -18,10 +18,13 @@ package com.android.tools.metalava.cli.help
 
 import com.android.tools.metalava.cli.common.Terminal
 import com.android.tools.metalava.cli.common.TerminalColor
+import com.android.tools.metalava.cli.common.TerminalStyle
 import com.android.tools.metalava.cli.common.formatKeyValueGrid
 import com.android.tools.metalava.cli.common.formatSeverityLabel
+import com.android.tools.metalava.cli.common.renderMarkdownToTerminal
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
+import com.android.tools.metalava.cli.common.wrapHelpParagraphLine
 import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.Issues.Category
 import com.android.tools.metalava.reporter.Issues.Issue
@@ -52,9 +55,10 @@ class IssueCommand(
 }
 
 /**
- * Formats terminal help for [issue], combining structured metadata, optional companion Markdown
- * [documentation] (emitted verbatim; richer terminal Markdown rendering is deferred until Clikt 5
- * and Mordant), guideline link, and tailored suppression/configuration guidance.
+ * Formats terminal help for [issue], combining structured metadata, optional companion CommonMark
+ * [documentation] rendered via [renderMarkdownToTerminal], clickable guideline link (when OSC 8
+ * hyperlinks are enabled), and tailored suppression/configuration guidance wrapped to
+ * [Terminal.width].
  */
 internal fun formatIssueHelp(
     issue: Issue,
@@ -63,9 +67,8 @@ internal fun formatIssueHelp(
 ): String {
     val sections = mutableListOf<String>()
 
-    val headingStyle = terminal.attributes(bold = true, foreground = TerminalColor.YELLOW)
-    val urlStyle = terminal.attributes(underline = true, foreground = TerminalColor.BLUE)
-    val reset = terminal.reset()
+    val headingStyle = TerminalStyle(bold = true, foreground = TerminalColor.YELLOW)
+    val urlStyle = TerminalStyle(underline = true, foreground = TerminalColor.BLUE)
 
     // 1. Header & metadata block.
     val metadataRows = buildList {
@@ -73,69 +76,98 @@ internal fun formatIssueHelp(
         add(terminal.bold("Default Severity:") to formatSeverityLabel(issue.defaultLevel, terminal))
         issue.parent?.let { parent -> add(terminal.bold("Inherits From:") to parent.name) }
         issue.guidelineUrl?.let { url ->
-            add(terminal.bold("API Guideline:") to "$urlStyle$url$reset")
+            add(
+                terminal.bold("API Guideline:") to
+                    terminal.style(urlStyle, terminal.hyperlink(url, url))
+            )
         }
     }
-    val header = "$headingStyle${issue.name}$reset\n${formatKeyValueGrid(metadataRows)}"
+    val header = "${terminal.style(headingStyle, issue.name)}\n${formatKeyValueGrid(metadataRows)}"
     sections.add(header)
 
     // 2. Summary sentence.
-    sections.add(terminal.bold(issue.summary))
+    val summary = buildString {
+        wrapHelpParagraphLine(
+            text = terminal.bold(issue.summary),
+            sb = this,
+            width = terminal.width,
+        )
+    }
+    sections.add(summary)
 
-    // 3. Companion Markdown details (emitted verbatim when bundled).
+    // 3. Companion Markdown details rendered via CommonMarkTerminalRenderer.
     val normalizedDoc =
         documentation?.replace("\r\n", "\n")?.replace("\r", "\n")?.trim()?.ifEmpty { null }
     if (normalizedDoc != null) {
-        sections.add(normalizedDoc)
+        val renderedDoc = renderMarkdownToTerminal(normalizedDoc, terminal)
+        if (renderedDoc.isNotEmpty()) {
+            sections.add(renderedDoc)
+        }
     }
 
     // 4. Tailored suppression and configuration guidance.
     val name = issue.name
-    val suppression = buildString {
-        append(headingStyle).append("Suppression & Configuration").append(reset).append("\n")
-        when (issue.suppression) {
-            SuppressionMode.STANDARD -> {
-                append("  - ").append(terminal.bold("Annotation:")).append(" ")
-                append(terminal.colorize("@SuppressLint(\"$name\")", TerminalColor.CYAN))
-                append(" (Android), ")
-                append(terminal.colorize("@SuppressWarnings(\"$name\")", TerminalColor.CYAN))
-                append(" (Java), or ")
-                append(terminal.colorize("@Suppress(\"$name\")", TerminalColor.CYAN))
-                append(" (Kotlin)\n")
+    val suppressionRows = buildList {
+        val annotationText =
+            when (issue.suppression) {
+                SuppressionMode.STANDARD ->
+                    "${terminal.colorize("@SuppressLint(\"$name\")", TerminalColor.CYAN)} " +
+                        "(Android), " +
+                        "${terminal.colorize("@SuppressWarnings(\"$name\")", TerminalColor.CYAN)} " +
+                        "(Java), or " +
+                        "${terminal.colorize("@Suppress(\"$name\")", TerminalColor.CYAN)} (Kotlin)"
+                SuppressionMode.BASELINE_AND_CLI ->
+                    "Not supported for this issue (use baselines, CLI flags, or XML config)"
             }
-            SuppressionMode.BASELINE_AND_CLI -> {
-                append("  - ").append(terminal.bold("Annotation:")).append(" ")
-                append("Not supported for this issue (use baselines, CLI flags, or XML config)\n")
-            }
-        }
-        append("  - ").append(terminal.bold("Baseline:")).append("   ")
+        add("Annotation:" to annotationText)
+
         val categoryBaselines = categoryBaselineFlags(issue.category)
-        if (categoryBaselines != null) {
-            append(terminal.colorize(categoryBaselines.first, TerminalColor.CYAN))
-            append(" / ")
-            append(terminal.colorize(categoryBaselines.second, TerminalColor.CYAN))
-            append(" (or ")
-            append(terminal.colorize("--baseline", TerminalColor.CYAN))
-            append(" / ")
-            append(terminal.colorize("--update-baseline", TerminalColor.CYAN))
-            append(")\n")
-        } else {
-            append(terminal.colorize("--baseline", TerminalColor.CYAN))
-            append(" / ")
-            append(terminal.colorize("--update-baseline", TerminalColor.CYAN))
-            append("\n")
+        val baselineText =
+            if (categoryBaselines != null) {
+                "${terminal.colorize(categoryBaselines.first, TerminalColor.CYAN)} / " +
+                    "${terminal.colorize(categoryBaselines.second, TerminalColor.CYAN)} (or " +
+                    "${terminal.colorize("--baseline", TerminalColor.CYAN)} / " +
+                    "${terminal.colorize("--update-baseline", TerminalColor.CYAN)})"
+            } else {
+                "${terminal.colorize("--baseline", TerminalColor.CYAN)} / " +
+                    terminal.colorize("--update-baseline", TerminalColor.CYAN)
+            }
+        add("Baseline:" to baselineText)
+
+        val cliFlagsText =
+            listOf(
+                    "--hide $name",
+                    "--warning $name",
+                    "--error-when-new $name",
+                    "--error $name",
+                )
+                .joinToString(" | ") { terminal.colorize(it, TerminalColor.CYAN) }
+        add("CLI flags:" to cliFlagsText)
+        add(
+            "XML config:" to
+                terminal.colorize("<issue name=\"$name\" severity=\"hidden\"/>", TerminalColor.CYAN)
+        )
+    }
+    val maxLabelWidth = suppressionRows.maxOf { it.first.length }
+
+    // 4 accounts for the leading "  - " prefix; 1 is the minimum gap after the widest label.
+    val continuationIndent = " ".repeat(4 + maxLabelWidth + 1)
+    val suppression = buildString {
+        append(terminal.style(headingStyle, "Suppression & Configuration"))
+        for ((label, body) in suppressionRows) {
+            append('\n')
+            val padding = " ".repeat(maxLabelWidth - label.length + 1)
+            wrapHelpParagraphLine(
+                text = body,
+                sb = this,
+
+                // Keep at least 20 content columns so narrow terminals satisfy the wrapper's
+                // indent-width precondition.
+                width = maxOf(terminal.width, continuationIndent.length + 20),
+                initialIndent = "  - ${terminal.bold(label)}$padding",
+                subsequentIndent = continuationIndent,
+            )
         }
-        append("  - ").append(terminal.bold("CLI flags:")).append("  ")
-        append(terminal.colorize("--hide $name", TerminalColor.CYAN))
-        append(" | ")
-        append(terminal.colorize("--warning $name", TerminalColor.CYAN))
-        append(" | ")
-        append(terminal.colorize("--error-when-new $name", TerminalColor.CYAN))
-        append(" | ")
-        append(terminal.colorize("--error $name", TerminalColor.CYAN))
-        append("\n")
-        append("  - ").append(terminal.bold("XML config:")).append(" ")
-        append(terminal.colorize("<issue name=\"$name\" severity=\"hidden\"/>", TerminalColor.CYAN))
     }
     sections.add(suppression)
 

@@ -17,7 +17,9 @@
 package com.android.tools.metalava.cli.help
 
 import com.android.tools.metalava.cli.common.BaseCommandTest
+import com.android.tools.metalava.cli.common.createTerminal
 import com.android.tools.metalava.cli.common.plainTerminal
+import com.android.tools.metalava.cli.common.stripAnsiEscapes
 import com.android.tools.metalava.cli.common.stylingTerminal
 import com.android.tools.metalava.reporter.IssueProvider
 import com.android.tools.metalava.reporter.IssueRegistry
@@ -89,22 +91,31 @@ class IssueCommandTest :
 
                     Missing explicit nullability annotation on public API
 
-                    ## Why This Matters
+                    Why This Matters
 
                     Unannotated Java types become platform types in Kotlin.
 
                     Suppression & Configuration
-                      - Annotation: @SuppressLint("DocumentedLintIssue") (Android), @SuppressWarnings("DocumentedLintIssue") (Java), or @Suppress("DocumentedLintIssue") (Kotlin)
+                      - Annotation: @SuppressLint("DocumentedLintIssue") (Android), @SuppressWarnings("DocumentedLintIssue") (Java), or
+                                    @Suppress("DocumentedLintIssue") (Kotlin)
                       - Baseline:   --baseline:api-lint / --update-baseline:api-lint (or --baseline / --update-baseline)
-                      - CLI flags:  --hide DocumentedLintIssue | --warning DocumentedLintIssue | --error-when-new DocumentedLintIssue | --error DocumentedLintIssue
+                      - CLI flags:  --hide DocumentedLintIssue | --warning DocumentedLintIssue | --error-when-new DocumentedLintIssue |
+                                    --error DocumentedLintIssue
                       - XML config: <issue name="DocumentedLintIssue" severity="hidden"/>
                 """
                     .trimIndent()
             )
 
         val styled = formatIssueHelp(SampleIssues.DOCUMENTED_LINT_ISSUE, doc, stylingTerminal)
-        assertThat(styled).contains("\u001B[")
-        assertThat(styled.replace(Regex("\u001B\\[[0-9;]*m"), "")).isEqualTo(plain)
+        assertThat(styled).contains("\u001B[33;1mWhy This Matters\u001b[0m")
+        assertThat(styled.stripAnsiEscapes()).isEqualTo(plain)
+
+        val linkTerminal = createTerminal(color = true, hyperlinks = true)
+        val linked = formatIssueHelp(SampleIssues.DOCUMENTED_LINT_ISSUE, doc, linkTerminal)
+        val guidelineUrl = SampleIssues.DOCUMENTED_LINT_ISSUE.guidelineUrl!!
+        assertThat(linked)
+            .contains("\u001B]8;;$guidelineUrl\u001B\\$guidelineUrl\u001B]8;;\u001B\\")
+        assertThat(linked.stripAnsiEscapes()).isEqualTo(plain)
     }
 
     @Test
@@ -123,8 +134,10 @@ class IssueCommandTest :
 
                     Suppression & Configuration
                       - Annotation: Not supported for this issue (use baselines, CLI flags, or XML config)
-                      - Baseline:   --baseline:compatibility:released / --update-baseline:compatibility:released (or --baseline / --update-baseline)
-                      - CLI flags:  --hide CompatChildIssue | --warning CompatChildIssue | --error-when-new CompatChildIssue | --error CompatChildIssue
+                      - Baseline:   --baseline:compatibility:released / --update-baseline:compatibility:released (or --baseline /
+                                    --update-baseline)
+                      - CLI flags:  --hide CompatChildIssue | --warning CompatChildIssue | --error-when-new CompatChildIssue | --error
+                                    CompatChildIssue
                       - XML config: <issue name="CompatChildIssue" severity="hidden"/>
                 """
                     .trimIndent()
@@ -144,14 +157,16 @@ class IssueCommandTest :
 
                     Missing explicit nullability annotation on public API
 
-                    ## Why This Matters
+                    Why This Matters
 
                     Unannotated Java types become platform types in Kotlin.
 
                     Suppression & Configuration
-                      - Annotation: @SuppressLint("DocumentedLintIssue") (Android), @SuppressWarnings("DocumentedLintIssue") (Java), or @Suppress("DocumentedLintIssue") (Kotlin)
+                      - Annotation: @SuppressLint("DocumentedLintIssue") (Android), @SuppressWarnings("DocumentedLintIssue") (Java), or
+                                    @Suppress("DocumentedLintIssue") (Kotlin)
                       - Baseline:   --baseline:api-lint / --update-baseline:api-lint (or --baseline / --update-baseline)
-                      - CLI flags:  --hide DocumentedLintIssue | --warning DocumentedLintIssue | --error-when-new DocumentedLintIssue | --error DocumentedLintIssue
+                      - CLI flags:  --hide DocumentedLintIssue | --warning DocumentedLintIssue | --error-when-new DocumentedLintIssue |
+                                    --error DocumentedLintIssue
                       - XML config: <issue name="DocumentedLintIssue" severity="hidden"/>
                 """
                     .trimIndent()
