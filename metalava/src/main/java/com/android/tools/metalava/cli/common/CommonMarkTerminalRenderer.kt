@@ -24,7 +24,9 @@ import org.commonmark.node.Emphasis
 import org.commonmark.node.FencedCodeBlock
 import org.commonmark.node.HardLineBreak
 import org.commonmark.node.Heading
+import org.commonmark.node.Image
 import org.commonmark.node.IndentedCodeBlock
+import org.commonmark.node.Link
 import org.commonmark.node.ListBlock
 import org.commonmark.node.ListItem
 import org.commonmark.node.Node
@@ -53,7 +55,10 @@ private val EMPHASIS_STYLE = TerminalStyle(italic = true)
 /** Terminal style applied to strongly emphasized inline spans. */
 private val STRONG_STYLE = TerminalStyle(bold = true)
 
-/** Terminal style applied to secondary chrome such as code block language labels. */
+/** Terminal style applied to CommonMark link labels. */
+private val LINK_STYLE = TerminalStyle(underline = true, foreground = TerminalColor.BLUE)
+
+/** Terminal style applied to secondary chrome such as language labels and fallback URLs. */
 private val DIM_STYLE = TerminalStyle(dim = true)
 
 /** Leading indent prepended to each non-empty line of a code block and its language label. */
@@ -226,12 +231,15 @@ private class BlockRenderer(
                 val style = if (node.level <= 2) HEADING_MAJOR_STYLE else HEADING_MINOR_STYLE
                 val text =
                     TerminalStyleBuilder(terminal)
-                        .withStyle(style) { renderInlines(node, this) }
+                        .withStyle(style) { renderInlines(node, terminal, this) }
                         .build()
                 appendWrapped(text, firstPrefix, restPrefix)
             }
             is Paragraph -> {
-                val text = TerminalStyleBuilder(terminal).also { renderInlines(node, it) }.build()
+                val text =
+                    TerminalStyleBuilder(terminal)
+                        .also { renderInlines(node, terminal, it) }
+                        .build()
                 appendWrapped(text, firstPrefix, restPrefix)
             }
             is FencedCodeBlock -> {
@@ -450,10 +458,10 @@ private class BlockRenderer(
 }
 
 /**
- * Walks [parent]'s inline children and writes styled text into [builder], encoding hard line breaks
- * with [HARD_NEWLINE].
+ * Walks [parent]'s inline children and writes styled text (with optional OSC 8 hyperlinks based on
+ * [terminal]) into [builder], encoding hard line breaks with [HARD_NEWLINE].
  */
-private fun renderInlines(parent: Node, builder: TerminalStyleBuilder) {
+private fun renderInlines(parent: Node, terminal: Terminal, builder: TerminalStyleBuilder) {
     val visitor =
         object : AbstractVisitor() {
             override fun visit(text: Text) {
@@ -480,6 +488,51 @@ private fun renderInlines(parent: Node, builder: TerminalStyleBuilder) {
             override fun visit(hardLineBreak: HardLineBreak) {
                 builder.append(HARD_NEWLINE)
             }
+
+            override fun visit(link: Link) {
+                val destination = link.destination.orEmpty()
+                val hasLabel = link.firstChild != null
+                if (!hasLabel && destination.isEmpty()) return
+                val plainLabel = if (hasLabel) collectPlainText(link) else destination
+                builder.withStyle(LINK_STYLE) {
+                    if (destination.isNotEmpty()) {
+                        withHyperlink(destination) {
+                            if (hasLabel) visitChildren(link) else append(destination)
+                        }
+                    } else {
+                        visitChildren(link)
+                    }
+                }
+
+                // Append the URL only when OSC 8 hyperlinks are unavailable and the label differs
+                // from the destination (avoiding duplicate output for web and email autolinks).
+                if (
+                    destination.isNotEmpty() &&
+                        plainLabel != destination &&
+                        plainLabel != destination.removePrefix("mailto:") &&
+                        !terminal.hyperlinks
+                ) {
+                    builder.append(" (")
+                    builder.withStyle(DIM_STYLE) { append(destination) }
+                    builder.append(')')
+                }
+            }
+
+            override fun visit(image: Image) {
+                val alt = collectPlainText(image)
+                val destination = image.destination.orEmpty()
+
+                // Terminals cannot display inline images, so surface alt text and/or the URL.
+                when {
+                    alt.isNotEmpty() && destination.isNotEmpty() -> {
+                        builder.append(alt).append(" (")
+                        builder.withStyle(DIM_STYLE) { append(destination) }
+                        builder.append(')')
+                    }
+                    alt.isNotEmpty() -> builder.append(alt)
+                    destination.isNotEmpty() -> builder.append(destination)
+                }
+            }
         }
     var child = parent.firstChild
     while (child != null) {
@@ -501,4 +554,34 @@ private fun formatInlineCodeSpan(literal: String): String {
             literal.endsWith('`') ||
             (literal.startsWith(' ') && literal.endsWith(' ') && literal.any { it != ' ' })
     return if (needsPadding) "$fence $literal $fence" else "$fence$literal$fence"
+}
+
+/**
+ * Concatenates unstyled inline text under [node], flattening line breaks to spaces, for autolink
+ * comparison and image alt text.
+ */
+private fun collectPlainText(node: Node): String = buildString {
+    val visitor =
+        object : AbstractVisitor() {
+            override fun visit(text: Text) {
+                append(text.literal)
+            }
+
+            override fun visit(code: Code) {
+                append(code.literal)
+            }
+
+            override fun visit(softLineBreak: SoftLineBreak) {
+                append(' ')
+            }
+
+            override fun visit(hardLineBreak: HardLineBreak) {
+                append(' ')
+            }
+        }
+    var child = node.firstChild
+    while (child != null) {
+        child.accept(visitor)
+        child = child.next
+    }
 }

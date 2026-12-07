@@ -276,6 +276,58 @@ class CommonMarkTerminalRendererTest {
     }
 
     @Test
+    fun `renders autolinks and labeled links with and without OSC 8 hyperlinks`() {
+        val markdown =
+            "See <https://example.com/auto> and [the guide](https://example.com/guide) now."
+
+        val plain = renderMarkdownToTerminal(markdown, plainTerminal)
+        val styledNoLinks = renderMarkdownToTerminal(markdown, stylingTerminal)
+        val linkTerminal = createTerminal(color = true, hyperlinks = true)
+        val styledLinks = renderMarkdownToTerminal(markdown, linkTerminal)
+
+        assertThat(plain)
+            .isEqualTo(
+                "See https://example.com/auto and the guide (https://example.com/guide) now."
+            )
+        assertThat(styledNoLinks.stripAnsiEscapes()).isEqualTo(plain)
+        assertThat(styledLinks.stripAnsiEscapes())
+            .isEqualTo("See https://example.com/auto and the guide now.")
+        assertThat(styledLinks)
+            .contains("\u001B]8;;https://example.com/guide\u001B\\the guide\u001B]8;;\u001B\\")
+    }
+
+    @Test
+    fun `renders empty link labels, email autolinks, and images`() {
+        val markdown =
+            "Empty [](https://example.com/e), mail <user@example.com>, " +
+                "[Contact](mailto:user@example.com), " +
+                "images ![*alt* `code`](https://example.com/a.png), ![only alt](), and ![](https://example.com/b.png)."
+
+        val plain = renderMarkdownToTerminal(markdown, plainTerminal, width = 200)
+        val styled = renderMarkdownToTerminal(markdown, stylingTerminal, width = 200)
+        val linkTerminal = createTerminal(color = true, hyperlinks = true)
+        val linked = renderMarkdownToTerminal(markdown, linkTerminal, width = 200)
+
+        assertThat(plain)
+            .isEqualTo(
+                "Empty https://example.com/e, mail user@example.com, " +
+                    "Contact (mailto:user@example.com), " +
+                    "images alt code (https://example.com/a.png), only alt, and https://example.com/b.png."
+            )
+        assertThat(styled.stripAnsiEscapes()).isEqualTo(plain)
+        assertThat(styled).contains("(\u001B[2mhttps://example.com/a.png\u001b[0m)")
+        assertThat(linked.stripAnsiEscapes())
+            .isEqualTo(
+                "Empty https://example.com/e, mail user@example.com, Contact, " +
+                    "images alt code (https://example.com/a.png), only alt, and https://example.com/b.png."
+            )
+        assertThat(linked)
+            .contains(
+                "\u001B]8;;https://example.com/e\u001B\\https://example.com/e\u001B]8;;\u001B\\"
+            )
+    }
+
+    @Test
     fun `supports distinct initialIndent and subsequentIndent across multiple blocks`() {
         val markdown =
             """
