@@ -45,5 +45,3 @@ const val RECENTLY_NONNULL = "androidx.annotation.RecentlyNonNull"
 
 const val ANDROIDX_INT_RANGE = "androidx.annotation.IntRange"
 const val ANDROIDX_FLOAT_RANGE = "androidx.annotation.FloatRange"
-
-const val ANDROIDX_COMPOSABLE = "androidx.compose.runtime.Composable"

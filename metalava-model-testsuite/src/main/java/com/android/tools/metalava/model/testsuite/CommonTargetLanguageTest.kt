@@ -17,7 +17,6 @@
 package com.android.tools.metalava.model.testsuite
 
 import com.android.tools.lint.checks.infrastructure.TestFiles.base64gzip
-import com.android.tools.metalava.model.ANDROIDX_COMPOSABLE
 import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.TargetLanguageSet
@@ -29,6 +28,9 @@ import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+
+/** Fully-qualified name of Compose's `@Composable` annotation. */
+private const val ANDROIDX_COMPOSABLE = "androidx.compose.runtime.Composable"
 
 /**
  * Tests the target languages of items.
