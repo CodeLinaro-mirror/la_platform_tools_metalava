@@ -53,7 +53,6 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
     private fun parseMarkdown(
         rawMarkdown: String,
         flagActions: Map<String, ApiFlagAction> = emptyMap(),
-        flagStateSpans: List<FlagStateSpan> = emptyList(),
         expectedIssues: String = "",
     ): Pair<MarkdownContent, TestDocCommentContext> {
         val raw = rawMarkdown.trimIndent()
@@ -61,10 +60,12 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
         val context = createDocContext(raw, flagActions = flagActions)
         val normReporter = norm.wrapReporter(context.reporter)
         val expanded =
-            ExpandedMarkdown(
+            MarkdownIfEvaluator.evaluate(
+                context = context,
                 text = norm.text,
-                offsetMap = ExpandedOffsetMap.identity(0),
-                flagStateSpans = flagStateSpans,
+                startInclusive = 0,
+                endExclusive = norm.text.length,
+                normalizedReporter = normReporter,
             )
         val content =
             CommonMarkParser.parseDocument(
@@ -169,15 +170,15 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
     }
 
     @Test
-    fun `propagates FlagStateSpans to JEP 467 links and native {@link} tags`() {
-        val expectedFlagState = FlagState.additionFlag("Flags.NEW", ApiFlagAction.KEEP)
-        val body = "See [NewClass] and {@link OtherClass}."
+    fun `propagates {@if} FlagStateSpans to JEP 467 links and native {@link} tags`() {
         val (doc, ctx) =
             parseMarkdown(
-                "/// $body",
+                """
+                    /// {@if (flag(Flags.NEW)) {See [NewClass] and {@link OtherClass}.}}
+                """,
                 flagActions = mapOf("Flags.NEW" to ApiFlagAction.KEEP),
-                flagStateSpans = listOf(FlagStateSpan(0, body.length, expectedFlagState)),
             )
+        val expectedFlagState = FlagState.additionFlag("Flags.NEW", ApiFlagAction.KEEP)
         assertEquals(
             listOf(
                 "resolved.NewClass" to expectedFlagState,
@@ -228,17 +229,13 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
     @Test
     fun `projects FlagStateSpans across non-contiguous blockquote buffers for inline tags`() {
         val flagB = FlagState.additionFlag("Flags.B", ApiFlagAction.KEEP)
-        val normQuote = "> {@link\n> NewClass}"
-        val refStart = normQuote.indexOf("NewClass")
         val (doc, ctx) =
             parseMarkdown(
                 """
                     /// > {@link
-                    /// > NewClass}
+                    /// > {@if (flag(Flags.B)) {NewClass}}}
                 """,
                 flagActions = mapOf("Flags.B" to ApiFlagAction.KEEP),
-                flagStateSpans =
-                    listOf(FlagStateSpan(refStart, refStart + "NewClass".length, flagB)),
             )
         assertEquals(listOf("resolved.NewClass" to flagB), ctx.checkedReferences)
         val quote = assertIs<BlockQuote>(doc.document.childList().single())
@@ -845,14 +842,12 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
     @Test
     fun `trims whitespace in JEP 467 reference targets for flag state and diagnostics`() {
         val flagA = FlagState.additionFlag("Flags.A", ApiFlagAction.KEEP)
-        val refText = "[ NewClass ]"
-        val refStart = refText.indexOf("NewClass")
         val (_, flagCtx) =
             parseMarkdown(
-                "/// $refText",
+                """
+                    /// [ {@if (flag(Flags.A)) {NewClass}} ]
+                """,
                 flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP),
-                flagStateSpans =
-                    listOf(FlagStateSpan(refStart, refStart + "NewClass".length, flagA)),
             )
         assertEquals(listOf("resolved.NewClass" to flagA), flagCtx.checkedReferences)
 

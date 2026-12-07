@@ -18,11 +18,14 @@ package com.android.tools.metalava.model.source.markdown
 
 import com.android.tools.metalava.model.api.flags.ApiFlagAction
 import com.android.tools.metalava.model.api.flags.FlagState
+import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
 import com.android.tools.metalava.model.source.doc.BaseDocCommentTest
 import com.android.tools.metalava.model.source.doc.TestDocCommentContext
 import com.android.tools.metalava.model.source.javadoc.FlagStateSpan
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.markdown.GfmTableBlock.TableAlignment
+import java.io.PrintWriter
+import java.io.StringWriter
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -60,22 +63,30 @@ import org.junit.Test
  * here so any upgrade or version skew surfaces immediately.
  */
 class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
-    /** Normalize a raw `///` comment and parse via [CommonMarkParser]. */
+    /** Normalize a raw `///` comment, evaluate `{@if}`, and parse via [CommonMarkParser]. */
     private fun parseMarkdown(
         rawComment: String,
         expectedIssues: String = "",
         flagActions: Map<String, ApiFlagAction> = emptyMap(),
-        flagStateSpans: List<FlagStateSpan> = emptyList(),
+        invalidReferences: Map<String, ReferenceCheckResult.Invalid> = emptyMap(),
     ): Pair<MarkdownContent, TestDocCommentContext> {
         val raw = rawComment.trimIndent()
-        val context = createDocContext(raw, flagActions = flagActions)
+        val baseContext = createDocContext(raw, flagActions = flagActions)
+        val context =
+            TestDocCommentContext(
+                reporter = baseContext.reporter,
+                flagActions = flagActions,
+                invalidReferences = invalidReferences,
+            )
         val normalized = NormalizedMarkdownText.normalize(raw)
         val normReporter = normalized.wrapReporter(context.reporter)
         val expanded =
-            ExpandedMarkdown(
+            MarkdownIfEvaluator.evaluate(
+                context = context,
                 text = normalized.text,
-                offsetMap = ExpandedOffsetMap.identity(0),
-                flagStateSpans = flagStateSpans,
+                startInclusive = 0,
+                endExclusive = normalized.text.length,
+                normalizedReporter = normReporter,
             )
         val content =
             CommonMarkParser.parseDocument(
@@ -606,41 +617,39 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
         val heading = assertIs<Heading>(doc.document.childList()[1])
         assertEquals(1, heading.level)
 
-        // Verify exact `sourceRange` spans after `\|` for lossless `PRESERVE` span-patching.
-        val (patchDoc, _) =
+        // Verify `PRESERVE` mode span-patching after `\|` does not shift or corrupt output.
+        val hiddenMap =
+            mapOf("resolved.Secret" to ReferenceCheckResult.Hidden(isPublicOrProtected = true))
+        val (patchDoc, patchCtx) =
             parseMarkdown(
                 """
                     /// | Col |
                     /// | --- |
                     /// | a \| b [Secret] and [Foo] |
-                """
+                """,
+                invalidReferences = hiddenMap,
             )
-        val patchTable = assertIs<GfmTableBlock>(patchDoc.document.childList().single())
-        val patchRefs =
-            patchTable.bodyRowCells()[0][0].childList().filterIsInstance<CodeReferenceNode>()
-        assertEquals(2, patchRefs.size)
+        val sw = StringWriter()
+        MarkdownCommentPrinter(PrintWriter(sw), patchCtx).printMarkdown(patchDoc)
         assertEquals(
-            "[Secret]",
-            patchDoc.expandedSource.substring(patchRefs[0].expandedSourceRange())
-        )
-        assertEquals("[Foo]", patchDoc.expandedSource.substring(patchRefs[1].expandedSourceRange()))
-
-        // Verify `FlagStateSpan` projection after `\|` is exact.
-        val flagRaw =
             """
                 /// | Col |
                 /// | --- |
-                /// | a \| b [FlaggedFoo] |
+                /// | a \| b ERROR\[hidden: Secret\] and [`Foo`][resolved.Foo] |
             """
-                .trimIndent()
-        val flagNorm = NormalizedMarkdownText.normalize(flagRaw)
-        val refStart = flagNorm.text.indexOf("[FlaggedFoo]")
+                .trimIndent(),
+            sw.toString().trimEnd('\n'),
+        )
+
+        // Verify `FlagStateSpan` projection after `\|` is exact.
         val (flagDoc, flagCtx) =
             parseMarkdown(
-                flagRaw,
+                """
+                    /// | Col |
+                    /// | --- |
+                    /// | a \| b {@if (flag(Flags.A)) {[FlaggedFoo]}} |
+                """,
                 flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP),
-                flagStateSpans =
-                    listOf(FlagStateSpan(refStart, refStart + "[FlaggedFoo]".length, flagA)),
             )
         assertEquals(listOf("resolved.FlaggedFoo" to flagA), flagCtx.checkedReferences)
         assertIs<GfmTableBlock>(flagDoc.document.childList().single())
@@ -844,6 +853,8 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
 
     @Test
     fun `preserves blank lines inside multi-line Javadoc inline tags across paragraphs, quotes, and lists`() {
+        // Top-level multi-line `{@code ...}` with blank lines stays in a single paragraph without
+        // spurious `UnclosedInlineTag`.
         val (topDoc, _) =
             parseMarkdown(
                 """
@@ -876,6 +887,7 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
             assertIs<Text>(p2.childList().single()).literal,
         )
 
+        // Blockquote multi-line `{@code ...}` keeps exact offsets and does not leak `>` markers.
         val (quoteDoc, _) =
             parseMarkdown(
                 """
@@ -893,6 +905,8 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
             quoteDoc.expandedSource.substring(quoteTag.expandedSourceRange())
         )
 
+        // Tight bullet list with blank indented line inside `{@code ...}` stays tight with no
+        // leaked indentation.
         val (listDoc, _) =
             parseMarkdown(
                 """
@@ -909,6 +923,8 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
         val listTag = assertIs<JavadocInlineTagNode>(listPara.childList().single())
         assertEquals("\n\nfoo", assertIs<JavadocText>(listTag.inlineTag.content).contents)
 
+        // Unclosed inline tag interrupted by next list item stays unclosed and marks the list
+        // loose.
         val (unclosedListDoc, _) =
             parseMarkdown(
                 """
@@ -925,6 +941,8 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
         assertFalse(unclosedList.isTight)
         assertEquals(2, unclosedList.childList().size)
 
+        // Counterfactuals: link-ref-def titles, multi-line code spans, raw braces in inline tags,
+        // and literal `\uE000` characters are unaffected.
         val (peeledDefDoc, _) =
             parseMarkdown(
                 """
@@ -980,6 +998,8 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
         val puaTag = assertIs<JavadocInlineTagNode>(puaPara.childList()[1])
         assertEquals("\na\n\n\uE000 b", assertIs<JavadocText>(puaTag.inlineTag.content).contents)
 
+        // Tab-stop nested blockquote with multi-line backtick + `{@code`: synthetic blank sentinel
+        // must never leak into the resulting `CodeSpan`.
         val (tabQuoteDoc, _) =
             parseMarkdown(
                 """
@@ -1091,6 +1111,84 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `preserves link-reference-definition-shaped text inside rich inline tag bodies`() {
+        val (singleDoc, singleCtx) =
+            parseMarkdown(
+                """
+                    /// {@summary [Foo]: bar}
+                """,
+            )
+        assertEquals(listOf("resolved.Foo" to FlagState.NONE), singleCtx.checkedReferences)
+        val singleTag =
+            assertIs<JavadocInlineTagNode>(
+                assertIs<Paragraph>(singleDoc.document.childList().single()).childList().single()
+            )
+        val singleRich = assertIs<MarkdownContent>(singleTag.inlineTag.content)
+        val singleInlines =
+            assertIs<Paragraph>(singleRich.document.childList().single()).childList()
+        val singleRef = assertIs<CodeReferenceNode>(singleInlines[0])
+        assertEquals("Foo", singleRef.tagData.effectiveSourceReference)
+        assertEquals(": bar", assertIs<Text>(singleInlines[1]).literal)
+
+        val (multiDoc, multiCtx) =
+            parseMarkdown(
+                """
+                    /// {@summary
+                    /// [Foo]: https://example.com
+                    /// See [Foo]}
+                """,
+            )
+        assertEquals(
+            listOf("resolved.Foo" to FlagState.NONE, "resolved.Foo" to FlagState.NONE),
+            multiCtx.checkedReferences,
+        )
+        val multiTag =
+            assertIs<JavadocInlineTagNode>(
+                assertIs<Paragraph>(multiDoc.document.childList().single()).childList().single()
+            )
+        val multiRich = assertIs<MarkdownContent>(multiTag.inlineTag.content)
+        val multiInlines = assertIs<Paragraph>(multiRich.document.childList().single()).childList()
+        assertEquals(2, multiInlines.filterIsInstance<CodeReferenceNode>().size)
+        assertTrue(multiInlines.none { it is Link })
+    }
+
+    @Test
+    fun `resolves image reference links and gates outer LinkReferenceDefinitions inside rich inline tags`() {
+        val (doc, ctx) =
+            parseMarkdown(
+                """
+                    /// {@summary See ![logo][img] and ![logo][   ] and ![Missing]}
+                    ///
+                    /// Outer ![logo][   ] and ![Missing].
+                    ///
+                    /// [img]: https://example.com/logo.png "Logo"
+                    /// [logo]: https://example.com/fallback.png "Fallback"
+                """,
+            )
+        // Images never trigger JEP 467 code reference resolution.
+        assertEquals(emptyList(), ctx.checkedReferences)
+        assertEquals(2, doc.document.childList().size)
+
+        val tag =
+            assertIs<JavadocInlineTagNode>(
+                assertIs<Paragraph>(doc.document.childList()[0]).childList().single()
+            )
+        val rich = assertIs<MarkdownContent>(tag.inlineTag.content)
+        val richInlines = assertIs<Paragraph>(rich.document.childList().single()).childList()
+        val richImages = richInlines.filterIsInstance<Image>()
+        assertEquals(2, richImages.size)
+        assertEquals("https://example.com/logo.png", richImages[0].destination)
+        assertEquals("Logo", richImages[0].title)
+        assertEquals("https://example.com/fallback.png", richImages[1].destination)
+        assertEquals("Fallback", richImages[1].title)
+
+        val outerInlines = assertIs<Paragraph>(doc.document.childList()[1]).childList()
+        val outerImage = outerInlines.filterIsInstance<Image>().single()
+        assertEquals("https://example.com/fallback.png", outerImage.destination)
+        assertEquals("Fallback", outerImage.title)
+    }
+
+    @Test
     fun `handles backslash-escaped inline tag starts and Type 6 EOL HTML blocks in GfmTableBlockParser`() {
         val (escapedDoc, _) =
             parseMarkdown(
@@ -1128,6 +1226,72 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `folds Unicode sharp-s link labels identically to CommonMark inside rich inline tags`() {
+        val (doc, ctx) =
+            parseMarkdown(
+                """
+                    /// {@summary See [${"\u1E9E"}] and [${"\u00DF"}]}
+                    ///
+                    /// [SS]: https://example.com "SharpS"
+                """,
+            )
+        assertEquals(emptyList(), ctx.checkedReferences)
+        val tag =
+            assertIs<JavadocInlineTagNode>(
+                assertIs<Paragraph>(doc.document.childList().single()).childList().single()
+            )
+        val rich = assertIs<MarkdownContent>(tag.inlineTag.content)
+        val links =
+            assertIs<Paragraph>(rich.document.childList().single())
+                .childList()
+                .filterIsInstance<Link>()
+        assertEquals(2, links.size)
+        assertEquals(
+            listOf("https://example.com", "https://example.com"),
+            links.map { it.destination }
+        )
+    }
+
+    @Test
+    fun `does not fall back to offset 0 or leak FlagStateSpans on newline-only multi-line inline tags`() {
+        val (doc, _) =
+            parseMarkdown(
+                """
+                    /// {@if (flag(Flags.A)) {Prefix}} {@summary
+                    /// }
+                """,
+                flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP),
+            )
+        val para = assertIs<Paragraph>(doc.document.childList().single())
+        val tag = assertIs<JavadocInlineTagNode>(para.childList().last())
+        val rich = assertIs<MarkdownContent>(tag.inlineTag.content)
+        assertEquals(emptyList(), rich.flagStateSpans)
+        val richPara = assertIs<Paragraph>(rich.document.childList().single())
+        val richParaRange = richPara.expandedSourceRange()
+        val tagRange = tag.expandedSourceRange()
+        assertTrue(
+            richParaRange.first >= tagRange.first,
+            "Expected bodySourceRange $richParaRange within $tagRange",
+        )
+
+        // Text-only newline-only inline tag `{@code\n}` also must not leak `FlagStateSpan` from
+        // offset 0.
+        val (codeDoc, _) =
+            parseMarkdown(
+                """
+                    /// {@if (flag(Flags.A)) {Prefix}} {@code
+                    /// }
+                """,
+                flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP),
+            )
+        val codePara = assertIs<Paragraph>(codeDoc.document.childList().single())
+        val codeTag = assertIs<JavadocInlineTagNode>(codePara.childList().last())
+        val codeText = assertIs<JavadocText>(codeTag.inlineTag.content)
+        assertEquals("\n", codeText.contents)
+        assertEquals(FlagState.NONE, codeText.flagStateForRange(0, 1))
+    }
+
+    @Test
     fun `pathological nesting and long delimiter runs complete safely within DoS bounds`() {
         // Exercises `maxOpenBlockParsers`, `maxInlineNesting` (0.33.0+), backtick memoization,
         // 999-char link label bounds, multi-line inline-tag blank-line masking, and GFM table
@@ -1144,6 +1308,8 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
         assertJavadocParserIssues("")
         assertEquals(4, doc.document.childList().size)
 
+        // 2,000 blank lines inside one `{@code ...}` and 1,000 unclosed `{@code` + 500 `}` must
+        // stay linear-time.
         val manyBlanks = "{@code\n" + "\n".repeat(2000) + "}"
         val manyBlanksCtx = createDocContext(manyBlanks)
         val manyBlanksDoc =
@@ -1204,6 +1370,7 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
         assertIs<JavadocInlineTagNode>(deepSummaryPara.childList().single())
         assertEquals(emptyList(), deepSummaryCtx.checkedReferences)
 
+        // Pathological unclosed `{@a` and unmatched backticks in GFM table rows stay O(N).
         val adversarialTable =
             "| A |\n| - |\n| " + "{@a ".repeat(2000) + "} |\n| " + "` ".repeat(2000) + "|"
         val tableCtx = createDocContext(adversarialTable)

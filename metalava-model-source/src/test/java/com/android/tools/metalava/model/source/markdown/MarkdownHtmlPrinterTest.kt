@@ -67,7 +67,14 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
                 invalidReferences = invalidReferences,
             )
         val normReporter = norm.wrapReporter(context.reporter)
-        val expanded = ExpandedMarkdown.identity(norm.text, baseNormalizedOffset = 0)
+        val expanded =
+            MarkdownIfEvaluator.evaluate(
+                context = context,
+                text = norm.text,
+                startInclusive = 0,
+                endExclusive = norm.text.length,
+                normalizedReporter = normReporter,
+            )
         val content =
             CommonMarkParser.parseDocument(
                 expandedMarkdown = expanded,
