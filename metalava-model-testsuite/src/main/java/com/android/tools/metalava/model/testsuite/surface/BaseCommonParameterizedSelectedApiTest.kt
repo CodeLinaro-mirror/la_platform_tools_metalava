@@ -20,7 +20,6 @@ import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.flags.ApiFlags
-import com.android.tools.metalava.model.junit4.ParameterFilter
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.source.PackageFilter
@@ -34,6 +33,7 @@ import com.android.tools.metalava.testing.EntryPointCallerRule
 import com.android.tools.metalava.testing.EntryPointCallerTracker
 import com.android.tools.metalava.testing.ExitPoint
 import com.android.tools.metalava.testing.KnownSourceFiles
+import com.android.tools.metalava.testing.junit4.ParameterFilter
 import kotlin.test.assertEquals
 import org.junit.Assume.assumeFalse
 import org.junit.Rule

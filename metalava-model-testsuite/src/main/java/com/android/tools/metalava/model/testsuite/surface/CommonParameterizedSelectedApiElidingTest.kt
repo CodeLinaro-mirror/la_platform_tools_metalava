@@ -17,13 +17,13 @@
 package com.android.tools.metalava.model.testsuite.surface
 
 import com.android.tools.metalava.model.api.SelectedApi
-import com.android.tools.metalava.model.junit4.ParameterFilter
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.HIDE
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.SYSTEM_API
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.publicSystemModuleRules
 import com.android.tools.metalava.model.testsuite.ModelSuiteRunner
 import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.junit4.ParameterFilter
 import org.junit.runners.Parameterized
 
 /**

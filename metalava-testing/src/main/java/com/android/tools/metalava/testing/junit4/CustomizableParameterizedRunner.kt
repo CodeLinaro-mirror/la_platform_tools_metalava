@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-package com.android.tools.metalava.model.junit4
+package com.android.tools.metalava.testing.junit4
 
-import com.android.tools.metalava.model.junit4.ParameterizedRunner.TestArguments
+import com.android.tools.metalava.testing.junit4.ParameterizedRunner.TestArguments
 import org.junit.runner.Runner
 import org.junit.runners.Parameterized
 import org.junit.runners.Parameterized.Parameters

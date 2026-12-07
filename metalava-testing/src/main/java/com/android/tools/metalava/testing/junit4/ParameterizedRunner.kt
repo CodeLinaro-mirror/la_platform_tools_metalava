@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.tools.metalava.model.junit4
+package com.android.tools.metalava.testing.junit4
 
 import java.text.MessageFormat
 import org.junit.runner.Description

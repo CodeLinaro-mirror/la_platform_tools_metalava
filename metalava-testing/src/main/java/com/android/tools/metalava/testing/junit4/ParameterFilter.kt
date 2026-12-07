@@ -14,21 +14,14 @@
  * limitations under the License.
  */
 
-package com.android.tools.metalava.model.junit4
-
-import com.android.tools.metalava.model.testing.BaseModelProviderRunner
-import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
-import org.junit.runners.Parameterized
+package com.android.tools.metalava.testing.junit4
 
 /**
  * Marks a public static method that will be called with each set of arguments provided to a
  * parameterized test and determines whether they are a valid combination.
  *
- * This can only be used in a test that is run by a subclass of [BaseModelProviderRunner]. In that
- * case the method takes one more parameter than the number of [Parameterized.Parameter] annotated
- * fields in the test class. The first parameter of the method is of [CodebaseCreatorConfig] type,
- * the subsequent parameters correspond to the [Parameterized.Parameter] whose value is 1 less than
- * the parameter index.
+ * This can only be used in a test that is run by a subclass of [CustomizableParameterizedRunner]
+ * that overrides [CustomizableParameterizedRunner.invokeFilterMethod].
  *
  * The method must return true if the parameters are a valid combination, false otherwise.
  */

@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-package com.android.tools.metalava.model.junit4
+package com.android.tools.metalava.testing.junit4
 
-import com.google.common.truth.Truth.assertThat
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
@@ -47,10 +47,12 @@ class CustomizableParameterizedParametersProviderTest {
     @Test
     fun `Test that parameters are provided by the runner`() {
         // This method would not be run if the runner did not provide some parameters.
-        assertThat(parameter).isGreaterThan(0)
+        assertTrue(parameter > 0)
 
-        assertThat(testName.methodName)
-            .isEqualTo("Test that parameters are provided by the runner[$parameter]")
+        assertEquals(
+            "Test that parameters are provided by the runner[$parameter]",
+            testName.methodName,
+        )
     }
 
     class ParameterProvider(clazz: Class<*>) :

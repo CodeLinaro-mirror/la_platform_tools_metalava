@@ -5,7 +5,7 @@
   </component>
   <component name="EntryPointsManager">
     <list size="2">
-      <item index="0" class="java.lang.String" itemvalue="com.android.tools.metalava.model.junit4.ParameterFilter" />
+      <item index="0" class="java.lang.String" itemvalue="com.android.tools.metalava.testing.junit4.ParameterFilter" />
       <item index="1" class="java.lang.String" itemvalue="com.fasterxml.jackson.annotation.JsonValue" />
     </list>
   </component>
