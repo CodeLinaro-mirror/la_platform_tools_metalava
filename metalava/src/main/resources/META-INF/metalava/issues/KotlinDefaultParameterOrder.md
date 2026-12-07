@@ -4,9 +4,7 @@ A Kotlin function or constructor declares a parameter with a default value befor
 required parameter (other than a single trailing lambda or SAM-compatible parameter).
 
 When optional parameters precede required parameters, Kotlin callers cannot omit the
-optional parameter without using named arguments for all subsequent required parameters,
-and `@JvmOverloads` cannot generate an overload that omits an earlier default parameter
-while keeping a later required parameter.
+optional parameter without using named arguments for all subsequent required parameters.
 
 ## Example
 
