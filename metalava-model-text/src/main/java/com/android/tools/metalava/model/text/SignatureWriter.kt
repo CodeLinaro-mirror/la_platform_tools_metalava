@@ -557,11 +557,7 @@ class SignatureWriter(
     private fun writeType(type: TypeItem?) {
         type ?: return
 
-        var typeString = type.toTypeString(typeStringConfiguration)
-
-        // Strip androidx.annotation. prefix from annotations.
-        typeString = TypeItem.shortenTypes(typeString)
-
+        val typeString = stripAndroidxAnnotationPrefix(type.toTypeString(typeStringConfiguration))
         write(typeString)
     }
 
@@ -616,6 +612,10 @@ class SignatureWriter(
             // Otherwise, no sdk extension api annotation needs adding.
             return null
         }
+
+        /** Strips the `androidx.annotation.` prefix from annotation references in [typeString]. */
+        internal fun stripAndroidxAnnotationPrefix(typeString: String): String =
+            typeString.replace("@androidx.annotation.", "@")
     }
 }
 

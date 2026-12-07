@@ -209,15 +209,6 @@ interface TypeItem : ApiType {
                 treatVarargsAsArray = true,
             )
 
-        /** Shortens types, if configured */
-        fun shortenTypes(type: String): String {
-            var cleaned = type
-            if (cleaned.contains("@androidx.annotation.")) {
-                cleaned = cleaned.replace("@androidx.annotation.", "@")
-            }
-            return cleaned
-        }
-
         /**
          * Returns the base [ClassTypeItem], if available, `null` otherwise.
          *

@@ -21,7 +21,6 @@ import com.android.tools.metalava.model.testing.primitiveTypeForKind
 import com.android.tools.metalava.model.testing.stringType
 import com.android.tools.metalava.model.testing.variableTypeItem
 import com.android.tools.metalava.model.testing.wildcardTypeItem
-import com.google.common.truth.Truth.assertThat
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotSame
@@ -29,17 +28,6 @@ import kotlin.test.assertSame
 import org.junit.Test
 
 class TypeItemTest {
-    @Test
-    fun `test shortenTypes`() {
-        assertThat(TypeItem.shortenTypes("@androidx.annotation.Nullable")).isEqualTo("@Nullable")
-        assertThat(
-                TypeItem.shortenTypes(
-                    "java.util.List<@androidx.annotation.NonNull java.lang.String>"
-                )
-            )
-            .isEqualTo("java.util.List<@NonNull java.lang.String>")
-    }
-
     @Test
     fun `Test ArrayTypeItem substitute`() {
         val originalModifiers = TypeModifiers.emptyNonNullModifiers
