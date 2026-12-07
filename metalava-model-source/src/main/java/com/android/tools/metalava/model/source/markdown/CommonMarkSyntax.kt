@@ -17,6 +17,38 @@
 package com.android.tools.metalava.model.source.markdown
 
 /**
+ * Map [offset] using binary search over packed `[dstStart, srcStart, length]` triples in [segments]
+ * sorted by `dstStart`.
+ *
+ * Returns [fallback] when [segments] has no triples, clamps offsets in a gap or past the end to the
+ * nearest preceding segment's exclusive source end, and clamps offsets before the first segment to
+ * the first segment's source start.
+ */
+internal fun lookupPackedSegmentOffset(segments: IntArray, offset: Int, fallback: Int): Int {
+    val count = segments.size / 3
+    if (count == 0) return fallback
+    var lo = 0
+    var hi = count - 1
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        val segDstStart = segments[mid * 3]
+        val segLen = segments[mid * 3 + 2]
+        when {
+            offset < segDstStart -> hi = mid - 1
+            offset >= segDstStart + segLen -> lo = mid + 1
+            else -> return segments[mid * 3 + 1] + (offset - segDstStart)
+        }
+    }
+
+    // Between segments or past the end: clamp to the nearest preceding segment's end.
+    return if (hi >= 0) {
+        segments[hi * 3 + 1] + segments[hi * 3 + 2]
+    } else {
+        segments[1]
+    }
+}
+
+/**
  * Find the exclusive end offset of the line containing [from] in [text] (stopping at `\n`, `\r`, or
  * [limit]).
  */
