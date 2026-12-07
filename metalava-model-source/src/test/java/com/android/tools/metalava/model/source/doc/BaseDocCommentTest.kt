@@ -153,6 +153,9 @@ internal class TestDocCommentContext(
 
     /** Heading level offset for JEP 467 Markdown headings (1 for class/package, 3 for members). */
     override val headingLevelOffset: Int = 1,
+
+    /** Optional map from qualified reference name to [ReferenceCheckResult.Invalid]. */
+    val invalidReferences: Map<String, ReferenceCheckResult.Invalid> = emptyMap(),
 ) : DocCommentContext {
 
     /**
@@ -218,7 +221,7 @@ internal class TestDocCommentContext(
     ): ReferenceCheckResult {
         val name = (referencedItem as? ClassItem)?.qualifiedName ?: referencedItem.toString()
         checkedReferences += name to conditionFlagState
-        return ReferenceCheckResult.Valid
+        return invalidReferences[name] ?: ReferenceCheckResult.Valid
     }
 
     /** Implements [ExprContext.isFlagEnabled]. */

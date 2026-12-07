@@ -38,6 +38,7 @@ import kotlin.test.assertEquals
 import org.commonmark.node.Document
 import org.commonmark.node.Node
 import org.commonmark.node.Paragraph
+import org.commonmark.node.Text
 import org.junit.Test
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
@@ -46,6 +47,7 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
     private fun parseAndPrint(
         rawMarkdown: String,
         headingLevelOffset: Int = 1,
+        invalidReferences: Map<String, ReferenceCheckResult.Invalid> = emptyMap(),
         expectedIssues: String = "",
     ): String {
         val raw = rawMarkdown.trimIndent()
@@ -55,6 +57,7 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
             TestDocCommentContext(
                 reporter = baseContext.reporter,
                 headingLevelOffset = headingLevelOffset,
+                invalidReferences = invalidReferences,
             )
         val normReporter = norm.wrapReporter(context.reporter)
         val expanded = ExpandedMarkdown.identity(norm.text, baseNormalizedOffset = 0)
@@ -320,6 +323,62 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `code reference link omits space before newline label, escapes braces, and feeds slugs`() {
+        assertEquals(
+            "{@linkplain resolved.Foo\n * label}",
+            parseAndPrint(
+                """
+                    /// [
+                    /// label][Foo]
+                """
+            ),
+        )
+        assertEquals(
+            "{@linkplain resolved.Foo\n * label}",
+            parseAndPrint("/// [&#10;label][Foo]"),
+        )
+        assertEquals(
+            "{@linkplain resolved.Foo a &#123;b&#125; c}",
+            parseAndPrint("/// [a {b} c][Foo]"),
+        )
+        assertEquals(
+            "{@linkplain resolved.Foo <code>&#123;x&#125;</code>}",
+            parseAndPrint("/// [`{x}`][Foo]"),
+        )
+        assertEquals(
+            "{@linkplain resolved.Foo <span>&#123;</span>}",
+            parseAndPrint("/// [<span>{</span>][Foo]"),
+        )
+        assertEquals(
+            "<h2 id=\"using-foo\">Using {@link resolved.Foo Foo}</h2>",
+            parseAndPrint("/// # Using [Foo]"),
+        )
+
+        // Nested unbalanced {@code} inside JavadocContentList downgrades via renderInlineTag().
+        val context = createDocContext("")
+        val nestedCode =
+            paragraphContent(
+                JavadocInlineTagNode(
+                    JavadocInlineTag(
+                        TagTypes.tagTypeOf("summary"),
+                        null,
+                        JavadocContentList(
+                            listOf(
+                                JavadocInlineTag(TagTypes.CODE, null, JavadocText("<T> {")),
+                                JavadocText("."),
+                            )
+                        ),
+                    ),
+                    0..0,
+                    null,
+                )
+            )
+        val sw = StringWriter()
+        PrintWriter(sw).use { writer -> MarkdownHtmlPrinter(writer, context).print(nestedCode) }
+        assertEquals("{@summary <code>&lt;T&gt; &#123;</code>.}", sw.toString())
+    }
+
+    @Test
     fun `renders GFM pipe tables with alignments and header-only tables`() {
         assertEquals(
             """
@@ -390,6 +449,22 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `renders JEP 467 code reference links and invalid references`() {
+        assertEquals(
+            "See {@link resolved.Foo Foo}, {@link resolved.Bar Bar}, {@linkplain resolved.Baz a <em>baz</em>}, {@link pkg.Exact}, and ERROR[hidden: Secret] and ERROR[hidden: Secret <code>label</code>].",
+            parseAndPrint(
+                """
+                    /// See [Foo], [Bar][], [a *baz*][Baz], [pkg.Exact], and [Secret] and [`label`][Secret].
+                """,
+                invalidReferences =
+                    mapOf(
+                        "resolved.Secret" to ReferenceCheckResult.Hidden(isPublicOrProtected = true)
+                    ),
+            ),
+        )
+    }
+
+    @Test
     fun `preserves single-line code and literal inline tags starting with at-sign`() {
         assertEquals(
             "Uses {@code @Nullable} and {@literal @Deprecated}.",
@@ -402,7 +477,7 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
     }
 
     @Test
-    fun `escapes unmatched braces in inline tag content and URI fragments`() {
+    fun `escapes unmatched braces in inline tag content, URI fragments, and unbalanced code tags`() {
         assertEquals(
             "{@link resolved.Foo a &#123; b}",
             parseAndPrint(
@@ -457,13 +532,60 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
 
         // URI fragment braces are percent-encoded in target references.
         assertEquals(
-            "{@link resolved.Foo##a%7Bb%7D label}",
+            "{@linkplain resolved.Foo##a%7Db label} and {@linkplain resolved.Foo##a%7Bb%7Dc label} and {@link resolved.Foo##a%7Bb%7D label}",
             parseAndPrint(
                 """
-                    /// {@link Foo##a{b} label}
+                    /// [label][Foo##a}b] and [label][Foo##a{b}c] and {@link Foo##a{b} label}
                 """
             ),
         )
+
+        // Unbalanced `{@code}` / `{@literal}` inside `{@linkplain}` downgrades so outer braces stay
+        // balanced; top-level unbalanced `{@code}` is left untouched.
+        val unbalancedInLinkplain =
+            paragraphContent(
+                CodeReferenceNode(
+                        tagData =
+                            LabeledRefTagData(
+                                "linkplain",
+                                "Foo",
+                                ClassReference("resolved.Foo"),
+                            ),
+                        form = ReferenceLinkForm.FULL,
+                        labelSourceRange = 0..0,
+                    )
+                    .apply {
+                        appendChild(
+                            JavadocInlineTagNode(
+                                JavadocInlineTag(TagTypes.CODE, null, JavadocText("}")),
+                                0..0,
+                                null,
+                            )
+                        )
+                        appendChild(Text(" "))
+                        appendChild(
+                            JavadocInlineTagNode(
+                                JavadocInlineTag(TagTypes.LITERAL, null, JavadocText("{x")),
+                                0..0,
+                                null,
+                            )
+                        )
+                    }
+            )
+        assertEquals(
+            "{@linkplain resolved.Foo <code>&#125;</code> &#123;x}",
+            printAst(unbalancedInLinkplain),
+        )
+
+        val topLevelUnbalanced =
+            paragraphContent(
+                JavadocInlineTagNode(
+                    JavadocInlineTag(TagTypes.CODE, null, JavadocText("{x")),
+                    0..0,
+                    null,
+                )
+            )
+        assertEquals("{@code {x}", printAst(topLevelUnbalanced))
     }
 
     @Test

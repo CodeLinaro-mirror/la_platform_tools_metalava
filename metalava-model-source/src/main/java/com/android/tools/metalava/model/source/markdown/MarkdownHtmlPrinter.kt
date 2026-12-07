@@ -64,8 +64,9 @@ import org.commonmark.node.ThematicBreak
  *   `javadoc`'s `-heading` / `-headingN` suffix, and leaving raw HTML `<h1>`–`<h6>` untouched).
  * - GFM-style `align="left|center|right"` table cell attributes (intentionally emitted rather than
  *   JDK 23 `javadoc`'s `style="text-align:..."` for GFM/Doclava/Dackka compatibility).
- * - Native `{@...}` Javadoc inline tag rendering with unmatched-brace escaping inside labels and
- *   URI fragments.
+ * - Qualified JEP 467 [CodeReferenceNode] emission as `{@link ...}`, `{@linkplain ...}`, or
+ *   `ERROR[<reason>: ...]`, and native `{@...}` Javadoc inline tag rendering with balanced-brace
+ *   escaping inside labels and URI fragments.
  */
 internal class MarkdownHtmlPrinter(
     /** The [PrintWriter] to which the rendered HTML is written. */
@@ -109,6 +110,7 @@ internal class MarkdownHtmlPrinter(
         sb: StringBuilder,
         tight: Boolean,
         unwrapSingleParagraph: Boolean,
+        escapeBraces: Boolean = false,
     ) {
         var first = true
         container.forEachChild { block ->
@@ -119,6 +121,7 @@ internal class MarkdownHtmlPrinter(
                 sb = sb,
                 tight = tight,
                 unwrapSingleParagraph = unwrapSingleParagraph,
+                escapeBraces = escapeBraces,
             )
         }
     }
@@ -129,14 +132,15 @@ internal class MarkdownHtmlPrinter(
         sb: StringBuilder,
         tight: Boolean,
         unwrapSingleParagraph: Boolean,
+        escapeBraces: Boolean,
     ) {
         when (block) {
             is Paragraph -> {
                 if (tight || unwrapSingleParagraph) {
-                    renderInlines(block, sb)
+                    renderInlines(block, sb, escapeBraces)
                 } else {
                     sb.append("<p>")
-                    renderInlines(block, sb)
+                    renderInlines(block, sb, escapeBraces)
                     sb.append("</p>")
                 }
             }
@@ -146,11 +150,11 @@ internal class MarkdownHtmlPrinter(
                 sb.append("<h").append(htmlLevel)
                 if (headingId != null) {
                     sb.append(" id=\"")
-                    appendHtmlEscaped(headingId, sb)
+                    appendHtmlEscaped(headingId, sb, escapeBraces = escapeBraces)
                     sb.append('"')
                 }
                 sb.append('>')
-                renderInlines(block, sb)
+                renderInlines(block, sb, escapeBraces)
                 sb.append("</h").append(htmlLevel).append('>')
             }
             is BlockQuote -> {
@@ -161,6 +165,7 @@ internal class MarkdownHtmlPrinter(
                         sb = sb,
                         tight = false,
                         unwrapSingleParagraph = false,
+                        escapeBraces = escapeBraces,
                     )
                     sb.append('\n')
                 }
@@ -170,7 +175,7 @@ internal class MarkdownHtmlPrinter(
                 sb.append("<ul>\n")
                 block.forEachChild { item ->
                     if (item is ListItem) {
-                        renderListItem(item, block.isTight, sb)
+                        renderListItem(item, block.isTight, sb, escapeBraces)
                         sb.append('\n')
                     }
                 }
@@ -185,7 +190,7 @@ internal class MarkdownHtmlPrinter(
                 }
                 block.forEachChild { item ->
                     if (item is ListItem) {
-                        renderListItem(item, block.isTight, sb)
+                        renderListItem(item, block.isTight, sb, escapeBraces)
                         sb.append('\n')
                     }
                 }
@@ -196,26 +201,26 @@ internal class MarkdownHtmlPrinter(
                 val language = extractFirstWord(block.info ?: "")
                 if (language != null) {
                     sb.append(" class=\"language-")
-                    appendHtmlEscaped(language, sb)
+                    appendHtmlEscaped(language, sb, escapeBraces = escapeBraces)
                     sb.append('"')
                 }
                 sb.append('>')
-                appendHtmlEscaped(block.literal ?: "", sb)
+                appendHtmlEscaped(block.literal ?: "", sb, escapeBraces = escapeBraces)
                 sb.append("</code></pre>")
             }
             is IndentedCodeBlock -> {
                 sb.append("<pre><code>")
-                appendHtmlEscaped(block.literal ?: "", sb)
+                appendHtmlEscaped(block.literal ?: "", sb, escapeBraces = escapeBraces)
                 sb.append("</code></pre>")
             }
             is HtmlBlock -> {
-                sb.append(block.literal ?: "")
+                appendRawHtml((block.literal ?: ""), sb, escapeBraces = escapeBraces)
             }
             is ThematicBreak -> {
                 sb.append("<hr />")
             }
             is GfmTableBlock -> {
-                renderTable(block, sb)
+                renderTable(block, sb, escapeBraces)
             }
         }
     }
@@ -225,6 +230,7 @@ internal class MarkdownHtmlPrinter(
         item: ListItem,
         tight: Boolean,
         sb: StringBuilder,
+        escapeBraces: Boolean,
     ) {
         if (item.firstChild == null) {
             sb.append("<li></li>")
@@ -240,6 +246,7 @@ internal class MarkdownHtmlPrinter(
                 sb = sb,
                 tight = true,
                 unwrapSingleParagraph = false,
+                escapeBraces = escapeBraces,
             )
             if (item.lastChild !is Paragraph) {
                 sb.append('\n')
@@ -252,6 +259,7 @@ internal class MarkdownHtmlPrinter(
                 sb = sb,
                 tight = false,
                 unwrapSingleParagraph = false,
+                escapeBraces = escapeBraces,
             )
             sb.append("\n</li>")
         }
@@ -261,17 +269,18 @@ internal class MarkdownHtmlPrinter(
     private fun renderTable(
         table: GfmTableBlock,
         sb: StringBuilder,
+        escapeBraces: Boolean,
     ) {
         val headerRow = table.firstChild as? GfmTableRow ?: return
         sb.append("<table>\n<thead>\n")
-        renderTableRow(headerRow, "th", table.alignments, sb)
+        renderTableRow(headerRow, "th", table.alignments, sb, escapeBraces)
         sb.append("</thead>")
         var bodyRow = headerRow.next
         if (bodyRow != null) {
             sb.append("\n<tbody>\n")
             while (bodyRow != null) {
                 if (bodyRow is GfmTableRow) {
-                    renderTableRow(bodyRow, "td", table.alignments, sb)
+                    renderTableRow(bodyRow, "td", table.alignments, sb, escapeBraces)
                 }
                 bodyRow = bodyRow.next
             }
@@ -286,6 +295,7 @@ internal class MarkdownHtmlPrinter(
         cellTag: String,
         alignments: List<TableAlignment>,
         sb: StringBuilder,
+        escapeBraces: Boolean,
     ) {
         sb.append("<tr>\n")
         var col = 0
@@ -293,7 +303,7 @@ internal class MarkdownHtmlPrinter(
             sb.append('<').append(cellTag)
             appendTableAlignAttr(alignments.getOrElse(col) { TableAlignment.NONE }, sb)
             sb.append('>')
-            renderInlines(cell, sb)
+            renderInlines(cell, sb, escapeBraces)
             sb.append("</").append(cellTag).append(">\n")
             col++
         }
@@ -318,62 +328,76 @@ internal class MarkdownHtmlPrinter(
     private fun renderInlines(
         container: Node,
         sb: StringBuilder,
+        escapeBraces: Boolean,
     ) {
-        container.forEachChild { inline -> renderInline(inline, sb) }
+        container.forEachChild { inline -> renderInline(inline, sb, escapeBraces) }
     }
 
     /** Render a single [inline] node into [sb]. */
     private fun renderInline(
         inline: Node,
         sb: StringBuilder,
+        escapeBraces: Boolean,
     ) {
         when (inline) {
             is Text -> {
-                appendHtmlEscaped(inline.literal ?: "", sb)
+                appendHtmlEscaped(inline.literal ?: "", sb, escapeBraces = escapeBraces)
             }
             is Code -> {
                 sb.append("<code>")
-                appendHtmlEscaped(inline.literal ?: "", sb)
+                appendHtmlEscaped(inline.literal ?: "", sb, escapeBraces = escapeBraces)
                 sb.append("</code>")
             }
             is Emphasis -> {
                 sb.append("<em>")
-                renderInlines(inline, sb)
+                renderInlines(inline, sb, escapeBraces)
                 sb.append("</em>")
             }
             is StrongEmphasis -> {
                 sb.append("<strong>")
-                renderInlines(inline, sb)
+                renderInlines(inline, sb, escapeBraces)
                 sb.append("</strong>")
             }
             is Link -> {
                 sb.append("<a href=\"")
-                appendHtmlEscaped(percentEncodeUrl(inline.destination ?: ""), sb)
+                appendHtmlEscaped(
+                    percentEncodeUrl(inline.destination ?: ""),
+                    sb,
+                    escapeBraces = escapeBraces,
+                )
                 sb.append('"')
                 if (inline.title != null) {
                     sb.append(" title=\"")
-                    appendHtmlEscaped(inline.title, sb)
+                    appendHtmlEscaped(inline.title, sb, escapeBraces = escapeBraces)
                     sb.append('"')
                 }
                 sb.append('>')
-                renderInlines(inline, sb)
+                renderInlines(inline, sb, escapeBraces)
                 sb.append("</a>")
             }
             is Image -> {
                 sb.append("<img src=\"")
-                appendHtmlEscaped(percentEncodeUrl(inline.destination ?: ""), sb)
+                appendHtmlEscaped(
+                    percentEncodeUrl(inline.destination ?: ""),
+                    sb,
+                    escapeBraces = escapeBraces,
+                )
                 sb.append("\" alt=\"")
-                appendHtmlEscaped(extractPlainText(inline), sb)
+                appendHtmlEscaped(
+                    extractPlainText(inline),
+                    sb,
+                    escapeBraces = escapeBraces,
+                )
                 sb.append('"')
                 if (inline.title != null) {
                     sb.append(" title=\"")
-                    appendHtmlEscaped(inline.title, sb)
+                    appendHtmlEscaped(inline.title, sb, escapeBraces = escapeBraces)
                     sb.append('"')
                 }
                 sb.append(" />")
             }
             is HtmlInline -> {
-                sb.append(inline.literal ?: "")
+                appendRawHtml((inline.literal ?: ""), sb, escapeBraces = escapeBraces)
             }
             is SoftLineBreak -> {
                 sb.append('\n')
@@ -381,10 +405,11 @@ internal class MarkdownHtmlPrinter(
             is HardLineBreak -> {
                 sb.append("<br />\n")
             }
-            // JEP 467 code reference links are rendered in the next commit.
-            is CodeReferenceNode -> Unit
+            is CodeReferenceNode -> {
+                renderCodeReferenceLink(inline, sb, escapeBraces)
+            }
             is JavadocInlineTagNode -> {
-                renderInlineTag(inline.inlineTag, sb)
+                renderInlineTag(inline.inlineTag, sb, escapeBraces)
             }
         }
     }
@@ -401,13 +426,14 @@ internal class MarkdownHtmlPrinter(
         tagData: LabeledRefTagData,
         tagName: String,
         sb: StringBuilder,
+        escapeBraces: Boolean,
         hasExplicitLabel: Boolean,
         appendLabel: (forError: Boolean) -> Unit,
     ) {
         val invalid = tagData.invalidCheckResult
         if (invalid != null) {
             sb.append("ERROR[").append(invalid.reasonLabel).append(": ")
-            appendHtmlEscaped(tagData.effectiveSourceReference, sb)
+            appendHtmlEscaped(tagData.effectiveSourceReference, sb, escapeBraces = escapeBraces)
             if (hasExplicitLabel) {
                 appendLabel(true)
             }
@@ -434,14 +460,49 @@ internal class MarkdownHtmlPrinter(
         sb.append('}')
     }
 
+    /** Render a JEP 467 [CodeReferenceNode] into [sb]. */
+    private fun renderCodeReferenceLink(
+        link: CodeReferenceNode,
+        sb: StringBuilder,
+        escapeBraces: Boolean,
+    ) {
+        val isFull = link.form == ReferenceLinkForm.FULL
+        renderLabeledRefTag(
+            tagData = link.tagData,
+            tagName = if (isFull) "linkplain" else "link",
+            sb = sb,
+            escapeBraces = escapeBraces,
+            hasExplicitLabel = isFull,
+        ) { forError ->
+            val startLen = sb.length
+            renderInlines(link, sb, escapeBraces = if (forError) escapeBraces else true)
+            if (sb.length > startLen && sb[startLen] != '\n' && sb[startLen] != '\r') {
+                sb.insert(startLen, ' ')
+            }
+        }
+    }
+
     /** Render a native Javadoc [inlineTag] into [sb]. */
     private fun renderInlineTag(
         inlineTag: JavadocInlineTag,
         sb: StringBuilder,
+        escapeBraces: Boolean,
     ) {
         val tagType = inlineTag.tagType
         if (tagType == TagTypes.CODE || tagType == TagTypes.LITERAL) {
             val rawText = (inlineTag.content as? JavadocText)?.contents.orEmpty()
+            if (escapeBraces && !hasBalancedBraces(rawText)) {
+                // HTML entities are not decoded inside `{@code}` / `{@literal}`; downgrade to HTML
+                // so unbalanced braces inside an enclosing `{@...}` tag can be safely escaped.
+                if (tagType == TagTypes.CODE) {
+                    sb.append("<code>")
+                    appendHtmlEscaped(rawText, sb, escapeBraces = escapeBraces)
+                    sb.append("</code>")
+                } else {
+                    appendHtmlEscaped(rawText, sb, escapeBraces = escapeBraces)
+                }
+                return
+            }
             sb.append("{@").append(tagType.name)
             if (rawText.isNotEmpty()) {
                 if (!rawText.startsWith('\n') && !rawText.startsWith('\r')) sb.append(' ')
@@ -457,12 +518,13 @@ internal class MarkdownHtmlPrinter(
                 tagData = tagData,
                 tagName = tagType.name,
                 sb = sb,
+                escapeBraces = escapeBraces,
                 hasExplicitLabel = inlineTag.content != null,
             ) { forError ->
                 appendInlineTagContentWithSpace(
                     inlineTag.content,
                     sb,
-                    escapeBraces = !forError,
+                    escapeBraces = if (forError) escapeBraces else true,
                 )
             }
             return
@@ -519,7 +581,7 @@ internal class MarkdownHtmlPrinter(
                 )
             }
             is JavadocInlineTag -> {
-                renderInlineTag(content, sb)
+                renderInlineTag(content, sb, escapeBraces = escapeBraces)
             }
             is JavadocContentList -> {
                 for (child in content.contents) {
@@ -628,8 +690,14 @@ internal class MarkdownHtmlPrinter(
                     is Code -> sb.append(inline.literal ?: "")
                     is SoftLineBreak,
                     is HardLineBreak -> sb.append(' ')
-                    is HtmlInline,
-                    is CodeReferenceNode -> Unit
+                    is HtmlInline -> Unit
+                    is CodeReferenceNode -> {
+                        if (inline.form == ReferenceLinkForm.FULL) {
+                            appendPlainText(inline, sb)
+                        } else {
+                            sb.append(inline.tagData.effectiveSourceReference)
+                        }
+                    }
                     is JavadocInlineTagNode -> appendInlineTagPlainText(inline.inlineTag, sb)
                     else -> appendPlainText(inline, sb)
                 }
@@ -673,14 +741,47 @@ internal class MarkdownHtmlPrinter(
             }
         }
 
-        /** HTML-escape `&`, `<`, `>`, and `"` per CommonMark 0.30. */
-        internal fun appendHtmlEscaped(text: String, sb: StringBuilder) {
+        /**
+         * HTML-escape `&`, `<`, `>`, and `"` per CommonMark 0.30.
+         *
+         * When [escapeBraces] is `true`, also escapes every literal `'{'` and `'}'` as `&#123;` and
+         * `&#125;` so they cannot unbalance an enclosing `{@...}` inline tag.
+         */
+        internal fun appendHtmlEscaped(
+            text: String,
+            sb: StringBuilder,
+            escapeBraces: Boolean = false,
+        ) {
             for (c in text) {
                 when (c) {
                     '&' -> sb.append("&amp;")
                     '<' -> sb.append("&lt;")
                     '>' -> sb.append("&gt;")
                     '"' -> sb.append("&quot;")
+                    '{' -> if (escapeBraces) sb.append("&#123;") else sb.append('{')
+                    '}' -> if (escapeBraces) sb.append("&#125;") else sb.append('}')
+                    else -> sb.append(c)
+                }
+            }
+        }
+
+        /**
+         * Append raw [html] to [sb], escaping `'{'` and `'}'` as `&#123;` / `&#125;` when
+         * [escapeBraces] is `true`.
+         */
+        private fun appendRawHtml(
+            html: String,
+            sb: StringBuilder,
+            escapeBraces: Boolean = false,
+        ) {
+            if (!escapeBraces) {
+                sb.append(html)
+                return
+            }
+            for (c in html) {
+                when (c) {
+                    '{' -> sb.append("&#123;")
+                    '}' -> sb.append("&#125;")
                     else -> sb.append(c)
                 }
             }
@@ -727,6 +828,18 @@ internal class MarkdownHtmlPrinter(
                 }
             }
             return sb.toString()
+        }
+
+        /** Return `true` if every `'{'` and `'}'` in [text] is properly nested and balanced. */
+        private fun hasBalancedBraces(text: String): Boolean {
+            var depth = 0
+            for (c in text) {
+                when (c) {
+                    '{' -> depth++
+                    '}' -> if (--depth < 0) return false
+                }
+            }
+            return depth == 0
         }
 
         /**
