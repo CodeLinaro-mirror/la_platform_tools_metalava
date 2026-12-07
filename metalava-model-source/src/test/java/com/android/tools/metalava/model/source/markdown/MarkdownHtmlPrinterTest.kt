@@ -481,6 +481,7 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
                  *     &#64;Deprecated
                  * }
                  * </code></pre>
+                 * <!-- html * / comment -->
             """
                 .trimIndent(),
             parseAndPrint(
@@ -496,6 +497,8 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
                     ///     @Deprecated
                     /// }
                     /// ```
+                    ///
+                    /// <!-- html */ comment -->
                 """
             ),
         )
@@ -633,6 +636,59 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
         assertEquals(
             "ERROR[hidden: Secret##foo{ @foo]",
             parseAndPrint("/// [@foo][Secret##foo{]", invalidReferences = hiddenMap),
+        )
+    }
+
+    @Test
+    fun `handles unquoted trailing slash in script attr, CRLF tag ws, raw HTML brace escape, and unclosed raw text`() {
+        val unquotedSlash = "<script src=https://example.com/>var x = \"*/\";</script>"
+        val sb1 = StringBuilder()
+        MarkdownHtmlPrinter.appendRawHtmlCommentSafe(unquotedSlash, sb1, escapeBraces = false)
+        assertEquals(
+            "<script src=https://example.com/>var x = \"* /\";</script>",
+            sb1.toString(),
+        )
+
+        val unquotedSlashComment =
+            "<script src=https://example.com/>var s = \"<!--\";</script> a */ b"
+        val sb2 = StringBuilder()
+        MarkdownHtmlPrinter.appendRawHtmlCommentSafe(
+            unquotedSlashComment,
+            sb2,
+            escapeBraces = false
+        )
+        assertEquals(
+            "<script src=https://example.com/>var s = \"<!--\";</script> a &#42;/ b",
+            sb2.toString(),
+        )
+
+        val crlfTagWs = "<script\r\n>var s = \"<!--\";</script> a */ b"
+        val sb3 = StringBuilder()
+        MarkdownHtmlPrinter.appendRawHtmlCommentSafe(crlfTagWs, sb3, escapeBraces = false)
+        assertEquals(
+            "<script\r\n>var s = \"<!--\";</script> a &#42;/ b",
+            sb3.toString(),
+        )
+
+        val sbUnclosedComment = StringBuilder()
+        MarkdownHtmlPrinter.appendRawHtmlCommentSafe(
+            "<!-- a */ b",
+            sbUnclosedComment,
+            escapeBraces = false
+        )
+        assertEquals("<!-- a * / b", sbUnclosedComment.toString())
+
+        val sbUnclosedScript = StringBuilder()
+        MarkdownHtmlPrinter.appendRawHtmlCommentSafe(
+            "<script>a */ b",
+            sbUnclosedScript,
+            escapeBraces = false
+        )
+        assertEquals("<script>a * / b", sbUnclosedScript.toString())
+
+        assertEquals(
+            "{@linkplain resolved.Foo <span>&#123;</span>}",
+            parseAndPrint("/// [<span>{</span>][Foo]"),
         )
     }
 
@@ -778,6 +834,40 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
         val hiddenMap =
             mapOf("resolved.Secret" to ReferenceCheckResult.Hidden(isPublicOrProtected = true))
 
+        assertEquals(
+            "<!-- { @unclosed -->",
+            parseAndPrint(
+                """
+                    /// <!-- {@unclosed -->
+                """
+            ),
+        )
+        assertEquals(
+            "<span title=\"&#123;@inheritDoc}\">x</span>",
+            parseAndPrint(
+                """
+                    /// <span title="{@inheritDoc}">x</span>
+                """
+            ),
+        )
+        assertEquals(
+            "<pre>&#123;@link Missing}</pre>",
+            parseAndPrint(
+                """
+                    /// <pre>{@link Missing}</pre>
+                """
+            ),
+        )
+
+        // Cross-node boundary escaping for raw HTML helper.
+        val braceBoundary = StringBuilder("{")
+        MarkdownHtmlPrinter.appendRawHtmlCommentSafe("@foo", braceBoundary)
+        assertEquals("&#123;@foo", braceBoundary.toString())
+
+        val slashBoundary = StringBuilder("\\")
+        MarkdownHtmlPrinter.appendRawHtmlCommentSafe("u002a", slashBoundary)
+        assertEquals("&#92;u002a", slashBoundary.toString())
+
         // Invalid `CodeReferenceNode` and native `LabeledRefTagData` escape `{@` and raw HTML in
         // `effectiveSourceReference`, and escape `{@` while preserving inline HTML in `JavadocText`
         // labels.
@@ -808,6 +898,38 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
             parseAndPrint(
                 """
                     /// {@code \u002a/} and {@literal \u002a/} and {@code \\u002a/} and {@code \\\u002a/}
+                """
+            ),
+        )
+        assertEquals(
+            "<div>&#92;u002a/</div>",
+            parseAndPrint(
+                """
+                    /// <div>\u002a/</div>
+                """
+            ),
+        )
+        assertEquals(
+            "<div>\\\\u002a/</div>",
+            parseAndPrint(
+                """
+                    /// <div>\\u002a/</div>
+                """
+            ),
+        )
+        assertEquals(
+            "<!-- \\ u002a/ -->",
+            parseAndPrint(
+                """
+                    /// <!-- \u002a/ -->
+                """
+            ),
+        )
+        assertEquals(
+            "<!-- \\\\u002a/ -->",
+            parseAndPrint(
+                """
+                    /// <!-- \\u002a/ -->
                 """
             ),
         )
@@ -1149,6 +1271,43 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
         for (inline in inlines) p.appendChild(inline)
         doc.appendChild(p)
         return MarkdownContent(document = doc, expandedSource = "")
+    }
+
+    @Test
+    fun `tracks HTML comments across CDATA, PIs, declarations, script or style, and malformed open tags`() {
+        fun rawSafe(html: String): String =
+            StringBuilder()
+                .also { MarkdownHtmlPrinter.appendRawHtmlCommentSafe(html, it) }
+                .toString()
+
+        assertEquals("<![CDATA[<!--]]> a &#42;/ b", rawSafe("<![CDATA[<!--]]> a */ b"))
+        assertEquals(
+            "<![CDATA[a * / { @link x} \\ u002a]]>",
+            rawSafe("<![CDATA[a */ {@link x} \\u002a]]>"),
+        )
+        assertEquals("<?xml data=\"<!--\"?> a &#42;/ b", rawSafe("<?xml data=\"<!--\"?> a */ b"))
+        assertEquals(
+            "<!DOCTYPE foo \"<!--\"> a &#42;/ b",
+            rawSafe("<!DOCTYPE foo \"<!--\"> a */ b"),
+        )
+        assertEquals(
+            "<script>var s = \"<!--\";</script> a &#42;/ b",
+            rawSafe("<script>var s = \"<!--\";</script> a */ b"),
+        )
+        assertEquals(
+            "<SCRIPT>var s = \"* /\";</SCRIPT> a &#42;/ b",
+            rawSafe("<SCRIPT>var s = \"*/\";</SCRIPT> a */ b"),
+        )
+        assertEquals(
+            "<STYLE>.a { content: \"<!--\"; }</STYLE> a &#42;/ b",
+            rawSafe("<STYLE>.a { content: \"<!--\"; }</STYLE> a */ b"),
+        )
+        assertEquals("<script/> a &#42;/ b", rawSafe("<script/> a */ b"))
+        assertEquals("<!----> a &#42;/ b", rawSafe("<!----> a */ b"))
+        assertEquals(
+            "<pre>a <b ' c <!-- * / --></pre>",
+            rawSafe("<pre>a <b ' c <!-- */ --></pre>"),
+        )
     }
 
     @Test

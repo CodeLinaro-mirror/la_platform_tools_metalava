@@ -20,6 +20,7 @@ import com.android.tools.metalava.model.source.doc.DocCommentContext
 import com.android.tools.metalava.model.source.doc.JavadocContentPrinter
 import com.android.tools.metalava.model.source.doc.LabeledRefTagData
 import com.android.tools.metalava.model.source.doc.TagTypes
+import com.android.tools.metalava.model.source.doc.isAsciiLetter
 import com.android.tools.metalava.model.source.javadoc.JavadocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocContentList
 import com.android.tools.metalava.model.source.javadoc.JavadocContentVisitor
@@ -67,15 +68,17 @@ import org.commonmark.node.ThematicBreak
  * - Qualified JEP 467 [CodeReferenceNode] emission as `{@link ...}`, `{@linkplain ...}`, or
  *   `ERROR[<reason>: ...]`.
  * - Comment-safety guarantees on every emitted line: escapes comment-closing star-slash sequences
- *   as `"&#42;/"`, escapes literal `{@` as `"&#123;@"`, escapes raw `'\r'` as `"&#13;"` in text,
- *   code, and attribute content (while raw HTML, [JavadocText], and preserved `{@code}` /
- *   `{@literal}` treat `'\r'` as a line break prefixed with `" * "`), escapes every eligible JLS
- *   §3.3 `\u` sequence as `"&#92;u"` (and `"%5C"` in link targets), escapes literal `{` / `}` as
- *   `"&#123;"` / `"&#125;"` inside `{@linkplain ...}` labels and rich inline tags (only unmatched
- *   braces in [JavadocText] / [JavadocContentList] so balanced nested inline tags stay intact, and
- *   `"%7B"` / `"%7D"` in link targets), downgrades `{@code ...}` / `{@literal ...}` containing
- *   star-slash, continuation-line-leading `@`, eligible `\u` escapes, or (when escaping braces)
- *   unbalanced braces, and escapes line-leading `[ \t\u000C]*@` as `"&#64;"`.
+ *   as `"&#42;/"` (and `"* /"` inside raw HTML `<!-- ... -->` comments and other raw-text
+ *   constructs), escapes literal `{@` as `"&#123;@"` (and `"{ @"` inside raw-text HTML constructs),
+ *   escapes raw `'\r'` as `"&#13;"` in text, code, and attribute content (while raw HTML,
+ *   [JavadocText], and preserved `{@code}` / `{@literal}` treat `'\r'` as a line break prefixed
+ *   with `" * "`), escapes every eligible JLS §3.3 `\u` sequence as `"&#92;u"` (or `"\\ u"` inside
+ *   raw-text HTML constructs, and `"%5C"` in link targets), escapes literal `{` / `}` as `"&#123;"`
+ *   / `"&#125;"` inside `{@linkplain ...}` labels and rich inline tags (only unmatched braces in
+ *   [JavadocText] / [JavadocContentList] so balanced nested inline tags stay intact, and `"%7B"` /
+ *   `"%7D"` in link targets), downgrades `{@code ...}` / `{@literal ...}` containing star-slash,
+ *   continuation-line-leading `@`, eligible `\u` escapes, or (when escaping braces) unbalanced
+ *   braces, and escapes line-leading `[ \t\u000C]*@` as `"&#64;"`.
  */
 internal class MarkdownHtmlPrinter(
     /** The [PrintWriter] to which the rendered comment-safe HTML is written. */
@@ -225,7 +228,7 @@ internal class MarkdownHtmlPrinter(
                 sb.append("</code></pre>")
             }
             is HtmlBlock -> {
-                appendRawHtml(block.literal ?: "", sb, escapeBraces = escapeBraces)
+                appendRawHtmlCommentSafe(block.literal ?: "", sb, escapeBraces = escapeBraces)
             }
             is ThematicBreak -> {
                 sb.append("<hr />")
@@ -408,7 +411,7 @@ internal class MarkdownHtmlPrinter(
                 sb.append(" />")
             }
             is HtmlInline -> {
-                appendRawHtml(inline.literal ?: "", sb, escapeBraces = escapeBraces)
+                appendRawHtmlCommentSafe(inline.literal ?: "", sb, escapeBraces = escapeBraces)
             }
             is SoftLineBreak -> {
                 sb.append('\n')
@@ -856,28 +859,6 @@ internal class MarkdownHtmlPrinter(
         }
 
         /**
-         * Append raw [html] to [sb], escaping `'{'` and `'}'` as `&#123;` / `&#125;` when
-         * [escapeBraces] is `true`.
-         */
-        private fun appendRawHtml(
-            html: String,
-            sb: StringBuilder,
-            escapeBraces: Boolean = false,
-        ) {
-            if (!escapeBraces) {
-                sb.append(html)
-                return
-            }
-            for (c in html) {
-                when (c) {
-                    '{' -> sb.append("&#123;")
-                    '}' -> sb.append("&#125;")
-                    else -> sb.append(c)
-                }
-            }
-        }
-
-        /**
          * Retroactively escape a trailing `'{'` (when [escapeInlineTagOpeners] is `true`) or
          * eligible `'\\'` in [sb] when [text] starts with `'@'` or `'u'`, preventing cross-node
          * `{@` inline-tag openers and JLS §3.3 `\u` escapes.
@@ -1047,6 +1028,269 @@ internal class MarkdownHtmlPrinter(
         }
 
         /**
+         * Append raw HTML while neutralizing comment-closing star-slash sequences, `{@` inline-tag
+         * openers, and eligible JLS §3.3 `\u` escapes (including across the [sb] boundary).
+         *
+         * Escaping rules:
+         * - Inside raw-text constructs where HTML entities are not decoded (`<!-- ... -->`
+         *   comments, `<![CDATA[...]]>`, `<?...?>` processing instructions, `<!...>` declarations,
+         *   and non-self-closing `<script>` / `<style>` bodies), breaks star-slash, `{@`, and
+         *   eligible `\u` with an inserted space (`"* /"`, `"{ @"`, and `"\\ u"`). Handles
+         *   abrupt-closing `<!-->` and `<!--->` comments and ignores `<!--` inside valid open tags
+         *   (matched via [matchHtmlOpenOrCloseTag]) and other raw-text constructs.
+         * - Outside raw-text constructs, escapes star-slash as `"&#42;/"`, `{@` as `"&#123;@"`, and
+         *   eligible `\u` as `"&#92;u"`.
+         * - When [escapeBraces] is `true`, also escapes `'{'` and `'}'` as `"&#123;"` and
+         *   `"&#125;"` everywhere so raw HTML inside an enclosing `{@...}` inline tag cannot
+         *   unbalance its braces.
+         */
+        internal fun appendRawHtmlCommentSafe(
+            html: String,
+            sb: StringBuilder,
+            escapeBraces: Boolean = false,
+        ) {
+            escapeLeadingBoundary(html, sb)
+            val len = html.length
+            var i = 0
+            while (i < len) {
+                if (html[i] == '<') {
+                    if (html.startsWith("<!--", i)) {
+                        if (i + 4 < len && html[i + 4] == '>') {
+                            sb.append("<!-->")
+                            i += 5
+                            continue
+                        }
+                        if (i + 5 < len && html[i + 4] == '-' && html[i + 5] == '>') {
+                            sb.append("<!--->")
+                            i += 6
+                            continue
+                        }
+                        i =
+                            appendDelimitedRawHtmlSegment(
+                                html,
+                                i,
+                                openDelimiter = "<!--",
+                                closeDelimiter = "-->",
+                                sb = sb,
+                                escapeBraces = escapeBraces,
+                            )
+                        continue
+                    }
+                    if (html.startsWith("<![CDATA[", i)) {
+                        i =
+                            appendDelimitedRawHtmlSegment(
+                                html,
+                                i,
+                                openDelimiter = "<![CDATA[",
+                                closeDelimiter = "]]>",
+                                sb = sb,
+                                escapeBraces = escapeBraces,
+                            )
+                        continue
+                    }
+                    if (html.startsWith("<?", i)) {
+                        i =
+                            appendDelimitedRawHtmlSegment(
+                                html,
+                                i,
+                                openDelimiter = "<?",
+                                closeDelimiter = "?>",
+                                sb = sb,
+                                escapeBraces = escapeBraces,
+                            )
+                        continue
+                    }
+                    if (html.startsWith("<!", i) && i + 2 < len && isAsciiLetter(html[i + 2])) {
+                        i =
+                            appendDelimitedRawHtmlSegment(
+                                html,
+                                i,
+                                openDelimiter = "<!",
+                                closeDelimiter = ">",
+                                sb = sb,
+                                escapeBraces = escapeBraces,
+                            )
+                        continue
+                    }
+                    val tagMatch = matchHtmlOpenOrCloseTag(html, i, len)
+                    if (tagMatch != -1) {
+                        val tagEnd = tagMatch ushr 1
+                        val isSelfClosing = (tagMatch and 1) != 0
+                        appendCommentSafeSegment(
+                            html,
+                            i,
+                            tagEnd,
+                            sb,
+                            escapeBraces = escapeBraces,
+                            useSpaceNeutralization = false,
+                        )
+                        val rawTextTagName =
+                            if (html[i + 1] != '/' && !isSelfClosing) {
+                                extractRawTextTagName(html, i + 1, tagEnd)
+                            } else {
+                                null
+                            }
+                        if (rawTextTagName != null) {
+                            val closeStart =
+                                findClosingRawTextTagStart(html, tagEnd, rawTextTagName)
+                            val bodyEnd = if (closeStart != -1) closeStart else len
+                            appendCommentSafeSegment(
+                                html,
+                                tagEnd,
+                                bodyEnd,
+                                sb,
+                                escapeBraces = escapeBraces,
+                                useSpaceNeutralization = true,
+                            )
+                            i = bodyEnd
+                        } else {
+                            i = tagEnd
+                        }
+                        continue
+                    }
+                }
+                val nextTag = html.indexOf('<', i + 1).let { if (it == -1) len else it }
+                appendCommentSafeSegment(
+                    html,
+                    i,
+                    nextTag,
+                    sb,
+                    escapeBraces = escapeBraces,
+                    useSpaceNeutralization = false,
+                )
+                i = nextTag
+            }
+        }
+
+        /**
+         * Append a raw-text HTML construct starting with [openDelimiter] at [start] through the
+         * first [closeDelimiter] (or EOF if unclosed), applying space neutralization to its body,
+         * and return the next scan offset.
+         */
+        private fun appendDelimitedRawHtmlSegment(
+            html: String,
+            start: Int,
+            openDelimiter: String,
+            closeDelimiter: String,
+            sb: StringBuilder,
+            escapeBraces: Boolean,
+        ): Int {
+            sb.append(openDelimiter)
+            val bodyStart = start + openDelimiter.length
+            val closeIdx = html.indexOf(closeDelimiter, bodyStart)
+            if (closeIdx != -1) {
+                appendCommentSafeSegment(
+                    html,
+                    bodyStart,
+                    closeIdx,
+                    sb,
+                    escapeBraces = escapeBraces,
+                    useSpaceNeutralization = true,
+                )
+                sb.append(closeDelimiter)
+                return closeIdx + closeDelimiter.length
+            }
+            appendCommentSafeSegment(
+                html,
+                bodyStart,
+                html.length,
+                sb,
+                escapeBraces = escapeBraces,
+                useSpaceNeutralization = true,
+            )
+            return html.length
+        }
+
+        /**
+         * Append `text[start until endExclusive]` to [sb], neutralizing star-slash, `{@`, eligible
+         * JLS §3.3 `\u` escapes, and (when [escapeBraces] is `true`) `'{'` and `'}'`. Uses space
+         * neutralization (`"* /"`, `"{ @"`, `"\\ u"`) when [useSpaceNeutralization] is `true`, and
+         * numeric HTML character references (`"&#42;/"`, `"&#123;@"`, `"&#92;u"`) otherwise.
+         */
+        private fun appendCommentSafeSegment(
+            text: String,
+            start: Int,
+            endExclusive: Int,
+            sb: StringBuilder,
+            escapeBraces: Boolean,
+            useSpaceNeutralization: Boolean,
+        ) {
+            var i = start
+            while (i < endExclusive) {
+                val c = text[i]
+                if (c == '*' && i + 1 < endExclusive && text[i + 1] == '/') {
+                    sb.append(if (useSpaceNeutralization) "* /" else "&#42;/")
+                    i += 2
+                } else if (escapeBraces && (c == '{' || c == '}')) {
+                    sb.append(if (c == '{') "&#123;" else "&#125;")
+                    i++
+                } else if (c == '{' && i + 1 < endExclusive && text[i + 1] == '@') {
+                    sb.append(if (useSpaceNeutralization) "{ @" else "&#123;@")
+                    i += 2
+                } else if (
+                    c == '\\' &&
+                        i + 1 < endExclusive &&
+                        text[i + 1] == 'u' &&
+                        hasEvenTrailingBackslashes(sb)
+                ) {
+                    sb.append(if (useSpaceNeutralization) "\\ u" else "&#92;u")
+                    i += 2
+                } else {
+                    sb.append(c)
+                    i++
+                }
+            }
+        }
+
+        /**
+         * Return `"script"` or `"style"` if the HTML open tag name starting at [nameStart] within
+         * `[nameStart, tagEnd)` matches either raw-text element name case-insensitively, or `null`
+         * otherwise.
+         */
+        private fun extractRawTextTagName(html: String, nameStart: Int, tagEnd: Int): String? {
+            var nameEnd = nameStart
+            while (nameEnd < tagEnd && isHtmlTagNameChar(html[nameEnd])) {
+                nameEnd++
+            }
+            val nameLen = nameEnd - nameStart
+            return when {
+                nameLen == 6 && html.regionMatches(nameStart, "script", 0, 6, ignoreCase = true) ->
+                    "script"
+                nameLen == 5 && html.regionMatches(nameStart, "style", 0, 5, ignoreCase = true) ->
+                    "style"
+                else -> null
+            }
+        }
+
+        /**
+         * Return the start index of the first closing `</[tagName]>` tag (case-insensitive,
+         * allowing optional ASCII whitespace before `>`) at or after [start], or `-1` if none
+         * exists.
+         */
+        private fun findClosingRawTextTagStart(html: String, start: Int, tagName: String): Int {
+            val len = html.length
+            val nameLen = tagName.length
+            var i = start
+            while (i < len) {
+                val candidate = html.indexOf("</", i)
+                if (candidate == -1) return -1
+                val afterName = candidate + 2 + nameLen
+                if (
+                    afterName < len &&
+                        html.regionMatches(candidate + 2, tagName, 0, nameLen, ignoreCase = true)
+                ) {
+                    var p = afterName
+                    while (p < len && isMarkdownWhitespace(html[p])) p++
+                    if (p < len && html[p] == '>') {
+                        return candidate
+                    }
+                }
+                i = candidate + 2
+            }
+            return -1
+        }
+
+        /**
          * Return `true` if any continuation line (after `\n` or `\r`) in [text] starts with
          * optional horizontal whitespace (`' '`, `'\t'`, or `'\u000C'`) followed by `@`. Line 0 is
          * not checked because inline tags always emit `{@code ` / `{@literal ` before [text].
@@ -1128,4 +1372,113 @@ internal class MarkdownHtmlPrinter(
         /** Uppercase hexadecimal digit lookup table used for `%XX` URL percent-encoding. */
         private val HEX_DIGITS = "0123456789ABCDEF"
     }
+}
+
+/**
+ * Match a CommonMark §6.6 HTML open tag or closing tag starting at [start] within `[start, limit)`.
+ * Returns `(endOffset shl 1) or selfClosingBit`, or `-1` if not matched.
+ */
+private fun matchHtmlOpenOrCloseTag(
+    s: String,
+    start: Int,
+    limit: Int,
+): Int {
+    if (start + 2 >= limit || s[start] != '<') return -1
+    var pos = start + 1
+    if (s[pos] == '/') {
+        // Closing tag: `</tagName\s*>`
+        pos++
+        if (pos >= limit || !isAsciiLetter(s[pos])) return -1
+        pos++
+        while (pos < limit && isHtmlTagNameChar(s[pos])) pos++
+        pos = skipHtmlWs(s, pos, limit)
+        return if (pos < limit && s[pos] == '>') (pos + 1) shl 1 else -1
+    }
+
+    // Open tag: `<tagName (ws attr)* ws? /?>`
+    if (!isAsciiLetter(s[pos])) return -1
+    pos++
+    while (pos < limit && isHtmlTagNameChar(s[pos])) pos++
+
+    while (pos < limit) {
+        val wsStart = pos
+        pos = skipHtmlWs(s, pos, limit)
+        val hadWs = pos > wsStart
+        if (pos >= limit) return -1
+
+        if (s[pos] == '>') return (pos + 1) shl 1
+        if (s[pos] == '/' && pos + 1 < limit && s[pos + 1] == '>') return ((pos + 2) shl 1) or 1
+        if (!hadWs) return -1
+
+        // Attribute name: `[A-Za-z_:][A-Za-z0-9_.:-]*`
+        if (!isHtmlAttrStart(s[pos])) return -1
+        pos++
+        while (pos < limit && isHtmlAttrChar(s[pos])) pos++
+
+        // Optional `= value`
+        val beforeEq = pos
+        val afterAttrWs = skipHtmlWs(s, pos, limit)
+        if (afterAttrWs < limit && s[afterAttrWs] == '=') {
+            pos = skipHtmlWs(s, afterAttrWs + 1, limit)
+            if (pos >= limit) return -1
+            when (val q = s[pos]) {
+                '\'',
+                '"' -> {
+                    pos++
+                    while (pos < limit && s[pos] != q) {
+                        pos++
+                    }
+                    if (pos >= limit) return -1
+                    pos++ // closing quote
+                }
+                else -> {
+                    val valStart = pos
+                    while (pos < limit) {
+                        val vc = s[pos]
+                        if (
+                            vc <= ' ' ||
+                                vc == '"' ||
+                                vc == '\'' ||
+                                vc == '=' ||
+                                vc == '<' ||
+                                vc == '>' ||
+                                vc == '`'
+                        ) {
+                            break
+                        }
+                        pos++
+                    }
+                    if (pos == valStart) return -1
+                }
+            }
+        } else {
+            pos = beforeEq
+        }
+    }
+    return -1
+}
+
+/** Return `true` if [c] can start a CommonMark §6.6 HTML attribute name (`[A-Za-z_:]`). */
+private fun isHtmlAttrStart(c: Char): Boolean = isAsciiLetter(c) || c == '_' || c == ':'
+
+/** Return `true` if [c] can continue a CommonMark §6.6 HTML attribute name (`[A-Za-z0-9_.:-]`). */
+private fun isHtmlAttrChar(c: Char): Boolean =
+    isHtmlAttrStart(c) || c in '0'..'9' || c == '.' || c == '-'
+
+/** Skip ASCII spaces/tabs and at most one line ending (`\r\n`, `\n`, or `\r`). */
+private fun skipHtmlWs(s: String, start: Int, limit: Int): Int {
+    var pos = start
+    var seenNewline = false
+    while (pos < limit) {
+        val c = s[pos]
+        if (isAsciiSpaceOrTab(c)) {
+            pos++
+        } else if (!seenNewline && (c == '\n' || c == '\r')) {
+            seenNewline = true
+            pos += if (c == '\r' && pos + 1 < limit && s[pos + 1] == '\n') 2 else 1
+        } else {
+            break
+        }
+    }
+    return pos
 }
