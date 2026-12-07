@@ -17,6 +17,8 @@
 package com.android.tools.metalava.model.source.markdown
 
 import com.android.tools.metalava.model.source.javadoc.FlagStateSpan
+import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
+import org.commonmark.node.CustomNode
 import org.commonmark.node.Document
 import org.commonmark.node.Node
 import org.commonmark.node.SourceSpan
@@ -43,6 +45,21 @@ internal class MarkdownContent(
 ) {
     override fun toString(): String = "MarkdownContent(expandedSource=$expandedSource)"
 }
+
+/** Custom CommonMark [CustomNode] holding a parsed native Javadoc inline tag (`{@tag ...}`). */
+internal class JavadocInlineTagNode(
+    /** Parsed Javadoc inline tag payload (text-only, reference-bearing, or rich Markdown). */
+    val inlineTag: JavadocInlineTag,
+
+    /** Exact inclusive `expandedSource` range of the full `{@tag ...}` construct. */
+    val tagSourceRange: IntRange,
+
+    /**
+     * Exact inclusive `expandedSource` range of the target reference for tags carrying
+     * [LabeledRefTagData], or `null` otherwise.
+     */
+    val referenceSourceRange: IntRange?,
+) : CustomNode()
 
 /** Iterate over direct children of this [Node] safely even if [action] unlinks the current node. */
 internal inline fun Node.forEachChild(action: (Node) -> Unit) {

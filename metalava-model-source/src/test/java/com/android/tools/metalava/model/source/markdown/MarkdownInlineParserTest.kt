@@ -16,8 +16,16 @@
 
 package com.android.tools.metalava.model.source.markdown
 
+import com.android.tools.metalava.model.api.flags.ApiFlagAction
+import com.android.tools.metalava.model.api.flags.FlagState
+import com.android.tools.metalava.model.source.doc.BaseDocCommentTest
+import com.android.tools.metalava.model.source.doc.TestDocCommentContext
+import com.android.tools.metalava.model.source.javadoc.FlagStateSpan
+import com.android.tools.metalava.model.source.javadoc.JavadocText
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import org.commonmark.node.BlockQuote
 import org.commonmark.node.BulletList
 import org.commonmark.node.Code
@@ -35,22 +43,36 @@ import org.commonmark.node.StrongEmphasis
 import org.commonmark.node.Text
 import org.junit.Test
 
-class MarkdownInlineParserTest {
-    private fun parseMarkdown(rawMarkdown: String): MarkdownContent {
+class MarkdownInlineParserTest : BaseDocCommentTest() {
+    private fun parseMarkdown(
+        rawMarkdown: String,
+        flagActions: Map<String, ApiFlagAction> = emptyMap(),
+        flagStateSpans: List<FlagStateSpan> = emptyList(),
+        expectedIssues: String = "",
+    ): Pair<MarkdownContent, TestDocCommentContext> {
         val raw = rawMarkdown.trimIndent()
         val norm = NormalizedMarkdownText.normalize(raw)
+        val context = createDocContext(raw, flagActions = flagActions)
+        val normReporter = norm.wrapReporter(context.reporter)
         val expanded =
             ExpandedMarkdown(
                 text = norm.text,
                 offsetMap = ExpandedOffsetMap.identity(0),
-                flagStateSpans = emptyList(),
+                flagStateSpans = flagStateSpans,
             )
-        return CommonMarkParser.parseDocument(expandedMarkdown = expanded)
+        val content =
+            CommonMarkParser.parseDocument(
+                expandedMarkdown = expanded,
+                context = context,
+                expandedReporter = expanded.offsetMap.wrapReporter(normReporter),
+            )
+        assertJavadocParserIssues(expectedIssues)
+        return content to context
     }
 
     @Test
     fun `parses emphasis, strong emphasis, code spans, entities, escapes, and breaks`() {
-        val doc =
+        val (doc, _) =
             parseMarkdown(
                 """
                     /// *em* **strong** foo_bar_baz `a *b*` &mdash; \*lit\*${"  "}
@@ -76,8 +98,39 @@ class MarkdownInlineParserTest {
     }
 
     @Test
+    fun `propagates FlagStateSpans to native {@link} tags`() {
+        val expectedFlagState = FlagState.additionFlag("Flags.NEW", ApiFlagAction.KEEP)
+        val body = "See {@link OtherClass}."
+        val (doc, ctx) =
+            parseMarkdown(
+                "/// $body",
+                flagActions = mapOf("Flags.NEW" to ApiFlagAction.KEEP),
+                flagStateSpans = listOf(FlagStateSpan(0, body.length, expectedFlagState)),
+            )
+        assertEquals(
+            listOf("resolved.OtherClass" to expectedFlagState),
+            ctx.checkedReferences,
+        )
+        val p = assertIs<Paragraph>(doc.document.childList().single())
+        assertEquals(1, p.childList().filterIsInstance<JavadocInlineTagNode>().size)
+    }
+
+    @Test
+    fun `reports unclosed inline tags at exact raw line and column`() {
+        parseMarkdown(
+            """
+                /// See {@code unclosed
+            """,
+            expectedIssues =
+                """
+                    1:9: unclosed inline '@code' tag [UnclosedInlineTag]
+                """,
+        )
+    }
+
+    @Test
     fun `parses autolinks and inline HTML`() {
-        val doc =
+        val (doc, _) =
             parseMarkdown(
                 """
                     /// Visit <https://example.com> or <user@example.com> with <span class="x">hi</span>.
@@ -92,9 +145,86 @@ class MarkdownInlineParserTest {
         assertEquals(listOf("<span class=\"x\">", "</span>"), htmls.map { it.literal })
     }
 
+    // -------------------------------------------------------------------------
+    // Regression tests for CommonMark and {@tag} inline parsing
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `projects FlagStateSpans across non-contiguous blockquote buffers for inline tags`() {
+        val flagB = FlagState.additionFlag("Flags.B", ApiFlagAction.KEEP)
+        val normQuote = "> {@link\n> NewClass}"
+        val refStart = normQuote.indexOf("NewClass")
+        val (doc, ctx) =
+            parseMarkdown(
+                """
+                    /// > {@link
+                    /// > NewClass}
+                """,
+                flagActions = mapOf("Flags.B" to ApiFlagAction.KEEP),
+                flagStateSpans =
+                    listOf(FlagStateSpan(refStart, refStart + "NewClass".length, flagB)),
+            )
+        assertEquals(listOf("resolved.NewClass" to flagB), ctx.checkedReferences)
+        val quote = assertIs<BlockQuote>(doc.document.childList().single())
+        val para = assertIs<Paragraph>(quote.childList().single())
+        val tag = assertIs<JavadocInlineTagNode>(para.childList().single())
+        assertEquals(
+            "NewClass",
+            doc.expandedSource.substring(assertNotNull(tag.referenceSourceRange))
+        )
+
+        // Adjacent equal flag states separated by a stripped `> ` prefix coalesce into one span.
+        val multiText = "> {@link Foo#bar(\n> int)}"
+        val multiCtx =
+            createDocContext(multiText, flagActions = mapOf("Flags.B" to ApiFlagAction.KEEP))
+        val multiDoc =
+            CommonMarkParser.parseDocument(
+                expandedMarkdown =
+                    ExpandedMarkdown(
+                        text = multiText,
+                        flagStateSpans =
+                            listOf(FlagStateSpan(2, 18, flagB), FlagStateSpan(20, 25, flagB)),
+                        offsetMap = ExpandedOffsetMap.identity(0),
+                    ),
+                context = multiCtx,
+                expandedReporter = multiCtx.reporter,
+            )
+        assertJavadocParserIssues("")
+        assertEquals(listOf("resolved.Foo" to flagB), multiCtx.checkedReferences)
+        val multiQuote = assertIs<BlockQuote>(multiDoc.document.childList().single())
+        val multiPara = assertIs<Paragraph>(multiQuote.childList().single())
+        val multiTag = assertIs<JavadocInlineTagNode>(multiPara.childList().single())
+        assertEquals(
+            "Foo#bar(\n> int)",
+            multiText.substring(assertNotNull(multiTag.referenceSourceRange)),
+        )
+    }
+
+    @Test
+    fun `reports only InvalidTagForm for inline surface tags and rejects whitespace after inline tag prefix`() {
+        val (doc, ctx) =
+            parseMarkdown(
+                """
+                    /// {@hide} and {@removed} and {@ link Foo}
+                """,
+                expectedIssues =
+                    """
+                        1:7: Cannot use 'hide' as an inline tag [InvalidTagForm]
+                        1:19: Cannot use 'removed' as an inline tag [InvalidTagForm]
+                    """,
+            )
+        val p = assertIs<Paragraph>(doc.document.childList().single())
+        assertEquals(2, p.childList().filterIsInstance<JavadocInlineTagNode>().size)
+        assertEquals(
+            " and {@ link Foo}",
+            assertIs<Text>(p.childList().last()).literal,
+        )
+        assertEquals(emptyList(), ctx.checkedReferences)
+    }
+
     @Test
     fun `parses lowercase HTML declarations and CommonMark 0_30 HTML5 comments`() {
-        val doc =
+        val (doc, _) =
             parseMarkdown(
                 """
                     /// A <!doctype html> B <!DOCTYPE html> C <!--> D <!---> E <!---->
@@ -116,13 +246,13 @@ class MarkdownInlineParserTest {
             htmls.map { it.literal },
         )
 
-        val abruptDoc = parseMarkdown("/// x <!--> trailing -->")
+        val (abruptDoc, _) = parseMarkdown("/// x <!--> trailing -->")
         val abruptP = assertIs<Paragraph>(abruptDoc.document.childList().single())
         assertEquals("x ", assertIs<Text>(abruptP.childList()[0]).literal)
         assertEquals("<!-->", assertIs<HtmlInline>(abruptP.childList()[1]).literal)
         assertEquals(" trailing -->", assertIs<Text>(abruptP.childList()[2]).literal)
 
-        val unclosedDoc = parseMarkdown("/// x <!-- - -> y")
+        val (unclosedDoc, _) = parseMarkdown("/// x <!-- - -> y")
         val unclosedP = assertIs<Paragraph>(unclosedDoc.document.childList().single())
         assertEquals(
             "x <!-- - -> y",
@@ -132,7 +262,7 @@ class MarkdownInlineParserTest {
 
     @Test
     fun `expandedSourceRange reflects coalesced text siblings and empty spans`() {
-        val doc = parseMarkdown("/// &mdash; \\*lit\\* tail")
+        val (doc, _) = parseMarkdown("/// &mdash; \\*lit\\* tail")
         val p = assertIs<Paragraph>(doc.document.childList().single())
         val text = assertIs<Text>(p.childList().single())
         assertEquals("\u2014 *lit* tail", text.literal)
@@ -151,7 +281,7 @@ class MarkdownInlineParserTest {
 
     @Test
     fun `normalizeBlocks unlinks link reference definitions and translates block ranges`() {
-        val doc =
+        val (doc, _) =
             parseMarkdown(
                 """
                     /// [top]: https://example.com/top
@@ -224,7 +354,7 @@ class MarkdownInlineParserTest {
 
     @Test
     fun `updates openersBottom when removing matched emphasis delimiters`() {
-        val doc = parseMarkdown("/// _x *a**b**c* d**e")
+        val (doc, _) = parseMarkdown("/// _x *a**b**c* d**e")
         val p = assertIs<Paragraph>(doc.document.childList().single())
         assertEquals("_x ", assertIs<Text>(p.childList()[0]).literal)
         val em = assertIs<Emphasis>(p.childList()[1])
@@ -233,6 +363,67 @@ class MarkdownInlineParserTest {
         assertEquals("b", assertIs<Text>(strong.childList().single()).literal)
         assertEquals("c", assertIs<Text>(em.childList()[2]).literal)
         assertEquals(" d**e", assertIs<Text>(p.childList()[2]).literal)
+    }
+
+    @Test
+    fun `maps leading newline after inline tag name in blockquote to line 1`() {
+        parseMarkdown(
+            """
+                /// > {@link
+                /// > Foo##sec}
+            """,
+            expectedIssues =
+                "1:13: Malformed reference `Foo##sec`, URI fragment reference requires a label [MalformedDocReference]",
+        )
+
+        val flagB = FlagState.additionFlag("Flags.B", ApiFlagAction.KEEP)
+        for (richText in listOf("> {@summary\n> hi}", "> {@summary  \n> hi}")) {
+            val nlIndex = richText.indexOf('\n')
+            val hiIndex = richText.indexOf("hi")
+            val richCtx =
+                createDocContext(richText, flagActions = mapOf("Flags.B" to ApiFlagAction.KEEP))
+            val doc =
+                CommonMarkParser.parseDocument(
+                    expandedMarkdown =
+                        ExpandedMarkdown(
+                            text = richText,
+                            flagStateSpans =
+                                listOf(
+                                    FlagStateSpan(2, nlIndex + 1, flagB),
+                                    FlagStateSpan(hiIndex, richText.length, flagB),
+                                ),
+                            offsetMap = ExpandedOffsetMap.identity(0),
+                        ),
+                    context = richCtx,
+                    expandedReporter = richCtx.reporter,
+                )
+            assertJavadocParserIssues("")
+            val quote = assertIs<BlockQuote>(doc.document.childList().single())
+            val para = assertIs<Paragraph>(quote.childList().single())
+            val tag = assertIs<JavadocInlineTagNode>(para.childList().single())
+            val content = assertIs<JavadocText>(tag.inlineTag.content)
+            assertEquals(flagB, content.flagStateForRange(0, 1), richText)
+            assertEquals(flagB, content.flagStateForRange(0, 3), richText)
+        }
+    }
+
+    @Test
+    fun `parses newline-only link and code inline tags without throwing`() {
+        val (doc, ctx) = parseMarkdown("/// {@link\n/// } and {@code \n/// }")
+        val p = assertIs<Paragraph>(doc.document.childList().single())
+        val tags = p.childList().filterIsInstance<JavadocInlineTagNode>()
+        assertEquals(2, tags.size)
+
+        assertEquals("link", tags[0].inlineTag.tagType.name)
+        assertNull(tags[0].inlineTag.tagData)
+        assertNull(tags[0].referenceSourceRange)
+        assertEquals("\n", assertIs<JavadocText>(tags[0].inlineTag.content).contents)
+
+        assertEquals("code", tags[1].inlineTag.tagType.name)
+        assertNull(tags[1].inlineTag.tagData)
+        assertNull(tags[1].referenceSourceRange)
+        assertEquals("\n", assertIs<JavadocText>(tags[1].inlineTag.content).contents)
+        assertEquals(emptyList(), ctx.checkedReferences)
     }
 }
 

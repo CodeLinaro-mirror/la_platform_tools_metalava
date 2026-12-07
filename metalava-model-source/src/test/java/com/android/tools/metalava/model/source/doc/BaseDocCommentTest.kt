@@ -191,6 +191,7 @@ internal class TestDocCommentContext(
                     on { superClassType } doReturn throwableSuperType
                 }
             }
+            NameClassification.CLASS,
             NameClassification.AMBIGUOUS -> {
                 val qualifiedName = qualifySourceReference(sourceReference)
                 mock<ClassItem>(stubOnly = true) {
