@@ -351,4 +351,55 @@ class SignatureReaderEndToEndTest {
         assertFailsWith<IllegalArgumentException> { SignatureReader.parse(emptyList()) }
         assertFailsWith<IllegalArgumentException> { SignatureReader.parseFiles(emptyList()) }
     }
+
+    @Test
+    fun `parse currently throws IllegalStateException on recoverable signature issues`() {
+        val unqualifiedTypeSignature =
+            """
+                // Signature format: 2.0
+                package test.recoverable {
+                  public class Sample {
+                    method public void accept(UnknownType value);
+                  }
+                }
+            """
+                .trimIndent()
+
+        // TODO(b/582325190): Parsing should succeed silently by default and report recoverable
+        //  diagnostics only when a SignatureParseOptions.diagnosticHandler is configured.
+        val unqualifiedEx =
+            assertFailsWith<IllegalStateException> {
+                SignatureReader.parse(
+                    SignatureInput.fromText("unqualified.txt", unqualifiedTypeSignature)
+                )
+            }
+        assertTrue(
+            unqualifiedEx.message.orEmpty().contains("UnqualifiedTypeError"),
+            "Expected UnqualifiedTypeError in message, got: ${unqualifiedEx.message}",
+        )
+
+        val kotlinNullabilityInV2 =
+            """
+                // Signature format: 2.0
+                package test.recoverable {
+                  public class Sample {
+                    method public String? label();
+                  }
+                }
+            """
+                .trimIndent()
+
+        // TODO(b/582325190): Parsing should succeed silently by default instead of throwing from
+        //  ThrowingReporter on Kotlin-style nullability suffixes in format 2.0 files.
+        val nullabilityEx =
+            assertFailsWith<IllegalStateException> {
+                SignatureReader.parse(
+                    SignatureInput.fromText("nullability-v2.txt", kotlinNullabilityInV2)
+                )
+            }
+        assertTrue(
+            nullabilityEx.message.orEmpty().contains("nullability-v2.txt"),
+            "Expected filename in message, got: ${nullabilityEx.message}",
+        )
+    }
 }
