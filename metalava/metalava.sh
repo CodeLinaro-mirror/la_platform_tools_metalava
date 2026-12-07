@@ -58,4 +58,20 @@ while true; do
     shift
 done
 
+# Export the terminal width when writing directly to a TTY so Metalava can wrap
+# output without native bindings, while avoiding external tools inside sbox or
+# non-interactive builds.
+if [[ -t 1 && -z "${COLUMNS:-}" ]]; then
+    cols=""
+    if command -v stty >/dev/null 2>&1; then
+        { read -r _ cols <<< "$(stty size <&3 2>/dev/null)"; } 3<&1 || true
+    fi
+    if [[ ! "${cols}" =~ ^[1-9][0-9]*$ ]] && command -v tput >/dev/null 2>&1; then
+        { cols="$(tput cols <&3 2>/dev/null)"; } 3<&1 || true
+    fi
+    if [[ "${cols}" =~ ^[1-9][0-9]*$ ]]; then
+        export COLUMNS="${cols}"
+    fi
+fi
+
 exec java "${javaOpts[@]}" -cp "${classpath}" com.android.tools.metalava.Driver "$@"
