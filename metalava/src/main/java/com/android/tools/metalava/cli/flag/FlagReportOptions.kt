@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.cli.flag
 
-import com.android.tools.metalava.cli.common.HARD_NEWLINE
 import com.android.tools.metalava.cli.common.MetalavaOptionGroup
 import com.android.tools.metalava.cli.common.newFile
 import com.github.ajalt.clikt.parameters.options.option
@@ -47,9 +46,9 @@ class FlagReportOptions :
                         The extension of the file determines the output. Currently, only `csv` is
                         supported and it will output a CSV file with three columns:
 
-                        1. The qualified flag name.$HARD_NEWLINE
-                        2. Either "known" or "unknown".$HARD_NEWLINE
-                        3. Either "kept", "finalized", reverted"$HARD_NEWLINE
+                        1. The qualified flag name.
+                        2. Either "known" or "unknown".
+                        3. Either "kept", "finalized", reverted"
                     """
                         .trimIndent(),
                 metavar = "<file>",

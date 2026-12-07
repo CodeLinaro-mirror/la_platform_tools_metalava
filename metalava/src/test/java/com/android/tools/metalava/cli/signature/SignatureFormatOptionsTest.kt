@@ -49,6 +49,7 @@ Signature Format Output:
 
                                              A comma separated list of `<property>=<value>` assignments where
                                              `<property>` is one of the following:
+
                                              * `add-additional-overrides`
                                              * `java-record-classes`
                                              * `java-sealed-classes`

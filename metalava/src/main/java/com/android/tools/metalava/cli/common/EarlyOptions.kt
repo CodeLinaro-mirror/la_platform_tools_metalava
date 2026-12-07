@@ -54,9 +54,10 @@ open class EarlyOptions : MetalavaOptionGroup() {
         option(
                 help =
                     """
-            Set the verbosity of the output.$HARD_NEWLINE
-                $ARG_QUIET - Only include vital output.$HARD_NEWLINE
-                $ARG_VERBOSE - Include extra diagnostic output.$HARD_NEWLINE
+            Set the verbosity of the output.
+
+            * $ARG_QUIET - Only include vital output.
+            * $ARG_VERBOSE - Include extra diagnostic output.
             """
                         .trimIndent()
             )

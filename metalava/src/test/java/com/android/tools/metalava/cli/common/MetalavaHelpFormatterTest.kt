@@ -317,4 +317,47 @@ class MetalavaHelpFormatterTest {
         assertTrue(styled.contains(stylingTerminal.colorize("`inline`", TerminalColor.CYAN)))
         assertTrue(styled.contains(stylingTerminal.italic("emphasis")))
     }
+
+    @Test
+    fun `separates help tags from trailing non-paragraph blocks`() {
+        val formatter = MetalavaHelpFormatter({ plainTerminal }, MetalavaLocalization())
+        val parameters =
+            listOf(
+                createOptionHelpParam(
+                    names = setOf("--mode"),
+                    help = "Choices:\n\n1. First\n2. Second",
+                    tags = mapOf(HelpFormatter.Tags.REQUIRED to ""),
+                ),
+                createOptionHelpParam(
+                    names = setOf("--example"),
+                    help = "Syntax:\n\n```\nfoo=bar\n```",
+                    tags = mapOf(HelpFormatter.Tags.REQUIRED to ""),
+                ),
+                createOptionHelpParam(
+                    names = setOf("--rule"),
+                    help = "Notes:\n\n---",
+                    tags = mapOf(HelpFormatter.Tags.REQUIRED to ""),
+                ),
+            )
+        val output =
+            formatter.formatHelpOutput(
+                prolog = "",
+                epilog = "",
+                parameters = parameters,
+                programName = "metalava",
+            )
+        val indent = " ".repeat(45)
+        assertTrue(
+            "Expected blank line after list before (required) tag, got:\n$output",
+            output.contains("2. Second\n\n$indent(required)"),
+        )
+        assertTrue(
+            "Expected blank line after fenced code block before (required) tag, got:\n$output",
+            output.contains("  foo=bar\n\n$indent(required)"),
+        )
+        assertTrue(
+            "Expected blank line after thematic break before (required) tag, got:\n$output",
+            output.contains("---\n\n$indent(required)"),
+        )
+    }
 }

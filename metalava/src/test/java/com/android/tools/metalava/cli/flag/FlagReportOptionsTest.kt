@@ -31,11 +31,10 @@ Flag Report:
                                              supported and it will output a CSV file with three columns:
 
                                              1. The qualified flag name.
-
                                              2. Either "known" or "unknown".
-
                                              3. Either "kept", "finalized", reverted"
-                                                (required)
+
+                                             (required)
     """
         .trimIndent()
 

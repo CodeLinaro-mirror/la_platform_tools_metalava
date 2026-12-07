@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.cli.signature
 
-import com.android.tools.metalava.cli.common.HARD_NEWLINE
 import com.android.tools.metalava.cli.common.MetalavaOptionGroup
 import com.android.tools.metalava.cli.common.existingFile
 import com.android.tools.metalava.cli.common.map
@@ -70,9 +69,7 @@ class SignatureFormatOptions(
                         .trimIndent()
                         .replace(
                             "PLACEHOLDER",
-                            FileFormat.defaultableProperties().joinToString("") {
-                                "$HARD_NEWLINE* `$it`"
-                            }
+                            FileFormat.defaultableProperties().joinToString("\n") { "* `$it`" }
                         ),
             )
             .convert { defaults -> FileFormat.parseDefaults(defaults) }

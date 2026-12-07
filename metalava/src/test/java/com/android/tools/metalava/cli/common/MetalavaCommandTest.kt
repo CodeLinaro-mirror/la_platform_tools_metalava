@@ -248,8 +248,10 @@ Options:
   --print-stack-trace                        Print the stack trace of any exceptions that will cause metalava to exit.
                                              (default: no stack trace)
   --quiet, --verbose                         Set the verbosity of the output.
-                                             --quiet - Only include vital output.
-                                             --verbose - Include extra diagnostic output.
+
+                                             * --quiet - Only include vital output.
+                                             * --verbose - Include extra diagnostic output.
+
                                              (default: Neither --quiet or --verbose)
   --trace-file TEXT                          Set the location where the trace should be written to.
   --color, --no-color                        Determine whether to use terminal capabilities to colorize and otherwise

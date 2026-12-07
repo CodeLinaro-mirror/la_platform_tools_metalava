@@ -26,6 +26,7 @@ import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Option
 import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Subcommand
 import com.github.ajalt.clikt.output.Localization
 import com.github.ajalt.clikt.output.ParameterFormatter
+import org.commonmark.node.Paragraph
 
 /** Minimum columns left for inline usage text before wrapping it below the command name. */
 private const val MIN_USAGE_MARGIN = 20
@@ -375,7 +376,10 @@ internal open class MetalavaHelpFormatter(
         return if (option.nvalues.last > 1) " $formattedMetavar..." else " $formattedMetavar"
     }
 
-    /** Appends any visible help [tags] to [help]. */
+    /**
+     * Appends any visible help [tags] to [help], separating them with a blank line when [help] ends
+     * in a non-paragraph CommonMark block so tags do not merge into or break that block.
+     */
     private fun renderHelpText(help: String, tags: Map<String, String>): String {
         val renderedTags =
             tags.entries
@@ -385,9 +389,14 @@ internal open class MetalavaHelpFormatter(
         return when {
             renderedTags.isEmpty() -> help
             help.isEmpty() -> renderedTags
+            endsWithStructuredBlock(help) -> "$help\n\n$renderedTags"
             else -> "$help $renderedTags"
         }
     }
+
+    /** Returns `true` when [help] ends in a non-paragraph CommonMark block. */
+    private fun endsWithStructuredBlock(help: String): Boolean =
+        parseCommonMark(help).lastChild.let { it != null && it !is Paragraph }
 
     /** Returns `true` if a help tag should be shown in the rendered description. */
     private fun shouldShowTag(tag: String, value: String): Boolean =
