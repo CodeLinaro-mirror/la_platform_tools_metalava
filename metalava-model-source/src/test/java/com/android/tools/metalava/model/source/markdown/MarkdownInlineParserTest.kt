@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.commonmark.node.BlockQuote
 import org.commonmark.node.BulletList
 import org.commonmark.node.Code
@@ -34,6 +35,7 @@ import org.commonmark.node.Emphasis
 import org.commonmark.node.HardLineBreak
 import org.commonmark.node.Heading
 import org.commonmark.node.HtmlInline
+import org.commonmark.node.Image
 import org.commonmark.node.Link
 import org.commonmark.node.LinkReferenceDefinition
 import org.commonmark.node.ListItem
@@ -100,9 +102,74 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
     }
 
     @Test
-    fun `propagates FlagStateSpans to native {@link} tags`() {
+    fun `parses JEP 467 shortcut, collapsed, and full code reference links with array escapes`() {
+        val (doc, ctx) =
+            parseMarkdown(
+                """
+                    /// See [Foo], [Bar][], [a *baz*][Baz], and [String#copyValueOf(char\[\])].
+                """
+            )
+        val p = assertIs<Paragraph>(doc.document.childList().single())
+        val refs = p.childList().filterIsInstance<CodeReferenceNode>()
+        assertEquals(4, refs.size)
+
+        assertEquals(ReferenceLinkForm.SHORTCUT, refs[0].form)
+        assertEquals("resolved.Foo", refs[0].tagData.formatTargetReference(null))
+        assertNull(refs[0].firstChild)
+
+        assertEquals(ReferenceLinkForm.COLLAPSED, refs[1].form)
+        assertEquals("resolved.Bar", refs[1].tagData.formatTargetReference(null))
+        assertNull(refs[1].firstChild)
+
+        assertEquals(ReferenceLinkForm.FULL, refs[2].form)
+        assertEquals("resolved.Baz", refs[2].tagData.formatTargetReference(null))
+        assertEquals(2, refs[2].childList().size)
+        assertIs<Emphasis>(refs[2].childList()[1])
+
+        assertEquals(ReferenceLinkForm.SHORTCUT, refs[3].form)
+        assertEquals("String#copyValueOf(char[])", refs[3].tagData.effectiveSourceReference)
+
+        assertEquals(
+            listOf(
+                "resolved.Foo" to FlagState.NONE,
+                "resolved.Bar" to FlagState.NONE,
+                "resolved.Baz" to FlagState.NONE,
+            ),
+            ctx.checkedReferences.take(3),
+        )
+    }
+
+    @Test
+    fun `explicit CommonMark link definitions win over Java references and images are excluded`() {
+        val (doc, ctx) =
+            parseMarkdown(
+                """
+                    /// [Foo] and ![alt][Bar] and [Baz](https://example.com) and [0, 1].
+                    ///
+                    /// [Foo]: https://custom.example "Custom"
+                    /// [Bar]: https://img.example/a.png
+                """
+            )
+        val p = assertIs<Paragraph>(doc.document.childList().single())
+        val linkFoo = assertIs<Link>(p.childList()[0])
+        assertEquals("https://custom.example", linkFoo.destination)
+        assertEquals("Custom", linkFoo.title)
+
+        val imgBar = assertIs<Image>(p.childList()[2])
+        assertEquals("https://img.example/a.png", imgBar.destination)
+
+        val linkBaz = assertIs<Link>(p.childList()[4])
+        assertEquals("https://example.com", linkBaz.destination)
+
+        // `[0, 1]` falls back silently to literal text without diagnostics.
+        assertEquals(" and [0, 1].", assertIs<Text>(p.childList()[5]).literal)
+        assertEquals(emptyList(), ctx.checkedReferences)
+    }
+
+    @Test
+    fun `propagates FlagStateSpans to JEP 467 links and native {@link} tags`() {
         val expectedFlagState = FlagState.additionFlag("Flags.NEW", ApiFlagAction.KEEP)
-        val body = "See {@link OtherClass}."
+        val body = "See [NewClass] and {@link OtherClass}."
         val (doc, ctx) =
             parseMarkdown(
                 "/// $body",
@@ -110,22 +177,27 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
                 flagStateSpans = listOf(FlagStateSpan(0, body.length, expectedFlagState)),
             )
         assertEquals(
-            listOf("resolved.OtherClass" to expectedFlagState),
+            listOf(
+                "resolved.NewClass" to expectedFlagState,
+                "resolved.OtherClass" to expectedFlagState,
+            ),
             ctx.checkedReferences,
         )
         val p = assertIs<Paragraph>(doc.document.childList().single())
+        assertEquals(1, p.childList().filterIsInstance<CodeReferenceNode>().size)
         assertEquals(1, p.childList().filterIsInstance<JavadocInlineTagNode>().size)
     }
 
     @Test
-    fun `reports unclosed inline tags at exact raw line and column`() {
+    fun `reports unclosed inline tags and missing URI fragment label at exact raw line and column`() {
         parseMarkdown(
             """
-                /// See {@code unclosed
+                /// See [Foo##section] and {@code unclosed
             """,
             expectedIssues =
                 """
-                    1:9: unclosed inline '@code' tag [UnclosedInlineTag]
+                    1:10: Malformed reference `Foo##section`, URI fragment reference requires a label [MalformedDocReference]
+                    1:28: unclosed inline '@code' tag [UnclosedInlineTag]
                 """,
         )
     }
@@ -531,6 +603,231 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
         assertNull(tags[1].referenceSourceRange)
         assertEquals("\n", assertIs<JavadocText>(tags[1].inlineTag.content).contents)
         assertEquals(emptyList(), ctx.checkedReferences)
+    }
+
+    @Test
+    fun `falls back to shortcut link definition when second brackets contain only whitespace`() {
+        val (defDoc, _) =
+            parseMarkdown(
+                """
+                    /// [Custom][   ]
+                    ///
+                    /// [Custom]: https://example.com
+                """
+            )
+        val defP = assertIs<Paragraph>(defDoc.document.childList().single())
+        assertEquals(
+            "https://example.com",
+            assertIs<Link>(defP.childList()[0]).destination,
+        )
+        assertEquals("[   ]", assertIs<Text>(defP.childList()[1]).literal)
+
+        // Counterfactual: a non-blank second label still suppresses shortcut fallback.
+        val (counterDoc, _) =
+            parseMarkdown(
+                """
+                    /// [Custom][0, 1]
+                    ///
+                    /// [Custom]: https://example.com
+                """
+            )
+        val counterP = assertIs<Paragraph>(counterDoc.document.childList().single())
+        assertEquals(
+            "[Custom][0, 1]",
+            assertIs<Text>(counterP.childList().single()).literal,
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // Regression tests for JEP 467 code reference links
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `intersects FlagStateSpans across non-contiguous blockquote buffers for JEP 467 links`() {
+        val flagA = FlagState.additionFlag("Flags.A", ApiFlagAction.KEEP)
+        val flagB = FlagState.additionFlag("Flags.B", ApiFlagAction.KEEP)
+        val flagC = FlagState.additionFlag("Flags.C", ApiFlagAction.KEEP)
+        val expandedText = "> [Foo#bar(\n> int)]"
+
+        fun resolveWithSpans(first: FlagState, second: FlagState): List<Pair<String, FlagState>> {
+            val ctx = createDocContext(expandedText)
+            CommonMarkParser.parseDocument(
+                expandedMarkdown =
+                    ExpandedMarkdown(
+                        text = expandedText,
+                        flagStateSpans =
+                            buildList {
+                                if (first !== FlagState.NONE) add(FlagStateSpan(2, 12, first))
+                                if (second !== FlagState.NONE) add(FlagStateSpan(14, 19, second))
+                            },
+                        offsetMap = ExpandedOffsetMap.identity(0),
+                    ),
+                context = ctx,
+                expandedReporter = ctx.reporter,
+            )
+            assertJavadocParserIssues("")
+            return ctx.checkedReferences
+        }
+
+        assertEquals(listOf("resolved.Foo" to flagA), resolveWithSpans(flagA, flagA))
+        assertEquals(
+            listOf("resolved.Foo" to flagB),
+            resolveWithSpans(flagA combineWith flagB, flagB combineWith flagC),
+        )
+        assertEquals(listOf("resolved.Foo" to FlagState.NONE), resolveWithSpans(flagA, flagB))
+        assertEquals(
+            listOf("resolved.Foo" to FlagState.NONE),
+            resolveWithSpans(flagA, FlagState.NONE),
+        )
+    }
+
+    @Test
+    fun `trims whitespace in JEP 467 reference targets for flag state and diagnostics`() {
+        val flagA = FlagState.additionFlag("Flags.A", ApiFlagAction.KEEP)
+        val refText = "[ NewClass ]"
+        val refStart = refText.indexOf("NewClass")
+        val (_, flagCtx) =
+            parseMarkdown(
+                "/// $refText",
+                flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP),
+                flagStateSpans =
+                    listOf(FlagStateSpan(refStart, refStart + "NewClass".length, flagA)),
+            )
+        assertEquals(listOf("resolved.NewClass" to flagA), flagCtx.checkedReferences)
+
+        parseMarkdown(
+            """
+                /// See [  Foo##section  ]
+            """,
+            expectedIssues =
+                """
+                    1:12: Malformed reference `Foo##section`, URI fragment reference requires a label [MalformedDocReference]
+                """,
+        )
+    }
+
+    @Test
+    fun `falls back to shortcut reference when second brackets contain only whitespace`() {
+        val (codeDoc, _) = parseMarkdown("/// See [Foo][   ].")
+        val codeP = assertIs<Paragraph>(codeDoc.document.childList().single())
+        assertEquals("See ", assertIs<Text>(codeP.childList()[0]).literal)
+        val codeRef = assertIs<CodeReferenceNode>(codeP.childList()[1])
+        assertEquals(ReferenceLinkForm.SHORTCUT, codeRef.form)
+        assertEquals("resolved.Foo", codeRef.tagData.formatTargetReference(null))
+        assertEquals("[   ].", assertIs<Text>(codeP.childList()[2]).literal)
+    }
+
+    @Test
+    fun `rejects unescaped brackets on whitespace-only second bracket fallback`() {
+        val (unescapedDoc, unescapedCtx) = parseMarkdown("/// See [Foo#bar(char[])][   ].")
+        val unescapedP = assertIs<Paragraph>(unescapedDoc.document.childList().single())
+        assertEquals(emptyList(), unescapedP.childList().filterIsInstance<CodeReferenceNode>())
+        assertEquals(emptyList(), unescapedCtx.checkedReferences)
+
+        val (doubleSlashDoc, doubleSlashCtx) = parseMarkdown("/// See [Foo#bar(char\\\\[])][   ].")
+        val doubleSlashP = assertIs<Paragraph>(doubleSlashDoc.document.childList().single())
+        assertEquals(emptyList(), doubleSlashP.childList().filterIsInstance<CodeReferenceNode>())
+        assertEquals(emptyList(), doubleSlashCtx.checkedReferences)
+
+        val (escapedDoc, _) = parseMarkdown("/// See [Foo#bar(char\\[\\])][   ].")
+        val escapedP = assertIs<Paragraph>(escapedDoc.document.childList().single())
+        val codeRef = assertIs<CodeReferenceNode>(escapedP.childList()[1])
+        assertEquals(ReferenceLinkForm.SHORTCUT, codeRef.form)
+        assertEquals("[   ].", assertIs<Text>(escapedP.childList()[2]).literal)
+    }
+
+    @Test
+    fun `treats Unicode space second bracket as a valid CommonMark label`() {
+        val (emDoc, _) =
+            parseMarkdown(
+                "/// See [Foo][\u2003].\n///\n/// [\u2003]: https://emspace.example\n/// [Foo]: https://foo.example"
+            )
+        val emP = assertIs<Paragraph>(emDoc.document.childList().single())
+        val emLink = assertIs<Link>(emP.childList()[1])
+        assertEquals("https://emspace.example", emLink.destination)
+        assertEquals(".", assertIs<Text>(emP.childList()[2]).literal)
+
+        val (vtDoc, _) =
+            parseMarkdown("/// See [Foo][\u000B].\n///\n/// [Foo]: https://foo.example")
+        val vtP = assertIs<Paragraph>(vtDoc.document.childList().single())
+        val vtLink = assertIs<Link>(vtP.childList()[1])
+        assertEquals("https://foo.example", vtLink.destination)
+        assertEquals("[\u000B].", assertIs<Text>(vtP.childList()[2]).literal)
+    }
+
+    @Test
+    fun `resolves outer document link reference definitions inside rich inline tags`() {
+        val text =
+            """
+            {@summary [link][bar] ![alt][Img] [ws][multi   line] [fold][ß] [dup]}.
+
+            [bar]: https://bar.example
+            [img]: https://img.example
+            [multi line]: https://ws.example
+            [ẞ]: https://fold.example
+            [dup]: https://first.example
+            [dup]: https://second.example
+            """
+                .trimIndent()
+        val (_, docs, _) = parseRichTagDocs(text)
+        val children = assertIs<Paragraph>(docs.single().childList().single()).childList()
+        val links = children.filterIsInstance<Link>().map { it.destination }
+        assertEquals(
+            listOf(
+                "https://bar.example",
+                "https://ws.example",
+                "https://fold.example",
+                "https://first.example",
+            ),
+            links,
+        )
+        val image = children.filterIsInstance<Image>().single()
+        assertEquals("https://img.example", image.destination)
+    }
+
+    @Test
+    fun `tracks labelSourceRange and flagState for full reference across blockquote lines`() {
+        val flagA = FlagState.additionFlag("Flags.A", ApiFlagAction.KEEP)
+        val text = "> [my\n> label][Foo]"
+        val refStart = text.indexOf("Foo")
+        val ctx = createDocContext(text, flagActions = mapOf("Flags.A" to ApiFlagAction.KEEP))
+        val doc =
+            CommonMarkParser.parseDocument(
+                expandedMarkdown =
+                    ExpandedMarkdown(
+                        text = text,
+                        flagStateSpans = listOf(FlagStateSpan(refStart, refStart + 3, flagA)),
+                        offsetMap = ExpandedOffsetMap.identity(0),
+                    ),
+                context = ctx,
+                expandedReporter = ctx.reporter,
+            )
+        assertJavadocParserIssues("")
+        val quote = assertIs<BlockQuote>(doc.document.childList().single())
+        val para = assertIs<Paragraph>(quote.childList().single())
+        val ref = assertIs<CodeReferenceNode>(para.childList().single())
+        assertEquals(ReferenceLinkForm.FULL, ref.form)
+        assertEquals("[my\n> label]", text.substring(assertNotNull(ref.labelSourceRange)))
+        assertEquals(listOf("resolved.Foo" to flagA), ctx.checkedReferences)
+    }
+
+    @Test
+    fun `validates URI fragment labels for blank full JEP 467 links`() {
+        val (doc, _) =
+            parseMarkdown(
+                """
+                    /// See [][Foo##a] and [   ][Foo##b] and [` `][Foo##c]
+                """,
+                expectedIssues =
+                    """
+                        1:12: Malformed reference `Foo##a`, URI fragment reference requires a label [MalformedDocReference]
+                        1:30: Malformed reference `Foo##b`, URI fragment reference requires a label [MalformedDocReference]
+                    """,
+            )
+        val p = assertIs<Paragraph>(doc.document.childList().single())
+        val refs = p.childList().filterIsInstance<CodeReferenceNode>()
+        assertEquals(3, refs.size)
+        assertTrue(refs.all { it.form == ReferenceLinkForm.FULL })
     }
 }
 

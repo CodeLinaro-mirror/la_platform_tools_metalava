@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.source.markdown
 
+import com.android.tools.metalava.model.source.doc.LabeledRefTagData
 import com.android.tools.metalava.model.source.javadoc.FlagStateSpan
 import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
 import org.commonmark.node.CustomNode
@@ -60,6 +61,36 @@ internal class JavadocInlineTagNode(
      */
     val referenceSourceRange: IntRange?,
 ) : CustomNode()
+
+/**
+ * Custom CommonMark [CustomNode] holding a resolved JEP 467 program-element reference link
+ * (`[List]`, `[List][]`, `[a *list*][List]`).
+ *
+ * For [ReferenceLinkForm.FULL], the parsed label inlines are attached directly as child nodes; for
+ * [ReferenceLinkForm.SHORTCUT] and [ReferenceLinkForm.COLLAPSED], this node has no children.
+ */
+internal class CodeReferenceNode(
+    /** Parsed and resolved target reference metadata for the linked program element. */
+    val tagData: LabeledRefTagData,
+
+    /** Syntactic form distinguishing `{@link}` from `{@linkplain}` rendering semantics. */
+    val form: ReferenceLinkForm,
+
+    /** Raw inclusive range of `[label]` in `expandedSource` for [ReferenceLinkForm.FULL]. */
+    val labelSourceRange: IntRange?,
+) : CustomNode()
+
+/** Syntactic form of a JEP 467 program-element reference link. */
+internal enum class ReferenceLinkForm {
+    /** Shortcut reference link: `[Ref]` (`{@link}` semantics). */
+    SHORTCUT,
+
+    /** Collapsed reference link: `[Ref][]` (`{@link}` semantics). */
+    COLLAPSED,
+
+    /** Full reference link with custom label: `[label][Ref]` (`{@linkplain}` semantics). */
+    FULL,
+}
 
 /** Iterate over direct children of this [Node] safely even if [action] unlinks the current node. */
 internal inline fun Node.forEachChild(action: (Node) -> Unit) {

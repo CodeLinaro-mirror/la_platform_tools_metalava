@@ -16,11 +16,15 @@
 
 package com.android.tools.metalava.model.source.markdown
 
+import com.android.tools.metalava.model.api.flags.AdditionFlagState
+import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.doc.DocCommentContext
 import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
 import com.android.tools.metalava.model.source.doc.LabeledRefTagData
+import com.android.tools.metalava.model.source.doc.LabeledRefTagType
 import com.android.tools.metalava.model.source.doc.TagTypes
+import com.android.tools.metalava.model.source.doc.collapseSpaces
 import com.android.tools.metalava.model.source.doc.findEndOfReference
 import com.android.tools.metalava.model.source.doc.isAsciiLetter
 import com.android.tools.metalava.model.source.doc.isHorizontalWhitespace
@@ -31,6 +35,8 @@ import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.javadoc.extractTagDataForTagType
 import com.android.tools.metalava.reporter.Issues.Issue
+import com.android.tools.metalava.reporter.LocationSpecificReporter
+import java.util.Locale
 import org.commonmark.node.Block
 import org.commonmark.node.BlockQuote
 import org.commonmark.node.BulletList
@@ -38,6 +44,7 @@ import org.commonmark.node.Code
 import org.commonmark.node.CustomBlock
 import org.commonmark.node.Document
 import org.commonmark.node.Emphasis
+import org.commonmark.node.HardLineBreak
 import org.commonmark.node.Heading
 import org.commonmark.node.Image
 import org.commonmark.node.Link
@@ -52,13 +59,18 @@ import org.commonmark.node.StrongEmphasis
 import org.commonmark.node.Text
 import org.commonmark.parser.IncludeSourceSpans
 import org.commonmark.parser.InlineParser
+import org.commonmark.parser.InlineParserContext
 import org.commonmark.parser.Parser
 import org.commonmark.parser.SourceLine
 import org.commonmark.parser.SourceLines
 import org.commonmark.parser.beta.InlineContentParser
 import org.commonmark.parser.beta.InlineContentParserFactory
 import org.commonmark.parser.beta.InlineParserState
+import org.commonmark.parser.beta.LinkInfo
+import org.commonmark.parser.beta.LinkProcessor
+import org.commonmark.parser.beta.LinkResult
 import org.commonmark.parser.beta.ParsedInline
+import org.commonmark.parser.beta.Position
 import org.commonmark.parser.beta.Scanner
 import org.commonmark.parser.block.AbstractBlockParser
 import org.commonmark.parser.block.AbstractBlockParserFactory
@@ -101,6 +113,13 @@ internal class CommonMarkParseState(
 
     /** Nesting depth of recursive rich inline tag body parses (`> 0` inside `{@summary}`, etc.). */
     var richInlineTagDepth: Int = 0
+
+    /**
+     * Lazily populated enclosing document's CommonMark §4.7 link reference definitions (keyed by
+     * normalized label), populated only if a rich inline tag body contains `'['` and the document
+     * contains `"]:"` so nested reference links honor outer definitions without extra parsing cost.
+     */
+    var outerLinkDefinitions: Map<String, LinkReferenceDefinition>? = null
 
     /**
      * Execute [block] with [offsetMap] installed as [activeOffsetMap], restoring previous state.
@@ -198,6 +217,72 @@ internal class CommonMarkParseState(
     }
 
     /**
+     * Trim leading and trailing whitespace characters from [runs] against `expandedMarkdown.text`.
+     */
+    fun trimWhitespaceRuns(runs: List<IntRange>): List<IntRange> {
+        if (runs.isEmpty()) return emptyList()
+        val src = expandedMarkdown.text
+        val trimmed = runs.toMutableList()
+
+        while (trimmed.isNotEmpty()) {
+            val first = trimmed[0]
+            var s = first.first
+            while (s <= first.last && src[s].isWhitespace()) s++
+            if (s > first.last) {
+                trimmed.removeAt(0)
+            } else {
+                trimmed[0] = s..first.last
+                break
+            }
+        }
+
+        while (trimmed.isNotEmpty()) {
+            val lastIdx = trimmed.lastIndex
+            val last = trimmed[lastIdx]
+            var e = last.last
+            while (e >= last.first && src[e].isWhitespace()) e--
+            if (e < last.first) {
+                trimmed.removeAt(lastIdx)
+            } else {
+                trimmed[lastIdx] = last.first..e
+                break
+            }
+        }
+        return trimmed
+    }
+
+    /**
+     * Return the [FlagState] guarding every character across [runs] by intersecting
+     * [ExpandedMarkdown.flagStateForRange] over each contiguous run.
+     */
+    fun flagStateForRuns(runs: List<IntRange>): FlagState {
+        if (expandedMarkdown.flagStateSpans.isEmpty() || runs.isEmpty()) return FlagState.NONE
+        var result: FlagState? = null
+        var commonFlags: Set<String>? = null
+        for (run in runs) {
+            val runState = expandedMarkdown.flagStateForRange(run.first, run.last + 1)
+            if (runState === FlagState.NONE) return FlagState.NONE
+            val current = result
+            if (current == null) {
+                result = runState
+            } else if (current != runState) {
+                val prevFlags =
+                    commonFlags
+                        ?: (current.addition as? AdditionFlagState.Flagged)?.flags
+                        ?: return FlagState.NONE
+                val nextFlags =
+                    (runState.addition as? AdditionFlagState.Flagged)?.flags
+                        ?: return FlagState.NONE
+                val intersected = prevFlags.intersect(nextFlags)
+                if (intersected.isEmpty()) return FlagState.NONE
+                commonFlags = intersected
+                result = FlagState(addition = AdditionFlagState.Flagged(intersected))
+            }
+        }
+        return result ?: FlagState.NONE
+    }
+
+    /**
      * Build a packed `[bodyOffset, expandedOffset, length]` offset map for the `\n`-joined content
      * of [lines] (resolving through [activeOffsetMap] if active).
      *
@@ -289,8 +374,8 @@ internal class CommonMarkParseState(
 }
 
 /**
- * Stage 2 CommonMark parser backed by `org.commonmark:commonmark`, normalizing its [Document] in
- * place inside [MarkdownContent] using only public APIs.
+ * Stage 2 CommonMark + JEP 467 parser backed by `org.commonmark:commonmark`, normalizing its
+ * [Document] in place inside [MarkdownContent] using only public APIs.
  */
 internal object CommonMarkParser {
     /** Non-letter trigger prefix ensuring [RawInlineBlockParser] claims line 0 of inline parses. */
@@ -306,6 +391,7 @@ internal object CommonMarkParser {
     private val documentParser: Parser =
         Parser.builder()
             .customInlineContentParserFactory(JavadocInlineTagParserFactory())
+            .linkProcessor(Jep467LinkProcessor())
             .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
             .build()
 
@@ -320,8 +406,17 @@ internal object CommonMarkParser {
             .enabledBlockTypes(emptySet())
             .customBlockParserFactory(RawInlineBlockParser.Factory())
             .customInlineContentParserFactory(JavadocInlineTagParserFactory())
+            .linkProcessor(Jep467LinkProcessor())
             .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
             .build()
+
+    /**
+     * Cached reusable block-only CommonMark parser (with a no-op [InlineParser]) used lazily only
+     * when a rich inline tag body contains `'['` and the document contains `"]:"` so nested links
+     * honor outer CommonMark §4.7 link reference definitions while preserving left-to-right order.
+     */
+    private val blockOnlyDefParser: Parser =
+        Parser.builder().inlineParserFactory { InlineParser { _, _ -> } }.build()
 
     /**
      * Parse [expandedMarkdown] into a normalized [MarkdownContent] wrapping `org.commonmark`'s
@@ -552,6 +647,15 @@ internal object CommonMarkParser {
                 }
             val richContent =
                 if (state.richInlineTagDepth < MAX_RICH_INLINE_TAG_DEPTH) {
+                    if (
+                        state.outerLinkDefinitions == null &&
+                            '[' in bodyText &&
+                            "]:" in state.expandedMarkdown.text
+                    ) {
+                        val defDoc =
+                            blockOnlyDefParser.parse(state.expandedMarkdown.text) as Document
+                        state.outerLinkDefinitions = collectLinkReferenceDefinitions(defDoc)
+                    }
                     val bodyDoc =
                         parseRichInlineTagBody(bodyText, bodyOffsetMap, bodySourceRange, state)
                     state.richInlineTagContentFactory?.invoke(bodyDoc, bodyText, bodySpans)
@@ -566,6 +670,187 @@ internal object CommonMarkParser {
                     referenceSourceRange = null,
                 )
             return ParsedInline.of(node, tagEnd)
+        }
+    }
+
+    /**
+     * [LinkProcessor] resolving JEP 467 program-element reference links (`[Ref]`, `[Ref][]`, and
+     * `[label][Ref]`) while respecting CommonMark link reference definition precedence (including
+     * outer-document definitions for both links and `![alt][img]` images inside rich inline tags).
+     */
+    private class Jep467LinkProcessor : LinkProcessor {
+        override fun process(
+            linkInfo: LinkInfo,
+            scanner: Scanner,
+            context: InlineParserContext,
+        ): LinkResult? {
+            val state = activeState.get() ?: return LinkResult.none()
+
+            // Inline links (`[text](dest)`) and inline images (`![alt](dest)`) use core handling.
+            if (linkInfo.destination() != null) {
+                return LinkResult.none()
+            }
+
+            val marker = linkInfo.marker()
+            val isImage = marker?.literal == "!"
+            if (marker != null && !isImage) {
+                return LinkResult.none()
+            }
+
+            val label = linkInfo.label()
+            // Per CommonMark §4.7 / §6.5, a second bracket pair containing only whitespace
+            // (`[Foo][   ]` or `![alt][   ]`) is not a valid link label, so fall back to shortcut
+            // form leaving `[   ]` unconsumed.
+            val isWhitespaceOnlySecondBracket =
+                label != null &&
+                    label.isNotEmpty() &&
+                    label.all { isMarkdownWhitespace(it) || it == '\u000B' }
+            val effectiveLabel = if (isWhitespaceOnlySecondBracket) null else label
+            val defLookupKey =
+                if (!effectiveLabel.isNullOrEmpty()) effectiveLabel else linkInfo.text(scanner)
+
+            fun wrapDefinition(def: LinkReferenceDefinition, resumePos: Position): LinkResult {
+                val node: Node =
+                    if (isImage) {
+                        Image(def.destination, def.title)
+                    } else {
+                        Link(def.destination, def.title)
+                    }
+                val result = LinkResult.wrapTextIn(node, resumePos)
+                return if (isImage) result.includeMarker() else result
+            }
+
+            // Explicit CommonMark link reference definitions always take precedence over JEP 467.
+            val explicitDef =
+                context.getDefinition(LinkReferenceDefinition::class.java, defLookupKey)
+            if (explicitDef != null) {
+                if (isWhitespaceOnlySecondBracket) {
+                    return wrapDefinition(explicitDef, linkInfo.afterTextBracket())
+                }
+                return LinkResult.none()
+            }
+
+            // When recursively parsing a rich inline tag body, also honor enclosing document defs.
+            if (state.richInlineTagDepth > 0) {
+                val outerDefs = state.outerLinkDefinitions
+                if (!outerDefs.isNullOrEmpty()) {
+                    val outerDef = outerDefs[normalizeLinkLabel(defLookupKey)]
+                    if (outerDef != null) {
+                        val resumePos =
+                            if (isWhitespaceOnlySecondBracket) {
+                                linkInfo.afterTextBracket()
+                            } else {
+                                scanner.position()
+                            }
+                        return wrapDefinition(outerDef, resumePos)
+                    }
+                }
+            }
+
+            // Images (`![alt][Ref]`) never trigger JEP 467 program-element links.
+            if (isImage) {
+                return LinkResult.none()
+            }
+
+            val refForm: ReferenceLinkForm
+            val rawRefLabel: String
+            when {
+                effectiveLabel == null -> {
+                    refForm = ReferenceLinkForm.SHORTCUT
+                    rawRefLabel = linkInfo.text(scanner)
+                }
+                effectiveLabel.isEmpty() -> {
+                    refForm = ReferenceLinkForm.COLLAPSED
+                    rawRefLabel = linkInfo.text(scanner)
+                }
+                else -> {
+                    refForm = ReferenceLinkForm.FULL
+                    rawRefLabel = effectiveLabel
+                }
+            }
+
+            // CommonMark's parser skips the opener.bracketAfter rejection when a non-empty second
+            // bracket pair is present; re-enforce no unescaped brackets on the shortcut fallback.
+            if (isWhitespaceOnlySecondBracket && containsUnescapedBracket(rawRefLabel)) {
+                return LinkResult.none()
+            }
+
+            val unescapedRef = unescapeReferenceBrackets(rawRefLabel).trim().collapseSpaces()
+            if (unescapedRef.isEmpty()) return LinkResult.none()
+
+            val parsedRef =
+                LabeledRefTagType.parseReference(unescapedRef, state.context.docTypeParser)
+                    ?: return LinkResult.none()
+
+            val endPos =
+                if (isWhitespaceOnlySecondBracket) {
+                    linkInfo.afterTextBracket()
+                } else {
+                    scanner.position()
+                }
+            val refRuns: List<IntRange>
+            val labelSourceRange: IntRange?
+            if (refForm == ReferenceLinkForm.FULL) {
+                val targetBracketSource = scanner.getSource(linkInfo.afterTextBracket(), endPos)
+                val targetSpans = stripOuterBracketSpans(targetBracketSource.lines)
+                refRuns = state.trimWhitespaceRuns(state.toExpandedRuns(targetSpans))
+
+                val openSpan = linkInfo.openingBracket().sourceSpans.firstOrNull()
+                val targetStartSpan = targetBracketSource.sourceSpans.firstOrNull()
+                labelSourceRange =
+                    if (openSpan != null && targetStartSpan != null) {
+                        val lStart = state.toExpandedOffset(openSpan.inputIndex)
+                        val lEnd =
+                            state
+                                .toExpandedOffset(targetStartSpan.inputIndex - 1)
+                                .coerceAtLeast(lStart)
+                        lStart..lEnd
+                    } else {
+                        null
+                    }
+            } else {
+                val childSpans = collectSiblingSourceSpans(linkInfo.openingBracket().next)
+                refRuns = state.trimWhitespaceRuns(state.toExpandedRuns(childSpans))
+                labelSourceRange = null
+            }
+
+            val refSourceStart =
+                refRuns.firstOrNull()?.first
+                    ?: state.toExpandedOffset(
+                        linkInfo.openingBracket().sourceSpans.firstOrNull()?.inputIndex ?: 0
+                    )
+            val activeFlagState = state.flagStateForRuns(refRuns)
+            val refContext = state.context.withConditionFlagState(activeFlagState)
+            val locReporter =
+                object : LocationSpecificReporter {
+                    override fun report(issue: Issue, message: String) {
+                        state.expandedReporter.report(issue, message, refSourceStart)
+                    }
+                }
+
+            val tagName = if (refForm == ReferenceLinkForm.FULL) "linkplain" else "link"
+            val tagData =
+                LabeledRefTagType.resolveCodeReference(
+                    context = refContext,
+                    reporter = locReporter,
+                    parsedReference = parsedRef,
+                    rawSourceReference = unescapedRef,
+                    tagName = tagName,
+                )
+
+            if (
+                refForm != ReferenceLinkForm.FULL ||
+                    !hasNonBlankCommonMarkChildren(linkInfo.openingBracket().next)
+            ) {
+                tagData.checkExtractedContent(locReporter, remainder = null)
+            }
+
+            val codeRefNode = CodeReferenceNode(tagData, refForm, labelSourceRange)
+            return if (refForm == ReferenceLinkForm.FULL) {
+                LinkResult.wrapTextIn(codeRefNode, endPos)
+            } else {
+                LinkResult.replaceWith(codeRefNode, endPos)
+            }
         }
     }
 
@@ -646,6 +931,15 @@ internal object CommonMarkParser {
                     node.setExpandedSourceRange(node.tagSourceRange)
                     prevText = null
                     lastEnd = node.tagSourceRange.last
+                }
+                is CodeReferenceNode -> {
+                    val range = state.toExpandedRange(node.sourceSpans, fallbackRange)
+                    node.setExpandedSourceRange(range)
+                    if (node.form == ReferenceLinkForm.FULL) {
+                        normalizeInlines(node, state, node.labelSourceRange ?: range)
+                    }
+                    prevText = null
+                    lastEnd = range.last
                 }
                 is Emphasis,
                 is StrongEmphasis,
@@ -750,5 +1044,132 @@ internal object CommonMarkParser {
                 return BlockStart.of(RawInlineBlockParser()).atIndex(1)
             }
         }
+    }
+
+    /** Collect all [LinkReferenceDefinition]s in [root] (first definition wins per CommonMark). */
+    private fun collectLinkReferenceDefinitions(
+        root: Node,
+    ): Map<String, LinkReferenceDefinition> {
+        var map: MutableMap<String, LinkReferenceDefinition>? = null
+        fun walk(node: Node) {
+            var child = node.firstChild
+            while (child != null) {
+                if (child is LinkReferenceDefinition) {
+                    val key = normalizeLinkLabel(child.label ?: "")
+                    if (key.isNotEmpty()) {
+                        if (map == null) map = HashMap()
+                        map!!.putIfAbsent(key, child)
+                    }
+                } else if (child.firstChild != null) {
+                    walk(child)
+                }
+                child = child.next
+            }
+        }
+        walk(root)
+        return map ?: emptyMap()
+    }
+
+    /** Normalize a CommonMark §4.7 link label (trim, collapse whitespace, Unicode case-fold). */
+    private fun normalizeLinkLabel(raw: String): String {
+        val sb = StringBuilder(raw.length)
+        var inWs = false
+        for (i in raw.indices) {
+            val c = raw[i]
+            if (isMarkdownWhitespace(c)) {
+                if (sb.isNotEmpty()) inWs = true
+            } else {
+                if (inWs) {
+                    sb.append(' ')
+                    inWs = false
+                }
+                sb.append(c)
+            }
+        }
+        if (sb.isEmpty()) return ""
+        return sb.toString().lowercase(Locale.ROOT).uppercase(Locale.ROOT)
+    }
+
+    /** Strip the leading `[` and trailing `]` from a full-reference target's [SourceLine] list. */
+    private fun stripOuterBracketSpans(lines: List<SourceLine>): List<SourceSpan> {
+        if (lines.isEmpty()) return emptyList()
+        val result = ArrayList<SourceSpan>(lines.size)
+        for (i in lines.indices) {
+            val line = lines[i]
+            val content = line.content
+            var start = 0
+            var end = content.length
+            if (i == 0 && start < end && content[start] == '[') start++
+            if (i == lines.lastIndex && end > start && content[end - 1] == ']') end--
+            if (end > start) {
+                line.substring(start, end).sourceSpan?.let { result.add(it) }
+            }
+        }
+        return result
+    }
+
+    /** Collect [SourceSpan]s from a sibling chain starting at [firstSibling] (skipping breaks). */
+    private fun collectSiblingSourceSpans(firstSibling: Node?): List<SourceSpan> {
+        val spans = ArrayList<SourceSpan>()
+        var cur = firstSibling
+        while (cur != null) {
+            spans.addAll(cur.sourceSpans)
+            cur = cur.next
+        }
+        return spans
+    }
+
+    /** Return `true` if any sibling node starting at [firstSibling] has visible non-blank text. */
+    private fun hasNonBlankCommonMarkChildren(firstSibling: Node?): Boolean {
+        var cur = firstSibling
+        while (cur != null) {
+            val nonBlank =
+                when (cur) {
+                    is Text -> (cur.literal ?: "").isNotBlank()
+                    is SoftLineBreak,
+                    is HardLineBreak -> false
+                    is Emphasis,
+                    is StrongEmphasis,
+                    is Link -> hasNonBlankCommonMarkChildren(cur.firstChild)
+                    else -> true
+                }
+            if (nonBlank) return true
+            cur = cur.next
+        }
+        return false
+    }
+
+    /**
+     * Unescape `\[` and `\]` inside a JEP 467 reference target while leaving all other backslash
+     * sequences intact.
+     */
+    private fun containsUnescapedBracket(raw: String): Boolean {
+        var i = 0
+        while (i < raw.length) {
+            val ch = raw[i]
+            if (ch == '\\' && i + 1 < raw.length && isAsciiPunctuation(raw[i + 1])) {
+                i += 2
+                continue
+            }
+            if (ch == '[' || ch == ']') return true
+            i++
+        }
+        return false
+    }
+
+    private fun unescapeReferenceBrackets(raw: String): String {
+        if ('\\' !in raw) return raw
+        val sb = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            if (raw[i] == '\\' && i + 1 < raw.length && (raw[i + 1] == '[' || raw[i + 1] == ']')) {
+                sb.append(raw[i + 1])
+                i += 2
+            } else {
+                sb.append(raw[i])
+                i++
+            }
+        }
+        return sb.toString()
     }
 }

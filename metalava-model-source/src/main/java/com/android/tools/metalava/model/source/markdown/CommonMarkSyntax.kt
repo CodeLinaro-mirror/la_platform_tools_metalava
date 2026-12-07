@@ -59,3 +59,7 @@ internal fun findLineEnd(text: String, from: Int, limit: Int = text.length): Int
     }
     return i
 }
+
+/** Return `true` if [c] is CommonMark ASCII whitespace (` `, `\t`, `\n`, `\r`, `\u000C`). */
+internal fun isMarkdownWhitespace(c: Char): Boolean =
+    c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000C'
