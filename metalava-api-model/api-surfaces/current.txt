@@ -335,6 +335,27 @@ package com.android.tools.metalava.api.model.binding {
 
 }
 
+package com.android.tools.metalava.api.reporter {
+
+  public interface ApiDiagnostic {
+    method @InaccessibleFromKotlin public int getCharacterPosition();
+    method @InaccessibleFromKotlin public String? getFilename();
+    method @InaccessibleFromKotlin public String getFormattedMessage();
+    method @InaccessibleFromKotlin public String getIssueName();
+    method @InaccessibleFromKotlin public int getLine();
+    method @InaccessibleFromKotlin public String getMessage();
+    method @InaccessibleFromKotlin public String getSeverity();
+    property public abstract int characterPosition;
+    property public abstract String? filename;
+    property public abstract String formattedMessage;
+    property public abstract String issueName;
+    property public abstract int line;
+    property public abstract String message;
+    property public abstract String severity;
+  }
+
+}
+
 package com.android.tools.metalava.api.signature {
 
   public final class AnnotationMode {
@@ -373,10 +394,35 @@ package com.android.tools.metalava.api.signature {
     ctor public SignatureParseException(String message, Throwable? cause);
   }
 
+  public final class SignatureParseOptions {
+    method public static com.android.tools.metalava.api.signature.SignatureParseOptions.Builder builder();
+    method @InaccessibleFromKotlin public java.util.function.Consumer<com.android.tools.metalava.api.reporter.ApiDiagnostic>? getDiagnosticHandler();
+    method @InaccessibleFromKotlin public String? getLegacyFormatSpecifier();
+    method public com.android.tools.metalava.api.signature.SignatureParseOptions.Builder toBuilder();
+    property public java.util.function.Consumer<com.android.tools.metalava.api.reporter.ApiDiagnostic>? diagnosticHandler;
+    property public String? legacyFormatSpecifier;
+    field public static final com.android.tools.metalava.api.signature.SignatureParseOptions.Companion Companion;
+    field public static final com.android.tools.metalava.api.signature.SignatureParseOptions DEFAULT;
+  }
+
+  public static final class SignatureParseOptions.Builder {
+    method public com.android.tools.metalava.api.signature.SignatureParseOptions build();
+    method public com.android.tools.metalava.api.signature.SignatureParseOptions.Builder setDiagnosticHandler(java.util.function.Consumer<com.android.tools.metalava.api.reporter.ApiDiagnostic>? diagnosticHandler);
+    method public com.android.tools.metalava.api.signature.SignatureParseOptions.Builder setLegacyFormatSpecifier(String? legacyFormatSpecifier);
+  }
+
+  public static final class SignatureParseOptions.Companion {
+    method public com.android.tools.metalava.api.signature.SignatureParseOptions.Builder builder();
+    property public com.android.tools.metalava.api.signature.SignatureParseOptions DEFAULT;
+  }
+
   public final class SignatureReader {
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public static com.android.tools.metalava.api.model.ApiCodebase parse(com.android.tools.metalava.api.signature.SignatureInput input) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public static com.android.tools.metalava.api.model.ApiCodebase parse(com.android.tools.metalava.api.signature.SignatureInput input, com.android.tools.metalava.api.signature.SignatureParseOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public static com.android.tools.metalava.api.model.ApiCodebase parse(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public static com.android.tools.metalava.api.model.ApiCodebase parse(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs, com.android.tools.metalava.api.signature.SignatureParseOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public static com.android.tools.metalava.api.model.ApiCodebase parseFiles(java.util.List<? extends java.io.File> files) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public static com.android.tools.metalava.api.model.ApiCodebase parseFiles(java.util.List<? extends java.io.File> files, com.android.tools.metalava.api.signature.SignatureParseOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public static java.util.stream.Stream<com.android.tools.metalava.api.model.ApiClass> streamClasses(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs) throws com.android.tools.metalava.api.signature.SignatureParseException;
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public static java.util.stream.Stream<com.android.tools.metalava.api.model.ApiClass> streamClasses(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs, com.android.tools.metalava.api.signature.SignatureStreamOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public static java.util.stream.Stream<com.android.tools.metalava.api.model.ApiClass> streamEnrichedDelta(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> baseInputs, java.util.List<com.android.tools.metalava.api.signature.SignatureInput> deltaInputs, com.android.tools.metalava.api.signature.SignatureStreamOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
@@ -386,8 +432,11 @@ package com.android.tools.metalava.api.signature {
 
   public static final class SignatureReader.Companion {
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parse(com.android.tools.metalava.api.signature.SignatureInput input) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parse(com.android.tools.metalava.api.signature.SignatureInput input, com.android.tools.metalava.api.signature.SignatureParseOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parse(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parse(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs, com.android.tools.metalava.api.signature.SignatureParseOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parseFiles(java.util.List<? extends java.io.File> files) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parseFiles(java.util.List<? extends java.io.File> files, com.android.tools.metalava.api.signature.SignatureParseOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public java.util.stream.Stream<com.android.tools.metalava.api.model.ApiClass> streamClasses(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs) throws com.android.tools.metalava.api.signature.SignatureParseException;
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public java.util.stream.Stream<com.android.tools.metalava.api.model.ApiClass> streamClasses(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs, com.android.tools.metalava.api.signature.SignatureStreamOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public java.util.stream.Stream<com.android.tools.metalava.api.model.ApiClass> streamEnrichedDelta(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> baseInputs, java.util.List<com.android.tools.metalava.api.signature.SignatureInput> deltaInputs, com.android.tools.metalava.api.signature.SignatureStreamOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
@@ -395,7 +444,8 @@ package com.android.tools.metalava.api.signature {
   }
 
   @com.android.tools.metalava.api.model.InternalMetalavaModelApi public interface SignatureReaderProvider {
-    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parse(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public default com.android.tools.metalava.api.model.ApiCodebase parse(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs) throws com.android.tools.metalava.api.signature.SignatureParseException;
+    method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public com.android.tools.metalava.api.model.ApiCodebase parse(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs, com.android.tools.metalava.api.signature.SignatureParseOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public java.util.stream.Stream<com.android.tools.metalava.api.model.ApiClass> streamClasses(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> inputs, com.android.tools.metalava.api.signature.SignatureStreamOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
     method @kotlin.jvm.Throws(exceptionClasses=SignatureParseException::class) public java.util.stream.Stream<com.android.tools.metalava.api.model.ApiClass> streamEnrichedDelta(java.util.List<com.android.tools.metalava.api.signature.SignatureInput> baseInputs, java.util.List<com.android.tools.metalava.api.signature.SignatureInput> deltaInputs, java.util.function.Predicate<com.android.tools.metalava.api.model.ApiClassHeader>? shouldObserveBaseClass, java.util.function.Consumer<com.android.tools.metalava.api.model.ApiClass>? baseClassObserver, com.android.tools.metalava.api.signature.SignatureStreamOptions options) throws com.android.tools.metalava.api.signature.SignatureParseException;
   }

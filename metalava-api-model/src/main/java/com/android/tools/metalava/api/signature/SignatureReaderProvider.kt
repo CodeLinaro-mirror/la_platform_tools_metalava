@@ -32,8 +32,20 @@ import java.util.stream.Stream
  */
 @InternalMetalavaModelApi
 interface SignatureReaderProvider {
-    /** Parses one or more signature [inputs] into a read-only [ApiCodebase]. */
-    @Throws(SignatureParseException::class) fun parse(inputs: List<SignatureInput>): ApiCodebase
+    /**
+     * Parses one or more signature [inputs] into a read-only [ApiCodebase] using
+     * [SignatureParseOptions.DEFAULT].
+     */
+    @Throws(SignatureParseException::class)
+    fun parse(inputs: List<SignatureInput>): ApiCodebase =
+        parse(inputs, SignatureParseOptions.DEFAULT)
+
+    /** Parses one or more signature [inputs] into a read-only [ApiCodebase] using [options]. */
+    @Throws(SignatureParseException::class)
+    fun parse(
+        inputs: List<SignatureInput>,
+        options: SignatureParseOptions,
+    ): ApiCodebase
 
     /** Streams classes from one or more signature [inputs] using [options]. */
     @Throws(SignatureParseException::class)

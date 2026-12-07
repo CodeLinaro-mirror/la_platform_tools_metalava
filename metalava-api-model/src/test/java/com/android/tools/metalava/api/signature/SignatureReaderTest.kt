@@ -29,6 +29,7 @@ import com.android.tools.metalava.api.model.FakeApiModifiers
 import com.android.tools.metalava.api.model.FakeApiPackage
 import com.android.tools.metalava.api.model.InternalMetalavaModelApi
 import com.android.tools.metalava.api.model.isDeprecated
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -162,6 +163,32 @@ class SignatureReaderTest {
     }
 
     @Test
+    fun `SignatureParseOptions defaults, builder, toBuilder, equality, and toString`() {
+        val defaults = SignatureParseOptions.DEFAULT
+        assertThat(defaults.legacyFormatSpecifier).isNull()
+        assertThat(defaults.diagnosticHandler).isNull()
+
+        val handler = Consumer<ApiDiagnostic> {}
+        val custom =
+            defaults
+                .toBuilder()
+                .setLegacyFormatSpecifier("2.0")
+                .setDiagnosticHandler(handler)
+                .build()
+        assertThat(custom.legacyFormatSpecifier).isEqualTo("2.0")
+        assertThat(custom.diagnosticHandler).isSameInstanceAs(handler)
+
+        val copy = custom.toBuilder().build()
+        assertThat(custom).isEqualTo(copy)
+        assertThat(custom.hashCode()).isEqualTo(copy.hashCode())
+        assertThat(custom).isNotEqualTo(defaults)
+        assertThat(custom).isNotEqualTo(custom.toBuilder().setLegacyFormatSpecifier("3.0").build())
+        assertThat(custom).isNotEqualTo(custom.toBuilder().setDiagnosticHandler(null).build())
+        assertThat(custom.toString()).contains("legacyFormatSpecifier=2.0")
+        assertThat(custom.toString()).contains("diagnosticHandler=$handler")
+    }
+
+    @Test
     fun `SignatureReader stream validation rejects empty inputs`() {
         assertThrows(IllegalArgumentException::class.java) {
             SignatureReader.streamClasses(emptyList())
@@ -187,7 +214,13 @@ class SignatureReaderTest {
     fun `SignatureReader rejects empty inputs and reports missing provider`() {
         assertThrows(IllegalArgumentException::class.java) { SignatureReader.parse(emptyList()) }
         assertThrows(IllegalArgumentException::class.java) {
+            SignatureReader.parse(emptyList(), SignatureParseOptions.DEFAULT)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
             SignatureReader.parseFiles(emptyList())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            SignatureReader.parseFiles(emptyList(), SignatureParseOptions.DEFAULT)
         }
 
         val ex =
@@ -221,6 +254,31 @@ class SignatureReaderTest {
             val file = tempFolder.newFile("good.txt").apply { writeText("ok", Charsets.UTF_8) }
             val codebase = SignatureReader.parseFiles(listOf(file))
             assertThat(codebase.allPackages.map { it.qualifiedName }).containsExactly(file.path)
+            assertThat(TestSignatureReaderProvider.lastParseOptions)
+                .isSameInstanceAs(SignatureParseOptions.DEFAULT)
+
+            val parseOptions =
+                SignatureParseOptions.builder()
+                    .setLegacyFormatSpecifier("2.0")
+                    .setDiagnosticHandler {}
+                    .build()
+            val singleInput = SignatureInput.fromText("single-parse.txt", "ok")
+            SignatureReader.parse(singleInput, parseOptions)
+            assertThat(TestSignatureReaderProvider.lastParseOptions).isSameInstanceAs(parseOptions)
+
+            TestSignatureReaderProvider.lastParseOptions = null
+            SignatureReader.parse(listOf(singleInput), parseOptions)
+            assertThat(TestSignatureReaderProvider.lastParseOptions).isSameInstanceAs(parseOptions)
+
+            TestSignatureReaderProvider.lastParseOptions = null
+            SignatureReader.parseFiles(listOf(file), parseOptions)
+            assertThat(TestSignatureReaderProvider.lastParseOptions).isSameInstanceAs(parseOptions)
+
+            // Verify the default single-argument SPI bridge delegates with DEFAULT options.
+            val directProvider: SignatureReaderProvider = TestSignatureReaderProvider()
+            directProvider.parse(listOf(singleInput))
+            assertThat(TestSignatureReaderProvider.lastParseOptions)
+                .isSameInstanceAs(SignatureParseOptions.DEFAULT)
 
             val parseEx =
                 assertThrows(SignatureParseException::class.java) {
@@ -270,6 +328,7 @@ class SignatureReaderTest {
             assertThat(TestSignatureReaderProvider.lastObserver).isSameInstanceAs(observer)
             assertThat(TestSignatureReaderProvider.lastOptions).isSameInstanceAs(observedOptions)
         } finally {
+            TestSignatureReaderProvider.lastParseOptions = null
             TestSignatureReaderProvider.lastOptions = null
             TestSignatureReaderProvider.lastPredicate = null
             TestSignatureReaderProvider.lastObserver = null
@@ -278,7 +337,11 @@ class SignatureReaderTest {
     }
 
     class TestSignatureReaderProvider : SignatureReaderProvider {
-        override fun parse(inputs: List<SignatureInput>): ApiCodebase {
+        override fun parse(
+            inputs: List<SignatureInput>,
+            options: SignatureParseOptions,
+        ): ApiCodebase {
+            lastParseOptions = options
             for (input in inputs) {
                 if (input.readContents() == "FAIL") {
                     throw SignatureParseException("Simulated failure in ${input.filename}")
@@ -313,6 +376,7 @@ class SignatureReaderTest {
         }
 
         companion object {
+            var lastParseOptions: SignatureParseOptions? = null
             var lastOptions: SignatureStreamOptions? = null
             var lastPredicate: Predicate<ApiClassHeader>? = null
             var lastObserver: Consumer<ApiClass>? = null

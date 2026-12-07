@@ -36,38 +36,90 @@ import java.util.stream.Stream
 class SignatureReader private constructor() {
     companion object {
         /**
-         * Parses one or more signature [files] into a single [ApiCodebase].
+         * Parses one or more signature [files] into a single [ApiCodebase] using
+         * [SignatureParseOptions.DEFAULT].
          *
          * @throws IllegalArgumentException if [files] is empty.
          * @throws SignatureParseException if any file cannot be read or contains invalid syntax.
          */
         @JvmStatic
         @Throws(SignatureParseException::class)
-        fun parseFiles(files: List<File>): ApiCodebase {
+        fun parseFiles(files: List<File>): ApiCodebase =
+            parseFiles(files, SignatureParseOptions.DEFAULT)
+
+        /**
+         * Parses one or more signature [files] into a single [ApiCodebase] using [options].
+         *
+         * @param files the signature files to parse and merge.
+         * @param options controls legacy format fallback and recoverable diagnostic handling.
+         * @throws IllegalArgumentException if [files] is empty.
+         * @throws SignatureParseException if any file cannot be read, contains invalid syntax, or
+         *   [SignatureParseOptions.legacyFormatSpecifier] is invalid.
+         */
+        @JvmStatic
+        @Throws(SignatureParseException::class)
+        fun parseFiles(
+            files: List<File>,
+            options: SignatureParseOptions,
+        ): ApiCodebase {
             require(files.isNotEmpty()) { "files must not be empty" }
-            return parse(files.map(SignatureInput::fromFile))
+            return parse(files.map(SignatureInput::fromFile), options)
         }
 
         /**
-         * Parses a single [SignatureInput] into an [ApiCodebase].
+         * Parses a single [SignatureInput] into an [ApiCodebase] using
+         * [SignatureParseOptions.DEFAULT].
          *
          * @throws SignatureParseException if [input] cannot be read or contains invalid syntax.
          */
         @JvmStatic
         @Throws(SignatureParseException::class)
-        fun parse(input: SignatureInput): ApiCodebase = parse(listOf(input))
+        fun parse(input: SignatureInput): ApiCodebase = parse(input, SignatureParseOptions.DEFAULT)
 
         /**
-         * Parses one or more [SignatureInput]s into a single [ApiCodebase].
+         * Parses a single [SignatureInput] into an [ApiCodebase] using [options].
+         *
+         * @param input the signature input to parse.
+         * @param options controls legacy format fallback and recoverable diagnostic handling.
+         * @throws SignatureParseException if [input] cannot be read, contains invalid syntax, or
+         *   [SignatureParseOptions.legacyFormatSpecifier] is invalid.
+         */
+        @JvmStatic
+        @Throws(SignatureParseException::class)
+        fun parse(
+            input: SignatureInput,
+            options: SignatureParseOptions,
+        ): ApiCodebase = parse(listOf(input), options)
+
+        /**
+         * Parses one or more [SignatureInput]s into a single [ApiCodebase] using
+         * [SignatureParseOptions.DEFAULT].
          *
          * @throws IllegalArgumentException if [inputs] is empty.
          * @throws SignatureParseException if any input cannot be read or contains invalid syntax.
          */
         @JvmStatic
         @Throws(SignatureParseException::class)
-        fun parse(inputs: List<SignatureInput>): ApiCodebase {
+        fun parse(inputs: List<SignatureInput>): ApiCodebase =
+            parse(inputs, SignatureParseOptions.DEFAULT)
+
+        /**
+         * Parses one or more [SignatureInput]s into a single [ApiCodebase] using [options].
+         *
+         * @param inputs the signature inputs to parse and merge.
+         * @param options controls legacy format fallback and recoverable diagnostic handling.
+         * @throws IllegalArgumentException if [inputs] is empty.
+         * @throws SignatureParseException if any input cannot be read, contains invalid syntax, or
+         *   [SignatureParseOptions.legacyFormatSpecifier] is invalid.
+         */
+        @JvmStatic
+        @Throws(SignatureParseException::class)
+        fun parse(
+            inputs: List<SignatureInput>,
+            options: SignatureParseOptions,
+        ): ApiCodebase {
             require(inputs.isNotEmpty()) { "inputs must not be empty" }
-            return parseWithLoadedProvider(inputs)
+            return parseWithLoadedProvider(inputs, options)
         }
 
         /**
@@ -212,8 +264,10 @@ class SignatureReader private constructor() {
         }
 
         @OptIn(InternalMetalavaModelApi::class)
-        private fun parseWithLoadedProvider(inputs: List<SignatureInput>): ApiCodebase =
-            loadProvider().parse(inputs)
+        private fun parseWithLoadedProvider(
+            inputs: List<SignatureInput>,
+            options: SignatureParseOptions,
+        ): ApiCodebase = loadProvider().parse(inputs, options)
 
         @OptIn(InternalMetalavaModelApi::class)
         private fun streamClassesWithLoadedProvider(

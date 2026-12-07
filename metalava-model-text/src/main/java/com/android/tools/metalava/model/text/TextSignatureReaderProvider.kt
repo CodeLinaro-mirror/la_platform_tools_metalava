@@ -20,10 +20,19 @@ import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassHeader
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.model.InternalMetalavaModelApi
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
 import com.android.tools.metalava.api.signature.SignatureInput
 import com.android.tools.metalava.api.signature.SignatureParseException
+import com.android.tools.metalava.api.signature.SignatureParseOptions
 import com.android.tools.metalava.api.signature.SignatureReaderProvider
 import com.android.tools.metalava.api.signature.SignatureStreamOptions
+import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.reporter.AbstractBasicReporter
+import com.android.tools.metalava.reporter.BaseReporter
+import com.android.tools.metalava.reporter.FileLocation
+import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.reporter.Reportable
+import com.android.tools.metalava.reporter.Severity
 import java.io.File
 import java.io.IOException
 import java.util.Spliterator
@@ -44,11 +53,20 @@ import java.util.stream.StreamSupport
 @OptIn(InternalMetalavaModelApi::class)
 class TextSignatureReaderProvider : SignatureReaderProvider {
     @Throws(SignatureParseException::class)
-    override fun parse(inputs: List<SignatureInput>): ApiCodebase {
+    override fun parse(
+        inputs: List<SignatureInput>,
+        options: SignatureParseOptions,
+    ): ApiCodebase {
         require(inputs.isNotEmpty()) { "inputs must not be empty" }
         val signatureFiles = inputs.map { SignatureFileFromInput(it) }
+        val formatForLegacyFiles = parseLegacyFormat(options.legacyFormatSpecifier)
+        val codebaseConfig = createCodebaseConfig(options.diagnosticHandler)
         return try {
-            ApiFile.parseApi(signatureFiles)
+            ApiFile.parseApi(
+                signatureFiles,
+                codebaseConfig = codebaseConfig,
+                formatForLegacyFiles = formatForLegacyFiles,
+            )
         } catch (e: ApiParseException) {
             throw SignatureParseException(e.message ?: "Failed to parse signature input", e)
         } catch (e: IOException) {
@@ -174,3 +192,61 @@ class TextSignatureReaderProvider : SignatureReaderProvider {
         override fun toString(): String = input.filename
     }
 }
+
+/**
+ * Returns [DEFAULT_CODEBASE_CONFIG] when [diagnosticHandler] is `null`, or a [Codebase.Config]
+ * forwarding recoverable reports to [diagnosticHandler].
+ */
+private fun createCodebaseConfig(
+    diagnosticHandler: Consumer<ApiDiagnostic>?,
+): Codebase.Config =
+    if (diagnosticHandler == null) {
+        DEFAULT_CODEBASE_CONFIG
+    } else {
+        Codebase.Config(reporter = DiagnosticHandlerReporter(diagnosticHandler))
+    }
+
+/** Silent non-throwing reporter used when no [SignatureParseOptions.diagnosticHandler] is set. */
+private object NO_OP_REPORTER : BaseReporter() {
+    override fun report(
+        id: Issues.Issue,
+        reportable: Reportable?,
+        message: String,
+        location: FileLocation,
+        maximumSeverity: Severity,
+    ): Boolean = false
+}
+
+/** Shared default [Codebase.Config] avoiding per-parse allocation on the silent path. */
+private val DEFAULT_CODEBASE_CONFIG = Codebase.Config(reporter = NO_OP_REPORTER)
+
+/** [AbstractBasicReporter] adapter emitting [ApiDiagnostic] values to [handler]. */
+private class DiagnosticHandlerReporter(
+    private val handler: Consumer<ApiDiagnostic>,
+) : AbstractBasicReporter() {
+    override fun handleReport(report: Report): Boolean {
+        handler.accept(
+            DefaultApiDiagnostic(
+                issueName = report.issue.name,
+                severity = report.issue.defaultLevel.toString(),
+                message = report.message,
+                filename = report.path?.toString(),
+                line = report.line,
+                characterPosition = report.charPosition,
+                formattedMessage = report.format(),
+            )
+        )
+        return true
+    }
+}
+
+/** Immutable [ApiDiagnostic] snapshot populated from an [AbstractBasicReporter] report. */
+private class DefaultApiDiagnostic(
+    override val issueName: String,
+    override val severity: String,
+    override val message: String,
+    override val filename: String?,
+    override val line: Int,
+    override val characterPosition: Int,
+    override val formattedMessage: String,
+) : ApiDiagnostic

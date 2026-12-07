@@ -26,9 +26,14 @@ import com.android.tools.metalava.api.model.FakeApiClass;
 import com.android.tools.metalava.api.model.FakeApiCodebase;
 import com.android.tools.metalava.api.model.FakeApiModifiers;
 import com.android.tools.metalava.api.model.FakeApiPackage;
+import com.android.tools.metalava.api.reporter.ApiDiagnostic;
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
+import java.util.function.Consumer;
 import org.junit.Test;
 
 /**
@@ -77,6 +82,70 @@ public class SignatureReaderJavaTest {
                 () -> {
                     try {
                         SignatureReader.parse(textInput);
+                    } catch (SignatureParseException e) {
+                        throw new AssertionError("Unexpected parse exception", e);
+                    }
+                });
+    }
+
+    @Test
+    public void testJavaSignatureParseOptionsAndOverloads() {
+        SignatureParseOptions defaults = SignatureParseOptions.DEFAULT;
+        assertThat(defaults.getLegacyFormatSpecifier()).isNull();
+        assertThat(defaults.getDiagnosticHandler()).isNull();
+
+        List<String> formatted = new ArrayList<>();
+        Consumer<ApiDiagnostic> handler =
+                diagnostic ->
+                        formatted.add(
+                                diagnostic.getIssueName()
+                                        + ":"
+                                        + diagnostic.getSeverity()
+                                        + ":"
+                                        + diagnostic.getFilename()
+                                        + ":"
+                                        + diagnostic.getLine()
+                                        + ":"
+                                        + diagnostic.getCharacterPosition()
+                                        + ":"
+                                        + diagnostic.getMessage()
+                                        + ":"
+                                        + diagnostic.getFormattedMessage());
+        SignatureParseOptions options =
+                SignatureParseOptions.builder()
+                        .setLegacyFormatSpecifier("2.0")
+                        .setDiagnosticHandler(handler)
+                        .build();
+        assertThat(options.getLegacyFormatSpecifier()).isEqualTo("2.0");
+        assertThat(options.getDiagnosticHandler()).isSameInstanceAs(handler);
+        assertThat(options.toBuilder().build()).isEqualTo(options);
+        assertThat(formatted).isEmpty();
+
+        SignatureInput input = SignatureInput.fromText("legacy.txt", "package test {}");
+        assertThrows(
+                IllegalStateException.class,
+                () -> {
+                    try {
+                        SignatureReader.parse(input, options);
+                    } catch (SignatureParseException e) {
+                        throw new AssertionError("Unexpected parse exception", e);
+                    }
+                });
+        assertThrows(
+                IllegalStateException.class,
+                () -> {
+                    try {
+                        SignatureReader.parse(Collections.singletonList(input), options);
+                    } catch (SignatureParseException e) {
+                        throw new AssertionError("Unexpected parse exception", e);
+                    }
+                });
+        assertThrows(
+                IllegalStateException.class,
+                () -> {
+                    try {
+                        SignatureReader.parseFiles(
+                                Collections.singletonList(new File("legacy.txt")), options);
                     } catch (SignatureParseException e) {
                         throw new AssertionError("Unexpected parse exception", e);
                     }

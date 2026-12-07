@@ -33,6 +33,7 @@ import com.android.tools.metalava.api.model.isProtected
 import com.android.tools.metalava.api.model.isPublic
 import com.android.tools.metalava.api.model.isStatic
 import com.android.tools.metalava.api.model.isString
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
@@ -349,11 +350,17 @@ class SignatureReaderEndToEndTest {
     @Test
     fun `parse rejects empty input lists`() {
         assertFailsWith<IllegalArgumentException> { SignatureReader.parse(emptyList()) }
+        assertFailsWith<IllegalArgumentException> {
+            SignatureReader.parse(emptyList(), SignatureParseOptions.DEFAULT)
+        }
         assertFailsWith<IllegalArgumentException> { SignatureReader.parseFiles(emptyList()) }
+        assertFailsWith<IllegalArgumentException> {
+            SignatureReader.parseFiles(emptyList(), SignatureParseOptions.DEFAULT)
+        }
     }
 
     @Test
-    fun `parse currently throws IllegalStateException on recoverable signature issues`() {
+    fun `parse ignores recoverable signature issues by default`() {
         val unqualifiedTypeSignature =
             """
                 // Signature format: 2.0
@@ -365,18 +372,12 @@ class SignatureReaderEndToEndTest {
             """
                 .trimIndent()
 
-        // TODO(b/582325190): Parsing should succeed silently by default and report recoverable
-        //  diagnostics only when a SignatureParseOptions.diagnosticHandler is configured.
-        val unqualifiedEx =
-            assertFailsWith<IllegalStateException> {
-                SignatureReader.parse(
-                    SignatureInput.fromText("unqualified.txt", unqualifiedTypeSignature)
-                )
-            }
-        assertTrue(
-            unqualifiedEx.message.orEmpty().contains("UnqualifiedTypeError"),
-            "Expected UnqualifiedTypeError in message, got: ${unqualifiedEx.message}",
-        )
+        val unqualifiedInput = SignatureInput.fromText("unqualified.txt", unqualifiedTypeSignature)
+        val unqualifiedDefault = SignatureReader.parse(unqualifiedInput)
+        val unqualifiedExplicitDefault =
+            SignatureReader.parse(unqualifiedInput, SignatureParseOptions.DEFAULT)
+        assertNotNull(unqualifiedDefault.findApiClass("test.recoverable.Sample"))
+        assertNotNull(unqualifiedExplicitDefault.findApiClass("test.recoverable.Sample"))
 
         val kotlinNullabilityInV2 =
             """
@@ -389,17 +390,155 @@ class SignatureReaderEndToEndTest {
             """
                 .trimIndent()
 
-        // TODO(b/582325190): Parsing should succeed silently by default instead of throwing from
-        //  ThrowingReporter on Kotlin-style nullability suffixes in format 2.0 files.
-        val nullabilityEx =
-            assertFailsWith<IllegalStateException> {
-                SignatureReader.parse(
-                    SignatureInput.fromText("nullability-v2.txt", kotlinNullabilityInV2)
-                )
+        val nullabilityInput = SignatureInput.fromText("nullability-v2.txt", kotlinNullabilityInV2)
+        val nullabilityDefault = SignatureReader.parse(nullabilityInput)
+        val nullabilityExplicitDefault =
+            SignatureReader.parse(nullabilityInput, SignatureParseOptions.DEFAULT)
+        assertNotNull(nullabilityDefault.findApiClass("test.recoverable.Sample"))
+        assertNotNull(nullabilityExplicitDefault.findApiClass("test.recoverable.Sample"))
+    }
+
+    @Test
+    fun `parse delivers recoverable diagnostics to configured diagnosticHandler`() {
+        val unqualifiedDiagnostics = mutableListOf<ApiDiagnostic>()
+        val unqualifiedOptions =
+            SignatureParseOptions.builder()
+                .setDiagnosticHandler(unqualifiedDiagnostics::add)
+                .build()
+        val unqualifiedTypeSignature =
+            """
+                // Signature format: 2.0
+                package test.recoverable {
+                  public class Sample {
+                    method public void accept(UnknownType value);
+                  }
+                }
+            """
+                .trimIndent()
+
+        val unqualifiedCodebase =
+            SignatureReader.parse(
+                SignatureInput.fromText("unqualified.txt", unqualifiedTypeSignature),
+                unqualifiedOptions,
+            )
+        assertNotNull(unqualifiedCodebase.findApiClass("test.recoverable.Sample"))
+        val unqualifiedDiag = unqualifiedDiagnostics.single()
+        assertEquals("UnqualifiedTypeError", unqualifiedDiag.issueName)
+        assertEquals("hidden", unqualifiedDiag.severity)
+        assertTrue(unqualifiedDiag.message.contains("UnknownType"))
+        assertEquals("unqualified.txt", unqualifiedDiag.filename)
+        assertEquals(4, unqualifiedDiag.line)
+        assertTrue(unqualifiedDiag.formattedMessage.contains("unqualified.txt:4:"))
+        assertTrue(unqualifiedDiag.formattedMessage.contains("[UnqualifiedTypeError]"))
+
+        val nullabilityDiagnostics = mutableListOf<ApiDiagnostic>()
+        val nullabilityOptions =
+            SignatureParseOptions.builder()
+                .setDiagnosticHandler(nullabilityDiagnostics::add)
+                .build()
+        val kotlinNullabilityInV2 =
+            """
+                // Signature format: 2.0
+                package test.recoverable {
+                  public class Sample {
+                    method public String? label();
+                  }
+                }
+            """
+                .trimIndent()
+
+        val nullabilityCodebase =
+            SignatureReader.parse(
+                SignatureInput.fromText("nullability-v2.txt", kotlinNullabilityInV2),
+                nullabilityOptions,
+            )
+        assertNotNull(nullabilityCodebase.findApiClass("test.recoverable.Sample"))
+        val nullabilityDiag = nullabilityDiagnostics.single()
+        assertTrue(nullabilityDiag.issueName.isNotEmpty())
+        assertTrue(nullabilityDiag.severity.isNotEmpty())
+        assertTrue(nullabilityDiag.message.isNotEmpty())
+        assertEquals("nullability-v2.txt", nullabilityDiag.filename)
+        assertEquals(4, nullabilityDiag.line)
+        assertTrue(nullabilityDiag.formattedMessage.contains("nullability-v2.txt:4:"))
+    }
+
+    @Test
+    fun `parse honors legacyFormatSpecifier and rejects headerless input when unset`() {
+        val headerlessSignature =
+            """
+                package test.legacy {
+                  public class Legacy {
+                    ctor public Legacy();
+                    method public void run();
+                  }
+                }
+            """
+                .trimIndent()
+        val input = SignatureInput.fromText("legacy.txt", headerlessSignature)
+        val file =
+            tempFolder.newFile("legacy.txt").apply {
+                writeText(headerlessSignature, Charsets.UTF_8)
             }
-        assertTrue(
-            nullabilityEx.message.orEmpty().contains("nullability-v2.txt"),
-            "Expected filename in message, got: ${nullabilityEx.message}",
+
+        assertFailsWith<SignatureParseException> { SignatureReader.parse(input) }
+        assertFailsWith<SignatureParseException> {
+            SignatureReader.parse(input, SignatureParseOptions.DEFAULT)
+        }
+
+        val legacyOptions = SignatureParseOptions.builder().setLegacyFormatSpecifier("2.0").build()
+        for (codebase in
+            listOf(
+                SignatureReader.parse(input, legacyOptions),
+                SignatureReader.parse(listOf(input), legacyOptions),
+                SignatureReader.parseFiles(listOf(file), legacyOptions),
+            )) {
+            val legacyClass = assertNotNull(codebase.findApiClass("test.legacy.Legacy"))
+            assertEquals(listOf("run"), legacyClass.methods.map { it.name })
+        }
+
+        val invalidOptions =
+            SignatureParseOptions.builder().setLegacyFormatSpecifier("99.0").build()
+        val invalidEx =
+            assertFailsWith<SignatureParseException> {
+                SignatureReader.parse(input, invalidOptions)
+            }
+        assertNotNull(invalidEx.cause)
+    }
+
+    @Test
+    fun `parse with options accepts blank input and unsorted declarations`() {
+        val options = SignatureParseOptions.builder().setLegacyFormatSpecifier("2.0").build()
+        val blankCodebase =
+            SignatureReader.parse(SignatureInput.fromText("empty.txt", "  \n"), options)
+        assertTrue(blankCodebase.allPackages.isEmpty())
+        assertTrue(blankCodebase.allClasses.isEmpty())
+
+        val unsortedSignature =
+            """
+                // Signature format: 2.0
+                package test.zeta {
+                  public class Zulu {
+                    method public void second();
+                    method public void first();
+                  }
+                  public class Alpha {
+                    ctor public Alpha();
+                  }
+                }
+                package test.alpha {
+                  public interface First {
+                  }
+                }
+            """
+                .trimIndent()
+        val unsortedCodebase =
+            SignatureReader.parse(
+                SignatureInput.fromText("unsorted.txt", unsortedSignature),
+                options
+            )
+        assertEquals(
+            setOf("test.alpha.First", "test.zeta.Alpha", "test.zeta.Zulu"),
+            unsortedCodebase.allClasses.map { it.qualifiedName }.toSet(),
         )
     }
 }
