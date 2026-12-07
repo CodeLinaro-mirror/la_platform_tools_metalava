@@ -51,8 +51,8 @@ import org.commonmark.node.Text
 import org.commonmark.node.ThematicBreak
 
 /**
- * Renders a [MarkdownContent] AST into HTML for traditional `/** ... */` Javadoc output
- * ([com.android.tools.metalava.model.doc.DocCommentOutputFormat.HTML]).
+ * Renders a [MarkdownContent] AST into comment-safe HTML for traditional `/** ... */` Javadoc
+ * output ([com.android.tools.metalava.model.doc.DocCommentOutputFormat.HTML]).
  *
  * Implements [CommonMark 0.30](https://spec.commonmark.org/0.30/) + [GFM §4.10 pipe
  * tables](https://github.github.com/gfm/#tables-extension-) + [JEP 467](https://openjdk.org/jeps/467)
@@ -65,11 +65,20 @@ import org.commonmark.node.ThematicBreak
  * - GFM-style `align="left|center|right"` table cell attributes (intentionally emitted rather than
  *   JDK 23 `javadoc`'s `style="text-align:..."` for GFM/Doclava/Dackka compatibility).
  * - Qualified JEP 467 [CodeReferenceNode] emission as `{@link ...}`, `{@linkplain ...}`, or
- *   `ERROR[<reason>: ...]`, and native `{@...}` Javadoc inline tag rendering with balanced-brace
- *   escaping inside labels and URI fragments.
+ *   `ERROR[<reason>: ...]`.
+ * - Comment-safety guarantees on every emitted line: escapes comment-closing star-slash sequences
+ *   as `"&#42;/"`, escapes literal `{@` as `"&#123;@"`, escapes raw `'\r'` as `"&#13;"` in text,
+ *   code, and attribute content (while raw HTML, [JavadocText], and preserved `{@code}` /
+ *   `{@literal}` treat `'\r'` as a line break prefixed with `" * "`), escapes every eligible JLS
+ *   §3.3 `\u` sequence as `"&#92;u"` (and `"%5C"` in link targets), escapes literal `{` / `}` as
+ *   `"&#123;"` / `"&#125;"` inside `{@linkplain ...}` labels and rich inline tags (only unmatched
+ *   braces in [JavadocText] / [JavadocContentList] so balanced nested inline tags stay intact, and
+ *   `"%7B"` / `"%7D"` in link targets), downgrades `{@code ...}` / `{@literal ...}` containing
+ *   star-slash, continuation-line-leading `@`, eligible `\u` escapes, or (when escaping braces)
+ *   unbalanced braces, and escapes line-leading `[ \t\u000C]*@` as `"&#64;"`.
  */
 internal class MarkdownHtmlPrinter(
-    /** The [PrintWriter] to which the rendered HTML is written. */
+    /** The [PrintWriter] to which the rendered comment-safe HTML is written. */
     private val writer: PrintWriter,
 
     /** Provides containing-class qualification and [DocCommentContext.headingLevelOffset]. */
@@ -83,8 +92,8 @@ internal class MarkdownHtmlPrinter(
         get() = context.containingClassItem?.let { context.resolveClassReferenceName(it) }
 
     /**
-     * Render [markdown] as HTML and write it to [writer] with Javadoc `" * "` / `" *"` margin
-     * prefixes on every line break.
+     * Render [markdown] as comment-safe HTML and write it to [writer] with Javadoc `" * "` / `" *"`
+     * margin prefixes on every line break.
      */
     fun print(markdown: MarkdownContent) {
         if (markdown.isEmpty) return
@@ -92,7 +101,9 @@ internal class MarkdownHtmlPrinter(
         writeWithJavadocMargin(html)
     }
 
-    /** Render [markdown] into an HTML string without Javadoc `" * "` margin prefixes. */
+    /**
+     * Render [markdown] into a comment-safe HTML string without Javadoc `" * "` margin prefixes.
+     */
     private fun renderHtml(markdown: MarkdownContent): String {
         val sb = StringBuilder()
         renderBlocks(
@@ -214,7 +225,7 @@ internal class MarkdownHtmlPrinter(
                 sb.append("</code></pre>")
             }
             is HtmlBlock -> {
-                appendRawHtml((block.literal ?: ""), sb, escapeBraces = escapeBraces)
+                appendRawHtml(block.literal ?: "", sb, escapeBraces = escapeBraces)
             }
             is ThematicBreak -> {
                 sb.append("<hr />")
@@ -397,7 +408,7 @@ internal class MarkdownHtmlPrinter(
                 sb.append(" />")
             }
             is HtmlInline -> {
-                appendRawHtml((inline.literal ?: ""), sb, escapeBraces = escapeBraces)
+                appendRawHtml(inline.literal ?: "", sb, escapeBraces = escapeBraces)
             }
             is SoftLineBreak -> {
                 sb.append('\n')
@@ -420,7 +431,7 @@ internal class MarkdownHtmlPrinter(
      * `false`).
      *
      * [appendLabel] receives `forError = true` inside `ERROR[...]` and `forError = false` inside
-     * `{@...}` so callers can escape braces appropriately.
+     * `{@...}` so callers can escape braces and inline tag openers appropriately.
      */
     private inline fun renderLabeledRefTag(
         tagData: LabeledRefTagData,
@@ -450,10 +461,11 @@ internal class MarkdownHtmlPrinter(
             val defaultLabel = tagData.defaultLabelForReference(containingClass)
             if (defaultLabel != null) {
                 sb.append(' ')
-                appendJavadocTextBraces(
+                appendJavadocTextSafe(
                     defaultLabel,
                     sb,
                     escapeBraces = true,
+                    escapeInlineTagOpeners = true,
                 )
             }
         }
@@ -474,10 +486,8 @@ internal class MarkdownHtmlPrinter(
             escapeBraces = escapeBraces,
             hasExplicitLabel = isFull,
         ) { forError ->
-            val startLen = sb.length
-            renderInlines(link, sb, escapeBraces = if (forError) escapeBraces else true)
-            if (sb.length > startLen && sb[startLen] != '\n' && sb[startLen] != '\r') {
-                sb.insert(startLen, ' ')
+            appendWithLeadingSpace(sb) {
+                renderInlines(link, sb, escapeBraces = if (forError) escapeBraces else true)
             }
         }
     }
@@ -491,9 +501,15 @@ internal class MarkdownHtmlPrinter(
         val tagType = inlineTag.tagType
         if (tagType == TagTypes.CODE || tagType == TagTypes.LITERAL) {
             val rawText = (inlineTag.content as? JavadocText)?.contents.orEmpty()
-            if (escapeBraces && !hasBalancedBraces(rawText)) {
+            if (
+                rawText.contains("*/") ||
+                    containsLineLeadingAt(rawText) ||
+                    containsEligibleUnicodeEscape(rawText) ||
+                    (escapeBraces && !hasBalancedBraces(rawText))
+            ) {
                 // HTML entities are not decoded inside `{@code}` / `{@literal}`; downgrade to HTML
-                // so unbalanced braces inside an enclosing `{@...}` tag can be safely escaped.
+                // so `*/`, line-leading `@`, eligible `\u` escapes, and unbalanced braces can be
+                // safely escaped.
                 if (tagType == TagTypes.CODE) {
                     sb.append("<code>")
                     appendHtmlEscaped(rawText, sb, escapeBraces = escapeBraces)
@@ -525,6 +541,7 @@ internal class MarkdownHtmlPrinter(
                     inlineTag.content,
                     sb,
                     escapeBraces = if (forError) escapeBraces else true,
+                    escapeInlineTagOpeners = forError,
                 )
             }
             return
@@ -536,7 +553,7 @@ internal class MarkdownHtmlPrinter(
             tagData.printTagContents(printer, inlineTag.content)
             val body = stripJavadocMarginPrefixes(sw.toString())
             sb.append("{@").append(tagType.name)
-            appendJavadocTextBraces(body, sb, escapeBraces = true)
+            appendJavadocTextSafe(body, sb, escapeBraces = true, escapeInlineTagOpeners = false)
             sb.append('}')
             return
         }
@@ -550,19 +567,41 @@ internal class MarkdownHtmlPrinter(
      * Append inline tag [content] to [sb], prefixing `' '` unless it begins with a line break.
      *
      * @param escapeBraces when `true`, escapes unmatched `'{'` and `'}'` in [JavadocText] and
-     *   [JavadocContentList] output so balanced nested `{@...}` tags stay intact without
-     *   unbalancing the enclosing tag.
+     *   [JavadocContentList] output (or all braces when [escapeInlineTagOpeners] is also `true`) so
+     *   balanced nested `{@...}` tags stay intact without unbalancing the enclosing tag.
+     * @param escapeInlineTagOpeners when `true` (used for invalid `ERROR[...]` labels), escapes
+     *   `{@` openers in [JavadocText] and fallback output so unparsed tags cannot become live.
      */
     private fun appendInlineTagContentWithSpace(
         content: JavadocContent?,
         sb: StringBuilder,
         escapeBraces: Boolean,
+        escapeInlineTagOpeners: Boolean = false,
     ) {
         content ?: return
-        val startLen = sb.length
-        appendInlineTagContent(content, sb, escapeBraces = escapeBraces)
-        if (sb.length > startLen && sb[startLen] != '\n' && sb[startLen] != '\r') {
-            sb.insert(startLen, ' ')
+        appendWithLeadingSpace(sb) {
+            appendInlineTagContent(
+                content,
+                sb,
+                escapeBraces = escapeBraces,
+                escapeInlineTagOpeners = escapeInlineTagOpeners,
+            )
+        }
+    }
+
+    /**
+     * Reserve a separating `' '` in [sb] before invoking [append] (so boundary escaping in [append]
+     * never retroactively rewrites the preceding token's trailing character across the boundary),
+     * deleting it if [append] writes nothing or starts with a line break.
+     */
+    private inline fun appendWithLeadingSpace(sb: StringBuilder, append: () -> Unit) {
+        val spaceIndex = sb.length
+        sb.append(' ')
+        append()
+        if (
+            sb.length == spaceIndex + 1 || sb[spaceIndex + 1] == '\n' || sb[spaceIndex + 1] == '\r'
+        ) {
+            sb.deleteCharAt(spaceIndex)
         }
     }
 
@@ -571,13 +610,15 @@ internal class MarkdownHtmlPrinter(
         content: JavadocContent,
         sb: StringBuilder,
         escapeBraces: Boolean,
+        escapeInlineTagOpeners: Boolean,
     ) {
         when (content) {
             is JavadocText -> {
-                appendJavadocTextBraces(
+                appendJavadocTextSafe(
                     content.contents,
                     sb,
                     escapeBraces = escapeBraces,
+                    escapeInlineTagOpeners = escapeInlineTagOpeners,
                 )
             }
             is JavadocInlineTag -> {
@@ -585,7 +626,12 @@ internal class MarkdownHtmlPrinter(
             }
             is JavadocContentList -> {
                 for (child in content.contents) {
-                    appendInlineTagContent(child, sb, escapeBraces = escapeBraces)
+                    appendInlineTagContent(
+                        child,
+                        sb,
+                        escapeBraces = escapeBraces,
+                        escapeInlineTagOpeners = escapeInlineTagOpeners,
+                    )
                 }
             }
         }
@@ -611,11 +657,13 @@ internal class MarkdownHtmlPrinter(
 
     /**
      * Write [html] to [writer], prefixing every continuation line (after `\n`, `\r\n`, or `\r`)
-     * with `" * "` (or `" *"` for blank lines).
+     * with `" * "` (or `" *"` for blank lines) and enforcing final `/** ... */` comment safety
+     * (escaping star-slash as `"&#42;/"` and line-leading `[ \t\u000C]*@` -> `[ \t\u000C]*&#64;`).
      */
     private fun writeWithJavadocMargin(html: String) {
         val len = html.length
         var i = 0
+        var atLineStart = true
         while (i < len) {
             val c = html[i]
             if (c == '\r' || c == '\n') {
@@ -631,9 +679,33 @@ internal class MarkdownHtmlPrinter(
                 } else {
                     writer.print(" *")
                 }
+                atLineStart = true
                 continue
             }
+
+            if (atLineStart) {
+                if (c == ' ' || c == '\t' || c == '\u000C') {
+                    writer.print(c)
+                    i++
+                    continue
+                }
+                if (c == '@') {
+                    writer.print("&#64;")
+                    atLineStart = false
+                    i++
+                    continue
+                }
+            }
+
+            if (c == '*' && i + 1 < len && html[i + 1] == '/') {
+                writer.print("&#42;/")
+                atLineStart = false
+                i += 2
+                continue
+            }
+
             writer.print(c)
+            atLineStart = false
             i++
         }
     }
@@ -742,9 +814,13 @@ internal class MarkdownHtmlPrinter(
         }
 
         /**
-         * HTML-escape `&`, `<`, `>`, and `"` per CommonMark 0.30.
+         * HTML-escape `&`, `<`, `>`, and `"` per CommonMark 0.30, and apply `/** ... */` comment
+         * safety by escaping literal `{@` (including a leading `'@'` immediately after a trailing
+         * `'{'` in [sb]) as `&#123;@`, raw `'\r'` as `&#13;`, and every eligible JLS §3.3 `\u`
+         * sequence (a `'\\'` preceded by an even number of contiguous backslashes and immediately
+         * followed by `'u'`, including across the [sb] boundary) as `&#92;u`.
          *
-         * When [escapeBraces] is `true`, also escapes every literal `'{'` and `'}'` as `&#123;` and
+         * When [escapeBraces] is `true`, escapes every literal `'{'` and `'}'` as `&#123;` and
          * `&#125;` so they cannot unbalance an enclosing `{@...}` inline tag.
          */
         internal fun appendHtmlEscaped(
@@ -752,14 +828,28 @@ internal class MarkdownHtmlPrinter(
             sb: StringBuilder,
             escapeBraces: Boolean = false,
         ) {
-            for (c in text) {
-                when (c) {
+            val len = text.length
+            escapeLeadingBoundary(text, sb)
+            for (i in 0 until len) {
+                when (val c = text[i]) {
                     '&' -> sb.append("&amp;")
                     '<' -> sb.append("&lt;")
                     '>' -> sb.append("&gt;")
                     '"' -> sb.append("&quot;")
-                    '{' -> if (escapeBraces) sb.append("&#123;") else sb.append('{')
+                    '{' ->
+                        if (escapeBraces || (i + 1 < len && text[i + 1] == '@')) {
+                            sb.append("&#123;")
+                        } else {
+                            sb.append('{')
+                        }
                     '}' -> if (escapeBraces) sb.append("&#125;") else sb.append('}')
+                    '\r' -> sb.append("&#13;")
+                    '\\' ->
+                        if (i + 1 < len && text[i + 1] == 'u' && hasEvenTrailingBackslashes(sb)) {
+                            sb.append("&#92;")
+                        } else {
+                            sb.append('\\')
+                        }
                     else -> sb.append(c)
                 }
             }
@@ -788,42 +878,94 @@ internal class MarkdownHtmlPrinter(
         }
 
         /**
-         * Append Javadoc-originated [text] to [sb], escaping unmatched `'{'` and `'}'` as `&#123;`
-         * and `&#125;` when [escapeBraces] is `true` so balanced nested `{@...}` tags stay intact.
+         * Retroactively escape a trailing `'{'` (when [escapeInlineTagOpeners] is `true`) or
+         * eligible `'\\'` in [sb] when [text] starts with `'@'` or `'u'`, preventing cross-node
+         * `{@` inline-tag openers and JLS §3.3 `\u` escapes.
          */
-        private fun appendJavadocTextBraces(
+        private fun escapeLeadingBoundary(
+            text: String,
+            sb: StringBuilder,
+            escapeInlineTagOpeners: Boolean = true,
+        ) {
+            if (text.isEmpty() || sb.isEmpty()) return
+            if (escapeInlineTagOpeners && text[0] == '@' && sb[sb.lastIndex] == '{') {
+                sb.setLength(sb.length - 1)
+                sb.append("&#123;")
+            } else if (text[0] == 'u' && !hasEvenTrailingBackslashes(sb)) {
+                sb.setLength(sb.length - 1)
+                sb.append("&#92;")
+            }
+        }
+
+        /**
+         * Append Javadoc-originated [text] (such as a [JavadocText] label, synthesized default link
+         * label, or stripped [JavadocContentPrinter] output) to [sb] while preserving intentional
+         * inline HTML markup and balanced nested inline tags unless [escapeInlineTagOpeners] is
+         * `true`:
+         * - Escapes eligible JLS §3.3 `\u` sequences (including across the [sb] boundary) as
+         *   `&#92;u`.
+         * - When [escapeInlineTagOpeners] is `true`, escapes `{@` (including across the [sb]
+         *   boundary) as `&#123;@`, and escapes all `'{'` and `'}'` when [escapeBraces] is also
+         *   `true` so neutralizing `{@` never leaves its closing `'}'` unmatched.
+         * - When [escapeBraces] is `true` and [escapeInlineTagOpeners] is `false`, escapes only
+         *   unmatched `'{'` and `'}'` as `&#123;` and `&#125;` so balanced nested `{@...}` tags
+         *   stay intact.
+         */
+        private fun appendJavadocTextSafe(
             text: String,
             sb: StringBuilder,
             escapeBraces: Boolean,
+            escapeInlineTagOpeners: Boolean,
         ) {
             if (text.isEmpty()) return
-            val unmatchedBraces = if (escapeBraces) findUnmatchedBraceIndices(text) else null
-            if (unmatchedBraces == null) {
-                sb.append(text)
-                return
-            }
-            for (i in text.indices) {
+            escapeLeadingBoundary(text, sb, escapeInlineTagOpeners = escapeInlineTagOpeners)
+            val escapeAllBraces = escapeBraces && escapeInlineTagOpeners
+            val unmatchedBraces =
+                if (escapeBraces && !escapeAllBraces) findUnmatchedBraceIndices(text) else null
+            val len = text.length
+            for (i in 0 until len) {
                 val c = text[i]
-                if (unmatchedBraces[i]) {
-                    sb.append(if (c == '{') "&#123;" else "&#125;")
-                } else {
-                    sb.append(c)
+                when {
+                    escapeAllBraces && c == '{' -> sb.append("&#123;")
+                    escapeAllBraces && c == '}' -> sb.append("&#125;")
+                    unmatchedBraces != null && unmatchedBraces[i] ->
+                        sb.append(if (c == '{') "&#123;" else "&#125;")
+                    escapeInlineTagOpeners && c == '{' && i + 1 < len && text[i + 1] == '@' ->
+                        sb.append("&#123;")
+                    c == '\\' &&
+                        i + 1 < len &&
+                        text[i + 1] == 'u' &&
+                        hasEvenTrailingBackslashes(sb) -> sb.append("&#92;")
+                    else -> sb.append(c)
                 }
             }
         }
 
         /**
-         * Percent-encode `'{'` and `'}'` anywhere in a `{@link}` / `{@linkplain}` target reference
-         * (including URI fragments after `"##"` and unresolved or malformed targets), because
-         * `javadoc` does not decode HTML entities inside link targets.
+         * Percent-encode `'{'`, `'}'`, `'*'` before `'/'`, and eligible JLS §3.3 `'\\'` characters
+         * before `'u'` anywhere in a `{@link}` / `{@linkplain}` target reference (including
+         * unresolved/malformed targets and URI fragments after `"##"`), because `javadoc` does not
+         * decode HTML entities inside link targets.
          */
         private fun sanitizeTargetReference(reference: String): String {
-            if ('{' !in reference && '}' !in reference) return reference
-            val sb = StringBuilder(reference.length + 6)
-            for (c in reference) {
-                when (c) {
-                    '{' -> sb.append("%7B")
-                    '}' -> sb.append("%7D")
+            val needsEncoding =
+                '{' in reference ||
+                    '}' in reference ||
+                    "*/" in reference ||
+                    containsEligibleUnicodeEscape(reference)
+            if (!needsEncoding) return reference
+            val len = reference.length
+            val sb = StringBuilder(len + 6)
+            for (i in 0 until len) {
+                val c = reference[i]
+                when {
+                    c == '{' -> sb.append("%7B")
+                    c == '}' -> sb.append("%7D")
+                    c == '*' && i + 1 < len && reference[i + 1] == '/' -> sb.append("%2A")
+                    c == '\\' &&
+                        i + 1 < len &&
+                        reference[i + 1] == 'u' &&
+                        hasEvenTrailingBackslashes(sb) -> sb.append("%5C")
                     else -> sb.append(c)
                 }
             }
@@ -869,6 +1011,61 @@ internal class MarkdownHtmlPrinter(
                 hasUnmatched = true
             }
             return if (hasUnmatched) unmatched else null
+        }
+
+        /**
+         * Return `true` if [text] (starting at [startIndex]) contains an eligible JLS §3.3 `\u`
+         * sequence (a `'\\'` preceded by an even number of contiguous backslashes and immediately
+         * followed by `'u'`).
+         */
+        private fun containsEligibleUnicodeEscape(text: String, startIndex: Int = 0): Boolean {
+            var consecutiveBackslashes = 0
+            for (i in startIndex until text.length) {
+                val c = text[i]
+                if (c == '\\') {
+                    consecutiveBackslashes++
+                } else {
+                    if (c == 'u' && consecutiveBackslashes % 2 == 1) return true
+                    consecutiveBackslashes = 0
+                }
+            }
+            return false
+        }
+
+        /**
+         * Return `true` if [sb] ends with an even number of contiguous `'\\'` characters, making a
+         * following `'\\'` eligible to start a JLS §3.3 Unicode escape.
+         */
+        private fun hasEvenTrailingBackslashes(sb: StringBuilder): Boolean {
+            var count = 0
+            var index = sb.length - 1
+            while (index >= 0 && sb[index] == '\\') {
+                count++
+                index--
+            }
+            return count % 2 == 0
+        }
+
+        /**
+         * Return `true` if any continuation line (after `\n` or `\r`) in [text] starts with
+         * optional horizontal whitespace (`' '`, `'\t'`, or `'\u000C'`) followed by `@`. Line 0 is
+         * not checked because inline tags always emit `{@code ` / `{@literal ` before [text].
+         */
+        private fun containsLineLeadingAt(text: String): Boolean {
+            var i = 0
+            val len = text.length
+            var atLineStart = false
+            while (i < len) {
+                val c = text[i]
+                if (c == '\n' || c == '\r') {
+                    atLineStart = true
+                } else if (atLineStart) {
+                    if (c == '@') return true
+                    if (c != ' ' && c != '\t' && c != '\u000C') atLineStart = false
+                }
+                i++
+            }
+            return false
         }
 
         /**

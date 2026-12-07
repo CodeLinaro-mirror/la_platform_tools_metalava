@@ -24,6 +24,7 @@ import com.android.tools.metalava.model.source.doc.DocCommentContext
 import com.android.tools.metalava.model.source.doc.FieldReference
 import com.android.tools.metalava.model.source.doc.JavadocContentPrinter
 import com.android.tools.metalava.model.source.doc.LabeledRefTagData
+import com.android.tools.metalava.model.source.doc.ParamTagData
 import com.android.tools.metalava.model.source.doc.TagData
 import com.android.tools.metalava.model.source.doc.TagTypes
 import com.android.tools.metalava.model.source.doc.TestDocCommentContext
@@ -36,6 +37,7 @@ import java.io.PrintWriter
 import java.io.StringWriter
 import kotlin.test.assertEquals
 import org.commonmark.node.Document
+import org.commonmark.node.HtmlBlock
 import org.commonmark.node.Node
 import org.commonmark.node.Paragraph
 import org.commonmark.node.Text
@@ -465,12 +467,363 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `enforces comment safety for star-slash, raw HTML comments, inline tags, and leading at-signs`() {
+        // 1. `*/` in prose, code spans, fenced code blocks, and raw HTML comments; `@` on line
+        // start.
+        assertEquals(
+            """
+                <p>Glob a&#42;/b and <code>/* c &#42;/</code></p>
+                 * <pre><code class="language-java">@Override
+                 * &#64;SuppressWarnings(&quot;all&quot;)
+                 * void f() {
+                 *
+                 *     /* comment &#42;/
+                 *     &#64;Deprecated
+                 * }
+                 * </code></pre>
+            """
+                .trimIndent(),
+            parseAndPrint(
+                """
+                    /// Glob a*/b and `/* c */`
+                    ///
+                    /// ```java
+                    /// @Override
+                    /// @SuppressWarnings("all")
+                    /// void f() {
+                    ///
+                    ///     /* comment */
+                    ///     @Deprecated
+                    /// }
+                    /// ```
+                """
+            ),
+        )
+
+        // 2. Line-0 escaped `@Override` becomes `&#64;Override`.
+        assertEquals(
+            "&#64;Override annotation",
+            parseAndPrint(
+                """
+                    /// \@Override annotation
+                """
+            ),
+        )
+
+        // 3. `{@code ...}` and `{@literal ...}` containing `*/` or line-leading `@` downgrade to
+        // HTML.
+        assertEquals(
+            "Safe {@code int x = 1;}, downgraded <code>/* a &#42;/</code>, literal a &lt; b &#42;/, and <code>\n * &#64;Override\n * </code>.",
+            parseAndPrint(
+                """
+                    /// Safe {@code int x = 1;}, downgraded {@code /* a */}, literal {@literal a < b */}, and {@code
+                    /// @Override
+                    /// }.
+                """
+            ),
+        )
+    }
+
+    @Test
+    fun `escapes literal inline tag openers in code, prose, entities, downgraded tags, and across nodes`() {
+        assertEquals(
+            """
+                <p>Span <code>&#123;@inheritDoc}</code>, unclosed <code>&#123;@link Unclosed</code>, escaped &#123;@inheritDoc}, entity &#123;@inheritDoc}, downgraded <code>/* &#123;@link Missing} &#42;/</code>, cross-node &#123;@foo &#42;/, real {@inheritDoc} and {@link resolved.Foo Foo}.</p>
+                 * <pre><code class="language-java">// &#123;@inheritDoc}
+                 * </code></pre>
+                 * <pre><code>&#123;@link Indented}
+                 * </code></pre>
+            """
+                .trimIndent(),
+            parseAndPrint(
+                """
+                    /// Span `{@inheritDoc}`, unclosed `{@link Unclosed`, escaped \{@inheritDoc}, entity &#123;@inheritDoc}, downgraded {@code /* {@link Missing} */}, cross-node {{@literal @foo */}, real {@inheritDoc} and [Foo].
+                    ///
+                    /// ```java
+                    /// // {@inheritDoc}
+                    /// ```
+                    ///
+                    ///     {@link Indented}
+                """
+            ),
+        )
+
+        // Cross-node `{` + `@` and inline `{@` are always escaped.
+        val sb = StringBuilder("{")
+        MarkdownHtmlPrinter.appendHtmlEscaped("@foo {@bar}", sb)
+        assertEquals("&#123;@foo &#123;@bar}", sb.toString())
+    }
+
+    @Test
+    fun `escapes decoded carriage returns and handles raw CR, CRLF, and form feed in Javadoc margin`() {
+        assertEquals(
+            "Hello&#13;@param evil and <a href=\"https://example.com\" title=\"a&#13;@param evil\">x</a>",
+            parseAndPrint(
+                """
+                    /// Hello&#13;@param evil and [x](https://example.com "a&#x0D;@param evil")
+                """
+            ),
+        )
+
+        // Raw CR, CRLF, and consecutive CRs inside raw HTML still receive Javadoc margins and `@`
+        // escaping.
+        val context = createDocContext("")
+        val rawCrContent =
+            MarkdownContent(
+                document =
+                    Document().apply {
+                        appendChild(
+                            HtmlBlock().apply {
+                                literal = "<div>a\r@param evil\r\n@return bad\r\rnext</div>"
+                            }
+                        )
+                    },
+                expandedSource = "<div>a\r@param evil\r\n@return bad\r\rnext</div>",
+            )
+        val sw = StringWriter()
+        PrintWriter(sw).use { writer -> MarkdownHtmlPrinter(writer, context).print(rawCrContent) }
+        assertEquals(
+            "<div>a\r * &#64;param evil\r\n * &#64;return bad\r *\r * next</div>",
+            sw.toString(),
+        )
+
+        // Form feed `\u000C` counts as horizontal whitespace before `@` in margins and `{@code}`.
+        assertEquals(
+            "line1\n * \u000C&#64;param evil",
+            parseAndPrint("/// line1\n/// \u000C@param evil"),
+        )
+        assertEquals(
+            "<code>\n * \u000C&#64;Override\n * </code>",
+            parseAndPrint("/// {@code\n/// \u000C@Override\n/// }"),
+        )
+    }
+
+    @Test
+    fun `sanitizes unicode escapes before fragment marker and avoids splitting leading boundary escape`() {
+        assertEquals(
+            "{@link Foo%5Cu002a/}",
+            parseAndPrint(
+                "/// {@link Foo\\u002a/}",
+                expectedIssues =
+                    """
+                        1:12: Malformed reference `Foo\u002a/` [MalformedDocReference]
+                    """,
+            ),
+        )
+        assertEquals(
+            "{@link Foo%5Cu002a/##frag}",
+            parseAndPrint(
+                "/// {@link Foo\\u002a/##frag}",
+                expectedIssues =
+                    """
+                        1:12: Malformed reference `Foo\u002a/##frag` [MalformedDocReference]
+                    """,
+            ),
+        )
+        assertEquals(
+            "{@link resolved.Foo##foo\\ u002a/}",
+            parseAndPrint("/// {@link Foo##foo\\ u002a/}"),
+        )
+        val hiddenMap =
+            mapOf("resolved.Secret" to ReferenceCheckResult.Hidden(isPublicOrProtected = true))
+        assertEquals(
+            "ERROR[hidden: Secret##foo\\ u002a/]",
+            parseAndPrint("/// {@link Secret##foo\\ u002a/}", invalidReferences = hiddenMap),
+        )
+        assertEquals(
+            "ERROR[hidden: Secret##foo{ @foo]",
+            parseAndPrint("/// [@foo][Secret##foo{]", invalidReferences = hiddenMap),
+        )
+    }
+
+    @Test
     fun `preserves single-line code and literal inline tags starting with at-sign`() {
         assertEquals(
             "Uses {@code @Nullable} and {@literal @Deprecated}.",
             parseAndPrint(
                 """
                     /// Uses {@code @Nullable} and {@literal @Deprecated}.
+                """
+            ),
+        )
+
+        // Counterfactual: multi-line `{@code}` starting a continuation line with `@` still
+        // downgrades.
+        assertEquals(
+            "<code>\n * &#64;Override\n * </code>",
+            parseAndPrint(
+                """
+                    /// {@code
+                    /// @Override
+                    /// }
+                """
+            ),
+        )
+    }
+
+    @Test
+    fun `escapes hazardous JLS unicode escapes in comment-safe HTML output`() {
+        assertEquals(
+            "&#92;u002a/ and &#92;u002f and &#92;uuuu002A and &#92;u0040 and &#92;u000d and &#92;u000a and &#92;u000c and &#92;u007b and &#92;u007d",
+            parseAndPrint(
+                """
+                    /// \\u002a/ and &#92;u002f and \\uuuu002A and \\u0040 and \\u000d and \\u000a and \\u000c and \\u007b and \\u007d
+                """
+            ),
+        )
+
+        // Backslash parity per JLS §3.3: 2 decoded backslashes leave `\u002a` ineligible, while 3
+        // leave the third backslash eligible.
+        assertEquals(
+            "\\\\u002a/ and \\\\&#92;u002a/",
+            parseAndPrint(
+                """
+                    /// \\\\u002a/ and \\\\\\u002a/
+                """
+            ),
+        )
+
+        // Every eligible `\u` is escaped (including non-hazardous `\u0041`); uppercase `\U` is left
+        // untouched.
+        assertEquals(
+            "&#92;u0041 and \\U002a",
+            parseAndPrint(
+                """
+                    /// \\u0041 and \\U002a
+                """
+            ),
+        )
+
+        // Invalid `\u` sequences that would cause `javac` compile errors are also escaped.
+        assertEquals(
+            "C:&#92;users\\name, &#92;uXXXX, &#92;u12, and &#92;u",
+            parseAndPrint(
+                """
+                    /// C:\\users\\name, \\uXXXX, &#92;u12, and \\u
+                """
+            ),
+        )
+
+        // Whitespace `\u0020`/`\u0009` before `@` and HTML-breaking `\u0022`/`\u003c`/`\u003e` are
+        // escaped.
+        assertEquals(
+            "First\n * &#92;u0020@param evil\n * &#92;u0009@param evil",
+            parseAndPrint(
+                """
+                    /// First
+                    /// \\u0020@param evil
+                    /// \\u0009@param evil
+                """
+            ),
+        )
+        assertEquals(
+            "<a href=\"https://example.com\" title=\"a&#92;u0022 onclick=x\">x</a> and &#92;u003cscript&#92;u003e",
+            parseAndPrint(
+                """
+                    /// [x](https://example.com "a\\u0022 onclick=x") and \\u003cscript\\u003e
+                """
+            ),
+        )
+
+        // Cross-node `\` + `u` splits respect JLS §3.3 backslash parity.
+        assertEquals(
+            "&#92;u002a/ &#42;/",
+            parseAndPrint(
+                """
+                    /// \\{@literal u002a/ */}
+                """
+            ),
+        )
+        assertEquals(
+            "&#92;u002a/ &#42;/",
+            parseAndPrint(
+                """
+                    /// \\u00{@literal 2a/ */}
+                """
+            ),
+        )
+        assertEquals(
+            "&#42;/ &#92;u002a/",
+            parseAndPrint(
+                """
+                    /// {@literal */ \}u002a/
+                """
+            ),
+        )
+        assertEquals(
+            "\\\\&#92;u002a/ &#42;/",
+            parseAndPrint(
+                """
+                    /// \\\\\\{@literal u002a/ */}
+                """
+            ),
+        )
+        assertEquals(
+            "\\\\u002a/ &#42;/",
+            parseAndPrint(
+                """
+                    /// \\\\{@literal u002a/ */}
+                """
+            ),
+        )
+
+        // Cross-node `\` + `u` is always escaped.
+        val sb = StringBuilder("\\")
+        MarkdownHtmlPrinter.appendHtmlEscaped("u002a", sb)
+        assertEquals("&#92;u002a", sb.toString())
+    }
+
+    @Test
+    fun `escapes inline tag openers in raw HTML and invalid ERROR references`() {
+        val hiddenMap =
+            mapOf("resolved.Secret" to ReferenceCheckResult.Hidden(isPublicOrProtected = true))
+
+        // Invalid `CodeReferenceNode` and native `LabeledRefTagData` escape `{@` and raw HTML in
+        // `effectiveSourceReference`, and escape `{@` while preserving inline HTML in `JavadocText`
+        // labels.
+        assertEquals(
+            "ERROR[hidden: Secret##&#123;@inheritDoc} label] and ERROR[hidden: Secret##a&lt;b&gt;c label]",
+            parseAndPrint(
+                """
+                    /// [label][Secret##{@inheritDoc}] and [label][Secret##a<b>c]
+                """,
+                invalidReferences = hiddenMap,
+            ),
+        )
+        assertEquals(
+            "ERROR[hidden: Secret a &#123;@inheritDoc} b] and ERROR[hidden: Secret <b>bold</b> &#123;@inheritDoc}]",
+            parseAndPrint(
+                """
+                    /// {@link Secret a {@inheritDoc} b} and {@link Secret <b>bold</b> {@inheritDoc}}
+                """,
+                invalidReferences = hiddenMap,
+            ),
+        )
+    }
+
+    @Test
+    fun `escapes unicode escapes in code tags, raw HTML, link labels, and URI fragments`() {
+        assertEquals(
+            "<code>&#92;u002a/</code> and &#92;u002a/ and {@code \\\\u002a/} and <code>\\\\&#92;u002a/</code>",
+            parseAndPrint(
+                """
+                    /// {@code \u002a/} and {@literal \u002a/} and {@code \\u002a/} and {@code \\\u002a/}
+                """
+            ),
+        )
+        assertEquals(
+            "{@link resolved.Foo &#92;u002a/}",
+            parseAndPrint(
+                """
+                    /// {@link Foo \u002a/}
+                """
+            ),
+        )
+        assertEquals(
+            "{@linkplain resolved.Foo##%5Cu002a/ label} and {@linkplain resolved.Foo##\\\\u002a/ label} and {@linkplain resolved.Foo##\\\\%5Cu002a/ label} and {@link resolved.Foo##%5Cu002a/ label}",
+            parseAndPrint(
+                """
+                    /// [label][Foo##\u002a/] and [label][Foo##\\u002a/] and [label][Foo##\\\u002a/] and {@link Foo##\u002a/ label}
                 """
             ),
         )
@@ -540,6 +893,39 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
             ),
         )
 
+        // Synthesized default labels escape braces, `{@`, and eligible `\u`.
+        val defaultLabelTagData =
+            LabeledRefTagData("link", "Foo}a{@bar}\\u002a", ClassReference("resolved.Foo"))
+        val shortcutRef =
+            paragraphContent(
+                CodeReferenceNode(
+                    tagData = defaultLabelTagData,
+                    form = ReferenceLinkForm.SHORTCUT,
+                    labelSourceRange = null,
+                )
+            )
+        assertEquals(
+            "{@link resolved.Foo Foo&#125;a&#123;@bar&#125;&#92;u002a}",
+            printAst(shortcutRef)
+        )
+
+        val inlineRef =
+            paragraphContent(
+                JavadocInlineTagNode(
+                    JavadocInlineTag(
+                        TagTypes.tagTypeOf("link"),
+                        defaultLabelTagData,
+                        null,
+                    ),
+                    0..0,
+                    null,
+                )
+            )
+        assertEquals(
+            "{@link resolved.Foo Foo&#125;a&#123;@bar&#125;&#92;u002a}",
+            printAst(inlineRef)
+        )
+
         // Unbalanced `{@code}` / `{@literal}` inside `{@linkplain}` downgrades so outer braces stay
         // balanced; top-level unbalanced `{@code}` is left untouched.
         val unbalancedInLinkplain =
@@ -586,6 +972,24 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
                 )
             )
         assertEquals("{@code {x}", printAst(topLevelUnbalanced))
+
+        // Non-LabeledRefTagData fallback escapes unmatched braces and eligible `\u` inside body.
+        val customTagDataContent =
+            paragraphContent(
+                JavadocInlineTagNode(
+                    JavadocInlineTag(
+                        TagTypes.PARAM,
+                        ParamTagData("x", 0),
+                        JavadocText("foo \\u002a/ { bar"),
+                    ),
+                    0..0,
+                    null,
+                )
+            )
+        assertEquals(
+            "{@param x foo &#92;u002a/ &#123; bar}",
+            printAst(customTagDataContent),
+        )
     }
 
     @Test
@@ -721,6 +1125,21 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
         assertEquals(
             """<img src="img.png" alt="alt Foo and custom" />""",
             parseAndPrint("/// ![alt {@link Foo} and {@link Foo custom}](img.png)"),
+        )
+    }
+
+    @Test
+    fun `percent-encodes star-slash in link target references instead of HTML-escaping`() {
+        assertEquals(
+            "{@linkplain resolved.Foo##a%2A/b label}",
+            parseAndPrint("/// [label][Foo##a*/b]"),
+        )
+        assertEquals(
+            "{@link Foo%2A/}",
+            parseAndPrint(
+                "/// {@link Foo*/}",
+                expectedIssues = "1:12: Malformed reference `Foo*/` [MalformedDocReference]",
+            ),
         )
     }
 
