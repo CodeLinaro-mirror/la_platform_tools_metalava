@@ -293,16 +293,25 @@ class SignatureReader private constructor() {
                 )
 
         @OptIn(InternalMetalavaModelApi::class)
+        private val cachedOwnLoaderProvider: SignatureReaderProvider? by lazy {
+            ServiceLoader.load(
+                    SignatureReaderProvider::class.java,
+                    SignatureReader::class.java.classLoader,
+                )
+                .firstOrNull()
+        }
+
+        @OptIn(InternalMetalavaModelApi::class)
         private fun loadProvider(): SignatureReaderProvider {
-            val ownLoader = SignatureReader::class.java.classLoader
-            val ownProvider =
-                ServiceLoader.load(SignatureReaderProvider::class.java, ownLoader).firstOrNull()
+            val ownProvider = cachedOwnLoaderProvider
             if (ownProvider != null) {
                 return ownProvider
             }
 
-            // Fall back to the thread context classloader so isolated/plugin environments can
-            // supply the runtime implementation separately from the API module's classloader.
+            // Fall back to the thread context classloader (intentionally uncached) so
+            // isolated/plugin environments can supply or swap the runtime implementation separately
+            // from the API module's classloader.
+            val ownLoader = SignatureReader::class.java.classLoader
             val contextLoader = Thread.currentThread().contextClassLoader
             if (contextLoader != null && contextLoader !== ownLoader) {
                 val contextProvider =

@@ -36,6 +36,7 @@ import java.io.File
 import java.net.URL
 import java.util.Collections
 import java.util.Enumeration
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.function.Consumer
 import java.util.function.Predicate
 import java.util.stream.Stream
@@ -232,22 +233,12 @@ class SignatureReaderTest {
 
     @Test
     fun `SignatureReader discovers ServiceLoader provider and propagates SignatureParseException`() {
-        val servicesDir =
-            File(tempFolder.newFolder("services-root"), "META-INF/services").apply { mkdirs() }
-        File(servicesDir, SignatureReaderProvider::class.java.name)
-            .writeText("${TestSignatureReaderProvider::class.java.name}\n", Charsets.UTF_8)
-        val serviceUrl = File(servicesDir, SignatureReaderProvider::class.java.name).toURI().toURL()
-
         val originalTccl = Thread.currentThread().contextClassLoader
         val testLoader =
-            object : ClassLoader(originalTccl) {
-                override fun getResources(name: String): Enumeration<URL> =
-                    if (name == "META-INF/services/${SignatureReaderProvider::class.java.name}") {
-                        Collections.enumeration(listOf(serviceUrl))
-                    } else {
-                        super.getResources(name)
-                    }
-            }
+            createServiceClassLoader(
+                parent = originalTccl,
+                providerClass = TestSignatureReaderProvider::class.java,
+            )
 
         Thread.currentThread().contextClassLoader = testLoader
         try {
@@ -334,6 +325,170 @@ class SignatureReaderTest {
             TestSignatureReaderProvider.lastObserver = null
             Thread.currentThread().contextClassLoader = originalTccl
         }
+    }
+
+    @Test
+    fun `SignatureReader caches ServiceLoader provider from its own classloader`() {
+        val serviceResource = "META-INF/services/${SignatureReaderProvider::class.java.name}"
+        val serviceUrl = writeServiceDescriptor(CountingSignatureReaderProvider::class.java)
+        val lookupCount = AtomicInteger()
+        val readerName = SignatureReader::class.java.name
+        val parent = SignatureReader::class.java.classLoader
+        val isolatedLoader =
+            object : ClassLoader(parent) {
+                override fun loadClass(name: String, resolve: Boolean): Class<*> {
+                    if (name == readerName || name.startsWith("$readerName\$")) {
+                        synchronized(getClassLoadingLock(name)) {
+                            val existing = findLoadedClass(name)
+                            if (existing != null) {
+                                return existing
+                            }
+                            val resourcePath = "${name.replace('.', '/')}.class"
+                            val bytes =
+                                checkNotNull(parent.getResourceAsStream(resourcePath)) {
+                                        "Missing class bytes for $resourcePath"
+                                    }
+                                    .use { it.readBytes() }
+                            val defined = defineClass(name, bytes, 0, bytes.size)
+                            if (resolve) {
+                                resolveClass(defined)
+                            }
+                            return defined
+                        }
+                    }
+                    return super.loadClass(name, resolve)
+                }
+
+                override fun getResources(name: String): Enumeration<URL> =
+                    if (name == serviceResource) {
+                        lookupCount.incrementAndGet()
+                        Collections.enumeration(listOf(serviceUrl))
+                    } else {
+                        super.getResources(name)
+                    }
+            }
+
+        CountingSignatureReaderProvider.instantiationCount.set(0)
+        try {
+            val isolatedReader = isolatedLoader.loadClass(readerName)
+            val parseMethod = isolatedReader.getMethod("parse", SignatureInput::class.java)
+            val first =
+                parseMethod.invoke(null, SignatureInput.fromText("first.txt", "ok")) as ApiCodebase
+            val second =
+                parseMethod.invoke(null, SignatureInput.fromText("second.txt", "ok")) as ApiCodebase
+
+            assertThat(first.allPackages.map { it.qualifiedName }).containsExactly("first.txt")
+            assertThat(second.allPackages.map { it.qualifiedName }).containsExactly("second.txt")
+            assertThat(lookupCount.get()).isEqualTo(1)
+            assertThat(CountingSignatureReaderProvider.instantiationCount.get()).isEqualTo(1)
+        } finally {
+            CountingSignatureReaderProvider.instantiationCount.set(0)
+        }
+    }
+
+    @Test
+    fun `SignatureReader does not cache thread context classloader provider`() {
+        val originalTccl = Thread.currentThread().contextClassLoader
+        val firstLoader =
+            createServiceClassLoader(
+                parent = originalTccl,
+                providerClass = TestSignatureReaderProvider::class.java,
+            )
+        val secondLoader =
+            createServiceClassLoader(
+                parent = originalTccl,
+                providerClass = AlternateSignatureReaderProvider::class.java,
+            )
+
+        try {
+            Thread.currentThread().contextClassLoader = firstLoader
+            val first = SignatureReader.parse(SignatureInput.fromText("api.txt", "ok"))
+            assertThat(first.allPackages.map { it.qualifiedName }).containsExactly("api.txt")
+
+            Thread.currentThread().contextClassLoader = secondLoader
+            val second = SignatureReader.parse(SignatureInput.fromText("api.txt", "ok"))
+            assertThat(second.allPackages.map { it.qualifiedName }).containsExactly("alt.api.txt")
+        } finally {
+            TestSignatureReaderProvider.lastParseOptions = null
+            Thread.currentThread().contextClassLoader = originalTccl
+        }
+
+        assertThrows(IllegalStateException::class.java) {
+            SignatureReader.parse(SignatureInput.fromText("api.txt", "ok"))
+        }
+    }
+
+    private fun writeServiceDescriptor(
+        providerClass: Class<out SignatureReaderProvider>,
+    ): URL {
+        val servicesDir = File(tempFolder.newFolder(), "META-INF/services").apply { mkdirs() }
+        val descriptor = File(servicesDir, SignatureReaderProvider::class.java.name)
+        descriptor.writeText("${providerClass.name}\n", Charsets.UTF_8)
+        return descriptor.toURI().toURL()
+    }
+
+    private fun createServiceClassLoader(
+        parent: ClassLoader?,
+        providerClass: Class<out SignatureReaderProvider>,
+    ): ClassLoader {
+        val serviceResource = "META-INF/services/${SignatureReaderProvider::class.java.name}"
+        val serviceUrl = writeServiceDescriptor(providerClass)
+        return object : ClassLoader(parent) {
+            override fun getResources(name: String): Enumeration<URL> =
+                if (name == serviceResource) {
+                    Collections.enumeration(listOf(serviceUrl))
+                } else {
+                    super.getResources(name)
+                }
+        }
+    }
+
+    class CountingSignatureReaderProvider : SignatureReaderProvider {
+        init {
+            instantiationCount.incrementAndGet()
+        }
+
+        override fun parse(
+            inputs: List<SignatureInput>,
+            options: SignatureParseOptions,
+        ): ApiCodebase = FakeApiCodebase(inputs.map { FakeApiPackage(it.filename) })
+
+        override fun streamClasses(
+            inputs: List<SignatureInput>,
+            options: SignatureStreamOptions,
+        ): Stream<ApiClass> = Stream.empty()
+
+        override fun streamEnrichedDelta(
+            baseInputs: List<SignatureInput>,
+            deltaInputs: List<SignatureInput>,
+            shouldObserveBaseClass: Predicate<ApiClassHeader>?,
+            baseClassObserver: Consumer<ApiClass>?,
+            options: SignatureStreamOptions,
+        ): Stream<ApiClass> = Stream.empty()
+
+        companion object {
+            val instantiationCount = AtomicInteger()
+        }
+    }
+
+    class AlternateSignatureReaderProvider : SignatureReaderProvider {
+        override fun parse(
+            inputs: List<SignatureInput>,
+            options: SignatureParseOptions,
+        ): ApiCodebase = FakeApiCodebase(inputs.map { FakeApiPackage("alt.${it.filename}") })
+
+        override fun streamClasses(
+            inputs: List<SignatureInput>,
+            options: SignatureStreamOptions,
+        ): Stream<ApiClass> = Stream.empty()
+
+        override fun streamEnrichedDelta(
+            baseInputs: List<SignatureInput>,
+            deltaInputs: List<SignatureInput>,
+            shouldObserveBaseClass: Predicate<ApiClassHeader>?,
+            baseClassObserver: Consumer<ApiClass>?,
+            options: SignatureStreamOptions,
+        ): Stream<ApiClass> = Stream.empty()
     }
 
     class TestSignatureReaderProvider : SignatureReaderProvider {
