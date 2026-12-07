@@ -1248,6 +1248,10 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
             """<img src="img.png" alt="alt Foo and custom" />""",
             parseAndPrint("/// ![alt {@link Foo} and {@link Foo custom}](img.png)"),
         )
+        assertEquals(
+            """<img src="img.png" alt="alt nested text" />""",
+            parseAndPrint("/// ![alt {@summary nested text}](img.png)"),
+        )
     }
 
     @Test

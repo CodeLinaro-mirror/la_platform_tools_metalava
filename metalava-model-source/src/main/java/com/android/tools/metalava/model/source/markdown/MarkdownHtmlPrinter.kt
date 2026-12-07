@@ -616,6 +616,18 @@ internal class MarkdownHtmlPrinter(
         escapeInlineTagOpeners: Boolean,
     ) {
         when (content) {
+            is MarkdownContent -> {
+                val sw = StringWriter()
+                val printer = JavadocContentPrinter(PrintWriter(sw), context)
+                printer.print(content, addLeadingSpaceIfNeeded = false)
+                val rendered = stripJavadocMarginPrefixes(sw.toString())
+                appendJavadocTextSafe(
+                    rendered,
+                    sb,
+                    escapeBraces = escapeBraces,
+                    escapeInlineTagOpeners = escapeInlineTagOpeners,
+                )
+            }
             is JavadocText -> {
                 appendJavadocTextSafe(
                     content.contents,
@@ -637,6 +649,7 @@ internal class MarkdownHtmlPrinter(
                     )
                 }
             }
+            else -> error("Unsupported JavadocContent: ${content::class}")
         }
     }
 
@@ -795,6 +808,10 @@ internal class MarkdownHtmlPrinter(
 
                     override fun visit(text: JavadocText) {
                         sb.append(text.contents)
+                    }
+
+                    override fun visit(markdown: MarkdownContent) {
+                        appendPlainText(markdown.document, sb)
                     }
                 }
             )

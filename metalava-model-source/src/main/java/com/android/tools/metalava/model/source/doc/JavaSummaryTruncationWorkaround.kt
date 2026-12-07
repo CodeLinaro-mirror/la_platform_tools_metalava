@@ -21,6 +21,7 @@ import com.android.tools.metalava.model.source.javadoc.JavadocContentList
 import com.android.tools.metalava.model.source.javadoc.JavadocContentRewriter
 import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
 import com.android.tools.metalava.model.source.javadoc.JavadocText
+import com.android.tools.metalava.model.source.markdown.MarkdownContent
 import kotlin.text.indexOf
 import kotlin.text.regionMatches
 import kotlin.text.substring
@@ -84,6 +85,8 @@ internal class JavaSummaryTruncationWorkaround private constructor() : JavadocCo
     override fun visit(inlineTag: JavadocInlineTag) =
         // No changes were made and no `.` was found at all so return the original unchanged.
         inlineTag
+
+    override fun visit(markdown: MarkdownContent): JavadocContent? = markdown
 
     companion object {
         val INSTANCE = JavaSummaryTruncationWorkaround()

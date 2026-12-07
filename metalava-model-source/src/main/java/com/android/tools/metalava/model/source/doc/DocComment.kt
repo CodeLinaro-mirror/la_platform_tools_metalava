@@ -22,10 +22,18 @@ import com.android.tools.metalava.model.source.javadoc.JavadocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocContentRewriter
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.javadoc.TextContainsAnyVisitor
+import com.android.tools.metalava.model.source.markdown.GfmTableBlock
+import com.android.tools.metalava.model.source.markdown.MarkdownContent
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.util.Optional
 import kotlin.collections.plus
+import org.commonmark.node.BlockQuote
+import org.commonmark.node.BulletList
+import org.commonmark.node.Image
+import org.commonmark.node.Link
+import org.commonmark.node.Node
+import org.commonmark.node.OrderedList
 
 /**
  * A Javadoc or KDoc comment associated with an API element.
@@ -181,8 +189,27 @@ private enum class RequiredSpace {
  */
 private fun JavadocContent.isMultiLine() = matches(MULTI_LINE_CHECKER)
 
-/** Visitor that will search the content to see if it contains any newline characters. */
-internal val MULTI_LINE_CHECKER = TextContainsAnyVisitor { string -> string.contains('\n') }
+/**
+ * Visitor that will search the content to see if it spans multiple lines, including multi-block
+ * [MarkdownContent] documents, inherently multi-line Markdown container blocks, and multi-line
+ * [Link.getTitle] and [Image.getTitle] attributes.
+ */
+internal val MULTI_LINE_CHECKER =
+    object : TextContainsAnyVisitor({ string -> string.contains('\n') }) {
+        override fun visit(markdown: MarkdownContent): Boolean =
+            markdown.document.firstChild?.next != null || super.visit(markdown)
+
+        override fun nodeMatches(node: Node): Boolean =
+            when (node) {
+                is BlockQuote,
+                is BulletList,
+                is OrderedList -> true
+                is GfmTableBlock -> node.firstChild != null
+                is Link -> node.title?.let(predicate) == true || super.nodeMatches(node)
+                is Image -> node.title?.let(predicate) == true || super.nodeMatches(node)
+                else -> super.nodeMatches(node)
+            }
+    }
 
 /** Determines how much vertical space this [JavadocContent] requires when printed. */
 private fun JavadocContent?.requiredSpace(): RequiredSpace =

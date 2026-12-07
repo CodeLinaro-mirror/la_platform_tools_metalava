@@ -151,9 +151,11 @@ internal class MarkdownCommentPrinter(
      */
     internal fun renderContent(content: JavadocContent): String =
         when (content) {
+            is MarkdownContent -> renderMarkdown(content)
             is JavadocContentList -> renderContentList(content)
             is JavadocInlineTag -> renderInlineTag(content)
             is JavadocText -> renderJavadocTextForMarkdown(content.contents)
+            else -> renderViaJavadocPrinter { it.print(content) }
         }
 
     /**

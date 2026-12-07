@@ -30,7 +30,6 @@ import com.android.tools.metalava.model.source.doc.isAsciiLetter
 import com.android.tools.metalava.model.source.doc.isHorizontalWhitespace
 import com.android.tools.metalava.model.source.doc.skipForwardsOverLeadingWhitespace
 import com.android.tools.metalava.model.source.javadoc.FlagStateSpan
-import com.android.tools.metalava.model.source.javadoc.JavadocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.javadoc.extractTagDataForTagType
@@ -96,9 +95,6 @@ internal class CommonMarkParseState(
 
     /** Diagnostic reporter accepting character offsets in `expandedMarkdown.text` coordinates. */
     val expandedReporter: DocumentationIssueReporter,
-
-    /** Optional factory converting parsed rich inline tag bodies into [JavadocContent]. */
-    val richInlineTagContentFactory: ((Document, String, List<FlagStateSpan>) -> JavadocContent?)?,
 
     /**
      * Optional document-level packed `[maskedOffset, expandedOffset, length]` offset map when blank
@@ -563,17 +559,11 @@ internal object CommonMarkParser {
     /**
      * Parse [expandedMarkdown] into a normalized [MarkdownContent] wrapping `org.commonmark`'s
      * [Document].
-     *
-     * When non-null, [richInlineTagContentFactory] receives `(bodyDoc, bodyText, flagSpans)` for
-     * each rich inline tag body, where `bodyDoc` retains enclosing-document `expandedSource`
-     * coordinates while `bodyText` and `flagSpans` are 0-based over the tag body.
      */
     fun parseDocument(
         expandedMarkdown: ExpandedMarkdown,
         context: DocCommentContext,
         expandedReporter: DocumentationIssueReporter,
-        richInlineTagContentFactory: ((Document, String, List<FlagStateSpan>) -> JavadocContent?)? =
-            null,
     ): MarkdownContent {
         val masked =
             if (hasPotentialMultiLineInlineTagWithBlankLine(expandedMarkdown.text)) {
@@ -587,7 +577,6 @@ internal object CommonMarkParser {
                 expandedMarkdown = expandedMarkdown,
                 context = context,
                 expandedReporter = expandedReporter,
-                richInlineTagContentFactory = richInlineTagContentFactory,
                 documentOffsetMap = masked?.offsetMap,
                 syntheticBlankOffsets =
                     masked?.syntheticBlankOffsets ?: CommonMarkParseState.EMPTY_INT_ARRAY,
@@ -830,8 +819,12 @@ internal object CommonMarkParser {
                     }
                     val bodyDoc =
                         parseRichInlineTagBody(bodyText, bodyOffsetMap, bodySourceRange, state)
-                    state.richInlineTagContentFactory?.invoke(bodyDoc, bodyText, bodySpans)
-                        ?: JavadocText(bodyText, bodySpans.ifEmpty { null })
+                    MarkdownContent(
+                        document = bodyDoc,
+                        expandedSource = bodyText,
+                        flagStateSpans = bodySpans,
+                        isNestedInlineContent = true,
+                    )
                 } else {
                     JavadocText(bodyText, bodySpans.ifEmpty { null })
                 }

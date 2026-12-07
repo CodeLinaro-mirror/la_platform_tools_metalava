@@ -18,6 +18,8 @@ package com.android.tools.metalava.model.source.markdown
 
 import com.android.tools.metalava.model.source.doc.LabeledRefTagData
 import com.android.tools.metalava.model.source.javadoc.FlagStateSpan
+import com.android.tools.metalava.model.source.javadoc.JavadocContent
+import com.android.tools.metalava.model.source.javadoc.JavadocContentVisitor
 import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
 import org.commonmark.node.CustomNode
 import org.commonmark.node.Document
@@ -57,7 +59,15 @@ internal class MarkdownContent(
 
     /** Optional targeted source patches applied for `PRESERVE` output. */
     val sourcePatches: List<MarkdownSourcePatch> = emptyList(),
-) {
+
+    /**
+     * `true` when this instance wraps the body of a rich Javadoc inline tag (such as `{@summary}`),
+     * whose AST nodes retain enclosing-document `expandedSource` coordinates.
+     */
+    val isNestedInlineContent: Boolean = false,
+) : JavadocContent {
+    override fun <R> accept(visitor: JavadocContentVisitor<R>): R = visitor.visit(this)
+
     /** `true` when [document] contains no rendered blocks. */
     val isEmpty: Boolean
         get() = document.firstChild == null

@@ -21,7 +21,6 @@ import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.source.doc.BaseDocCommentTest
 import com.android.tools.metalava.model.source.doc.TestDocCommentContext
 import com.android.tools.metalava.model.source.javadoc.FlagStateSpan
-import com.android.tools.metalava.model.source.javadoc.JavadocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.markdown.GfmTableBlock.TableAlignment
 import kotlin.test.assertEquals
@@ -41,7 +40,6 @@ import org.commonmark.node.Image
 import org.commonmark.node.IndentedCodeBlock
 import org.commonmark.node.Link
 import org.commonmark.node.LinkReferenceDefinition
-import org.commonmark.node.Node
 import org.commonmark.node.OrderedList
 import org.commonmark.node.Paragraph
 import org.commonmark.node.SoftLineBreak
@@ -68,8 +66,6 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
         expectedIssues: String = "",
         flagActions: Map<String, ApiFlagAction> = emptyMap(),
         flagStateSpans: List<FlagStateSpan> = emptyList(),
-        richInlineTagContentFactory: ((Document, String, List<FlagStateSpan>) -> JavadocContent?)? =
-            null,
     ): Pair<MarkdownContent, TestDocCommentContext> {
         val raw = rawComment.trimIndent()
         val context = createDocContext(raw, flagActions = flagActions)
@@ -86,7 +82,6 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
                 expandedMarkdown = expanded,
                 context = context,
                 expandedReporter = expanded.offsetMap.wrapReporter(normReporter),
-                richInlineTagContentFactory = richInlineTagContentFactory,
             )
         assertJavadocParserIssues(expectedIssues)
         return content to context
@@ -269,7 +264,6 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
 
     @Test
     fun `rich inline tags use inline-only mode and honor outer LinkReferenceDefinitions`() {
-        var capturedInlines: List<Node>? = null
         val (doc, ctx) =
             parseMarkdown(
                 """
@@ -277,15 +271,12 @@ class CommonMarkCapabilitiesTest : BaseDocCommentTest() {
                     ///
                     /// [outerdef]: https://example.com "Outer"
                 """,
-                richInlineTagContentFactory = { bodyDoc, bodyText, flagSpans ->
-                    capturedInlines = bodyDoc.firstChild?.childList().orEmpty()
-                    JavadocText(bodyText, flagSpans.ifEmpty { null })
-                },
             )
         assertEquals(listOf("resolved.Foo" to FlagState.NONE), ctx.checkedReferences)
         val p = assertIs<Paragraph>(doc.document.childList().single())
-        assertIs<JavadocInlineTagNode>(p.childList().single())
-        val richInlines = requireNotNull(capturedInlines)
+        val tag = assertIs<JavadocInlineTagNode>(p.childList().single())
+        val richBody = assertIs<MarkdownContent>(tag.inlineTag.content)
+        val richInlines = richBody.document.firstChild?.childList().orEmpty()
 
         val mdLink = richInlines.filterIsInstance<Link>().single()
         assertEquals("https://example.com", mdLink.destination)

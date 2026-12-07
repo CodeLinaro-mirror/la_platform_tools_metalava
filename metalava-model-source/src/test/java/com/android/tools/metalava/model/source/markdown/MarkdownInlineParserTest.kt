@@ -279,26 +279,24 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
         val richText = "> {@summary\n> hi}"
         val richCtx =
             createDocContext(richText, flagActions = mapOf("Flags.B" to ApiFlagAction.KEEP))
-        var capturedBodyText: String? = null
-        var capturedSpans: List<FlagStateSpan>? = null
-        CommonMarkParser.parseDocument(
-            expandedMarkdown =
-                ExpandedMarkdown(
-                    text = richText,
-                    flagStateSpans = listOf(FlagStateSpan(14, 16, flagB)),
-                    offsetMap = ExpandedOffsetMap.identity(0),
-                ),
-            context = richCtx,
-            expandedReporter = richCtx.reporter,
-            richInlineTagContentFactory = { _, bodyText, flagSpans ->
-                capturedBodyText = bodyText
-                capturedSpans = flagSpans
-                JavadocText(bodyText, flagSpans.ifEmpty { null })
-            },
-        )
+        val richDoc =
+            CommonMarkParser.parseDocument(
+                expandedMarkdown =
+                    ExpandedMarkdown(
+                        text = richText,
+                        flagStateSpans = listOf(FlagStateSpan(14, 16, flagB)),
+                        offsetMap = ExpandedOffsetMap.identity(0),
+                    ),
+                context = richCtx,
+                expandedReporter = richCtx.reporter,
+            )
         assertJavadocParserIssues("")
-        assertEquals("\nhi", capturedBodyText)
-        assertEquals(listOf(FlagStateSpan(1, 3, flagB)), capturedSpans)
+        val richQuote = assertIs<BlockQuote>(richDoc.document.childList().single())
+        val richPara = assertIs<Paragraph>(richQuote.childList().single())
+        val richTag = assertIs<JavadocInlineTagNode>(richPara.childList().single())
+        val richBody = assertIs<MarkdownContent>(richTag.inlineTag.content)
+        assertEquals("\nhi", richBody.expandedSource)
+        assertEquals(listOf(FlagStateSpan(1, 3, flagB)), richBody.flagStateSpans)
 
         // Escaped `\|` in a GFM table cell splits into two source runs without shifting flag spans.
         val tableText = "| Col |\n| --- |\n| {@link Foo a \\| b} |"
@@ -549,9 +547,8 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
             val quote = assertIs<BlockQuote>(doc.document.childList().single())
             val para = assertIs<Paragraph>(quote.childList().single())
             val tag = assertIs<JavadocInlineTagNode>(para.childList().single())
-            val content = assertIs<JavadocText>(tag.inlineTag.content)
-            assertEquals(flagB, content.flagStateForRange(0, 1), richText)
-            assertEquals(flagB, content.flagStateForRange(0, 3), richText)
+            val spans = assertIs<MarkdownContent>(tag.inlineTag.content).flagStateSpans
+            assertEquals(listOf(FlagStateSpan(0, 3, flagB)), spans, richText)
         }
     }
 
@@ -561,7 +558,6 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
         flagStateSpans: List<FlagStateSpan> = emptyList(),
     ): Triple<MarkdownContent, List<Document>, TestDocCommentContext> {
         val ctx = createDocContext(expandedText, flagActions = flagActions)
-        val captured = mutableListOf<Document>()
         val content =
             CommonMarkParser.parseDocument(
                 expandedMarkdown =
@@ -572,12 +568,23 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
                     ),
                 context = ctx,
                 expandedReporter = ctx.reporter,
-                richInlineTagContentFactory = { bodyDoc, bodyText, flagSpans ->
-                    captured.add(bodyDoc)
-                    JavadocText(bodyText, flagSpans.ifEmpty { null })
-                },
             )
         assertJavadocParserIssues("")
+        val captured = mutableListOf<Document>()
+        fun collect(node: Node) {
+            node.forEachChild { child ->
+                if (child is JavadocInlineTagNode) {
+                    val nested = child.inlineTag.content as? MarkdownContent
+                    if (nested != null) {
+                        collect(nested.document)
+                        captured.add(nested.document)
+                    }
+                } else {
+                    collect(child)
+                }
+            }
+        }
+        collect(content.document)
         return Triple(content, captured, ctx)
     }
 
