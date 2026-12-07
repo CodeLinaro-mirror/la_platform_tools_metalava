@@ -22,6 +22,8 @@ import com.android.tools.metalava.cli.common.ARG_NO_COLOR
 import com.android.tools.metalava.cli.common.BaseCommandTest
 import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.cli.common.MetalavaCommand
+import com.android.tools.metalava.cli.common.TerminalColor
+import com.android.tools.metalava.cli.common.TerminalStyle
 import com.android.tools.metalava.cli.common.stripAnsiEscapes
 import com.android.tools.metalava.cli.common.stylingTerminal
 import com.github.ajalt.clikt.core.subcommands
@@ -106,133 +108,133 @@ Usage: metalava help signature-file-formats
   The supported properties are:
 
   * `add-additional-overrides = yes|no` - If `yes` then add additional overrides into the signature file that are needed
-  in order to create compilable stubs from the signature file.
+    in order to create compilable stubs from the signature file.
 
   * `include-default-parameter-values = yes|no` - If `no` then the signature file will not include any information about
-  default parameter values. If `yes` then it will use the pseudo modifier `optional` to indicate a parameter that has a
-  default value.
+    default parameter values. If `yes` then it will use the pseudo modifier `optional` to indicate a parameter that has
+    a default value.
 
   * `include-type-use-annotations = yes|no` - Whether to include type-use annotations in the signature file. Type-use
-  annotations can only be included when `kotlin-name-type-order=true`, because the Java order makes it ambiguous whether
-  an annotation is type-use.
+    annotations can only be included when `kotlin-name-type-order=true`, because the Java order makes it ambiguous
+    whether an annotation is type-use.
 
   * `java-record-classes = yes|no` - Whether to include java record classes in the signature file.
 
-  If `yes` then the signature file will include `record` class type keyword and property items representing the record
-  components, along with the constructor and methods. If `no` then record classes will be represented as normal classes
-  without any properties but sill with the same constructor and methods.
+    If `yes` then the signature file will include `record` class type keyword and property items representing the record
+    components, along with the constructor and methods. If `no` then record classes will be represented as normal
+    classes without any properties but sill with the same constructor and methods.
 
   * `java-sealed-classes = yes|no` - Whether to include java sealed classes in the signature file.
 
-  If `yes` then the signature file will include `sealed`, and `non-sealed` modifiers, and `permits` list. If `no` then
-  they will not be included but it is not clear how that would work.
+    If `yes` then the signature file will include `sealed`, and `non-sealed` modifiers, and `permits` list. If `no` then
+    they will not be included but it is not clear how that would work.
 
-  * `kotlin-name-type-order = yes|no` - Whether to order the names and types of APIs using Kotlin-style syntax (`name:
-  type`) or Java-style syntax (`type name`).
+  * `kotlin-name-type-order = yes|no` - Whether to order the names and types of APIs using Kotlin-style syntax
+    (`name: type`) or Java-style syntax (`type name`).
 
-  When Kotlin ordering is used, all method parameters without public names will be given the placeholder name of `_`,
-  which cannot be used as a Java identifier.
+    When Kotlin ordering is used, all method parameters without public names will be given the placeholder name of `_`,
+    which cannot be used as a Java identifier.
 
-  For example, the following is an example of a method signature with Kotlin ordering:
+    For example, the following is an example of a method signature with Kotlin ordering:
 
-  method public foo(_: int, _: char, _: String[]): String;
+      method public foo(_: int, _: char, _: String[]): String;
 
-  And the following is the equivalent Java ordering:
+    And the following is the equivalent Java ordering:
 
-  method public String foo(int, char, String[]);
+      method public String foo(int, char, String[]);
 
   * `kotlin-style-nulls = yes|no` - If `no` then the signature file will use `@Nullable` and `@NonNull` annotations to
-  indicate that the annotated item accepts `null` and does not accept `null` respectively and neither indicates that
-  it's not defined.
+    indicate that the annotated item accepts `null` and does not accept `null` respectively and neither indicates that
+    it's not defined.
 
-  If `yes` then the signature file will use a type suffix of `?`, no type suffix and a type suffix of `!` to indicate
-  the that the type accepts `null`, does not accept `null` or it's not defined respectively.
+    If `yes` then the signature file will use a type suffix of `?`, no type suffix and a type suffix of `!` to indicate
+    the that the type accepts `null`, does not accept `null` or it's not defined respectively.
 
   * `migrating = <reason>` - Indicates that the file format is being used to migrate a signature file to fix a bug that
-  causes a change in the signature file contents but not a change in version.
+    causes a change in the signature file contents but not a change in version.
 
-  e.g. This would be used when migrating a 2.0 file format that currently uses source order for overloaded methods
-  (using a command line parameter to override the default order of signature) to a 2.0 file that uses signature order.
+    e.g. This would be used when migrating a 2.0 file format that currently uses source order for overloaded methods
+    (using a command line parameter to override the default order of signature) to a 2.0 file that uses signature order.
 
-  This should be used to provide an explanation as to what is being migrated and why. It should be relatively concise,
-  e.g. something like:
+    This should be used to provide an explanation as to what is being migrated and why. It should be relatively concise,
+    e.g. something like:
 
-  "See <short-url> for details"
+      "See <short-url> for details"
 
-  This value cannot use `,` (because it is a separator between properties in [specifier]) or `\n` (because it is the
-  terminator of the signature format line).
+    This value cannot use `,` (because it is a separator between properties in [specifier]) or `\n` (because it is the
+    terminator of the signature format line).
 
   * `name = <identifier>` - Specifies the name of the API.
 
-  It must start with a lower case letter, contain any number of lower case letters, numbers and hyphens, and end with
-  either a lowercase letter or number.
+    It must start with a lower case letter, contain any number of lower case letters, numbers and hyphens, and end with
+    either a lowercase letter or number.
 
-  Its purpose is to provide information to metalava and to a lesser extent the owner of the file about which API the
-  file contains. The exact meaning of the API name is determined by the owner, metalava simply uses this as an
-  identifier for comparison.
+    Its purpose is to provide information to metalava and to a lesser extent the owner of the file about which API the
+    file contains. The exact meaning of the API name is determined by the owner, metalava simply uses this as an
+    identifier for comparison.
 
   * `normalize-abstract-modifier = yes|no` - Specifies how the `abstract` modifier is handled on `abstract` methods. If
-  this is `yes` and the method's containing class does not allow `abstract` then the `abstract` modifier is not written
-  out, otherwise it is.
+    this is `yes` and the method's containing class does not allow `abstract` then the `abstract` modifier is not
+    written out, otherwise it is.
 
   * `normalize-final-modifier = yes|no` - Specifies how the `final` modifier is handled on `final` methods. If this is
-  `yes` and the method's containing class is `final` then the `final` modifier is not written out, otherwise it is.
+    `yes` and the method's containing class is `final` then the `final` modifier is not written out, otherwise it is.
 
   * `overloaded-method-order = source|signature` - Specifies the order of overloaded methods in signature files. Applies
-  to the contents of the files specified on `--api` and `--removed-api`.
+    to the contents of the files specified on `--api` and `--removed-api`.
 
-  `source` - preserves the order in which overloaded methods appear in the source files. This means that refactorings of
-  the source files which change the order but not the API can cause unnecessary changes in the API signature files.
+    `source` - preserves the order in which overloaded methods appear in the source files. This means that refactorings
+    of the source files which change the order but not the API can cause unnecessary changes in the API signature files.
 
-  `signature` (default) - sorts overloaded methods by their signature. This means that refactorings of the source files
-  which change the order but not the API will have no effect on the API signature files.
+    `signature` (default) - sorts overloaded methods by their signature. This means that refactorings of the source
+    files which change the order but not the API will have no effect on the API signature files.
 
   * `sort-whole-extends-list = yes|no` - Indicates whether the whole extends list for an interface is sorted.
 
-  Previously, the first type in the extends list was used as the super type and if it was present in the API then it
-  would always be output first to the signature files. The code has been refactored so that is no longer necessary but
-  the previous behavior is maintained to avoid churn in the API signature files.
+    Previously, the first type in the extends list was used as the super type and if it was present in the API then it
+    would always be output first to the signature files. The code has been refactored so that is no longer necessary but
+    the previous behavior is maintained to avoid churn in the API signature files.
 
-  By default, this property preserves the previous behavior but if set to `true` then it will stop treating the first
-  interface specially and just sort all the interface types. The sorting is by the full name (without the package) of
-  the class first then, by fully qualified name.
+    By default, this property preserves the previous behavior but if set to `true` then it will stop treating the first
+    interface specially and just sort all the interface types. The sorting is by the full name (without the package) of
+    the class first then, by fully qualified name.
 
   * `strip-java-lang-prefix = legacy|never|always` - Indicates which of the possible approaches to `java.lang.` prefix
-  stripping is used when outputting types to signature files. The default is `legacy`.
+    stripping is used when outputting types to signature files. The default is `legacy`.
 
-  `legacy` - roughly only strips off the leading `java.lang.` prefix of a type with a couple of exceptions. This is
-  legacy behavior from when types were treated as strings.
+    `legacy` - roughly only strips off the leading `java.lang.` prefix of a type with a couple of exceptions. This is
+    legacy behavior from when types were treated as strings.
 
-  `never` - never strip off `java.lang.` prefixes.
+    `never` - never strip off `java.lang.` prefixes.
 
-  `always` - always strip off `java.lang.` prefixes.
+    `always` - always strip off `java.lang.` prefixes.
 
-  Note: This does not affect annotation names, e.g. `java.lang.SafeVarargs`. They are always fully qualified.
+    Note: This does not affect annotation names, e.g. `java.lang.SafeVarargs`. They are always fully qualified.
 
   * `style = java|kotlin` - The name of a predefined set of properties to apply as defaults. They override version
-  defaults but are themselves overridden by properties listed in the file.
+    defaults but are themselves overridden by properties listed in the file.
 
   * `surface = <identifier>` - Specifies the name of the API surface.
 
-  It must start with a lower case letter, contain any number of lower case letters, numbers and hyphens, and end with
-  either a lowercase letter or number.
+    It must start with a lower case letter, contain any number of lower case letters, numbers and hyphens, and end with
+    either a lowercase letter or number.
 
-  Its purpose is to provide information to metalava and to a lesser extent the owner of the file about which API surface
-  the file contains. The exact meaning of the API surface name is determined by the owner, metalava simply uses this as
-  an identifier for comparison.
+    Its purpose is to provide information to metalava and to a lesser extent the owner of the file about which API
+    surface the file contains. The exact meaning of the API surface name is determined by the owner, metalava simply
+    uses this as an identifier for comparison.
 
   * `type-argument-spacing = legacy|none|space` - Specifies the spacing between the type arguments of a generic type.
-  e.g. `Map<String, Integer>`. The default is `legacy`.
+    e.g. `Map<String, Integer>`. The default is `legacy`.
 
-  `legacy` - adds no spaces between type arguments except those used in the bounds of a type parameter. e.g.
-  `Map<String,Integer>` will have no space except in `class Foo<M extends Map<String, Integer>`.
+    `legacy` - adds no spaces between type arguments except those used in the bounds of a type parameter. e.g.
+    `Map<String,Integer>` will have no space except in `class Foo<M extends Map<String, Integer>`.
 
-  `none` - adds no spaces between any type arguments.
+    `none` - adds no spaces between any type arguments.
 
-  `space` - adds a single space between every type argument.
+    `space` - adds a single space between every type argument.
 
-  Note: This does not affect the spacing of type parameters in a type parameter list, e.g. `interface Map<K, V>`. They
-  always have a space separator.
+    Note: This does not affect the spacing of type parameters in a type parameter list, e.g. `interface Map<K, V>`. They
+    always have a space separator.
 
   Currently, metalava supports the following versions:
 
@@ -240,26 +242,26 @@ Usage: metalava help signature-file-formats
 
   * `4.0` - Introduced support for improved Kotlin tracking. This is `2.0` plus the following properties:
 
-  + include-default-parameter-values = yes
-  + kotlin-style-nulls = yes
+      + include-default-parameter-values = yes
+      + kotlin-style-nulls = yes
 
   * `5.0` - This is the first version that has full support for properties in the signature header. As such it does not
-  add any new defaults to `4.0`. The intent is that properties will be explicitly defined in the signature file avoiding
-  reliance on version specific defaults.
+    add any new defaults to `4.0`. The intent is that properties will be explicitly defined in the signature file
+    avoiding reliance on version specific defaults.
 
   * `6.0` - Provides support for sealed and record classes.
 
-  Also, provides defaults for lots of formatting properties to ensure consistent formatting. This is `5.0` plus the
-  following properties:
+    Also, provides defaults for lots of formatting properties to ensure consistent formatting. This is `5.0` plus the
+    following properties:
 
-  + add-additional-overrides = yes
-  + java-record-classes = yes
-  + normalize-abstract-modifier = yes
-  + normalize-final-modifier = yes
-  + overloaded-method-order = signature
-  + sort-whole-extends-list = yes
-  + strip-java-lang-prefix = always
-  + type-argument-spacing = space
+      + add-additional-overrides = yes
+      + java-record-classes = yes
+      + normalize-abstract-modifier = yes
+      + normalize-final-modifier = yes
+      + overloaded-method-order = signature
+      + sort-whole-extends-list = yes
+      + strip-java-lang-prefix = always
+      + type-argument-spacing = space
                 """
                     .trimIndent()
         }
@@ -284,13 +286,14 @@ Usage: metalava help signature-file-formats
         val styled = render(ARG_COLOR)
         val plain = render(ARG_NO_COLOR)
 
+        val boldCode = TerminalStyle(foreground = TerminalColor.CYAN, bold = true)
         assertTrue(
             "Expected bold property term in --color help, got:\n$styled",
-            styled.contains("* ${stylingTerminal.bold("`add-additional-overrides = yes|no`")} -"),
+            styled.contains(stylingTerminal.style(boldCode, "`add-additional-overrides = yes|no`")),
         )
         assertTrue(
             "Expected bold version term in --color help, got:\n$styled",
-            styled.contains("* ${stylingTerminal.bold("`2.0`")} -"),
+            styled.contains(stylingTerminal.style(boldCode, "`2.0`")),
         )
         assertEquals(plain, styled.stripAnsiEscapes())
     }
@@ -325,51 +328,51 @@ Usage: metalava help historical-api-patterns
   Patterns can also include any number of wildcards:
 
   * `*` - matches any characters within a file name, but not into sub-directories. e.g. `foo/b*h/bar` will match
-  `foo/blah/bar` but not `foo/blah/blah/bar`.
+    `foo/blah/bar` but not `foo/blah/blah/bar`.
 
   * `**` - matches zero or more directories in an exclusion pattern. Must match a whole directory name. e.g.
-  `!**/*-removed.txt` will match `foo-removed.txt` and `a/b/foo-removed.txt`.
+    `!**/*-removed.txt` will match `foo-removed.txt` and `a/b/foo-removed.txt`.
 
   The supported properties are:
 
   * `version` - Mandatory property that stores the version of a matched file.
 
-  Apart from the {version:extension} all placeholders for this will ignore versions that fall outside the range
-  --historical-versions, if provided.
+    Apart from the {version:extension} all placeholders for this will ignore versions that fall outside the range
+    --historical-versions, if provided.
 
   * `library` - Optional property that stores the name of a library.
 
   * `module` - Optional property that stores the name of the SDK extension module.
 
-  Patterns that use a placeholder for this are assumed to be matching files for SDK extensions.
+    Patterns that use a placeholder for this are assumed to be matching files for SDK extensions.
 
   * `surface` - Optional property that stores the API surface.
 
   The supported placeholders are:
 
   * `{version:level}` - Placeholder for property `version`. Matches a single non-negative integer and treats it as an
-  API version.
+    API version.
 
   * `{version:major.minor?}` - Placeholder for property `version`. Matches a single non-negative integer or two such
-  integers separated by a `.`.
+    integers separated by a `.`.
 
   * `{version:major.minor.patch}` - Placeholder for property `version`. Matches three non-negative integers separated by
-  `.`s.
+    `.`s.
 
   * `{version:extension}` - Placeholder for property `version`. Matches a single non-negative integer and treats it as
-  an extension version.
+    an extension version.
 
-  A pattern that includes this must also include `{module}` as SDK extension APIs are stored in a file per extension
-  module.
+    A pattern that includes this must also include `{module}` as SDK extension APIs are stored in a file per extension
+    module.
 
   * `{library}` - Placeholder for property `library`. Matches a library name which must consist of lower case letters,
-  numbers, hyphens and `.`s.
+    numbers, hyphens and `.`s.
 
   * `{module}` - Placeholder for property `module`. Matches a module name which must consist of lower case letters,
-  hyphens and `.`s.
+    hyphens and `.`s.
 
   * `{surface}` - Placeholder for property `surface`. Matches a surface name which must consist of lower case letters
-  and hyphens.
+    and hyphens.
                 """
                     .trimIndent()
         }
@@ -401,7 +404,7 @@ Usage: metalava help api-surfaces
 
   3. Select the target API surface to generate using the --api-surface option.
 
-  ### Configuration File Format
+  Configuration File Format
 
   The configuration file contains an `<api-surfaces>` element which encloses one or more `<api-surface>` elements, and
   optional `<doc-only>` and `<removed>` elements.
@@ -411,112 +414,112 @@ Usage: metalava help api-surfaces
   * `name` (required) - The name of the API surface (e.g., `public`, `system`).
 
   * `extends` (optional) - The name of a parent API surface that this surface extends. When a surface extends another,
-  it includes all the items in the parent surface.
+    it includes all the items in the parent surface.
 
   * `contents` (optional) - Either `delta` or `standalone`.
 
-  `delta` (default) - The signature file generated for this surface will only contain the differences (delta) between
-  this surface and the surface it extends.
+    `delta` (default) - The signature file generated for this surface will only contain the differences (delta) between
+    this surface and the surface it extends.
 
-  `standalone` - The signature file will contain the entire API for this surface (including everything in the extended
-  parent surfaces).
+    `standalone` - The signature file will contain the entire API for this surface (including everything in the extended
+    parent surfaces).
 
   Within an `<api-surface>`, the `<selection-criteria>` element determines which code elements are included in the
   surface. It supports:
 
   * `unannotated` attribute - Set to `show` to include all unannotated public elements in the surface. Set to `hide` (or
-  omit) to exclude them.
+    omit) to exclude them.
 
   * `<annotation-rule>` elements -
 
-  * `pattern` (required) - A pattern matching the annotation (e.g., `android.annotation.SystemApi`).
+    * `pattern` (required) - A pattern matching the annotation (e.g., `android.annotation.SystemApi`).
 
-  * `effect` (optional) - Either `show` (default) or `hide`.
+    * `effect` (optional) - Either `show` (default) or `hide`.
 
-  * `recursive` (optional) - Either `true` (default) or `false`. If `true`, the rule also applies to nested/enclosed
-  items.
+    * `recursive` (optional) - Either `true` (default) or `false`. If `true`, the rule also applies to nested/enclosed
+      items.
 
   The `<doc-only>` and `<removed>` sections allow configuring annotations that mark items as documentation-only or
   removed, respectively.
 
   * `<doc-only>` - Elements annotated with these are excluded from stub jar files but kept in the signature
-  file/documentation.
+    file/documentation.
 
   * `<removed>` - Elements annotated with these are excluded from signature files and stubs.
 
-  ### Converting Legacy Options to API Surfaces
+  Converting Legacy Options to API Surfaces
 
   Previously, API surfaces were selected using --show-annotation, --show-unannotated, and --hide-annotation. These
   options are now deprecated in favor of using a configuration file. Here is how to convert common legacy options:
 
-  #### 1. Public API
+  1. Public API
 
   If you previously used:
 
-  --show-unannotated
+    --show-unannotated
 
   This corresponds to a single "public" API surface that includes unannotated APIs:
 
-  <config xmlns="http://www.google.com/tools/metalava/config">
-      <api-surfaces>
-          <api-surface name="public">
-              <selection-criteria unannotated="show"/>
-          </api-surface>
-      </api-surfaces>
-  </config>
+    <config xmlns="http://www.google.com/tools/metalava/config">
+        <api-surfaces>
+            <api-surface name="public">
+                <selection-criteria unannotated="show"/>
+            </api-surface>
+        </api-surfaces>
+    </config>
 
   To run Metalava:
 
-  metalava --config-file config.xml --api-surface public
+    metalava --config-file config.xml --api-surface public
 
-  #### 2. System API (extends Public API)
+  2. System API (extends Public API)
 
   If you previously used:
 
-  --show-annotation android.annotation.SystemApi
+    --show-annotation android.annotation.SystemApi
 
   This is typically a "system" API surface that extends the "public" surface. The public surface shows unannotated
   items, and the system surface shows items annotated with `@SystemApi`:
 
-  <config xmlns="http://www.google.com/tools/metalava/config">
-      <api-surfaces>
-          <api-surface name="public">
-              <selection-criteria unannotated="show"/>
-          </api-surface>
-          <api-surface name="system" extends="public">
-              <selection-criteria>
-                  <annotation-rule pattern="android.annotation.SystemApi"/>
-              </selection-criteria>
-          </api-surface>
-      </api-surfaces>
-  </config>
+    <config xmlns="http://www.google.com/tools/metalava/config">
+        <api-surfaces>
+            <api-surface name="public">
+                <selection-criteria unannotated="show"/>
+            </api-surface>
+            <api-surface name="system" extends="public">
+                <selection-criteria>
+                    <annotation-rule pattern="android.annotation.SystemApi"/>
+                </selection-criteria>
+            </api-surface>
+        </api-surfaces>
+    </config>
 
   To run Metalava:
 
-  metalava --config-file config.xml --api-surface system
+    metalava --config-file config.xml --api-surface system
 
-  #### 3. Standalone API with Show and Hide Annotations
+  3. Standalone API with Show and Hide Annotations
 
   If you previously used:
 
-  --show-annotation my.custom.Api --hide-annotation my.custom.Hide
+    --show-annotation my.custom.Api --hide-annotation my.custom.Hide
 
   And did not want to include unannotated public APIs:
 
-  <config xmlns="http://www.google.com/tools/metalava/config">
-      <api-surfaces>
-          <api-surface name="custom">
-              <selection-criteria unannotated="hide">
-                  <annotation-rule pattern="my.custom.Api" effect="show"/>
-                  <annotation-rule pattern="my.custom.Hide" effect="hide"/>
-              </selection-criteria>
-          </api-surface>
-      </api-surfaces>
-  </config>
+    <config xmlns="http://www.google.com/tools/metalava/config">
+        <api-surfaces>
+            <api-surface name="custom">
+                <selection-criteria unannotated="hide">
+                    <annotation-rule pattern="my.custom.Api" effect="show"/>
+                    <annotation-rule pattern="my.custom.Hide" effect="hide"/>
+                </selection-criteria>
+            </api-surface>
+        </api-surfaces>
+    </config>
 
   To run Metalava:
 
-  metalava --config-file config.xml --api-surface custom
+    metalava --config-file config.xml --api-surface custom
                 """
                     .trimIndent()
         }

@@ -201,7 +201,7 @@ internal open class MetalavaHelpFormatter(
     }
 
     /** Formats and appends the prolog text, if non-empty. */
-    protected fun StringBuilder.addProlog(prolog: String) {
+    protected open fun StringBuilder.addProlog(prolog: String) {
         if (prolog.isNotEmpty()) {
             append("\n\n")
             wrapHelpText(

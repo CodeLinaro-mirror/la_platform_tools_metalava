@@ -295,6 +295,9 @@ const val HARD_NEWLINE = "\u0085"
 // Two consecutive newline characters will result in a blank line in the Clikt formatted output.
 const val BLANK_LINE = "\n\n"
 
+/** Matches newlines followed by a non-newline line for list-item continuation indentation. */
+private val CONTINUATION_LINE_REGEX = Regex("\n(?=[^\n])")
+
 /**
  * Create a property delegate for an enum.
  *
@@ -380,12 +383,15 @@ internal fun <T : Enum<T>> ParameterHolder.nonInlineEnumOption(
  *   bullet list.
  * @param terminal the [Terminal] used to style each term in bold when supported.
  * @param defaultTerm optional term name to annotate with ` (default)` after the styled term.
+ * @param useMarkdownBold temporary opt-in to emit CommonMark `**term**` instead of pre-baked ANSI
+ *   bold escapes until all callers render through CommonMark.
  */
 fun buildDefinitionListHelp(
     definitionList: List<Pair<String, String>>,
     termPrefix: String = "",
     terminal: Terminal = plainTerminal,
     defaultTerm: String? = null,
+    useMarkdownBold: Boolean = false,
 ): String {
     return buildString {
         appendDefinitionListHelp(
@@ -393,6 +399,7 @@ fun buildDefinitionListHelp(
             termPrefix = termPrefix,
             terminal = terminal,
             defaultTerm = defaultTerm,
+            useMarkdownBold = useMarkdownBold,
         )
     }
 }
@@ -401,8 +408,10 @@ fun buildDefinitionListHelp(
  * Append help for what is effectively a definition list, e.g. `<dl>...</dl>` in HTML.
  *
  * Each entry in the list has a term that is being defined and the definition of that term. If
- * [terminal] supports it then the term will be in bold. The term and definition are separated by
- * ` - `.
+ * [useMarkdownBold] is true then the term is wrapped in CommonMark `**...**` emphasis so a
+ * downstream Markdown renderer can compose bold styling with inline code spans; otherwise if
+ * [terminal] supports it then the term will be styled directly in bold. The term and definition are
+ * separated by ` - `.
  *
  * @param definitionList is a list of [Pair]s, where [Pair.first] is the term being defined and
  *   [Pair.second] is the definition of that term.
@@ -410,23 +419,36 @@ fun buildDefinitionListHelp(
  *   bullet list.
  * @param terminal the [Terminal] used to style each term in bold when supported.
  * @param defaultTerm optional term name to annotate with ` (default)` after the styled term.
+ * @param useMarkdownBold whether to emit `**term**` instead of pre-baked ANSI bold escapes.
  */
 private fun StringBuilder.appendDefinitionListHelp(
     definitionList: List<Pair<String, String>>,
     termPrefix: String = "",
     terminal: Terminal = plainTerminal,
     defaultTerm: String? = null,
+    useMarkdownBold: Boolean = false,
 ) {
     append(BLANK_LINE)
     for ((term, body) in definitionList) {
         append(BLANK_LINE)
         append(termPrefix)
-        append(terminal.bold(term))
+        if (useMarkdownBold) {
+            append("**").append(term).append("**")
+        } else {
+            append(terminal.bold(term))
+        }
         if (term == defaultTerm) {
             append(" (default)")
         }
         append(" - ")
-        append(body)
+        if (useMarkdownBold && termPrefix.isNotEmpty()) {
+            // Indent non-empty continuation lines so multi-paragraph bodies and fenced code blocks
+            // remain inside the CommonMark list item opened by termPrefix.
+            val indent = " ".repeat(termPrefix.length)
+            append(body.replace(CONTINUATION_LINE_REGEX, "\n$indent"))
+        } else {
+            append(body)
+        }
         append(BLANK_LINE)
     }
 }

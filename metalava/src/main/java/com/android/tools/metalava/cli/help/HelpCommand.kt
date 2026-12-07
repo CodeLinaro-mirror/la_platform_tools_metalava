@@ -180,6 +180,7 @@ private fun signatureFileFormatsHelp(): CoreCliktCommand {
             FileFormat.versions.map { it.labelGetter() to constructVersionHelp(it) },
             termPrefix = "* ",
             terminal = terminal,
+            useMarkdownBold = true,
         )
     }
 
@@ -198,6 +199,7 @@ private fun signatureFileFormatsHelp(): CoreCliktCommand {
             },
             termPrefix = "* ",
             terminal = terminal,
+            useMarkdownBold = true,
         )
     }
 
@@ -238,6 +240,7 @@ private fun historicalApiPatterns(): CoreCliktCommand {
             },
             termPrefix = "* ",
             terminal = terminal,
+            useMarkdownBold = true,
         )
     }
 
@@ -252,6 +255,7 @@ private fun historicalApiPatterns(): CoreCliktCommand {
             },
             termPrefix = "* ",
             terminal = terminal,
+            useMarkdownBold = true,
         )
     }
 
