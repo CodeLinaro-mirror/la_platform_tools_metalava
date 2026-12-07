@@ -367,82 +367,63 @@ internal fun <T : Enum<T>> ParameterHolder.nonInlineEnumOption(
                         labelToEnumValue.entries.map { (label, enumValue) ->
                             label to enumValueHelpGetter(enumValue)
                         },
-                    terminal = context.terminal,
                     defaultTerm = if (defaultInDefinitionList) defaultForHelp else null,
-                    useMarkdownBold = true,
                 )
             }
         }
 }
 
 /**
- * Build definition list help.
+ * Build CommonMark definition list help with `**...**` bolded terms.
  *
  * @param definitionList is a list of [Pair]s, where [Pair.first] is the term being defined and
  *   [Pair.second] is the definition of that term.
  * @param termPrefix the prefix to add before each term being defined, e.g. `* ` to represent a
  *   bullet list.
- * @param terminal the [Terminal] used to style each term in bold when supported.
  * @param defaultTerm optional term name to annotate with ` (default)` after the styled term.
- * @param useMarkdownBold temporary opt-in to emit CommonMark `**term**` instead of pre-baked ANSI
- *   bold escapes until all callers render through CommonMark.
  */
 fun buildDefinitionListHelp(
     definitionList: List<Pair<String, String>>,
     termPrefix: String = "",
-    terminal: Terminal = plainTerminal,
     defaultTerm: String? = null,
-    useMarkdownBold: Boolean = false,
 ): String {
     return buildString {
         appendDefinitionListHelp(
             definitionList = definitionList,
             termPrefix = termPrefix,
-            terminal = terminal,
             defaultTerm = defaultTerm,
-            useMarkdownBold = useMarkdownBold,
         )
     }
 }
 
 /**
- * Append help for what is effectively a definition list, e.g. `<dl>...</dl>` in HTML.
+ * Append CommonMark help for what is effectively a definition list, e.g. `<dl>...</dl>` in HTML.
  *
- * Each entry in the list has a term that is being defined and the definition of that term. If
- * [useMarkdownBold] is true then the term is wrapped in CommonMark `**...**` emphasis so a
- * downstream Markdown renderer can compose bold styling with inline code spans; otherwise if
- * [terminal] supports it then the term will be styled directly in bold. The term and definition are
- * separated by ` - `.
+ * Each entry in the list has a term wrapped in CommonMark `**...**` emphasis (so
+ * [MetalavaHelpFormatter] composes bold styling cleanly with inline code spans) followed by ` - `
+ * and the term definition.
  *
  * @param definitionList is a list of [Pair]s, where [Pair.first] is the term being defined and
  *   [Pair.second] is the definition of that term.
  * @param termPrefix the prefix to add before each term being defined, e.g. `* ` to represent a
  *   bullet list.
- * @param terminal the [Terminal] used to style each term in bold when supported.
  * @param defaultTerm optional term name to annotate with ` (default)` after the styled term.
- * @param useMarkdownBold whether to emit `**term**` instead of pre-baked ANSI bold escapes.
  */
 private fun StringBuilder.appendDefinitionListHelp(
     definitionList: List<Pair<String, String>>,
     termPrefix: String = "",
-    terminal: Terminal = plainTerminal,
     defaultTerm: String? = null,
-    useMarkdownBold: Boolean = false,
 ) {
     append(BLANK_LINE)
     for ((term, body) in definitionList) {
         append(BLANK_LINE)
         append(termPrefix)
-        if (useMarkdownBold) {
-            append("**").append(term).append("**")
-        } else {
-            append(terminal.bold(term))
-        }
+        append("**").append(term).append("**")
         if (term == defaultTerm) {
             append(" (default)")
         }
         append(" - ")
-        if (useMarkdownBold && termPrefix.isNotEmpty()) {
+        if (termPrefix.isNotEmpty()) {
             // Indent non-empty continuation lines so multi-paragraph bodies and fenced code blocks
             // remain inside the CommonMark list item opened by termPrefix.
             val indent = " ".repeat(termPrefix.length)
