@@ -18,12 +18,12 @@ package com.android.tools.metalava.cli.help
 
 import com.android.tools.metalava.cli.common.Terminal
 import com.android.tools.metalava.cli.common.TerminalColor
+import com.android.tools.metalava.cli.common.formatSeverityLabel
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
 import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.Issues.Category
 import com.android.tools.metalava.reporter.Issues.Issue
-import com.android.tools.metalava.reporter.Severity
 import com.android.tools.metalava.reporter.SuppressionMode
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.CoreCliktCommand
@@ -78,7 +78,7 @@ internal fun formatIssueHelp(
         append("  ").append(terminal.bold("Category:")).append("         ")
         append("${issue.category.description} (${issue.category.id})\n")
         append("  ").append(terminal.bold("Default Severity:")).append(" ")
-        append(formatSeverity(issue.defaultLevel, terminal))
+        append(formatSeverityLabel(issue.defaultLevel, terminal))
         issue.parent?.let { parent ->
             append("\n  ").append(terminal.bold("Inherits From:")).append("    ")
             append(parent.name)
@@ -169,18 +169,3 @@ internal fun categoryBaselineFlags(category: Category): Pair<String, String>? =
             "--baseline:compatibility:released" to "--update-baseline:compatibility:released"
         Category.UNKNOWN -> null
     }
-
-/** Formats [severity] as a lowercase label styled for [terminal]. */
-private fun formatSeverity(severity: Severity, terminal: Terminal): String {
-    val label = severity.name.lowercase(Locale.US)
-    val color =
-        when (severity) {
-            Severity.ERROR -> TerminalColor.RED
-            Severity.WARNING,
-            Severity.WARNING_ERROR_WHEN_NEW -> TerminalColor.MAGENTA
-            Severity.INFO -> TerminalColor.GREEN
-            Severity.HIDDEN,
-            Severity.INHERIT -> null
-        }
-    return if (color != null) terminal.colorize(label, color) else label
-}
