@@ -182,7 +182,7 @@ internal open class MetalavaHelpFormatter(
         ) {
             append(prog).append("\n")
             val usageIndent = " ".repeat(minOf(lineWidth / 3, 11))
-            wrapHelpText(
+            wrapHelpParagraphLine(
                 text = usage,
                 sb = this,
                 width = lineWidth,
@@ -191,7 +191,7 @@ internal open class MetalavaHelpFormatter(
             )
         } else {
             val usageIndent = " ".repeat(prog.visibleLength() + 1)
-            wrapHelpText(
+            wrapHelpParagraphLine(
                 text = usage,
                 sb = this,
                 width = lineWidth,

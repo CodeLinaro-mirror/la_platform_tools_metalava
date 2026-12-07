@@ -16,133 +16,20 @@
 
 package com.android.tools.metalava.cli.common
 
-private val TEXT_START_REGEX = Regex("\\S")
-private val PREFORMATTED_END_REGEX = Regex("""```[ \t]*(?:\n\s*|[ \t]*$)""")
-private val PLAIN_PARAGRAPH_END_REGEX =
-    Regex("""[ \t]*\n(?:\s*```|[ \t]*\n\s*)|$HARD_NEWLINE?\s*$""")
-private val LINE_BREAK_REGEX = Regex("\r?\n")
-private val WORD_OR_HARD_NEWLINE_REGEX = Regex("""[^\s$HARD_NEWLINE]+|$HARD_NEWLINE""")
-private val PREFORMATTED_CONTENTS_REGEX = Regex("""```([\s\S]*?)```""")
+/** Internal sentinel inserted for CommonMark hard line breaks prior to paragraph word wrapping. */
+internal const val HARD_LINE_BREAK = "\u0085"
 
-/**
- * Wraps [text] to [width] visible columns and appends the formatted paragraphs to [sb].
- *
- * Supports:
- * - Paragraph breaks separated by blank lines (`\n\n`).
- * - Preformatted fenced code blocks delimited by triple backticks (` ``` `), preserving internal
- *   line breaks and relative indentation.
- * - Explicit hard line breaks marked with [HARD_NEWLINE] (`\u0085`).
- * - ANSI CSI escape sequences, whose non-printing characters are excluded from line-width
- *   measurements via [String.visibleLength].
- */
-internal fun wrapHelpText(
-    text: String,
-    sb: StringBuilder,
-    width: Int = 78,
-    initialIndent: String = "",
-    subsequentIndent: String = "",
-) {
-    val initialIndentWidth = initialIndent.visibleLength()
-    val subsequentIndentWidth = subsequentIndent.visibleLength()
-    require(initialIndentWidth < width) {
-        "initialIndent visible width >= width: $initialIndentWidth >= $width"
-    }
-    require(subsequentIndentWidth < width) {
-        "subsequentIndent visible width >= width: $subsequentIndentWidth >= $width"
-    }
-
-    val ansiState = ActiveAnsiState()
-    for ((i, paragraph) in splitHelpParagraphs(text).withIndex()) {
-        if (i > 0) {
-            ansiState.ensureClosed(sb)
-            sb.append("\n\n")
-        }
-        sb.wrapHelpParagraph(
-            text = paragraph,
-            width = width,
-            initialIndent = if (i == 0) initialIndent else subsequentIndent,
-            initialIndentWidth = if (i == 0) initialIndentWidth else subsequentIndentWidth,
-            subsequentIndent = subsequentIndent,
-            subsequentIndentWidth = subsequentIndentWidth,
-            ansiState = ansiState,
-        )
-    }
-}
-
-/**
- * Splits [text] into paragraphs separated by blank lines or fenced preformatted block boundaries.
- */
-internal fun splitHelpParagraphs(text: String): List<String> {
-    val paragraphs = mutableListOf<String>()
-    var i = TEXT_START_REGEX.find(text)?.range?.first ?: return emptyList()
-    while (i < text.length) {
-        val (end, nextStart) =
-            if (text.startsWith("```", startIndex = i)) {
-                PREFORMATTED_END_REGEX.find(text, i + 3)?.let {
-                    (it.range.first + 3) to (it.range.last + 1)
-                }
-            } else {
-                PLAIN_PARAGRAPH_END_REGEX.find(text, i)?.let {
-                    when {
-                        // Preserve a trailing HARD_NEWLINE while consuming all trailing whitespace
-                        // so subsequent blank characters do not emit an extra empty paragraph.
-                        it.value.startsWith(HARD_NEWLINE) ->
-                            (it.range.first + 1) to (it.range.last + 1)
-                        it.value.endsWith("```") -> it.range.first to (it.range.last - 2)
-                        else -> it.range.first to (it.range.last + 1)
-                    }
-                }
-            } ?: (text.length to text.length)
-        paragraphs += text.substring(i, end)
-        i = nextStart
-    }
-    return paragraphs
-}
-
-/**
- * Appends [text] as a preformatted block if it is enclosed in triple-backtick fences, returning
- * `true` if handled.
- */
-private fun StringBuilder.tryAppendPreformatted(
-    text: String,
-    initialIndent: String,
-    subsequentIndent: String,
-    ansiState: ActiveAnsiState,
-): Boolean {
-    val value = PREFORMATTED_CONTENTS_REGEX.matchEntire(text)?.groups?.get(1)?.value
-    val preformatted =
-        value?.replaceIndent(subsequentIndent)?.removePrefix(subsequentIndent) ?: return false
-
-    for ((i, line) in preformatted.split(LINE_BREAK_REGEX).withIndex()) {
-        if (i > 0) {
-            ansiState.ensureClosed(this)
-            append("\n")
-        }
-        val trimmed = line.trimEnd()
-        val indent =
-            when {
-                i == 0 -> initialIndent
-                trimmed.startsWith(subsequentIndent) -> subsequentIndent
-                else -> ""
-            }
-        val body = if (i == 0) trimmed else trimmed.removePrefix(indent)
-        append(indent)
-        if (body.isNotEmpty()) {
-            ansiState.ensureOpen(this)
-            append(body)
-            ansiState.consume(body)
-        }
-    }
-    return true
-}
+/** Matches a contiguous non-whitespace word token or a standalone [HARD_LINE_BREAK] sentinel. */
+private val WORD_OR_HARD_LINE_BREAK_REGEX = Regex("""[^\s$HARD_LINE_BREAK]+|$HARD_LINE_BREAK""")
 
 /**
  * Wraps a single plain or ANSI-styled paragraph [text] to [width] visible columns and appends it to
- * [sb], skipping paragraph splitting and legacy fenced-block detection.
+ * [sb].
  *
- * Excludes ANSI CSI/OSC escape sequences when measuring widths via [String.visibleLength] and
- * preserves active styling and OSC 8 hyperlinks across wrapped line breaks. Requires the visible
- * widths of [initialIndent] and [subsequentIndent] to be strictly less than [width].
+ * Supports explicit hard line breaks marked with [HARD_LINE_BREAK], excludes ANSI CSI/OSC escape
+ * sequences when measuring widths via [String.visibleLength], and closes and reopens active ANSI
+ * styling and OSC 8 hyperlinks across wrapped line breaks. Requires the visible widths of
+ * [initialIndent] and [subsequentIndent] to be strictly less than [width].
  */
 internal fun wrapHelpParagraphLine(
     text: String,
@@ -167,17 +54,10 @@ internal fun wrapHelpParagraphLine(
         initialIndentWidth = initialIndentWidth,
         subsequentIndent = subsequentIndent,
         subsequentIndentWidth = subsequentIndentWidth,
-        ansiState = ActiveAnsiState(),
-        handlePreformatted = false,
     )
 }
 
-/**
- * Wraps a single paragraph [text] to [width] visible columns and appends it to this builder.
- *
- * @param handlePreformatted when `true`, delegates triple-backtick blocks to
- *   [tryAppendPreformatted]; callers that already perform block-level parsing pass `false`.
- */
+/** Wraps a single paragraph [text] to [width] visible columns and appends it to this builder. */
 private fun StringBuilder.wrapHelpParagraph(
     text: String,
     width: Int,
@@ -185,27 +65,19 @@ private fun StringBuilder.wrapHelpParagraph(
     initialIndentWidth: Int,
     subsequentIndent: String,
     subsequentIndentWidth: Int,
-    ansiState: ActiveAnsiState,
-    handlePreformatted: Boolean = true,
 ) {
-    if (
-        handlePreformatted &&
-            tryAppendPreformatted(text, initialIndent, subsequentIndent, ansiState)
-    ) {
-        return
-    }
-
-    val words = WORD_OR_HARD_NEWLINE_REGEX.findAll(text).map { it.value }.toList()
+    val words = WORD_OR_HARD_LINE_BREAK_REGEX.findAll(text).map { it.value }.toList()
     if (words.isEmpty()) return
 
+    val ansiState = ActiveAnsiState()
     append(initialIndent)
     var currentWidth = initialIndentWidth
     var prevWasHardNewline = false
     for ((i, word) in words.withIndex()) {
-        if (word == HARD_NEWLINE) {
+        if (word == HARD_LINE_BREAK) {
             // Avoid leaving trailing indentation whitespace on blank lines (consecutive
-            // HARD_NEWLINEs or a trailing HARD_NEWLINE at the end of a paragraph).
-            if (i < words.lastIndex && words[i + 1] != HARD_NEWLINE) {
+            // HARD_LINE_BREAKs or a trailing HARD_LINE_BREAK at the end of a paragraph).
+            if (i < words.lastIndex && words[i + 1] != HARD_LINE_BREAK) {
                 ansiState.ensureClosed(this)
                 append("\n").append(subsequentIndent)
                 currentWidth = subsequentIndentWidth

@@ -288,11 +288,7 @@ fun <EachT : Any, ValueT> NullableOption<EachT, ValueT>.splitMultiple(
         // Flatten the list of lists into a single list.
         .map { it.flatten() }
 
-// Unicode Next Line (NEL) character which forces Clikt to insert a new line instead of just
-// collapsing the `\n` into adjacent spaces. Acts like an HTML <br/>.
-const val HARD_NEWLINE = "\u0085"
-
-// Two consecutive newline characters will result in a blank line in the Clikt formatted output.
+// Two consecutive newline characters will result in a blank line in the formatted output.
 const val BLANK_LINE = "\n\n"
 
 /** Matches newlines followed by a non-newline line for list-item continuation indentation. */

@@ -28,7 +28,7 @@ class HelpTextWrapperTest {
         initialIndent: String = "",
         subsequentIndent: String = "",
     ): String = buildString {
-        wrapHelpText(
+        wrapHelpParagraphLine(
             text = text,
             sb = this,
             width = width,
@@ -38,28 +38,28 @@ class HelpTextWrapperTest {
     }
 
     @Test
-    fun `wraps plain paragraphs and normalizes internal whitespace`() {
+    fun `wraps a paragraph and normalizes internal whitespace`() {
         val text =
-            """
-                First   paragraph   with   several
-                words that should wrap cleanly across
-                lines.
-
-                Second paragraph stays separated by a
-                blank line.
-            """
-                .trimIndent()
+            "First   paragraph   with   several\nwords that should wrap cleanly across\nlines."
 
         assertEquals(
             """
                 |  First paragraph with several words
                 |  that should wrap cleanly across lines.
-                |
-                |  Second paragraph stays separated by a
-                |  blank line.
             """
                 .trimMargin(),
             wrap(text, width = 40, initialIndent = "  ", subsequentIndent = "  "),
+        )
+
+        // Blank lines and triple backticks inside a single paragraph are treated as normal words.
+        assertEquals(
+            "  ``` first line second\n  line ```",
+            wrap(
+                "```\nfirst line\n\nsecond line\n```",
+                width = 24,
+                initialIndent = "  ",
+                subsequentIndent = "  ",
+            ),
         )
     }
 
@@ -78,12 +78,12 @@ class HelpTextWrapperTest {
     }
 
     @Test
-    fun `supports HARD_NEWLINE forced line breaks`() {
+    fun `supports HARD_LINE_BREAK forced line breaks`() {
         val text =
             """
-                Set verbosity:$HARD_NEWLINE
-                    --quiet - Quiet mode.$HARD_NEWLINE
-                    --verbose - Verbose mode.$HARD_NEWLINE (default: normal)
+                Set verbosity:$HARD_LINE_BREAK
+                    --quiet - Quiet mode.$HARD_LINE_BREAK
+                    --verbose - Verbose mode.$HARD_LINE_BREAK (default: normal)
             """
                 .trimIndent()
 
@@ -100,51 +100,26 @@ class HelpTextWrapperTest {
     }
 
     @Test
-    fun `handles trailing whitespace and consecutive HARD_NEWLINE without extra spaces`() {
-        // Trailing spaces after a terminal HARD_NEWLINE must not emit an extra empty paragraph.
+    fun `handles trailing whitespace and consecutive HARD_LINE_BREAK without extra spaces`() {
         assertEquals(
             "  foo\n",
-            wrap("foo$HARD_NEWLINE   ", width = 40, initialIndent = "  ", subsequentIndent = "  "),
+            wrap(
+                "foo$HARD_LINE_BREAK   ",
+                width = 40,
+                initialIndent = "  ",
+                subsequentIndent = "  "
+            ),
         )
 
-        // Consecutive HARD_NEWLINEs must not emit trailing indentation on the blank line.
+        // Consecutive HARD_LINE_BREAKs must not emit trailing indentation on the blank line.
         assertEquals(
             "  first\n\n  second",
             wrap(
-                "first$HARD_NEWLINE$HARD_NEWLINE" + "second",
+                "first$HARD_LINE_BREAK$HARD_LINE_BREAK" + "second",
                 width = 40,
                 initialIndent = "  ",
                 subsequentIndent = "  ",
             ),
-        )
-    }
-
-    @Test
-    fun `preserves fenced preformatted code blocks`() {
-        val text =
-            """
-                Example config:
-                ```
-                <config>
-                    <api-surface name="public"/>
-                </config>
-                ```
-                Done.
-            """
-                .trimIndent()
-
-        assertEquals(
-            """
-                |  Example config:
-                |
-                |  <config>
-                |      <api-surface name="public"/>
-                |  </config>
-                |
-                |  Done.
-            """
-                .trimMargin(),
-            wrap(text, width = 25, initialIndent = "  ", subsequentIndent = "  "),
         )
     }
 
@@ -224,69 +199,25 @@ class HelpTextWrapperTest {
     }
 
     @Test
-    fun `closes and reopens active styling and hyperlinks across HARD_NEWLINE and paragraphs`() {
+    fun `closes and reopens active styling and hyperlinks across HARD_LINE_BREAK`() {
         val linkTerminal = createTerminal(color = true, hyperlinks = true)
         val url = "https://example.com"
         val open = "\u001B[34;4m\u001B]8;;$url\u001B\\"
         val close = "\u001B]8;;\u001B\\\u001B[0m"
-        fun styled(body: String): String =
+        val styled =
             TerminalStyleBuilder(linkTerminal)
                 .withStyle(TerminalStyle(underline = true, foreground = TerminalColor.BLUE)) {
-                    withHyperlink(url) { append(body) }
+                    withHyperlink(url) {
+                        append("one${HARD_LINE_BREAK}two${HARD_LINE_BREAK}${HARD_LINE_BREAK}three")
+                    }
                 }
                 .build()
 
-        val withHardBreaks =
-            wrap(
-                styled("one${HARD_NEWLINE}two${HARD_NEWLINE}${HARD_NEWLINE}three"),
-                width = 40,
-                initialIndent = "  ",
-                subsequentIndent = "  ",
-            )
+        val withHardBreaks = wrap(styled, width = 40, initialIndent = "  ", subsequentIndent = "  ")
         assertEquals("  one\n  two\n\n  three", withHardBreaks.stripAnsiEscapes())
         assertEquals(
             "  ${open}one$close\n  ${open}two$close\n\n  ${open}three\u001B]8;;\u001B\\\u001b[0m",
             withHardBreaks,
         )
-
-        val multiParagraph =
-            wrap(
-                styled("first line\n\nsecond paragraph wraps"),
-                width = 18,
-                initialIndent = "  ",
-                subsequentIndent = "  ",
-            )
-        assertEquals(
-            "  first line\n\n  second paragraph\n  wraps",
-            multiParagraph.stripAnsiEscapes()
-        )
-        assertEquals(
-            "  ${open}first line$close\n\n" +
-                "  ${open}second paragraph$close\n" +
-                "  ${open}wraps\u001B]8;;\u001B\\\u001b[0m",
-            multiParagraph,
-        )
-    }
-
-    @Test
-    fun `wrapHelpParagraphLine wraps without paragraph splitting or fenced-block matching`() {
-        val text = "```\nfirst line\n\nsecond line\n```"
-        val wrapped = buildString {
-            wrapHelpParagraphLine(
-                text = text,
-                sb = this,
-                width = 24,
-                initialIndent = "  ",
-                subsequentIndent = "  ",
-            )
-        }
-        assertEquals("  ``` first line second\n  line ```", wrapped)
-
-        assertThrows(IllegalArgumentException::class.java) {
-            wrapHelpParagraphLine("text", StringBuilder(), width = 4, initialIndent = "    ")
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            wrapHelpParagraphLine("text", StringBuilder(), width = 4, subsequentIndent = "    ")
-        }
     }
 }

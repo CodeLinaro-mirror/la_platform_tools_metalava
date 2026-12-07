@@ -506,7 +506,7 @@ private class BlockRenderer(
 
 /**
  * Walks [parent]'s inline children and writes styled text (with optional OSC 8 hyperlinks based on
- * [terminal]) into [builder], encoding hard line breaks with [HARD_NEWLINE].
+ * [terminal]) into [builder], encoding hard line breaks with [HARD_LINE_BREAK].
  */
 private fun renderInlines(parent: Node, terminal: Terminal, builder: TerminalStyleBuilder) {
     val visitor =
@@ -533,7 +533,7 @@ private fun renderInlines(parent: Node, terminal: Terminal, builder: TerminalSty
             }
 
             override fun visit(hardLineBreak: HardLineBreak) {
-                builder.append(HARD_NEWLINE)
+                builder.append(HARD_LINE_BREAK)
             }
 
             override fun visit(link: Link) {
