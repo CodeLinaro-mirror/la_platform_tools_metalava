@@ -17,6 +17,7 @@
 package com.android.tools.metalava.cli.help
 
 import com.android.tools.metalava.cli.common.plainTerminal
+import com.android.tools.metalava.cli.common.stripAnsiEscapes
 import com.android.tools.metalava.cli.common.stylingTerminal
 import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.Issues
@@ -74,7 +75,7 @@ class IssueDocumentationTest {
             val plain = formatIssueHelp(issue, doc, plainTerminal)
             val styled = formatIssueHelp(issue, doc, stylingTerminal)
             assertWithMessage("Plain vs ANSI-stripped help mismatch for ${issue.name}")
-                .that(styled.replace(ANSI_ESCAPE_REGEX, ""))
+                .that(styled.stripAnsiEscapes())
                 .isEqualTo(plain)
             assertWithMessage("Missing issue name in help output for ${issue.name}")
                 .that(plain)
@@ -401,8 +402,6 @@ class IssueDocumentationTest {
     }
 
     companion object {
-        private val ANSI_ESCAPE_REGEX = Regex("\u001B\\[[0-9;]*m")
-
         // CommonMark §4.5: backtick fence info strings may not contain backticks.
         private val FENCE_OPEN_REGEX = Regex("""^ {0,3}(?:(`{3,})([^`\n]*)|(~{3,})([^\n]*))$""")
         private val G3DOC_ATTR_REGEX = Regex("""\{\s*[.#:]""")
