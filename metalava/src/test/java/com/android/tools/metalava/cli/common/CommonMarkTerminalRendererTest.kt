@@ -215,4 +215,85 @@ class CommonMarkTerminalRendererTest {
         assertThat(styled).contains("  \u001B[2mkotlin\u001b[0m\n")
         assertThat(styled).contains("  \u001B[2mjava\u001b[0m\n")
     }
+
+    @Test
+    fun `renders tight, loose, nested, and ordered lists with hanging indentation`() {
+        val markdown =
+            """
+                - First item that wraps cleanly across narrow widths
+                  - Nested bullet
+                - Second item
+
+                1. Step one
+                2. Step two
+            """
+                .trimIndent()
+
+        val plain = renderMarkdownToTerminal(markdown, plainTerminal, width = 34)
+        assertThat(plain)
+            .isEqualTo(
+                """
+                    - First item that wraps cleanly
+                      across narrow widths
+                      - Nested bullet
+                    - Second item
+
+                    1. Step one
+                    2. Step two
+                """
+                    .trimIndent()
+            )
+    }
+
+    @Test
+    fun `renders loose lists, aligned ordered markers, empty items, and code starting with blank line`() {
+        val markdown =
+            "9) Ninth item\n\n" +
+                "   Continuation paragraph.\n\n" +
+                "10) Tenth item\n\n" +
+                "-\n" +
+                "- ```\n" +
+                "  \n" +
+                "  code line\n" +
+                "  ```"
+
+        val plain = renderMarkdownToTerminal(markdown, plainTerminal, width = 40)
+        assertThat(plain)
+            .isEqualTo(
+                """
+                    9)  Ninth item
+
+                        Continuation paragraph.
+
+                    10) Tenth item
+
+                    -
+                    -
+                        code line
+                """
+                    .trimIndent()
+            )
+    }
+
+    @Test
+    fun `supports distinct initialIndent and subsequentIndent across multiple blocks`() {
+        val markdown =
+            """
+                First paragraph line.
+
+                - Bullet item
+            """
+                .trimIndent()
+
+        val plain =
+            renderMarkdownToTerminal(
+                markdown = markdown,
+                terminal = plainTerminal,
+                width = 40,
+                initialIndent = "  --opt  ",
+                subsequentIndent = "         ",
+            )
+        assertThat(plain)
+            .isEqualTo("  --opt  First paragraph line.\n" + "\n" + "         - Bullet item")
+    }
 }

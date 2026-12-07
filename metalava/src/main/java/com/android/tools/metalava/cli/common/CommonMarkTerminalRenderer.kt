@@ -17,6 +17,7 @@
 package com.android.tools.metalava.cli.common
 
 import org.commonmark.node.AbstractVisitor
+import org.commonmark.node.BulletList
 import org.commonmark.node.Code
 import org.commonmark.node.Document
 import org.commonmark.node.Emphasis
@@ -24,7 +25,10 @@ import org.commonmark.node.FencedCodeBlock
 import org.commonmark.node.HardLineBreak
 import org.commonmark.node.Heading
 import org.commonmark.node.IndentedCodeBlock
+import org.commonmark.node.ListBlock
+import org.commonmark.node.ListItem
 import org.commonmark.node.Node
+import org.commonmark.node.OrderedList
 import org.commonmark.node.Paragraph
 import org.commonmark.node.SoftLineBreak
 import org.commonmark.node.StrongEmphasis
@@ -250,6 +254,8 @@ private class BlockRenderer(
                     blankLinePrefix
                 )
             }
+            is BulletList -> renderList(node, firstPrefix, restPrefix, blankLinePrefix)
+            is OrderedList -> renderList(node, firstPrefix, restPrefix, blankLinePrefix)
             else -> {
                 renderChildren(
                     node,
@@ -258,6 +264,67 @@ private class BlockRenderer(
                     blankLineBetween = true,
                     blankLinePrefix
                 )
+            }
+        }
+    }
+
+    /**
+     * Renders [list] items with hanging marker indentation, separating items and multi-block bodies
+     * with blank lines only when the list is loose.
+     */
+    private fun renderList(
+        list: ListBlock,
+        firstPrefix: String,
+        restPrefix: String,
+        blankLinePrefix: String,
+    ) {
+        val items = buildList {
+            var child = list.firstChild
+            while (child != null) {
+                if (child is ListItem) add(child)
+                child = child.next
+            }
+        }
+        val markers =
+            when (list) {
+                is BulletList -> {
+                    val bullet = "${list.marker ?: "-"} "
+                    List(items.size) { bullet }
+                }
+                is OrderedList -> {
+                    val start = list.markerStartNumber ?: 1
+                    val delimiter = list.markerDelimiter ?: "."
+                    val raw = items.indices.map { "${start + it}$delimiter " }
+
+                    // Pad narrower ordinals (e.g. "9. " next to "10. ") so item content aligns.
+                    val maxLen = raw.maxOfOrNull { it.length } ?: 0
+                    raw.map { it.padEnd(maxLen) }
+                }
+                else -> List(items.size) { "- " }
+            }
+        val blankLineBetween = !list.isTight
+        for ((index, item) in items.withIndex()) {
+            if (index > 0) {
+                appendSeparator(blankLineBetween, blankLinePrefix)
+            }
+            val itemBaseFirst = if (index == 0) firstPrefix else restPrefix
+            val marker = markers[index]
+            val markerIndent = " ".repeat(marker.length)
+            val afterSeparator = sb.length
+            if (item.firstChild != null) {
+                renderChildren(
+                    parent = item,
+                    firstPrefix = itemBaseFirst + marker,
+                    restPrefix = restPrefix + markerIndent,
+                    blankLineBetween = blankLineBetween,
+                    blankLinePrefix = blankLinePrefix,
+                )
+            }
+            if (sb.length == afterSeparator) {
+                // Emit the bare marker (without trailing space) for empty items or items whose
+                // children produced no output.
+                sb.append(nextLineIndent(itemBaseFirst)).append(marker.trimEnd())
+                hasOutput = true
             }
         }
     }
