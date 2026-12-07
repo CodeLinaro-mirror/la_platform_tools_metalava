@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.cli.help
 
+import com.android.tools.metalava.cli.common.parseCommonMark
 import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Issues.Category
@@ -24,6 +25,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
 import java.util.TreeMap
+import org.commonmark.node.Heading
 
 /**
  * Deterministically generates portable CommonMark documentation files (`index.md` and
@@ -179,7 +181,10 @@ object IssueDocGenerator {
             val documentation = issueRegistry.loadDocumentation(issue)
             if (documentation != null) {
                 append("\n")
-                if (documentation.startsWith("## ")) {
+
+                // Parse via CommonMark so leading blank lines or Setext H2 headings match reliably.
+                val firstBlock = parseCommonMark(documentation).firstChild
+                if (firstBlock is Heading && firstBlock.level == 2) {
                     append(documentation)
                 } else {
                     append("## Details\n\n")

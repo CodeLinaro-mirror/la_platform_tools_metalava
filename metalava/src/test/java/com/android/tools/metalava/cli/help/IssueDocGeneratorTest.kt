@@ -167,4 +167,27 @@ class IssueDocGeneratorTest {
         assertThat(Files.readString(outDir.resolve("MissingDocCheck.md"), Charsets.UTF_8))
             .isEqualTo(IssueDocGenerator.renderAll(registry).getValue("MissingDocCheck.md"))
     }
+
+    @Test
+    fun `detects leading level-2 headings via CommonMark AST`() {
+        val provider =
+            object : IssueProvider by SampleIssues {
+                override fun loadDocumentation(issue: Issues.Issue): String? =
+                    when (issue) {
+                        SampleIssues.MISSING_DOC_CHECK ->
+                            "Why This Fails\n--------------\n\nSetext level-2 heading."
+                        SampleIssues.CHILD_CHECK ->
+                            "### Subheading\n\nStarts at level 3 and needs a Details wrapper."
+                        else -> null
+                    }
+            }
+        val pages = IssueDocGenerator.renderAll(IssueRegistry.of(provider))
+
+        val setextPage = pages.getValue("MissingDocCheck.md")
+        assertThat(setextPage).contains("Why This Fails\n--------------")
+        assertThat(setextPage).doesNotContain("## Details")
+
+        val h3Page = pages.getValue("ChildCheck.md")
+        assertThat(h3Page).contains("## Details\n\n### Subheading")
+    }
 }
