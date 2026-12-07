@@ -20,8 +20,10 @@ import org.commonmark.node.AbstractVisitor
 import org.commonmark.node.Code
 import org.commonmark.node.Document
 import org.commonmark.node.Emphasis
+import org.commonmark.node.FencedCodeBlock
 import org.commonmark.node.HardLineBreak
 import org.commonmark.node.Heading
+import org.commonmark.node.IndentedCodeBlock
 import org.commonmark.node.Node
 import org.commonmark.node.Paragraph
 import org.commonmark.node.SoftLineBreak
@@ -47,6 +49,15 @@ private val EMPHASIS_STYLE = TerminalStyle(italic = true)
 /** Terminal style applied to strongly emphasized inline spans. */
 private val STRONG_STYLE = TerminalStyle(bold = true)
 
+/** Terminal style applied to secondary chrome such as code block language labels. */
+private val DIM_STYLE = TerminalStyle(dim = true)
+
+/** Leading indent prepended to each non-empty line of a code block and its language label. */
+private val CODE_INDENT = "  "
+
+/** Splits LF- or CRLF-delimited verbatim block literals into individual lines. */
+private val LINE_SPLIT_REGEX = Regex("\r?\n")
+
 /** Matches contiguous backtick runs in inline code literals when sizing enclosing fences. */
 private val BACKTICK_RUN_REGEX = Regex("`+")
 
@@ -65,7 +76,9 @@ internal fun parseCommonMark(markdown: String): Node = COMMONMARK_PARSER.parse(m
 /**
  * Renders CommonMark [markdown] for display on [terminal], wrapping prose to [width] columns.
  *
- * Inline code retains its backtick delimiters so plain output matches ANSI-stripped styled output.
+ * Inline code retains its backtick delimiters and fenced code blocks use a two-space indent with an
+ * optional dim language label (no box-drawing borders) so plain output matches ANSI-stripped styled
+ * output and snippets remain easy to copy-paste.
  *
  * @param markdown CommonMark source text to format.
  * @param terminal target terminal controlling ANSI styling, OSC 8 hyperlinks, and default width.
@@ -217,6 +230,26 @@ private class BlockRenderer(
                 val text = TerminalStyleBuilder(terminal).also { renderInlines(node, it) }.build()
                 appendWrapped(text, firstPrefix, restPrefix)
             }
+            is FencedCodeBlock -> {
+                // CommonMark §4.5: only the first whitespace-delimited token names the language.
+                val language = node.info?.trim()?.takeWhile { !it.isWhitespace() }?.ifEmpty { null }
+                appendCodeBlock(
+                    node.literal.orEmpty(),
+                    language,
+                    firstPrefix,
+                    restPrefix,
+                    blankLinePrefix
+                )
+            }
+            is IndentedCodeBlock -> {
+                appendCodeBlock(
+                    node.literal.orEmpty(),
+                    null,
+                    firstPrefix,
+                    restPrefix,
+                    blankLinePrefix
+                )
+            }
             else -> {
                 renderChildren(
                     node,
@@ -225,6 +258,83 @@ private class BlockRenderer(
                     blankLineBetween = true,
                     blankLinePrefix
                 )
+            }
+        }
+    }
+
+    /**
+     * Emits a fenced or indented code block [literal] indented by [CODE_INDENT], preceded by an
+     * optional dim [language] label header line.
+     */
+    private fun appendCodeBlock(
+        literal: String,
+        language: String?,
+        firstPrefix: String,
+        restPrefix: String,
+        blankLinePrefix: String,
+    ) {
+        if (language == null && literal.isEmpty()) return
+
+        // CommonMark retains a single trailing line terminator on code block literals.
+        val trimmedLiteral =
+            when {
+                literal.endsWith("\r\n") -> literal.dropLast(2)
+                literal.endsWith("\n") -> literal.dropLast(1)
+                else -> literal
+            }
+        var lineFirstPrefix = firstPrefix + CODE_INDENT
+        val lineRestPrefix = restPrefix + CODE_INDENT
+        if (language != null) {
+            sb.append(nextLineIndent(lineFirstPrefix)).append(terminal.style(DIM_STYLE, language))
+            hasOutput = true
+            if (trimmedLiteral.isEmpty()) return
+            sb.append('\n')
+            lineFirstPrefix = lineRestPrefix
+        }
+        appendVerbatimLines(
+            text = trimmedLiteral,
+            firstPrefix = lineFirstPrefix,
+            restPrefix = lineRestPrefix,
+            blankLinePrefix = blankLinePrefix,
+            style = CODE_STYLE,
+        )
+    }
+
+    /**
+     * Emits preformatted [text] line-by-line with [style] and without wrapping, trimming trailing
+     * whitespace and printing only visible [blankLinePrefix] markers on empty lines.
+     */
+    private fun appendVerbatimLines(
+        text: String,
+        firstPrefix: String,
+        restPrefix: String,
+        blankLinePrefix: String,
+        style: TerminalStyle,
+    ) {
+        val lines = text.split(LINE_SPLIT_REGEX)
+        for ((index, rawLine) in lines.withIndex()) {
+            if (index > 0) sb.append('\n')
+            val line = rawLine.trimEnd()
+            if (line.isEmpty()) {
+                val emptyLine =
+                    if (index == 0) {
+                        nextLineIndent(firstPrefix).trimEnd()
+                    } else {
+                        val trimmedBlankPrefix = blankLinePrefix.trimEnd()
+                        if (trimmedBlankPrefix.isNotEmpty()) {
+                            nextLineIndent(trimmedBlankPrefix)
+                        } else {
+                            ""
+                        }
+                    }
+                if (emptyLine.isNotEmpty()) {
+                    sb.append(emptyLine)
+                    hasOutput = true
+                }
+            } else {
+                val prefix = if (index == 0) firstPrefix else restPrefix
+                sb.append(nextLineIndent(prefix)).append(terminal.style(style, line))
+                hasOutput = true
             }
         }
     }

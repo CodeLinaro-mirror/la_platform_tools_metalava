@@ -135,4 +135,84 @@ class CommonMarkTerminalRendererTest {
         assertThat(renderMarkdownToTerminal("", plainTerminal)).isEmpty()
         assertThat(renderMarkdownToTerminal("##", stylingTerminal)).isEmpty()
     }
+
+    @Test
+    fun `renders fenced code blocks with two-space indent and optional dim language label`() {
+        val markdown =
+            """
+                Example:
+
+                ```kotlin
+                fun greet(name: String) {
+                    println(name)
+
+                }
+                ```
+
+                ```
+                plain snippet
+                ```
+            """
+                .trimIndent()
+
+        val plain = renderMarkdownToTerminal(markdown, plainTerminal)
+        val styled = renderMarkdownToTerminal(markdown, stylingTerminal)
+
+        assertThat(plain)
+            .isEqualTo(
+                """
+                    Example:
+
+                      kotlin
+                      fun greet(name: String) {
+                          println(name)
+
+                      }
+
+                      plain snippet
+                """
+                    .trimIndent()
+            )
+        assertThat(styled.stripAnsiEscapes()).isEqualTo(plain)
+        assertThat(styled).contains("  \u001B[2mkotlin\u001b[0m\n")
+        assertThat(styled).contains("  \u001B[36mfun greet(name: String) {\u001b[0m")
+    }
+
+    @Test
+    fun `renders indented code blocks, multi-token info strings, and empty code fences`() {
+        val markdown =
+            "Before\n\n" +
+                "    indented line   \n" +
+                "    second line\n\n" +
+                "```kotlin\tlinenos title=\"ex\"\n" +
+                "val x = 1   \n" +
+                "```\n\n" +
+                "```java\n```\n\n" +
+                "```\n```\n\n" +
+                "After"
+
+        val plain = renderMarkdownToTerminal(markdown, plainTerminal)
+        val styled = renderMarkdownToTerminal(markdown, stylingTerminal)
+
+        assertThat(plain)
+            .isEqualTo(
+                """
+                    Before
+
+                      indented line
+                      second line
+
+                      kotlin
+                      val x = 1
+
+                      java
+
+                    After
+                """
+                    .trimIndent()
+            )
+        assertThat(styled.stripAnsiEscapes()).isEqualTo(plain)
+        assertThat(styled).contains("  \u001B[2mkotlin\u001b[0m\n")
+        assertThat(styled).contains("  \u001B[2mjava\u001b[0m\n")
+    }
 }
