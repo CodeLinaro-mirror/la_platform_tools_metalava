@@ -267,4 +267,26 @@ class HelpTextWrapperTest {
             multiParagraph,
         )
     }
+
+    @Test
+    fun `wrapHelpParagraphLine wraps without paragraph splitting or fenced-block matching`() {
+        val text = "```\nfirst line\n\nsecond line\n```"
+        val wrapped = buildString {
+            wrapHelpParagraphLine(
+                text = text,
+                sb = this,
+                width = 24,
+                initialIndent = "  ",
+                subsequentIndent = "  ",
+            )
+        }
+        assertEquals("  ``` first line second\n  line ```", wrapped)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            wrapHelpParagraphLine("text", StringBuilder(), width = 4, initialIndent = "    ")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            wrapHelpParagraphLine("text", StringBuilder(), width = 4, subsequentIndent = "    ")
+        }
+    }
 }

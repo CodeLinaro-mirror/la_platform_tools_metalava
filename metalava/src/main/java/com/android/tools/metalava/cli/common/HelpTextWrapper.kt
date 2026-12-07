@@ -136,7 +136,48 @@ private fun StringBuilder.tryAppendPreformatted(
     return true
 }
 
-/** Wraps a single paragraph [text] to [width] visible columns and appends it to this builder. */
+/**
+ * Wraps a single plain or ANSI-styled paragraph [text] to [width] visible columns and appends it to
+ * [sb], skipping paragraph splitting and legacy fenced-block detection.
+ *
+ * Excludes ANSI CSI/OSC escape sequences when measuring widths via [String.visibleLength] and
+ * preserves active styling and OSC 8 hyperlinks across wrapped line breaks. Requires the visible
+ * widths of [initialIndent] and [subsequentIndent] to be strictly less than [width].
+ */
+internal fun wrapHelpParagraphLine(
+    text: String,
+    sb: StringBuilder,
+    width: Int,
+    initialIndent: String = "",
+    subsequentIndent: String = "",
+) {
+    val initialIndentWidth = initialIndent.visibleLength()
+    val subsequentIndentWidth = subsequentIndent.visibleLength()
+    require(initialIndentWidth < width) {
+        "initialIndent visible width >= width: $initialIndentWidth >= $width"
+    }
+    require(subsequentIndentWidth < width) {
+        "subsequentIndent visible width >= width: $subsequentIndentWidth >= $width"
+    }
+
+    sb.wrapHelpParagraph(
+        text = text,
+        width = width,
+        initialIndent = initialIndent,
+        initialIndentWidth = initialIndentWidth,
+        subsequentIndent = subsequentIndent,
+        subsequentIndentWidth = subsequentIndentWidth,
+        ansiState = ActiveAnsiState(),
+        handlePreformatted = false,
+    )
+}
+
+/**
+ * Wraps a single paragraph [text] to [width] visible columns and appends it to this builder.
+ *
+ * @param handlePreformatted when `true`, delegates triple-backtick blocks to
+ *   [tryAppendPreformatted]; callers that already perform block-level parsing pass `false`.
+ */
 private fun StringBuilder.wrapHelpParagraph(
     text: String,
     width: Int,
@@ -145,8 +186,14 @@ private fun StringBuilder.wrapHelpParagraph(
     subsequentIndent: String,
     subsequentIndentWidth: Int,
     ansiState: ActiveAnsiState,
+    handlePreformatted: Boolean = true,
 ) {
-    if (tryAppendPreformatted(text, initialIndent, subsequentIndent, ansiState)) return
+    if (
+        handlePreformatted &&
+            tryAppendPreformatted(text, initialIndent, subsequentIndent, ansiState)
+    ) {
+        return
+    }
 
     val words = WORD_OR_HARD_NEWLINE_REGEX.findAll(text).map { it.value }.toList()
     if (words.isEmpty()) return
