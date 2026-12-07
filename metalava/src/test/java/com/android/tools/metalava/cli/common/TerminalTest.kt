@@ -58,4 +58,100 @@ class TerminalTest {
         assertEquals(4, "cafe\u0301".visibleLength())
         assertEquals(4, stylingTerminal.bold("cafe\u0301").visibleLength())
     }
+
+    @Test
+    fun `stripAnsiEscapes and visibleLength ignore OSC 8 hyperlinks`() {
+        val linkTerminal = createTerminal(color = true, hyperlinks = true)
+        val linked = linkTerminal.hyperlink("Android docs", "https://developer.android.com")
+
+        assertEquals("Android docs", linked.stripAnsiEscapes())
+        assertEquals(12, linked.visibleLength())
+        // Control characters in URLs are rejected rather than written into escape sequences.
+        assertEquals(
+            "bad",
+            linkTerminal.hyperlink("bad", "https://example.com/\u0007injected"),
+        )
+        assertEquals(
+            "plain",
+            plainTerminal.hyperlink("plain", "https://developer.android.com"),
+        )
+    }
+
+    @Test
+    fun `TerminalStyleBuilder restores enclosing style and hyperlink scopes`() {
+        val linkTerminal = createTerminal(color = true, hyperlinks = true)
+        val rendered =
+            TerminalStyleBuilder(linkTerminal)
+                .withStyle(TerminalStyle(bold = true)) {
+                    append("before ")
+                    withStyle(TerminalStyle(foreground = TerminalColor.CYAN)) {
+                        withHyperlink("https://example.com") { append("code") }
+                    }
+                    append(" after")
+                }
+                .build()
+
+        assertEquals("before code after", rendered.stripAnsiEscapes())
+        assertEquals(
+            "\u001B[1mbefore " +
+                "\u001B[36;1m\u001B]8;;https://example.com\u001B\\code\u001B]8;;\u001B\\" +
+                "\u001b[0m\u001B[1m after\u001b[0m",
+            rendered,
+        )
+    }
+
+    @Test
+    fun `createTerminal clamps width and disables hyperlinks when color is false`() {
+        assertEquals(plainTerminal, createTerminal(color = false))
+        assertEquals(stylingTerminal, createTerminal(color = true))
+
+        val clampedStyled = createTerminal(color = true, width = 10)
+        assertEquals(MIN_TERMINAL_WIDTH, clampedStyled.width)
+        assertEquals(true, clampedStyled.supportsStyling)
+
+        val customPlain = createTerminal(color = false, hyperlinks = true, width = 88)
+        assertEquals(88, customPlain.width)
+        assertEquals(false, customPlain.supportsStyling)
+        assertEquals(false, customPlain.hyperlinks)
+        assertEquals("label", customPlain.hyperlink("label", "https://example.com"))
+
+        assertEquals(MIN_TERMINAL_WIDTH, createTerminal(color = false, width = 0).width)
+    }
+
+    @Test
+    fun `dim and style format SGR attributes and leave plain or empty text unchanged`() {
+        assertEquals("\u001B[2mfaded\u001b[0m", stylingTerminal.dim("faded"))
+        assertEquals("faded", plainTerminal.dim("faded"))
+        assertEquals("\u001B[2m", stylingTerminal.attributes(dim = true))
+
+        val dimCyan = TerminalStyle(dim = true, foreground = TerminalColor.CYAN)
+        assertEquals("\u001B[36;2mtext\u001b[0m", stylingTerminal.style(dimCyan, "text"))
+        assertEquals("", stylingTerminal.style(dimCyan, ""))
+        assertEquals("text", stylingTerminal.style(TerminalStyle.PLAIN, "text"))
+        assertEquals("text", plainTerminal.style(dimCyan, "text"))
+    }
+
+    @Test
+    fun `TerminalStyleBuilder restores enclosing non-null hyperlink URL`() {
+        val linkTerminal = createTerminal(color = true, hyperlinks = true)
+        val outer = "https://example.com/outer"
+        val inner = "https://example.com/inner"
+        val rendered =
+            TerminalStyleBuilder(linkTerminal)
+                .withHyperlink(outer) {
+                    append("a ")
+                    withHyperlink(inner) { append("b") }
+                    append(" c")
+                }
+                .build()
+
+        assertEquals("a b c", rendered.stripAnsiEscapes())
+        assertEquals(
+            "\u001B]8;;$outer\u001B\\a " +
+                "\u001B]8;;$inner\u001B\\b" +
+                "\u001B]8;;$outer\u001B\\ c\u001B]8;;\u001B\\",
+            rendered,
+        )
+        assertEquals("safe", linkTerminal.hyperlink("safe", "https://example.com/\u0007bad"))
+    }
 }
