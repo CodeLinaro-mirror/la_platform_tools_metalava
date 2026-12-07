@@ -27,13 +27,20 @@ import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Subcommand
 import com.github.ajalt.clikt.output.Localization
 import com.github.ajalt.clikt.output.ParameterFormatter
 
-private const val MAX_LINE_WIDTH = 120
+/** Minimum columns left for inline usage text before wrapping it below the command name. */
+private const val MIN_USAGE_MARGIN = 20
 
 /**
  * The fixed width of the first column containing option, argument, and sub-command names. Chosen to
  * produce the same indentation for option descriptions as was produced by `Options.usage`.
  */
 private const val FIXED_COLUMN_WIDTH = 41
+
+/** Width threshold below which the first definition-list column scales down proportionally. */
+private const val RESPONSIVE_WIDTH_THRESHOLD = 100
+
+/** Lower bound in columns for the scaled definition-list label column on narrow terminals. */
+private const val MIN_COLUMN_WIDTH = 16
 
 private const val INDENT = "  "
 private const val COL_SPACING = 2
@@ -49,6 +56,19 @@ internal open class MetalavaHelpFormatter(
      * text.
      */
     protected val terminal: Terminal by lazy { terminalSupplier() }
+
+    /** Effective line width taken from [terminal]. */
+    protected val lineWidth: Int
+        get() = terminal.width
+
+    /** First-column width for definition lists, keeping [FIXED_COLUMN_WIDTH] on wide terminals. */
+    private val columnWidth: Int
+        get() =
+            if (lineWidth >= RESPONSIVE_WIDTH_THRESHOLD) {
+                FIXED_COLUMN_WIDTH
+            } else {
+                (lineWidth / 3).coerceIn(MIN_COLUMN_WIDTH, FIXED_COLUMN_WIDTH)
+            }
 
     /** Formats option, argument, and subcommand names in [UsageError] messages. */
     private val parameterFormatter = TerminalParameterFormatter { terminal }
@@ -156,15 +176,15 @@ internal open class MetalavaHelpFormatter(
         if (usage.isEmpty()) {
             append(prog)
         } else if (
-            prog.visibleLength() >= MAX_LINE_WIDTH - 20 &&
-                prog.visibleLength() + usage.visibleLength() > MAX_LINE_WIDTH - 2
+            prog.visibleLength() >= lineWidth - MIN_USAGE_MARGIN &&
+                prog.visibleLength() + usage.visibleLength() > lineWidth - 2
         ) {
             append(prog).append("\n")
-            val usageIndent = " ".repeat(minOf(MAX_LINE_WIDTH / 3, 11))
+            val usageIndent = " ".repeat(minOf(lineWidth / 3, 11))
             wrapHelpText(
                 text = usage,
                 sb = this,
-                width = MAX_LINE_WIDTH,
+                width = lineWidth,
                 initialIndent = usageIndent,
                 subsequentIndent = usageIndent,
             )
@@ -173,7 +193,7 @@ internal open class MetalavaHelpFormatter(
             wrapHelpText(
                 text = usage,
                 sb = this,
-                width = MAX_LINE_WIDTH,
+                width = lineWidth,
                 initialIndent = "$prog ",
                 subsequentIndent = usageIndent,
             )
@@ -187,7 +207,7 @@ internal open class MetalavaHelpFormatter(
             wrapHelpText(
                 text = prolog,
                 sb = this,
-                width = MAX_LINE_WIDTH,
+                width = lineWidth,
                 initialIndent = INDENT,
                 subsequentIndent = INDENT,
             )
@@ -236,7 +256,7 @@ internal open class MetalavaHelpFormatter(
                 wrapHelpText(
                     text = help,
                     sb = this,
-                    width = MAX_LINE_WIDTH,
+                    width = lineWidth,
                     initialIndent = INDENT,
                     subsequentIndent = INDENT,
                 )
@@ -282,14 +302,15 @@ internal open class MetalavaHelpFormatter(
     private fun StringBuilder.addEpilog(epilog: String) {
         if (epilog.isNotEmpty()) {
             append("\n\n")
-            wrapHelpText(text = epilog, sb = this, width = MAX_LINE_WIDTH)
+            wrapHelpText(text = epilog, sb = this, width = lineWidth)
         }
     }
 
-    /** Formats and appends a two-column definition list using [FIXED_COLUMN_WIDTH]. */
+    /** Formats and appends a two-column definition list using [columnWidth]. */
     private fun StringBuilder.appendDefinitionList(rows: List<DefinitionRow>) {
         if (rows.isEmpty()) return
-        val subsequentIndent = " ".repeat(INDENT.visibleLength() + FIXED_COLUMN_WIDTH + COL_SPACING)
+        val firstColWidth = columnWidth
+        val subsequentIndent = " ".repeat(INDENT.visibleLength() + firstColWidth + COL_SPACING)
         for ((i, row) in rows.withIndex()) {
             val (col1, col2) = row
             if (i > 0) append("\n")
@@ -299,22 +320,22 @@ internal open class MetalavaHelpFormatter(
             } else {
                 val col1Width = col1.visibleLength()
                 val initialIndent =
-                    if (col1Width > FIXED_COLUMN_WIDTH) {
+                    if (col1Width > firstColWidth) {
                         // Start the description on the following line when the name column
-                        // exceeds the fixed column width.
+                        // exceeds the configured column width.
                         append(INDENT).append(col1).append("\n")
                         subsequentIndent
                     } else {
                         buildString {
                             append(INDENT).append(col1)
-                            repeat(FIXED_COLUMN_WIDTH - col1Width + COL_SPACING) { append(" ") }
+                            repeat(firstColWidth - col1Width + COL_SPACING) { append(" ") }
                         }
                     }
 
                 wrapHelpText(
                     text = col2,
                     sb = this,
-                    width = MAX_LINE_WIDTH,
+                    width = lineWidth,
                     initialIndent = initialIndent,
                     subsequentIndent = subsequentIndent,
                 )

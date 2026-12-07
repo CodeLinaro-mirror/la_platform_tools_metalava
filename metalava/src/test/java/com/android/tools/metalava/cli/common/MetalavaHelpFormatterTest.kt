@@ -240,4 +240,43 @@ class MetalavaHelpFormatterTest {
             styled.lines(),
         )
     }
+
+    @Test
+    fun `scales wrap width and option column width on narrow terminals`() {
+        val narrowTerminal = createTerminal(color = false, width = 72)
+        val formatter = MetalavaHelpFormatter({ narrowTerminal }, MetalavaLocalization())
+        val parameters =
+            listOf(
+                createOptionHelpParam(
+                    names = setOf("--example"),
+                    help =
+                        "A description long enough that it should wrap cleanly within seventy-two visible columns.",
+                ),
+            )
+
+        val output =
+            formatter.formatHelpOutput(
+                prolog =
+                    "Prolog paragraph that also needs to respect the narrower terminal width cleanly.",
+                epilog = "",
+                parameters = parameters,
+                programName = "metalava",
+            )
+        // First column width for 72-column terminal is 72 / 3 = 24 (+ 2 indent + 2 spacing = 28).
+        assertEquals(
+            """
+                Usage: metalava [options]
+
+                  Prolog paragraph that also needs to respect the narrower terminal
+                  width cleanly.
+
+                Options:
+                  --example                 A description long enough that it should
+                                            wrap cleanly within seventy-two visible
+                                            columns.
+            """
+                .trimIndent(),
+            output,
+        )
+    }
 }
