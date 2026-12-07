@@ -328,6 +328,115 @@ class CommonMarkTerminalRendererTest {
     }
 
     @Test
+    fun `renders blockquotes, thematic breaks, and keeps raw HTML placeholders verbatim`() {
+        val markdown =
+            """
+                > Quoted line one.
+                >
+                > Quoted line two.
+
+                ---
+
+                Pass <api-surface> in config.
+            """
+                .trimIndent()
+
+        val plain = renderMarkdownToTerminal(markdown, plainTerminal, width = 30)
+        val styled = renderMarkdownToTerminal(markdown, stylingTerminal, width = 30)
+
+        assertThat(plain)
+            .isEqualTo(
+                """
+                    > Quoted line one.
+                    >
+                    > Quoted line two.
+
+                    ------------------------------
+
+                    Pass <api-surface> in config.
+                """
+                    .trimIndent()
+            )
+        assertThat(styled.stripAnsiEscapes()).isEqualTo(plain)
+    }
+
+    @Test
+    fun `renders nested and empty blockquotes, html blocks, html in links, and clamped rules`() {
+        val markdown =
+            """
+                - > One
+                  >
+                  > Two
+
+                > - > Inner one
+                >   >
+                >   > Inner two
+
+                Before
+
+                >
+
+                > >
+
+                After
+
+                <div>
+                raw block
+                </div>
+
+                See [tag <api-surface>](https://example.com) and ![icon <id>](https://example.com/i.png).
+
+                ---
+            """
+                .trimIndent()
+
+        val plain = renderMarkdownToTerminal(markdown, plainTerminal, width = 120)
+        val styled = renderMarkdownToTerminal(markdown, stylingTerminal, width = 120)
+
+        assertThat(plain)
+            .isEqualTo(
+                """
+                    - > One
+                      >
+                      > Two
+
+                    > - > Inner one
+                    >   >
+                    >   > Inner two
+
+                    Before
+
+                    >
+
+                    > >
+
+                    After
+
+                    <div>
+                    raw block
+                    </div>
+
+                    See tag <api-surface> (https://example.com) and icon <id> (https://example.com/i.png).
+
+                    ${"-".repeat(80)}
+                """
+                    .trimIndent()
+            )
+        assertThat(styled.stripAnsiEscapes()).isEqualTo(plain)
+
+        // Very narrow widths still emit at least 3 dashes.
+        assertThat(
+                renderMarkdownToTerminal(
+                    "---",
+                    plainTerminal,
+                    width = 4,
+                    initialIndent = "    ",
+                )
+            )
+            .isEqualTo("    ---")
+    }
+
+    @Test
     fun `supports distinct initialIndent and subsequentIndent across multiple blocks`() {
         val markdown =
             """

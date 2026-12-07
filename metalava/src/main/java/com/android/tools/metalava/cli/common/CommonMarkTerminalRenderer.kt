@@ -17,6 +17,7 @@
 package com.android.tools.metalava.cli.common
 
 import org.commonmark.node.AbstractVisitor
+import org.commonmark.node.BlockQuote
 import org.commonmark.node.BulletList
 import org.commonmark.node.Code
 import org.commonmark.node.Document
@@ -24,6 +25,8 @@ import org.commonmark.node.Emphasis
 import org.commonmark.node.FencedCodeBlock
 import org.commonmark.node.HardLineBreak
 import org.commonmark.node.Heading
+import org.commonmark.node.HtmlBlock
+import org.commonmark.node.HtmlInline
 import org.commonmark.node.Image
 import org.commonmark.node.IndentedCodeBlock
 import org.commonmark.node.Link
@@ -35,6 +38,7 @@ import org.commonmark.node.Paragraph
 import org.commonmark.node.SoftLineBreak
 import org.commonmark.node.StrongEmphasis
 import org.commonmark.node.Text
+import org.commonmark.node.ThematicBreak
 import org.commonmark.parser.Parser
 
 /** Shared stateless CommonMark parser instance (thread-safe per [Parser]'s contract). */
@@ -58,7 +62,10 @@ private val STRONG_STYLE = TerminalStyle(bold = true)
 /** Terminal style applied to CommonMark link labels. */
 private val LINK_STYLE = TerminalStyle(underline = true, foreground = TerminalColor.BLUE)
 
-/** Terminal style applied to secondary chrome such as language labels and fallback URLs. */
+/**
+ * Terminal style applied to secondary chrome such as language labels, fallback URLs, quote bars,
+ * and thematic breaks.
+ */
 private val DIM_STYLE = TerminalStyle(dim = true)
 
 /** Leading indent prepended to each non-empty line of a code block and its language label. */
@@ -79,6 +86,9 @@ private const val CODE_SPACE_SENTINEL = '\uE000'
 /** Minimum prose wrap width preserved even when terminal width minus indentation is narrower. */
 private const val MIN_CONTENT_WIDTH = 20
 
+/** Upper bound in columns for rendered thematic-break horizontal rules on wide terminals. */
+private const val MAX_RULE_WIDTH = 80
+
 /** Parses [markdown] using the shared thread-safe CommonMark parser. */
 internal fun parseCommonMark(markdown: String): Node = COMMONMARK_PARSER.parse(markdown)
 
@@ -87,7 +97,8 @@ internal fun parseCommonMark(markdown: String): Node = COMMONMARK_PARSER.parse(m
  *
  * Inline code retains its backtick delimiters and fenced code blocks use a two-space indent with an
  * optional dim language label (no box-drawing borders) so plain output matches ANSI-stripped styled
- * output and snippets remain easy to copy-paste.
+ * output and snippets remain easy to copy-paste. Raw HTML nodes are emitted verbatim so unescaped
+ * CLI placeholders such as `<file>` are never dropped silently.
  *
  * @param markdown CommonMark source text to format.
  * @param terminal target terminal controlling ANSI styling, OSC 8 hyperlinks, and default width.
@@ -264,6 +275,42 @@ private class BlockRenderer(
             }
             is BulletList -> renderList(node, firstPrefix, restPrefix, blankLinePrefix)
             is OrderedList -> renderList(node, firstPrefix, restPrefix, blankLinePrefix)
+            is BlockQuote -> {
+                val marker = terminal.style(DIM_STYLE, ">")
+                if (node.firstChild == null) {
+                    sb.append(nextLineIndent(firstPrefix)).append(marker)
+                    hasOutput = true
+                } else {
+                    val bar = "$marker "
+
+                    // Derive blankLinePrefix from restPrefix so enclosing list indentation and
+                    // outer quote bars are preserved without trailing spaces after the inner '>'.
+                    renderChildren(
+                        parent = node,
+                        firstPrefix = firstPrefix + bar,
+                        restPrefix = restPrefix + bar,
+                        blankLineBetween = true,
+                        blankLinePrefix = restPrefix + marker,
+                    )
+                }
+            }
+            is ThematicBreak -> {
+                val lead = nextLineIndent(firstPrefix)
+
+                // Keep at least three dashes so rules remain recognizable near the right margin.
+                val available = (width - lead.visibleLength()).coerceIn(3, MAX_RULE_WIDTH)
+                sb.append(lead).append(terminal.style(DIM_STYLE, "-".repeat(available)))
+                hasOutput = true
+            }
+            is HtmlBlock -> {
+                appendVerbatimLines(
+                    node.literal.orEmpty().trimEnd('\r', '\n'),
+                    firstPrefix,
+                    restPrefix,
+                    blankLinePrefix,
+                    style = TerminalStyle.PLAIN,
+                )
+            }
             else -> {
                 renderChildren(
                     node,
@@ -533,6 +580,10 @@ private fun renderInlines(parent: Node, terminal: Terminal, builder: TerminalSty
                     destination.isNotEmpty() -> builder.append(destination)
                 }
             }
+
+            override fun visit(htmlInline: HtmlInline) {
+                builder.append(htmlInline.literal)
+            }
         }
     var child = parent.firstChild
     while (child != null) {
@@ -577,6 +628,10 @@ private fun collectPlainText(node: Node): String = buildString {
 
             override fun visit(hardLineBreak: HardLineBreak) {
                 append(' ')
+            }
+
+            override fun visit(htmlInline: HtmlInline) {
+                append(htmlInline.literal)
             }
         }
     var child = node.firstChild
