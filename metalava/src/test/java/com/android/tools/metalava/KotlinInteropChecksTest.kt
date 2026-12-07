@@ -952,8 +952,12 @@ class KotlinInteropChecksTest : DriverTest() {
             apiLint = "", // enabled
             expectedIssues =
                 """
+                src/test/pkg/IntValue.kt:4: error: Method funNoJvmName should not define context parameters [ContextParameterDefinition]
                 src/test/pkg/IntValue.kt:4: error: Method funNoJvmName with parameter iv of value class type should use JvmName to be usable for Java clients [ValueClassUsageWithoutJvmName]
+                src/test/pkg/IntValue.kt:6: error: Method funWithJvmName should not define context parameters [ContextParameterDefinition]
+                src/test/pkg/IntValue.kt:8: error: Property valNoJvmName should not define context parameters [ContextParameterDefinition]
                 src/test/pkg/IntValue.kt:8: error: Property valNoJvmName with value class context parameter type `test.pkg.IntValue` should use `@get:JvmName` to have a usable getter for Java clients [ValueClassUsageWithoutJvmName]
+                src/test/pkg/IntValue.kt:10: error: Property valWithJvmName should not define context parameters [ContextParameterDefinition]
                 """,
             extraArguments =
                 hiddenIssues(

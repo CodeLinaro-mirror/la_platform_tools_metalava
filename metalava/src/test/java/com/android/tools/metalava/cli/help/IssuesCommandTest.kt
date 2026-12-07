@@ -92,6 +92,7 @@ Available Issues                             |  Category                        
   ConfigFieldName                            |  api_lint                         |  error
   ContextFirst                               |  api_lint                         |  error
   ContextNameSuffix                          |  api_lint                         |  error
+  ContextParameterDefinition                 |  api_lint                         |  error
   DataClassDefinition                        |  api_lint                         |  hidden
   DefaultValueChange                         |  source_compatibility_only        |  error
   Deprecated                                 |  documentation                    |  hidden

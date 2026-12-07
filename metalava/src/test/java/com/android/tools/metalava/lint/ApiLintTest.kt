@@ -1558,7 +1558,9 @@ class ApiLintTest : DriverTest() {
             // TODO(b/512120881): there should not be an error for the `okCallExtension`
             expectedIssues =
                 """
+                src/android/pkg/test.kt:4: error: Method okCall should not define context parameters [ContextParameterDefinition]
                 src/android/pkg/test.kt:5: error: Context is distinct, so it must be the first argument (method `badCall`) [ContextFirst]
+                src/android/pkg/test.kt:5: error: Method badCall should not define context parameters [ContextParameterDefinition]
                 src/android/pkg/test.kt:7: error: Context is distinct, so it must be the first argument (method `okCallExtension`) [ContextFirst]
                 src/android/pkg/test.kt:8: error: Context is distinct, so it must be the first argument (method `badCallExtension`) [ContextFirst]
                 """,
