@@ -17,6 +17,7 @@
 package com.android.tools.metalava.cli.common
 
 import com.android.tools.metalava.reporter.DefaultReportFormatter
+import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Report
 import com.android.tools.metalava.reporter.ReportFormatter
 import com.android.tools.metalava.reporter.Severity
@@ -41,6 +42,23 @@ private constructor(
 
     override fun endSeverity(builder: StringBuilder) {
         builder.append(terminal.reset())
+    }
+
+    override fun appendIssueReference(
+        builder: StringBuilder,
+        issue: Issues.Issue,
+        docUrl: String?,
+    ) {
+        if (docUrl == null || !terminal.hyperlinks) {
+            super.appendIssueReference(builder, issue, docUrl)
+            return
+        }
+        builder
+            .append(" [")
+            .append(terminal.hyperlink(issue.name, docUrl))
+            .append("] (see ")
+            .append(terminal.hyperlink(docUrl, docUrl))
+            .append(")")
     }
 
     companion object {

@@ -43,6 +43,21 @@ protected constructor(
 
     protected open fun endImportantSection(builder: StringBuilder) {}
 
+    /**
+     * Appends the trailing `[IssueName]` tag and optional documentation URL [docUrl] to [builder].
+     * Subclasses may override this hook to add terminal styling or hyperlinks.
+     */
+    protected open fun appendIssueReference(
+        builder: StringBuilder,
+        issue: Issues.Issue,
+        docUrl: String?,
+    ) {
+        builder.append(" [").append(issue.name).append("]")
+        if (docUrl != null) {
+            builder.append(" (see ").append(docUrl).append(")")
+        }
+    }
+
     override fun format(report: Report) = buildString {
         val (severity, relativePath, line, message, id) = report
         beginImportantSection(this)
@@ -73,12 +88,8 @@ protected constructor(
         append(message)
         append(severity.messageSuffix)
         id?.let<Issues.Issue, Unit> { issue ->
-            append(" [").append(issue.name).append("]")
-            if (issueDocUrlTemplate != null) {
-                append(" (see ")
-                append(issueDocUrlTemplate.replace(ISSUE_PLACEHOLDER, issue.name))
-                append(")")
-            }
+            val docUrl = issueDocUrlTemplate?.replace(ISSUE_PLACEHOLDER, issue.name)
+            appendIssueReference(this, issue, docUrl)
         }
     }
 
