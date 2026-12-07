@@ -17,8 +17,17 @@
 package com.android.tools.metalava.model.source.markdown
 
 import com.android.tools.metalava.model.source.doc.DocCommentContext
+import com.android.tools.metalava.model.source.doc.JavadocContentPrinter
+import com.android.tools.metalava.model.source.doc.LabeledRefTagData
+import com.android.tools.metalava.model.source.doc.TagTypes
+import com.android.tools.metalava.model.source.javadoc.JavadocContent
+import com.android.tools.metalava.model.source.javadoc.JavadocContentList
+import com.android.tools.metalava.model.source.javadoc.JavadocContentVisitor
+import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
+import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.markdown.GfmTableBlock.TableAlignment
 import java.io.PrintWriter
+import java.io.StringWriter
 import java.util.Locale
 import org.commonmark.node.BlockQuote
 import org.commonmark.node.BulletList
@@ -55,6 +64,8 @@ import org.commonmark.node.ThematicBreak
  *   `javadoc`'s `-heading` / `-headingN` suffix, and leaving raw HTML `<h1>`–`<h6>` untouched).
  * - GFM-style `align="left|center|right"` table cell attributes (intentionally emitted rather than
  *   JDK 23 `javadoc`'s `style="text-align:..."` for GFM/Doclava/Dackka compatibility).
+ * - Native `{@...}` Javadoc inline tag rendering with unmatched-brace escaping inside labels and
+ *   URI fragments.
  */
 internal class MarkdownHtmlPrinter(
     /** The [PrintWriter] to which the rendered HTML is written. */
@@ -66,6 +77,10 @@ internal class MarkdownHtmlPrinter(
     /** Heading IDs already emitted in the enclosing doc comment (shared for deduplication). */
     private val usedHeadingIds: MutableSet<String> = HashSet(),
 ) {
+    /** Resolved reference name of the enclosing class for formatting member links, or `null`. */
+    private val containingClassName: String?
+        get() = context.containingClassItem?.let { context.resolveClassReferenceName(it) }
+
     /**
      * Render [markdown] as HTML and write it to [writer] with Javadoc `" * "` / `" *"` margin
      * prefixes on every line break.
@@ -366,10 +381,151 @@ internal class MarkdownHtmlPrinter(
             is HardLineBreak -> {
                 sb.append("<br />\n")
             }
-            // Javadoc inline tags and JEP 467 code reference links are rendered in follow-up
-            // commits.
-            is CodeReferenceNode,
-            is JavadocInlineTagNode -> Unit
+            // JEP 467 code reference links are rendered in the next commit.
+            is CodeReferenceNode -> Unit
+            is JavadocInlineTagNode -> {
+                renderInlineTag(inline.inlineTag, sb)
+            }
+        }
+    }
+
+    /**
+     * Render [tagData] either as `ERROR[<reason>: <ref><label>]` (when invalid) or as `{@<tagName>
+     * <formattedRef><label>}` (falling back to the default label when [hasExplicitLabel] is
+     * `false`).
+     *
+     * [appendLabel] receives `forError = true` inside `ERROR[...]` and `forError = false` inside
+     * `{@...}` so callers can escape braces appropriately.
+     */
+    private inline fun renderLabeledRefTag(
+        tagData: LabeledRefTagData,
+        tagName: String,
+        sb: StringBuilder,
+        hasExplicitLabel: Boolean,
+        appendLabel: (forError: Boolean) -> Unit,
+    ) {
+        val invalid = tagData.invalidCheckResult
+        if (invalid != null) {
+            sb.append("ERROR[").append(invalid.reasonLabel).append(": ")
+            appendHtmlEscaped(tagData.effectiveSourceReference, sb)
+            if (hasExplicitLabel) {
+                appendLabel(true)
+            }
+            sb.append(']')
+            return
+        }
+
+        val containingClass = containingClassName
+        val formattedRef = sanitizeTargetReference(tagData.formatTargetReference(containingClass))
+        sb.append("{@").append(tagName).append(' ').append(formattedRef)
+        if (hasExplicitLabel) {
+            appendLabel(false)
+        } else {
+            val defaultLabel = tagData.defaultLabelForReference(containingClass)
+            if (defaultLabel != null) {
+                sb.append(' ')
+                appendJavadocTextBraces(
+                    defaultLabel,
+                    sb,
+                    escapeBraces = true,
+                )
+            }
+        }
+        sb.append('}')
+    }
+
+    /** Render a native Javadoc [inlineTag] into [sb]. */
+    private fun renderInlineTag(
+        inlineTag: JavadocInlineTag,
+        sb: StringBuilder,
+    ) {
+        val tagType = inlineTag.tagType
+        if (tagType == TagTypes.CODE || tagType == TagTypes.LITERAL) {
+            val rawText = (inlineTag.content as? JavadocText)?.contents.orEmpty()
+            sb.append("{@").append(tagType.name)
+            if (rawText.isNotEmpty()) {
+                if (!rawText.startsWith('\n') && !rawText.startsWith('\r')) sb.append(' ')
+                sb.append(rawText)
+            }
+            sb.append('}')
+            return
+        }
+
+        val tagData = inlineTag.tagData
+        if (tagData is LabeledRefTagData) {
+            renderLabeledRefTag(
+                tagData = tagData,
+                tagName = tagType.name,
+                sb = sb,
+                hasExplicitLabel = inlineTag.content != null,
+            ) { forError ->
+                appendInlineTagContentWithSpace(
+                    inlineTag.content,
+                    sb,
+                    escapeBraces = !forError,
+                )
+            }
+            return
+        }
+
+        if (tagData != null) {
+            val sw = StringWriter()
+            val printer = JavadocContentPrinter(PrintWriter(sw), context)
+            tagData.printTagContents(printer, inlineTag.content)
+            val body = stripJavadocMarginPrefixes(sw.toString())
+            sb.append("{@").append(tagType.name)
+            appendJavadocTextBraces(body, sb, escapeBraces = true)
+            sb.append('}')
+            return
+        }
+
+        sb.append("{@").append(tagType.name)
+        appendInlineTagContentWithSpace(inlineTag.content, sb, escapeBraces = true)
+        sb.append('}')
+    }
+
+    /**
+     * Append inline tag [content] to [sb], prefixing `' '` unless it begins with a line break.
+     *
+     * @param escapeBraces when `true`, escapes unmatched `'{'` and `'}'` in [JavadocText] and
+     *   [JavadocContentList] output so balanced nested `{@...}` tags stay intact without
+     *   unbalancing the enclosing tag.
+     */
+    private fun appendInlineTagContentWithSpace(
+        content: JavadocContent?,
+        sb: StringBuilder,
+        escapeBraces: Boolean,
+    ) {
+        content ?: return
+        val startLen = sb.length
+        appendInlineTagContent(content, sb, escapeBraces = escapeBraces)
+        if (sb.length > startLen && sb[startLen] != '\n' && sb[startLen] != '\r') {
+            sb.insert(startLen, ' ')
+        }
+    }
+
+    /** Append inline tag [content] recursively to [sb] without inserting a leading space. */
+    private fun appendInlineTagContent(
+        content: JavadocContent,
+        sb: StringBuilder,
+        escapeBraces: Boolean,
+    ) {
+        when (content) {
+            is JavadocText -> {
+                appendJavadocTextBraces(
+                    content.contents,
+                    sb,
+                    escapeBraces = escapeBraces,
+                )
+            }
+            is JavadocInlineTag -> {
+                renderInlineTag(content, sb)
+            }
+            is JavadocContentList -> {
+                for (child in content.contents) {
+                    appendInlineTagContent(child, sb, escapeBraces = escapeBraces)
+                }
+            }
         }
     }
 
@@ -473,9 +629,46 @@ internal class MarkdownHtmlPrinter(
                     is SoftLineBreak,
                     is HardLineBreak -> sb.append(' ')
                     is HtmlInline,
-                    is CodeReferenceNode,
-                    is JavadocInlineTagNode -> Unit
+                    is CodeReferenceNode -> Unit
+                    is JavadocInlineTagNode -> appendInlineTagPlainText(inline.inlineTag, sb)
                     else -> appendPlainText(inline, sb)
+                }
+            }
+        }
+
+        /** Append plain text extracted from [content] to [sb]. */
+        private fun appendContentPlainText(content: JavadocContent, sb: StringBuilder) {
+            content.accept(
+                object : JavadocContentVisitor<Unit> {
+                    override fun visit(list: JavadocContentList) {
+                        for (child in list.contents) {
+                            child.accept(this)
+                        }
+                    }
+
+                    override fun visit(inlineTag: JavadocInlineTag) {
+                        appendInlineTagPlainText(inlineTag, sb)
+                    }
+
+                    override fun visit(text: JavadocText) {
+                        sb.append(text.contents)
+                    }
+                }
+            )
+        }
+
+        /**
+         * Append plain text extracted from [tag] to [sb], falling back to the raw reference text
+         * for unlabeled [LabeledRefTagData] tags.
+         */
+        private fun appendInlineTagPlainText(tag: JavadocInlineTag, sb: StringBuilder) {
+            val content = tag.content
+            if (content != null) {
+                appendContentPlainText(content, sb)
+            } else {
+                val tagData = tag.tagData
+                if (tagData is LabeledRefTagData) {
+                    sb.append(tagData.effectiveSourceReference)
                 }
             }
         }
@@ -492,6 +685,85 @@ internal class MarkdownHtmlPrinter(
                 }
             }
         }
+
+        /**
+         * Append Javadoc-originated [text] to [sb], escaping unmatched `'{'` and `'}'` as `&#123;`
+         * and `&#125;` when [escapeBraces] is `true` so balanced nested `{@...}` tags stay intact.
+         */
+        private fun appendJavadocTextBraces(
+            text: String,
+            sb: StringBuilder,
+            escapeBraces: Boolean,
+        ) {
+            if (text.isEmpty()) return
+            val unmatchedBraces = if (escapeBraces) findUnmatchedBraceIndices(text) else null
+            if (unmatchedBraces == null) {
+                sb.append(text)
+                return
+            }
+            for (i in text.indices) {
+                val c = text[i]
+                if (unmatchedBraces[i]) {
+                    sb.append(if (c == '{') "&#123;" else "&#125;")
+                } else {
+                    sb.append(c)
+                }
+            }
+        }
+
+        /**
+         * Percent-encode `'{'` and `'}'` anywhere in a `{@link}` / `{@linkplain}` target reference
+         * (including URI fragments after `"##"` and unresolved or malformed targets), because
+         * `javadoc` does not decode HTML entities inside link targets.
+         */
+        private fun sanitizeTargetReference(reference: String): String {
+            if ('{' !in reference && '}' !in reference) return reference
+            val sb = StringBuilder(reference.length + 6)
+            for (c in reference) {
+                when (c) {
+                    '{' -> sb.append("%7B")
+                    '}' -> sb.append("%7D")
+                    else -> sb.append(c)
+                }
+            }
+            return sb.toString()
+        }
+
+        /**
+         * Return a boolean mask marking unmatched `'{'` and `'}'` indices in [text], or `null` when
+         * all braces are balanced.
+         */
+        private fun findUnmatchedBraceIndices(text: String): BooleanArray? {
+            if ('{' !in text && '}' !in text) return null
+            val unmatched = BooleanArray(text.length)
+            val openStack = ArrayList<Int>()
+            var hasUnmatched = false
+            for (i in text.indices) {
+                when (text[i]) {
+                    '{' -> openStack.add(i)
+                    '}' -> {
+                        if (openStack.isNotEmpty()) {
+                            openStack.removeAt(openStack.lastIndex)
+                        } else {
+                            unmatched[i] = true
+                            hasUnmatched = true
+                        }
+                    }
+                }
+            }
+            for (openIndex in openStack) {
+                unmatched[openIndex] = true
+                hasUnmatched = true
+            }
+            return if (hasUnmatched) unmatched else null
+        }
+
+        /**
+         * Strip `" *"` margin prefixes inserted by [JavadocContentPrinter.visit] after `\n` line
+         * breaks without dropping intentional leading spaces or standalone-`\r` literal text.
+         */
+        private fun stripJavadocMarginPrefixes(text: String): String =
+            if ("\n *" in text) text.replace("\n *", "\n") else text
 
         /**
          * Percent-encode a decoded URL destination per CommonMark 0.30 (`cmark` / RFC 3986),

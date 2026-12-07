@@ -16,12 +16,31 @@
 
 package com.android.tools.metalava.model.source.markdown
 
+import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
 import com.android.tools.metalava.model.source.doc.BaseDocCommentTest
+import com.android.tools.metalava.model.source.doc.ClassReference
+import com.android.tools.metalava.model.source.doc.DocCommentContext
+import com.android.tools.metalava.model.source.doc.FieldReference
+import com.android.tools.metalava.model.source.doc.JavadocContentPrinter
+import com.android.tools.metalava.model.source.doc.LabeledRefTagData
+import com.android.tools.metalava.model.source.doc.TagData
+import com.android.tools.metalava.model.source.doc.TagTypes
 import com.android.tools.metalava.model.source.doc.TestDocCommentContext
+import com.android.tools.metalava.model.source.doc.UriFragmentReference
+import com.android.tools.metalava.model.source.javadoc.JavadocContent
+import com.android.tools.metalava.model.source.javadoc.JavadocContentList
+import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
+import com.android.tools.metalava.model.source.javadoc.JavadocText
 import java.io.PrintWriter
 import java.io.StringWriter
 import kotlin.test.assertEquals
+import org.commonmark.node.Document
+import org.commonmark.node.Node
+import org.commonmark.node.Paragraph
 import org.junit.Test
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
 
 class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
     private fun parseAndPrint(
@@ -210,6 +229,97 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
     }
 
     @Test
+    fun `sanitizes braces before fragment marker and renders JavadocContentList directly`() {
+        assertEquals(
+            "{@link Foo%7Bbar label&#125;}",
+            parseAndPrint(
+                "/// {@link Foo{bar label}",
+                expectedIssues =
+                    """
+                        1:5: unclosed inline '@link' tag [UnclosedInlineTag]
+                        1:12: Malformed reference `Foo{bar` [MalformedDocReference]
+                    """,
+            ),
+        )
+        assertEquals(
+            "{@link Foo%7Bbar}",
+            parseAndPrint(
+                "/// {@link Foo{bar",
+                expectedIssues =
+                    """
+                        1:5: unclosed inline '@link' tag [UnclosedInlineTag]
+                        1:12: Malformed reference `Foo{bar` [MalformedDocReference]
+                    """,
+            ),
+        )
+        assertEquals(
+            "{@link Foo%7Bbar##baz label&#125;}",
+            parseAndPrint(
+                "/// {@link Foo{bar##baz label}",
+                expectedIssues =
+                    """
+                        1:5: unclosed inline '@link' tag [UnclosedInlineTag]
+                        1:12: Malformed reference `Foo{bar##baz` [MalformedDocReference]
+                    """,
+            ),
+        )
+
+        val context = createDocContext("")
+        fun printSummary(vararg items: JavadocContent): String {
+            val content =
+                paragraphContent(
+                    JavadocInlineTagNode(
+                        JavadocInlineTag(
+                            TagTypes.tagTypeOf("summary"),
+                            null,
+                            JavadocContentList(items.toList()),
+                        ),
+                        0..0,
+                        null,
+                    )
+                )
+            val sw = StringWriter()
+            PrintWriter(sw).use { writer -> MarkdownHtmlPrinter(writer, context).print(content) }
+            return sw.toString()
+        }
+
+        // Preserve leading indentation after `\n`, literal `* ` after standalone `\r`, and omit
+        // the separating space before leading `\r`.
+        assertEquals("{@summary a\n *  b.}", printSummary(JavadocText("a\n b"), JavadocText(".")))
+        assertEquals(
+            "{@summary a\r *  * keep.}",
+            printSummary(JavadocText("a\r * keep"), JavadocText(".")),
+        )
+        assertEquals(
+            "{@summary\r * label.}",
+            printSummary(JavadocText("\rlabel"), JavadocText(".")),
+        )
+
+        // Nested inline tags in JavadocContentList go through
+        // renderInlineTag/sanitizeTargetReference.
+        val nestedLink =
+            JavadocInlineTag(
+                TagTypes.tagTypeOf("link"),
+                LabeledRefTagData(
+                    "link",
+                    "Foo##a}b",
+                    UriFragmentReference("resolved.Foo", "a}b"),
+                ),
+                JavadocText("lbl"),
+            )
+        assertEquals(
+            "{@summary {@link resolved.Foo##a%7Db lbl}.}",
+            printSummary(nestedLink, JavadocText(".")),
+        )
+
+        // Heading slugs extract plain text from inline tags.
+        assertEquals(
+            "<h2 id=\"title-foo\">Title {@code foo}</h2>",
+            parseAndPrint("/// # Title {@code foo}")
+        )
+    }
+
+    @Test
     fun `renders GFM pipe tables with alignments and header-only tables`() {
         assertEquals(
             """
@@ -275,6 +385,257 @@ class MarkdownHtmlPrinterTest : BaseDocCommentTest() {
                 """
                     /// See [*here*](<https://example.com/a b[1]?x=1&y=2> "My \"title\""), ![*alt* `text`](/img/a%20b.png "pic"), <a@b.com>, and &mdash; \<tag\>.
                 """
+            ),
+        )
+    }
+
+    @Test
+    fun `preserves single-line code and literal inline tags starting with at-sign`() {
+        assertEquals(
+            "Uses {@code @Nullable} and {@literal @Deprecated}.",
+            parseAndPrint(
+                """
+                    /// Uses {@code @Nullable} and {@literal @Deprecated}.
+                """
+            ),
+        )
+    }
+
+    @Test
+    fun `escapes unmatched braces in inline tag content and URI fragments`() {
+        assertEquals(
+            "{@link resolved.Foo a &#123; b}",
+            parseAndPrint(
+                """
+                    /// {@link Foo a { b
+                """,
+                expectedIssues =
+                    """
+                        1:5: unclosed inline '@link' tag [UnclosedInlineTag]
+                    """,
+            ),
+        )
+        assertEquals(
+            "{@linkplain resolved.Foo a {@code x} b}",
+            parseAndPrint(
+                """
+                    /// {@linkplain Foo a {@code x} b}
+                """
+            ),
+        )
+
+        // `JavadocContentList` escapes unmatched `}` while preserving balanced `{@code x}`.
+        val context = createDocContext("")
+        fun printAst(content: MarkdownContent): String {
+            val sw = StringWriter()
+            PrintWriter(sw).use { writer -> MarkdownHtmlPrinter(writer, context).print(content) }
+            return sw.toString()
+        }
+
+        val listContent =
+            paragraphContent(
+                JavadocInlineTagNode(
+                    JavadocInlineTag(
+                        TagTypes.tagTypeOf("summary"),
+                        null,
+                        JavadocContentList(
+                            listOf(
+                                JavadocText("a } b "),
+                                JavadocInlineTag(
+                                    TagTypes.CODE,
+                                    null,
+                                    JavadocText("x"),
+                                ),
+                            )
+                        ),
+                    ),
+                    0..0,
+                    null,
+                )
+            )
+        assertEquals("{@summary a &#125; b {@code x}}", printAst(listContent))
+
+        // URI fragment braces are percent-encoded in target references.
+        assertEquals(
+            "{@link resolved.Foo##a%7Bb%7D label}",
+            parseAndPrint(
+                """
+                    /// {@link Foo##a{b} label}
+                """
+            ),
+        )
+    }
+
+    @Test
+    fun `renders invalid refs, default labels, containing-class qualification, and custom tagData`() {
+        val baseCtx = createDocContext("")
+        fun printAst(content: MarkdownContent, context: DocCommentContext = baseCtx): String {
+            val sw = StringWriter()
+            PrintWriter(sw).use { writer -> MarkdownHtmlPrinter(writer, context).print(content) }
+            return sw.toString()
+        }
+
+        // Invalid references render as `ERROR[<reason>: ...]` with and without an explicit label,
+        // and HTML-escape `effectiveSourceReference`.
+        val hiddenTagData =
+            LabeledRefTagData(
+                "link",
+                "Hidden",
+                ClassReference("resolved.Hidden", ReferenceCheckResult.Hidden(true)),
+            )
+        assertEquals(
+            "ERROR[hidden: Hidden]",
+            printAst(
+                paragraphContent(
+                    JavadocInlineTagNode(
+                        JavadocInlineTag(TagTypes.tagTypeOf("link"), hiddenTagData, null),
+                        0..0,
+                        null,
+                    )
+                )
+            ),
+        )
+        assertEquals(
+            "ERROR[hidden: Hidden see more]",
+            printAst(
+                paragraphContent(
+                    JavadocInlineTagNode(
+                        JavadocInlineTag(
+                            TagTypes.tagTypeOf("link"),
+                            hiddenTagData,
+                            JavadocText("see more"),
+                        ),
+                        0..0,
+                        null,
+                    )
+                )
+            ),
+        )
+
+        val escapedInvalidTag =
+            JavadocInlineTag(
+                TagTypes.tagTypeOf("link"),
+                LabeledRefTagData(
+                    "link",
+                    """A<B>&"C"""",
+                    ClassReference("resolved.Hidden", ReferenceCheckResult.Hidden(true)),
+                ),
+                null,
+            )
+        assertEquals(
+            "ERROR[hidden: A&lt;B&gt;&amp;&quot;C&quot;]",
+            printAst(paragraphContent(JavadocInlineTagNode(escapedInvalidTag, 0..0, null))),
+        )
+
+        // Unlabeled resolved `{@link Foo}` synthesizes default label `Foo`; inside
+        // `resolved.Owner`,
+        // `Owner#bar` relativizes to `#bar` with default label `Owner.bar` using
+        // `containingClassName`, while `#bar` omits a redundant default label.
+        assertEquals("{@link resolved.Foo Foo}", parseAndPrint("/// {@link Foo}"))
+        val ownerClass =
+            mock<ClassItem>(stubOnly = true) { on { qualifiedName } doReturn "resolved.Owner" }
+        val ownerCtx =
+            object : DocCommentContext by baseCtx {
+                override val containingClassItem: ClassItem = ownerClass
+            }
+        val memberRef = FieldReference("resolved.Owner", "bar")
+        val qualifiedMemberTag =
+            JavadocInlineTag(
+                TagTypes.tagTypeOf("link"),
+                LabeledRefTagData("link", "Owner#bar", memberRef),
+                null,
+            )
+        assertEquals(
+            "{@link resolved.Owner#bar Owner.bar}",
+            printAst(paragraphContent(JavadocInlineTagNode(qualifiedMemberTag, 0..0, null))),
+        )
+        assertEquals(
+            "{@link #bar Owner.bar}",
+            printAst(
+                paragraphContent(JavadocInlineTagNode(qualifiedMemberTag, 0..0, null)),
+                ownerCtx,
+            ),
+        )
+        val relativeMemberTag =
+            JavadocInlineTag(
+                TagTypes.tagTypeOf("link"),
+                LabeledRefTagData("link", "#bar", memberRef),
+                null,
+            )
+        assertEquals(
+            "{@link #bar}",
+            printAst(
+                paragraphContent(JavadocInlineTagNode(relativeMemberTag, 0..0, null)),
+                ownerCtx,
+            ),
+        )
+
+        // Custom non-LabeledRefTagData `TagData` delegates through `printTagContents`, strips
+        // `JavadocContentPrinter`'s `" *"` margin prefixes before re-applying Markdown margins, and
+        // escapes unmatched braces.
+        val customTagData =
+            object : TagData {
+                override fun printTagContents(
+                    contentPrinter: JavadocContentPrinter,
+                    content: JavadocContent?,
+                ) {
+                    contentPrinter.print(content, addLeadingSpaceIfNeeded = true)
+                }
+            }
+        val customTag =
+            JavadocInlineTag(
+                TagTypes.tagTypeOf("custom"),
+                customTagData,
+                JavadocText("line1\nline2\n\nline3 }"),
+            )
+        assertEquals(
+            "{@custom line1\n * line2\n *\n * line3 &#125;}",
+            printAst(paragraphContent(JavadocInlineTagNode(customTag, 0..0, null))),
+        )
+    }
+
+    @Test
+    fun `extracts plain text for unlabeled and labeled inline ref tags in image alt`() {
+        assertEquals(
+            """<img src="img.png" alt="alt Foo and custom" />""",
+            parseAndPrint("/// ![alt {@link Foo} and {@link Foo custom}](img.png)"),
+        )
+    }
+
+    private fun paragraphContent(vararg inlines: Node): MarkdownContent {
+        val doc = Document()
+        val p = Paragraph()
+        for (inline in inlines) p.appendChild(inline)
+        doc.appendChild(p)
+        return MarkdownContent(document = doc, expandedSource = "")
+    }
+
+    @Test
+    fun `omits trailing space before leading carriage return in code and JavadocText tags`() {
+        val context = createDocContext("")
+        fun printTag(tag: JavadocInlineTag): String {
+            val content = paragraphContent(JavadocInlineTagNode(tag, 0..0, null))
+            val sw = StringWriter()
+            PrintWriter(sw).use { writer -> MarkdownHtmlPrinter(writer, context).print(content) }
+            return sw.toString()
+        }
+
+        assertEquals(
+            "{@code\r * int x = 1;}",
+            printTag(JavadocInlineTag(TagTypes.CODE, null, JavadocText("\rint x = 1;"))),
+        )
+        assertEquals(
+            "{@literal\r * text}",
+            printTag(JavadocInlineTag(TagTypes.LITERAL, null, JavadocText("\rtext"))),
+        )
+        assertEquals(
+            "{@link resolved.Foo\r * label}",
+            printTag(
+                JavadocInlineTag(
+                    TagTypes.tagTypeOf("link"),
+                    LabeledRefTagData("link", "Foo", ClassReference("resolved.Foo")),
+                    JavadocText("\rlabel"),
+                )
             ),
         )
     }
