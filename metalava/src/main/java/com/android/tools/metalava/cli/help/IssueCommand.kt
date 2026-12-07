@@ -18,6 +18,7 @@ package com.android.tools.metalava.cli.help
 
 import com.android.tools.metalava.cli.common.Terminal
 import com.android.tools.metalava.cli.common.TerminalColor
+import com.android.tools.metalava.cli.common.formatKeyValueGrid
 import com.android.tools.metalava.cli.common.formatSeverityLabel
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
@@ -73,21 +74,15 @@ internal fun formatIssueHelp(
     val reset = terminal.reset()
 
     // 1. Header & metadata block.
-    val header = buildString {
-        append(headingStyle).append(issue.name).append(reset).append("\n")
-        append("  ").append(terminal.bold("Category:")).append("         ")
-        append("${issue.category.description} (${issue.category.id})\n")
-        append("  ").append(terminal.bold("Default Severity:")).append(" ")
-        append(formatSeverityLabel(issue.defaultLevel, terminal))
-        issue.parent?.let { parent ->
-            append("\n  ").append(terminal.bold("Inherits From:")).append("    ")
-            append(parent.name)
-        }
+    val metadataRows = buildList {
+        add(terminal.bold("Category:") to "${issue.category.description} (${issue.category.id})")
+        add(terminal.bold("Default Severity:") to formatSeverityLabel(issue.defaultLevel, terminal))
+        issue.parent?.let { parent -> add(terminal.bold("Inherits From:") to parent.name) }
         issue.guidelineUrl?.let { url ->
-            append("\n  ").append(terminal.bold("API Guideline:")).append("    ")
-            append(urlStyle).append(url).append(reset)
+            add(terminal.bold("API Guideline:") to "$urlStyle$url$reset")
         }
     }
+    val header = "$headingStyle${issue.name}$reset\n${formatKeyValueGrid(metadataRows)}"
     sections.add(header)
 
     // 2. Summary sentence.
