@@ -130,7 +130,7 @@ internal open class MetalavaHelpFormatter(
     }
 
     /** Formats and appends the usage line to this builder. */
-    private fun StringBuilder.addUsage(
+    protected fun StringBuilder.addUsage(
         parameters: List<ParameterHelp>,
         programName: String,
     ) {
@@ -181,7 +181,7 @@ internal open class MetalavaHelpFormatter(
     }
 
     /** Formats and appends the prolog text, if non-empty. */
-    private fun StringBuilder.addProlog(prolog: String) {
+    protected fun StringBuilder.addProlog(prolog: String) {
         if (prolog.isNotEmpty()) {
             append("\n\n")
             wrapHelpText(
