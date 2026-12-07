@@ -19,10 +19,12 @@ package com.android.tools.metalava.model.source.markdown
 import com.android.tools.metalava.model.api.flags.ApiFlagAction
 import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.source.doc.BaseDocCommentTest
+import com.android.tools.metalava.model.source.doc.LabeledRefTagType
 import com.android.tools.metalava.model.source.doc.TestDocCommentContext
 import com.android.tools.metalava.model.source.javadoc.FlagStateSpan
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -641,6 +643,111 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
     // -------------------------------------------------------------------------
     // Regression tests for JEP 467 code reference links
     // -------------------------------------------------------------------------
+
+    @Test
+    fun `pre-validates JEP 467 reference parameter lists without throwing or emitting diagnostics`() {
+        val (proseDoc, proseCtx) =
+            parseMarkdown(
+                """
+                    /// See [foo(@bar)] [foo(@bar((a)] [foo(List<int>)] [foo(? extends int)]
+                    /// [foo(List<? extends int>)] [foo(?)] [foo(bar? baz)] [foo(int! baz)]
+                    /// [O(1)] [foo("x")] [foo('x')] [foo(a\[)] [foo(void)] [foo(true)]
+                    /// [foo(false)] [foo(null)] [foo(for example)] [foo(if true)] [foo(default)]
+                    /// [foo(this)] [foo(class)] [foo(int) extra] [foo(a(b))].
+                """
+            )
+        val proseP = assertIs<Paragraph>(proseDoc.document.childList().single())
+        assertEquals(
+            emptyList(),
+            proseP.childList().filterIsInstance<CodeReferenceNode>(),
+        )
+        assertEquals(emptyList(), proseCtx.checkedReferences)
+
+        // Valid primitive, array, varargs, empty, and URI-fragment-with-paren links still resolve.
+        val (validDoc, _) =
+            parseMarkdown(
+                """
+                    /// [Foo#bar()] [Foo#bar(boolean, byte, short, int, long, char, float, double)]
+                    /// [Foo#bar(int\[\]... args)] [label][Foo##section(1)]
+                """
+            )
+        val validP = assertIs<Paragraph>(validDoc.document.childList().single())
+        val refs = validP.childList().filterIsInstance<CodeReferenceNode>()
+        assertEquals(4, refs.size)
+        assertEquals(ReferenceLinkForm.FULL, refs[3].form)
+        assertEquals("resolved.Foo##section(1)", refs[3].tagData.formatTargetReference(null))
+
+        val validRefs =
+            listOf(
+                "Foo#bar()",
+                "Foo#bar( )",
+                "Foo#bar(List<int[]>)",
+                "Foo#bar(List<? extends int[]>)",
+                "Foo#bar(List<?>)",
+                "Foo#bar(List<? super String>)",
+                "Foo#bar(Outer<A>.Inner<B>[] arg)",
+                "Foo#bar(java.util.Map<String, ? extends List<int[][]>> map)",
+                "Foo#bar(int[]...)",
+                "Foo#bar(int[]... args)",
+                "Foo##section(1)",
+            )
+        val parseCtx = createDocContext("")
+        for (ref in validRefs) {
+            assertTrue(CommonMarkParser.hasValidReferenceParameterList(ref), "expected valid: $ref")
+            assertNotNull(
+                LabeledRefTagType.parseReference(ref, parseCtx.docTypeParser),
+                "expected parseReference to succeed: $ref",
+            )
+        }
+        assertJavadocParserIssues("")
+        assertTrue(
+            CommonMarkParser.hasValidReferenceParameterList(
+                "Foo#bar(${"A<".repeat(32)}T${">".repeat(32)})"
+            )
+        )
+
+        val invalidRefs =
+            listOf(
+                "foo(@bar)",
+                "foo(@bar((a)",
+                "foo(List<int>)",
+                "foo(? extends int)",
+                "foo(List<? extends int>)",
+                "foo(?)",
+                "foo(bar? baz)",
+                "foo(int! baz)",
+                "O(1)",
+                "foo(\"x\")",
+                "foo('x')",
+                "foo(a[)",
+                "foo(void)",
+                "foo(void[])",
+                "foo(true)",
+                "foo(false)",
+                "foo(null)",
+                "foo(for example)",
+                "foo(if x)",
+                "foo(default)",
+                "foo(this)",
+                "foo(class)",
+                "foo(int for)",
+                "foo(int... a, int b)",
+                "foo(int...[])",
+                "foo(List<int...>)",
+                "foo(List<>)",
+                "foo(List<String)",
+                "foo(int) trailing",
+                "foo(a(b))",
+                "(int)",
+                "Foo#bar(${"A<".repeat(33)}T${">".repeat(33)})",
+            )
+        for (ref in invalidRefs) {
+            assertFalse(
+                CommonMarkParser.hasValidReferenceParameterList(ref),
+                "expected invalid: $ref",
+            )
+        }
+    }
 
     @Test
     fun `intersects FlagStateSpans across non-contiguous blockquote buffers for JEP 467 links`() {

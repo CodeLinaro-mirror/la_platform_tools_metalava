@@ -777,6 +777,9 @@ internal object CommonMarkParser {
 
             val unescapedRef = unescapeReferenceBrackets(rawRefLabel).trim().collapseSpaces()
             if (unescapedRef.isEmpty()) return LinkResult.none()
+            if ('(' in unescapedRef && !hasValidReferenceParameterList(unescapedRef)) {
+                return LinkResult.none()
+            }
 
             val parsedRef =
                 LabeledRefTagType.parseReference(unescapedRef, state.context.docTypeParser)
@@ -1171,5 +1174,277 @@ internal object CommonMarkParser {
             }
         }
         return sb.toString()
+    }
+
+    /** Java primitive type keywords allowed as standalone or array parameter types. */
+    private val PRIMITIVE_TYPE_NAMES =
+        setOf("boolean", "byte", "short", "int", "long", "char", "float", "double")
+
+    /**
+     * Non-primitive JLS §3.9 reserved keywords and boolean/null literals rejected as Java type
+     * names, qualified type segments, or parameter names.
+     */
+    private val INVALID_TYPE_NAMES =
+        setOf(
+            "abstract",
+            "assert",
+            "break",
+            "case",
+            "catch",
+            "class",
+            "const",
+            "continue",
+            "default",
+            "do",
+            "else",
+            "enum",
+            "extends",
+            "false",
+            "final",
+            "finally",
+            "for",
+            "goto",
+            "if",
+            "implements",
+            "import",
+            "instanceof",
+            "interface",
+            "native",
+            "new",
+            "null",
+            "package",
+            "private",
+            "protected",
+            "public",
+            "return",
+            "static",
+            "strictfp",
+            "super",
+            "switch",
+            "synchronized",
+            "this",
+            "throw",
+            "throws",
+            "transient",
+            "true",
+            "try",
+            "void",
+            "volatile",
+            "while",
+        )
+
+    /** Maximum nested `<...>` depth accepted by [ReferenceParameterListValidator]. */
+    private const val MAX_TYPE_ARGUMENT_DEPTH = 32
+
+    /** Result of `parseType` indicating no trailing array or varargs suffix. */
+    private const val DIMS_NONE = 0
+
+    /** Result of `parseType` indicating one or more trailing `[]` dimensions. */
+    private const val DIMS_ARRAY = 1
+
+    /** Result of `parseType` indicating a trailing `...` varargs suffix. */
+    private const val DIMS_VARARGS = 2
+
+    /**
+     * Return `true` if [ref] either has no parameter list (including when `(` only appears inside a
+     * `##fragment` URI fragment) or has a parenthesized parameter list matching Java doc-reference
+     * type syntax accepted without exceptions or diagnostics by `DocTypeParser`.
+     */
+    internal fun hasValidReferenceParameterList(ref: String): Boolean {
+        val openParen = ref.indexOf('(')
+        if (openParen < 0) return true
+
+        // Ignore `(` inside a `##fragment` URI fragment (never passed to `DocTypeParser`).
+        val uriFragment = ref.indexOf("##")
+        if (uriFragment in 0 until openParen) return true
+        if (openParen == 0) return false
+        return ReferenceParameterListValidator(ref, openParen + 1).validate()
+    }
+
+    /**
+     * Zero-exception, side-effect-free recursive-descent validator for the `(<params>)` suffix of a
+     * candidate JEP 467 Java doc reference.
+     */
+    private class ReferenceParameterListValidator(
+        /** Unescaped, whitespace-collapsed JEP 467 candidate reference string. */
+        private val ref: String,
+
+        /** Current read offset in [ref], initialized immediately after the opening `(`. */
+        private var pos: Int,
+    ) {
+        /** Cached length of [ref]. */
+        private val len = ref.length
+
+        /** Validate from just after `(` through the closing `)` at the end of [ref]. */
+        fun validate(): Boolean {
+            skipSpaces()
+            if (pos < len && ref[pos] == ')') {
+                return pos + 1 == len
+            }
+            while (true) {
+                val dims =
+                    parseType(
+                        allowPrimitive = true,
+                        allowWildcard = false,
+                        allowVarargs = true,
+                        depth = 0,
+                    )
+                if (dims < 0) return false
+
+                // Optional parameter name (e.g. `int count`, `String... args`).
+                val paramName = readIdentifier()
+                if (paramName != null) {
+                    if (paramName in INVALID_TYPE_NAMES || paramName in PRIMITIVE_TYPE_NAMES) {
+                        return false
+                    }
+                    skipSpaces()
+                }
+
+                // Varargs must be the final parameter.
+                if (dims == DIMS_VARARGS) break
+                if (pos < len && ref[pos] == ',') {
+                    pos++
+                    skipSpaces()
+                } else {
+                    break
+                }
+            }
+            return pos < len && ref[pos] == ')' && pos + 1 == len
+        }
+
+        /**
+         * Parse one Java type (or wildcard when [allowWildcard] is `true`).
+         *
+         * Returns `-1` if invalid, [DIMS_NONE] if no trailing array/varargs dimensions,
+         * [DIMS_ARRAY] if ending in `[]`, or [DIMS_VARARGS] if ending in `...`.
+         */
+        private fun parseType(
+            allowPrimitive: Boolean,
+            allowWildcard: Boolean,
+            allowVarargs: Boolean,
+            depth: Int,
+        ): Int {
+            if (depth > MAX_TYPE_ARGUMENT_DEPTH || pos >= len) return -1
+            if (ref[pos] == '?') {
+                if (!allowWildcard) return -1
+                pos++
+                skipSpaces()
+                if (pos < len && Character.isJavaIdentifierStart(ref[pos])) {
+                    val boundKeyword = readIdentifier()
+                    if (boundKeyword != "extends" && boundKeyword != "super") return -1
+                    skipSpaces()
+                    val boundDims =
+                        parseType(
+                            allowPrimitive = false,
+                            allowWildcard = false,
+                            allowVarargs = false,
+                            depth = depth + 1,
+                        )
+                    if (boundDims < 0) return -1
+                }
+                return DIMS_NONE
+            }
+
+            val firstIdent = readIdentifier() ?: return -1
+            if (firstIdent in INVALID_TYPE_NAMES) return -1
+            skipSpaces()
+
+            if (firstIdent in PRIMITIVE_TYPE_NAMES) {
+                val dims = parseArrayDimensions(allowVarargs)
+                if (dims < 0) return -1
+                if (!allowPrimitive && dims == DIMS_NONE) return -1
+                return dims
+            }
+
+            if (pos < len && ref[pos] == '<') {
+                if (!parseTypeArguments(depth + 1)) return -1
+            }
+            while (pos < len && ref[pos] == '.' && !isEllipsis()) {
+                pos++
+                skipSpaces()
+                val segment = readIdentifier() ?: return -1
+                if (segment in INVALID_TYPE_NAMES || segment in PRIMITIVE_TYPE_NAMES) {
+                    return -1
+                }
+                skipSpaces()
+                if (pos < len && ref[pos] == '<') {
+                    if (!parseTypeArguments(depth + 1)) return -1
+                }
+            }
+            return parseArrayDimensions(allowVarargs)
+        }
+
+        /** Parse a non-empty `<typeArg (, typeArg)*>` list. */
+        private fun parseTypeArguments(depth: Int): Boolean {
+            if (depth > MAX_TYPE_ARGUMENT_DEPTH) return false
+            pos++ // consume '<'
+            skipSpaces()
+            while (true) {
+                if (
+                    parseType(
+                        allowPrimitive = false,
+                        allowWildcard = true,
+                        allowVarargs = false,
+                        depth = depth,
+                    ) < 0
+                ) {
+                    return false
+                }
+                if (pos < len && ref[pos] == ',') {
+                    pos++
+                    skipSpaces()
+                } else {
+                    break
+                }
+            }
+            if (pos >= len || ref[pos] != '>') return false
+            pos++ // consume '>'
+            skipSpaces()
+            return true
+        }
+
+        /** Parse zero or more `[]` dimensions plus optional trailing `...`. */
+        private fun parseArrayDimensions(allowVarargs: Boolean): Int {
+            var result = DIMS_NONE
+            while (pos < len) {
+                if (ref[pos] == '[') {
+                    pos++
+                    skipSpaces()
+                    if (pos >= len || ref[pos] != ']') return -1
+                    pos++
+                    skipSpaces()
+                    result = DIMS_ARRAY
+                } else if (isEllipsis()) {
+                    if (!allowVarargs) return -1
+                    pos += 3
+                    skipSpaces()
+                    return DIMS_VARARGS
+                } else {
+                    break
+                }
+            }
+            return result
+        }
+
+        /** Skip ASCII whitespace characters recognized by `SharedLexer`. */
+        private fun skipSpaces() {
+            while (pos < len) {
+                val c = ref[pos]
+                if (c == ' ' || c == '\t' || c == '\n' || c == '\r') pos++ else break
+            }
+        }
+
+        /** Return `true` if [ref] starts with `...` at [pos]. */
+        private fun isEllipsis(): Boolean =
+            pos + 2 < len && ref[pos] == '.' && ref[pos + 1] == '.' && ref[pos + 2] == '.'
+
+        /** Read a Java identifier at [pos], or return `null` if none starts here. */
+        private fun readIdentifier(): String? {
+            if (pos >= len || !Character.isJavaIdentifierStart(ref[pos])) return null
+            val start = pos
+            pos++
+            while (pos < len && Character.isJavaIdentifierPart(ref[pos])) pos++
+            return ref.substring(start, pos)
+        }
     }
 }
