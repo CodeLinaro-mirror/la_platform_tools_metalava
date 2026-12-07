@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.cli.common
 
+import com.android.tools.metalava.reporter.Severity
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -273,5 +274,29 @@ class TerminalTest {
         assertEquals(true, isStdoutInteractive(stdoutIsTtyProperty = null, hasConsole = true))
         assertEquals(false, isStdoutInteractive(stdoutIsTtyProperty = null, hasConsole = false))
         assertEquals(true, isStdoutInteractive(stdoutIsTtyProperty = "invalid", hasConsole = true))
+    }
+
+    @Test
+    fun `severityColor and formatSeverityLabel match diagnostic palette for every Severity`() {
+        val expected =
+            mapOf(
+                Severity.ERROR to (TerminalColor.RED to "\u001B[31merror\u001b[0m"),
+                Severity.WARNING to (TerminalColor.YELLOW to "\u001B[33mwarning\u001b[0m"),
+                Severity.WARNING_ERROR_WHEN_NEW to
+                    (TerminalColor.YELLOW to "\u001B[33mwarning_error_when_new\u001b[0m"),
+                Severity.INFO to (TerminalColor.CYAN to "\u001B[36minfo\u001b[0m"),
+                Severity.HIDDEN to (null to "hidden"),
+                Severity.INHERIT to (null to "inherit"),
+            )
+        assertEquals(Severity.entries.toSet(), expected.keys)
+        for ((severity, expectations) in expected) {
+            val (expectedColor, expectedStyled) = expectations
+            assertEquals(expectedColor, severityColor(severity))
+            assertEquals(expectedStyled, formatSeverityLabel(severity, stylingTerminal))
+            assertEquals(
+                expectedStyled.stripAnsiEscapes(),
+                formatSeverityLabel(severity, plainTerminal)
+            )
+        }
     }
 }

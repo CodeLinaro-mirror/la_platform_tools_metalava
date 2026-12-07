@@ -34,18 +34,8 @@ private constructor(
     }
 
     override fun beginSeverity(builder: StringBuilder, severity: Severity) {
-        when (severity) {
-            Severity.INFO -> {
-                builder.append(terminal.attributes(foreground = TerminalColor.CYAN))
-            }
-            Severity.WARNING,
-            Severity.WARNING_ERROR_WHEN_NEW -> {
-                builder.append(terminal.attributes(foreground = TerminalColor.YELLOW))
-            }
-            Severity.ERROR -> {
-                builder.append(terminal.attributes(foreground = TerminalColor.RED))
-            }
-            else -> {}
+        severityColor(severity)?.let { color ->
+            builder.append(terminal.attributes(foreground = color))
         }
     }
 

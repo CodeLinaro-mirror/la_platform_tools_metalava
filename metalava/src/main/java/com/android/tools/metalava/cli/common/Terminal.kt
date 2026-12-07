@@ -16,7 +16,9 @@
 
 package com.android.tools.metalava.cli.common
 
+import com.android.tools.metalava.reporter.Severity
 import java.text.BreakIterator
+import java.util.Locale
 
 /** Default line width when output is non-interactive or `COLUMNS` is unset/invalid. */
 internal const val DEFAULT_TERMINAL_WIDTH = 120
@@ -351,6 +353,24 @@ private fun isSafeOsc8Url(url: String): Boolean =
     url.isNotEmpty() && url.none { it == '\u001B' || it == '\u0007' || it.isISOControl() }
 
 internal fun osc8Sequence(url: String): String = "\u001B]8;;$url\u001B\\"
+
+/** Returns the shared terminal foreground color for diagnostic and help [severity] labels. */
+internal fun severityColor(severity: Severity): TerminalColor? =
+    when (severity) {
+        Severity.ERROR -> TerminalColor.RED
+        Severity.WARNING,
+        Severity.WARNING_ERROR_WHEN_NEW -> TerminalColor.YELLOW
+        Severity.INFO -> TerminalColor.CYAN
+        Severity.HIDDEN,
+        Severity.INHERIT -> null
+    }
+
+/** Formats [severity] as a lowercase label styled using [severityColor] for [terminal]. */
+internal fun formatSeverityLabel(severity: Severity, terminal: Terminal): String {
+    val label = severity.name.lowercase(Locale.US)
+    val color = severityColor(severity)
+    return if (color != null) terminal.colorize(label, color) else label
+}
 
 sealed class Terminal {
     /** Target line width in visible columns. */
