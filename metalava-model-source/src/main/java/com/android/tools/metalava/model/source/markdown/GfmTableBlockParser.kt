@@ -98,7 +98,7 @@ private constructor(
     headerSourceSpan: SourceSpan?,
 
     /** Provider returning the active [CommonMarkParseState] for the current thread. */
-    private val parseStateProvider: () -> CommonMarkParseState,
+    private val parseStateProvider: () -> CommonMarkParseState?,
 ) : AbstractBlockParser() {
     /** Custom AST block node populated during [parseInlines]. */
     private val tableBlock =
@@ -171,7 +171,11 @@ private constructor(
             inlineParser.parse(SourceLines.of(SourceLine.of(slice.text, span)), cellNode)
         } else {
             val span = SourceSpan.of(0, 0, 0, slice.text.length)
-            state.withOffsetMap(offsetMap) {
+            if (state != null) {
+                state.withOffsetMap(offsetMap) {
+                    inlineParser.parse(SourceLines.of(SourceLine.of(slice.text, span)), cellNode)
+                }
+            } else {
                 inlineParser.parse(SourceLines.of(SourceLine.of(slice.text, span)), cellNode)
             }
         }
@@ -195,7 +199,7 @@ private constructor(
     /** [AbstractBlockParserFactory] matching GFM §4.10 pipe tables. */
     class Factory(
         /** Provider returning the active [CommonMarkParseState] for the current thread. */
-        private val parseStateProvider: () -> CommonMarkParseState,
+        private val parseStateProvider: () -> CommonMarkParseState?,
     ) : AbstractBlockParserFactory() {
         override fun tryStart(
             state: ParserState,
@@ -558,14 +562,30 @@ private constructor(
         }
 
         /**
-         * Return `true` if [line] starting at [nonSpace] (bounded by [lineEnd]) begins a CommonMark
-         * block construct that interrupts a paragraph or GFM §4.10 table (blockquote, ATX heading,
-         * thematic break, fenced code block, HTML block Types 1–6, or interrupting list item).
+         * Return `true` if [headerLine] paired with [delimiterLine]`[delimStart, delimEnd)` starts
+         * a valid GFM §4.10 pipe table with matching column counts.
          */
-        private fun startsInterruptingBlock(
+        internal fun matchesTableStart(
+            headerLine: String,
+            delimiterLine: String,
+            delimStart: Int,
+            delimEnd: Int,
+        ): Boolean {
+            if (LineCursor(headerLine, 0, headerLine.length).isBlankFromHere()) return false
+            val alignments = parseDelimiterRow(delimiterLine, delimStart, delimEnd) ?: return false
+            return splitRow(SourceLine.of(headerLine, null)).size == alignments.size
+        }
+
+        /**
+         * Return `true` if [line] starting at [nonSpace] (bounded by [lineEnd]) begins a CommonMark
+         * block construct that interrupts a paragraph (when [interruptingParagraph] is `true`) or a
+         * container/GFM §4.10 table.
+         */
+        internal fun startsInterruptingBlock(
             line: String,
             nonSpace: Int,
             lineEnd: Int = line.length,
+            interruptingParagraph: Boolean = true,
         ): Boolean {
             if (nonSpace >= lineEnd) return true
             val cursor = LineCursor(line, nonSpace, lineEnd)
@@ -578,7 +598,8 @@ private constructor(
                 if (matchHtmlBlockStartType1To5(cursor) > 0) return true
                 if (matchesHtmlBlockType6(line, nonSpace, lineEnd)) return true
             }
-            if (matchListItemMarker(cursor, interruptingParagraph = true) != null) return true
+            if (matchListItemMarker(cursor, interruptingParagraph = interruptingParagraph) != null)
+                return true
             return false
         }
 

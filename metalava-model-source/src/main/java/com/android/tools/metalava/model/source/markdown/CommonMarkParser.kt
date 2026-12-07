@@ -36,16 +36,19 @@ import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.javadoc.extractTagDataForTagType
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.LocationSpecificReporter
+import java.util.Arrays
 import java.util.Locale
 import org.commonmark.node.Block
 import org.commonmark.node.BlockQuote
 import org.commonmark.node.BulletList
 import org.commonmark.node.Code
 import org.commonmark.node.CustomBlock
+import org.commonmark.node.CustomNode
 import org.commonmark.node.Document
 import org.commonmark.node.Emphasis
 import org.commonmark.node.HardLineBreak
 import org.commonmark.node.Heading
+import org.commonmark.node.HtmlInline
 import org.commonmark.node.Image
 import org.commonmark.node.Link
 import org.commonmark.node.LinkReferenceDefinition
@@ -96,12 +99,35 @@ internal class CommonMarkParseState(
 
     /** Optional factory converting parsed rich inline tag bodies into [JavadocContent]. */
     val richInlineTagContentFactory: ((Document, String, List<FlagStateSpan>) -> JavadocContent?)?,
+
+    /**
+     * Optional document-level packed `[maskedOffset, expandedOffset, length]` offset map when blank
+     * lines inside multi-line `{@tag ...}` spans were masked before parsing, or `null` when
+     * `documentParser` input is identical to `expandedMarkdown.text`.
+     */
+    val documentOffsetMap: IntArray? = null,
+
+    /**
+     * Sorted `documentParser` input offsets of synthetic blank-line sentinel characters inserted to
+     * preserve blank lines inside multi-line `{@tag ...}` spans.
+     */
+    val syntheticBlankOffsets: IntArray = EMPTY_INT_ARRAY,
+
+    /** Private-use sentinel character absent from `expandedMarkdown.text` used for masking. */
+    val blankLineMaskChar: Char = '\uE000',
 ) {
     /**
      * Active packed `[localOffset, targetOffset, length]` offset map when parsing a GFM table cell
      * containing `\|` or a nested rich inline tag body, or `null` for document coordinates.
      */
     var activeOffsetMap: IntArray? = null
+        private set
+
+    /**
+     * Whether [activeOffsetMap] maps into `documentParser` coordinates (requiring composition
+     * through [documentOffsetMap]) rather than directly into `expandedMarkdown.text`.
+     */
+    var activeOffsetMapMapsToDoc: Boolean = false
         private set
 
     /**
@@ -122,23 +148,96 @@ internal class CommonMarkParseState(
     var outerLinkDefinitions: Map<String, LinkReferenceDefinition>? = null
 
     /**
+     * Raw titles of [LinkReferenceDefinition]s whose source spans overlapped
+     * [syntheticBlankOffsets], so reference links copying those titles have [blankLineMaskChar]
+     * stripped without altering unrelated decoded character references.
+     */
+    var maskedLinkDefTitles: Set<String> = emptySet()
+
+    /**
      * Execute [block] with [offsetMap] installed as [activeOffsetMap], restoring previous state.
      */
     inline fun <R> withOffsetMap(
         offsetMap: IntArray?,
+        mapsToDoc: Boolean = true,
         inputOffsetDelta: Int = 0,
         block: () -> R,
     ): R {
         val prevMap = activeOffsetMap
+        val prevMapsToDoc = activeOffsetMapMapsToDoc
         val prevDelta = activeInputOffsetDelta
         activeOffsetMap = offsetMap
+        activeOffsetMapMapsToDoc = mapsToDoc
         activeInputOffsetDelta = inputOffsetDelta
         return try {
             block()
         } finally {
             activeOffsetMap = prevMap
+            activeOffsetMapMapsToDoc = prevMapsToDoc
             activeInputOffsetDelta = prevDelta
         }
+    }
+
+    /** Return `true` if [line] is a synthetic blank-line sentinel in document coordinates. */
+    fun isSyntheticBlankLine(line: SourceLine): Boolean {
+        if (activeOffsetMap != null || syntheticBlankOffsets.isEmpty()) return false
+        val span = line.sourceSpan ?: return false
+        return line.content.length == 1 &&
+            line.content[0] == blankLineMaskChar &&
+            span.length == 1 &&
+            Arrays.binarySearch(syntheticBlankOffsets, span.inputIndex) >= 0
+    }
+
+    /** Return `true` if any span in [spans] covers an entry of [syntheticBlankOffsets]. */
+    fun hasSyntheticBlankOverlap(spans: List<SourceSpan>): Boolean {
+        for (span in spans) {
+            val start = span.inputIndex
+            val end = start + span.length
+            val idx = Arrays.binarySearch(syntheticBlankOffsets, start)
+            val pos = if (idx >= 0) idx else -(idx + 1)
+            if (pos < syntheticBlankOffsets.size && syntheticBlankOffsets[pos] < end) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Strip every occurrence of [blankLineMaskChar] from [literal]. */
+    private fun stripMaskChar(literal: String): String {
+        val sb = StringBuilder(literal.length)
+        for (ch in literal) {
+            if (ch != blankLineMaskChar) sb.append(ch)
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Strip any synthetic [blankLineMaskChar] characters introduced by blank-line masking from
+     * [literal] when [spans] overlaps [syntheticBlankOffsets].
+     */
+    fun stripSyntheticBlankChars(literal: String, spans: List<SourceSpan>): String {
+        if (
+            activeOffsetMap != null ||
+                syntheticBlankOffsets.isEmpty() ||
+                blankLineMaskChar !in literal ||
+                !hasSyntheticBlankOverlap(spans)
+        ) {
+            return literal
+        }
+        return stripMaskChar(literal)
+    }
+
+    /**
+     * Strip synthetic [blankLineMaskChar] characters from a [Link] or [Image] [title] when either
+     * the inline node's own [spans] overlaps [syntheticBlankOffsets] or [title] came from a
+     * [LinkReferenceDefinition] listed in [maskedLinkDefTitles].
+     */
+    fun stripSyntheticBlankTitle(title: String?, spans: List<SourceSpan>): String? {
+        if (title == null || syntheticBlankOffsets.isEmpty() || blankLineMaskChar !in title) {
+            return title
+        }
+        val fromInlineSpan = activeOffsetMap == null && hasSyntheticBlankOverlap(spans)
+        return if (fromInlineSpan || title in maskedLinkDefTitles) stripMaskChar(title) else title
     }
 
     /** Map a 0-based `parseOffset` into `expandedMarkdown.text` coordinates. */
@@ -147,9 +246,14 @@ internal class CommonMarkParseState(
         val adjusted = parseOffset + activeInputOffsetDelta
         val map = activeOffsetMap
         if (map != null) {
-            return lookupPackedSegmentOffset(map, adjusted, 0).coerceIn(0, textLen)
+            val mapped = lookupPackedSegmentOffset(map, adjusted, 0)
+            val docMap = if (activeOffsetMapMapsToDoc) documentOffsetMap else null
+            val expanded =
+                if (docMap != null) lookupPackedSegmentOffset(docMap, mapped, 0) else mapped
+            return expanded.coerceIn(0, textLen)
         }
-        return adjusted.coerceIn(0, textLen)
+        val docMap = documentOffsetMap ?: return adjusted.coerceIn(0, textLen)
+        return lookupPackedSegmentOffset(docMap, adjusted, 0).coerceIn(0, textLen)
     }
 
     /** Map a [Node]'s [SourceSpan] list into an inclusive [IntRange] in `expandedMarkdown.text`. */
@@ -167,14 +271,16 @@ internal class CommonMarkParseState(
 
     /**
      * Expand [spans] into merged contiguous inclusive `start..end` runs in `expandedMarkdown.text`
-     * coordinates, splitting wherever [activeOffsetMap] jumps over stripped prefixes or `\|`.
+     * coordinates, splitting wherever [activeOffsetMap] or [documentOffsetMap] jumps over stripped
+     * prefixes, masked blank lines, or `\|`.
      */
     fun toExpandedRuns(spans: List<SourceSpan>): List<IntRange> {
         if (spans.isEmpty()) return emptyList()
         val textLen = expandedMarkdown.text.length
         if (textLen == 0) return emptyList()
         val maxIdx = textLen - 1
-        val needsPiecewise = activeOffsetMap != null || activeInputOffsetDelta != 0
+        val needsPiecewise =
+            activeOffsetMap != null || documentOffsetMap != null || activeInputOffsetDelta != 0
         val result = ArrayList<IntRange>(spans.size)
 
         fun addRun(start: Int, end: Int) {
@@ -284,10 +390,12 @@ internal class CommonMarkParseState(
 
     /**
      * Build a packed `[bodyOffset, expandedOffset, length]` offset map for the `\n`-joined content
-     * of [lines] (resolving through [activeOffsetMap] if active).
+     * of [lines] (resolving through [activeOffsetMap] / [documentOffsetMap] if active).
      *
-     * When no line carries a [SourceSpan], `\n` falls back to [fallbackExpandedOffset] rather than
-     * document offset `0`.
+     * Any synthetic blank-line sentinel lines (where [isSyntheticBlankLine] is `true`) are mapped
+     * as empty lines whose `\n` corresponds to the original blank line's newline in
+     * `expandedMarkdown.text`. When no line carries a [SourceSpan], `\n` falls back to
+     * [fallbackExpandedOffset] rather than document offset `0`.
      */
     fun buildLinesOffsetMap(lines: List<SourceLine>, fallbackExpandedOffset: Int): IntArray {
         val segs = IntArrayList(initialCapacity = 12)
@@ -296,12 +404,13 @@ internal class CommonMarkParseState(
         for (idx in lines.indices) {
             val line = lines[idx]
             val span = line.sourceSpan
+            val isSyntheticBlank = isSyntheticBlankLine(line)
             if (idx > 0) {
                 // Map the `\n` separator to the offset right after the previous line.
                 val nlExpanded =
                     if (prevLineExpandedEnd >= 0) {
                         prevLineExpandedEnd.coerceAtMost(expandedMarkdown.text.length)
-                    } else if (idx == 1) {
+                    } else if (idx == 1 || isSyntheticBlank) {
                         fallbackExpandedOffset.coerceAtMost(expandedMarkdown.text.length)
                     } else if (span != null) {
                         (toExpandedOffset(span.inputIndex) - 1).coerceAtLeast(0)
@@ -312,6 +421,10 @@ internal class CommonMarkParseState(
                 segs.add(nlExpanded)
                 segs.add(1)
                 bodyPos++
+            }
+            if (isSyntheticBlank && span != null) {
+                prevLineExpandedEnd = toExpandedOffset(span.inputIndex + 1)
+                continue
             }
             val lineLen = line.content.length
             if (lineLen > 0 && span != null) {
@@ -371,11 +484,26 @@ internal class CommonMarkParseState(
         }
         return result
     }
+
+    companion object {
+        /** Shared empty [IntArray] used when no blank lines were masked. */
+        val EMPTY_INT_ARRAY = IntArray(0)
+    }
 }
 
 /**
- * Stage 2 CommonMark + JEP 467 parser backed by `org.commonmark:commonmark`, normalizing its
- * [Document] in place inside [MarkdownContent] using only public APIs.
+ * Stage 2 CommonMark + GFM + JEP 467 parser backed by `org.commonmark:commonmark`, normalizing its
+ * [Document] in place inside [MarkdownContent].
+ *
+ * Uses only public `org.commonmark` APIs:
+ * - [GfmTableBlockParser] (`AbstractBlockParser` / `BlockParserFactory`) for GFM §4.10 pipe tables
+ *   with exact `\|` offset preservation and `{@code a|b}` support,
+ * - [JavadocInlineTagParserFactory] (`InlineContentParserFactory` triggered on `'{'`) for native
+ *   Javadoc `{@tag ...}` inline tags,
+ * - [Jep467LinkProcessor] (`LinkProcessor`) for JEP 467 `[Ref]`, `[Ref][]`, and `[label][Ref]`
+ *   program-element reference links, and
+ * - `IncludeSourceSpans.BLOCKS_AND_INLINES` for exact raw `line:col` diagnostic mapping and
+ *   lossless `PRESERVE`-mode span-patching.
  */
 internal object CommonMarkParser {
     /** Non-letter trigger prefix ensuring [RawInlineBlockParser] claims line 0 of inline parses. */
@@ -390,9 +518,7 @@ internal object CommonMarkParser {
     /** Cached reusable full-document CommonMark parser configured with Metalava extensions. */
     private val documentParser: Parser =
         Parser.builder()
-            .customBlockParserFactory(
-                GfmTableBlockParser.Factory { checkNotNull(activeState.get()) }
-            )
+            .customBlockParserFactory(GfmTableBlockParser.Factory { activeState.get() })
             .customInlineContentParserFactory(JavadocInlineTagParserFactory())
             .linkProcessor(Jep467LinkProcessor())
             .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
@@ -410,6 +536,19 @@ internal object CommonMarkParser {
             .customBlockParserFactory(RawInlineBlockParser.Factory())
             .customInlineContentParserFactory(JavadocInlineTagParserFactory())
             .linkProcessor(Jep467LinkProcessor())
+            .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
+            .build()
+
+    /**
+     * Side-effect-free probe parser invoked only when a comment contains `{@`, a blank line, and a
+     * later `}` to detect paragraphs split inside multi-line `{@tag ...}` spans while honoring full
+     * CommonMark block/inline precedence (fenced/indented code, HTML blocks, link defs, code
+     * spans).
+     */
+    private val unclosedTagProbeParser: Parser =
+        Parser.builder()
+            .customBlockParserFactory(GfmTableBlockParser.Factory { null })
+            .customInlineContentParserFactory(UnclosedInlineTagProbeFactory())
             .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
             .build()
 
@@ -436,17 +575,31 @@ internal object CommonMarkParser {
         richInlineTagContentFactory: ((Document, String, List<FlagStateSpan>) -> JavadocContent?)? =
             null,
     ): MarkdownContent {
+        val masked =
+            if (hasPotentialMultiLineInlineTagWithBlankLine(expandedMarkdown.text)) {
+                maskInlineTagBlankLines(expandedMarkdown.text)
+            } else {
+                null
+            }
+        val parseText = masked?.text ?: expandedMarkdown.text
         val state =
             CommonMarkParseState(
                 expandedMarkdown = expandedMarkdown,
                 context = context,
                 expandedReporter = expandedReporter,
                 richInlineTagContentFactory = richInlineTagContentFactory,
+                documentOffsetMap = masked?.offsetMap,
+                syntheticBlankOffsets =
+                    masked?.syntheticBlankOffsets ?: CommonMarkParseState.EMPTY_INT_ARRAY,
+                blankLineMaskChar = masked?.maskChar ?: '\uE000',
             )
         val prevState = activeState.get()
         activeState.set(state)
         return try {
-            val doc = documentParser.parse(expandedMarkdown.text) as Document
+            val doc = documentParser.parse(parseText) as Document
+            if (state.syntheticBlankOffsets.isNotEmpty()) {
+                state.maskedLinkDefTitles = collectMaskedLinkDefTitles(doc, state)
+            }
             normalizeBlocks(doc, state)
             MarkdownContent(
                 document = doc,
@@ -557,7 +710,23 @@ internal object CommonMarkParser {
 
             val bodySource = scanner.getSource(bodyStart, bodyEnd)
             val bodyLines = bodySource.lines
-            val bodyText = bodySource.content
+            val bodyText =
+                if (
+                    state.syntheticBlankOffsets.isNotEmpty() &&
+                        bodyLines.any { state.isSyntheticBlankLine(it) }
+                ) {
+                    buildString {
+                        for (i in bodyLines.indices) {
+                            if (i > 0) append('\n')
+                            val line = bodyLines[i]
+                            if (!state.isSyntheticBlankLine(line)) {
+                                append(line.content)
+                            }
+                        }
+                    }
+                } else {
+                    bodySource.content
+                }
 
             if (bodyText.isEmpty()) {
                 val node =
@@ -585,7 +754,7 @@ internal object CommonMarkParser {
                 val javadocText = JavadocText(bodyText, bodySpans.ifEmpty { null })
                 val fallbackBodyExpanded =
                     bodyLines
-                        .firstOrNull { it.sourceSpan != null }
+                        .firstOrNull { it.sourceSpan != null && !state.isSyntheticBlankLine(it) }
                         ?.sourceSpan
                         ?.let { state.toExpandedOffset(it.inputIndex) } ?: tagBodyStartFallback
                 val tagReporter =
@@ -901,8 +1070,8 @@ internal object CommonMarkParser {
     }
 
     /**
-     * Normalize inline children of [container] in place: translate source spans to `expandedSource`
-     * coordinates and coalesce adjacent [Text] nodes.
+     * Normalize inline children of [container] in place: strip synthetic blank-line sentinel chars,
+     * translate source spans to `expandedSource` coordinates, and coalesce adjacent [Text] nodes.
      */
     private fun normalizeInlines(
         container: Node,
@@ -919,7 +1088,8 @@ internal object CommonMarkParser {
             when (node) {
                 is Text -> {
                     val range = state.toExpandedRange(node.sourceSpans, fallbackRange)
-                    val literal = node.literal ?: ""
+                    val literal =
+                        state.stripSyntheticBlankChars(node.literal ?: "", node.sourceSpans)
                     if (literal.isEmpty()) {
                         node.unlink()
                     } else if (prevText != null) {
@@ -943,6 +1113,8 @@ internal object CommonMarkParser {
                 }
                 is Code -> {
                     val range = state.toExpandedRange(node.sourceSpans, fallbackRange)
+                    node.literal =
+                        state.stripSyntheticBlankChars(node.literal ?: "", node.sourceSpans)
                     node.setExpandedSourceRange(range)
                     prevText = null
                     lastEnd = range.last
@@ -961,11 +1133,24 @@ internal object CommonMarkParser {
                     prevText = null
                     lastEnd = range.last
                 }
+                is HtmlInline -> {
+                    val range = state.toExpandedRange(node.sourceSpans, fallbackRange)
+                    node.literal =
+                        state.stripSyntheticBlankChars(node.literal ?: "", node.sourceSpans)
+                    node.setExpandedSourceRange(range)
+                    prevText = null
+                    lastEnd = range.last
+                }
                 is Emphasis,
                 is StrongEmphasis,
                 is Link,
                 is Image -> {
                     val range = state.toExpandedRange(node.sourceSpans, fallbackRange)
+                    if (node is Link) {
+                        node.title = state.stripSyntheticBlankTitle(node.title, node.sourceSpans)
+                    } else if (node is Image) {
+                        node.title = state.stripSyntheticBlankTitle(node.title, node.sourceSpans)
+                    }
                     node.setExpandedSourceRange(range)
                     normalizeInlines(node, state, range)
                     prevText = null
@@ -1013,7 +1198,7 @@ internal object CommonMarkParser {
 
         state.richInlineTagDepth++
         try {
-            state.withOffsetMap(bodyOffsetMap, inputOffsetDelta = -1) {
+            state.withOffsetMap(bodyOffsetMap, mapsToDoc = false, inputOffsetDelta = -1) {
                 val subDoc = inlineOnlyParser.parse(RAW_INLINE_PREFIX + bodyText) as Document
                 val rawBlock = subDoc.firstChild as? RawInlineBlock ?: return@withOffsetMap
                 rawBlock.forEachChild { child -> paragraph.appendChild(child) }
@@ -1064,6 +1249,498 @@ internal object CommonMarkParser {
                 return BlockStart.of(RawInlineBlockParser()).atIndex(1)
             }
         }
+    }
+
+    /** Probe node recorded by [UnclosedInlineTagProbeFactory] for `{@tag` spans in paragraphs. */
+    private class InlineTagProbeNode(
+        /** Exact `inputIndex` of `'{'` starting `{@tag`. */
+        val tagStartOffset: Int,
+
+        /**
+         * Remaining unclosed brace depth at `Scanner.END` (`0` when closed inside the paragraph).
+         */
+        val openDepth: Int,
+    ) : CustomNode()
+
+    /** Side-effect-free [InlineContentParserFactory] detecting unclosed `{@tag` spans in blocks. */
+    private class UnclosedInlineTagProbeFactory : InlineContentParserFactory {
+        override fun getTriggerCharacters(): Set<Char> = TRIGGER_CHARS
+
+        override fun create(): InlineContentParser = InlineContentParser { inlineParserState ->
+            val scanner = inlineParserState.scanner()
+            val tagStart = scanner.position()
+            if (!scanner.next('{') || !scanner.next('@'))
+                return@InlineContentParser ParsedInline.none()
+            var nameLen = 0
+            while (true) {
+                val ch = scanner.peek()
+                if (ch == Scanner.END || !isAsciiLetter(ch)) break
+                scanner.next()
+                nameLen++
+            }
+            if (nameLen == 0) return@InlineContentParser ParsedInline.none()
+
+            var depth = 1
+            while (true) {
+                val ch = scanner.peek()
+                if (ch == Scanner.END) break
+                when (ch) {
+                    '{' -> {
+                        depth++
+                        scanner.next()
+                    }
+                    '}' -> {
+                        depth--
+                        scanner.next()
+                        if (depth == 0) break
+                    }
+                    else -> scanner.next()
+                }
+            }
+            val tagEnd = scanner.position()
+            val startOffset =
+                scanner.getSource(tagStart, tagEnd).sourceSpans.firstOrNull()?.inputIndex ?: 0
+            ParsedInline.of(InlineTagProbeNode(startOffset, depth), tagEnd)
+        }
+
+        companion object {
+            private val TRIGGER_CHARS = setOf('{')
+        }
+    }
+
+    /**
+     * Result of masking blank lines inside multi-line `{@tag ...}` spans before CommonMark parse.
+     */
+    private class MaskedBlankLines(
+        val text: String,
+        val offsetMap: IntArray,
+        val syntheticBlankOffsets: IntArray,
+        val maskChar: Char,
+    )
+
+    /** Enclosing container spec recorded while walking the probe AST to match blank lines. */
+    private sealed interface ContainerSpec {
+        /** A `>` blockquote marker (matching 0–3 spaces, `>`, and 1 optional space). */
+        data object BlockQuote : ContainerSpec
+
+        /** A list item requiring [requiredIndent] additional columns past the outer container. */
+        data class ListItem(val requiredIndent: Int) : ContainerSpec
+    }
+
+    /** Candidate unclosed `{@tag` paragraph recorded by [unclosedTagProbeParser]. */
+    private class UnclosedTagParagraph(
+        val tagStartOffset: Int,
+        val lastLineIndex: Int,
+        val containers: List<ContainerSpec>,
+    )
+
+    /** A single blank line replacement keeping an open multi-line `{@tag ...}` in one paragraph. */
+    private class BlankLineMask(
+        val lineEnd: Int,
+        val prefixEndOffset: Int,
+        val spacesNeeded: Int,
+    )
+
+    /**
+     * Fast `O(N)` pre-check returning `true` only when [text] contains `{@`, a later `}`, and at
+     * least one blank-or-blockquote-blank line between them so the probe never runs on ordinary
+     * comments.
+     */
+    private fun hasPotentialMultiLineInlineTagWithBlankLine(text: String): Boolean {
+        val firstTag = text.indexOf("{@")
+        if (firstTag < 0) return false
+        val lastBrace = text.lastIndexOf('}')
+        if (lastBrace <= firstTag + 2) return false
+        var lineStart = text.indexOf('\n', firstTag)
+        if (lineStart < 0 || lineStart >= lastBrace) return false
+        lineStart++
+        while (lineStart < lastBrace) {
+            val nl = text.indexOf('\n', lineStart)
+            val lineEnd = if (nl < 0) text.length else nl
+            var blankOrQuoteBlank = true
+            for (i in lineStart until lineEnd) {
+                val c = text[i]
+                if (c != ' ' && c != '\t' && c != '>') {
+                    blankOrQuoteBlank = false
+                    break
+                }
+            }
+            if (blankOrQuoteBlank && lineEnd < lastBrace) return true
+            if (nl < 0) break
+            lineStart = nl + 1
+        }
+        return false
+    }
+
+    /**
+     * Choose a Unicode Private Use Area character not appearing anywhere in [text] so synthetic
+     * blank-line markers never collide with literal characters in the source comment.
+     */
+    private fun chooseBlankLineMaskChar(text: String): Char? {
+        if ('\uE000' !in text) return '\uE000'
+        val base = 0xE000
+        val used = BooleanArray(0xF900 - base)
+        for (i in 0 until text.length) {
+            val code = text[i].code
+            if (code in base..0xF8FF) {
+                used[code - base] = true
+            }
+        }
+        for (i in used.indices) {
+            if (!used[i]) return (base + i).toChar()
+        }
+        return null
+    }
+
+    /**
+     * Run [unclosedTagProbeParser] on [text] and mask blank lines inside multi-line `{@tag ...}`
+     * paragraphs that have a matching `}` later within the same container, returning `null` if no
+     * blank lines need masking.
+     */
+    private fun maskInlineTagBlankLines(text: String): MaskedBlankLines? {
+        val probeDoc = unclosedTagProbeParser.parse(text) as Document
+
+        // Build line start/end table once for O(1) line lookup.
+        val lineStarts = ArrayList<Int>()
+        val lineEnds = ArrayList<Int>()
+        var pos = 0
+        while (true) {
+            val nl = text.indexOf('\n', pos)
+            if (nl < 0) {
+                lineStarts.add(pos)
+                lineEnds.add(text.length)
+                break
+            }
+            lineStarts.add(pos)
+            lineEnds.add(nl)
+            pos = nl + 1
+            if (pos == text.length) break
+        }
+
+        val unclosedParagraphs = ArrayList<UnclosedTagParagraph>()
+        val containers = ArrayList<ContainerSpec>()
+
+        fun walkProbe(node: Node) {
+            var child = node.firstChild
+            while (child != null) {
+                when (child) {
+                    is Paragraph -> {
+                        val lastInline = child.lastChild
+                        if (lastInline is InlineTagProbeNode && lastInline.openDepth > 0) {
+                            val lastLine = child.sourceSpans.lastOrNull()?.lineIndex
+                            if (lastLine != null) {
+                                unclosedParagraphs.add(
+                                    UnclosedTagParagraph(
+                                        tagStartOffset = lastInline.tagStartOffset,
+                                        lastLineIndex = lastLine,
+                                        containers = containers.toList(),
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    is BlockQuote -> {
+                        containers.add(ContainerSpec.BlockQuote)
+                        walkProbe(child)
+                        containers.removeAt(containers.lastIndex)
+                    }
+                    is ListItem -> {
+                        containers.add(ContainerSpec.ListItem(child.contentIndent ?: 2))
+                        walkProbe(child)
+                        containers.removeAt(containers.lastIndex)
+                    }
+                    is BulletList,
+                    is OrderedList -> walkProbe(child)
+                }
+                child = child.next
+            }
+        }
+        walkProbe(probeDoc)
+
+        if (unclosedParagraphs.isEmpty()) return null
+
+        // Single O(N) raw-brace stack pass matching every `{` to its closing `}` offset.
+        val targetStarts = HashMap<Int, Int>(unclosedParagraphs.size * 2)
+        for (p in unclosedParagraphs) {
+            targetStarts[p.tagStartOffset] = -1
+        }
+        val firstScanOffset = unclosedParagraphs.minOf { it.tagStartOffset }
+        val braceStack = IntArray(64)
+        var stackRef = braceStack
+        var stackTop = 0
+        for (i in firstScanOffset until text.length) {
+            when (text[i]) {
+                '{' -> {
+                    if (stackTop == stackRef.size) {
+                        stackRef = stackRef.copyOf(stackRef.size * 2)
+                    }
+                    stackRef[stackTop++] = i
+                }
+                '}' -> {
+                    if (stackTop > 0) {
+                        val openPos = stackRef[--stackTop]
+                        if (targetStarts.containsKey(openPos)) {
+                            targetStarts[openPos] = i
+                        }
+                    }
+                }
+            }
+        }
+
+        val committedMasks = ArrayList<BlankLineMask>()
+        val pendingMasks = ArrayList<BlankLineMask>()
+        val cursor = LineCursor(text)
+        var skipUntilLine = -1
+        var lastFailContainers: List<ContainerSpec>? = null
+        var lastFailLine = -1
+
+        fun recordContextIndependentFailure(
+            containers: List<ContainerSpec>,
+            candidateLastLine: Int,
+            failLine: Int,
+        ) {
+            if (
+                containers != lastFailContainers ||
+                    failLine > lastFailLine ||
+                    candidateLastLine >= lastFailLine
+            ) {
+                lastFailContainers = containers
+                lastFailLine = failLine
+            }
+        }
+
+        for (candidate in unclosedParagraphs) {
+            if (candidate.lastLineIndex < skipUntilLine) continue
+            val closeOffset = targetStarts[candidate.tagStartOffset] ?: -1
+            if (closeOffset < 0) continue
+
+            val closeLine = findLineIndex(lineStarts, closeOffset)
+            if (closeLine <= candidate.lastLineIndex) continue
+            if (
+                candidate.lastLineIndex < lastFailLine &&
+                    closeLine >= lastFailLine &&
+                    candidate.containers == lastFailContainers
+            ) {
+                continue
+            }
+
+            pendingMasks.clear()
+            var canReachClose = true
+            var prevNonBlankStart = -1
+            var prevNonBlankEnd = -1
+            for (lineIdx in (candidate.lastLineIndex + 1)..closeLine) {
+                val lStart = lineStarts[lineIdx]
+                val lEnd = lineEnds[lineIdx]
+                cursor.reset(lStart, lEnd)
+
+                var matchedAllContainers = true
+                var lastQuoteMissingSpace = false
+                var pendingListIndent = 0
+                for (cIdx in candidate.containers.indices) {
+                    when (val spec = candidate.containers[cIdx]) {
+                        ContainerSpec.BlockQuote -> {
+                            val nonSpace = cursor.nextNonSpaceOffset()
+                            if (
+                                nonSpace < lEnd &&
+                                    text[nonSpace] == '>' &&
+                                    cursor.indentToNextNonSpace() <= 3
+                            ) {
+                                cursor.advanceToNextNonSpace()
+                                cursor.advanceOneChar()
+                                val offsetAfterQuote = cursor.offset
+                                cursor.advanceSpacesUpTo(1)
+                                lastQuoteMissingSpace = cursor.offset == offsetAfterQuote
+                                pendingListIndent = 0
+                            } else {
+                                matchedAllContainers = false
+                                break
+                            }
+                        }
+                        is ContainerSpec.ListItem -> {
+                            if (cursor.isBlankFromHere()) {
+                                pendingListIndent += spec.requiredIndent
+                            } else if (cursor.indentToNextNonSpace() >= spec.requiredIndent) {
+                                cursor.advanceSpacesUpTo(spec.requiredIndent)
+                                lastQuoteMissingSpace = false
+                            } else {
+                                matchedAllContainers = false
+                                break
+                            }
+                        }
+                    }
+                }
+
+                if (cursor.isBlankFromHere()) {
+                    if (!matchedAllContainers) {
+                        recordContextIndependentFailure(
+                            candidate.containers,
+                            candidate.lastLineIndex,
+                            lineIdx,
+                        )
+                        canReachClose = false
+                        break
+                    }
+                    val spacesNeeded =
+                        if (pendingListIndent > 0 && lastQuoteMissingSpace) {
+                            pendingListIndent + 1
+                        } else {
+                            pendingListIndent
+                        }
+                    pendingMasks.add(
+                        BlankLineMask(
+                            lineEnd = lEnd,
+                            prefixEndOffset = cursor.offset,
+                            spacesNeeded = spacesNeeded,
+                        )
+                    )
+                    prevNonBlankStart = -1
+                    prevNonBlankEnd = -1
+                } else {
+                    val indent = cursor.indentToNextNonSpace()
+                    val nonSpace = cursor.nextNonSpaceOffset()
+                    val interruptsUnconditionally =
+                        indent < 4 &&
+                            GfmTableBlockParser.startsInterruptingBlock(
+                                text,
+                                nonSpace,
+                                lEnd,
+                                interruptingParagraph = matchedAllContainers,
+                            )
+                    if (interruptsUnconditionally) {
+                        recordContextIndependentFailure(
+                            candidate.containers,
+                            candidate.lastLineIndex,
+                            lineIdx,
+                        )
+                        canReachClose = false
+                        break
+                    }
+                    if (
+                        indent < 4 &&
+                            matchedAllContainers &&
+                            isSetextOrTableStart(
+                                cursor,
+                                text,
+                                nonSpace,
+                                lEnd,
+                                prevNonBlankStart,
+                                prevNonBlankEnd,
+                            )
+                    ) {
+                        canReachClose = false
+                        break
+                    }
+                    prevNonBlankStart = nonSpace
+                    prevNonBlankEnd = lEnd
+                }
+            }
+
+            if (canReachClose && pendingMasks.isNotEmpty()) {
+                committedMasks.addAll(pendingMasks)
+                skipUntilLine = closeLine
+            }
+        }
+
+        if (committedMasks.isEmpty()) return null
+
+        val maskChar = chooseBlankLineMaskChar(text) ?: return null
+        val sb = StringBuilder(text.length + committedMasks.size * 4)
+        val segs = IntArray((committedMasks.size + 1) * 6)
+        var segSize = 0
+        val synthOffsets = IntArray(committedMasks.size)
+        var synthCount = 0
+        var prevSrc = 0
+
+        fun addSegment(dstStart: Int, srcStart: Int, len: Int) {
+            if (len <= 0) return
+            segs[segSize++] = dstStart
+            segs[segSize++] = srcStart
+            segs[segSize++] = len
+        }
+
+        for (mask in committedMasks) {
+            addSegment(sb.length, prevSrc, mask.prefixEndOffset - prevSrc)
+            sb.append(text, prevSrc, mask.prefixEndOffset)
+            repeat(mask.spacesNeeded) { sb.append(' ') }
+            synthOffsets[synthCount++] = sb.length
+            sb.append(maskChar)
+            prevSrc = mask.lineEnd
+        }
+        addSegment(sb.length, prevSrc, text.length - prevSrc)
+        sb.append(text, prevSrc, text.length)
+
+        return MaskedBlankLines(
+            text = sb.toString(),
+            offsetMap = segs.copyOf(segSize),
+            syntheticBlankOffsets = synthOffsets.copyOf(synthCount),
+            maskChar = maskChar,
+        )
+    }
+
+    /** Return `true` if [cursor]'s line is a Setext underline or closes a GFM table header. */
+    private fun isSetextOrTableStart(
+        cursor: LineCursor,
+        text: String,
+        nonSpace: Int,
+        lineEnd: Int,
+        prevNonBlankStart: Int,
+        prevNonBlankEnd: Int,
+    ): Boolean {
+        cursor.advanceToNextNonSpace()
+        if (matchSetextUnderline(cursor) != 0) return true
+        return prevNonBlankStart >= 0 &&
+            GfmTableBlockParser.matchesTableStart(
+                text.substring(prevNonBlankStart, prevNonBlankEnd),
+                text,
+                nonSpace,
+                lineEnd,
+            )
+    }
+
+    /** Binary-search the 0-based line index containing character [offset]. */
+    private fun findLineIndex(lineStarts: List<Int>, offset: Int): Int {
+        var lo = 0
+        var hi = lineStarts.lastIndex
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (lineStarts[mid] <= offset) {
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return (lo - 1).coerceAtLeast(0)
+    }
+
+    /**
+     * Collect raw titles of [LinkReferenceDefinition]s under [root] whose spans overlap
+     * [CommonMarkParseState.syntheticBlankOffsets] and contain its mask sentinel.
+     */
+    private fun collectMaskedLinkDefTitles(root: Node, state: CommonMarkParseState): Set<String> {
+        var titles: MutableSet<String>? = null
+        fun walk(container: Node) {
+            container.forEachChild { child ->
+                when (child) {
+                    is LinkReferenceDefinition -> {
+                        val title = child.title
+                        if (
+                            title != null &&
+                                state.blankLineMaskChar in title &&
+                                state.hasSyntheticBlankOverlap(child.sourceSpans)
+                        ) {
+                            if (titles == null) titles = HashSet()
+                            titles!!.add(title)
+                        }
+                    }
+                    is BlockQuote,
+                    is BulletList,
+                    is OrderedList,
+                    is ListItem -> walk(child)
+                }
+            }
+        }
+        walk(root)
+        return titles ?: emptySet()
     }
 
     /** Collect all [LinkReferenceDefinition]s in [root] (first definition wins per CommonMark). */

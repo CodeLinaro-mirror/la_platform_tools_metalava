@@ -28,8 +28,9 @@ import org.commonmark.node.SourceSpan
  * Parsed JEP 467 Markdown documentation section wrapping a normalized `org.commonmark` [Document].
  *
  * The wrapped [document] is treated as read-only once returned by [CommonMarkParser]: link
- * reference definitions have been unlinked, adjacent `Text` siblings coalesced, and `SourceSpan`
- * ranges translated to [expandedSource] coordinates. Holds only value data and
+ * reference definitions have been unlinked, synthetic blank-line sentinel characters stripped,
+ * adjacent `Text` siblings coalesced, and `SourceSpan` ranges translated to [expandedSource]
+ * coordinates. Holds only value data and
  * [com.android.tools.metalava.model.source.doc.ResolvedReference] instances (never live
  * [com.android.tools.metalava.model.Item] references) so duplication and codebase snapshotting
  * remain safe.

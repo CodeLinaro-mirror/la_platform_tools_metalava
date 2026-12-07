@@ -107,6 +107,31 @@ internal fun isThematicBreak(cursor: LineCursor): Boolean {
 }
 
 /**
+ * Match a [CommonMark §4.3 Setext heading](https://spec.commonmark.org/0.30/#setext-headings)
+ * underline (`=+` for level 1 or `-+` for level 2, followed only by ASCII spaces or tabs to end of
+ * line) at [cursor], returning `1` for `=`, `2` for `-`, or `0` if not matched.
+ *
+ * [JEP 467](https://openjdk.org/jeps/467) adopts CommonMark (including both Setext underlined
+ * headings and ATX `#`-prefixed headings). Recognizing Setext underlines is also required so a
+ * `---` line immediately below a paragraph is treated as a level-2 heading rather than a
+ * [thematic break](https://spec.commonmark.org/0.30/#thematic-breaks) (`<hr />`).
+ */
+internal fun matchSetextUnderline(cursor: LineCursor): Int {
+    val text = cursor.text
+    val ch = cursor.peekChar()
+    if (ch != '=' && ch != '-') return 0
+    var pos = cursor.offset
+    while (pos < cursor.lineEnd && text[pos] == ch) {
+        pos++
+    }
+    while (pos < cursor.lineEnd && isAsciiSpaceOrTab(text[pos])) {
+        pos++
+    }
+    if (pos < cursor.lineEnd) return 0
+    return if (ch == '=') 1 else 2
+}
+
+/**
  * Match a [CommonMark §4.2 ATX heading](https://spec.commonmark.org/0.30/#atx-headings) prefix
  * (`#`..`######` followed by space, tab, or end of line) at [cursor], returning the heading level
  * (`1..6`) or `0` if not matched.
