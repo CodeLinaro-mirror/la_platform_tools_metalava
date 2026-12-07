@@ -26,13 +26,16 @@ import com.android.tools.metalava.model.source.doc.isAsciiLetter
 import com.android.tools.metalava.model.source.doc.isHorizontalWhitespace
 import com.android.tools.metalava.model.source.doc.skipForwardsOverLeadingWhitespace
 import com.android.tools.metalava.model.source.javadoc.FlagStateSpan
+import com.android.tools.metalava.model.source.javadoc.JavadocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.javadoc.extractTagDataForTagType
 import com.android.tools.metalava.reporter.Issues.Issue
+import org.commonmark.node.Block
 import org.commonmark.node.BlockQuote
 import org.commonmark.node.BulletList
 import org.commonmark.node.Code
+import org.commonmark.node.CustomBlock
 import org.commonmark.node.Document
 import org.commonmark.node.Emphasis
 import org.commonmark.node.Heading
@@ -43,17 +46,26 @@ import org.commonmark.node.ListItem
 import org.commonmark.node.Node
 import org.commonmark.node.OrderedList
 import org.commonmark.node.Paragraph
+import org.commonmark.node.SoftLineBreak
 import org.commonmark.node.SourceSpan
 import org.commonmark.node.StrongEmphasis
 import org.commonmark.node.Text
 import org.commonmark.parser.IncludeSourceSpans
+import org.commonmark.parser.InlineParser
 import org.commonmark.parser.Parser
 import org.commonmark.parser.SourceLine
+import org.commonmark.parser.SourceLines
 import org.commonmark.parser.beta.InlineContentParser
 import org.commonmark.parser.beta.InlineContentParserFactory
 import org.commonmark.parser.beta.InlineParserState
 import org.commonmark.parser.beta.ParsedInline
 import org.commonmark.parser.beta.Scanner
+import org.commonmark.parser.block.AbstractBlockParser
+import org.commonmark.parser.block.AbstractBlockParserFactory
+import org.commonmark.parser.block.BlockContinue
+import org.commonmark.parser.block.BlockStart
+import org.commonmark.parser.block.MatchedBlockParser
+import org.commonmark.parser.block.ParserState
 
 /**
  * Per-invocation mutable parsing state stored in [CommonMarkParser]'s [ThreadLocal] so a single
@@ -69,10 +81,57 @@ internal class CommonMarkParseState(
 
     /** Diagnostic reporter accepting character offsets in `expandedMarkdown.text` coordinates. */
     val expandedReporter: DocumentationIssueReporter,
+
+    /** Optional factory converting parsed rich inline tag bodies into [JavadocContent]. */
+    val richInlineTagContentFactory: ((Document, String, List<FlagStateSpan>) -> JavadocContent?)?,
 ) {
+    /**
+     * Active packed `[localOffset, targetOffset, length]` offset map when parsing a nested rich
+     * inline tag body, or `null` for document coordinates.
+     */
+    var activeOffsetMap: IntArray? = null
+        private set
+
+    /**
+     * Additive offset applied to `parseOffset` before looking up [activeOffsetMap] (for example,
+     * `-1` inside `inlineOnlyParser`'s 1-char trigger prefix).
+     */
+    var activeInputOffsetDelta: Int = 0
+        private set
+
+    /** Nesting depth of recursive rich inline tag body parses (`> 0` inside `{@summary}`, etc.). */
+    var richInlineTagDepth: Int = 0
+
+    /**
+     * Execute [block] with [offsetMap] installed as [activeOffsetMap], restoring previous state.
+     */
+    inline fun <R> withOffsetMap(
+        offsetMap: IntArray?,
+        inputOffsetDelta: Int = 0,
+        block: () -> R,
+    ): R {
+        val prevMap = activeOffsetMap
+        val prevDelta = activeInputOffsetDelta
+        activeOffsetMap = offsetMap
+        activeInputOffsetDelta = inputOffsetDelta
+        return try {
+            block()
+        } finally {
+            activeOffsetMap = prevMap
+            activeInputOffsetDelta = prevDelta
+        }
+    }
+
     /** Map a 0-based `parseOffset` into `expandedMarkdown.text` coordinates. */
-    fun toExpandedOffset(parseOffset: Int): Int =
-        parseOffset.coerceIn(0, expandedMarkdown.text.length)
+    fun toExpandedOffset(parseOffset: Int): Int {
+        val textLen = expandedMarkdown.text.length
+        val adjusted = parseOffset + activeInputOffsetDelta
+        val map = activeOffsetMap
+        if (map != null) {
+            return lookupPackedSegmentOffset(map, adjusted, 0).coerceIn(0, textLen)
+        }
+        return adjusted.coerceIn(0, textLen)
+    }
 
     /** Map a [Node]'s [SourceSpan] list into an inclusive [IntRange] in `expandedMarkdown.text`. */
     fun toExpandedRange(spans: List<SourceSpan>, fallback: IntRange): IntRange {
@@ -87,18 +146,21 @@ internal class CommonMarkParseState(
         return start..end
     }
 
-    /** Expand [spans] into merged contiguous inclusive `start..end` runs in `expandedMarkdown`. */
+    /**
+     * Expand [spans] into merged contiguous inclusive `start..end` runs in `expandedMarkdown.text`
+     * coordinates, splitting wherever [activeOffsetMap] jumps over stripped prefixes or `\|`.
+     */
     fun toExpandedRuns(spans: List<SourceSpan>): List<IntRange> {
         if (spans.isEmpty()) return emptyList()
         val textLen = expandedMarkdown.text.length
         if (textLen == 0) return emptyList()
         val maxIdx = textLen - 1
+        val needsPiecewise = activeOffsetMap != null || activeInputOffsetDelta != 0
         val result = ArrayList<IntRange>(spans.size)
-        for (span in spans) {
-            if (span.length <= 0) continue
-            val s = span.inputIndex
-            if (s >= textLen) continue
-            val e = (s + span.length - 1).coerceIn(s, maxIdx)
+
+        fun addRun(start: Int, end: Int) {
+            val s = start.coerceIn(0, maxIdx)
+            val e = end.coerceIn(s, maxIdx)
             val prev = result.lastOrNull()
             if (prev != null && prev.last + 1 == s) {
                 result[result.lastIndex] = prev.first..e
@@ -106,12 +168,38 @@ internal class CommonMarkParseState(
                 result.add(s..e)
             }
         }
+
+        for (span in spans) {
+            if (span.length <= 0) continue
+            if (!needsPiecewise) {
+                val s = span.inputIndex
+                val e = span.inputIndex + span.length - 1
+                if (s < textLen) addRun(s, e)
+            } else {
+                val startOffset = span.inputIndex
+                val endOffset = startOffset + span.length
+                var i = startOffset
+                while (i < endOffset) {
+                    val srcStart = toExpandedOffset(i)
+                    var runEnd = i + 1
+                    while (
+                        runEnd < endOffset && toExpandedOffset(runEnd) == srcStart + (runEnd - i)
+                    ) {
+                        runEnd++
+                    }
+                    if (srcStart < textLen) {
+                        addRun(srcStart, srcStart + (runEnd - i) - 1)
+                    }
+                    i = runEnd
+                }
+            }
+        }
         return result
     }
 
     /**
      * Build a packed `[bodyOffset, expandedOffset, length]` offset map for the `\n`-joined content
-     * of [lines].
+     * of [lines] (resolving through [activeOffsetMap] if active).
      *
      * When no line carries a [SourceSpan], `\n` falls back to [fallbackExpandedOffset] rather than
      * document offset `0`.
@@ -205,6 +293,12 @@ internal class CommonMarkParseState(
  * place inside [MarkdownContent] using only public APIs.
  */
 internal object CommonMarkParser {
+    /** Non-letter trigger prefix ensuring [RawInlineBlockParser] claims line 0 of inline parses. */
+    private const val RAW_INLINE_PREFIX = '\u0001'
+
+    /** Maximum recursive nesting depth for rich inline tag bodies (DoS / stack-overflow bound). */
+    private const val MAX_RICH_INLINE_TAG_DEPTH = 32
+
     /** Per-thread active [CommonMarkParseState] consumed by custom CommonMark hooks. */
     private val activeState = ThreadLocal<CommonMarkParseState?>()
 
@@ -216,19 +310,40 @@ internal object CommonMarkParser {
             .build()
 
     /**
+     * Cached reusable inline-only CommonMark parser used to recursively parse rich Javadoc inline
+     * tag bodies (`{@summary ...}`, `{@return ...}`, `{@index ...}`). Uses [RawInlineBlockParser]
+     * so `ParagraphParser` and `LinkReferenceDefinitionParser` never consume `[Foo]: bar` text as
+     * block-level link reference definitions.
+     */
+    private val inlineOnlyParser: Parser =
+        Parser.builder()
+            .enabledBlockTypes(emptySet())
+            .customBlockParserFactory(RawInlineBlockParser.Factory())
+            .customInlineContentParserFactory(JavadocInlineTagParserFactory())
+            .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
+            .build()
+
+    /**
      * Parse [expandedMarkdown] into a normalized [MarkdownContent] wrapping `org.commonmark`'s
      * [Document].
+     *
+     * When non-null, [richInlineTagContentFactory] receives `(bodyDoc, bodyText, flagSpans)` for
+     * each rich inline tag body, where `bodyDoc` retains enclosing-document `expandedSource`
+     * coordinates while `bodyText` and `flagSpans` are 0-based over the tag body.
      */
     fun parseDocument(
         expandedMarkdown: ExpandedMarkdown,
         context: DocCommentContext,
         expandedReporter: DocumentationIssueReporter,
+        richInlineTagContentFactory: ((Document, String, List<FlagStateSpan>) -> JavadocContent?)? =
+            null,
     ): MarkdownContent {
         val state =
             CommonMarkParseState(
                 expandedMarkdown = expandedMarkdown,
                 context = context,
                 expandedReporter = expandedReporter,
+                richInlineTagContentFactory = richInlineTagContentFactory,
             )
         val prevState = activeState.get()
         activeState.set(state)
@@ -422,8 +537,28 @@ internal object CommonMarkParser {
                 return ParsedInline.of(node, tagEnd)
             }
 
-            // Recursive rich inline tag body parsing is added in the next commit.
-            val richContent = JavadocText(bodyText, bodySpans.ifEmpty { null })
+            // Rich inline tag (`{@summary ...}`, `{@return ...}`, `{@index ...}`): parse eagerly in
+            // document order so reference checks and diagnostics follow source order.
+            val bodySourceRange =
+                if (bodyOffsetMap.isNotEmpty()) {
+                    val firstStart = bodyOffsetMap[1]
+                    val lastBase = bodyOffsetMap.size - 3
+                    val lastEnd =
+                        (bodyOffsetMap[lastBase + 1] + bodyOffsetMap[lastBase + 2] - 1)
+                            .coerceAtLeast(firstStart)
+                    firstStart..lastEnd
+                } else {
+                    tagSourceRange
+                }
+            val richContent =
+                if (state.richInlineTagDepth < MAX_RICH_INLINE_TAG_DEPTH) {
+                    val bodyDoc =
+                        parseRichInlineTagBody(bodyText, bodyOffsetMap, bodySourceRange, state)
+                    state.richInlineTagContentFactory?.invoke(bodyDoc, bodyText, bodySpans)
+                        ?: JavadocText(bodyText, bodySpans.ifEmpty { null })
+                } else {
+                    JavadocText(bodyText, bodySpans.ifEmpty { null })
+                }
             val node =
                 JavadocInlineTagNode(
                     inlineTag = JavadocInlineTag(tagType, null, richContent),
@@ -528,6 +663,91 @@ internal object CommonMarkParser {
                     prevText = null
                     lastEnd = range.last
                 }
+            }
+        }
+    }
+
+    /**
+     * Parse the inline content of a rich Javadoc inline tag body (`{@summary ...}`, `{@return
+     * ...}`, `{@index ...}`) into a single-paragraph [Document] using [RawInlineBlockParser] so
+     * block constructs and CommonMark §4.7 link reference definitions (`[Foo]: bar`) are never
+     * parsed inside the tag body.
+     */
+    private fun parseRichInlineTagBody(
+        bodyText: String,
+        bodyOffsetMap: IntArray,
+        bodySourceRange: IntRange,
+        state: CommonMarkParseState,
+    ): Document {
+        val doc = Document()
+        val paragraph = Paragraph()
+        paragraph.setExpandedSourceRange(bodySourceRange)
+        doc.appendChild(paragraph)
+        if (bodyText.isBlank()) {
+            for (i in bodyText.indices) {
+                if (bodyText[i] == '\n') {
+                    val nlExpanded =
+                        lookupPackedSegmentOffset(bodyOffsetMap, i, bodySourceRange.first)
+                            .coerceIn(0, state.expandedMarkdown.text.length)
+                    paragraph.appendChild(
+                        SoftLineBreak().apply { setExpandedSourceRange(nlExpanded..nlExpanded) }
+                    )
+                }
+            }
+            return doc
+        }
+
+        state.richInlineTagDepth++
+        try {
+            state.withOffsetMap(bodyOffsetMap, inputOffsetDelta = -1) {
+                val subDoc = inlineOnlyParser.parse(RAW_INLINE_PREFIX + bodyText) as Document
+                val rawBlock = subDoc.firstChild as? RawInlineBlock ?: return@withOffsetMap
+                rawBlock.forEachChild { child -> paragraph.appendChild(child) }
+                normalizeInlines(paragraph, state, bodySourceRange)
+            }
+        } finally {
+            state.richInlineTagDepth--
+        }
+        return doc
+    }
+
+    /** Custom CommonMark [CustomBlock] holding raw inline-only lines for rich inline tag bodies. */
+    private class RawInlineBlock : CustomBlock()
+
+    /**
+     * [AbstractBlockParser] claiming every line of a rich inline tag body verbatim so
+     * `ParagraphParser` and `LinkReferenceDefinitionParser` never run on inline-only tag bodies.
+     */
+    private class RawInlineBlockParser : AbstractBlockParser() {
+        private val block = RawInlineBlock()
+        private val lines = SourceLines.empty()
+
+        override fun getBlock(): Block = block
+
+        override fun tryContinue(state: ParserState): BlockContinue = BlockContinue.atIndex(0)
+
+        override fun addLine(line: SourceLine) {
+            lines.addLine(line)
+        }
+
+        override fun parseInlines(inlineParser: InlineParser) {
+            inlineParser.parse(lines, block)
+        }
+
+        /** [AbstractBlockParserFactory] triggering on [RAW_INLINE_PREFIX] at document line 0. */
+        class Factory : AbstractBlockParserFactory() {
+            override fun tryStart(
+                state: ParserState,
+                matchedBlockParser: MatchedBlockParser,
+            ): BlockStart? {
+                if (matchedBlockParser.matchedBlockParser.block !is Document) {
+                    return BlockStart.none()
+                }
+                val content = state.line.content
+                if (state.index != 0 || content.isEmpty() || content[0] != RAW_INLINE_PREFIX) {
+                    return BlockStart.none()
+                }
+                return BlockStart.of(RawInlineBlockParser()).atIndex(1)
             }
         }
     }

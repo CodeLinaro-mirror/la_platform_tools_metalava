@@ -29,6 +29,7 @@ import kotlin.test.assertNull
 import org.commonmark.node.BlockQuote
 import org.commonmark.node.BulletList
 import org.commonmark.node.Code
+import org.commonmark.node.Document
 import org.commonmark.node.Emphasis
 import org.commonmark.node.HardLineBreak
 import org.commonmark.node.Heading
@@ -39,6 +40,7 @@ import org.commonmark.node.ListItem
 import org.commonmark.node.Node
 import org.commonmark.node.OrderedList
 import org.commonmark.node.Paragraph
+import org.commonmark.node.SoftLineBreak
 import org.commonmark.node.StrongEmphasis
 import org.commonmark.node.Text
 import org.junit.Test
@@ -198,6 +200,31 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
             "Foo#bar(\n> int)",
             multiText.substring(assertNotNull(multiTag.referenceSourceRange)),
         )
+
+        // Rich inline tag bodySpans are also projected into 0-based `bodyText` coordinates.
+        val richText = "> {@summary\n> hi}"
+        val richCtx =
+            createDocContext(richText, flagActions = mapOf("Flags.B" to ApiFlagAction.KEEP))
+        var capturedBodyText: String? = null
+        var capturedSpans: List<FlagStateSpan>? = null
+        CommonMarkParser.parseDocument(
+            expandedMarkdown =
+                ExpandedMarkdown(
+                    text = richText,
+                    flagStateSpans = listOf(FlagStateSpan(14, 16, flagB)),
+                    offsetMap = ExpandedOffsetMap.identity(0),
+                ),
+            context = richCtx,
+            expandedReporter = richCtx.reporter,
+            richInlineTagContentFactory = { _, bodyText, flagSpans ->
+                capturedBodyText = bodyText
+                capturedSpans = flagSpans
+                JavadocText(bodyText, flagSpans.ifEmpty { null })
+            },
+        )
+        assertJavadocParserIssues("")
+        assertEquals("\nhi", capturedBodyText)
+        assertEquals(listOf(FlagStateSpan(1, 3, flagB)), capturedSpans)
     }
 
     @Test
@@ -405,6 +432,86 @@ class MarkdownInlineParserTest : BaseDocCommentTest() {
             assertEquals(flagB, content.flagStateForRange(0, 1), richText)
             assertEquals(flagB, content.flagStateForRange(0, 3), richText)
         }
+    }
+
+    private fun parseRichTagDocs(
+        expandedText: String,
+        flagActions: Map<String, ApiFlagAction> = emptyMap(),
+        flagStateSpans: List<FlagStateSpan> = emptyList(),
+    ): Triple<MarkdownContent, List<Document>, TestDocCommentContext> {
+        val ctx = createDocContext(expandedText, flagActions = flagActions)
+        val captured = mutableListOf<Document>()
+        val content =
+            CommonMarkParser.parseDocument(
+                expandedMarkdown =
+                    ExpandedMarkdown(
+                        text = expandedText,
+                        flagStateSpans = flagStateSpans,
+                        offsetMap = ExpandedOffsetMap.identity(0),
+                    ),
+                context = ctx,
+                expandedReporter = ctx.reporter,
+                richInlineTagContentFactory = { bodyDoc, bodyText, flagSpans ->
+                    captured.add(bodyDoc)
+                    JavadocText(bodyText, flagSpans.ifEmpty { null })
+                },
+            )
+        assertJavadocParserIssues("")
+        return Triple(content, captured, ctx)
+    }
+
+    @Test
+    fun `parses rich inline tag body nodes with enclosing source ranges`() {
+        val text = "> {@summary\n> *hi*}"
+        val (_, docs, _) = parseRichTagDocs(text)
+        val bodyPara = assertIs<Paragraph>(docs.single().childList().single())
+        val children = bodyPara.childList()
+        assertIs<SoftLineBreak>(children[0])
+        val em = assertIs<Emphasis>(children[1])
+        assertEquals("hi", assertIs<Text>(em.childList().single()).literal)
+        assertEquals(text.indexOf('\n'), bodyPara.expandedSourceRange()?.first)
+        assertEquals("*hi*", text.substring(assertNotNull(em.expandedSourceRange())))
+    }
+
+    @Test
+    fun `parses nested inline and rich tags with enclosing source ranges`() {
+        val text = "{@summary a {@code x} and {@index *b*}}"
+        val (_, docs, _) = parseRichTagDocs(text)
+        assertEquals(2, docs.size)
+        val innerPara = assertIs<Paragraph>(docs[0].childList().single())
+        val innerEm = assertIs<Emphasis>(innerPara.childList().single())
+        assertEquals("*b*", text.substring(assertNotNull(innerEm.expandedSourceRange())))
+
+        val outerPara = assertIs<Paragraph>(docs[1].childList().single())
+        val nestedTags = outerPara.childList().filterIsInstance<JavadocInlineTagNode>()
+        assertEquals(listOf("code", "index"), nestedTags.map { it.inlineTag.tagType.name })
+        assertEquals("{@code x}", text.substring(nestedTags[0].tagSourceRange))
+        assertEquals("{@index *b*}", text.substring(nestedTags[1].tagSourceRange))
+    }
+
+    @Test
+    fun `keeps link reference definitions literal inside rich inline tags`() {
+        val text = "{@summary\n[not a def]: https://example.com\n}"
+        val (_, docs, _) = parseRichTagDocs(text)
+        val bodyPara = assertIs<Paragraph>(docs.single().childList().single())
+        val literalText =
+            bodyPara.childList().filterIsInstance<Text>().joinToString("") { it.literal }
+        assertEquals("[not a def]: https://example.com", literalText)
+    }
+
+    @Test
+    fun `handles blank multi-line rich inline tag body`() {
+        val (_, docs, _) = parseRichTagDocs("{@summary\n  }")
+        val bodyPara = assertIs<Paragraph>(docs.single().childList().single())
+        assertIs<SoftLineBreak>(bodyPara.childList().single())
+    }
+
+    @Test
+    fun `caps recursive rich inline tag parsing at maximum nesting depth`() {
+        val depth = 35
+        val text = "{@summary ".repeat(depth) + "leaf" + "}".repeat(depth)
+        val (_, docs, _) = parseRichTagDocs(text)
+        assertEquals(32, docs.size)
     }
 
     @Test
