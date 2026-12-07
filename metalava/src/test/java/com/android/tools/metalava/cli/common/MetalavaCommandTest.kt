@@ -253,8 +253,8 @@ Options:
                                              (default: Neither --quiet or --verbose)
   --trace-file TEXT                          Set the location where the trace should be written to.
   --color, --no-color                        Determine whether to use terminal capabilities to colorize and otherwise
-                                             style the output. (default: true if ${'$'}TERM starts with `xterm` or ${'$'}COLORTERM
-                                             is set)
+                                             style the output. (default: auto-detected for interactive terminals; honors
+                                             ${'$'}NO_COLOR and ${'$'}FORCE_COLOR)
   --no-banner                                A banner is never output so this has no effect (deprecated: please remove)
   -h, --help                                 Show this message and exit
 

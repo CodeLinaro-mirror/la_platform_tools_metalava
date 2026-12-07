@@ -154,4 +154,115 @@ class TerminalTest {
         )
         assertEquals("safe", linkTerminal.hyperlink("safe", "https://example.com/\u0007bad"))
     }
+
+    @Test
+    fun `detectTerminal honors COLORTERM for non-xterm TERM, NO_COLOR, FORCE_COLOR, and COLUMNS`() {
+        fun detect(
+            vars: Map<String, String>,
+            isInteractive: Boolean = true,
+            colorOverride: Boolean? = null,
+        ) =
+            detectTerminal(
+                env = vars::get,
+                isInteractive = isInteractive,
+                colorOverride = colorOverride
+            )
+
+        // Previously short-circuited when TERM was set to a non-xterm value.
+        val tmuxWithColorTerm =
+            detect(mapOf("TERM" to "unknown-term", "COLORTERM" to "truecolor", "COLUMNS" to "96"))
+        assertEquals(true, tmuxWithColorTerm.supportsStyling)
+        assertEquals(96, tmuxWithColorTerm.width)
+        assertEquals(false, tmuxWithColorTerm.hyperlinks)
+
+        // Narrow COLUMNS values are clamped to MIN_TERMINAL_WIDTH.
+        assertEquals(MIN_TERMINAL_WIDTH, detect(mapOf("COLUMNS" to "12")).width)
+
+        // Non-interactive output disables color, hyperlinks, and COLUMNS width by default.
+        val piped =
+            detect(
+                mapOf("TERM" to "xterm-kitty", "COLUMNS" to "80", "TERM_PROGRAM" to "vscode"),
+                isInteractive = false,
+            )
+        assertEquals(false, piped.supportsStyling)
+        assertEquals(false, piped.hyperlinks)
+        assertEquals(DEFAULT_TERMINAL_WIDTH, piped.width)
+
+        // NO_COLOR disables styling unless explicitly overridden via --color.
+        val noColor = detect(mapOf("TERM" to "xterm-kitty", "NO_COLOR" to "1"))
+        assertEquals(false, noColor.supportsStyling)
+        assertEquals(false, noColor.hyperlinks)
+
+        val forcedFlag =
+            detect(mapOf("TERM" to "xterm-kitty", "NO_COLOR" to "1"), colorOverride = true)
+        assertEquals(true, forcedFlag.supportsStyling)
+        assertEquals(true, forcedFlag.hyperlinks)
+
+        // FORCE_COLOR enables styling even when non-interactive, without turning on hyperlinks.
+        val forceColor = detect(mapOf("FORCE_COLOR" to "1"), isInteractive = false)
+        assertEquals(true, forceColor.supportsStyling)
+        assertEquals(false, forceColor.hyperlinks)
+
+        // TERM=dumb disables styling.
+        assertEquals(false, detect(mapOf("TERM" to "dumb", "FORCE_COLOR" to "1")).supportsStyling)
+
+        // OSC 8 hyperlinks are enabled for modern interactive terminals and suppressed in CI.
+        assertEquals(
+            true,
+            detect(mapOf("TERM" to "xterm-256color", "VTE_VERSION" to "5200")).hyperlinks,
+        )
+        assertEquals(
+            false,
+            detect(mapOf("TERM" to "xterm-256color", "VTE_VERSION" to "4900")).hyperlinks,
+        )
+        assertEquals(
+            true,
+            detect(mapOf("TERM_PROGRAM" to "iTerm.app", "TERM_PROGRAM_VERSION" to "3.5.0"))
+                .hyperlinks,
+        )
+        assertEquals(
+            false,
+            detect(mapOf("TERM" to "xterm-kitty", "CI" to "true")).hyperlinks,
+        )
+
+        // Zero or negative COLUMNS values are treated as invalid and fall back to the default.
+        assertEquals(DEFAULT_TERMINAL_WIDTH, detect(mapOf("COLUMNS" to "0")).width)
+        assertEquals(DEFAULT_TERMINAL_WIDTH, detect(mapOf("COLUMNS" to "-5")).width)
+
+        // Empty or blank FORCE_COLOR is treated as unset; surrounding whitespace is trimmed.
+        assertEquals(
+            false,
+            detect(mapOf("FORCE_COLOR" to ""), isInteractive = false).supportsStyling
+        )
+        assertEquals(
+            false,
+            detect(mapOf("FORCE_COLOR" to "   "), isInteractive = false).supportsStyling,
+        )
+        assertEquals(
+            true,
+            detect(mapOf("FORCE_COLOR" to " 1 "), isInteractive = false).supportsStyling,
+        )
+
+        // COLOR_CI_ENV_VARS enables color for PTY-backed CI runners, while non-interactive CI and
+        // unrecognized CI environments stay plain by default.
+        assertEquals(
+            true,
+            detect(mapOf("CI" to "true", "GITHUB_ACTIONS" to "true"), isInteractive = true)
+                .supportsStyling,
+        )
+        assertEquals(
+            false,
+            detect(mapOf("CI" to "true", "GITHUB_ACTIONS" to "true"), isInteractive = false)
+                .supportsStyling,
+        )
+        assertEquals(false, detect(mapOf("CI" to "true"), isInteractive = true).supportsStyling)
+    }
+
+    @Test
+    fun `forTest marks ExecutionEnvironment as under test and isolates CommonOptions terminal`() {
+        val (executionEnvironment, _, _) = ExecutionEnvironment.forTest()
+        assertEquals(true, executionEnvironment.isUnderTest())
+        assertEquals(false, ExecutionEnvironment().isUnderTest())
+        assertEquals(plainTerminal, CommonOptions(isUnderTest = true).terminal)
+    }
 }

@@ -502,7 +502,7 @@ class IssueReportingOptionsTest :
     }
 
     private fun parseCommonOptions(vararg args: String): CommonOptions =
-        CommonOptions().also {
+        CommonOptions(isUnderTest = true).also {
             object : CoreNoOpCliktCommand() {
                     val common by it
                 }

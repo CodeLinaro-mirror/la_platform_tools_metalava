@@ -30,6 +30,51 @@ internal val ANSI_ESCAPE_REGEX =
         """\u001B\[[0-9;?]*[ -/]*[@-~]|\u001B]8;[^;\u001B\u0007]*;[^\u001B\u0007]*(?:\u001B\\|\u0007)"""
     )
 
+/** Known CI environment variables whose log viewers render ANSI SGR color sequences. */
+private val COLOR_CI_ENV_VARS =
+    listOf(
+        "APPVEYOR",
+        "BUILDKITE",
+        "CIRCLECI",
+        "DRONE",
+        "GITHUB_ACTIONS",
+        "GITLAB_CI",
+        "TRAVIS",
+    )
+
+/** Base `TERM` values known to support standard ANSI SGR styling. */
+private val COLOR_TERMS =
+    setOf(
+        "alacritty",
+        "ansi",
+        "color",
+        "cygwin",
+        "foot",
+        "ghostty",
+        "konsole",
+        "linux",
+        "rxvt",
+        "screen",
+        "tmux",
+        "vt100",
+        "vt220",
+        "wezterm",
+    )
+
+/** `TERM` suffixes indicating indexed or truecolor ANSI support. */
+private val COLOR_TERM_SUFFIXES =
+    listOf("-256color", "-256colors", "-256", "-truecolor", "-24bit", "-24bits", "-direct")
+
+/** `TERM_PROGRAM` values known to support ANSI SGR styling. */
+private val COLOR_TERM_PROGRAMS =
+    setOf("apple_terminal", "ghostty", "hyper", "iterm.app", "mintty", "vscode", "wezterm")
+
+/** `TERM_PROGRAM` values known to support OSC 8 terminal hyperlinks unconditionally. */
+private val HYPERLINK_TERM_PROGRAMS = setOf("ghostty", "hyper", "vscode", "wezterm")
+
+/** `TERM` values known to support OSC 8 terminal hyperlinks unconditionally. */
+private val HYPERLINK_TERMS = setOf("alacritty", "xterm-kitty")
+
 /** Returns this string with all ANSI CSI and OSC 8 hyperlink escape sequences removed. */
 internal fun String.stripAnsiEscapes(): String =
     if ('\u001B' in this) replace(ANSI_ESCAPE_REGEX, "") else this
@@ -198,6 +243,88 @@ internal fun createTerminal(
             PlainTerminal(width = clampedWidth)
         }
     }
+}
+
+/**
+ * Detects terminal styling, OSC 8 hyperlink capability, and column width from [env] and
+ * [isInteractive].
+ *
+ * When [colorOverride] is non-null (from `--color` / `--no-color`), it overrides color detection
+ * while still keeping width and hyperlink gating aligned with [isInteractive].
+ */
+internal fun detectTerminal(
+    env: (String) -> String? = System::getenv,
+    isInteractive: Boolean,
+    colorOverride: Boolean? = null,
+): Terminal {
+    val width =
+        if (isInteractive) {
+            env("COLUMNS")
+                ?.trim()
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
+                ?.coerceAtLeast(MIN_TERMINAL_WIDTH) ?: DEFAULT_TERMINAL_WIDTH
+        } else {
+            DEFAULT_TERMINAL_WIDTH
+        }
+    val forcedColor = parseForcedColor(env)
+    val isCi = !env("CI").isNullOrEmpty()
+    val color = colorOverride ?: forcedColor ?: detectColorFromEnv(env, isInteractive, isCi)
+    val hyperlinks = color && isInteractive && !isCi && detectHyperlinksFromEnv(env)
+    return createTerminal(color = color, hyperlinks = hyperlinks, width = width)
+}
+
+private fun parseForcedColor(env: (String) -> String?): Boolean? =
+    when {
+        env("TERM").equals("dumb", ignoreCase = true) -> false
+        !env("NO_COLOR").isNullOrEmpty() -> false
+        else ->
+            when (env("FORCE_COLOR")?.trim()?.lowercase()) {
+                "0",
+                "false",
+                "none" -> false
+                "1",
+                "2",
+                "3",
+                "true",
+                "16color",
+                "256color",
+                "truecolor" -> true
+                else -> null
+            }
+    }
+
+private fun detectColorFromEnv(
+    env: (String) -> String?,
+    isInteractive: Boolean,
+    isCi: Boolean,
+): Boolean {
+    if (!isInteractive) return false
+    // Non-interactive CI stays plain unless FORCE_COLOR or --color is set so piped or captured
+    // output is not polluted with escape sequences; PTY-backed CI runners with minimal TERM values
+    // still get color via COLOR_CI_ENV_VARS.
+    if (isCi) return COLOR_CI_ENV_VARS.any { !env(it).isNullOrEmpty() }
+    if (!env("WT_SESSION").isNullOrEmpty()) return true
+    if (env("TERMINAL_EMULATOR") == "JetBrains-JediTerm") return true
+    if (!env("COLORTERM").isNullOrEmpty()) return true
+    val termProgram = env("TERM_PROGRAM")?.lowercase()
+    if (termProgram in COLOR_TERM_PROGRAMS) return true
+    val term = env("TERM")?.lowercase() ?: return false
+    return term.startsWith("xterm") ||
+        term in COLOR_TERMS ||
+        COLOR_TERM_SUFFIXES.any { term.endsWith(it) }
+}
+
+private fun detectHyperlinksFromEnv(env: (String) -> String?): Boolean {
+    if (!env("WT_SESSION").isNullOrEmpty()) return true
+    val termProgram = env("TERM_PROGRAM")?.lowercase()
+    if (termProgram in HYPERLINK_TERM_PROGRAMS) return true
+    if (termProgram == "iterm.app") {
+        val major = env("TERM_PROGRAM_VERSION")?.substringBefore('.')?.toIntOrNull() ?: 0
+        if (major >= 3) return true
+    }
+    if (env("TERM")?.lowercase() in HYPERLINK_TERMS) return true
+    return (env("VTE_VERSION")?.toIntOrNull() ?: 0) >= 5000
 }
 
 private fun isSafeOsc8Url(url: String): Boolean =

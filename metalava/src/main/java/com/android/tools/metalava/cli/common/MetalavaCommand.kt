@@ -128,7 +128,7 @@ open class MetalavaCommand(
     }
 
     /** Group of common options. */
-    val common by CommonOptions()
+    val common by CommonOptions(isUnderTest = executionEnvironment.isUnderTest())
 
     /**
      * True if a stack trace should be output for any exception that is thrown and causes metalava
