@@ -51,8 +51,12 @@ internal fun wrapHelpText(
         "subsequentIndent visible width >= width: $subsequentIndentWidth >= $width"
     }
 
+    val ansiState = ActiveAnsiState()
     for ((i, paragraph) in splitHelpParagraphs(text).withIndex()) {
-        if (i > 0) sb.append("\n\n")
+        if (i > 0) {
+            ansiState.ensureClosed(sb)
+            sb.append("\n\n")
+        }
         sb.wrapHelpParagraph(
             text = paragraph,
             width = width,
@@ -60,6 +64,7 @@ internal fun wrapHelpText(
             initialIndentWidth = if (i == 0) initialIndentWidth else subsequentIndentWidth,
             subsequentIndent = subsequentIndent,
             subsequentIndentWidth = subsequentIndentWidth,
+            ansiState = ansiState,
         )
     }
 }
@@ -102,14 +107,31 @@ private fun StringBuilder.tryAppendPreformatted(
     text: String,
     initialIndent: String,
     subsequentIndent: String,
+    ansiState: ActiveAnsiState,
 ): Boolean {
     val value = PREFORMATTED_CONTENTS_REGEX.matchEntire(text)?.groups?.get(1)?.value
     val preformatted =
         value?.replaceIndent(subsequentIndent)?.removePrefix(subsequentIndent) ?: return false
 
     for ((i, line) in preformatted.split(LINE_BREAK_REGEX).withIndex()) {
-        if (i == 0) append(initialIndent) else append("\n")
-        append(line.trimEnd())
+        if (i > 0) {
+            ansiState.ensureClosed(this)
+            append("\n")
+        }
+        val trimmed = line.trimEnd()
+        val indent =
+            when {
+                i == 0 -> initialIndent
+                trimmed.startsWith(subsequentIndent) -> subsequentIndent
+                else -> ""
+            }
+        val body = if (i == 0) trimmed else trimmed.removePrefix(indent)
+        append(indent)
+        if (body.isNotEmpty()) {
+            ansiState.ensureOpen(this)
+            append(body)
+            ansiState.consume(body)
+        }
     }
     return true
 }
@@ -122,13 +144,13 @@ private fun StringBuilder.wrapHelpParagraph(
     initialIndentWidth: Int,
     subsequentIndent: String,
     subsequentIndentWidth: Int,
+    ansiState: ActiveAnsiState,
 ) {
-    if (tryAppendPreformatted(text, initialIndent, subsequentIndent)) return
+    if (tryAppendPreformatted(text, initialIndent, subsequentIndent, ansiState)) return
 
     val words = WORD_OR_HARD_NEWLINE_REGEX.findAll(text).map { it.value }.toList()
     if (words.isEmpty()) return
 
-    val breakLine = "\n$subsequentIndent"
     append(initialIndent)
     var currentWidth = initialIndentWidth
     var prevWasHardNewline = false
@@ -137,9 +159,11 @@ private fun StringBuilder.wrapHelpParagraph(
             // Avoid leaving trailing indentation whitespace on blank lines (consecutive
             // HARD_NEWLINEs or a trailing HARD_NEWLINE at the end of a paragraph).
             if (i < words.lastIndex && words[i + 1] != HARD_NEWLINE) {
-                append(breakLine)
+                ansiState.ensureClosed(this)
+                append("\n").append(subsequentIndent)
                 currentWidth = subsequentIndentWidth
             } else {
+                ansiState.ensureClosed(this)
                 append("\n")
                 currentWidth = 0
             }
@@ -150,7 +174,8 @@ private fun StringBuilder.wrapHelpParagraph(
         val wordWidth = word.visibleLength()
         if (i > 0 && !prevWasHardNewline) {
             if (currentWidth + wordWidth + 1 > width) {
-                append(breakLine)
+                ansiState.ensureClosed(this)
+                append("\n").append(subsequentIndent)
                 currentWidth = subsequentIndentWidth
             } else {
                 append(" ")
@@ -159,7 +184,56 @@ private fun StringBuilder.wrapHelpParagraph(
         }
 
         prevWasHardNewline = false
+        ansiState.ensureOpen(this)
         append(word)
+        ansiState.consume(word)
         currentWidth += wordWidth
+    }
+}
+
+/** Tracks open ANSI SGR sequences and OSC 8 hyperlinks so line breaks keep indentation clean. */
+private class ActiveAnsiState {
+    private val activeSgr = mutableListOf<String>()
+    private var activeHyperlink: String? = null
+    private var isOpen: Boolean = false
+
+    val hasActiveState: Boolean
+        get() = activeSgr.isNotEmpty() || activeHyperlink != null
+
+    fun consume(text: String) {
+        if ('\u001B' !in text) return
+        for (match in ANSI_ESCAPE_REGEX.findAll(text)) {
+            val seq = match.value
+            when {
+                seq.startsWith("\u001B]8;") -> {
+                    val terminatorLen = if (seq.endsWith("\u001B\\")) 2 else 1
+                    val secondSemi = seq.indexOf(';', startIndex = 4)
+                    val url = seq.substring(secondSemi + 1, seq.length - terminatorLen)
+                    activeHyperlink = url.ifEmpty { null }
+                }
+                seq.endsWith("m") -> {
+                    if (seq == "\u001B[0m" || seq == "\u001B[m") {
+                        activeSgr.clear()
+                    } else {
+                        activeSgr.add(seq)
+                    }
+                }
+            }
+        }
+        isOpen = hasActiveState
+    }
+
+    fun ensureClosed(sb: StringBuilder) {
+        if (!isOpen || !hasActiveState) return
+        if (activeHyperlink != null) sb.append(osc8Sequence(""))
+        if (activeSgr.isNotEmpty()) sb.append("\u001B[0m")
+        isOpen = false
+    }
+
+    fun ensureOpen(sb: StringBuilder) {
+        if (isOpen || !hasActiveState) return
+        for (sgr in activeSgr) sb.append(sgr)
+        activeHyperlink?.let { sb.append(osc8Sequence(it)) }
+        isOpen = true
     }
 }
