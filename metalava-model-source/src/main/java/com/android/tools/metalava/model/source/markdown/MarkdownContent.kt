@@ -1,0 +1,74 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.model.source.markdown
+
+import com.android.tools.metalava.model.source.javadoc.FlagStateSpan
+import org.commonmark.node.Document
+import org.commonmark.node.Node
+import org.commonmark.node.SourceSpan
+
+/**
+ * Parsed JEP 467 Markdown documentation section wrapping a normalized `org.commonmark` [Document].
+ *
+ * The wrapped [document] is treated as read-only once returned by [CommonMarkParser]: link
+ * reference definitions have been unlinked, adjacent `Text` siblings coalesced, and `SourceSpan`
+ * ranges translated to [expandedSource] coordinates. Holds only value data and
+ * [com.android.tools.metalava.model.source.doc.ResolvedReference] instances (never live
+ * [com.android.tools.metalava.model.Item] references) so duplication and codebase snapshotting
+ * remain safe.
+ */
+internal class MarkdownContent(
+    /** Normalized CommonMark + GFM + JEP 467 AST parsed from [expandedSource]. */
+    val document: Document,
+
+    /** Post-`{@if}` expanded Markdown text (used for lossless span-patching in `PRESERVE` mode). */
+    val expandedSource: String,
+
+    /** Conditional [FlagStateSpan] intervals preserved from `{@if}` expansion. */
+    val flagStateSpans: List<FlagStateSpan> = emptyList(),
+) {
+    override fun toString(): String = "MarkdownContent(expandedSource=$expandedSource)"
+}
+
+/** Iterate over direct children of this [Node] safely even if [action] unlinks the current node. */
+internal inline fun Node.forEachChild(action: (Node) -> Unit) {
+    var child = firstChild
+    while (child != null) {
+        val next = child.next
+        action(child)
+        child = next
+    }
+}
+
+/** Return the inclusive `expandedSource` range stored on this normalized [Node]. */
+internal fun Node.expandedSourceRange(): IntRange {
+    val span = sourceSpans.firstOrNull() ?: return IntRange.EMPTY
+    return if (span.length <= 0) {
+        IntRange.EMPTY
+    } else {
+        span.inputIndex..(span.inputIndex + span.length - 1)
+    }
+}
+
+/** Replace this [Node]'s source spans with a single span encoding inclusive [range]. */
+internal fun Node.setExpandedSourceRange(range: IntRange) {
+    if (range.isEmpty() || range.first < 0) {
+        sourceSpans = emptyList()
+    } else {
+        sourceSpans = listOf(SourceSpan.of(0, 0, range.first, range.last - range.first + 1))
+    }
+}
