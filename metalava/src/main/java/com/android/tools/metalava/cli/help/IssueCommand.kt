@@ -29,7 +29,6 @@ import com.android.tools.metalava.reporter.SuppressionMode
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.context
-import java.util.Locale
 
 /** Subcommand displaying structured metadata, documentation, and suppression help for [issue]. */
 class IssueCommand(
@@ -37,12 +36,7 @@ class IssueCommand(
     private val issueRegistry: IssueRegistry = IssueRegistry.default,
 ) : CoreCliktCommand(name = issue.name) {
 
-    override fun help(context: Context): String =
-        formatDataColumns(
-            issue.category.name.lowercase(Locale.US),
-            issue.defaultLevel.name.lowercase(Locale.US),
-            useNonBreakingSpace = true,
-        )
+    override fun help(context: Context): String = issue.summary
 
     init {
         context {

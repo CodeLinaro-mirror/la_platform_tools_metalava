@@ -16,11 +16,21 @@
 
 package com.android.tools.metalava.cli.help
 
+import androidx.tracing.Tracer
+import com.android.tools.metalava.cli.common.ARG_COLOR
+import com.android.tools.metalava.cli.common.ARG_NO_COLOR
 import com.android.tools.metalava.cli.common.BaseCommandTest
+import com.android.tools.metalava.cli.common.ExecutionEnvironment
+import com.android.tools.metalava.cli.common.MetalavaCommand
+import com.android.tools.metalava.cli.common.TerminalColor
+import com.android.tools.metalava.cli.common.stripAnsiEscapes
+import com.android.tools.metalava.cli.common.stylingTerminal
 import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.IssueSet
 import com.android.tools.metalava.reporter.Issues.Category
 import com.android.tools.metalava.reporter.Severity
+import com.github.ajalt.clikt.core.subcommands
+import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class IssuesCommandRegistryTest :
@@ -42,10 +52,10 @@ class IssuesCommandRegistryTest :
 
                       Provides help related to issues and issue reporting
 
-                    Available Issues                             |  Category                             |   Default Severity
-                    ---------------------------------------------+---------------------------------------+--------------------
-                      AlphaCustom                                |  api_lint                             |   error
-                      ZebraCustom                                |  documentation                        |   warning
+                    Available Issues  |  Category       |  Default Severity
+                    ------------------+-----------------+------------------
+                      AlphaCustom     |  api_lint       |  error
+                      ZebraCustom     |  documentation  |  warning
                 """
                     .trimIndent()
         }
@@ -63,5 +73,41 @@ class IssuesCommandRegistryTest :
                 """
                     .trimIndent()
         }
+    }
+
+    @Test
+    fun `styles severity cells as whole tokens using unified diagnostic palette`() {
+        val severityIssues =
+            object : IssueSet() {
+                val ERROR_ONE by issue(Severity.ERROR, Category.API_LINT, summary = "Error")
+                val WARN_ONE by issue(Severity.WARNING, Category.API_LINT, summary = "Warning")
+                val WARN_NEW by
+                    issue(
+                        Severity.WARNING_ERROR_WHEN_NEW,
+                        Category.API_LINT,
+                        summary = "Warning when new",
+                    )
+                val INFO_ONE by issue(Severity.INFO, Category.API_LINT, summary = "Info")
+                val HIDDEN_ONE by issue(Severity.HIDDEN, Category.API_LINT, summary = "Hidden")
+            }
+
+        fun render(colorFlag: String): String {
+            val (env, stdout, stderr) = ExecutionEnvironment.forTest()
+            val root = MetalavaCommand(executionEnvironment = env, tracer = Tracer.getStubTracer())
+            root.subcommands(IssuesCommand(IssueRegistry.of(severityIssues)))
+            assertThat(root.process(arrayOf(colorFlag, "issues"))).isEqualTo(0)
+            assertThat(stderr.toString()).isEmpty()
+            return stdout.toString()
+        }
+
+        val plain = render(ARG_NO_COLOR)
+        val styled = render(ARG_COLOR)
+        assertThat(styled.stripAnsiEscapes()).isEqualTo(plain)
+        assertThat(styled).contains(stylingTerminal.colorize("error", TerminalColor.RED))
+        assertThat(styled).contains(stylingTerminal.colorize("warning", TerminalColor.YELLOW))
+        assertThat(styled)
+            .contains(stylingTerminal.colorize("warning_error_when_new", TerminalColor.YELLOW))
+        assertThat(styled).contains(stylingTerminal.colorize("info", TerminalColor.CYAN))
+        assertThat(styled).contains("  hidden\n")
     }
 }
