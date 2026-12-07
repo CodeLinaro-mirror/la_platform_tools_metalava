@@ -245,6 +245,26 @@ internal fun createTerminal(
     }
 }
 
+/** JVM system property set by `metalava.sh` to reflect whether stdout (`fd 1`) is a TTY. */
+internal const val STDOUT_IS_TTY_PROPERTY = "metalava.stdoutIsTty"
+
+/**
+ * Returns whether stdout is connected to an interactive terminal.
+ *
+ * Prefers [STDOUT_IS_TTY_PROPERTY] (populated by `metalava.sh` via `[[ -t 1 ]]`) so redirected
+ * stdin does not suppress interactive detection and piped stdout never reports interactive, falling
+ * back to [hasConsole] when launched directly via `java`.
+ */
+internal fun isStdoutInteractive(
+    stdoutIsTtyProperty: String? = System.getProperty(STDOUT_IS_TTY_PROPERTY),
+    hasConsole: Boolean = System.console() != null,
+): Boolean =
+    when (stdoutIsTtyProperty) {
+        "true" -> true
+        "false" -> false
+        else -> hasConsole
+    }
+
 /**
  * Detects terminal styling, OSC 8 hyperlink capability, and column width from [env] and
  * [isInteractive].

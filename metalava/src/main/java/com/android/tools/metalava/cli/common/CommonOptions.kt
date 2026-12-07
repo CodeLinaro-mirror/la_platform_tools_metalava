@@ -104,7 +104,7 @@ class CommonOptions(
 
         val colorOverride = configuredTerminal?.supportsStyling
         val env: (String) -> String? = if (isUnderTest) ({ null }) else System::getenv
-        val interactive = !isUnderTest && System.console() != null
+        val interactive = !isUnderTest && isStdoutInteractive()
         detectTerminal(env = env, isInteractive = interactive, colorOverride = colorOverride)
     }
 

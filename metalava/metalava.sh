@@ -58,20 +58,27 @@ while true; do
     shift
 done
 
-# Export the terminal width when writing directly to a TTY so Metalava can wrap
-# output without native bindings, while avoiding external tools inside sbox or
-# non-interactive builds.
-if [[ -t 1 && -z "${COLUMNS:-}" ]]; then
-    cols=""
-    if command -v stty >/dev/null 2>&1; then
-        { read -r _ cols <<< "$(stty size <&3 2>/dev/null)"; } 3<&1 || true
+# Report whether stdout is a TTY via a JVM property (System.console() returns
+# null on JDK 17/21 when stdin is redirected even if stdout is a TTY, and a
+# JVM property avoids leaking state to child subprocesses). Also export the
+# terminal width when writing directly to a TTY while avoiding external tools
+# inside sbox or non-interactive builds.
+if [[ -t 1 ]]; then
+    stdoutIsTtyOpt="-Dmetalava.stdoutIsTty=true"
+    if [[ -z "${COLUMNS:-}" ]]; then
+        cols=""
+        if command -v stty >/dev/null 2>&1; then
+            { read -r _ cols <<< "$(stty size <&3 2>/dev/null)"; } 3<&1 || true
+        fi
+        if [[ ! "${cols}" =~ ^[1-9][0-9]*$ ]] && command -v tput >/dev/null 2>&1; then
+            { cols="$(tput cols <&3 2>/dev/null)"; } 3<&1 || true
+        fi
+        if [[ "${cols}" =~ ^[1-9][0-9]*$ ]]; then
+            export COLUMNS="${cols}"
+        fi
     fi
-    if [[ ! "${cols}" =~ ^[1-9][0-9]*$ ]] && command -v tput >/dev/null 2>&1; then
-        { cols="$(tput cols <&3 2>/dev/null)"; } 3<&1 || true
-    fi
-    if [[ "${cols}" =~ ^[1-9][0-9]*$ ]]; then
-        export COLUMNS="${cols}"
-    fi
+else
+    stdoutIsTtyOpt="-Dmetalava.stdoutIsTty=false"
 fi
 
-exec java "${javaOpts[@]}" -cp "${classpath}" com.android.tools.metalava.Driver "$@"
+exec java "${stdoutIsTtyOpt}" "${javaOpts[@]}" -cp "${classpath}" com.android.tools.metalava.Driver "$@"

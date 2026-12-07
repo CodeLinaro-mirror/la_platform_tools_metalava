@@ -265,4 +265,13 @@ class TerminalTest {
         assertEquals(false, ExecutionEnvironment().isUnderTest())
         assertEquals(plainTerminal, CommonOptions(isUnderTest = true).terminal)
     }
+
+    @Test
+    fun `isStdoutInteractive prefers wrapper property and falls back to console`() {
+        assertEquals(true, isStdoutInteractive(stdoutIsTtyProperty = "true", hasConsole = false))
+        assertEquals(false, isStdoutInteractive(stdoutIsTtyProperty = "false", hasConsole = true))
+        assertEquals(true, isStdoutInteractive(stdoutIsTtyProperty = null, hasConsole = true))
+        assertEquals(false, isStdoutInteractive(stdoutIsTtyProperty = null, hasConsole = false))
+        assertEquals(true, isStdoutInteractive(stdoutIsTtyProperty = "invalid", hasConsole = true))
+    }
 }
