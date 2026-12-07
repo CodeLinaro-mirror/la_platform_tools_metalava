@@ -16,9 +16,9 @@
 
 package com.android.tools.metalava.api
 
+import com.android.tools.metalava.ANDROIDX_REQUIRES_PERMISSION
 import com.android.tools.metalava.manifest.Manifest
 import com.android.tools.metalava.manifest.emptyManifest
-import com.android.tools.metalava.model.ANDROIDX_REQUIRES_PERMISSION
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.BaseItemVisitor
 import com.android.tools.metalava.model.BaseTypeVisitor

@@ -43,10 +43,6 @@ const val ANDROIDX_NULLABLE = "androidx.annotation.Nullable"
 const val RECENTLY_NULLABLE = "androidx.annotation.RecentlyNullable"
 const val RECENTLY_NONNULL = "androidx.annotation.RecentlyNonNull"
 
-const val ANDROIDX_REQUIRES_PERMISSION = "androidx.annotation.RequiresPermission"
-const val ANDROIDX_REQUIRES_PERMISSION_READ = "androidx.annotation.RequiresPermission.Read"
-const val ANDROIDX_REQUIRES_PERMISSION_WRITE = "androidx.annotation.RequiresPermission.Write"
-
 const val ANDROIDX_INT_RANGE = "androidx.annotation.IntRange"
 const val ANDROIDX_FLOAT_RANGE = "androidx.annotation.FloatRange"
 

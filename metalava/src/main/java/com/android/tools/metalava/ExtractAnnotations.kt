@@ -18,8 +18,6 @@ package com.android.tools.metalava
 
 import com.android.tools.metalava.annotation.AnnotationIssues
 import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PREFIX
-import com.android.tools.metalava.model.ANDROIDX_REQUIRES_PERMISSION_READ
-import com.android.tools.metalava.model.ANDROIDX_REQUIRES_PERMISSION_WRITE
 import com.android.tools.metalava.model.ANDROID_ANNOTATION_PREFIX
 import com.android.tools.metalava.model.ANNOTATION_ATTR_VALUE
 import com.android.tools.metalava.model.AnnotationAttribute
