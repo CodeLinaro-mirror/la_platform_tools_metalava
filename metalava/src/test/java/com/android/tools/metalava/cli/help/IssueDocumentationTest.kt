@@ -29,6 +29,17 @@ import java.nio.file.Path
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
+import org.commonmark.node.AbstractVisitor
+import org.commonmark.node.FencedCodeBlock
+import org.commonmark.node.Heading
+import org.commonmark.node.HtmlBlock
+import org.commonmark.node.HtmlInline
+import org.commonmark.node.Image
+import org.commonmark.node.Link
+import org.commonmark.node.Node
+import org.commonmark.node.Text
+import org.commonmark.parser.IncludeSourceSpans
+import org.commonmark.parser.Parser
 import org.junit.Test
 
 /**
@@ -128,6 +139,54 @@ class IssueDocumentationTest {
                 "Line 7: unclosed fenced code block",
             )
             .inOrder()
+    }
+
+    @Test
+    fun `validatePortableMarkdown uses CommonMark AST for code spans, headings, and link targets`() {
+        val clean =
+            """
+                ## Overview
+
+                Multi-line inline code span with `<span>
+                ignored</span>` and indented code block:
+
+                    <div>also ignored</div>
+
+                ### Details
+            """
+                .trimIndent()
+        assertThat(validatePortableMarkdown(clean)).isEmpty()
+
+        val invalid =
+            """
+                # Top Level Heading
+
+                #### Skipped Heading
+
+                See [internal doc](http://go/secret-doc), <http://go/autolink>,
+                [go/label](https://example.com), and ![diagram](http://go/secret-diagram.png).
+
+                <div>
+                block html
+                </div>
+            """
+                .trimIndent()
+        assertThat(validatePortableMarkdown(invalid))
+            .containsExactly(
+                "Line 1: top-level '#' heading duplicates generated page title; use '##' or deeper",
+                "Line 3: skipped heading level (h1 to h4)",
+                "Line 5: internal shortlink 'http://go/secret-doc' is not allowed in public docs",
+                "Line 5: internal shortlink 'http://go/autolink' is not allowed in public docs",
+                "Line 6: internal shortlink 'go/label' is not allowed in public docs",
+                "Line 6: internal shortlink 'http://go/secret-diagram' is not allowed in public docs",
+                "Line 8: raw HTML '<div>' is not portable across renderers",
+            )
+            .inOrder()
+
+        // Leading #### skips from the implicit ## Details wrapper (h2 to h4), whereas ### is valid.
+        assertThat(validatePortableMarkdown("### Subsection\n\nBody.")).isEmpty()
+        assertThat(validatePortableMarkdown("#### Too Deep\n\nBody."))
+            .containsExactly("Line 1: skipped heading level (h2 to h4)")
     }
 
     @Test
@@ -289,126 +348,136 @@ class IssueDocumentationTest {
 
     /**
      * Checks that companion Markdown stays portable across Gitiles, Google3 `g3doc`, DevSite, and
-     * future terminal Markdown renderers by rejecting raw HTML, g3doc-only attribute blocks, SSI
-     * includes, and unclosed code fences outside inline code spans and fenced code blocks.
+     * Metalava's terminal Markdown renderer using the CommonMark AST with source spans.
      */
     private fun validatePortableMarkdown(markdown: String): List<String> {
-        val violations = mutableListOf<String>()
-        val lines = markdown.replace("\r\n", "\n").replace("\r", "\n").lines()
-        var fenceChar: Char? = null
-        var fenceLen = 0
-        var fenceOpenLine = 0
+        val normalized = markdown.replace("\r\n", "\n").replace("\r", "\n")
+        val document = SOURCE_SPAN_PARSER.parse(normalized)
+        val violations = mutableListOf<Pair<Int, String>>()
 
-        for ((index, line) in lines.withIndex()) {
-            val lineNum = index + 1
-            if (fenceChar != null) {
-                if (isClosingFence(line, fenceChar, fenceLen)) {
-                    fenceChar = null
-                    fenceLen = 0
-                }
-                continue
-            }
+        // IssueDocGenerator wraps docs without a leading H2 under `## Details`, so leading `###`
+        // is valid (h2 -> h3) while leading `####` skips a heading level (h2 -> h4).
+        var previousHeadingLevel = 2
 
-            val fenceMatch = FENCE_OPEN_REGEX.matchEntire(line)
-            if (fenceMatch != null) {
-                val fence = fenceMatch.groupValues[1].ifEmpty { fenceMatch.groupValues[3] }
-                val infoString =
-                    (if (fenceMatch.groupValues[1].isNotEmpty()) {
-                            fenceMatch.groupValues[2]
-                        } else {
-                            fenceMatch.groupValues[4]
-                        })
-                        .trim()
-                if (G3DOC_ATTR_REGEX.containsMatchIn(infoString)) {
-                    violations.add(
-                        "Line $lineNum: g3doc-only attribute block in code fence '$infoString'"
-                    )
-                }
-                fenceChar = fence[0]
-                fenceLen = fence.length
-                fenceOpenLine = lineNum
-                continue
-            }
+        /** Returns the 1-based starting source line of this node, defaulting to line 1. */
+        fun Node.lineNumber(): Int = (sourceSpans.firstOrNull()?.lineIndex ?: 0) + 1
 
-            val stripped = stripInlineCodeSpans(line)
-            if (G3DOC_ATTR_REGEX.containsMatchIn(stripped)) {
+        /** Flags non-portable g3doc attributes, SSI directives, and internal go/ links in prose. */
+        fun checkProseText(lineNum: Int, text: String) {
+            if (G3DOC_ATTR_REGEX.containsMatchIn(text)) {
                 violations.add(
-                    "Line $lineNum: non-portable attribute block (e.g. '{.good}' / '{#id}')"
+                    lineNum to
+                        "Line $lineNum: non-portable attribute block (e.g. '{.good}' / '{#id}')"
                 )
             }
-            if (SSI_INCLUDE_REGEX.containsMatchIn(stripped)) {
-                violations.add("Line $lineNum: non-portable include or template directive")
-            }
-            for (goMatch in GO_LINK_REGEX.findAll(stripped)) {
+            if (SSI_INCLUDE_REGEX.containsMatchIn(text)) {
                 violations.add(
-                    "Line $lineNum: internal shortlink '${goMatch.value}' is not allowed in public docs"
+                    lineNum to "Line $lineNum: non-portable include or template directive"
                 )
             }
-            for (htmlMatch in RAW_HTML_TAG_REGEX.findAll(stripped)) {
+            for (goMatch in GO_LINK_REGEX.findAll(text)) {
                 violations.add(
-                    "Line $lineNum: raw HTML '${htmlMatch.value}' is not portable across renderers"
+                    lineNum to
+                        "Line $lineNum: internal shortlink '${goMatch.value}' is not allowed in public docs"
                 )
             }
         }
 
-        if (fenceChar != null) {
-            violations.add("Line $fenceOpenLine: unclosed fenced code block")
-        }
-        return violations
-    }
+        document.accept(
+            object : AbstractVisitor() {
+                override fun visit(heading: Heading) {
+                    val lineNum = heading.lineNumber()
+                    if (heading.level == 1) {
+                        violations.add(
+                            lineNum to
+                                "Line $lineNum: top-level '#' heading duplicates generated page title; use '##' or deeper"
+                        )
+                    }
+                    if (heading.level > previousHeadingLevel + 1) {
+                        violations.add(
+                            lineNum to
+                                "Line $lineNum: skipped heading level (h$previousHeadingLevel to h${heading.level})"
+                        )
+                    }
+                    previousHeadingLevel = heading.level
+                    visitChildren(heading)
+                }
 
-    private fun isClosingFence(line: String, fenceChar: Char, minLength: Int): Boolean {
-        val trimmedStart = line.dropWhile { it == ' ' }
-        if (line.length - trimmedStart.length > 3) return false
-        val trimmed = trimmedStart.trimEnd(' ', '\t')
-        return trimmed.length >= minLength && trimmed.all { it == fenceChar }
-    }
-
-    private fun stripInlineCodeSpans(line: String): String {
-        val sb = StringBuilder(line.length)
-        var i = 0
-        while (i < line.length) {
-            if (line[i] == '`') {
-                var endTicks = i
-                while (endTicks < line.length && line[endTicks] == '`') endTicks++
-                val tickLen = endTicks - i
-                var j = endTicks
-                var close = -1
-                while (j < line.length) {
-                    if (line[j] == '`') {
-                        var runEnd = j
-                        while (runEnd < line.length && line[runEnd] == '`') runEnd++
-                        if (runEnd - j == tickLen) {
-                            close = j
-                            break
-                        }
-                        j = runEnd
-                    } else {
-                        j++
+                override fun visit(fencedCodeBlock: FencedCodeBlock) {
+                    val lineNum = fencedCodeBlock.lineNumber()
+                    val infoString = fencedCodeBlock.info.orEmpty().trim()
+                    if (G3DOC_ATTR_REGEX.containsMatchIn(infoString)) {
+                        violations.add(
+                            lineNum to
+                                "Line $lineNum: g3doc-only attribute block in code fence '$infoString'"
+                        )
+                    }
+                    if (fencedCodeBlock.closingFenceLength == null) {
+                        violations.add(lineNum to "Line $lineNum: unclosed fenced code block")
                     }
                 }
-                if (close != -1) {
-                    i = close + tickLen
-                } else {
-                    sb.append(line, i, endTicks)
-                    i = endTicks
+
+                override fun visit(htmlBlock: HtmlBlock) {
+                    val lineNum = htmlBlock.lineNumber()
+                    val firstLine =
+                        htmlBlock.literal.orEmpty().lineSequence().firstOrNull().orEmpty().trim()
+                    violations.add(
+                        lineNum to
+                            "Line $lineNum: raw HTML '$firstLine' is not portable across renderers"
+                    )
                 }
-                continue
+
+                override fun visit(htmlInline: HtmlInline) {
+                    val lineNum = htmlInline.lineNumber()
+                    violations.add(
+                        lineNum to
+                            "Line $lineNum: raw HTML '${htmlInline.literal}' is not portable across renderers"
+                    )
+                }
+
+                override fun visit(link: Link) {
+                    val lineNum = link.lineNumber()
+                    val destination = link.destination.orEmpty()
+                    for (goMatch in GO_LINK_REGEX.findAll(destination)) {
+                        violations.add(
+                            lineNum to
+                                "Line $lineNum: internal shortlink '${goMatch.value}' is not allowed in public docs"
+                        )
+                    }
+
+                    // Autolinks repeat their destination verbatim as a single Text child; avoid
+                    // reporting the same internal shortlink twice.
+                    val singleText = (link.firstChild as? Text)?.takeIf { it.next == null }?.literal
+                    if (singleText != destination) {
+                        visitChildren(link)
+                    }
+                }
+
+                override fun visit(image: Image) {
+                    val lineNum = image.lineNumber()
+                    val destination = image.destination.orEmpty()
+                    for (goMatch in GO_LINK_REGEX.findAll(destination)) {
+                        violations.add(
+                            lineNum to
+                                "Line $lineNum: internal shortlink '${goMatch.value}' is not allowed in public docs"
+                        )
+                    }
+                    visitChildren(image)
+                }
+
+                override fun visit(text: Text) {
+                    checkProseText(text.lineNumber(), text.literal)
+                }
             }
-            sb.append(line[i])
-            i++
-        }
-        return sb.toString()
+        )
+        return violations.sortedBy { it.first }.map { it.second }
     }
 
     companion object {
-        // CommonMark §4.5: backtick fence info strings may not contain backticks.
-        private val FENCE_OPEN_REGEX = Regex("""^ {0,3}(?:(`{3,})([^`\n]*)|(~{3,})([^\n]*))$""")
+        /** CommonMark parser recording block and inline source spans for violation line numbers. */
+        private val SOURCE_SPAN_PARSER: Parser =
+            Parser.builder().includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES).build()
         private val G3DOC_ATTR_REGEX = Regex("""\{\s*[.#:]""")
-
-        // Autolinks like <https://...> do not match because ':' is not whitespace, '/', or '>'.
-        private val RAW_HTML_TAG_REGEX =
-            Regex("""<!--.*?-->|<!--|-->|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^>]*)?/?>""")
         private val SSI_INCLUDE_REGEX = Regex("""<<[^>]+>>|\{%.*?%}""")
         private val GO_LINK_REGEX =
             Regex("""(?<![A-Za-z0-9_./-])(?:https?://)?go/[A-Za-z0-9_/-]+""")
