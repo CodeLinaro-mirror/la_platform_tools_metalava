@@ -173,9 +173,7 @@ class RecordingReporterTest {
     @Test
     fun `Test isSuppressed honors excluded issues`() {
         val reporter = RecordingReporter(excludedIssues = setOf(TestIssues.ALPHA_ERROR))
-        // TODO(b/594631220): AbstractBasicReporter.isSuppressed should return true for
-        // excluded issues.
-        assertFalse(reporter.isSuppressed(TestIssues.ALPHA_ERROR))
+        assertTrue(reporter.isSuppressed(TestIssues.ALPHA_ERROR))
         assertFalse(reporter.isSuppressed(TestIssues.BETA_ERROR))
         assertFalse(
             reporter.report(
