@@ -30,6 +30,7 @@ import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeParameterBindings
+import com.android.tools.metalava.model.TypeParameterItem
 import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.WildcardTypeItem
 import java.util.IdentityHashMap
@@ -366,37 +367,60 @@ class HiddenAspectsInheritor(
      * [typeVariableMap]) that do not match [filterReference].
      */
     private fun CallableItem.hasHiddenType(typeVariableMap: TypeParameterBindings): Boolean {
+        val visited = mutableSetOf<TypeParameterItem>()
+
         for (parameter in parameters) {
-            if (parameter.type.hasHiddenType(typeVariableMap)) return true
+            if (parameter.type.hasHiddenType(typeVariableMap, visited)) return true
         }
 
-        if (returnType.hasHiddenType(typeVariableMap)) return true
+        if (returnType.hasHiddenType(typeVariableMap, visited)) return true
 
         for (typeParameter in typeParameterList) {
-            if (typeParameter.typeBounds.any { it.hasHiddenType(typeVariableMap) }) return true
+            if (typeParameter.hasHiddenBounds(typeVariableMap, visited)) return true
         }
 
         return false
     }
 
+    /**
+     * Checks if any bound of this [TypeParameterItem] references a hidden class, tracking [visited]
+     * type parameters to avoid infinite recursion on cyclic (F-bounded) type bounds.
+     */
+    private fun TypeParameterItem.hasHiddenBounds(
+        typeVariableMap: TypeParameterBindings,
+        visited: MutableSet<TypeParameterItem>,
+    ): Boolean {
+        if (!visited.add(this)) return false
+        return typeBounds.any { it.hasHiddenType(typeVariableMap, visited) }
+    }
+
     /** Checks if there is a reference to a hidden class anywhere in the type. */
-    private fun TypeItem.hasHiddenType(typeVariableMap: TypeParameterBindings): Boolean {
+    private fun TypeItem.hasHiddenType(
+        typeVariableMap: TypeParameterBindings,
+        visited: MutableSet<TypeParameterItem>,
+    ): Boolean {
         return when (this) {
             is PrimitiveTypeItem -> false
-            is ArrayTypeItem -> componentType.hasHiddenType(typeVariableMap)
+            is ArrayTypeItem -> componentType.hasHiddenType(typeVariableMap, visited)
             is ClassTypeItem ->
                 resolveClass(codebase)?.let { !filterReference.test(it) } == true ||
-                    outerClassType?.hasHiddenType(typeVariableMap) == true ||
-                    arguments.any { it.hasHiddenType(typeVariableMap) }
+                    outerClassType?.hasHiddenType(typeVariableMap, visited) == true ||
+                    arguments.any { it.hasHiddenType(typeVariableMap, visited) }
             is LambdaTypeItem ->
-                receiverType?.hasHiddenType(typeVariableMap) == true ||
-                    parameterTypes.any { it.hasHiddenType(typeVariableMap) } ||
-                    returnType.hasHiddenType(typeVariableMap)
-            is VariableTypeItem ->
-                typeVariableMap[asTypeParameter]?.hasHiddenType(emptyMap()) == true
+                receiverType?.hasHiddenType(typeVariableMap, visited) == true ||
+                    parameterTypes.any { it.hasHiddenType(typeVariableMap, visited) } ||
+                    returnType.hasHiddenType(typeVariableMap, visited)
+            is VariableTypeItem -> {
+                val mappedType = typeVariableMap[asTypeParameter]
+                if (mappedType != null) {
+                    mappedType.hasHiddenType(emptyMap(), visited)
+                } else {
+                    asTypeParameter.hasHiddenBounds(typeVariableMap, visited)
+                }
+            }
             is WildcardTypeItem ->
-                extendsBound?.hasHiddenType(typeVariableMap) == true ||
-                    superBound?.hasHiddenType(typeVariableMap) == true
+                extendsBound?.hasHiddenType(typeVariableMap, visited) == true ||
+                    superBound?.hasHiddenType(typeVariableMap, visited) == true
             else -> throw IllegalStateException("Unrecognized type: $this")
         }
     }

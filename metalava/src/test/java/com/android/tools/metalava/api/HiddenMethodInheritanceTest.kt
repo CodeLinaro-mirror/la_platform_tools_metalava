@@ -334,10 +334,6 @@ class HiddenMethodInheritanceTest : DriverTest() {
 
     @Test
     fun `Inherit methods when subclass type parameter has hidden bound`() {
-        // TODO(b/375636198): `hasHiddenType` does not check the bounds of `VariableTypeItem`s, so
-        //  methods on `HiddenSuper` using `T` (mapped to `S extends Hidden` on `PublicSub`) or `X`
-        //  (mapped to `A`, which reaches `HiddenInterface` through `B` after a `B -> A` cycle) are
-        //  wrongly inherited into `PublicSub`.
         check(
             format = FileFormat.V2,
             extraArguments =
@@ -391,10 +387,6 @@ class HiddenMethodInheritanceTest : DriverTest() {
                     package test.pkg {
                       public class PublicSub<S extends test.pkg.Hidden, U extends java.lang.CharSequence, A extends java.lang.Comparable<B>, B extends java.lang.Comparable<A> & test.pkg.HiddenInterface> {
                         ctor public PublicSub();
-                        method public void cyclicHiddenBound(A);
-                        method public void hiddenParam(S);
-                        method public S hiddenReturn();
-                        method public java.util.List<S> hiddenTypeArg();
                         method public void publicMethod(U);
                       }
                     }
@@ -456,9 +448,6 @@ class HiddenMethodInheritanceTest : DriverTest() {
 
     @Test
     fun `Inherit methods from inner hidden superclass using outer hidden bound`() {
-        // TODO(b/375636198): `hasHiddenType` does not check the bounds of `VariableTypeItem`s, so
-        //  `hiddenParam` (whose type variable maps to outer `S extends Hidden` on `PublicOuter` or
-        //  `T extends Hidden` on `DirectPublicOuter`) is wrongly inherited into `PublicSub`.
         check(
             format = FileFormat.V2,
             extraArguments =
@@ -522,7 +511,6 @@ class HiddenMethodInheritanceTest : DriverTest() {
                       }
                       public class DirectPublicOuter.PublicSub {
                         ctor public DirectPublicOuter.PublicSub();
-                        method public void hiddenParam(T);
                         method public void publicMethod(String);
                       }
                       public class PublicOuter<S extends test.pkg.Hidden> {
@@ -530,7 +518,6 @@ class HiddenMethodInheritanceTest : DriverTest() {
                       }
                       public class PublicOuter.PublicSub {
                         ctor public PublicOuter.PublicSub();
-                        method public void hiddenParam(S);
                         method public void publicMethod(String);
                       }
                     }
