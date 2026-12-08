@@ -340,18 +340,15 @@ internal abstract class DefaultTypeItem(
     final override val modifiers: TypeModifiers,
 ) : TypeItem {
 
-    private lateinit var cachedDefaultType: String
-    private lateinit var cachedErasedType: String
+    @Volatile private var cachedDefaultType: String? = null
+    @Volatile private var cachedErasedType: String? = null
 
     override fun toString(): String = toTypeString()
 
     override fun toTypeString(configuration: TypeStringConfiguration): String {
         // Cache the default type string. Other configurations are less likely to be reused.
         return if (configuration.isDefault) {
-            if (!::cachedDefaultType.isInitialized) {
-                cachedDefaultType = generateTypeString(configuration)
-            }
-            cachedDefaultType
+            cachedDefaultType ?: generateTypeString(configuration).also { cachedDefaultType = it }
         } else {
             generateTypeString(configuration)
         }
@@ -366,12 +363,9 @@ internal abstract class DefaultTypeItem(
         appendTypeString(this@DefaultTypeItem, configuration)
     }
 
-    override fun toErasedTypeString(): String {
-        if (!::cachedErasedType.isInitialized) {
-            cachedErasedType = toTypeString(ERASED_TYPE_STRING_CONFIGURATION)
-        }
-        return cachedErasedType
-    }
+    override fun toErasedTypeString(): String =
+        cachedErasedType
+            ?: toTypeString(ERASED_TYPE_STRING_CONFIGURATION).also { cachedErasedType = it }
 
     override fun internalName(): String = buildString { appendInternalName(this@DefaultTypeItem) }
 
@@ -715,7 +709,7 @@ data class TypeStringConfiguration(
      * This is computed lazily to avoid the comparison against [DEFAULT] being done while creating
      * the instance to assign to [DEFAULT] at which point [DEFAULT] would be `null`.
      */
-    val isDefault by lazy(LazyThreadSafetyMode.NONE) { this == DEFAULT }
+    val isDefault by lazy(LazyThreadSafetyMode.PUBLICATION) { this == DEFAULT }
 
     companion object {
         /**
