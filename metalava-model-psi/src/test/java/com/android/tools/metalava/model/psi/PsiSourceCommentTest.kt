@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.psi
 
 import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.source.doc.DocCommentFormat
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
@@ -80,7 +81,11 @@ class PsiSourceCommentTest : BaseModelTest() {
                         UClass::class.java
                     )
                 )
-            assertEquals("/** Leading Javadoc. */", PsiSourceComment(barUClass).text)
+            for (allow in listOf(true, false)) {
+                val comment = PsiSourceComment(barUClass, allowMarkdownComments = allow)
+                assertEquals(DocCommentFormat.JAVADOC, comment.format)
+                assertEquals("/** Leading Javadoc. */", comment.text)
+            }
 
             val fooItem = codebase.assertClass("Foo")
             val fooFile = assertIs<PsiJavaFile>(assertIs<PsiSourceFile>(fooItem.sourceFile).file)
@@ -91,8 +96,13 @@ class PsiSourceCommentTest : BaseModelTest() {
                         UClass::class.java
                     )
                 )
-            // TODO(b/591714134): Wire `allowMarkdownComments` so Markdown comments can be enabled.
-            assertEquals("", PsiSourceComment(fooUClass).text)
+            val comment = PsiSourceComment(fooUClass, allowMarkdownComments = true)
+            assertEquals(DocCommentFormat.MARKDOWN, comment.format)
+            assertEquals("/// Leading Markdown doc.", comment.text)
+
+            val java21Comment = PsiSourceComment(fooUClass, allowMarkdownComments = false)
+            assertEquals(DocCommentFormat.JAVADOC, java21Comment.format)
+            assertEquals("", java21Comment.text)
         }
     }
 }

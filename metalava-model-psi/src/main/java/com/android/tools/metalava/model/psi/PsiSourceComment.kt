@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.psi
 
 import com.android.tools.metalava.model.source.LazySourceComment
+import com.android.tools.metalava.model.source.doc.DocCommentFormat
 import com.android.tools.metalava.reporter.FileLocation
 import com.intellij.lang.ASTNode
 import com.intellij.lang.java.JavaLanguage
@@ -42,8 +43,16 @@ import org.jetbrains.uast.UElement
 /**
  * A Psi implementation of [LazySourceComment] that retrieves the comment details from [psiElement].
  */
-internal class PsiSourceComment(private val psiElement: PsiElement) : LazySourceComment() {
-    /** Whether [psiComment] has been resolved from [psiElement]. */
+internal class PsiSourceComment(
+    private val psiElement: PsiElement,
+
+    /**
+     * Whether Java 23+ JEP 467 `///` Markdown doc comments are recognized; when `false`, they
+     * shadow earlier traditional Javadoc comments without producing a comment (Java < 23).
+     */
+    private val allowMarkdownComments: Boolean,
+) : LazySourceComment() {
+    /** Whether [psiComment] and [docCommentFormat] have been resolved from [psiElement]. */
     private var commentResolved: Boolean = false
 
     /**
@@ -52,6 +61,17 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
      * Initialized in [resolveComment] without materializing the comment text.
      */
     private var psiComment: PsiComment? = null
+
+    /**
+     * Lazily initialized [DocCommentFormat] corresponding to [psiComment], initialized in
+     * [resolveComment] from AST node element types without materializing [PsiComment.getText].
+     */
+    private var docCommentFormat: DocCommentFormat = DocCommentFormat.JAVADOC
+
+    override fun obtainFormat(): DocCommentFormat {
+        resolveComment()
+        return docCommentFormat
+    }
 
     override fun obtainFileLocation(): FileLocation {
         resolveComment()
@@ -69,8 +89,8 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
     }
 
     /**
-     * Resolve [psiComment] from [psiElement] without reading [PsiComment.getText] for Java doc
-     * comments.
+     * Resolve [psiComment] and [docCommentFormat] from [psiElement] without reading
+     * [PsiComment.getText] for Java doc comments.
      */
     private fun resolveComment() {
         if (commentResolved) return
@@ -79,8 +99,8 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
     }
 
     /**
-     * Resolve [psiComment] from [element], unwrapping Java [UElement]s to reuse leading-comment AST
-     * traversal without materializing [PsiComment.getText].
+     * Resolve [psiComment] and [docCommentFormat] from [element], unwrapping Java [UElement]s to
+     * reuse leading-comment AST traversal without materializing [PsiComment.getText].
      */
     private fun resolveElement(element: PsiElement) {
         when (element) {
@@ -88,7 +108,10 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
                 // Drop through.
             }
             is KtDeclaration -> {
-                element.docComment?.let { comment -> psiComment = comment }
+                element.docComment?.let { comment ->
+                    psiComment = comment
+                    docCommentFormat = DocCommentFormat.JAVADOC
+                }
             }
             is UElement -> {
                 val uastSourcePsi = element.sourcePsi
@@ -120,6 +143,7 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
                                         comment.text.startsWith("/**"))
                             ) {
                                 psiComment = sourcePsi
+                                docCommentFormat = DocCommentFormat.JAVADOC
                                 return
                             }
                         }
@@ -185,7 +209,8 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
                         }
 
                         // If a preceding first field was found in a multi-field declaration, look
-                        // up its closest doc comment so subsequent fields match the first field.
+                        // up its closest doc comment (handling both traditional `/** ... */` and
+                        // JEP 467 `///` comments consistently with the first field itself).
                         if (firstField != null) {
                             acceptJavaDocComment(closestDocComment(firstField))
                             return
@@ -193,9 +218,8 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
                     }
                 }
 
-                // Get the PsiDocComment closest to the declaration, if any. That could be a
-                // traditional doc comment or a Markdown comment. If it is a Markdown comment then
-                // it will be ignored as Metalava does not yet support parsing Markdown comments.
+                // Get the PsiDocComment closest to the declaration, if any (either traditional
+                // `/** ... */` or JEP 467 `///` Markdown comment).
                 acceptJavaDocComment(closestDocComment(element.node as? CompositeElement))
             }
             is PsiPackageStatement -> {
@@ -207,22 +231,31 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
     }
 
     /**
-     * Accept [docComment] if it is a traditional `/** ... */` Javadoc comment, using AST element
-     * types to avoid materializing [PsiDocComment.getText].
+     * Accept [docComment] as either a traditional `/** ... */` Javadoc comment or (when
+     * [allowMarkdownComments] is `true`) a JEP 467 `///` Markdown documentation comment, using AST
+     * element types to avoid materializing [PsiDocComment.getText].
      */
     private fun acceptJavaDocComment(docComment: PsiDocComment?) {
         if (docComment == null) return
         when (docComment.node?.elementType) {
             JavaDocElementType.DOC_MARKDOWN_COMMENT -> {
-                // Ignore Markdown comments until Java 23+ Markdown support is enabled.
+                if (allowMarkdownComments) {
+                    psiComment = docComment
+                    docCommentFormat = DocCommentFormat.MARKDOWN
+                }
             }
             JavaDocElementType.DOC_COMMENT -> {
                 psiComment = docComment
+                docCommentFormat = DocCommentFormat.JAVADOC
             }
             else -> {
                 val text = docComment.text
                 if (text.startsWith("/**")) {
                     psiComment = docComment
+                    docCommentFormat = DocCommentFormat.JAVADOC
+                } else if (allowMarkdownComments && text.startsWith("///")) {
+                    psiComment = docComment
+                    docCommentFormat = DocCommentFormat.MARKDOWN
                 }
             }
         }

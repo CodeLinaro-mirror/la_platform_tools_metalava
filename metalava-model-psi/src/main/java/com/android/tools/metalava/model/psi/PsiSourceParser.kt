@@ -101,7 +101,11 @@ internal class PsiSourceParser(
         val location = sourceSet.sourcePath.firstOrNull() ?: File("").canonicalFile
         val assembler =
             tracer.trace("PsiCodebaseAssembler") {
-                PsiCodebaseAssembler(environment) {
+                PsiCodebaseAssembler(
+                    uastEnvironment = environment,
+                    // TODO(b/591714134): Enable via psiEnvironment.supportsMarkdownDocComments.
+                    supportsMarkdownDocComments = false,
+                ) {
                     PsiBasedCodebase(
                         location = location,
                         description = description,

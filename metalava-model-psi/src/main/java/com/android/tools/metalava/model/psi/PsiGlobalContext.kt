@@ -40,6 +40,12 @@ internal interface PsiGlobalContext {
     val globalTypeItemFactory: PsiTypeItemFactory
 
     /**
+     * Whether JEP 467 `///` Markdown documentation comments are enabled for Java sources in this
+     * codebase (true when `--java-source >= 23`).
+     */
+    val supportsMarkdownDocComments: Boolean
+
+    /**
      * Create a [PsiType] from the source representation [sourceType].
      *
      * Names are resolved relative to [context].

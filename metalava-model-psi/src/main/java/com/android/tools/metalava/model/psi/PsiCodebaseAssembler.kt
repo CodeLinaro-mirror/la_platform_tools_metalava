@@ -65,7 +65,8 @@ import org.jetbrains.uast.UastFacade
 
 internal class PsiCodebaseAssembler(
     private val uastEnvironment: UastEnvironment,
-    codebaseFactory: (PsiCodebaseAssembler) -> PsiBasedCodebase
+    override val supportsMarkdownDocComments: Boolean,
+    codebaseFactory: (PsiCodebaseAssembler) -> PsiBasedCodebase,
 ) : SourceCodebaseAssembler(), PsiGlobalContext {
 
     override val psiCodebase = codebaseFactory(this)
