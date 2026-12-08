@@ -32,6 +32,7 @@ import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
 import java.util.HashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.KClass
 
 private const val CLASS_ESTIMATE = 15000
@@ -55,6 +56,12 @@ open class DefaultCodebase(
     final override val annotationManager: AnnotationManager = config.annotationManager
 
     final override val apiSurfaces: ApiSurfaces = config.apiSurfaces
+
+    /** Per-codebase monotonically increasing counter for [DefaultItem.sortingRank]. */
+    private val nextSortingRank = AtomicInteger()
+
+    /** Returns the next unique [DefaultItem.sortingRank] within this [DefaultCodebase]. */
+    internal fun nextSortingRank(): Int = nextSortingRank.getAndIncrement()
 
     final override var description: String = description
         private set

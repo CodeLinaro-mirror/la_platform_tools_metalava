@@ -69,7 +69,8 @@ internal sealed class DefaultItem(
     final override var modifiers: ModifierList = modifiers.toImmutable()
         private set
 
-    final override val sortingRank: Int = nextRank.getAndIncrement()
+    final override val sortingRank: Int =
+        (codebase as? DefaultCodebase)?.nextSortingRank() ?: fallbackNextRank.getAndIncrement()
 
     final override val originallyDeprecated
         // Delegate to the [ModifierList.isDeprecated] property so that changes to that will affect
@@ -98,7 +99,8 @@ internal sealed class DefaultItem(
         get() = modifiers.isPrivate
 
     companion object {
-        private var nextRank = AtomicInteger()
+        /** Fallback counter used only when [codebase] is not a [DefaultCodebase]. */
+        private val fallbackNextRank = AtomicInteger()
     }
 
     final override fun suppressedIssues(): Set<String> {

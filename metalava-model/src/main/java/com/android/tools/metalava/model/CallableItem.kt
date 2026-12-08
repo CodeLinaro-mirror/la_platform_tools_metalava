@@ -373,9 +373,9 @@ interface CallableItem :
             val name2 = o2.name
             if (name1 == name2) {
                 if (overloadsInSourceOrder) {
-                    val rankDelta = o1.sortingRank - o2.sortingRank
-                    if (rankDelta != 0) {
-                        return rankDelta
+                    val rankComparison = o1.sortingRank.compareTo(o2.sortingRank)
+                    if (rankComparison != 0) {
+                        return rankComparison
                     }
                 }
 
