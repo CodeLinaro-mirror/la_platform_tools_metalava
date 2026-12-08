@@ -25,6 +25,70 @@ java_library_host {
     ],
 }
 
+// Pre-shrink the Metalava implementation libraries once at build time so CTS
+// signature test APKs (which run D8 without R8 shrinking) do not bundle ~1,200
+// unused metalava-model / metalava-model-text / metalava-reporter classes.
+//
+// Uses a single genrule (with device_common_srcs) + java_import so R8 runs once
+// and serves both device CTS APKs and host signature tests.
+genrule {
+    name: "metalava-signature-reader-runtime-shrunk-jar",
+    visibility: ["//visibility:private"],
+    tools: [
+        "merge_zips",
+        "r8",
+        "soong_zip",
+        "zip2zip",
+    ],
+    srcs: [
+        "metalava-model-text/src/main/resources/META-INF/services/com.android.tools.metalava.api.signature.SignatureReaderProvider",
+        "metalava-signature-reader-runtime.pro",
+    ],
+    device_common_srcs: [
+        ":core-lambda-stubs",
+        ":core.current.stubs",
+        ":kotlin-annotations",
+        ":kotlin-stdlib",
+        ":kotlin-stdlib-jdk7",
+        ":kotlin-stdlib-jdk8",
+        ":metalava-api-model",
+        ":metalava-model",
+        ":metalava-model-text",
+    ],
+    out: [
+        "metalava-signature-reader-runtime-shrunk.jar",
+    ],
+    cmd: "$(location zip2zip) -i $(location :metalava-model) -o $(genDir)/model.jar " +
+        "'com/android/tools/metalava/**/*.class' && " +
+        "$(location zip2zip) -i $(location :metalava-model-text) -o $(genDir)/model-text.jar " +
+        "'com/android/tools/metalava/**/*.class' && " +
+        "$(location r8) --classfile --release " +
+        "--lib $(location :core.current.stubs) " +
+        "--lib $(location :core-lambda-stubs) " +
+        "--lib $(location :kotlin-annotations) " +
+        "--lib $(location :kotlin-stdlib) " +
+        "--lib $(location :kotlin-stdlib-jdk7) " +
+        "--lib $(location :kotlin-stdlib-jdk8) " +
+        "--lib $(location :metalava-api-model) " +
+        "--pg-conf $(location metalava-signature-reader-runtime.pro) " +
+        "--output $(genDir)/shrunk.jar " +
+        "$(genDir)/model.jar " +
+        "$(genDir)/model-text.jar && " +
+        "mkdir -p $(genDir)/res/META-INF/services && " +
+        "cp $(location metalava-model-text/src/main/resources/META-INF/services/com.android.tools.metalava.api.signature.SignatureReaderProvider) " +
+        "$(genDir)/res/META-INF/services/ && " +
+        "$(location soong_zip) -o $(genDir)/services.jar -C $(genDir)/res -D $(genDir)/res && " +
+        "$(location merge_zips) $(out) $(genDir)/shrunk.jar $(genDir)/services.jar",
+}
+
+java_import {
+    name: "metalava-signature-reader-runtime-shrunk",
+    visibility: ["//visibility:private"],
+    host_supported: true,
+    sdk_version: "current",
+    jars: [":metalava-signature-reader-runtime-shrunk-jar"],
+}
+
 java_library {
     name: "metalava-signature-reader-runtime",
     host_supported: true,
@@ -35,8 +99,7 @@ java_library {
     ],
     static_libs: [
         "metalava-api-model",
-        "metalava-model",
-        "metalava-model-text",
+        "metalava-signature-reader-runtime-shrunk",
     ],
 }
 
