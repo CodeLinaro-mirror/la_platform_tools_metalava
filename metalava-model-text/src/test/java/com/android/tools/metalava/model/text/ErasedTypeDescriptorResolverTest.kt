@@ -17,6 +17,9 @@
 package com.android.tools.metalava.model.text
 
 import com.android.tools.metalava.model.type.TypeString
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -475,5 +478,118 @@ class ErasedTypeDescriptorResolverTest {
                 qualifiedError.message,
             )
         }
+    }
+
+    @Test
+    fun `ErasedTypeScope concurrent resolution never observes transient Object fallback`() {
+        val threadCount = 16
+        val executor = Executors.newFixedThreadPool(threadCount)
+        try {
+            repeat(50) {
+                val outerScope =
+                    ErasedTypeScope.Empty.extend(
+                        listOf(
+                            ParsedTypeParameter(
+                                name = "T",
+                                isReified = false,
+                                bounds = listOf(TypeString("U", 0)),
+                            ),
+                            ParsedTypeParameter(
+                                name = "U",
+                                isReified = false,
+                                bounds = listOf(TypeString("CharSequence", 0)),
+                            ),
+                            ParsedTypeParameter(
+                                name = "C1",
+                                isReified = false,
+                                bounds = listOf(TypeString("C2", 0)),
+                            ),
+                            ParsedTypeParameter(
+                                name = "C2",
+                                isReified = false,
+                                bounds = listOf(TypeString("C1", 0)),
+                            ),
+                            ParsedTypeParameter(
+                                name = "R",
+                                isReified = false,
+                                bounds = listOf(TypeString("Comparable<R>", 0)),
+                            ),
+                        ),
+                        resolver,
+                    )
+                val innerScope =
+                    outerScope.extend(
+                        listOf(
+                            ParsedTypeParameter(
+                                name = "V",
+                                isReified = false,
+                                bounds = listOf(TypeString("T", 0)),
+                            ),
+                        ),
+                        resolver,
+                    )
+
+                val barrier = CyclicBarrier(threadCount)
+                val futures =
+                    (0 until threadCount).map { idx ->
+                        executor.submit {
+                            barrier.await(10, TimeUnit.SECONDS)
+                            if (idx % 2 == 0) {
+                                assertEquals(
+                                    "Ljava/lang/CharSequence;",
+                                    innerScope.findDescriptor("V")
+                                )
+                                assertEquals(
+                                    "Ljava/lang/CharSequence;",
+                                    outerScope.findDescriptor("T")
+                                )
+                                assertEquals(
+                                    "Ljava/lang/CharSequence;",
+                                    outerScope.findDescriptor("U")
+                                )
+                            } else {
+                                assertEquals(
+                                    "Ljava/lang/CharSequence;",
+                                    outerScope.findDescriptor("T")
+                                )
+                                assertEquals(
+                                    "Ljava/lang/CharSequence;",
+                                    innerScope.findDescriptor("V")
+                                )
+                                assertEquals(
+                                    "Ljava/lang/CharSequence;",
+                                    outerScope.findDescriptor("U")
+                                )
+                            }
+                            assertEquals("Ljava/lang/Object;", outerScope.findDescriptor("C1"))
+                            assertEquals("Ljava/lang/Object;", outerScope.findDescriptor("C2"))
+                            assertEquals("Ljava/lang/Comparable;", outerScope.findDescriptor("R"))
+                        }
+                    }
+                for (future in futures) {
+                    future.get(30, TimeUnit.SECONDS)
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `ErasedTypeScope failed bound resolution does not cache fallback descriptor`() {
+        val scope =
+            ErasedTypeScope.Empty.extend(
+                listOf(
+                    ParsedTypeParameter(
+                        name = "Bad",
+                        isReified = false,
+                        bounds = listOf(TypeString("? extends String", 0)),
+                    ),
+                ),
+                resolver,
+            )
+
+        assertFailsWith<IllegalStateException> { scope.findDescriptor("Bad") }
+        assertFailsWith<IllegalStateException> { scope.findDescriptor("Bad") }
     }
 }

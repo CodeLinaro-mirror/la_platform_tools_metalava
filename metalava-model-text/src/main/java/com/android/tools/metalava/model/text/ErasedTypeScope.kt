@@ -16,12 +16,16 @@
 
 package com.android.tools.metalava.model.text
 
+import java.util.concurrent.atomic.AtomicReferenceArray
+
 /**
  * Lexical scope mapping in-scope type parameter names (such as `T` in `<T extends CharSequence>`)
  * to their erased JVM type descriptors (such as `Ljava/lang/CharSequence;` or
  * `Ljava/lang/Object;`).
  *
- * Scopes can be nested (outer class -> inner class -> method/constructor) via [extend].
+ * Scopes can be nested (outer class -> inner class -> method/constructor) via [extend] and are safe
+ * for concurrent read/resolution across threads (for example, when distinct streamed nested classes
+ * share an enclosing class scope).
  */
 sealed class ErasedTypeScope {
 
@@ -30,7 +34,13 @@ sealed class ErasedTypeScope {
      * [name], or returns `null` if [name] is not a type parameter in this scope or any enclosing
      * scope.
      */
-    abstract fun findDescriptor(name: String): String?
+    fun findDescriptor(name: String): String? = findDescriptor(name, resolving = null)
+
+    /**
+     * Internal lookup carrying the call-stack [resolving] chain to break cyclic bounds without
+     * publishing temporary sentinel values into shared caches.
+     */
+    internal abstract fun findDescriptor(name: String, resolving: ResolvingEntry?): String?
 
     /**
      * Returns `true` if [name] refers to a type parameter declared in this scope or a parent
@@ -56,11 +66,44 @@ sealed class ErasedTypeScope {
         return PopulatedScope(this, typeParameters, resolver)
     }
 
+    /** Immutable stack node tracking an in-progress type parameter resolution on the call stack. */
+    internal class ResolvingEntry(
+        val scope: PopulatedScope,
+        val index: Int,
+        val next: ResolvingEntry?,
+    ) {
+        /** Returns `true` if ([scope], [index]) is already active on this resolution stack. */
+        fun contains(scope: PopulatedScope, index: Int): Boolean {
+            var current: ResolvingEntry? = this
+            while (current != null) {
+                if (current.scope === scope && current.index == index) {
+                    return true
+                }
+                current = current.next
+            }
+            return false
+        }
+    }
+
     /** The root empty [ErasedTypeScope] with no type parameters in scope. */
     data object Empty : ErasedTypeScope() {
-        override fun findDescriptor(name: String): String? = null
+        override fun findDescriptor(name: String, resolving: ResolvingEntry?): String? = null
 
         override fun contains(name: String): Boolean = false
+    }
+
+    /**
+     * Thread-confined wrapper passed into [ErasedTypeDescriptorResolver.resolveDescriptor] while
+     * resolving a bound so recursive lookups carry the active [resolving] cycle-detection stack.
+     */
+    private class CycleDetectingScope(
+        private val root: PopulatedScope,
+        private val resolving: ResolvingEntry,
+    ) : ErasedTypeScope() {
+        override fun findDescriptor(name: String, resolving: ResolvingEntry?): String? =
+            root.findDescriptor(name, resolving ?: this.resolving)
+
+        override fun contains(name: String): Boolean = root.contains(name)
     }
 
     /**
@@ -70,48 +113,53 @@ sealed class ErasedTypeScope {
      * the same declaration (e.g. `<T extends U, U extends CharSequence>`) and self-referential
      * bounds (e.g. `<T extends Comparable<T>>`) are handled cleanly.
      */
-    private class PopulatedScope(
+    internal class PopulatedScope(
         private val parent: ErasedTypeScope,
         private val typeParameters: List<ParsedTypeParameter>,
         private val resolver: ErasedTypeDescriptorResolver,
     ) : ErasedTypeScope() {
 
         /**
-         * Cache of resolved erased descriptors indexed by position in [typeParameters].
+         * Thread-safe cache of resolved erased descriptors indexed by position in [typeParameters].
          *
-         * While a type parameter at index `i` is actively being resolved, `resolved[i]` is
-         * temporarily set to [JAVA_LANG_OBJECT_DESCRIPTOR] to break any cycle before storing the
-         * final resolved bound descriptor.
+         * Entries remain `null` until their final descriptor has been computed so concurrent
+         * readers never observe a transient cycle-breaker fallback.
          */
-        private val resolved = arrayOfNulls<String>(typeParameters.size)
+        private val resolved = AtomicReferenceArray<String>(typeParameters.size)
 
         override fun contains(name: String): Boolean =
             typeParameters.any { it.name == name } || parent.contains(name)
 
-        override fun findDescriptor(name: String): String? {
+        override fun findDescriptor(name: String, resolving: ResolvingEntry?): String? {
             // Search backwards in case of duplicate type parameter names, matching innermost/last
             // declaration semantics.
             for (i in typeParameters.indices.reversed()) {
                 val typeParameter = typeParameters[i]
                 if (typeParameter.name == name) {
-                    resolved[i]?.let {
+                    resolved.get(i)?.let {
                         return it
                     }
-                    // Guard against cyclic bounds (e.g. `<T extends U, U extends T>`) by setting a
-                    // temporary fallback before resolving the first bound.
-                    resolved[i] = JAVA_LANG_OBJECT_DESCRIPTOR
+                    // Break cyclic bounds (e.g. `<T extends U, U extends T>`) using stack-local
+                    // state rather than temporarily publishing a fallback into `resolved`.
+                    if (resolving?.contains(this, i) == true) {
+                        return JAVA_LANG_OBJECT_DESCRIPTOR
+                    }
                     val firstBound = typeParameter.bounds.firstOrNull()
                     val descriptor =
                         if (firstBound == null) {
                             JAVA_LANG_OBJECT_DESCRIPTOR
                         } else {
-                            resolver.resolveDescriptor(firstBound.type, scope = this)
+                            val nextResolving = ResolvingEntry(this, i, resolving)
+                            resolver.resolveDescriptor(
+                                firstBound.type,
+                                scope = CycleDetectingScope(this, nextResolving),
+                            )
                         }
-                    resolved[i] = descriptor
-                    return descriptor
+                    resolved.compareAndSet(i, null, descriptor)
+                    return resolved.get(i) ?: descriptor
                 }
             }
-            return parent.findDescriptor(name)
+            return parent.findDescriptor(name, resolving)
         }
     }
 
