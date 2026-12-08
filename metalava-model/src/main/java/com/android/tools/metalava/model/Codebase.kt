@@ -175,10 +175,14 @@ interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
     ) {
         companion object {
             /**
-             * A [Config] containing a [noOpAnnotationManager], [ApiSurfaces.DEFAULT] and no
-             * reporter.
+             * Returns a fresh [Config] containing a new [noOpAnnotationManager],
+             * [ApiSurfaces.DEFAULT], and [ThrowingReporter.INSTANCE].
+             *
+             * Creates a new instance on each access because [noOpAnnotationManager] caches
+             * [Codebase]-specific [AnnotationInfo] and must not be shared across [Codebase]s.
              */
-            val NOOP = Config()
+            val NOOP: Config
+                get() = Config()
         }
     }
 
