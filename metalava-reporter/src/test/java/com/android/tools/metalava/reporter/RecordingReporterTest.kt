@@ -19,6 +19,8 @@ package com.android.tools.metalava.reporter
 import java.io.File
 import java.nio.file.Paths
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private val NULL_REPORTABLE: Reportable? = null
@@ -166,5 +168,31 @@ class RecordingReporterTest {
                 FileLocation.UNKNOWN
             )
         }
+    }
+
+    @Test
+    fun `Test isSuppressed honors excluded issues`() {
+        val reporter = RecordingReporter(excludedIssues = setOf(TestIssues.ALPHA_ERROR))
+        // TODO(b/594631220): AbstractBasicReporter.isSuppressed should return true for
+        // excluded issues.
+        assertFalse(reporter.isSuppressed(TestIssues.ALPHA_ERROR))
+        assertFalse(reporter.isSuppressed(TestIssues.BETA_ERROR))
+        assertFalse(
+            reporter.report(
+                TestIssues.ALPHA_ERROR,
+                NULL_REPORTABLE,
+                "ignored",
+                FileLocation.UNKNOWN,
+            )
+        )
+        assertTrue(
+            reporter.report(
+                TestIssues.BETA_ERROR,
+                NULL_REPORTABLE,
+                "kept",
+                FileLocation.UNKNOWN,
+            )
+        )
+        assertEquals("error: kept [BetaError]", reporter.removeIssues())
     }
 }
