@@ -19,6 +19,7 @@ package com.android.tools.metalava.model.psi
 import com.android.tools.metalava.model.source.LazySourceComment
 import com.android.tools.metalava.reporter.FileLocation
 import com.intellij.lang.ASTNode
+import com.intellij.lang.java.JavaLanguage
 import com.intellij.psi.JavaTokenType
 import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiCompiledElement
@@ -74,26 +75,53 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
     private fun resolveComment() {
         if (commentResolved) return
         commentResolved = true
-        when (psiElement) {
+        resolveElement(psiElement)
+    }
+
+    /**
+     * Resolve [psiComment] from [element], unwrapping Java [UElement]s to reuse leading-comment AST
+     * traversal without materializing [PsiComment.getText].
+     */
+    private fun resolveElement(element: PsiElement) {
+        when (element) {
             is PsiCompiledElement -> {
                 // Drop through.
             }
             is KtDeclaration -> {
-                psiElement.docComment?.let { comment -> psiComment = comment }
+                element.docComment?.let { comment -> psiComment = comment }
             }
             is UElement -> {
-                val comments = psiElement.comments
-                if (comments.isNotEmpty()) {
-                    for (comment in comments) {
-                        val sourcePsi = comment.sourcePsi
-                        val elementType = sourcePsi.node?.elementType
-                        if (
-                            elementType == JavaDocElementType.DOC_COMMENT ||
-                                (elementType != JavaDocElementType.DOC_MARKDOWN_COMMENT &&
-                                    comment.text.startsWith("/**"))
-                        ) {
-                            psiComment = sourcePsi
-                            return
+                val uastSourcePsi = element.sourcePsi
+                if (
+                    uastSourcePsi != null &&
+                        uastSourcePsi !is UElement &&
+                        uastSourcePsi.language === JavaLanguage.INSTANCE
+                ) {
+                    if (
+                        uastSourcePsi is PsiDocCommentOwner || uastSourcePsi is PsiPackageStatement
+                    ) {
+                        resolveElement(uastSourcePsi)
+                    } else {
+                        // Reuse leading-comment AST traversal so comments later inside the
+                        // declaration do not overwrite or shadow the leading Javadoc comment.
+                        acceptJavaDocComment(
+                            closestDocComment(uastSourcePsi.node as? CompositeElement)
+                        )
+                    }
+                } else {
+                    val comments = element.comments
+                    if (comments.isNotEmpty()) {
+                        for (comment in comments) {
+                            val sourcePsi = comment.sourcePsi
+                            val elementType = sourcePsi.node?.elementType
+                            if (
+                                elementType == JavaDocElementType.DOC_COMMENT ||
+                                    (elementType != JavaDocElementType.DOC_MARKDOWN_COMMENT &&
+                                        comment.text.startsWith("/**"))
+                            ) {
+                                psiComment = sourcePsi
+                                return
+                            }
                         }
                     }
                 }
@@ -103,9 +131,9 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
                 // which case the doc comment is only associated with the first field, so look to
                 // see if that is the case. Do this before checking the owner so that it does not
                 // accidentally take a doc comment from within the middle of the declaration.
-                if (psiElement is PsiField) {
+                if (element is PsiField) {
                     // Get the syntax tree for this field.
-                    SourceTreeToPsiMap.psiElementToTree(psiElement)?.let { sourceTree ->
+                    SourceTreeToPsiMap.psiElementToTree(element)?.let { sourceTree ->
                         // Search backwards through the syntax tree to find the first field in a
                         // multiple field declaration. Start with the tree node before this field.
                         var tree = sourceTree.treePrev
@@ -168,11 +196,11 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
                 // Get the PsiDocComment closest to the declaration, if any. That could be a
                 // traditional doc comment or a Markdown comment. If it is a Markdown comment then
                 // it will be ignored as Metalava does not yet support parsing Markdown comments.
-                acceptJavaDocComment(closestDocComment(psiElement.node as? CompositeElement))
+                acceptJavaDocComment(closestDocComment(element.node as? CompositeElement))
             }
             is PsiPackageStatement -> {
                 val docComment =
-                    PsiTreeUtil.getPrevSiblingOfType(psiElement, PsiDocComment::class.java)
+                    PsiTreeUtil.getPrevSiblingOfType(element, PsiDocComment::class.java)
                 acceptJavaDocComment(docComment)
             }
         }
