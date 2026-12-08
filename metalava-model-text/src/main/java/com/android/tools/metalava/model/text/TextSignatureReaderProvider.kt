@@ -92,17 +92,24 @@ class TextSignatureReaderProvider : SignatureReaderProvider {
 }
 
 /**
- * Returns [DEFAULT_CODEBASE_CONFIG] when [diagnosticHandler] is `null`, or a [Codebase.Config]
- * forwarding recoverable reports to [diagnosticHandler].
+ * Creates a fresh [Codebase.Config] per parse using [NO_OP_REPORTER] when [diagnosticHandler] is
+ * `null`, or a [DiagnosticHandlerReporter] forwarding recoverable reports to [diagnosticHandler].
+ *
+ * Always allocates a new [Codebase.Config] so each parsed codebase gets its own
+ * [com.android.tools.metalava.model.AnnotationManager] rather than sharing an unsynchronized cache
+ * that retains parsed codebases across parses.
  */
 private fun createCodebaseConfig(
     diagnosticHandler: Consumer<ApiDiagnostic>?,
 ): Codebase.Config =
-    if (diagnosticHandler == null) {
-        DEFAULT_CODEBASE_CONFIG
-    } else {
-        Codebase.Config(reporter = DiagnosticHandlerReporter(diagnosticHandler))
-    }
+    Codebase.Config(
+        reporter =
+            if (diagnosticHandler == null) {
+                NO_OP_REPORTER
+            } else {
+                DiagnosticHandlerReporter(diagnosticHandler)
+            }
+    )
 
 /** Silent non-throwing reporter used when no [SignatureParseOptions.diagnosticHandler] is set. */
 private object NO_OP_REPORTER : BaseReporter() {
@@ -114,9 +121,6 @@ private object NO_OP_REPORTER : BaseReporter() {
         maximumSeverity: Severity,
     ): Boolean = false
 }
-
-/** Shared default [Codebase.Config] avoiding per-parse allocation on the silent path. */
-private val DEFAULT_CODEBASE_CONFIG = Codebase.Config(reporter = NO_OP_REPORTER)
 
 /** [AbstractBasicReporter] adapter emitting [ApiDiagnostic] values to [handler]. */
 private class DiagnosticHandlerReporter(
