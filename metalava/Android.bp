@@ -69,6 +69,10 @@ java_binary_host {
     ],
     main_class: "com.android.tools.metalava.Driver",
     wrapper: "metalava.sh",
+    // Required by metalava.sh's #!/usr/bin/env bash shebang under action sandboxing.
+    runtime_host_tool_deps: [
+        "bash",
+    ],
     target: {
         host: {
             dist: {
