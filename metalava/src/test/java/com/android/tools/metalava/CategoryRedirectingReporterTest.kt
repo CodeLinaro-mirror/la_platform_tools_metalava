@@ -68,12 +68,9 @@ class CategoryRedirectingReporterTest {
             )
 
         assertTrue(redirecting.isSuppressed(TestIssues.UNKNOWN_ISSUE))
-
-        // TODO(b/594631220): CategoryRedirectingReporter.isSuppressed currently always delegates
-        // to defaultReporter instead of routing by issue category.
-        assertFalse(redirecting.isSuppressed(TestIssues.API_LINT_ISSUE))
-        assertFalse(redirecting.isSuppressed(TestIssues.DOC_ISSUE))
-        assertFalse(redirecting.isSuppressed(TestIssues.COMPAT_ISSUE))
+        assertTrue(redirecting.isSuppressed(TestIssues.API_LINT_ISSUE))
+        assertTrue(redirecting.isSuppressed(TestIssues.DOC_ISSUE))
+        assertTrue(redirecting.isSuppressed(TestIssues.COMPAT_ISSUE))
 
         // Verify exclusions on one delegate do not leak into another category.
         val apiLintOnlyExcluded =
@@ -85,7 +82,6 @@ class CategoryRedirectingReporterTest {
                     RecordingReporter(excludedIssues = setOf(TestIssues.API_LINT_ISSUE)),
             )
 
-        // TODO(b/594631220): Should return false once API_LINT_ISSUE routes to apiLintReporter.
-        assertTrue(apiLintOnlyExcluded.isSuppressed(TestIssues.API_LINT_ISSUE))
+        assertFalse(apiLintOnlyExcluded.isSuppressed(TestIssues.API_LINT_ISSUE))
     }
 }
