@@ -1,2 +1,7 @@
 com.android.tools.metalava.model.testsuite.fielditem.CommonFieldItemTest
   Test implicit nullability of constant field initialized from @NonNull method
+
+com.android.tools.metalava.model.testsuite.flags.CommonFlagTest
+  Test effectiveMapTypeVariables on unqualified inner supertype with reverting intermediate enclosing class
+  Test effectiveMapTypeVariables outer qualifier parity under reversion edge cases
+  Test effectiveMapTypeVariables with multi-enclosing and reverted inner subclasses

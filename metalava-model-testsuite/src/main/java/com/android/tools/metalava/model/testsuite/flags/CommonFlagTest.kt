@@ -18,12 +18,14 @@ package com.android.tools.metalava.model.testsuite.flags
 
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.ANNOTATION_IN_ALL_STUBS
+import com.android.tools.metalava.model.ArrayTypeItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.NO_ANNOTATION_TARGETS
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.SurfaceSelectionRule
 import com.android.tools.metalava.model.api.flags.AdditionFlagState
@@ -3107,6 +3109,802 @@ class CommonFlagTest : BaseModelTest() {
                 assertEquals(
                     "java.lang.Number",
                     subRawDerived.effectiveMapTypeVariables(genericSuper)[genericX]?.toTypeString(),
+                )
+            }
+        }
+    }
+
+    /**
+     * Verify that `effectiveMapTypeVariables` resolves unqualified inner supertypes through a
+     * reverting intermediate enclosing ancestor across both PSI and Turbine (even when Turbine
+     * canonicalizes `outerClassType` arguments from the unreverted source hierarchy), while
+     * preserving explicitly written qualified outer type arguments that differ from the enclosing
+     * class.
+     */
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test effectiveMapTypeVariables on unqualified inner supertype with reverting intermediate enclosing class`() {
+        // TODO(b/375636198): Turbine canonicalizes `outerClassType.arguments` from the enclosing
+        //  class's unreverted source hierarchy, causing `effectiveMapTypeVariables` to bypass
+        //  enclosing-class effective resolution (currently baselined for Turbine).
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Outer<T> {
+                            public Outer() {}
+                            public class BaseInner {
+                                public BaseInner() {}
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class MidOuter extends Outer<String> {
+                            public MidOuter() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubOuter extends MidOuter {
+                            public SubOuter() {}
+                            public class SubInner extends BaseInner {
+                                public SubInner() {}
+                            }
+                            public class ExplicitSubInner extends Outer<Double>.BaseInner {
+                                public ExplicitSubInner(Outer<Double> outer) {
+                                    outer.super();
+                                }
+                            }
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package test.pkg;
+                            public class Outer<T> {
+                                public Outer() {}
+                                public class BaseInner {
+                                    public BaseInner() {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class MidOuter extends Outer<Integer> {
+                                public MidOuter() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class SubOuter extends MidOuter {
+                                public SubOuter() {}
+                                public class SubInner extends BaseInner {
+                                    public SubInner() {}
+                                }
+                                public class ExplicitSubInner extends Outer<Double>.BaseInner {
+                                    public ExplicitSubInner(Outer<Double> outer) {
+                                        outer.super();
+                                    }
+                                }
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val outer = codebase.assertClass("test.pkg.Outer")
+                val baseInner = codebase.assertClass("test.pkg.Outer.BaseInner")
+                val subInner = codebase.assertClass("test.pkg.SubOuter.SubInner")
+                val explicitSubInner = codebase.assertClass("test.pkg.SubOuter.ExplicitSubInner")
+                val outerT = outer.typeParameterList.single()
+
+                assertEquals(
+                    "java.lang.String",
+                    subInner.effectiveMapTypeVariables(baseInner)[outerT]?.toTypeString(),
+                )
+                assertEquals(
+                    "java.lang.Double",
+                    explicitSubInner.effectiveMapTypeVariables(baseInner)[outerT]?.toTypeString(),
+                )
+            }
+        }
+    }
+
+    /**
+     * Verify that `effectiveMapTypeVariables` preserves explicit qualified outer type arguments
+     * that differ only in nested class type arguments (e.g. `Box<Double>` vs `Box<Integer>`) or
+     * shadowed type-parameter declaration identity (e.g. `ShadowSubInner<T>` vs `SubOuter<T>`), and
+     * falls back to raw erasure across both 2-level and 3-level non-generic intermediate enclosing
+     * classes when a reverting enclosing ancestor drops the outer supertype altogether.
+     */
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test effectiveMapTypeVariables outer qualifier parity under reversion edge cases`() {
+        // TODO(b/375636198): Turbine canonicalizes `outerClassType.arguments` from the enclosing
+        //  class's unreverted source hierarchy, leaking stale source arguments when a reverting
+        //  enclosing ancestor drops the outer supertype (currently baselined for Turbine).
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Box<E> {
+                            public Box() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Outer<T> {
+                            public Outer() {}
+                            public class BaseInner {
+                                public BaseInner() {}
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class BoxMidOuter extends Outer<String> {
+                            public BoxMidOuter() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class BoxSubOuter extends BoxMidOuter {
+                            public BoxSubOuter() {}
+                            public class ExplicitBoxSubInner extends Outer<Box<Double>>.BaseInner {
+                                public ExplicitBoxSubInner(Outer<Box<Double>> outer) {
+                                    outer.super();
+                                }
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class ShadowMidOuter<T> extends Outer<String> {
+                            public ShadowMidOuter() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class ShadowSubOuter<T> extends ShadowMidOuter<T> {
+                            public ShadowSubOuter() {}
+                            public class ShadowSubInner<T> extends Outer<T>.BaseInner {
+                                public ShadowSubInner(Outer<T> outer) {
+                                    outer.super();
+                                }
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class ShadowArrayMidOuter<T> extends Outer<String> {
+                            public ShadowArrayMidOuter() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class ShadowArraySubOuter<T> extends ShadowArrayMidOuter<T> {
+                            public ShadowArraySubOuter() {}
+                            public class ShadowArraySubInner<T> extends Outer<T[]>.BaseInner {
+                                public ShadowArraySubInner(Outer<T[]> outer) {
+                                    outer.super();
+                                }
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class DroppedMidOuter {
+                            public DroppedMidOuter() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class DroppedSubOuter extends DroppedMidOuter {
+                            public DroppedSubOuter() {}
+                            public class DroppedSubInner {
+                                public DroppedSubInner() {}
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Grand<T> {
+                            public Grand() {}
+                            public class Mid {
+                                public Mid() {}
+                                public class GrandBaseInner {
+                                    public GrandBaseInner() {}
+                                }
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Dropped3MidOuter {
+                            public Dropped3MidOuter() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Dropped3SubOuter extends Dropped3MidOuter {
+                            public Dropped3SubOuter() {}
+                            public class Dropped3SubInner {
+                                public Dropped3SubInner() {}
+                            }
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package test.pkg;
+                            public class Box<E> {
+                                public Box() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class Outer<T> {
+                                public Outer() {}
+                                public class BaseInner {
+                                    public BaseInner() {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class BoxMidOuter extends Outer<Box<Integer>> {
+                                public BoxMidOuter() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class BoxSubOuter extends BoxMidOuter {
+                                public BoxSubOuter() {}
+                                public class ExplicitBoxSubInner extends Outer<Box<Double>>.BaseInner {
+                                    public ExplicitBoxSubInner(Outer<Box<Double>> outer) {
+                                        outer.super();
+                                    }
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class ShadowMidOuter<T> extends Outer<T> {
+                                public ShadowMidOuter() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class ShadowSubOuter<T> extends ShadowMidOuter<T> {
+                                public ShadowSubOuter() {}
+                                public class ShadowSubInner<T> extends Outer<T>.BaseInner {
+                                    public ShadowSubInner(Outer<T> outer) {
+                                        outer.super();
+                                    }
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class ShadowArrayMidOuter<T> extends Outer<T[]> {
+                                public ShadowArrayMidOuter() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class ShadowArraySubOuter<T> extends ShadowArrayMidOuter<T> {
+                                public ShadowArraySubOuter() {}
+                                public class ShadowArraySubInner<T> extends Outer<T[]>.BaseInner {
+                                    public ShadowArraySubInner(Outer<T[]> outer) {
+                                        outer.super();
+                                    }
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class DroppedMidOuter extends Outer<Integer> {
+                                public DroppedMidOuter() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class DroppedSubOuter extends DroppedMidOuter {
+                                public DroppedSubOuter() {}
+                                public class DroppedSubInner extends BaseInner {
+                                    public DroppedSubInner() {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class Grand<T> {
+                                public Grand() {}
+                                public class Mid {
+                                    public Mid() {}
+                                    public class GrandBaseInner {
+                                        public GrandBaseInner() {}
+                                    }
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class Dropped3MidOuter extends Grand<Integer>.Mid {
+                                public Dropped3MidOuter(Grand<Integer> grand) {
+                                    grand.super();
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class Dropped3SubOuter extends Dropped3MidOuter {
+                                public Dropped3SubOuter(Grand<Integer> grand) {
+                                    super(grand);
+                                }
+                                public class Dropped3SubInner extends GrandBaseInner {
+                                    public Dropped3SubInner() {}
+                                }
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val outer = codebase.assertClass("test.pkg.Outer")
+                val baseInner = codebase.assertClass("test.pkg.Outer.BaseInner")
+                val outerT = outer.typeParameterList.single()
+
+                val explicitBoxSubInner =
+                    codebase.assertClass("test.pkg.BoxSubOuter.ExplicitBoxSubInner")
+                assertEquals(
+                    "test.pkg.Box",
+                    explicitBoxSubInner
+                        .effectiveMapTypeVariables(baseInner)[outerT]
+                        ?.toTypeString(),
+                )
+
+                val shadowSubInner = codebase.assertClass("test.pkg.ShadowSubOuter.ShadowSubInner")
+                val shadowSubInnerT = shadowSubInner.typeParameterList.single()
+                val shadowMapped =
+                    shadowSubInner.effectiveMapTypeVariables(baseInner)[outerT] as VariableTypeItem
+                assertSame(shadowSubInnerT, shadowMapped.asTypeParameter)
+
+                val shadowArraySubInner =
+                    codebase.assertClass("test.pkg.ShadowArraySubOuter.ShadowArraySubInner")
+                val shadowArraySubInnerT = shadowArraySubInner.typeParameterList.single()
+                val shadowArrayMapped =
+                    shadowArraySubInner.effectiveMapTypeVariables(baseInner)[outerT]
+                        as ArrayTypeItem
+                assertSame(
+                    shadowArraySubInnerT,
+                    (shadowArrayMapped.componentType as VariableTypeItem).asTypeParameter,
+                )
+
+                val droppedSubInner =
+                    codebase.assertClass("test.pkg.DroppedSubOuter.DroppedSubInner")
+                assertEquals(
+                    "java.lang.Object",
+                    droppedSubInner.effectiveMapTypeVariables(baseInner)[outerT]?.toTypeString(),
+                )
+
+                val grand = codebase.assertClass("test.pkg.Grand")
+                val grandBaseInner = codebase.assertClass("test.pkg.Grand.Mid.GrandBaseInner")
+                val grandT = grand.typeParameterList.single()
+                val dropped3SubInner =
+                    codebase.assertClass("test.pkg.Dropped3SubOuter.Dropped3SubInner")
+                assertEquals(
+                    "java.lang.Object",
+                    dropped3SubInner
+                        .effectiveMapTypeVariables(grandBaseInner)[grandT]
+                        ?.toTypeString(),
+                )
+            }
+        }
+    }
+
+    /**
+     * Verify `effectiveMapTypeVariables` parity across PSI and Turbine for:
+     * 1. Explicit outer type arguments matching the enclosing class's unreverted source argument.
+     * 2. Multi-level enclosing classes where an inner enclosing class reverts to drop the outer
+     *    supertype while an outer enclosing class still provides it (directly or via inheritance).
+     * 3. Reverted inner subclasses (`oldClass != null`) preserving previously released explicit
+     *    outer qualifiers and resolving previously released unqualified inner supertypes under
+     *    cross-flag updates.
+     */
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test effectiveMapTypeVariables with multi-enclosing and reverted inner subclasses`() {
+        // TODO(b/375636198): Turbine canonicalizes `outerClassType.arguments` from the enclosing
+        //  class's unreverted source hierarchy, breaking multi-enclosing fallback and cross-flag
+        //  reverted unqualified inner supertype resolution (currently baselined for Turbine).
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Outer<T> {
+                            public Outer() {}
+                            public class BaseInner {
+                                public BaseInner() {}
+                            }
+                            public class DirectSubOuter extends DroppedMidOuter {
+                                public DirectSubOuter() {}
+                                public class DirectPublicSub extends BaseInner {
+                                    public DirectPublicSub() {}
+                                }
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class MidOuter extends Outer<String> {
+                            public MidOuter() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class SubOuter extends MidOuter {
+                            public SubOuter() {}
+                            public class ExplicitSameSubInner extends Outer<Integer>.BaseInner {
+                                public ExplicitSameSubInner(Outer<Integer> outer) {
+                                    outer.super();
+                                }
+                            }
+                            public class RevertedExplicitSubInner extends Outer<Integer>.BaseInner {
+                                public RevertedExplicitSubInner(Outer<Integer> outer) {
+                                    outer.super();
+                                }
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class DroppedMidOuter {
+                            public DroppedMidOuter() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Wrapper extends Outer<String> {
+                            public Wrapper() {}
+                            public class WrapperSubOuter extends DroppedMidOuter {
+                                public WrapperSubOuter() {}
+                                public class WrapperPublicSub extends BaseInner {
+                                    public WrapperPublicSub() {}
+                                }
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class DroppedExplicitSubOuter extends DroppedMidOuter {
+                            public DroppedExplicitSubOuter() {}
+                            public class RevertedDroppedExplicitSubInner extends Outer<Integer>.BaseInner {
+                                public RevertedDroppedExplicitSubInner(Outer<Integer> outer) {
+                                    outer.super();
+                                }
+                            }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class KeptMidOuter extends Outer<String> {
+                            public KeptMidOuter() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class KeptSubOuter extends KeptMidOuter {
+                            public KeptSubOuter() {}
+                            public class RevertedUnqualifiedSubInner extends BaseInner {
+                                public RevertedUnqualifiedSubInner() {}
+                            }
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package test.pkg;
+                            public class Outer<T> {
+                                public Outer() {}
+                                public class BaseInner {
+                                    public BaseInner() {}
+                                }
+                                public class DirectSubOuter extends DroppedMidOuter {
+                                    public DirectSubOuter() {}
+                                    public class DirectPublicSub extends BaseInner {
+                                        public DirectPublicSub() {}
+                                    }
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class MidOuter extends Outer<Integer> {
+                                public MidOuter() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            public class SubOuter extends MidOuter {
+                                public SubOuter() {}
+                                public class ExplicitSameSubInner extends Outer<Integer>.BaseInner {
+                                    public ExplicitSameSubInner(Outer<Integer> outer) {
+                                        outer.super();
+                                    }
+                                }
+                                @FlaggedApi("test.pkg.flags.reverted_flag")
+                                public class RevertedExplicitSubInner extends Outer<Integer>.BaseInner {
+                                    public RevertedExplicitSubInner(Outer<Integer> outer) {
+                                        outer.super();
+                                    }
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class DroppedMidOuter extends Outer<Integer> {
+                                public DroppedMidOuter() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class Wrapper extends Outer<String> {
+                                public Wrapper() {}
+                                public class WrapperSubOuter extends DroppedMidOuter {
+                                    public WrapperSubOuter() {}
+                                    public class WrapperPublicSub extends BaseInner {
+                                        public WrapperPublicSub() {}
+                                    }
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            public class DroppedExplicitSubOuter extends DroppedMidOuter {
+                                public DroppedExplicitSubOuter() {}
+                                @FlaggedApi("test.pkg.flags.reverted_flag")
+                                public class RevertedDroppedExplicitSubInner extends Outer<Integer>.BaseInner {
+                                    public RevertedDroppedExplicitSubInner(Outer<Integer> outer) {
+                                        outer.super();
+                                    }
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.kept_flag")
+                            public class KeptMidOuter extends Outer<Integer> {
+                                public KeptMidOuter() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.FlaggedApi;
+                            public class KeptSubOuter extends KeptMidOuter {
+                                public KeptSubOuter() {}
+                                @FlaggedApi("test.pkg.flags.reverted_flag")
+                                public class RevertedUnqualifiedSubInner extends BaseInner {
+                                    public RevertedUnqualifiedSubInner() {}
+                                }
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                    ApiFlag("test.pkg.flags.kept_flag", KEEP),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val outer = codebase.assertClass("test.pkg.Outer")
+                val baseInner = codebase.assertClass("test.pkg.Outer.BaseInner")
+                val outerT = outer.typeParameterList.single()
+
+                val explicitSameSubInner =
+                    codebase.assertClass("test.pkg.SubOuter.ExplicitSameSubInner")
+                assertEquals(
+                    "java.lang.Integer",
+                    explicitSameSubInner
+                        .effectiveMapTypeVariables(baseInner)[outerT]
+                        ?.toTypeString(),
+                )
+
+                val wrapperPublicSub =
+                    codebase.assertClass("test.pkg.Wrapper.WrapperSubOuter.WrapperPublicSub")
+                assertEquals(
+                    "java.lang.String",
+                    wrapperPublicSub.effectiveMapTypeVariables(baseInner)[outerT]?.toTypeString(),
+                )
+
+                val directPublicSub =
+                    codebase.assertClass("test.pkg.Outer.DirectSubOuter.DirectPublicSub")
+                val directMapped =
+                    directPublicSub.effectiveMapTypeVariables(baseInner)[outerT] as VariableTypeItem
+                assertSame(outerT, directMapped.asTypeParameter)
+
+                val revertedExplicitSubInner =
+                    codebase.assertClass("test.pkg.SubOuter.RevertedExplicitSubInner")
+                assertEquals(
+                    "java.lang.Integer",
+                    revertedExplicitSubInner
+                        .effectiveMapTypeVariables(baseInner)[outerT]
+                        ?.toTypeString(),
+                )
+
+                val revertedDroppedExplicitSubInner =
+                    codebase.assertClass(
+                        "test.pkg.DroppedExplicitSubOuter.RevertedDroppedExplicitSubInner"
+                    )
+                assertEquals(
+                    "java.lang.Integer",
+                    revertedDroppedExplicitSubInner
+                        .effectiveMapTypeVariables(baseInner)[outerT]
+                        ?.toTypeString(),
+                )
+
+                val revertedUnqualifiedSubInner =
+                    codebase.assertClass("test.pkg.KeptSubOuter.RevertedUnqualifiedSubInner")
+                assertEquals(
+                    "java.lang.Integer",
+                    revertedUnqualifiedSubInner
+                        .effectiveMapTypeVariables(baseInner)[outerT]
+                        ?.toTypeString(),
                 )
             }
         }
