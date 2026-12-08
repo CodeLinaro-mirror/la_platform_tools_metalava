@@ -416,7 +416,6 @@ internal class MarkdownCommentPrinter(
                         // Leave non-rich inline tags without `tagData` (such as `{@code ...}`,
                         // `{@literal ...}`, and `{@inheritDoc}`) verbatim so table `\|` escapes,
                         // blockquote `> ` prefixes, and spacing stay intact.
-                        Unit
                     } else if (
                         tagData is LabeledRefTagData &&
                             node.referenceSourceRange != null &&
