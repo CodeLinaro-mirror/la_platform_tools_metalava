@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.model.parser
 
+import java.util.concurrent.atomic.AtomicReferenceArray
+
 /**
  * Represents the kind of a [Token] produced by a lexer.
  *
@@ -34,7 +36,7 @@ class TokenType(
 
     companion object {
         private const val MAX_TOKEN_TYPES = 255
-        private val registry = arrayOfNulls<TokenType>(MAX_TOKEN_TYPES)
+        private val registry = AtomicReferenceArray<TokenType>(MAX_TOKEN_TYPES)
         private var nextId = 0
 
         @Synchronized
@@ -43,11 +45,11 @@ class TokenType(
             check(id < MAX_TOKEN_TYPES) {
                 "Exceeded maximum number of TokenTypes ($MAX_TOKEN_TYPES)"
             }
-            registry[id] = type
+            registry.set(id, type)
             return id
         }
 
-        internal fun byId(id: Int): TokenType = registry[id]!!
+        internal fun byId(id: Int): TokenType = registry.get(id)!!
     }
 }
 
