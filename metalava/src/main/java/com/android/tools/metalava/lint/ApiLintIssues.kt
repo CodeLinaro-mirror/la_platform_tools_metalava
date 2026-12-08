@@ -1236,6 +1236,16 @@ object ApiLintIssues : IssueSet() {
                 "https://android.googlesource.com/platform/frameworks/support/+/androidx-main/docs/api_guidelines/kotlin.md#kotlin-type-aliases"
         )
 
+    /** Reported when a function or property uses a Kotlin context parameter. */
+    val CONTEXT_PARAMETER_DEFINITION by
+        issue(
+            Severity.ERROR,
+            Category.API_LINT,
+            summary = "Public APIs should not use Kotlin context parameters",
+            guidelineUrl =
+                "https://android.googlesource.com/platform//frameworks/support/+/refs/heads/androidx-main/docs/api_guidelines/kotlin.md#kotlin-context-parameters",
+        )
+
     // Kotlin Multiplatform (KMP) lint
 
     /** Reported when expect/actual or multiplatform targets disagree on deprecation. */

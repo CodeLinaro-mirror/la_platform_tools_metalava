@@ -2,7 +2,7 @@
 
 # Metalava Issues
 
-This reference lists all 254 diagnostic issues registered in Metalava, grouped by category.
+This reference lists all 255 diagnostic issues registered in Metalava, grouped by category.
 
 ## Severity Levels & Configuration
 
@@ -43,6 +43,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [ConfigFieldName](ConfigFieldName.md) | `error` | Resource field starting with `config_` in a file-style `android.R.*` class is not `config_fooBarBaz` |
 | [ContextFirst](ContextFirst.md) | `error` | Method or constructor places `Context` or `ContentResolver` after the first value parameter |
 | [ContextNameSuffix](ContextNameSuffix.md) | `error` | Subclass of `Service`, `ContentProvider`, `BroadcastReceiver`, or `Activity` lacks the matching class name suffix |
+| [ContextParameterDefinition](ContextParameterDefinition.md) | `error` | Public APIs should not use Kotlin context parameters |
 | [DataClassDefinition](DataClassDefinition.md) | `hidden` | A Kotlin `data class` is exposed in the public API |
 | [EmptyBuilder](EmptyBuilder.md) | `warning` | Class named `*Builder` declares only `build` with no setter or configuration methods |
 | [EndsWithImpl](EndsWithImpl.md) | `error` | Public class or interface name ends with `Impl` |

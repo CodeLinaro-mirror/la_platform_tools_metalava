@@ -38,6 +38,7 @@ import com.android.tools.metalava.lint.ApiLintIssues.CONCRETE_SEALED_CLASS
 import com.android.tools.metalava.lint.ApiLintIssues.CONFIG_FIELD_NAME
 import com.android.tools.metalava.lint.ApiLintIssues.CONTEXT_FIRST
 import com.android.tools.metalava.lint.ApiLintIssues.CONTEXT_NAME_SUFFIX
+import com.android.tools.metalava.lint.ApiLintIssues.CONTEXT_PARAMETER_DEFINITION
 import com.android.tools.metalava.lint.ApiLintIssues.DATA_CLASS_DEFINITION
 import com.android.tools.metalava.lint.ApiLintIssues.EMPTY_BUILDER
 import com.android.tools.metalava.lint.ApiLintIssues.ENDS_WITH_IMPL
@@ -317,6 +318,7 @@ private constructor(
             checkCallbackOrListenerMethod(method)
             checkMethodSuffixListenableFutureReturn(method)
             checkTypeParameterNames(method)
+            checkContextParameters(method)
             kotlinInterop?.checkMethod(method)
         }
     }
@@ -335,7 +337,10 @@ private constructor(
     }
 
     override fun visitProperty(property: PropertyItem) {
-        filteredReporter.withContext(property) { kotlinInterop?.checkProperty(property) }
+        filteredReporter.withContext(property) {
+            checkContextParameters(property)
+            kotlinInterop?.checkProperty(property)
+        }
     }
 
     /**
@@ -3445,6 +3450,29 @@ private constructor(
                         "lambda parameter)"
                 )
             }
+        }
+    }
+
+    private fun checkContextParameters(method: MethodItem) {
+        // Report property context parameters on the property and not the accessors
+        if (method.isKotlinProperty) return
+        // Context parameters are always first (before receiver, value, and continuation parameters)
+        if (method.parameters.firstOrNull()?.kind == ParameterKind.CONTEXT) {
+            report(
+                CONTEXT_PARAMETER_DEFINITION,
+                method,
+                "Method ${method.name} should not define context parameters",
+            )
+        }
+    }
+
+    private fun checkContextParameters(property: PropertyItem) {
+        if (property.contextParameters.isNotEmpty()) {
+            report(
+                CONTEXT_PARAMETER_DEFINITION,
+                property,
+                "Property ${property.name} should not define context parameters",
+            )
         }
     }
 
