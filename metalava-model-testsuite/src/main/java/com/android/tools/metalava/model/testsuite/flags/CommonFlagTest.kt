@@ -3125,9 +3125,6 @@ class CommonFlagTest : BaseModelTest() {
     @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test effectiveMapTypeVariables on unqualified inner supertype with reverting intermediate enclosing class`() {
-        // TODO(b/375636198): Turbine canonicalizes `outerClassType.arguments` from the enclosing
-        //  class's unreverted source hierarchy, causing `effectiveMapTypeVariables` to bypass
-        //  enclosing-class effective resolution (currently baselined for Turbine).
         runCodebaseTest(
             inputSet(
                 java(
@@ -3250,9 +3247,6 @@ class CommonFlagTest : BaseModelTest() {
     @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test effectiveMapTypeVariables outer qualifier parity under reversion edge cases`() {
-        // TODO(b/375636198): Turbine canonicalizes `outerClassType.arguments` from the enclosing
-        //  class's unreverted source hierarchy, leaking stale source arguments when a reverting
-        //  enclosing ancestor drops the outer supertype (currently baselined for Turbine).
         runCodebaseTest(
             inputSet(
                 java(
@@ -3621,9 +3615,6 @@ class CommonFlagTest : BaseModelTest() {
     @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test effectiveMapTypeVariables with multi-enclosing and reverted inner subclasses`() {
-        // TODO(b/375636198): Turbine canonicalizes `outerClassType.arguments` from the enclosing
-        //  class's unreverted source hierarchy, breaking multi-enclosing fallback and cross-flag
-        //  reverted unqualified inner supertype resolution (currently baselined for Turbine).
         runCodebaseTest(
             inputSet(
                 java(

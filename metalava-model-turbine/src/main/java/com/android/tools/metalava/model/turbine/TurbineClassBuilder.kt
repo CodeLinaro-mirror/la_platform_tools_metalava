@@ -23,6 +23,7 @@ import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassOrVariableTypeItem
 import com.android.tools.metalava.model.ClassOrigin
+import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.ItemKind
 import com.android.tools.metalava.model.ModifierContext
 import com.android.tools.metalava.model.ModifierFlags
@@ -72,6 +73,7 @@ import com.google.turbine.binder.sym.ClassSymbol
 import com.google.turbine.binder.sym.TyVarSymbol
 import com.google.turbine.model.TurbineFlag
 import com.google.turbine.model.TurbineTyKind
+import com.google.turbine.model.TurbineVisibility
 import com.google.turbine.tree.Tree
 import com.google.turbine.tree.Tree.Anno
 import com.google.turbine.tree.Tree.AnnoExpr
@@ -164,7 +166,12 @@ internal class TurbineClassBuilder(
             // Only use the super class type if the class kind allows explicit super class type to
             // be specified, or it has an implicit super class.
             if (classKind.allowsExplicitSuperClass || classKind.implicitSuperClassType != null) {
-                typeBoundClass.superClassType()?.let { classTypeItemFactory.getSuperClassType(it) }
+                typeBoundClass.superClassType()?.let {
+                    stripSynthesizedOuterArguments(
+                        classTypeItemFactory.getSuperClassType(it),
+                        decl?.xtnds()?.getOrNull(),
+                    )
+                }
             } else {
                 null
             }
@@ -854,4 +861,134 @@ internal class TurbineClassBuilder(
                 else -> error("unknown default value type (${defaultTree.javaClass}: $defaultTree")
             }
         }
+
+    /**
+     * Strip synthesized outer class type arguments from [classType] that were introduced by
+     * Turbine's canonicalization rather than written explicitly in the `extends` AST [extendsTree].
+     *
+     * This aligns Turbine's `superClassType` representation with PSI (which leaves outer type
+     * arguments empty for unqualified inner supertype references) so downstream
+     * `ClassItem.effectiveMapTypeVariables` resolves captured enclosing type parameters through the
+     * enclosing class's effective post-revert hierarchy while keeping explicitly written qualified
+     * outer type arguments intact.
+     */
+    private fun stripSynthesizedOuterArguments(
+        classType: ClassTypeItem,
+        extendsTree: Tree.ClassTy?,
+    ): ClassTypeItem {
+        if (
+            extendsTree == null ||
+                classType.outerClassType == null ||
+                (typeBoundClass.access() and TurbineFlag.ACC_STATIC) != 0
+        ) {
+            return classType
+        }
+
+        fun isInheritedVisible(memberSym: ClassSymbol, memberBound: TypeBoundClass): Boolean =
+            when (TurbineVisibility.fromAccess(memberBound.access())) {
+                TurbineVisibility.PUBLIC,
+                TurbineVisibility.PROTECTED -> true
+                TurbineVisibility.PACKAGE -> memberSym.packageName() == classSymbol.packageName()
+                TurbineVisibility.PRIVATE -> false
+            }
+
+        fun findMemberInHierarchy(
+            root: ClassSymbol,
+            simpleName: String,
+            visited: MutableSet<ClassSymbol>,
+        ): ClassSymbol? {
+            if (!visited.add(root)) return null
+            val bound = typeBoundClassForSymbol(root) ?: return null
+            bound.children()[simpleName]?.let {
+                return it
+            }
+            bound.superclass()?.let { superSym ->
+                val found = findMemberInHierarchy(superSym, simpleName, visited)
+                if (found != null) {
+                    val foundBound = typeBoundClassForSymbol(found)
+                    if (foundBound != null && isInheritedVisible(found, foundBound)) {
+                        return found
+                    }
+                }
+            }
+            for (ifaceSym in bound.interfaces()) {
+                val found = findMemberInHierarchy(ifaceSym, simpleName, visited)
+                if (found != null) {
+                    val foundBound = typeBoundClassForSymbol(found)
+                    if (foundBound != null && isInheritedVisible(found, foundBound)) {
+                        return found
+                    }
+                }
+            }
+            return null
+        }
+
+        fun resolvesInEnclosingScope(simpleName: String, expectedQualifiedName: String): Boolean {
+            var enclosingSym = typeBoundClass.owner()
+            while (enclosingSym != null) {
+                val found = findMemberInHierarchy(enclosingSym, simpleName, mutableSetOf())
+                if (found != null) {
+                    return qualifiedName(found) == expectedQualifiedName
+                }
+                val enclosingBound = typeBoundClassForSymbol(enclosingSym) ?: return false
+                enclosingSym =
+                    if ((enclosingBound.access() and TurbineFlag.ACC_STATIC) == 0) {
+                        enclosingBound.owner()
+                    } else {
+                        null
+                    }
+            }
+            return false
+        }
+
+        fun stripOuter(type: ClassTypeItem, tree: Tree.ClassTy?): ClassTypeItem {
+            val currentOuter = type.outerClassType ?: return type
+            val outerTree = tree?.base()?.getOrNull()
+
+            if (outerTree == null) {
+                val strippedOuter = stripOuter(currentOuter, null)
+                return type.substitute(
+                    outerClassType = strippedOuter.substitute(arguments = emptyList()),
+                )
+            }
+
+            // Never strip arguments on an explicitly written outer qualifier: raw direct
+            // references are already erased by Turbine, while non-empty canonical arguments with
+            // empty AST tyargs come from a non-generic subclass qualifier and must be preserved.
+            // Only continue outward to strip omitted ancestors when `outerTree` matches
+            // `currentOuter` itself.
+            if (
+                currentOuter.outerClassType == null ||
+                    outerTree.name().value() != currentOuter.className ||
+                    (outerTree.tyargs().isEmpty() && currentOuter.arguments.isNotEmpty())
+            ) {
+                return type
+            }
+            if (
+                outerTree.base().isEmpty &&
+                    !resolvesInEnclosingScope(outerTree.name().value(), currentOuter.qualifiedName)
+            ) {
+                return type
+            }
+            val strippedOuter = stripOuter(currentOuter, outerTree)
+            return type.substitute(outerClassType = strippedOuter)
+        }
+
+        // Only walk outward if the innermost AST segment matches `classType.className`. When
+        // `extendsTree` is completely unqualified (`extends Inner`), verify it actually resolves
+        // within this class's non-static enclosing class hierarchy; otherwise
+        // `ClassItem.mapTypeVariablesWithRaw` stops at an intermediate `static` enclosing class
+        // (e.g. a `static` nested class, nested `enum`, or nested `record`) and would erase the
+        // stripped outer arguments (and any explicit inner arguments per JLS 4.8) to raw.
+        if (extendsTree.name().value() != classType.className) {
+            return classType
+        }
+        if (
+            extendsTree.base().isEmpty &&
+                !resolvesInEnclosingScope(extendsTree.name().value(), classType.qualifiedName)
+        ) {
+            return classType
+        }
+        return stripOuter(classType, extendsTree)
+    }
 }
