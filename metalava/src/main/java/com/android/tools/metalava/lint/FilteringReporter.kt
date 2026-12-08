@@ -32,9 +32,12 @@ import com.android.tools.metalava.reporter.Severity
 /** [Reporter] that filters out items that are not relevant for the current API surface. */
 class FilteringReporter(
     private val delegateReporter: Reporter,
-    private val oldCodebase: Codebase?,
+    private val oldCodebaseProvider: () -> Codebase?,
     private val filterEmit: FilterPredicate?,
 ) : Reporter by delegateReporter {
+    /** Lazily resolved previously released codebase, fetched at most once. */
+    private val oldCodebase: Codebase? by lazy(LazyThreadSafetyMode.NONE) { oldCodebaseProvider() }
+
     override fun report(
         id: Issues.Issue,
         reportable: Reportable?,

@@ -445,14 +445,18 @@ class Driver(
         }
     }
 
+    /**
+     * Invoke [apiCheckMethod] when API lint is enabled, passing a lazy supplier for
+     * [previouslyReleasedApiLintCodebase] so callers that do not inspect it avoid loading it.
+     */
     private fun runApiChecksFromOptions(
         codebase: Codebase,
-        apiCheckMethod: (Codebase, Codebase?) -> Unit
+        apiCheckMethod: (Codebase, () -> Codebase?) -> Unit,
     ) {
         apiLintOptions.let { apiLintOptions ->
             if (!apiLintOptions.apiLintEnabled) return@let
 
-            apiCheckMethod(codebase, previouslyReleasedApiLintCodebase)
+            apiCheckMethod(codebase) { previouslyReleasedApiLintCodebase }
         }
     }
 
@@ -498,8 +502,9 @@ class Driver(
                 )
             }
 
-        runApiChecksFromOptions(codebase) { _, previouslyReleasedCodebase ->
+        runApiChecksFromOptions(codebase) { _, previouslyReleasedCodebaseProvider ->
             tracer.trace("FlaggedApiLint") {
+                val previouslyReleasedCodebase = previouslyReleasedCodebaseProvider()
                 FlaggedApiLint.check(
                     apiSurface = apiSurface,
                     sourceCodebase = codebase,
@@ -718,7 +723,7 @@ class Driver(
                 tracer.trace("commonMain ApiLint.check") {
                     ApiLint.check(
                         mainCodebase!!,
-                        null,
+                        { null },
                         reporter,
                         apiSurface,
                         ApiLint.Config(
@@ -749,7 +754,7 @@ class Driver(
                             // Actual items will be rechecked, which may lead to some duplicate
                             // issues but prevents skipping issues that come up only on the expect
                             // but not the actual.
-                            oldCodebase = commonCodebase,
+                            oldCodebaseProvider = { commonCodebase },
                             reporter,
                             apiSurface,
                             ApiLint.Config(
@@ -1028,11 +1033,11 @@ class Driver(
             }
         }
 
-        runApiChecksFromOptions(codebase) { codebase, previouslyReleasedCodebase ->
+        runApiChecksFromOptions(codebase) { codebase, previouslyReleasedCodebaseProvider ->
             tracer.trace("ApiLint.check") {
                 ApiLint.check(
                     codebase,
-                    previouslyReleasedCodebase,
+                    previouslyReleasedCodebaseProvider,
                     reporter,
                     apiSurface,
                     ApiLint.Config(

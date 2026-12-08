@@ -228,7 +228,7 @@ import java.util.Locale
 class ApiLint
 private constructor(
     private val codebase: Codebase,
-    private val oldCodebase: Codebase?,
+    oldCodebaseProvider: () -> Codebase?,
     reporter: Reporter,
     apiSurface: ApiSurface,
     private val config: Config,
@@ -255,7 +255,10 @@ private constructor(
     private val allowedAcronyms
         get() = config.allowedAcronyms
 
-    private val filteredReporter = FilteringReporter(reporter, oldCodebase, filterEmit)
+    /** Lazily resolved previously released codebase, shared with [filteredReporter]. */
+    private val oldCodebase: Codebase? by lazy(LazyThreadSafetyMode.NONE) { oldCodebaseProvider() }
+
+    private val filteredReporter = FilteringReporter(reporter, { oldCodebase }, filterEmit)
 
     private fun report(
         id: Issue,
@@ -3669,12 +3672,13 @@ private constructor(
          * Check the supplied [codebase] to see if it adheres to the API lint rules enforced by this
          * class, reporting any issues that it finds.
          *
-         * If [oldCodebase] is provided then it will ignore any issues that are present in the
-         * [oldCodebase] as there is little that can be done to rectify those.
+         * If [oldCodebaseProvider] supplies a codebase then it will ignore any issues that are
+         * present in that codebase as there is little that can be done to rectify those. The
+         * provider is invoked lazily when checking against the previously released API.
          */
         fun check(
             codebase: Codebase,
-            oldCodebase: Codebase?,
+            oldCodebaseProvider: () -> Codebase?,
             reporter: Reporter,
             apiSurface: ApiSurface,
             config: Config,
@@ -3682,7 +3686,7 @@ private constructor(
             val apiLint =
                 ApiLint(
                     codebase,
-                    oldCodebase,
+                    oldCodebaseProvider,
                     reporter,
                     apiSurface,
                     config,
