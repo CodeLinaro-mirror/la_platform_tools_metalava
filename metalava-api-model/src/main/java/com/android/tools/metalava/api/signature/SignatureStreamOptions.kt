@@ -23,7 +23,9 @@ import java.util.Objects
  * Immutable configuration options controlling how [SignatureReader] streams, filters, and merges
  * signature inputs.
  *
- * Construct instances via [builder] or [toBuilder], or reuse [DEFAULT].
+ * Construct instances via [builder] or [toBuilder], or reuse [DEFAULT]. Instances may be reused
+ * concurrently across threads provided any predicate configured via [AnnotationMode.filtered] is
+ * thread-safe.
  */
 class SignatureStreamOptions
 private constructor(

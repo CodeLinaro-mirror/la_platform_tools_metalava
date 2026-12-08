@@ -32,6 +32,21 @@ import java.util.stream.Stream
  *
  * Backed at runtime by [SignatureReaderProvider] (for eager parsing) and [SignatureStreamProvider]
  * (for incremental streaming), discovered via [ServiceLoader] (provided by `:metalava-model-text`).
+ *
+ * ## Thread safety
+ * - Independent calls to [parse], [parseFiles], [streamClasses], and [streamEnrichedDelta] are safe
+ *   to invoke concurrently from multiple threads, provided each call supplies independent
+ *   [SignatureInput] instances (for example, unshared [java.io.InputStream]s) and any shared
+ *   callbacks ([SignatureParseOptions.diagnosticHandler], [AnnotationMode.filtered] predicates,
+ *   `shouldObserveBaseClass`, `baseClassObserver`) are thread-safe.
+ * - Returned [ApiCodebase], [Stream], and [ApiClass] instances are **not** thread-safe for
+ *   concurrent multi-threaded reads because implementations use unsynchronized lazy initialization
+ *   internally. Confine each instance to a single thread at a time (or synchronize externally), and
+ *   publish it safely when transferring it to another thread.
+ * - Distinct [ApiClass] instances consumed sequentially on one thread from [streamClasses] or
+ *   [streamEnrichedDelta] may be processed independently on different worker threads after safe
+ *   publication (for example, submitting each class to an `ExecutorService`), provided no single
+ *   [ApiClass] instance is accessed concurrently by multiple threads.
  */
 class SignatureReader private constructor() {
     companion object {

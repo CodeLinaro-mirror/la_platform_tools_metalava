@@ -24,7 +24,8 @@ import java.util.function.Consumer
  * Immutable configuration options controlling how [SignatureReader] eagerly parses signature
  * inputs.
  *
- * Construct instances via [builder] or [toBuilder], or reuse [DEFAULT].
+ * Construct instances via [builder] or [toBuilder], or reuse [DEFAULT]. Instances may be reused
+ * concurrently across threads provided any configured [diagnosticHandler] is thread-safe.
  */
 class SignatureParseOptions
 private constructor(
@@ -37,7 +38,9 @@ private constructor(
     /**
      * Optional callback receiving recoverable [ApiDiagnostic]s reported while parsing.
      *
-     * When `null` (the default), recoverable issues are silently ignored rather than throwing.
+     * When `null` (the default), recoverable issues are silently ignored rather than throwing. Must
+     * be thread-safe if this [SignatureParseOptions] instance is shared concurrently across
+     * threads.
      */
     val diagnosticHandler: Consumer<ApiDiagnostic>?,
 ) {

@@ -16,7 +16,17 @@
 
 package com.android.tools.metalava.api.model
 
-/** Read-only view of an API class, interface, enum, annotation, record, or typealias. */
+/**
+ * Read-only view of an API class, interface, enum, annotation, record, or typealias.
+ *
+ * Although this interface exposes no mutators, a single [ApiClass] instance (and its members,
+ * types, and annotations) is **not** safe for concurrent multi-threaded reads due to internal lazy
+ * initialization and caching. Confine each instance to a single thread at a time (or synchronize
+ * externally), and use safe publication when transferring an instance between threads. Distinct
+ * streamed [ApiClass] instances returned by
+ * [com.android.tools.metalava.api.signature.SignatureReader] may be processed independently on
+ * separate worker threads.
+ */
 interface ApiClass : ApiItem, ApiClassHeader {
     override val packageName: String
         get() = containingPackage.qualifiedName

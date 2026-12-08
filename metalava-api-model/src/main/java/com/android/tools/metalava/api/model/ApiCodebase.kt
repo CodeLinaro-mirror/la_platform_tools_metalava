@@ -19,6 +19,11 @@ package com.android.tools.metalava.api.model
 /**
  * Read-only view of an API codebase, typically returned by
  * [com.android.tools.metalava.api.signature.SignatureReader].
+ *
+ * Although this interface exposes no mutators, instances (and the model objects reachable from
+ * them) are **not** safe for concurrent multi-threaded reads due to internal lazy initialization
+ * and caching. Confine each instance to a single thread at a time (or synchronize externally), and
+ * use safe publication when transferring an instance between threads.
  */
 interface ApiCodebase {
     /** All packages declared in this codebase. */

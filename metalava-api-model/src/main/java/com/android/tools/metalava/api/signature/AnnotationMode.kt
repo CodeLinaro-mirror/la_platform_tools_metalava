@@ -73,7 +73,8 @@ private constructor(
          * satisfies [predicate], skipping non-matching annotations without allocating
          * [com.android.tools.metalava.api.model.ApiAnnotation] instances.
          *
-         * @param predicate tested against each annotation's unshortened qualified name.
+         * @param predicate tested against each annotation's unshortened qualified name. Must be
+         *   thread-safe if the returned [AnnotationMode] is shared concurrently across threads.
          */
         @JvmStatic
         fun filtered(
