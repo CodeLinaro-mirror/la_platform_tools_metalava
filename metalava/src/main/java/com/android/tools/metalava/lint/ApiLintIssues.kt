@@ -1232,6 +1232,8 @@ object ApiLintIssues : IssueSet() {
             Severity.ERROR,
             Category.API_LINT,
             summary = "A Kotlin `typealias` is exposed in the public API",
+            guidelineUrl =
+                "https://android.googlesource.com/platform/frameworks/support/+/androidx-main/docs/api_guidelines/kotlin.md#kotlin-type-aliases"
         )
 
     // Kotlin Multiplatform (KMP) lint
