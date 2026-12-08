@@ -49,6 +49,7 @@ import java.io.File
  */
 internal class TurbineCodebaseInitialiser(
     codebaseFactory: DefaultCodebaseFactory,
+    override val supportsMarkdownDocComments: Boolean,
 ) : SourceCodebaseAssembler(), TurbineGlobalContext {
 
     override val codebase = codebaseFactory(this)

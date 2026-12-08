@@ -55,6 +55,11 @@ internal interface TurbineGlobalContext {
     val allowReadingComments: Boolean
         get() = codebase.config.allowReadingComments
 
+    /**
+     * True if JEP 467 `///` Markdown documentation comments are enabled (`--java-source >= 23`).
+     */
+    val supportsMarkdownDocComments: Boolean
+
     /** Find the [TypeBoundClass] for the `ClassSymbol`. */
     fun typeBoundClassForSymbol(classSymbol: ClassSymbol): TypeBoundClass?
 
