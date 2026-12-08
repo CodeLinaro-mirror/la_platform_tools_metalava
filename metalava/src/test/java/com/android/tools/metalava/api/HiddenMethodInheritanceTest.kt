@@ -331,4 +331,262 @@ class HiddenMethodInheritanceTest : DriverTest() {
                 """,
         )
     }
+
+    @Test
+    fun `Inherit methods when subclass type parameter has hidden bound`() {
+        // TODO(b/375636198): `hasHiddenType` does not check the bounds of `VariableTypeItem`s, so
+        //  methods on `HiddenSuper` using `T` (mapped to `S extends Hidden` on `PublicSub`) or `X`
+        //  (mapped to `A`, which reaches `HiddenInterface` through `B` after a `B -> A` cycle) are
+        //  wrongly inherited into `PublicSub`.
+        check(
+            format = FileFormat.V2,
+            extraArguments =
+                hiddenIssues(
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import java.util.List;
+
+                            class Hidden {}
+
+                            interface HiddenInterface {}
+
+                            class HiddenSuper<T, U, X> {
+                                public void publicMethod(U u) {}
+                                public void hiddenParam(T t) {}
+                                public T hiddenReturn() { return null; }
+                                public List<T> hiddenTypeArg() { return null; }
+                                public void cyclicHiddenBound(X x) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class PublicSub<
+                                    S extends Hidden,
+                                    U extends CharSequence,
+                                    A extends Comparable<B>,
+                                    B extends Comparable<A> & HiddenInterface>
+                                extends HiddenSuper<S, U, A> {
+                            }
+                        """
+                    ),
+                ),
+            expectedIssues =
+                """
+                    src/test/pkg/PublicSub.java:3: error: Class test.pkg.Hidden is not public but was referenced (as type parameter) from public class test.pkg.PublicSub [ReferencesHidden]
+                    src/test/pkg/PublicSub.java:3: error: Class test.pkg.HiddenInterface is not public but was referenced (as type parameter) from public class test.pkg.PublicSub [ReferencesHidden]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class PublicSub<S extends test.pkg.Hidden, U extends java.lang.CharSequence, A extends java.lang.Comparable<B>, B extends java.lang.Comparable<A> & test.pkg.HiddenInterface> {
+                        ctor public PublicSub();
+                        method public void cyclicHiddenBound(A);
+                        method public void hiddenParam(S);
+                        method public S hiddenReturn();
+                        method public java.util.List<S> hiddenTypeArg();
+                        method public void publicMethod(U);
+                      }
+                    }
+                """,
+        )
+    }
+
+    @Test
+    fun `Inherit methods from raw hidden generic superclass with hidden bound`() {
+        check(
+            format = FileFormat.V2,
+            extraArguments =
+                hiddenIssues(
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import java.util.List;
+
+                            class Hidden {}
+
+                            class HiddenSuper<T extends Hidden> {
+                                public void publicMethod(String s) {}
+                                public void hiddenParam(T t) {}
+                                public T hiddenReturn() { return null; }
+                                public List<T> hiddenTypeArg() { return null; }
+                                public <M extends T> void hiddenMethodBound(M m) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            @SuppressWarnings("rawtypes")
+                            public class PublicSub extends HiddenSuper {
+                            }
+                        """
+                    ),
+                ),
+            expectedIssues = "",
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class PublicSub {
+                        ctor public PublicSub();
+                        method public void publicMethod(String);
+                      }
+                    }
+                """,
+        )
+    }
+
+    @Test
+    fun `Inherit methods from inner hidden superclass using outer hidden bound`() {
+        // TODO(b/375636198): `hasHiddenType` does not check the bounds of `VariableTypeItem`s, so
+        //  `hiddenParam` (whose type variable maps to outer `S extends Hidden` on `PublicOuter` or
+        //  `T extends Hidden` on `DirectPublicOuter`) is wrongly inherited into `PublicSub`.
+        check(
+            format = FileFormat.V2,
+            extraArguments =
+                hiddenIssues(
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            class Hidden {}
+
+                            class HiddenOuter<T extends Hidden> {
+                                class HiddenSuper {
+                                    public void publicMethod(String s) {}
+                                    public void hiddenParam(T t) {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class PublicOuter<S extends Hidden> extends HiddenOuter<S> {
+                                public class PublicSub extends HiddenSuper {
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class DirectPublicOuter<T extends Hidden> {
+                                class HiddenSuper {
+                                    public void publicMethod(String s) {}
+                                    public void hiddenParam(T t) {}
+                                }
+
+                                public class PublicSub extends HiddenSuper {
+                                }
+                            }
+                        """
+                    ),
+                ),
+            expectedIssues =
+                """
+                    src/test/pkg/DirectPublicOuter.java:3: error: Class test.pkg.Hidden is not public but was referenced (as type parameter) from public class test.pkg.DirectPublicOuter [ReferencesHidden]
+                    src/test/pkg/PublicOuter.java:3: error: Class test.pkg.Hidden is not public but was referenced (as type parameter) from public class test.pkg.PublicOuter [ReferencesHidden]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class DirectPublicOuter<T extends test.pkg.Hidden> {
+                        ctor public DirectPublicOuter();
+                      }
+                      public class DirectPublicOuter.PublicSub {
+                        ctor public DirectPublicOuter.PublicSub();
+                        method public void hiddenParam(T);
+                        method public void publicMethod(String);
+                      }
+                      public class PublicOuter<S extends test.pkg.Hidden> {
+                        ctor public PublicOuter();
+                      }
+                      public class PublicOuter.PublicSub {
+                        ctor public PublicOuter.PublicSub();
+                        method public void hiddenParam(S);
+                        method public void publicMethod(String);
+                      }
+                    }
+                """,
+        )
+    }
+
+    @Test
+    fun `Inherit methods with F-bounded and cyclic type parameter bounds`() {
+        check(
+            format = FileFormat.V2,
+            extraArguments =
+                hiddenIssues(
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import java.util.List;
+
+                            interface HiddenComparable<T> {}
+
+                            class HiddenSuper<T extends HiddenSuper<T>> {
+                                public List<T> fBoundedList() { return null; }
+                                public <A extends Comparable<A>> void selfBoundedPublic(A a) {}
+                                public <A extends HiddenComparable<A>> void selfBoundedHidden(A a) {}
+                                public <A extends Comparable<B>, B extends Comparable<A>> void mutuallyBoundedPublic(A a, B b) {}
+                                public <A extends Comparable<B>, B extends HiddenComparable<A>> void mutuallyBoundedHidden(A a, B b) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class PublicSub extends HiddenSuper<PublicSub> {
+                            }
+                        """
+                    ),
+                ),
+            expectedIssues = "",
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class PublicSub {
+                        ctor public PublicSub();
+                        method public java.util.List<test.pkg.PublicSub> fBoundedList();
+                        method public <A extends java.lang.Comparable<B>, B extends java.lang.Comparable<A>> void mutuallyBoundedPublic(A, B);
+                        method public <A extends java.lang.Comparable<A>> void selfBoundedPublic(A);
+                      }
+                    }
+                """,
+        )
+    }
 }
