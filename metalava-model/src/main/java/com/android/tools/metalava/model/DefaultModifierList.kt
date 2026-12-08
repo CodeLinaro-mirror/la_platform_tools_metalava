@@ -52,6 +52,7 @@ import com.android.tools.metalava.model.ModifierFlags.Companion.VOLATILE
 import com.android.tools.metalava.model.value.Value
 import java.lang.annotation.Retention
 import java.lang.annotation.RetentionPolicy
+import java.util.concurrent.ConcurrentHashMap
 
 /** Default [BaseModifierList]. */
 internal sealed class DefaultBaseModifierList(
@@ -582,9 +583,12 @@ private constructor(
     }
 
     companion object {
-        private var cache = mutableMapOf<Int, DefaultModifierList>()
+        private val cache = ConcurrentHashMap<Int, DefaultModifierList>()
 
-        /** Not thread-safe. */
+        /**
+         * Returns an immutable [ModifierList] for [flags] and [annotations], reusing a cached
+         * instance when [annotations] is empty.
+         */
         fun create(
             flags: Int,
             annotations: List<AnnotationItem> = emptyList(),
