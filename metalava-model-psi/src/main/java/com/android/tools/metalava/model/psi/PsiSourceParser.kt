@@ -103,8 +103,7 @@ internal class PsiSourceParser(
             tracer.trace("PsiCodebaseAssembler") {
                 PsiCodebaseAssembler(
                     uastEnvironment = environment,
-                    // TODO(b/591714134): Enable via psiEnvironment.supportsMarkdownDocComments.
-                    supportsMarkdownDocComments = false,
+                    supportsMarkdownDocComments = psiEnvironment.supportsMarkdownDocComments,
                 ) {
                     PsiBasedCodebase(
                         location = location,

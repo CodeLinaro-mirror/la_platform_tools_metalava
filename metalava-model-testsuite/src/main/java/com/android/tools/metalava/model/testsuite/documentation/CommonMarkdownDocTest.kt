@@ -27,6 +27,7 @@ import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.Test
 
 /**
@@ -168,36 +169,83 @@ class CommonMarkdownDocTest : BaseModelTest() {
             ),
             testFixture = TestFixture(javaLanguageLevel = "23"),
         ) {
-            // TODO(b/591714134): Parse `///` Markdown doc comments on Java 23+.
             val pkg = codebase.assertPackage("test.pkg")
-            pkg.assertPrintedDocumentation(expectedOutput = "", message = "package")
+            pkg.assertPrintedDocumentation(
+                expectedOutput = "/** Package <em>overview</em>. */",
+                message = "package",
+            )
 
             val sample = codebase.assertClass("test.pkg.Sample")
-            sample.assertPrintedDocumentation(expectedOutput = "", message = "class")
+            sample.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * <h2 id="class-heading">Class Heading</h2>
+                         * <p>Class <em>summary</em>.</p>
+                         */
+                    """,
+                message = "class",
+            )
             sample
                 .assertConstructor(emptyList())
-                .assertPrintedDocumentation(expectedOutput = "", message = "constructor")
+                .assertPrintedDocumentation(
+                    expectedOutput = "/** Constructor doc. */",
+                    message = "constructor",
+                )
             sample
                 .assertMethod("method", emptyList())
-                .assertPrintedDocumentation(expectedOutput = "", message = "method")
+                .assertPrintedDocumentation(
+                    expectedOutput =
+                        """
+                            /**
+                             * <h4 id="method-heading">Method Heading</h4>
+                             * <p>Method doc.</p>
+                             */
+                        """,
+                    message = "method",
+                )
             sample
                 .assertField("first")
-                .assertPrintedDocumentation(expectedOutput = "", message = "first")
+                .assertPrintedDocumentation(
+                    expectedOutput = "/** Markdown doc wins on both fields. */",
+                    message = "first",
+                )
             sample
                 .assertField("second")
-                .assertPrintedDocumentation(expectedOutput = "", message = "second")
+                .assertPrintedDocumentation(
+                    expectedOutput = "/** Markdown doc wins on both fields. */",
+                    message = "second",
+                )
 
             val point = codebase.assertClass("test.pkg.Point")
-            point.assertPrintedDocumentation(expectedOutput = "", message = "record")
+            point.assertPrintedDocumentation(
+                expectedOutput = "/** Record doc. */",
+                message = "record",
+            )
 
             val color = codebase.assertClass("test.pkg.Color")
-            color.assertPrintedDocumentation(expectedOutput = "", message = "enum")
+            color.assertPrintedDocumentation(
+                expectedOutput = "/** Enum doc. */",
+                message = "enum",
+            )
             color
                 .assertField("RED")
-                .assertPrintedDocumentation(expectedOutput = "", message = "enum constant")
+                .assertPrintedDocumentation(
+                    expectedOutput = "/** Red constant. */",
+                    message = "enum constant",
+                )
 
             val crlf = codebase.assertClass("test.pkg.CrlfClass")
-            crlf.assertPrintedDocumentation(expectedOutput = "", message = "CRLF class")
+            crlf.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * <p>First CRLF line.</p>
+                         * <p>Second CRLF <em>paragraph</em>.</p>
+                         */
+                    """,
+                message = "CRLF class",
+            )
         }
     }
 
@@ -254,17 +302,37 @@ class CommonMarkdownDocTest : BaseModelTest() {
             ),
             testFixture = TestFixture(javaLanguageLevel = "23"),
         ) {
-            // TODO(b/591714134): Resolve JEP 467 links and report diagnostics on Java 23+.
             val linker = codebase.assertClass("test.pkg.Linker")
             linker.assertPrintedDocumentation(
-                expectedOutput = "",
+                expectedOutput =
+                    """
+                        /**
+                         * See {@link test.other.Other Other}, {@link test.pkg.Linker.Outer.Inner Outer.Inner}, {@linkplain test.pkg.Base the <em>base</em>},
+                         * {@link java.lang.String#copyValueOf(char[]) String.copyValueOf(char[])}, {@link test.pkg.Base#inherited() Base.inherited()}, ERROR[hidden: HiddenHelper],
+                         * {@link NoSuchClass}, {@link test.other.Other##frag}, and <a href="https://example.com">Custom</a>.
+                         */
+                    """,
                 message = "HTML",
                 outputFormat = DocCommentOutputFormat.HTML,
             )
             linker.assertPrintedDocumentation(
-                expectedOutput = "",
+                expectedOutput =
+                    """
+                        /// See [`Other`][test.other.Other], [`Outer.Inner`][test.pkg.Linker.Outer.Inner], [the *base*][test.pkg.Base],
+                        /// [`String.copyValueOf(char[])`][java.lang.String#copyValueOf(char\[\])], [`Base.inherited()`][test.pkg.Base#inherited()], ERROR\[hidden: HiddenHelper\],
+                        /// [NoSuchClass], [test.other.Other##frag], and [Custom].
+                        ///
+                        /// [Custom]: https://example.com
+                    """,
                 message = "PRESERVE",
                 outputFormat = DocCommentOutputFormat.PRESERVE,
+            )
+            assertAndRemoveReportedIssues(
+                """
+                    MAIN_SRC/src/test/pkg/Linker.java:6:58: warning: Class test.pkg.HiddenHelper is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Linker.java:7:6: warning: Could not resolve 'NoSuchClass' in 'class test.pkg.Linker' (ErrorWhenNew) [UnresolvedLink]
+                    MAIN_SRC/src/test/pkg/Linker.java:7:21: warning: Malformed reference `Other##frag`, URI fragment reference requires a label (ErrorWhenNew) [MalformedDocReference]
+                """
             )
         }
     }
@@ -336,24 +404,69 @@ class CommonMarkdownDocTest : BaseModelTest() {
                         ),
                 ),
         ) {
-            // TODO(b/591714134): Parse `///` block tags, `{@if}`, and diagnostics once wired.
+            // Legacy `@hide` in `///` does not hide items; printing reports UnsupportedDocTag and
+            // strips `@hide`.
             val hidden = codebase.assertClass("test.pkg.HiddenAttempt")
-            assertFalse(hidden.documentation?.isHidden == true, "HiddenAttempt")
-            hidden.assertPrintedDocumentation(expectedOutput = "", message = "HiddenAttempt")
+            assertFalse(hidden.documentation?.isHidden == true, "HiddenAttempt.isHidden")
+            assertFalse(
+                hidden.documentation?.hasBlockTagOfType("hide") == true,
+                "HiddenAttempt.hasBlockTagOfType(hide)",
+            )
+            hidden.assertPrintedDocumentation(
+                expectedOutput = "/** Summary. */",
+                message = "HiddenAttempt",
+            )
 
+            // `@Deprecated` + `/// @deprecated` marks the item deprecated and prints `@deprecated`.
             val tagged = codebase.assertClass("test.pkg.Tagged")
-            tagged.assertPrintedDocumentation(expectedOutput = "", message = "tagged")
+            tagged.selectedApi
+            assertTrue(tagged.originallyDeprecated, "Tagged.originallyDeprecated")
+            tagged.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * <p>Summary.</p>
+                         * <p>Enabled <em>feature</em> note.</p>
+                         *
+                         * @param <T> <strong>type</strong> param
+                         * @param x input value
+                         * @throws java.lang.IllegalArgumentException if <code>x</code> &lt; 0
+                         * @deprecated Use something else.
+                         */
+                    """,
+                message = "tagged",
+            )
+            assertTrue(tagged.documentation?.hasBlockTagOfType("deprecated") == true, "deprecated")
 
+            // Legacy `@removed` in `///` does not mark items removed; printing reports
+            // UnsupportedDocTag and strips `@removed`.
             val removed = tagged.assertMethod("removedAttempt", emptyList())
-            assertFalse(removed.documentation?.isRemoved == true, "removedAttempt")
-            removed.assertPrintedDocumentation(expectedOutput = "", message = "removedAttempt")
+            assertFalse(removed.documentation?.isRemoved == true, "removedAttempt.isRemoved")
+            removed.assertPrintedDocumentation(
+                expectedOutput = "/** Summary. */",
+                message = "removedAttempt",
+            )
 
+            // `/// @deprecated` without `@Deprecated` does not mark the item deprecated (matching
+            // `javac` 23+); printing reports DeprecationMismatch and strips `@deprecated`.
             val deprecatedDocOnly = tagged.assertMethod("deprecatedDocOnly", emptyList())
             deprecatedDocOnly.selectedApi
             assertFalse(deprecatedDocOnly.originallyDeprecated, "deprecatedDocOnly")
+            assertFalse(
+                deprecatedDocOnly.documentation?.isDeprecated == true,
+                "deprecatedDocOnly.isDeprecated",
+            )
             deprecatedDocOnly.assertPrintedDocumentation(
-                expectedOutput = "",
+                expectedOutput = "/** Summary. */",
                 message = "deprecatedDocOnly",
+            )
+
+            assertAndRemoveReportedIssues(
+                """
+                    MAIN_SRC/src/test/pkg/HiddenAttempt.java:4:6: error: Use of '@hide' is not supported in Markdown documentation comments [UnsupportedDocTag]
+                    MAIN_SRC/src/test/pkg/Tagged.java:18:10: error: Use of '@removed' is not supported in Markdown documentation comments [UnsupportedDocTag]
+                    MAIN_SRC/src/test/pkg/Tagged.java:23: error: Method test.pkg.Tagged.deprecatedDocOnly(): @Deprecated annotation (not present) and @deprecated doc tag (present) do not match [DeprecationMismatch]
+                """
             )
         }
     }

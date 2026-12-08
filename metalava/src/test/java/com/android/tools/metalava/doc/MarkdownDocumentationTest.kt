@@ -76,8 +76,6 @@ class MarkdownDocumentationTest : DriverTest() {
                         """
                     ),
                 ),
-            // TODO(b/591714134): Enable Java 23+ Markdown doc comments in PSI and Turbine so
-            // `///` comments are converted to comment-safe HTML Javadoc in doc stubs.
             expectedStubFiles =
                 arrayOf(
                     java(
@@ -92,9 +90,41 @@ class MarkdownDocumentationTest : DriverTest() {
                     java(
                         """
                             package test.pkg;
+                            /**
+                             * <h2 id="overview">Overview</h2>
+                             * <p>Uses {@link test.pkg.Helper Helper}, {@linkplain test.pkg.Helper the <em>helper</em>}, and {@link java.lang.String#copyValueOf(char[]) String.copyValueOf(char[])}.</p>
+                             * <table>
+                             * <thead>
+                             * <tr>
+                             * <th align="left">Col</th>
+                             * <th align="right">Value</th>
+                             * </tr>
+                             * </thead>
+                             * <tbody>
+                             * <tr>
+                             * <td align="left"><code>a|b</code></td>
+                             * <td align="right">1</td>
+                             * </tr>
+                             * </tbody>
+                             * </table>
+                             * <pre><code class="language-java">@Override
+                             * public String toString() {
+                             *     /* comment &#42;/
+                             *     return &quot;ok&quot;;
+                             * }
+                             * </code></pre>
+                             */
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Sample {
                             public Sample() { throw new RuntimeException("Stub!"); }
+                            /**
+                             * <h4 id="usage">Usage</h4>
+                             * <p>Computes e.g.&nbsp;a result for <code>x</code>.</p>
+                             *
+                             * @param x <strong>positive</strong> value
+                             * @return the computed value
+                             * @throws java.lang.IllegalArgumentException if <code>x</code> &lt; 0
+                             */
                             public int compute(int x) { throw new RuntimeException("Stub!"); }
                             }
                         """
@@ -183,22 +213,30 @@ class MarkdownDocumentationTest : DriverTest() {
                         """
                     ),
                 ),
-            // TODO(b/591714134): Enable Java 23+ Markdown doc comments so `@MarkdownDocAnno` and
-            // `MarkdownTarget` `///` comments compose with traditional Javadoc comments.
             expectedStubFiles =
                 arrayOf(
                     java(
                         """
                             package test.pkg;
-                            /** Traditional class summary */
+                            /**
+                             * Traditional class summary.
+                             * <br>
+                             * Markdown <em>class</em> note
+                             */
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class TraditionalTarget {
                             public TraditionalTarget() { throw new RuntimeException("Stub!"); }
                             /**
-                             * Traditional method summary
+                             * Traditional method summary.
+                             * <br>
+                             * Markdown <em>member</em> note
                              *
-                             * @param p traditional param
-                             * @return traditional return
+                             * @param p traditional param.
+                             * <br>
+                             * Markdown <em>param</em> note
+                             * @return traditional return.
+                             * <br>
+                             * Markdown <em>return</em> note
                              */
                             public int method(int p) { throw new RuntimeException("Stub!"); }
                             }
@@ -207,15 +245,33 @@ class MarkdownDocumentationTest : DriverTest() {
                     java(
                         """
                             package test.pkg;
-                            /** Javadoc class note */
+                            /**
+                             * Markdown <em>class</em> summary.
+                             * <br>
+                             * Javadoc class note.
+                             * <br>
+                             * Markdown <em>class</em> note
+                             */
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class MarkdownTarget {
                             public MarkdownTarget() { throw new RuntimeException("Stub!"); }
                             /**
-                             * Javadoc member note
+                             * Markdown <em>method</em> summary.
+                             * <br>
+                             * Javadoc member note.
+                             * <br>
+                             * Markdown <em>member</em> note
                              *
-                             * @param p Javadoc param note
-                             * @return Javadoc return note
+                             * @param p markdown <code>param</code>.
+                             * <br>
+                             * Javadoc param note.
+                             * <br>
+                             * Markdown <em>param</em> note
+                             * @return markdown <code>return</code>.
+                             * <br>
+                             * Javadoc return note.
+                             * <br>
+                             * Markdown <em>return</em> note
                              */
                             public int method(int p) { throw new RuntimeException("Stub!"); }
                             }
@@ -281,8 +337,6 @@ class MarkdownDocumentationTest : DriverTest() {
                     nullableSource,
                     requiresPermissionSource,
                 ),
-            // TODO(b/591714134): Enable Java 23+ Markdown doc comments so `DocAnalyzer` enhances
-            // `///` comments rather than generating docs from scratch.
             expectedStubFiles =
                 arrayOf(
                     java(
@@ -305,15 +359,20 @@ class MarkdownDocumentationTest : DriverTest() {
                             public class Enhanced {
                             public Enhanced() { throw new RuntimeException("Stub!"); }
                             /**
+                             * Captures a frame or returns <code>null</code> when unavailable.
+                             * <br>
                              * Requires {@link android.Manifest.permission#CAMERA}
                              *
-                             * @param mode Value is one of the following:
+                             * @param mode the capture mode.
+                             * <br>
+                             * Value is one of the following:
                              * <ul>
                              *   <li>{@link #MODE_A}</li>
                              *   <li>{@link #MODE_B}</li>
                              * </ul>
-                             * @param tag This value must never be {@code null}.
-                             * @return This value may be {@code null}.
+                             * @param tag non-empty tag.
+                             * <br>
+                             * This value must never be {@code null}.
                              */
                             @androidx.annotation.Nullable
                             public java.lang.String capture(int mode, @androidx.annotation.NonNull java.lang.String tag) { throw new RuntimeException("Stub!"); }
@@ -336,10 +395,16 @@ class MarkdownDocumentationTest : DriverTest() {
                     AndroidApiCheckIssues.NULLABLE,
                     AndroidApiCheckIssues.INT_DEF,
                 ),
-            // TODO(b/591714134): Enable Java 23+ Markdown doc comments so `AndroidApiChecks`
-            // inspects `///` documentation and reports Todo, Nullable, RequiresPermission, IntDef,
-            // and InvalidParamOrReturn issues.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/android/pkg/Checks.java:14: warning: Parameter 'badParam' of method 'checkBad' must avoid parentheses and prefer clean rephrasings: Uppercase bad (parens). [InvalidParamOrReturn]
+                    src/android/pkg/Checks.java:14: warning: Parameter 'badParam' of method 'checkBad' must not end with sentence-terminal punctuation: Uppercase bad (parens). [InvalidParamOrReturn]
+                    src/android/pkg/Checks.java:14: warning: Parameter 'badParam' of method 'checkBad' must start with a lowercase letter: Uppercase bad (parens). [InvalidParamOrReturn]
+                    src/android/pkg/Checks.java:7: error: Documentation mentions 'TODO' [Todo]
+                    src/android/pkg/Checks.java:14: warning: Return value of 'checkBad' documentation mentions 'null' without declaring @NonNull or @Nullable [Nullable]
+                    src/android/pkg/Checks.java:14: error: Method 'checkBad' documentation mentions permissions without declaring @RequiresPermission [RequiresPermission]
+                    src/android/pkg/Checks.java:21: warning: Parameter 'mode' of 'missingIntDef' documentation mentions constants without declaring an @IntDef [IntDef]
+                """,
             sourceFiles =
                 arrayOf(
                     java(
@@ -397,15 +462,9 @@ class MarkdownDocumentationTest : DriverTest() {
     fun `Test Deprecated and inheritDoc detection in Markdown comments`() {
         check(
             javaLanguageLevel = "23",
-            // TODO(b/591714134): Enable Java 23+ Markdown doc comments so `@deprecated` and
-            // `{@inheritDoc}` inside `///` comments satisfy DeprecationMismatch checks.
             expectedIssues =
                 """
-                    src/test/pkg/DepTest.java:8: error: Method test.pkg.DepTest.matchingTag(): @Deprecated annotation (present) and @deprecated doc tag (not present) do not match [DeprecationMismatch]
                     src/test/pkg/DepTest.java:12: error: Method test.pkg.DepTest.missingTag(): @Deprecated annotation (present) and @deprecated doc tag (not present) do not match [DeprecationMismatch]
-                    src/test/pkg/DepTest.java:17: error: Method test.pkg.DepTest.Base.overrideInherit(): @Deprecated annotation (present) and @deprecated doc tag (not present) do not match [DeprecationMismatch]
-                    src/test/pkg/DepTest.java:21: error: Method test.pkg.DepTest.Base.overrideCodeOnly(): @Deprecated annotation (present) and @deprecated doc tag (not present) do not match [DeprecationMismatch]
-                    src/test/pkg/DepTest.java:28: error: Method test.pkg.DepTest.Sub.overrideInherit(): @Deprecated annotation (present) and @deprecated doc tag (not present) do not match [DeprecationMismatch]
                     src/test/pkg/DepTest.java:33: error: Method test.pkg.DepTest.Sub.overrideCodeOnly(): @Deprecated annotation (present) and @deprecated doc tag (not present) do not match [DeprecationMismatch]
                 """,
             sourceFiles =
@@ -484,18 +543,22 @@ class MarkdownDocumentationTest : DriverTest() {
                         """
                     ),
                 ),
-            // TODO(b/591714134): Enable Java 23+ Markdown doc comments so `@apiSince` appends to
-            // the converted `///` documentation.
             expectedStubFiles =
                 arrayOf(
                     java(
                         """
                             package test.pkg;
-                            /** @apiSince 35 */
+                            /**
+                             * Versioned <em>API</em> class.
+                             * @apiSince 35
+                             */
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Versioned {
                             public Versioned() { throw new RuntimeException("Stub!"); }
-                            /** @apiSince 36 */
+                            /**
+                             * Added in API 36.
+                             * @apiSince 36
+                             */
                             public void feature() { throw new RuntimeException("Stub!"); }
                             }
                         """
@@ -571,15 +634,11 @@ class MarkdownDocumentationTest : DriverTest() {
                 """
             )
 
+        // Signature-only run: `/// @hide`, `/// @removed`, `/// @doconly`, and `/// @deprecated`
+        // without `@Deprecated` are not parsed and do not alter API selection or deprecation.
         check(
             javaLanguageLevel = "23",
             sourceFiles = arrayOf(source),
-            // TODO(b/591714134): Enable Java 23+ Markdown doc comments so `/// @deprecated`
-            // matches `@Deprecated` on the API run too.
-            expectedIssues =
-                """
-                    src/test/pkg/SurfaceAndDep.java:21: error: Method test.pkg.SurfaceAndDep.deprecatedWithAnnotation(): @Deprecated annotation (present) and @deprecated doc tag (not present) do not match [DeprecationMismatch]
-                """,
             expectedApiSignature =
                 """
                     // Signature format: 5.0
@@ -595,9 +654,9 @@ class MarkdownDocumentationTest : DriverTest() {
                 """,
         )
 
-        // TODO(b/591714134): Enable Java 23+ Markdown doc comments so doc-stub generation parses
-        // `///` comments, reports UnsupportedDocTag for `@hide`/`@removed`/`@doconly` and
-        // DeprecationMismatch for doc-only `@deprecated`, and emits the converted stubs.
+        // Doc-stubs run: parsing and printing reports UnsupportedDocTag for legacy surface tags
+        // and DeprecationMismatch for `/// @deprecated` without `@Deprecated`, and strips them
+        // from the emitted stubs.
         check(
             javaLanguageLevel = "23",
             docStubs = true,
@@ -605,20 +664,31 @@ class MarkdownDocumentationTest : DriverTest() {
             sourceFiles = arrayOf(source),
             expectedIssues =
                 """
-                    src/test/pkg/SurfaceAndDep.java:21: error: Method test.pkg.SurfaceAndDep.deprecatedWithAnnotation(): @Deprecated annotation (present) and @deprecated doc tag (not present) do not match [DeprecationMismatch]
+                    src/test/pkg/SurfaceAndDep.java:4: error: Use of '@hide' is not supported in Markdown documentation comments [UnsupportedDocTag]
+                    src/test/pkg/SurfaceAndDep.java:7: error: Use of '@removed' is not supported in Markdown documentation comments [UnsupportedDocTag]
+                    src/test/pkg/SurfaceAndDep.java:11: error: Use of '@doconly' is no longer supported, use an <api-surfaces>/<doc-only> configured annotation [UnsupportedDocTag]
+                    src/test/pkg/SurfaceAndDep.java:16: error: Method test.pkg.SurfaceAndDep.deprecatedDocOnly(): @Deprecated annotation (not present) and @deprecated doc tag (present) do not match [DeprecationMismatch]
                 """,
             expectedStubFiles =
                 arrayOf(
                     java(
                         """
                             package test.pkg;
+                            /** Summary. */
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class SurfaceAndDep {
                             public SurfaceAndDep() { throw new RuntimeException("Stub!"); }
+                            /** Doc-only deprecation. */
                             public void deprecatedDocOnly() { throw new RuntimeException("Stub!"); }
+                            /**
+                             * Proper deprecation.
+                             * @deprecated With annotation.
+                             */
                             @Deprecated
                             public void deprecatedWithAnnotation() { throw new RuntimeException("Stub!"); }
+                            /** Doc-only summary. */
                             public void docOnlyAttempt() { throw new RuntimeException("Stub!"); }
+                            /** Removed summary. */
                             public void removedAttempt() { throw new RuntimeException("Stub!"); }
                             }
                         """

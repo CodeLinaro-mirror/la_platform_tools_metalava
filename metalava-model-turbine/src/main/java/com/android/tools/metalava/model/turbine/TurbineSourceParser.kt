@@ -108,8 +108,7 @@ internal class TurbineSourceParser(
                             selectedApiFactory = SelectedApi.sourceFactory(codebaseConfig),
                         )
                     },
-                    // TODO(b/591714134): Enable via turbineEnvironment.supportsMarkdownDocComments.
-                    supportsMarkdownDocComments = false,
+                    supportsMarkdownDocComments = turbineEnvironment.supportsMarkdownDocComments,
                 )
             }
 
