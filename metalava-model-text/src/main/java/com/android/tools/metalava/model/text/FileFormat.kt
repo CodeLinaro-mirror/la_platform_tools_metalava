@@ -101,13 +101,7 @@ data class FileFormat(
     operator fun <T> get(property: CustomizableProperty<T>): T =
         propertyMap[property] ?: formatDefaults?.get(property) ?: property.defaultValue
 
-    /**
-     * The base version of the file format.
-     *
-     * There is a cycle in the creation of [Version] and [FileFormat] and care must be taken not to
-     * initialize this class before [FileFormat] and its companion. That means you must not access
-     * [Version.entries] directly. Use [FileFormat.versions] instead.
-     */
+    /** The base version of the file format. */
     enum class Version(
         /** The version number of this as a string, e.g. "3.0". */
         val versionNumber: String,
@@ -119,16 +113,16 @@ data class FileFormat(
         internal val propertySupport: PropertySupport = PropertySupport.FOR_MIGRATING_ONLY,
 
         /**
-         * Factory used to create a [FileFormat] instance encapsulating the defaults of this
-         * version.
+         * Factory used by [FileFormat.Companion] to create the [FileFormat] instance encapsulating
+         * the defaults of this version from its optional base version defaults.
          */
-        factory: (Version) -> FileFormat,
+        private val factory: (Version, FileFormat?) -> FileFormat,
         /** Help text to use on the command line. */
         val help: String,
     ) {
         V2(
             versionNumber = "2.0",
-            factory = { version -> FileFormat(version = version) },
+            factory = { version, _ -> FileFormat(version = version) },
             help =
                 """
                     This is the base version for all the others.
@@ -137,8 +131,8 @@ data class FileFormat(
         V4(
             versionNumber = "4.0",
             baseVersion = V2,
-            factory = { version ->
-                version.baseDefaults.buildCopy {
+            factory = { version, baseDefaults ->
+                baseDefaults!!.buildCopy {
                     this.version = version
                     // This adds kotlinStyleNulls = true
                     this[KOTLIN_STYLE_NULLS] = true
@@ -156,8 +150,8 @@ data class FileFormat(
             baseVersion = V4,
             // This adds full property support.
             propertySupport = PropertySupport.FULL,
-            factory = { version ->
-                version.baseDefaults.copy(
+            factory = { version, baseDefaults ->
+                baseDefaults!!.copy(
                     version = version,
                     // This does not add any property defaults, just full property support.
                 )
@@ -175,8 +169,8 @@ data class FileFormat(
             baseVersion = V5,
             // This adds full property support.
             propertySupport = PropertySupport.FULL,
-            factory = { version ->
-                version.baseDefaults.buildCopy {
+            factory = { version, baseDefaults ->
+                baseDefaults!!.buildCopy {
                     this.version = version
                     this[ADD_ADDITIONAL_OVERRIDES] = true
                     this[JAVA_RECORD_CLASSES] = true
@@ -199,19 +193,23 @@ data class FileFormat(
         ;
 
         /**
-         * The base [Version.defaults] for this version. Must only be called when [baseVersion] is
-         * non-null.
-         */
-        private val baseDefaults
-            get() = baseVersion!!.defaults
-
-        /**
-         * The defaults associated with this version.
+         * Creates the [FileFormat] defaults for this version from [baseDefaults].
          *
-         * It is initialized via a factory to break the cycle where the [Version] constructor
-         * depends on the [FileFormat] constructor and vice versa.
+         * Called from [FileFormat.Companion] so initializing [Version] does not trigger
+         * [FileFormat] class initialization, avoiding a `<clinit>` deadlock cycle.
          */
-        val defaults = factory(this)
+        internal fun createDefaults(baseDefaults: FileFormat?): FileFormat =
+            factory(this, baseDefaults)
+
+        /** The defaults associated with this version. */
+        val defaults: FileFormat
+            get() =
+                when (this) {
+                    V2 -> FileFormat.V2
+                    V4 -> FileFormat.V4
+                    V5 -> FileFormat.V5
+                    V6 -> FileFormat.V6
+                }
 
         /**
          * Get the version defaults plus any style defaults, if available.
@@ -264,7 +262,7 @@ data class FileFormat(
          * Created lazily to avoid a dependency cycle during creation of the [NamedStyle] property,
          * it is created before the other properties like [KOTLIN_STYLE_NULLS] that are set.
          */
-        val propertyMap: PropertyMap by lazy(LazyThreadSafetyMode.NONE) { createPropertyMap() }
+        val propertyMap: PropertyMap by lazy { createPropertyMap() }
     }
 
     enum class OverloadedMethodOrder {
@@ -411,16 +409,16 @@ data class FileFormat(
         private val versionByNumber = Version.entries.associateBy { it.versionNumber }
 
         // The defaults associated with version 2.0.
-        val V2 = Version.V2.defaults
+        val V2 = Version.V2.createDefaults(baseDefaults = null)
 
         // The defaults associated with version 4.0.
-        val V4 = Version.V4.defaults
+        val V4 = Version.V4.createDefaults(baseDefaults = V2)
 
         // The defaults associated with version 5.0.
-        val V5 = Version.V5.defaults
+        val V5 = Version.V5.createDefaults(baseDefaults = V4)
 
         // The defaults associated with version 6.0.
-        val V6 = Version.V6.defaults
+        val V6 = Version.V6.createDefaults(baseDefaults = V5)
 
         /** The list of all [Version] instances. */
         val versions: List<Version> = Version.entries
