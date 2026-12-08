@@ -29,6 +29,7 @@ import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.TypeItem
+import com.android.tools.metalava.model.TypeParameterBindings
 import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.WildcardTypeItem
 import java.util.IdentityHashMap
@@ -237,12 +238,24 @@ class HiddenAspectsInheritor(
                 continue
             }
 
+            // Match DefaultMethodItem.duplicate(cls) so hidden-type checks evaluate the same
+            // substituted types (respecting @FlaggedApi reversion) that will actually be emitted.
+            val typeVariableMap =
+                if (!superClass.hasTypeVariablesInScope()) {
+                    emptyMap()
+                } else if (codebase.containsRevertedItem) {
+                    cls.effectiveMapTypeVariables(superClass).ifEmpty {
+                        cls.mapTypeVariables(superClass)
+                    }
+                } else {
+                    cls.mapTypeVariables(superClass)
+                }
             for (method in superClass.methods) {
                 if (method.modifiers.isAbstract || !method.modifiers.isPublic) {
                     continue
                 }
 
-                if (method.hasHiddenType()) {
+                if (method.hasHiddenType(typeVariableMap)) {
                     continue
                 }
 
@@ -349,44 +362,41 @@ class HiddenAspectsInheritor(
     }
 
     /**
-     * Returns whether this callable has any types in its signature that do not match
-     * [filterReference].
+     * Returns whether this callable has any types in its signature (after applying
+     * [typeVariableMap]) that do not match [filterReference].
      */
-    private fun CallableItem.hasHiddenType(): Boolean {
+    private fun CallableItem.hasHiddenType(typeVariableMap: TypeParameterBindings): Boolean {
         for (parameter in parameters) {
-            if (parameter.type.hasHiddenType()) return true
+            if (parameter.type.hasHiddenType(typeVariableMap)) return true
         }
 
-        if (returnType.hasHiddenType()) return true
+        if (returnType.hasHiddenType(typeVariableMap)) return true
 
         for (typeParameter in typeParameterList) {
-            if (typeParameter.typeBounds.any { it.hasHiddenType() }) return true
+            if (typeParameter.typeBounds.any { it.hasHiddenType(typeVariableMap) }) return true
         }
 
         return false
     }
 
     /** Checks if there is a reference to a hidden class anywhere in the type. */
-    private fun TypeItem.hasHiddenType(): Boolean {
+    private fun TypeItem.hasHiddenType(typeVariableMap: TypeParameterBindings): Boolean {
         return when (this) {
             is PrimitiveTypeItem -> false
-            is ArrayTypeItem -> componentType.hasHiddenType()
+            is ArrayTypeItem -> componentType.hasHiddenType(typeVariableMap)
             is ClassTypeItem ->
                 resolveClass(codebase)?.let { !filterReference.test(it) } == true ||
-                    outerClassType?.hasHiddenType() == true ||
-                    arguments.any { it.hasHiddenType() }
+                    outerClassType?.hasHiddenType(typeVariableMap) == true ||
+                    arguments.any { it.hasHiddenType(typeVariableMap) }
             is LambdaTypeItem ->
-                receiverType?.hasHiddenType() == true ||
-                    parameterTypes.any { it.hasHiddenType() } ||
-                    returnType.hasHiddenType()
+                receiverType?.hasHiddenType(typeVariableMap) == true ||
+                    parameterTypes.any { it.hasHiddenType(typeVariableMap) } ||
+                    returnType.hasHiddenType(typeVariableMap)
             is VariableTypeItem ->
-                // There is no need to check if a type variable contains a reference to a hidden
-                // class as it is only a reference to a type parameter, and they are checked above
-                // to make sure that their type bounds do not contain a reference to a hidden
-                // class.
-                false
+                typeVariableMap[asTypeParameter]?.hasHiddenType(emptyMap()) == true
             is WildcardTypeItem ->
-                extendsBound?.hasHiddenType() == true || superBound?.hasHiddenType() == true
+                extendsBound?.hasHiddenType(typeVariableMap) == true ||
+                    superBound?.hasHiddenType(typeVariableMap) == true
             else -> throw IllegalStateException("Unrecognized type: $this")
         }
     }

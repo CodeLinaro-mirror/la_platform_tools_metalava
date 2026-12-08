@@ -73,9 +73,6 @@ class HiddenMethodInheritanceTest : DriverTest() {
 
     @Test
     fun `Inherit methods from hidden generic superclass with hidden type argument`() {
-        // TODO(b/375636198): `hasHiddenType` does not map class type variables from `PublicSub`
-        //  to `HiddenSuper`, so methods referencing `T` (which is bound to `Hidden` in `PublicSub`)
-        //  are wrongly inherited into `PublicSub`.
         check(
             format = FileFormat.V2,
             extraArguments =
@@ -113,27 +110,13 @@ class HiddenMethodInheritanceTest : DriverTest() {
                         """
                     ),
                 ),
-            expectedIssues =
-                """
-                    src/test/pkg/Hidden.java:9: error: Class test.pkg.Hidden is not public but was referenced (in parameter type) from public parameter t in test.pkg.PublicSub.hiddenParam(test.pkg.Hidden t) [ReferencesHidden]
-                    src/test/pkg/Hidden.java:10: error: Class test.pkg.Hidden is not public but was referenced (in return type) from public method test.pkg.PublicSub.hiddenReturn() [ReferencesHidden]
-                    src/test/pkg/Hidden.java:11: error: Class test.pkg.Hidden is not public but was referenced (in return type) from public method test.pkg.PublicSub.hiddenTypeArg() [ReferencesHidden]
-                    src/test/pkg/Hidden.java:12: error: Class test.pkg.Hidden is not public but was referenced (in parameter type) from public parameter list in test.pkg.PublicSub.hiddenWildcard(java.util.List<? extends test.pkg.Hidden> list) [ReferencesHidden]
-                    src/test/pkg/Hidden.java:13: error: Class test.pkg.Hidden is not public but was referenced (in parameter type) from public parameter array in test.pkg.PublicSub.hiddenArray(test.pkg.Hidden[] array) [ReferencesHidden]
-                    src/test/pkg/Hidden.java:14: error: Class test.pkg.Hidden is not public but was referenced (as type parameter) from public method test.pkg.PublicSub.hiddenMethodTypeParamBound(V) [ReferencesHidden]
-                """,
+            expectedIssues = "",
             expectedApiSignature =
                 """
                     // Signature format: 2.0
                     package test.pkg {
                       public class PublicSub {
                         ctor public PublicSub();
-                        method public void hiddenArray(test.pkg.Hidden[]);
-                        method public <V extends test.pkg.Hidden> void hiddenMethodTypeParamBound(V);
-                        method public void hiddenParam(test.pkg.Hidden);
-                        method public test.pkg.Hidden hiddenReturn();
-                        method public java.util.List<test.pkg.Hidden> hiddenTypeArg();
-                        method public void hiddenWildcard(java.util.List<? extends test.pkg.Hidden>);
                         method public void publicMethod(String);
                       }
                     }
@@ -240,9 +223,6 @@ class HiddenMethodInheritanceTest : DriverTest() {
 
     @Test
     fun `Inherit methods from hidden superclass uses effective type arguments when reverting to hidden bound`() {
-        // TODO(b/375636198): `hasHiddenType` does not map class type variables via
-        //  `effectiveMapTypeVariables`, so `get()` (whose effective return type reverts to erased
-        //  `Hidden` via raw `PublicOuter`) is wrongly inherited into `PublicSub`.
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
@@ -326,7 +306,6 @@ class HiddenMethodInheritanceTest : DriverTest() {
             expectedIssues =
                 """
                     src/test/pkg/PublicOuter.java:3: error: Class test.pkg.Hidden is not public but was referenced (as type parameter) from public class test.pkg.PublicOuter [ReferencesHidden]
-                    src/test/pkg/PublicOuter.java:6: error: Class test.pkg.Hidden is not public but was referenced (in return type) from public method test.pkg.PublicSubOuter.PublicSub.get() [ReferencesHidden]
                 """,
             expectedApiSignature =
                 """
@@ -346,7 +325,6 @@ class HiddenMethodInheritanceTest : DriverTest() {
                       }
                       public class PublicSubOuter.PublicSub {
                         ctor public PublicSubOuter.PublicSub();
-                        method public test.pkg.Hidden get();
                         method public void publicMethod(String);
                       }
                     }
