@@ -176,22 +176,23 @@ private constructor(
     }
 
     /**
-     * Transform the path (which is absolute) so that it is relative to one of the source roots, or
-     * failing that to [Config.rootFolder], and make sure that it uses `/` consistently as the file
-     * separator so that the generated files are platform independent.
+     * Transform the path so that it is relative to one of the source roots, or failing that to
+     * [Config.rootFolder], and make sure that it uses `/` consistently as the file separator so
+     * that the generated files are platform independent.
      */
     private fun transformBaselinePath(path: Path): String {
+        val absolutePath = path.toAbsolutePath().normalize()
         for (sourcePath in config.sourcePath) {
             if (sourcePath.path.isEmpty()) continue
-            val sourceDirPath = sourcePath.toPath()
-            if (path.startsWith(sourceDirPath)) {
-                return sourceDirPath.relativize(path).toString().replace('\\', '/')
+            val sourceDirPath = sourcePath.toPath().toAbsolutePath().normalize()
+            if (absolutePath.startsWith(sourceDirPath)) {
+                return sourceDirPath.relativize(absolutePath).toString().replace('\\', '/')
             }
         }
 
-        val rootPath = config.rootFolder
-        if (path.startsWith(rootPath)) {
-            return rootPath.relativize(path).toString().replace('\\', '/')
+        val rootPath = config.rootFolder.toAbsolutePath().normalize()
+        if (absolutePath.startsWith(rootPath)) {
+            return rootPath.relativize(absolutePath).toString().replace('\\', '/')
         }
 
         return path.toString().replace('\\', '/')
