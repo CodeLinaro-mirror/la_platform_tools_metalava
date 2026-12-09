@@ -22,6 +22,7 @@ import com.android.tools.metalava.config.ApiSurfaceConfig
 import com.android.tools.metalava.config.ApiSurfacesConfig
 import com.android.tools.metalava.config.EffectConfig
 import com.android.tools.metalava.config.SelectionCriteriaConfig
+import com.android.tools.metalava.model.ANDROID_HIDE
 import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.ApiSurfaceSelector
 import com.android.tools.metalava.model.testing.api.assertState
@@ -147,7 +148,7 @@ class ParameterizedApiSelectionOptionsTest :
             ruleOptions =
                 listOf(
                     ARG_HIDE_ANNOTATION,
-                    "android.annotation.Hide",
+                    ANDROID_HIDE,
                 ),
             apiSurfacesConfigWithRules =
                 ApiSurfacesConfig(
@@ -161,7 +162,7 @@ class ParameterizedApiSelectionOptionsTest :
                                         annotationRules =
                                             listOf(
                                                 AnnotationRuleConfig(
-                                                    pattern = "android.annotation.Hide",
+                                                    pattern = ANDROID_HIDE,
                                                     effect = EffectConfig.HIDE,
                                                 ),
                                             ),
@@ -200,7 +201,7 @@ class ParameterizedApiSelectionOptionsTest :
             ruleOptions =
                 listOf(
                     ARG_HIDE_ANNOTATION,
-                    "android.annotation.Hide",
+                    ANDROID_HIDE,
                     ARG_SHOW_UNANNOTATED,
                     ARG_SHOW_ANNOTATION,
                     "android.annotation.OtherApi",
@@ -217,7 +218,7 @@ class ParameterizedApiSelectionOptionsTest :
                                         annotationRules =
                                             listOf(
                                                 AnnotationRuleConfig(
-                                                    pattern = "android.annotation.Hide",
+                                                    pattern = ANDROID_HIDE,
                                                     effect = EffectConfig.HIDE,
                                                 ),
                                                 AnnotationRuleConfig(
@@ -265,7 +266,7 @@ class ParameterizedApiSelectionOptionsTest :
             ruleOptions =
                 listOf(
                     ARG_HIDE_ANNOTATION,
-                    "android.annotation.Hide",
+                    ANDROID_HIDE,
                     ARG_SHOW_ANNOTATION,
                     "android.annotation.SystemApi(client=android.annotation.SystemApi.Client.PRIVILEGED_APPS)",
                 ),
@@ -281,7 +282,7 @@ class ParameterizedApiSelectionOptionsTest :
                                         annotationRules =
                                             listOf(
                                                 AnnotationRuleConfig(
-                                                    pattern = "android.annotation.Hide",
+                                                    pattern = ANDROID_HIDE,
                                                     effect = EffectConfig.HIDE,
                                                 ),
                                             ),
@@ -354,7 +355,7 @@ class ParameterizedApiSelectionOptionsTest :
                                         annotationRules =
                                             listOf(
                                                 AnnotationRuleConfig(
-                                                    pattern = "android.annotation.Hide",
+                                                    pattern = ANDROID_HIDE,
                                                     effect = EffectConfig.HIDE,
                                                 ),
                                             ),
@@ -448,7 +449,7 @@ class ParameterizedApiSelectionOptionsTest :
                                         annotationRules =
                                             listOf(
                                                 AnnotationRuleConfig(
-                                                    pattern = "android.annotation.Hide",
+                                                    pattern = ANDROID_HIDE,
                                                     effect = EffectConfig.HIDE,
                                                 ),
                                             ),

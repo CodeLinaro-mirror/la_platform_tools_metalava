@@ -19,6 +19,7 @@ package com.android.tools.metalava.model.testsuite
 import com.android.tools.metalava.model.ANNOTATION_ATTR_VALUE
 import com.android.tools.metalava.model.AnnotationRetention
 import com.android.tools.metalava.model.ClassTypeItem
+import com.android.tools.metalava.model.JAVA_LANG_ANNOTATION_TARGET
 import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.noOpAnnotationManager
@@ -468,7 +469,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val custAnno1Attr3 = customAnno1.assertAttribute("cls")
             val annoClassItem1 = codebase.assertClass("test.anno.FieldInfo")
             val retAnno = annoClassItem1.assertAnnotation("java.lang.annotation.Retention")
-            val tarAnno = annoClassItem1.assertAnnotation("java.lang.annotation.Target")
+            val tarAnno = annoClassItem1.assertAnnotation(JAVA_LANG_ANNOTATION_TARGET)
             val tarAnnoAttr1 = tarAnno.assertAttribute("value")
 
             val customAnno2 = fieldItem.assertAnnotation("anno.FieldValue")
@@ -503,7 +504,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             )
             assertEquals(
                 annotationItem(
-                    "java.lang.annotation.Target",
+                    JAVA_LANG_ANNOTATION_TARGET,
                     ANNOTATION_ATTR_VALUE to
                         arrayValue(
                             fieldReferenceValue("java.lang.annotation.ElementType", "FIELD"),

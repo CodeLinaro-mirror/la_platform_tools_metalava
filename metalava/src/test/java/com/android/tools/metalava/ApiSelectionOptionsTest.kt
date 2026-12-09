@@ -24,6 +24,7 @@ import com.android.tools.metalava.config.ApiSurfacesConfig
 import com.android.tools.metalava.config.ContentsConfig
 import com.android.tools.metalava.config.EffectConfig
 import com.android.tools.metalava.config.SelectionCriteriaConfig
+import com.android.tools.metalava.model.ANDROID_HIDE
 import com.android.tools.metalava.model.ANDROID_SYSTEM_API
 import com.android.tools.metalava.model.testing.api.assertState
 import com.google.common.truth.Truth.assertThat
@@ -200,7 +201,7 @@ class ApiSelectionOptionsTest :
     fun `Test mixing --api-surface with --hide-annotation`() {
         checkApiSurfaceMutuallyExclusive(
             ARG_HIDE_ANNOTATION,
-            "android.annotation.Hide",
+            ANDROID_HIDE,
         )
     }
 

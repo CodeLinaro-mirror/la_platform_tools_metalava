@@ -20,6 +20,7 @@ import com.android.tools.metalava.model.ANDROIDX_INT_DEF
 import com.android.tools.metalava.model.ANDROIDX_LONG_DEF
 import com.android.tools.metalava.model.ANDROIDX_STRING_DEF
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
+import com.android.tools.metalava.model.ANDROID_HIDE
 import com.android.tools.metalava.model.ANDROID_INT_DEF
 import com.android.tools.metalava.model.ANDROID_LONG_DEF
 import com.android.tools.metalava.model.ANDROID_STRING_DEF
@@ -447,7 +448,7 @@ class AbstractItemDocumentationTest {
         // Unmapped `@hide` annotation.
         val androidHide =
             context.createClass(
-                "android.annotation.Hide",
+                ANDROID_HIDE,
                 classKind = ClassKind.ANNOTATION_TYPE,
                 doc = "/** @hide */",
             )

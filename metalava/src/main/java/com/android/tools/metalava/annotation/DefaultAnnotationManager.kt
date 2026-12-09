@@ -23,6 +23,7 @@ import com.android.tools.metalava.model.ANDROIDX_NONNULL
 import com.android.tools.metalava.model.ANDROIDX_NULLABLE
 import com.android.tools.metalava.model.ANDROID_ANNOTATION_PREFIX
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
+import com.android.tools.metalava.model.ANDROID_HIDE
 import com.android.tools.metalava.model.ANDROID_NONNULL
 import com.android.tools.metalava.model.ANDROID_NULLABLE
 import com.android.tools.metalava.model.ANDROID_REQUIRES_FLAG
@@ -39,6 +40,7 @@ import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.AnnotationTarget
 import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.FilterPredicate
+import com.android.tools.metalava.model.JAVA_LANG_ANNOTATION_TARGET
 import com.android.tools.metalava.model.JAVA_LANG_DEPRECATED
 import com.android.tools.metalava.model.JAVA_LANG_PREFIX
 import com.android.tools.metalava.model.JVM_FIELD
@@ -220,7 +222,7 @@ class DefaultAnnotationManager(private val config: Config = Config()) :
             ANDROID_TEST_API,
             "android.annotation.CallbackExecutor",
             "android.annotation.Condemned",
-            "android.annotation.Hide",
+            ANDROID_HIDE,
             "android.annotation.Widget" -> return qualifiedName
 
             // Included for analysis, but should not be exported:
@@ -443,7 +445,7 @@ class DefaultAnnotationManager(private val config: Config = Config()) :
                         "java.lang.annotation.Inherited",
                         "java.lang.annotation.Repeatable",
                         "java.lang.annotation.Retention",
-                        "java.lang.annotation.Target",
+                        JAVA_LANG_ANNOTATION_TARGET,
                         // @android.annotation.Nullable and NonNullable specially recognized
                         // annotations by the Kotlin compiler 1.3 and above: they always go in the
                         // stubs.

@@ -24,6 +24,7 @@ import com.android.tools.metalava.model.DelegatedVisitor
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.ItemVisitor
+import com.android.tools.metalava.model.JAVA_PACKAGE_INFO
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.ModifierListWriter
 import com.android.tools.metalava.model.PackageItem
@@ -117,7 +118,7 @@ internal class StubWriter(
         val writeDocumentation =
             config.includeDocumentationInStubs && pkg.documentation?.requiresSourceComment() == true
         if (writeAnnotations || writeDocumentation) {
-            val sourceFile = File(getPackageDir(pkg), "package-info.java")
+            val sourceFile = File(getPackageDir(pkg), JAVA_PACKAGE_INFO)
             val packageInfoWriter =
                 try {
                     PrintWriter(BufferedWriter(FileWriter(sourceFile)))

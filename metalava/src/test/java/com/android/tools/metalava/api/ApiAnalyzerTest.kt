@@ -19,6 +19,7 @@ package com.android.tools.metalava.api
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
 import com.android.tools.metalava.cli.common.ARG_SKIP_READING_COMMENTS
+import com.android.tools.metalava.model.ANDROID_HIDE
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.text.FileFormat
@@ -144,7 +145,7 @@ class ApiAnalyzerTest : DriverTest() {
     fun `Hidden abstract method in interface for public API`() {
         check(
             extraArguments = errorIssues(ApiAnalysisIssues.HIDDEN_ABSTRACT_METHOD_IN_INTERFACE),
-            hideAnnotations = arrayOf("android.annotation.Hide"),
+            hideAnnotations = arrayOf(ANDROID_HIDE),
             expectedIssues =
                 """
                 src/test/pkg/Interface.kt:6: error: errorAbstract cannot be hidden and abstract when Interface is a non-sealed interface, in case a third-party attempts to subclass it. [HiddenAbstractMethodInInterface]
@@ -1013,7 +1014,7 @@ class ApiAnalyzerTest : DriverTest() {
                     ),
                     KnownSourceFiles.hideAnnotation,
                 ),
-            hideAnnotations = arrayOf("android.annotation.Hide"),
+            hideAnnotations = arrayOf(ANDROID_HIDE),
             expectedApiSignature =
                 """
                 // Signature format: 5.0
@@ -1064,7 +1065,7 @@ class ApiAnalyzerTest : DriverTest() {
     @Test
     fun `Inaccessible command-line class is not traversed for hidden propagation`() {
         check(
-            hideAnnotations = arrayOf("android.annotation.Hide", "test.pkg.HideComponent"),
+            hideAnnotations = arrayOf(ANDROID_HIDE, "test.pkg.HideComponent"),
             sourceFiles =
                 arrayOf(
                     hideAnnotation,

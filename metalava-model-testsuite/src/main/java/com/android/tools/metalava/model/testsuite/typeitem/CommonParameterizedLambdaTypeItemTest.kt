@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.testsuite.typeitem
 
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassTypeItem
+import com.android.tools.metalava.model.KOTLIN_CONTINUATION
 import com.android.tools.metalava.model.LambdaTypeItem
 import com.android.tools.metalava.model.ReferenceTypeItem
 import com.android.tools.metalava.model.TypeComparator
@@ -175,7 +176,7 @@ class CommonParameterizedLambdaTypeItemTest : BaseModelTest() {
             superExtendsBound: ReferenceTypeItem? = nullableObjectType,
         ) =
             classTypeItem(
-                "kotlin.coroutines.Continuation",
+                KOTLIN_CONTINUATION,
                 arguments = listOf(superWildcard(returnType, extendsBound = superExtendsBound)),
             )
 
