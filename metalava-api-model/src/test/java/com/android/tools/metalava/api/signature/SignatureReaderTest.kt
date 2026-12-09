@@ -372,8 +372,6 @@ class SignatureReaderTest {
 
     @Test
     fun `SignatureReader caches ServiceLoader providers from its own classloader`() {
-        val readerServiceResource = "META-INF/services/${SignatureReaderProvider::class.java.name}"
-        val streamServiceResource = "META-INF/services/${SignatureStreamProvider::class.java.name}"
         val readerServiceUrl =
             writeServiceDescriptor(
                 SignatureReaderProvider::class.java,
@@ -386,51 +384,18 @@ class SignatureReaderTest {
             )
         val readerLookupCount = AtomicInteger()
         val streamLookupCount = AtomicInteger()
-        val readerName = SignatureReader::class.java.name
-        val parent = SignatureReader::class.java.classLoader
         val isolatedLoader =
-            object : ClassLoader(parent) {
-                override fun loadClass(name: String, resolve: Boolean): Class<*> {
-                    if (name == readerName || name.startsWith("$readerName\$")) {
-                        synchronized(getClassLoadingLock(name)) {
-                            val existing = findLoadedClass(name)
-                            if (existing != null) {
-                                return existing
-                            }
-                            val resourcePath = "${name.replace('.', '/')}.class"
-                            val bytes =
-                                checkNotNull(parent.getResourceAsStream(resourcePath)) {
-                                        "Missing class bytes for $resourcePath"
-                                    }
-                                    .use { it.readBytes() }
-                            val defined = defineClass(name, bytes, 0, bytes.size)
-                            if (resolve) {
-                                resolveClass(defined)
-                            }
-                            return defined
-                        }
-                    }
-                    return super.loadClass(name, resolve)
-                }
-
-                override fun getResources(name: String): Enumeration<URL> =
-                    when (name) {
-                        readerServiceResource -> {
-                            readerLookupCount.incrementAndGet()
-                            Collections.enumeration(listOf(readerServiceUrl))
-                        }
-                        streamServiceResource -> {
-                            streamLookupCount.incrementAndGet()
-                            Collections.enumeration(listOf(streamServiceUrl))
-                        }
-                        else -> super.getResources(name)
-                    }
-            }
+            createIsolatedReaderClassLoader(
+                readerServiceUrl = readerServiceUrl,
+                streamServiceUrl = streamServiceUrl,
+                onReaderLookup = { readerLookupCount.incrementAndGet() },
+                onStreamLookup = { streamLookupCount.incrementAndGet() },
+            )
 
         CountingSignatureReaderProvider.instantiationCount.set(0)
         CountingSignatureStreamProvider.instantiationCount.set(0)
         try {
-            val isolatedReader = isolatedLoader.loadClass(readerName)
+            val isolatedReader = isolatedLoader.loadClass(SignatureReader::class.java.name)
             val parseMethod = isolatedReader.getMethod("parse", SignatureInput::class.java)
             val first =
                 parseMethod.invoke(null, SignatureInput.fromText("first.txt", "ok")) as ApiCodebase
@@ -527,23 +492,174 @@ class SignatureReaderTest {
         }
     }
 
+    @Test
+    fun `SignatureReader selects first ServiceLoader provider without instantiating later providers`() {
+        val readerServiceUrl =
+            writeServiceDescriptor(
+                SignatureReaderProvider::class.java,
+                TestSignatureReaderProvider::class.java,
+                CountingSignatureReaderProvider::class.java,
+            )
+        val streamServiceUrl =
+            writeServiceDescriptor(
+                SignatureStreamProvider::class.java,
+                TestSignatureStreamProvider::class.java,
+                CountingSignatureStreamProvider::class.java,
+            )
+        val isolatedLoader =
+            createIsolatedReaderClassLoader(
+                readerServiceUrl = readerServiceUrl,
+                streamServiceUrl = streamServiceUrl,
+            )
+
+        val originalTccl = Thread.currentThread().contextClassLoader
+        CountingSignatureReaderProvider.instantiationCount.set(0)
+        CountingSignatureStreamProvider.instantiationCount.set(0)
+        try {
+            // Own-classloader cached lookup must select the first registered provider lazily
+            // without instantiating subsequent entries.
+            val isolatedReader = isolatedLoader.loadClass(SignatureReader::class.java.name)
+            val parseMethod = isolatedReader.getMethod("parse", SignatureInput::class.java)
+            val ownParsed =
+                parseMethod.invoke(null, SignatureInput.fromText("own.txt", "ok")) as ApiCodebase
+            assertThat(ownParsed.allPackages.map { it.qualifiedName }).containsExactly("own.txt")
+            assertThat(CountingSignatureReaderProvider.instantiationCount.get()).isEqualTo(0)
+
+            val streamMethod = isolatedReader.getMethod("streamClasses", List::class.java)
+            @Suppress("UNCHECKED_CAST")
+            val ownStream =
+                streamMethod.invoke(null, listOf(SignatureInput.fromText("own.txt", "ok")))
+                    as Stream<ApiClass>
+            assertThat(ownStream.use { it.toList() }.map { it.qualifiedName })
+                .containsExactly("test.own.txt")
+            assertThat(CountingSignatureStreamProvider.instantiationCount.get()).isEqualTo(0)
+
+            // Thread context classloader fallback must likewise pick the first provider lazily.
+            Thread.currentThread().contextClassLoader =
+                createServiceClassLoader(
+                    parent = originalTccl,
+                    serviceClass = SignatureReaderProvider::class.java,
+                    providerClasses =
+                        listOf(
+                            TestSignatureReaderProvider::class.java,
+                            CountingSignatureReaderProvider::class.java,
+                        ),
+                )
+            val tcclParsed = SignatureReader.parse(SignatureInput.fromText("tccl.txt", "ok"))
+            assertThat(tcclParsed.allPackages.map { it.qualifiedName }).containsExactly("tccl.txt")
+            assertThat(CountingSignatureReaderProvider.instantiationCount.get()).isEqualTo(0)
+
+            Thread.currentThread().contextClassLoader =
+                createServiceClassLoader(
+                    parent = originalTccl,
+                    serviceClass = SignatureStreamProvider::class.java,
+                    providerClasses =
+                        listOf(
+                            TestSignatureStreamProvider::class.java,
+                            CountingSignatureStreamProvider::class.java,
+                        ),
+                )
+            val tcclStreamed =
+                SignatureReader.streamClasses(listOf(SignatureInput.fromText("tccl.txt", "ok")))
+                    .use { it.toList() }
+            assertThat(tcclStreamed.map { it.qualifiedName }).containsExactly("test.tccl.txt")
+            assertThat(CountingSignatureStreamProvider.instantiationCount.get()).isEqualTo(0)
+        } finally {
+            TestSignatureReaderProvider.lastParseOptions = null
+            TestSignatureStreamProvider.lastOptions = null
+            CountingSignatureReaderProvider.instantiationCount.set(0)
+            CountingSignatureStreamProvider.instantiationCount.set(0)
+            Thread.currentThread().contextClassLoader = originalTccl
+        }
+    }
+
+    /**
+     * Creates a child-first [ClassLoader] loading an isolated copy of [SignatureReader] with
+     * [readerServiceUrl] and [streamServiceUrl] exposed as its `META-INF/services` descriptors.
+     */
+    private fun createIsolatedReaderClassLoader(
+        readerServiceUrl: URL,
+        streamServiceUrl: URL,
+        onReaderLookup: () -> Unit = {},
+        onStreamLookup: () -> Unit = {},
+    ): ClassLoader {
+        val readerServiceResource = "META-INF/services/${SignatureReaderProvider::class.java.name}"
+        val streamServiceResource = "META-INF/services/${SignatureStreamProvider::class.java.name}"
+        val readerName = SignatureReader::class.java.name
+        val parent = SignatureReader::class.java.classLoader
+        return object : ClassLoader(parent) {
+            override fun loadClass(name: String, resolve: Boolean): Class<*> {
+                if (name == readerName || name.startsWith("$readerName\$")) {
+                    synchronized(getClassLoadingLock(name)) {
+                        val existing = findLoadedClass(name)
+                        if (existing != null) {
+                            return existing
+                        }
+                        val resourcePath = "${name.replace('.', '/')}.class"
+                        val bytes =
+                            checkNotNull(parent.getResourceAsStream(resourcePath)) {
+                                    "Missing class bytes for $resourcePath"
+                                }
+                                .use { it.readBytes() }
+                        val defined = defineClass(name, bytes, 0, bytes.size)
+                        if (resolve) {
+                            resolveClass(defined)
+                        }
+                        return defined
+                    }
+                }
+                return super.loadClass(name, resolve)
+            }
+
+            override fun getResources(name: String): Enumeration<URL> =
+                when (name) {
+                    readerServiceResource -> {
+                        onReaderLookup()
+                        Collections.enumeration(listOf(readerServiceUrl))
+                    }
+                    streamServiceResource -> {
+                        onStreamLookup()
+                        Collections.enumeration(listOf(streamServiceUrl))
+                    }
+                    else -> super.getResources(name)
+                }
+        }
+    }
+
+    /** Writes a `META-INF/services` file for [serviceClass] listing [providerClasses] in order. */
     private fun <T> writeServiceDescriptor(
         serviceClass: Class<T>,
-        providerClass: Class<out T>,
+        vararg providerClasses: Class<out T>,
     ): URL {
         val servicesDir = File(tempFolder.newFolder(), "META-INF/services").apply { mkdirs() }
         val descriptor = File(servicesDir, serviceClass.name)
-        descriptor.writeText("${providerClass.name}\n", Charsets.UTF_8)
+        descriptor.writeText(
+            providerClasses.joinToString(separator = "\n", postfix = "\n") { it.name },
+            Charsets.UTF_8,
+        )
         return descriptor.toURI().toURL()
     }
 
+    /** Creates a [ClassLoader] exposing a single [providerClass] for [serviceClass]. */
     private fun <T> createServiceClassLoader(
         parent: ClassLoader?,
         serviceClass: Class<T>,
         providerClass: Class<out T>,
+    ): ClassLoader =
+        createServiceClassLoader(
+            parent = parent,
+            serviceClass = serviceClass,
+            providerClasses = listOf(providerClass),
+        )
+
+    /** Creates a [ClassLoader] exposing [providerClasses] in order for [serviceClass]. */
+    private fun <T> createServiceClassLoader(
+        parent: ClassLoader?,
+        serviceClass: Class<T>,
+        providerClasses: List<Class<out T>>,
     ): ClassLoader {
         val serviceResource = "META-INF/services/${serviceClass.name}"
-        val serviceUrl = writeServiceDescriptor(serviceClass, providerClass)
+        val serviceUrl = writeServiceDescriptor(serviceClass, *providerClasses.toTypedArray())
         return object : ClassLoader(parent) {
             override fun getResources(name: String): Enumeration<URL> =
                 if (name == serviceResource) {
