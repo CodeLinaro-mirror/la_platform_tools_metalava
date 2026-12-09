@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.api
 
+import com.android.tools.metalava.ANDROIDX_ANNOTATION_PACKAGE
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
 import com.android.tools.metalava.annotation.AnnotationIssues
@@ -976,7 +977,7 @@ class AnnotationsMergerTest : DriverTest() {
                   }
                 }
                 """,
-            skipEmitPackages = listOf("androidx.annotation"),
+            skipEmitPackages = listOf(ANDROIDX_ANNOTATION_PACKAGE),
             extractAnnotations =
                 mapOf(
                     "android.text" to

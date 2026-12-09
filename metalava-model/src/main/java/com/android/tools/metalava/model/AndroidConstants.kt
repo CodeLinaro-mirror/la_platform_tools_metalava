@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.model
 
-const val ANDROID_ANNOTATION_PACKAGE = "android.annotation"
 const val ANDROID_ANNOTATION_PREFIX = "android.annotation."
 const val ANDROID_INT_DEF = "android.annotation.IntDef"
 const val ANDROID_LONG_DEF = "android.annotation.LongDef"
@@ -37,7 +36,6 @@ const val ANDROID_SDK_EXTENSION_API = "android.annotation.SdkExtensionApi"
  */
 const val SDK_EXTENSION_API_FLAG_GUARDED = 1_000_000_000
 
-const val ANDROIDX_ANNOTATION_PACKAGE = "androidx.annotation"
 const val ANDROIDX_ANNOTATION_PREFIX = "androidx.annotation."
 const val ANDROIDX_INT_DEF = "androidx.annotation.IntDef"
 const val ANDROIDX_LONG_DEF = "androidx.annotation.LongDef"

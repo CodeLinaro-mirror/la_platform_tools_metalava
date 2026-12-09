@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.annotation
 
+import com.android.tools.metalava.ANDROID_ANNOTATION_PACKAGE
 import com.android.tools.metalava.model.ANNOTATION_EXTERNAL
 import com.android.tools.metalava.model.ANNOTATION_IN_ALL_STUBS
 import com.android.tools.metalava.model.ANNOTATION_SIGNATURE_ONLY
@@ -107,7 +108,7 @@ class DefaultAnnotationManagerTest {
                                 AnnotationClassProperties(targets = NO_ANNOTATION_TARGETS),
                             )
                             putPackagePrefix(
-                                "android.annotation",
+                                ANDROID_ANNOTATION_PACKAGE,
                                 AnnotationClassProperties(targets = ANNOTATION_STUBS_ONLY),
                             )
                         },

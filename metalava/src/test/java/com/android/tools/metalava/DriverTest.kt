@@ -60,8 +60,6 @@ import com.android.tools.metalava.cli.util.testSources
 import com.android.tools.metalava.cli.util.tracingOptions
 import com.android.tools.metalava.doc.ApiHistoryProvider
 import com.android.tools.metalava.doc.MetalavaApiHistoryProvider
-import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PACKAGE
-import com.android.tools.metalava.model.ANDROID_ANNOTATION_PACKAGE
 import com.android.tools.metalava.model.Assertions
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ModelIssues
@@ -1765,6 +1763,12 @@ private fun restrictedForEnvironmentClass(packageName: String): TestFile =
         """
         )
         .indented()
+
+/** Package name for `android.annotation.*` test fixtures. */
+const val ANDROID_ANNOTATION_PACKAGE = "android.annotation"
+
+/** Package name for `androidx.annotation.*` test fixtures. */
+const val ANDROIDX_ANNOTATION_PACKAGE = "androidx.annotation"
 
 val androidXRestrictedForEnvironment = restrictedForEnvironmentClass(ANDROIDX_ANNOTATION_PACKAGE)
 val androidRestrictedForEnvironment = restrictedForEnvironmentClass(ANDROID_ANNOTATION_PACKAGE)

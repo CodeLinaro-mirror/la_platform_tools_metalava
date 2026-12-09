@@ -6675,7 +6675,7 @@ class ApiFileTest : DriverTest() {
                       }
                     }
                 """,
-            skipEmitPackages = listOf("androidx.annotation"),
+            skipEmitPackages = listOf(ANDROIDX_ANNOTATION_PACKAGE),
             hideAnnotations = arrayOf("androidx.annotation.RestrictTo"),
             expectedIssues =
                 "src/test/pkg/Foo.java:3: warning: Public class test.pkg.Foo stripped of unavailable superclass test.pkg.HiddenInterface [HiddenSuperclass]"

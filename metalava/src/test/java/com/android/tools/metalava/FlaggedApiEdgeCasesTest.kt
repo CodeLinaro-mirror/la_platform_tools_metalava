@@ -968,7 +968,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                         """
                     ),
                 ),
-            skipEmitPackages = listOf("test.pkg.flags", "android.annotation"),
+            skipEmitPackages = listOf("test.pkg.flags", ANDROID_ANNOTATION_PACKAGE),
         )
     }
 
@@ -1074,7 +1074,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                         """
                     ),
                 ),
-            skipEmitPackages = listOf("test.pkg.flags", "android.annotation"),
+            skipEmitPackages = listOf("test.pkg.flags", ANDROID_ANNOTATION_PACKAGE),
         )
     }
 
@@ -3711,7 +3711,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                         """
                     ),
                 ),
-            skipEmitPackages = listOf("android.annotation"),
+            skipEmitPackages = listOf(ANDROID_ANNOTATION_PACKAGE),
             format = FileFormat.V2,
         )
     }
