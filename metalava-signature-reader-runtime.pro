@@ -15,12 +15,12 @@
 # Keep rules for pre-shrinking metalava-signature-reader-runtime into a minimal
 # classfile jar for CTS signature tests.
 #
-# Only TextSignatureReaderProvider (discovered via ServiceLoader by
-# SignatureReader) is kept as an entry point; everything in metalava-model,
-# metalava-model-text, and metalava-reporter that is not reachable from it is
-# removed.
+# Only TextSignatureStreamProvider (discovered via ServiceLoader by
+# SignatureReader for streamClasses/streamEnrichedDelta) is kept as an entry
+# point; eager Codebase parsing and everything else in metalava-model,
+# metalava-model-text, and metalava-reporter not reachable from it is removed.
 
--keep class com.android.tools.metalava.model.text.TextSignatureReaderProvider {
+-keep class com.android.tools.metalava.model.text.TextSignatureStreamProvider {
     public <init>();
     public *;
 }

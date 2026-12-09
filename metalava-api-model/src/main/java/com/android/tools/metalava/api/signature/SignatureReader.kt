@@ -30,8 +30,8 @@ import java.util.stream.Stream
  * Entry point for parsing Metalava API signature files (`.txt`) eagerly into a read-only
  * [ApiCodebase] or streaming codebase-free [ApiClass] declarations incrementally.
  *
- * Backed at runtime by a [SignatureReaderProvider] discovered via [ServiceLoader] (provided by
- * `:metalava-model-text`).
+ * Backed at runtime by [SignatureReaderProvider] (for eager parsing) and [SignatureStreamProvider]
+ * (for incremental streaming), discovered via [ServiceLoader] (provided by `:metalava-model-text`).
  */
 class SignatureReader private constructor() {
     companion object {
@@ -267,13 +267,13 @@ class SignatureReader private constructor() {
         private fun parseWithLoadedProvider(
             inputs: List<SignatureInput>,
             options: SignatureParseOptions,
-        ): ApiCodebase = loadProvider().parse(inputs, options)
+        ): ApiCodebase = loadReaderProvider().parse(inputs, options)
 
         @OptIn(InternalMetalavaModelApi::class)
         private fun streamClassesWithLoadedProvider(
             inputs: List<SignatureInput>,
             options: SignatureStreamOptions,
-        ): Stream<ApiClass> = loadProvider().streamClasses(inputs, options)
+        ): Stream<ApiClass> = loadStreamProvider().streamClasses(inputs, options)
 
         @OptIn(InternalMetalavaModelApi::class)
         private fun streamEnrichedDeltaWithLoadedProvider(
@@ -283,7 +283,7 @@ class SignatureReader private constructor() {
             baseClassObserver: Consumer<ApiClass>?,
             options: SignatureStreamOptions,
         ): Stream<ApiClass> =
-            loadProvider()
+            loadStreamProvider()
                 .streamEnrichedDelta(
                     baseInputs,
                     deltaInputs,
@@ -293,7 +293,7 @@ class SignatureReader private constructor() {
                 )
 
         @OptIn(InternalMetalavaModelApi::class)
-        private val cachedOwnLoaderProvider: SignatureReaderProvider? by lazy {
+        private val cachedOwnLoaderReaderProvider: SignatureReaderProvider? by lazy {
             ServiceLoader.load(
                     SignatureReaderProvider::class.java,
                     SignatureReader::class.java.classLoader,
@@ -302,28 +302,46 @@ class SignatureReader private constructor() {
         }
 
         @OptIn(InternalMetalavaModelApi::class)
-        private fun loadProvider(): SignatureReaderProvider {
-            val ownProvider = cachedOwnLoaderProvider
-            if (ownProvider != null) {
-                return ownProvider
+        private val cachedOwnLoaderStreamProvider: SignatureStreamProvider? by lazy {
+            ServiceLoader.load(
+                    SignatureStreamProvider::class.java,
+                    SignatureReader::class.java.classLoader,
+                )
+                .firstOrNull()
+        }
+
+        @OptIn(InternalMetalavaModelApi::class)
+        private fun loadReaderProvider(): SignatureReaderProvider =
+            loadProvider(SignatureReaderProvider::class.java, cachedOwnLoaderReaderProvider)
+
+        @OptIn(InternalMetalavaModelApi::class)
+        private fun loadStreamProvider(): SignatureStreamProvider =
+            loadProvider(SignatureStreamProvider::class.java, cachedOwnLoaderStreamProvider)
+
+        /**
+         * Returns [cachedOwnLoaderProvider] when present on [SignatureReader]'s own classloader, or
+         * falls back to an uncached [ServiceLoader] lookup on the thread context classloader so
+         * isolated/plugin environments can supply or swap providers separately.
+         */
+        private fun <T : Any> loadProvider(
+            serviceClass: Class<T>,
+            cachedOwnLoaderProvider: T?,
+        ): T {
+            if (cachedOwnLoaderProvider != null) {
+                return cachedOwnLoaderProvider
             }
 
-            // Fall back to the thread context classloader (intentionally uncached) so
-            // isolated/plugin environments can supply or swap the runtime implementation separately
-            // from the API module's classloader.
             val ownLoader = SignatureReader::class.java.classLoader
             val contextLoader = Thread.currentThread().contextClassLoader
             if (contextLoader != null && contextLoader !== ownLoader) {
-                val contextProvider =
-                    ServiceLoader.load(SignatureReaderProvider::class.java, contextLoader)
-                        .firstOrNull()
+                val contextProvider = ServiceLoader.load(serviceClass, contextLoader).firstOrNull()
                 if (contextProvider != null) {
                     return contextProvider
                 }
             }
 
             throw IllegalStateException(
-                "No SignatureReaderProvider found on the classpath. Ensure the Metalava " +
+                "No ${serviceClass.simpleName} found on the classpath. Ensure the Metalava " +
                     "signature reader runtime (metalava-model-text) is available at runtime."
             )
         }

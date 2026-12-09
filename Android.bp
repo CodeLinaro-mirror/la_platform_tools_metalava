@@ -41,7 +41,7 @@ genrule {
         "zip2zip",
     ],
     srcs: [
-        "metalava-model-text/src/main/resources/META-INF/services/com.android.tools.metalava.api.signature.SignatureReaderProvider",
+        "metalava-model-text/src/main/resources/META-INF/services/com.android.tools.metalava.api.signature.SignatureStreamProvider",
         "metalava-signature-reader-runtime.pro",
     ],
     device_common_srcs: [
@@ -75,7 +75,7 @@ genrule {
         "$(genDir)/model.jar " +
         "$(genDir)/model-text.jar && " +
         "mkdir -p $(genDir)/res/META-INF/services && " +
-        "cp $(location metalava-model-text/src/main/resources/META-INF/services/com.android.tools.metalava.api.signature.SignatureReaderProvider) " +
+        "cp $(location metalava-model-text/src/main/resources/META-INF/services/com.android.tools.metalava.api.signature.SignatureStreamProvider) " +
         "$(genDir)/res/META-INF/services/ && " +
         "$(location soong_zip) -o $(genDir)/services.jar -C $(genDir)/res -D $(genDir)/res && " +
         "$(location merge_zips) $(out) $(genDir)/shrunk.jar $(genDir)/services.jar",
