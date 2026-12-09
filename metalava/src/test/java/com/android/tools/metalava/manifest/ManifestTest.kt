@@ -17,6 +17,7 @@
 package com.android.tools.metalava.manifest
 
 import com.android.tools.metalava.reporter.RecordingReporter
+import com.android.tools.metalava.reporter.ThrowingReporter
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import org.junit.Assert.assertThrows
@@ -229,6 +230,50 @@ class ManifestTest {
             .isEqualTo(
                 "Conflicting protectionLevel for permission 'test.perm.INTRA': " +
                     "'normal' vs 'signature'"
+            )
+    }
+
+    @Test
+    fun `conflicting protectionLevel with ThrowingReporter propagates directly`() {
+        val first =
+            writeManifest(
+                "first.xml",
+                """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                        <permission
+                            android:name="test.perm.CONFLICT"
+                            android:protectionLevel="normal" />
+                    </manifest>
+                """,
+            )
+        val second =
+            writeManifest(
+                "second.xml",
+                """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                        <permission
+                            android:name="test.perm.CONFLICT"
+                            android:protectionLevel="dangerous" />
+                    </manifest>
+                """,
+            )
+
+        val manifest = Manifest(listOf(first, second), ThrowingReporter.INSTANCE)
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                manifest.getPermissionLevel("test.perm.CONFLICT")
+            }
+
+        // TODO(b/594823023): Narrow the parse try/catch in Manifest.readManifestInfo() so
+        //  ThrowingReporter's exception propagates directly instead of being caught and
+        //  double-wrapped in a generic "Failed to parse ..." ParseError.
+        assertThat(exception.message)
+            .isEqualTo(
+                "$second: error: Failed to parse $second: " +
+                    "$second: error: Conflicting protectionLevel for permission " +
+                    "'test.perm.CONFLICT': 'normal' vs 'dangerous' [ParseError] [ParseError]"
             )
     }
 
