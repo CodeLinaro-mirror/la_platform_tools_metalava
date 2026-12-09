@@ -17,31 +17,31 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFile
-import com.android.tools.metalava.cli.common.ARG_HIDE
+import com.android.tools.metalava.api.ApiAnalysisIssues
+import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.config.ApiFlagActionConfig.Mutability.IMMUTABLE
 import com.android.tools.metalava.config.ApiFlagActionConfig.Status.ENABLED
 import com.android.tools.metalava.config.ApiFlagConfig
 import com.android.tools.metalava.config.ApiFlagsConfig
 import com.android.tools.metalava.config.Config
 import com.android.tools.metalava.config.writeTo
+import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.model.ANDROID_ANNOTATION_PACKAGE
+import com.android.tools.metalava.model.ANDROID_REQUIRES_FLAG
 import com.android.tools.metalava.model.text.FileFormat
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownJarFiles
+import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
 import java.io.File
 import java.util.Locale
-import kotlin.test.assertEquals
 import org.junit.Test
 import org.junit.runners.Parameterized
 
-private val annotationsList = listOf(systemApiSource, nonNullSource)
-
-private const val FULLY_QUALIFIED_SYSTEM_API_SURFACE_ANNOTATION =
-    "android.annotation.SystemApi(client=android.annotation.SystemApi.Client.PRIVILEGED_APPS)"
-
-private const val FULLY_QUALIFIED_MODULE_LIB_API_SURFACE_ANNOTATION =
-    "android.annotation.SystemApi(client=android.annotation.SystemApi.Client.MODULE_LIBRARIES)"
+private val annotationsList =
+    listOf(
+        nonNullSource,
+        KnownSourceFiles.removedFromApiAnnotation,
+    )
 
 /**
  * A parameterized test for the `android.annotation.FlaggedApi` annotation.
@@ -53,8 +53,6 @@ private const val FULLY_QUALIFIED_MODULE_LIB_API_SURFACE_ANNOTATION =
  *    `showUnannotated`.
  * 2. An API surface that extends another, e.g. `system` which extends `public`; controlled through
  *    `showUnannotated`, and `showAnnotations`.
- * 2. An API surface that extends another, e.g. `system` which extends `public`; controlled through
- *    `showUnannotated`, `showAnnotations`, and `showForStubPurposesAnnotations`.
  */
 class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTest() {
 
@@ -63,7 +61,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
         val surface: Surface,
         val flagged: Flagged,
     ) {
-        fun extraArguments(dir: File) = (surface.args + flagged.extraArguments(dir))
+        fun extraArguments(dir: File) = flagged.extraArguments(dir)
 
         override fun toString(): String {
             val surfaceText = surface.name.lowercase(Locale.US)
@@ -72,22 +70,10 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
     }
 
     /** The surfaces that this test will check. */
-    enum class Surface(val args: List<String>) {
-        PUBLIC(emptyList()),
-        SYSTEM(
-            listOf(
-                ARG_SHOW_ANNOTATION,
-                FULLY_QUALIFIED_SYSTEM_API_SURFACE_ANNOTATION,
-            )
-        ),
-        MODULE_LIB(
-            listOf(
-                ARG_SHOW_ANNOTATION,
-                FULLY_QUALIFIED_MODULE_LIB_API_SURFACE_ANNOTATION,
-                ARG_SHOW_FOR_STUB_PURPOSES_ANNOTATION,
-                FULLY_QUALIFIED_SYSTEM_API_SURFACE_ANNOTATION,
-            )
-        ),
+    enum class Surface(val knownApiSurface: KnownApiSurface) {
+        PUBLIC(KnownApiSurface.PUBLIC),
+        SYSTEM(KnownApiSurface.SYSTEM),
+        MODULE_LIB(KnownApiSurface.MODULE_LIB),
     }
 
     /** The different configurations of the flagged API that this test will check. */
@@ -109,14 +95,24 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     expectations.copy(
                         flagged = FINALIZE_FOO_BAR_APIS,
                         // Remove any FlaggedApi annotations from the signature files
-                        expectedApi =
-                            expectations.expectedApi.replace(flaggedApiInSignatureRegex, ""),
-                        // Remove any FlaggedApi annotations from the stubs files
-                        expectedStubs =
-                            expectations.expectedStubs
+                        expectedApiSignature =
+                            expectations.expectedApiSignature.replace(
+                                flaggedApiInSignatureRegex,
+                                ""
+                            ),
+                        expectedRemovedApiSignature =
+                            expectations.expectedRemovedApiSignature?.replace(
+                                flaggedApiInSignatureRegex,
+                                ""
+                            ),
+                        // Remove any RequiresFlag (which is substituted for FlaggedApi) annotations
+                        // from the stubs files
+                        expectedStubFiles =
+                            expectations.expectedStubFiles
                                 .map {
                                     val copy = TestFile()
-                                    copy.contents = it.contents.replace(flaggedApiInStubsRegex, "")
+                                    copy.contents =
+                                        it.contents.replace(RequiresFlagInStubsRegex, "")
                                     copy.targetRelativePath = it.targetRelativePath
                                     copy
                                 }
@@ -209,12 +205,15 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
         val flaggedApiInSignatureRegex = """@FlaggedApi\([^)]+\) """.toRegex()
 
         /**
-         * Regular expression that matches a FlaggedApi annotation in a stubs file. It is fully
+         * Regular expression that matches a RequiresFlag annotation in a stubs file. It is fully
          * qualified as annotations are fully qualified in stub files. It includes the following
          * newline or space as this is used to remove the annotation by replacing the matched text
          * with an empty string.
+         *
+         * All FlaggedApi annotations get converted to RequiresFlag in stub files
          */
-        val flaggedApiInStubsRegex = """@android\.annotation\.FlaggedApi\([^)]+\)[\n ]""".toRegex()
+        val RequiresFlagInStubsRegex =
+            """@android\.annotation\.RequiresFlag\([^)]+\)[\n ]""".toRegex()
 
         private val flagsFile =
             java(
@@ -233,11 +232,11 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
     data class Expectations(
         val surface: Surface,
         val flagged: Flagged,
-        val expectedApi: String,
+        val expectedApiSignature: String,
+        val expectedRemovedApiSignature: String? = null,
         val expectedIssues: String = "",
-        val expectedStubs: Array<TestFile> = emptyArray(),
+        val expectedStubFiles: Array<TestFile> = emptyArray(),
         val expectedStubPaths: Array<String>? = null,
-        val expectedApiVersions: String = "",
     )
 
     /**
@@ -251,8 +250,13 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
         previouslyReleasedRemovedApi: Map<Surface, String> = emptyMap(),
         expectationsList: List<Expectations>,
     ) {
+        val explicitConfigs = expectationsList.map { it.surface to it.flagged }.toSet()
         val transformedExpectationsList =
-            expectationsList.flatMap { it.flagged.synthesizeAdditionalExpectations(it) }
+            expectationsList.flatMap { expectations ->
+                expectations.flagged.synthesizeAdditionalExpectations(expectations).filter {
+                    it === expectations || (it.surface to it.flagged) !in explicitConfigs
+                }
+            }
 
         val filterExpectations =
             transformedExpectationsList.filter {
@@ -278,35 +282,15 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
         val previouslyReleasedApiList = contributingSurfaces(previouslyReleasedApi)
         val previouslyReleasedRemovedApiList = contributingSurfaces(previouslyReleasedRemovedApi)
 
-        val (apiVersionsArgs, apiVersionsFile) =
-            if (expectations.expectedApiVersions != "") {
-                val apiVersionsXmlFile = temporaryFolder.newFile("api-versions.xml")
-                Pair(
-                    arrayOf(
-                        ARG_GENERATE_API_LEVELS,
-                        apiVersionsXmlFile.path,
-                        ARG_API_VERSION_RANGE,
-                        "30:33",
-                        ARG_API_VERSION_FOR_SOURCES,
-                        "32",
-                        ARG_REMOVE_MISSING_CLASS_REFERENCES_IN_API_LEVELS,
-                    ),
-                    apiVersionsXmlFile,
-                )
-            } else {
-                Pair(emptyArray(), null)
-            }
-
         val args =
             arrayOf(
-                "--warning",
-                "UnflaggedApi",
-                *apiVersionsArgs,
+                *warningIssues(ApiLintIssues.UNFLAGGED_API),
                 *config.extraArguments(temporaryFolder.root).toTypedArray(),
                 *extraArguments,
             )
 
         check(
+            apiSurface = config.surface.knownApiSurface,
             // Enable API linting against the previous API; only report issues in changes to that
             // API. Only pass in the API for the surface whose test is currently run as API lint
             // does not support passing in a list.
@@ -326,8 +310,9 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     .toTypedArray(),
             // Access android.annotation.FlaggedApi
             classpath = arrayOf(KnownJarFiles.stubAnnotationsTestFile),
-            api = expectations.expectedApi,
-            stubFiles = expectations.expectedStubs,
+            expectedApiSignature = expectations.expectedApiSignature,
+            removedApi = expectations.expectedRemovedApiSignature,
+            expectedStubFiles = expectations.expectedStubFiles,
             stubPaths = expectations.expectedStubPaths,
             expectedIssues = expectations.expectedIssues,
             // Do not include flags in the output but do not mark them as hide or removed.
@@ -337,13 +322,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
             skipEmitPackages = listOf("test.pkg.flags", ANDROID_ANNOTATION_PACKAGE),
             extraArguments = args,
         )
-
-        if (apiVersionsFile != null) {
-            val expected = expectations.expectedApiVersions
-            // Replace tabs with two spaces.
-            val actual = apiVersionsFile.readText().replace("\t", "  ")
-            assertEquals(expected.trimIndent(), actual.trimIndent())
-        }
     }
 
     /**
@@ -373,7 +351,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         @FlaggedApi(Flags.FLAG_FOO_BAR)
                         public void flaggedPublicApi() {}
 
-                        /** @hide */
                         @SystemApi
                         @FlaggedApi(Flags.FLAG_FOO_BAR)
                         public void flaggedSystemApi() {}
@@ -397,7 +374,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -407,7 +384,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        expectedStubs =
+                        expectedStubFiles =
                             arrayOf(
                                 java(
                                     """
@@ -415,7 +392,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                     @SuppressWarnings({"unchecked", "deprecation", "all"})
                                     public class Foo {
                                     public Foo() { throw new RuntimeException("Stub!"); }
-                                    @android.annotation.FlaggedApi("test.pkg.flags.foo_bar")
+                                    @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
                                     public void flaggedPublicApi() { throw new RuntimeException("Stub!"); }
                                     }
                                 """
@@ -425,7 +402,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -434,7 +411,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        expectedStubs =
+                        expectedStubFiles =
                             arrayOf(
                                 java(
                                     """
@@ -450,7 +427,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -459,7 +436,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        expectedStubs =
+                        expectedStubFiles =
                             arrayOf(
                                 java(
                                     """
@@ -467,10 +444,9 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                                         public class Foo {
                                         public Foo() { throw new RuntimeException("Stub!"); }
-                                        @android.annotation.FlaggedApi("test.pkg.flags.foo_bar")
+                                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
                                         public void flaggedPublicApi() { throw new RuntimeException("Stub!"); }
-                                        /** */
-                                        @android.annotation.FlaggedApi("test.pkg.flags.foo_bar")
+                                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
                                         public void flaggedSystemApi() { throw new RuntimeException("Stub!"); }
                                         }
                                     """
@@ -480,11 +456,11 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs =
+                        expectedStubFiles =
                             arrayOf(
                                 java(
                                     """
@@ -526,7 +502,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     import test.pkg.flags.Flags;
 
                     public class Bar {
-                        /** @hide */
                         @SystemApi
                         @FlaggedApi(Flags.FLAG_FOO_BAR)
                         public void flaggedSystemApi(@android.annotation.NonNull Foo foo) {}
@@ -550,7 +525,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -566,7 +541,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -579,7 +554,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -592,7 +567,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
@@ -616,7 +591,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         @FlaggedApi(Flags.FLAG_FOO_BAR)
                         public void flaggedMethod() {}
 
-                        /** @hide */
                         @SystemApi
                         @FlaggedApi(Flags.FLAG_FOO_BAR)
                         public void systemFlaggedMethod() {}
@@ -634,7 +608,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         @Override
                         public void flaggedMethod() {}
 
-                        /** @hide */
                         @SystemApi
                         @Override
                         public void systemFlaggedMethod() {}
@@ -661,7 +634,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -678,7 +651,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -694,7 +667,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -707,7 +680,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
@@ -717,7 +690,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                 "test/pkg/Foo.java",
                             ),
                         // Make sure that no FlaggedApi annotation appears in the stubs.
-                        expectedStubs =
+                        expectedStubFiles =
                             arrayOf(
                                 java(
                                     """
@@ -742,11 +715,11 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.MODULE_LIB,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs =
+                        expectedStubFiles =
                             arrayOf(
                                 java(
                                     """
@@ -783,21 +756,12 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     import android.annotation.SystemApi;
                     import test.pkg.flags.Flags;
 
-                    /**
-                     * @hide
-                     */
                     @FlaggedApi(Flags.FLAG_FOO_BAR)
                     @SystemApi
                     public final class Foo {
-                        /**
-                         * @hide
-                         */
                         @SystemApi
                         public Foo() {}
 
-                        /**
-                         * @hide
-                         */
                         @SystemApi
                         public void method() {}
                     }
@@ -815,7 +779,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
@@ -823,7 +787,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
@@ -831,7 +795,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -845,18 +809,17 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                             arrayOf(
                                 "test/pkg/Foo.java",
                             ),
-                        expectedStubs =
+                        expectedStubFiles =
                             arrayOf(
                                 java(
                                     """
                                     package test.pkg;
-                                    /** */
                                     @SuppressWarnings({"unchecked", "deprecation", "all"})
-                                    @android.annotation.FlaggedApi("test.pkg.flags.foo_bar")
+                                    @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
                                     public final class Foo {
-                                    /** */
+                                    @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
                                     public Foo() { throw new RuntimeException("Stub!"); }
-                                    /** */
+                                    @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
                                     public void method() { throw new RuntimeException("Stub!"); }
                                     }
                                 """
@@ -866,7 +829,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
@@ -877,7 +840,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.MODULE_LIB,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
@@ -896,11 +859,12 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     """
                     package test.pkg;
                     @SuppressWarnings({"unchecked", "deprecation", "all"})
-                    @android.annotation.FlaggedApi("test.pkg.flags.foo_bar")
                     public final class Foo {
+                    @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
                     public Foo() { throw new RuntimeException("Stub!"); }
+                    @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
                     public void method() { throw new RuntimeException("Stub!"); }
-                    public final int field;
+                    @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public final int field;
                     { field = 0; }
                     }
                 """
@@ -931,7 +895,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     public final class Foo {
                         public Foo() {}
                         public void method() {}
-                        /** @removed */
+                        @android.annotation.RemovedFromApi
                         public void removedMethod() {}
                         public final int field = 2;
                     }
@@ -975,7 +939,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -986,7 +950,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        expectedStubs = stubsWithNewMembers,
+                        expectedStubFiles = stubsWithNewMembers,
                     ),
                     Expectations(
                         Surface.PUBLIC,
@@ -995,7 +959,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         // because being annotated with @FlaggedApi does not cause it to be removed
                         // it was previously part of a released API. However, the new members did
                         // not exist in the previously released API so have been removed.
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1003,7 +967,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        expectedStubs = stubsWithoutNewMembers,
+                        expectedStubFiles = stubsWithoutNewMembers,
                     ),
                     // The following system expectations verify what happens with a class that was
                     // previously released as part of the system API but which is annotated with
@@ -1012,14 +976,14 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         Surface.SYSTEM,
                         Flagged.KEEP_ALL,
                         // This is expected to be empty as the API has moved to public.
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
                         // The system API stubs with flagged APIs include the class and the new
                         // methods because while they are no longer system API they are public API
                         // and system API stubs include public API stubs.
-                        expectedStubs = stubsWithNewMembers,
+                        expectedStubFiles = stubsWithNewMembers,
                     ),
                     Expectations(
                         Surface.SYSTEM,
@@ -1028,7 +992,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         // because being annotated with @FlaggedApi does not cause it to be removed
                         // it was previously part of a released API. However, the new members did
                         // not exist in the previously released API so have been removed.
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1039,7 +1003,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         // The system API stubs without flagged APIs include the class but exclude
                         // the new methods because the class was present in the previously released
                         // system API but the methods were not.
-                        expectedStubs = stubsWithoutNewMembers,
+                        expectedStubFiles = stubsWithoutNewMembers,
                     ),
                     // The following module lib expectations verify what happens with a class that
                     // was previously released as part of the module lib API but which is annotated
@@ -1048,14 +1012,14 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         Surface.MODULE_LIB,
                         Flagged.KEEP_ALL,
                         // This is expected to be empty as the API has moved to public.
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
                         // The module lib API stubs with flagged APIs include the class and the new
                         // methods because while they are no longer module lib API they are public
                         // API and module lib API stubs include public API stubs.
-                        expectedStubs = stubsWithNewMembers,
+                        expectedStubFiles = stubsWithNewMembers,
                     ),
                     Expectations(
                         Surface.MODULE_LIB,
@@ -1064,7 +1028,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         // because being annotated with @FlaggedApi does not cause it to be removed
                         // it was previously part of a released API. However, the new members did
                         // not exist in the previously released API so have been removed.
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1075,7 +1039,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         // The module lib API stubs without flagged APIs include the class but
                         // exclude the new methods because the class was present in the previously
                         // released module lib API but the methods were not.
-                        expectedStubs = stubsWithoutNewMembers,
+                        expectedStubFiles = stubsWithoutNewMembers,
                     ),
                 ),
         )
@@ -1088,13 +1052,13 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                 java(
                     """
                     package test.pkg;
-                    /** */
                     @SuppressWarnings({"unchecked", "deprecation", "all"})
-                    @android.annotation.FlaggedApi("test.pkg.flags.foo_bar")
                     public final class Foo {
+                    @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
                     public Foo() { throw new RuntimeException("Stub!"); }
+                    @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
                     public void method() { throw new RuntimeException("Stub!"); }
-                    public final int field;
+                    @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public final int field;
                     { field = 0; }
                     }
                 """
@@ -1105,7 +1069,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                 java(
                     """
                     package test.pkg;
-                    /** */
                     @SuppressWarnings({"unchecked", "deprecation", "all"})
                     public final class Foo {
                     Foo() { throw new RuntimeException("Stub!"); }
@@ -1123,13 +1086,12 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     import android.annotation.SystemApi;
                     import test.pkg.flags.Flags;
 
-                    /** @hide */
                     @SystemApi
                     @FlaggedApi(Flags.FLAG_FOO_BAR)
                     public final class Foo {
                         public Foo() {}
                         public void method() {}
-                        /** @removed */
+                        @android.annotation.RemovedFromApi
                         public void removedMethod() {}
                         public final int field = 2;
                     }
@@ -1173,7 +1135,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1184,7 +1146,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        expectedStubs = stubsWithNewMembers,
+                        expectedStubFiles = stubsWithNewMembers,
                     ),
                     Expectations(
                         Surface.SYSTEM,
@@ -1193,7 +1155,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         // because being annotated with @FlaggedApi does not cause it to be removed
                         // it was previously part of a released API. However, the new members did
                         // not exist in the previously released API so have been removed.
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1201,7 +1163,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        expectedStubs = stubsWithoutNewMembers,
+                        expectedStubFiles = stubsWithoutNewMembers,
                     ),
                     // The following module lib expectations verify what happens with a class that
                     // was previously released as part of the module lib API but which is annotated
@@ -1210,14 +1172,14 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         Surface.MODULE_LIB,
                         Flagged.KEEP_ALL,
                         // This is expected to be empty as the API has moved to system.
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
                         // The module lib API stubs with flagged APIs include the class and the new
                         // methods because while they are no longer module lib API they are public
                         // API and module lib API stubs include public API stubs.
-                        expectedStubs = stubsWithNewMembers,
+                        expectedStubFiles = stubsWithNewMembers,
                     ),
                     Expectations(
                         Surface.MODULE_LIB,
@@ -1226,7 +1188,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         // because being annotated with @FlaggedApi does not cause it to be removed
                         // it was previously part of a released API. However, the new members did
                         // not exist in the previously released API so have been removed.
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1237,7 +1199,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         // The module lib API stubs without flagged APIs include the class but
                         // exclude the new methods because the class was present in the previously
                         // released module lib API but the methods were not.
-                        expectedStubs = stubsWithoutNewMembers,
+                        expectedStubFiles = stubsWithoutNewMembers,
                     ),
                 ),
         )
@@ -1257,7 +1219,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public interface Foo {
-                        @android.annotation.FlaggedApi("test.pkg.flags.foo_bar") public static final int CONSTANT = 1;
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int CONSTANT = 1;
                         }
                     """
                 ),
@@ -1306,7 +1268,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1316,12 +1278,12 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                 }
                             """,
                         expectedStubPaths = expectedStubPaths,
-                        expectedStubs = stubsWithFlaggedApi,
+                        expectedStubFiles = stubsWithFlaggedApi,
                     ),
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1330,27 +1292,27 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                 }
                             """,
                         expectedStubPaths = expectedStubPaths,
-                        expectedStubs = stubsWithoutFlaggedApi,
+                        expectedStubFiles = stubsWithoutFlaggedApi,
                     ),
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
                         expectedStubPaths = expectedStubPaths,
-                        expectedStubs = stubsWithFlaggedApi,
+                        expectedStubFiles = stubsWithFlaggedApi,
                     ),
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
                         expectedStubPaths = expectedStubPaths,
-                        expectedStubs = stubsWithoutFlaggedApi,
+                        expectedStubFiles = stubsWithoutFlaggedApi,
                     ),
                 ),
         )
@@ -1364,7 +1326,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
-                        @android.annotation.FlaggedApi("test.pkg.flags.foo_bar")
                         public class Foo {
                         public Foo() { throw new RuntimeException("Stub!"); }
                         public void abstractMethod() { throw new RuntimeException("Stub!"); }
@@ -1413,9 +1374,8 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                 """
             ),
             extraArguments =
-                arrayOf(
-                    ARG_HIDE,
-                    Issues.REMOVED_FINAL_STRICT.name,
+                hiddenIssues(
+                    CompatibilityIssues.REMOVED_FINAL_STRICT,
                 ),
             // The previously released public api.
             previouslyReleasedApi =
@@ -1439,7 +1399,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1452,25 +1412,12 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        expectedStubs = stubsWithFlaggedApis,
-                        expectedApiVersions =
-                            """
-                                <?xml version="1.0" encoding="utf-8"?>
-                                <api version="3" min="32">
-                                  <class name="test/pkg/Foo" since="32">
-                                    <method name="&lt;init>()V"/>
-                                    <method name="abstractMethod()V"/>
-                                    <method name="method(Ljava/lang/String;)V"/>
-                                    <method name="nativeMethod()V"/>
-                                    <field name="field"/>
-                                  </class>
-                                </api>
-                            """,
+                        expectedStubFiles = stubsWithFlaggedApis,
                     ),
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1483,56 +1430,43 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        expectedStubs = stubsWithoutFlaggedApis,
-                        expectedApiVersions =
-                            """
-                                <?xml version="1.0" encoding="utf-8"?>
-                                <api version="3" min="32">
-                                  <class name="test/pkg/Foo" since="32">
-                                    <method name="&lt;init>()V"/>
-                                    <method name="abstractMethod()V"/>
-                                    <method name="method(Ljava/lang/String;)V"/>
-                                    <method name="nativeMethod()V"/>
-                                    <field name="field"/>
-                                  </class>
-                                </api>
-                            """,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
                     ),
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs = stubsWithFlaggedApis,
+                        expectedStubFiles = stubsWithFlaggedApis,
                     ),
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs = stubsWithoutFlaggedApis,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
                     ),
                     Expectations(
                         Surface.MODULE_LIB,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs = stubsWithFlaggedApis,
+                        expectedStubFiles = stubsWithFlaggedApis,
                     ),
                     Expectations(
                         Surface.MODULE_LIB,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs = stubsWithoutFlaggedApis,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
                     ),
                 ),
         )
@@ -1554,7 +1488,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                          */
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         @Deprecated
-                        @android.annotation.FlaggedApi("test.pkg.flags.foo_bar")
                         public class Bar {
                         /**
                          * A Bar constructor.
@@ -1580,7 +1513,6 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
-                        @android.annotation.FlaggedApi("test.pkg.flags.foo_bar")
                         public class Foo {
                         Foo() { throw new RuntimeException("Stub!"); }
                         public void method(@android.annotation.Nullable java.lang.String p) { throw new RuntimeException("Stub!"); }
@@ -1729,7 +1661,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1749,32 +1681,12 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        expectedStubs = stubsWithFlaggedApis,
-                        expectedApiVersions =
-                            """
-                                <?xml version="1.0" encoding="utf-8"?>
-                                <api version="3" min="32">
-                                  <class name="test/pkg/Bar" since="32" deprecated="32">
-                                    <method name="&lt;init>()V"/>
-                                    <method name="method()V"/>
-                                    <field name="field"/>
-                                  </class>
-                                  <class name="test/pkg/Baz" since="32" deprecated="32">
-                                    <method name="&lt;init>()V"/>
-                                    <method name="method()V"/>
-                                    <field name="field"/>
-                                  </class>
-                                  <class name="test/pkg/Foo" since="32">
-                                    <method name="method(Ljava/lang/String;)V"/>
-                                    <field name="field" deprecated="32"/>
-                                  </class>
-                                </api>
-                            """,
+                        expectedStubFiles = stubsWithFlaggedApis,
                     ),
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1794,63 +1706,43 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        expectedStubs = stubsWithoutFlaggedApis,
-                        expectedApiVersions =
-                            """
-                                <?xml version="1.0" encoding="utf-8"?>
-                                <api version="3" min="32">
-                                  <class name="test/pkg/Bar" since="32">
-                                    <method name="&lt;init>()V"/>
-                                    <method name="method()V"/>
-                                    <field name="field"/>
-                                  </class>
-                                  <class name="test/pkg/Baz" since="32" deprecated="32">
-                                    <method name="&lt;init>()V"/>
-                                    <method name="method()V"/>
-                                    <field name="field"/>
-                                  </class>
-                                  <class name="test/pkg/Foo" since="32">
-                                    <method name="method(Ljava/lang/String;)V"/>
-                                    <field name="field"/>
-                                  </class>
-                                </api>
-                            """,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
                     ),
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs = stubsWithFlaggedApis,
+                        expectedStubFiles = stubsWithFlaggedApis,
                     ),
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs = stubsWithoutFlaggedApis,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
                     ),
                     Expectations(
                         Surface.MODULE_LIB,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs = stubsWithFlaggedApis,
+                        expectedStubFiles = stubsWithFlaggedApis,
                     ),
                     Expectations(
                         Surface.MODULE_LIB,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs = stubsWithoutFlaggedApis,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
                     ),
                 ),
         )
@@ -1866,7 +1758,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public class Bar {
                         public Bar() { throw new RuntimeException("Stub!"); }
-                        @android.annotation.FlaggedApi("test.pkg.flags.foo_bar")
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
                         public void method() { throw new RuntimeException("Stub!"); }
                         }
                     """
@@ -1893,13 +1785,13 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         }
                     """
                 ),
-                // TODO(b/337840740): Foo should have method().
                 java(
                     """
                         package test.pkg;
                         @SuppressWarnings({"unchecked", "deprecation", "all"})
                         public class Foo extends test.pkg.Bar {
                         Foo() { throw new RuntimeException("Stub!"); }
+                        public void method() { throw new RuntimeException("Stub!"); }
                         }
                     """
                 ),
@@ -1942,7 +1834,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                               public class Bar {
                                 ctor public Bar();
                               }
-                              public class Foo {
+                              public class Foo extends test.pkg.Bar {
                                 method public void method();
                               }
                             }
@@ -1953,7 +1845,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1965,13 +1857,12 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   }
                                 }
                             """,
-                        expectedStubs = stubsWithFlaggedApis,
+                        expectedStubFiles = stubsWithFlaggedApis,
                     ),
                     Expectations(
                         Surface.PUBLIC,
                         Flagged.REVERT_ALL,
-                        expectedApi =
-                            // TODO(b/337840740): Foo should have method().
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
@@ -1979,46 +1870,2152 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                     ctor public Bar();
                                   }
                                   public class Foo extends test.pkg.Bar {
+                                    method public void method();
                                   }
                                 }
                             """,
-                        expectedStubs = stubsWithoutFlaggedApis,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
                     ),
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs = stubsWithFlaggedApis,
+                        expectedStubFiles = stubsWithFlaggedApis,
                     ),
                     Expectations(
                         Surface.SYSTEM,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs = stubsWithoutFlaggedApis,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
                     ),
                     Expectations(
                         Surface.MODULE_LIB,
                         Flagged.KEEP_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs = stubsWithFlaggedApis,
+                        expectedStubFiles = stubsWithFlaggedApis,
                     ),
                     Expectations(
                         Surface.MODULE_LIB,
                         Flagged.REVERT_ALL,
-                        expectedApi =
+                        expectedApiSignature =
                             """
                                 // Signature format: 2.0
                             """,
-                        expectedStubs = stubsWithoutFlaggedApis,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `Test that FlaggedApi annotated RemovedFromApi items can be reverted`() {
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import android.annotation.RemovedFromApi;
+                    import android.annotation.SystemApi;
+                    import test.pkg.flags.Flags;
+
+                    public class Foo {
+                        @RemovedFromApi
+                        @FlaggedApi(Flags.FLAG_FOO_BAR)
+                        public void removedPublicApi() {}
+
+                        @SystemApi
+                        @RemovedFromApi
+                        @FlaggedApi(Flags.FLAG_FOO_BAR)
+                        public void removedSystemApi() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import android.annotation.RemovedFromApi;
+                    import test.pkg.flags.Flags;
+
+                    @RemovedFromApi
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class RemovedBar {
+                        public void method() {}
+                    }
+                """
+            ),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Foo {
+                                ctor public Foo();
+                                method public void removedPublicApi();
+                              }
+                              public class RemovedBar {
+                                ctor public RemovedBar();
+                                method public void method();
+                              }
+                            }
+                        """,
+                    Surface.SYSTEM to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Foo {
+                                method public void removedSystemApi();
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    ctor public Foo();
+                                    method @ForRemoval @FlaggedApi("test.pkg.flags.foo_bar") public void removedPublicApi();
+                                  }
+                                  @ForRemoval @FlaggedApi("test.pkg.flags.foo_bar") public class RemovedBar {
+                                    ctor public RemovedBar();
+                                    method public void method();
+                                  }
+                                }
+                            """,
+                        expectedRemovedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubPaths =
+                            arrayOf(
+                                "test/pkg/Foo.java",
+                                "test/pkg/RemovedBar.java",
+                            ),
+                        expectedStubFiles =
+                            arrayOf(
+                                java(
+                                    """
+                                        package test.pkg;
+                                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                        public class Foo {
+                                        public Foo() { throw new RuntimeException("Stub!"); }
+                                        public void removedPublicApi() { throw new RuntimeException("Stub!"); }
+                                        }
+                                    """
+                                ),
+                                java(
+                                    """
+                                        package test.pkg;
+                                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                        public class RemovedBar {
+                                        public RemovedBar() { throw new RuntimeException("Stub!"); }
+                                        public void method() { throw new RuntimeException("Stub!"); }
+                                        }
+                                    """
+                                ),
+                            ),
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.FINALIZE_FOO_BAR_APIS,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    ctor public Foo();
+                                  }
+                                }
+                            """,
+                        expectedRemovedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    method public void removedPublicApi();
+                                  }
+                                  public class RemovedBar {
+                                    ctor public RemovedBar();
+                                    method public void method();
+                                  }
+                                }
+                            """,
+                        expectedStubPaths =
+                            arrayOf(
+                                "test/pkg/Foo.java",
+                            ),
+                        expectedStubFiles =
+                            arrayOf(
+                                java(
+                                    """
+                                        package test.pkg;
+                                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                        public class Foo {
+                                        public Foo() { throw new RuntimeException("Stub!"); }
+                                        }
+                                    """
+                                ),
+                            ),
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    ctor public Foo();
+                                    method public void removedPublicApi();
+                                  }
+                                  public class RemovedBar {
+                                    ctor public RemovedBar();
+                                    method public void method();
+                                  }
+                                }
+                            """,
+                        expectedRemovedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubPaths =
+                            arrayOf(
+                                "test/pkg/Foo.java",
+                                "test/pkg/RemovedBar.java",
+                            ),
+                        expectedStubFiles =
+                            arrayOf(
+                                java(
+                                    """
+                                        package test.pkg;
+                                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                        public class Foo {
+                                        public Foo() { throw new RuntimeException("Stub!"); }
+                                        public void removedPublicApi() { throw new RuntimeException("Stub!"); }
+                                        }
+                                    """
+                                ),
+                                java(
+                                    """
+                                        package test.pkg;
+                                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                        public class RemovedBar {
+                                        public RemovedBar() { throw new RuntimeException("Stub!"); }
+                                        public void method() { throw new RuntimeException("Stub!"); }
+                                        }
+                                    """
+                                ),
+                            ),
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    method @ForRemoval @FlaggedApi("test.pkg.flags.foo_bar") public void removedSystemApi();
+                                  }
+                                }
+                            """,
+                        expectedRemovedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubPaths =
+                            arrayOf(
+                                "test/pkg/Foo.java",
+                                "test/pkg/RemovedBar.java",
+                            ),
+                        expectedStubFiles =
+                            arrayOf(
+                                java(
+                                    """
+                                        package test.pkg;
+                                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                        public class Foo {
+                                        public Foo() { throw new RuntimeException("Stub!"); }
+                                        public void removedPublicApi() { throw new RuntimeException("Stub!"); }
+                                        public void removedSystemApi() { throw new RuntimeException("Stub!"); }
+                                        }
+                                    """
+                                ),
+                                java(
+                                    """
+                                        package test.pkg;
+                                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                        public class RemovedBar {
+                                        public RemovedBar() { throw new RuntimeException("Stub!"); }
+                                        public void method() { throw new RuntimeException("Stub!"); }
+                                        }
+                                    """
+                                ),
+                            ),
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.FINALIZE_FOO_BAR_APIS,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedRemovedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    method public void removedSystemApi();
+                                  }
+                                }
+                            """,
+                        expectedStubPaths =
+                            arrayOf(
+                                "test/pkg/Foo.java",
+                            ),
+                        expectedStubFiles =
+                            arrayOf(
+                                java(
+                                    """
+                                        package test.pkg;
+                                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                        public class Foo {
+                                        public Foo() { throw new RuntimeException("Stub!"); }
+                                        }
+                                    """
+                                ),
+                            ),
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    method public void removedSystemApi();
+                                  }
+                                }
+                            """,
+                        expectedRemovedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubPaths =
+                            arrayOf(
+                                "test/pkg/Foo.java",
+                                "test/pkg/RemovedBar.java",
+                            ),
+                        expectedStubFiles =
+                            arrayOf(
+                                java(
+                                    """
+                                        package test.pkg;
+                                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                        public class Foo {
+                                        public Foo() { throw new RuntimeException("Stub!"); }
+                                        public void removedPublicApi() { throw new RuntimeException("Stub!"); }
+                                        public void removedSystemApi() { throw new RuntimeException("Stub!"); }
+                                        }
+                                    """
+                                ),
+                                java(
+                                    """
+                                        package test.pkg;
+                                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                                        public class RemovedBar {
+                                        public RemovedBar() { throw new RuntimeException("Stub!"); }
+                                        public void method() { throw new RuntimeException("Stub!"); }
+                                        }
+                                    """
+                                ),
+                            ),
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `Test conditional doc references to FlaggedApi items`() {
+        val stubsWithFlaggedApis =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        /**
+                         * Existing method. {@link test.pkg.NewReplacement NewReplacement} and {@link #NEW_CONSTANT}
+                         * @see test.pkg.NewReplacement NewReplacement
+                         */
+                        public void existingMethod() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int NEW_CONSTANT = 1;
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public class NewReplacement {
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public NewReplacement() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        val stubsWithoutFlaggedApis =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        /** Existing method. */
+                        public void existingMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class NewReplacement {}
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    public class Foo {
+                        /**
+                         * Existing method. {@if (flag(Flags.FLAG_FOO_BAR)) {{@link NewReplacement} and {@link #NEW_CONSTANT}}}
+                         *
+                         * @if (flag(Flags.FLAG_FOO_BAR)) {
+                         *     :@see NewReplacement
+                         * }
+                         */
+                        public void existingMethod() {}
+
+                        @FlaggedApi(Flags.FLAG_FOO_BAR)
+                        public static final int NEW_CONSTANT = 1;
+                    }
+                """
+            ),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Foo {
+                                ctor public Foo();
+                                method public void existingMethod();
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    ctor public Foo();
+                                    method public void existingMethod();
+                                    field @FlaggedApi("test.pkg.flags.foo_bar") public static final int NEW_CONSTANT = 1; // 0x1
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class NewReplacement {
+                                    ctor public NewReplacement();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = stubsWithFlaggedApis,
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    ctor public Foo();
+                                    method public void existingMethod();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubFiles = stubsWithFlaggedApis,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
+                    ),
+                    Expectations(
+                        Surface.MODULE_LIB,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubFiles = stubsWithFlaggedApis,
+                    ),
+                    Expectations(
+                        Surface.MODULE_LIB,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `Test newly deprecated doc references to FlaggedApi items`() {
+        val stubsWithFlaggedApis =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        /**
+                         * Existing method.
+                         * @deprecated Use {@link test.pkg.NewReplacement NewReplacement} and {@link #NEW_CONSTANT} instead.
+                         */
+                        @Deprecated
+                        public void oldMethod() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int NEW_CONSTANT = 1;
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public class NewReplacement {
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public NewReplacement() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        val stubsWithoutFlaggedApis =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        /** Existing method. */
+                        public void oldMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class NewReplacement {}
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    public class Foo {
+                        /**
+                         * Existing method.
+                         *
+                         * @deprecated Use {@link NewReplacement} and {@link #NEW_CONSTANT} instead.
+                         */
+                        @FlaggedApi(Flags.FLAG_FOO_BAR)
+                        @Deprecated
+                        public void oldMethod() {}
+
+                        @FlaggedApi(Flags.FLAG_FOO_BAR)
+                        public static final int NEW_CONSTANT = 1;
+                    }
+                """
+            ),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Foo {
+                                ctor public Foo();
+                                method public void oldMethod();
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    ctor public Foo();
+                                    method @Deprecated @FlaggedApi("test.pkg.flags.foo_bar") public void oldMethod();
+                                    field @FlaggedApi("test.pkg.flags.foo_bar") public static final int NEW_CONSTANT = 1; // 0x1
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class NewReplacement {
+                                    ctor public NewReplacement();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = stubsWithFlaggedApis,
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    ctor public Foo();
+                                    method public void oldMethod();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubFiles = stubsWithFlaggedApis,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
+                    ),
+                    Expectations(
+                        Surface.MODULE_LIB,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubFiles = stubsWithFlaggedApis,
+                    ),
+                    Expectations(
+                        Surface.MODULE_LIB,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                            """,
+                        expectedStubFiles = stubsWithoutFlaggedApis,
+                    ),
+                ),
+        )
+    }
+
+    /**
+     * Verify that when a previously released class's `@FlaggedApi`-guarded superclass or interface
+     * change is reverted, unannotated overrides of methods declared only on the reverted supertypes
+     * are also hidden rather than left behind on the reverted class, and `public` classes whose
+     * `@SystemApi` superclass is reverted are not emitted in the `system` delta signature file.
+     */
+    @Test
+    fun `Test that reverting superclass and interface changes hides overrides of reverted supertypes`() {
+        val publicStubsKeepAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class AddedInterface implements java.lang.AutoCloseable {
+                        public AddedInterface() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class ChangedSuper extends test.pkg.NewSuper {
+                        public ChangedSuper() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class NewSuper extends test.pkg.OldSuper {
+                        public NewSuper() { throw new RuntimeException("Stub!"); }
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class OldSuper {
+                        public OldSuper() { throw new RuntimeException("Stub!"); }
+                        public void oldMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicAddingSystemSuper {
+                        public PublicAddingSystemSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicKeepingSystemSuperRevertingInterface implements java.lang.AutoCloseable {
+                        public PublicKeepingSystemSuperRevertingInterface() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        val publicStubsRevertAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class AddedInterface {
+                        public AddedInterface() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class ChangedSuper extends test.pkg.OldSuper {
+                        public ChangedSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class NewSuper extends test.pkg.OldSuper {
+                        public NewSuper() { throw new RuntimeException("Stub!"); }
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class OldSuper {
+                        public OldSuper() { throw new RuntimeException("Stub!"); }
+                        public void oldMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicAddingSystemSuper {
+                        public PublicAddingSystemSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicKeepingSystemSuperRevertingInterface {
+                        public PublicKeepingSystemSuperRevertingInterface() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        val systemStubsKeepAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class AddedInterface implements java.lang.AutoCloseable {
+                        public AddedInterface() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class ChangedSuper extends test.pkg.NewSuper {
+                        public ChangedSuper() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class NewSuper extends test.pkg.OldSuper {
+                        public NewSuper() { throw new RuntimeException("Stub!"); }
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class OldSuper {
+                        public OldSuper() { throw new RuntimeException("Stub!"); }
+                        public void oldMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicAddingSystemSuper extends test.pkg.SystemSuper {
+                        public PublicAddingSystemSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicKeepingSystemSuperRevertingInterface extends test.pkg.SystemSuper implements java.lang.AutoCloseable {
+                        public PublicKeepingSystemSuperRevertingInterface() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class SystemAddedInterface implements java.lang.AutoCloseable {
+                        public SystemAddedInterface() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void close() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class SystemSuper {
+                        public SystemSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        val systemStubsRevertAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class AddedInterface {
+                        public AddedInterface() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class ChangedSuper extends test.pkg.OldSuper {
+                        public ChangedSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class NewSuper extends test.pkg.OldSuper {
+                        public NewSuper() { throw new RuntimeException("Stub!"); }
+                        public void newSuperMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class OldSuper {
+                        public OldSuper() { throw new RuntimeException("Stub!"); }
+                        public void oldMethod() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicAddingSystemSuper {
+                        public PublicAddingSystemSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class PublicKeepingSystemSuperRevertingInterface extends test.pkg.SystemSuper {
+                        public PublicKeepingSystemSuperRevertingInterface() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class SystemAddedInterface {
+                        public SystemAddedInterface() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class SystemSuper {
+                        public SystemSuper() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    public class OldSuper {
+                        public OldSuper() {}
+                        public void oldMethod() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    public class NewSuper extends OldSuper {
+                        public NewSuper() {}
+                        public void newSuperMethod() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.SystemApi;
+
+                    @SystemApi
+                    public class SystemSuper {
+                        @SystemApi
+                        public SystemSuper() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class AddedInterface implements AutoCloseable {
+                        public AddedInterface() {}
+
+                        @Override
+                        public void close() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class ChangedSuper extends NewSuper {
+                        public ChangedSuper() {}
+
+                        @Override
+                        public void newSuperMethod() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class PublicAddingSystemSuper extends SystemSuper {
+                        public PublicAddingSystemSuper() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class PublicKeepingSystemSuperRevertingInterface extends SystemSuper implements AutoCloseable {
+                        public PublicKeepingSystemSuperRevertingInterface() {}
+
+                        @Override
+                        public void close() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import android.annotation.SystemApi;
+                    import test.pkg.flags.Flags;
+
+                    @SystemApi
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class SystemAddedInterface implements AutoCloseable {
+                        @SystemApi
+                        public SystemAddedInterface() {}
+
+                        @Override
+                        public void close() {}
+                    }
+                """
+            ),
+            extraArguments = hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class AddedInterface {
+                                ctor public AddedInterface();
+                              }
+                              public class ChangedSuper extends test.pkg.OldSuper {
+                                ctor public ChangedSuper();
+                              }
+                              public class NewSuper extends test.pkg.OldSuper {
+                                ctor public NewSuper();
+                                method public void newSuperMethod();
+                              }
+                              public class OldSuper {
+                                ctor public OldSuper();
+                                method public void oldMethod();
+                              }
+                              public class PublicAddingSystemSuper {
+                                ctor public PublicAddingSystemSuper();
+                              }
+                              public class PublicKeepingSystemSuperRevertingInterface {
+                                ctor public PublicKeepingSystemSuperRevertingInterface();
+                              }
+                            }
+                        """,
+                    Surface.SYSTEM to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class PublicKeepingSystemSuperRevertingInterface extends test.pkg.SystemSuper {
+                              }
+                              public class SystemAddedInterface {
+                                ctor public SystemAddedInterface();
+                              }
+                              public class SystemSuper {
+                                ctor public SystemSuper();
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class AddedInterface implements java.lang.AutoCloseable {
+                                    ctor public AddedInterface();
+                                    method public void close();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class ChangedSuper extends test.pkg.NewSuper {
+                                    ctor public ChangedSuper();
+                                  }
+                                  public class NewSuper extends test.pkg.OldSuper {
+                                    ctor public NewSuper();
+                                    method public void newSuperMethod();
+                                  }
+                                  public class OldSuper {
+                                    ctor public OldSuper();
+                                    method public void oldMethod();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class PublicAddingSystemSuper {
+                                    ctor public PublicAddingSystemSuper();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class PublicKeepingSystemSuperRevertingInterface implements java.lang.AutoCloseable {
+                                    ctor public PublicKeepingSystemSuperRevertingInterface();
+                                    method public void close();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = publicStubsKeepAll,
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class AddedInterface {
+                                    ctor public AddedInterface();
+                                  }
+                                  public class ChangedSuper extends test.pkg.OldSuper {
+                                    ctor public ChangedSuper();
+                                  }
+                                  public class NewSuper extends test.pkg.OldSuper {
+                                    ctor public NewSuper();
+                                    method public void newSuperMethod();
+                                  }
+                                  public class OldSuper {
+                                    ctor public OldSuper();
+                                    method public void oldMethod();
+                                  }
+                                  public class PublicAddingSystemSuper {
+                                    ctor public PublicAddingSystemSuper();
+                                  }
+                                  public class PublicKeepingSystemSuperRevertingInterface {
+                                    ctor public PublicKeepingSystemSuperRevertingInterface();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = publicStubsRevertAll,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class PublicAddingSystemSuper extends test.pkg.SystemSuper {
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class PublicKeepingSystemSuperRevertingInterface extends test.pkg.SystemSuper implements java.lang.AutoCloseable {
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class SystemAddedInterface implements java.lang.AutoCloseable {
+                                    ctor public SystemAddedInterface();
+                                    method public void close();
+                                  }
+                                  public class SystemSuper {
+                                    ctor public SystemSuper();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = systemStubsKeepAll,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class PublicKeepingSystemSuperRevertingInterface extends test.pkg.SystemSuper {
+                                  }
+                                  public class SystemAddedInterface {
+                                    ctor public SystemAddedInterface();
+                                  }
+                                  public class SystemSuper {
+                                    ctor public SystemSuper();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = systemStubsRevertAll,
+                    ),
+                ),
+        )
+    }
+
+    /**
+     * Verify that a previously released class or member annotated with `@FlaggedApi` (directly or
+     * inherited from its enclosing class) can reference newly added `@FlaggedApi` supertypes, type
+     * parameter bounds, field/method types, and exception types without false `HiddenSuperclass` or
+     * `ReferencesHidden` diagnostics when the flag is kept or reverted.
+     */
+    @Test
+    fun `Test that previously released FlaggedApi class can reference flagged supertypes and type bounds`() {
+        val stubsKeepAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo<T extends test.pkg.NewInterface> implements test.pkg.NewInterface {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        public void accept(java.util.List<test.pkg.NewInterface> items) { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class MemberHost {
+                        public MemberHost() { throw new RuntimeException("Stub!"); }
+                        public <U extends java.util.List<test.pkg.NewInterface>> void process(U list) { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public interface NewInterface {
+                        }
+                    """
+                ),
+            )
+
+        val stubsRevertAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        public void accept(java.util.List items) { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class MemberHost {
+                        public MemberHost() { throw new RuntimeException("Stub!"); }
+                        public <U extends java.util.List> void process(U list) { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+            )
+
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public interface NewInterface {}
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import java.util.List;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class Foo<T extends NewInterface> implements NewInterface {
+                        public Foo() {}
+                        public void accept(List<NewInterface> items) {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import java.util.List;
+                    import test.pkg.flags.Flags;
+
+                    public class MemberHost {
+                        public MemberHost() {}
+
+                        @FlaggedApi(Flags.FLAG_FOO_BAR)
+                        public <U extends List<NewInterface>> void process(U list) {}
+                    }
+                """
+            ),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Foo {
+                                ctor public Foo();
+                                method public void accept(java.util.List);
+                              }
+                              public class MemberHost {
+                                ctor public MemberHost();
+                                method public <U extends java.util.List> void process(U);
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class Foo<T extends test.pkg.NewInterface> implements test.pkg.NewInterface {
+                                    ctor public Foo();
+                                    method public void accept(java.util.List<test.pkg.NewInterface>);
+                                  }
+                                  public class MemberHost {
+                                    ctor public MemberHost();
+                                    method @FlaggedApi("test.pkg.flags.foo_bar") public <U extends java.util.List<test.pkg.NewInterface>> void process(U);
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public interface NewInterface {
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = stubsKeepAll,
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo {
+                                    ctor public Foo();
+                                    method public void accept(java.util.List);
+                                  }
+                                  public class MemberHost {
+                                    ctor public MemberHost();
+                                    method public <U extends java.util.List> void process(U);
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = stubsRevertAll,
+                    ),
+                ),
+        )
+    }
+
+    /**
+     * Verify that pulling a constant field, an interface `default` method, or a `@SystemApi` method
+     * up into supertypes behind a `@FlaggedApi` restores those members onto the subclass when the
+     * flag is reverted across base and delta API surfaces.
+     */
+    @Test
+    fun `Test that pulling constant field and interface default method up into supertypes can be reverted`() {
+        val publicStubsKeepAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Bar {
+                        public Bar() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int CONST = 1;
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo extends test.pkg.Bar implements test.pkg.NewHelper {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public interface NewHelper {
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public default void helperMethod() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int HELPER_CONST = 2;
+                        }
+                    """
+                ),
+            )
+
+        val publicStubsRevertAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Bar {
+                        public Bar() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo extends test.pkg.Bar {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        public void helperMethod() { throw new RuntimeException("Stub!"); }
+                        public static final int CONST = 1;
+                        public static final int HELPER_CONST = 2;
+                        }
+                    """
+                ),
+            )
+
+        val systemStubsRevertAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Bar {
+                        public Bar() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Foo extends test.pkg.Bar {
+                        public Foo() { throw new RuntimeException("Stub!"); }
+                        public void helperMethod() { throw new RuntimeException("Stub!"); }
+                        public void systemMethod() { throw new RuntimeException("Stub!"); }
+                        public static final int CONST = 1;
+                        public static final int HELPER_CONST = 2;
+                        }
+                    """
+                ),
+            )
+
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import android.annotation.SystemApi;
+                    import test.pkg.flags.Flags;
+
+                    public class Bar {
+                        public Bar() {}
+
+                        @FlaggedApi(Flags.FLAG_FOO_BAR)
+                        public static final int CONST = 1;
+
+                        @SystemApi
+                        @FlaggedApi(Flags.FLAG_FOO_BAR)
+                        public void systemMethod() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public interface NewHelper {
+                        int HELPER_CONST = 2;
+                        default void helperMethod() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class Foo extends Bar implements NewHelper {
+                        public Foo() {}
+                    }
+                """
+            ),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Bar {
+                                ctor public Bar();
+                              }
+                              public class Foo extends test.pkg.Bar {
+                                ctor public Foo();
+                                method public void helperMethod();
+                                field public static final int CONST = 1; // 0x1
+                                field public static final int HELPER_CONST = 2; // 0x2
+                              }
+                            }
+                        """,
+                    Surface.SYSTEM to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Foo extends test.pkg.Bar {
+                                method public void systemMethod();
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Bar {
+                                    ctor public Bar();
+                                    field @FlaggedApi("test.pkg.flags.foo_bar") public static final int CONST = 1; // 0x1
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class Foo extends test.pkg.Bar implements test.pkg.NewHelper {
+                                    ctor public Foo();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public interface NewHelper {
+                                    method public default void helperMethod();
+                                    field public static final int HELPER_CONST = 2; // 0x2
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = publicStubsKeepAll,
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Bar {
+                                    ctor public Bar();
+                                  }
+                                  public class Foo extends test.pkg.Bar {
+                                    ctor public Foo();
+                                    method public void helperMethod();
+                                    field public static final int CONST = 1; // 0x1
+                                    field public static final int HELPER_CONST = 2; // 0x2
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = publicStubsRevertAll,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Bar {
+                                    method @FlaggedApi("test.pkg.flags.foo_bar") public void systemMethod();
+                                  }
+                                }
+                            """,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class Foo extends test.pkg.Bar {
+                                    method public void systemMethod();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = systemStubsRevertAll,
+                    ),
+                ),
+        )
+    }
+
+    /**
+     * Verify that an unflagged override on a subclass (both `public` and `@SystemApi`) is not
+     * elided from the reverted signature file when the superclass's `@FlaggedApi` addition of the
+     * interface declaring that `default` method is reverted.
+     */
+    @Test
+    fun `Test that unflagged subclass override is not elided when superclass interface is reverted`() {
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    public interface ExistingDefaultInterface {
+                        default void foo() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class Super implements ExistingDefaultInterface {
+                        public Super() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    public class Sub extends Super {
+                        public Sub() {}
+
+                        @Override
+                        public void foo() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.SystemApi;
+
+                    @SystemApi
+                    public class SystemSub extends Super {
+                        @SystemApi
+                        public SystemSub() {}
+
+                        @Override
+                        public void foo() {}
+                    }
+                """
+            ),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public interface ExistingDefaultInterface {
+                                method public default void foo();
+                              }
+                              public class Sub extends test.pkg.Super {
+                                ctor public Sub();
+                                method public void foo();
+                              }
+                              public class Super {
+                                ctor public Super();
+                              }
+                            }
+                        """,
+                    Surface.SYSTEM to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class SystemSub extends test.pkg.Super {
+                                ctor public SystemSub();
+                                method public void foo();
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public interface ExistingDefaultInterface {
+                                    method public default void foo();
+                                  }
+                                  public class Sub extends test.pkg.Super {
+                                    ctor public Sub();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class Super implements test.pkg.ExistingDefaultInterface {
+                                    ctor public Super();
+                                  }
+                                }
+                            """,
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public interface ExistingDefaultInterface {
+                                    method public default void foo();
+                                  }
+                                  public class Sub extends test.pkg.Super {
+                                    ctor public Sub();
+                                    method public void foo();
+                                  }
+                                  public class Super {
+                                    ctor public Super();
+                                  }
+                                }
+                            """,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class SystemSub extends test.pkg.Super {
+                                    ctor public SystemSub();
+                                  }
+                                }
+                            """,
+                    ),
+                    Expectations(
+                        Surface.SYSTEM,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public class SystemSub extends test.pkg.Super {
+                                    ctor public SystemSub();
+                                    method public void foo();
+                                  }
+                                }
+                            """,
+                    ),
+                ),
+        )
+    }
+
+    /**
+     * Verify that when a class's `@FlaggedApi` superclass or superinterface change is reverted,
+     * `HiddenAspectsInheritor` traverses the effective post-revert hierarchy rather than leaking
+     * constants, concrete methods, or interfaces from hidden or reverted supertypes onto reverted
+     * subclasses.
+     */
+    @Test
+    fun `Test that reverting supertypes does not inherit unreleased members from hidden or reverted supertypes`() {
+        val publicStubsKeepAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public abstract class Child extends test.pkg.RevertedMid implements test.pkg.PublicInterface {
+                        public Child() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class GrandParent {
+                        public GrandParent() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Parent implements test.pkg.PublicInterface, test.pkg.RevertedInterface {
+                        public Parent() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void action() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int HIDDEN_SUPER_CONST = 10;
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public interface PublicInterface {
+                        public void action();
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public interface RevertedInterface {
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int UNRELEASED_ITF_CONST = 20;
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public class RevertedMid extends test.pkg.GrandParent implements test.pkg.PublicInterface {
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public RevertedMid() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar")
+                        public void action() { throw new RuntimeException("Stub!"); }
+                        @$ANDROID_REQUIRES_FLAG("test.pkg.flags.foo_bar") public static final int REVERTED_MID_CONST = 30;
+                        }
+                    """
+                ),
+            )
+
+        val publicStubsRevertAll =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public abstract class Child extends test.pkg.GrandParent implements test.pkg.PublicInterface {
+                        public Child() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class GrandParent {
+                        public GrandParent() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public class Parent {
+                        public Parent() { throw new RuntimeException("Stub!"); }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @SuppressWarnings({"unchecked", "deprecation", "all"})
+                        public interface PublicInterface {
+                        public void action();
+                        }
+                    """
+                ),
+            )
+
+        checkFlaggedApis(
+            java(
+                """
+                    package test.pkg;
+
+                    public interface PublicInterface {
+                        void action();
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    class HiddenHelper implements PublicInterface {
+                        public static final int HIDDEN_SUPER_CONST = 10;
+
+                        @Override
+                        public void action() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public interface RevertedInterface {
+                        int UNRELEASED_ITF_CONST = 20;
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class Parent extends HiddenHelper implements RevertedInterface {
+                        public Parent() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    public class GrandParent {
+                        public GrandParent() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public class RevertedMid extends GrandParent implements PublicInterface {
+                        public RevertedMid() {}
+
+                        public static final int REVERTED_MID_CONST = 30;
+
+                        @Override
+                        public void action() {}
+                    }
+                """
+            ),
+            java(
+                """
+                    package test.pkg;
+
+                    import android.annotation.FlaggedApi;
+                    import test.pkg.flags.Flags;
+
+                    @FlaggedApi(Flags.FLAG_FOO_BAR)
+                    public abstract class Child extends RevertedMid implements PublicInterface {
+                        public Child() {}
+                    }
+                """
+            ),
+            previouslyReleasedApi =
+                mapOf(
+                    Surface.PUBLIC to
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public abstract class Child extends test.pkg.GrandParent implements test.pkg.PublicInterface {
+                                ctor public Child();
+                              }
+                              public class GrandParent {
+                                ctor public GrandParent();
+                              }
+                              public class Parent {
+                                ctor public Parent();
+                              }
+                              public interface PublicInterface {
+                                method public void action();
+                              }
+                            }
+                        """,
+                ),
+            expectationsList =
+                listOf(
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.KEEP_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public abstract class Child extends test.pkg.RevertedMid implements test.pkg.PublicInterface {
+                                    ctor public Child();
+                                  }
+                                  public class GrandParent {
+                                    ctor public GrandParent();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class Parent implements test.pkg.PublicInterface test.pkg.RevertedInterface {
+                                    ctor public Parent();
+                                    method public void action();
+                                    field public static final int HIDDEN_SUPER_CONST = 10; // 0xa
+                                  }
+                                  public interface PublicInterface {
+                                    method public void action();
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public interface RevertedInterface {
+                                    field public static final int UNRELEASED_ITF_CONST = 20; // 0x14
+                                  }
+                                  @FlaggedApi("test.pkg.flags.foo_bar") public class RevertedMid extends test.pkg.GrandParent implements test.pkg.PublicInterface {
+                                    ctor public RevertedMid();
+                                    method public void action();
+                                    field public static final int REVERTED_MID_CONST = 30; // 0x1e
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = publicStubsKeepAll,
+                    ),
+                    Expectations(
+                        Surface.PUBLIC,
+                        Flagged.REVERT_ALL,
+                        expectedApiSignature =
+                            """
+                                // Signature format: 2.0
+                                package test.pkg {
+                                  public abstract class Child extends test.pkg.GrandParent implements test.pkg.PublicInterface {
+                                    ctor public Child();
+                                  }
+                                  public class GrandParent {
+                                    ctor public GrandParent();
+                                  }
+                                  public class Parent {
+                                    ctor public Parent();
+                                  }
+                                  public interface PublicInterface {
+                                    method public void action();
+                                  }
+                                }
+                            """,
+                        expectedStubFiles = publicStubsRevertAll,
                     ),
                 ),
         )

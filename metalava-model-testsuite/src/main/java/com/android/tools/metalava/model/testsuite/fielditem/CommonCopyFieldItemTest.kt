@@ -21,19 +21,43 @@ import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.SupportedInputFormats
-import com.android.tools.metalava.model.testsuite.memberitem.CommonCopyMemberItemTest
+import com.android.tools.metalava.model.testsuite.memberitem.CommonCopyInheritableItemTest
 import com.android.tools.metalava.testing.java
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.Test
 
 /** Common tests for [FieldItem.duplicate]. */
-class CommonCopyFieldItemTest : CommonCopyMemberItemTest<FieldItem>() {
+class CommonCopyFieldItemTest : CommonCopyInheritableItemTest<FieldItem>() {
 
     override fun getMember(sourceClassItem: ClassItem) = sourceClassItem.assertField("field")
 
     override fun copyMember(sourceMemberItem: FieldItem, targetClassItem: ClassItem) =
         sourceMemberItem.duplicate(targetClassItem)
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `test duplicate creates item in same codebase as target class`() {
+        checkDuplicateUsesTargetCodebase(
+            sourceFile =
+                java(
+                    """
+                        package test.pkg;
+                        public class Source {
+                            public int field;
+                        }
+                    """
+                ),
+            targetFile =
+                java(
+                    """
+                        package test.pkg;
+                        public class Target {
+                        }
+                    """
+                ),
+        )
+    }
 
     @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
@@ -75,8 +99,8 @@ class CommonCopyFieldItemTest : CommonCopyMemberItemTest<FieldItem>() {
             ),
         ) {
             // Make sure that the visibility level is public.
-            assertEquals(VisibilityLevel.PUBLIC, sourceMemberItem.modifiers.getVisibilityLevel())
-            assertEquals(VisibilityLevel.PUBLIC, copiedMemberItem.modifiers.getVisibilityLevel())
+            assertEquals(VisibilityLevel.PUBLIC, sourceMemberItem.modifiers.visibilityLevel)
+            assertEquals(VisibilityLevel.PUBLIC, copiedMemberItem.modifiers.visibilityLevel)
         }
     }
 
@@ -120,8 +144,8 @@ class CommonCopyFieldItemTest : CommonCopyMemberItemTest<FieldItem>() {
             ),
         ) {
             // Make sure that the static modifier is copied from an interface field to a class.
-            assertTrue(sourceMemberItem.modifiers.isStatic())
-            assertTrue(copiedMemberItem.modifiers.isStatic())
+            assertTrue(sourceMemberItem.modifiers.isStatic)
+            assertTrue(copiedMemberItem.modifiers.isStatic)
         }
     }
 
@@ -151,8 +175,8 @@ class CommonCopyFieldItemTest : CommonCopyMemberItemTest<FieldItem>() {
             ),
         ) {
             // Make sure that the static modifier is copied from an interface field to a class.
-            assertTrue(sourceMemberItem.modifiers.isStatic())
-            assertTrue(copiedMemberItem.modifiers.isStatic())
+            assertTrue(sourceMemberItem.modifiers.isStatic)
+            assertTrue(copiedMemberItem.modifiers.isStatic)
         }
     }
 
@@ -311,6 +335,30 @@ class CommonCopyFieldItemTest : CommonCopyMemberItemTest<FieldItem>() {
             // Make sure that the copied member is deprecated as its explicitly deprecated status is
             // copied.
             copiedMemberItem.assertExplicitlyDeprecated()
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE)
+    @Test
+    fun `test duplicate preserves selected api variants`() {
+        runCopyTest(
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Source {
+                            field public int field;
+                          }
+                          public class Target extends test.pkg.Source {
+                          }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            sourceMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
+            copiedMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
         }
     }
 }

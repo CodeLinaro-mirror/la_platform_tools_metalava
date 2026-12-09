@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiClassKind
 import com.android.tools.metalava.model.ModifierFlags.Companion.FINAL
 import com.android.tools.metalava.model.ModifierFlags.Companion.STATIC
 
@@ -24,6 +25,7 @@ import com.android.tools.metalava.model.ModifierFlags.Companion.STATIC
  *
  * Corresponds to similarly named values in [javax.lang.model.element.ElementKind].
  *
+ * @param apiClassKind the corresponding public [ApiClassKind] constant.
  * @param description the description of this [ClassKind] that can be used in issue messages.
  * @param supportsInitializerBlock `true` if the class kind supports initializer blocks, e.g. `{
  *   field = 0; }` or `static { FIELD = 0; }`.
@@ -49,6 +51,7 @@ import com.android.tools.metalava.model.ModifierFlags.Companion.STATIC
  *   `0.inv()`, i.e. allowing all flags.
  */
 enum class ClassKind(
+    val apiClassKind: ApiClassKind,
     val description: String,
     val supportsInitializerBlock: Boolean,
     val signatureKeyword: String,
@@ -64,6 +67,7 @@ enum class ClassKind(
 ) {
     /** An interface. */
     INTERFACE(
+        apiClassKind = ApiClassKind.INTERFACE,
         description = "interface",
         supportsInitializerBlock = false,
         signatureKeyword = "interface",
@@ -77,6 +81,7 @@ enum class ClassKind(
 
     /** An enum class. */
     ENUM(
+        apiClassKind = ApiClassKind.ENUM,
         description = "enum class",
         supportsInitializerBlock = true,
         signatureKeyword = "enum",
@@ -94,6 +99,7 @@ enum class ClassKind(
 
     /** An annotation class. */
     ANNOTATION_TYPE(
+        apiClassKind = ApiClassKind.ANNOTATION_TYPE,
         description = "annotation class",
         supportsInitializerBlock = false,
         signatureKeyword = "@interface",
@@ -109,6 +115,7 @@ enum class ClassKind(
 
     /** A normal class. */
     CLASS(
+        apiClassKind = ApiClassKind.CLASS,
         description = "class",
         supportsInitializerBlock = true,
         signatureKeyword = "class",
@@ -120,6 +127,7 @@ enum class ClassKind(
 
     /** A java record class */
     RECORD(
+        apiClassKind = ApiClassKind.RECORD,
         description = "record class",
         supportsInitializerBlock = false,
         signatureKeyword = "record",
@@ -133,6 +141,7 @@ enum class ClassKind(
 
     /** A typealias */
     TYPEALIAS(
+        apiClassKind = ApiClassKind.TYPEALIAS,
         description = "typealias",
         supportsInitializerBlock = false,
         signatureKeyword = "typealias",
@@ -154,14 +163,24 @@ enum class ClassKind(
         }
     }
 
-    companion object {
-        /** Map from [ClassKind.signatureKeyword] to [ClassKind]. */
-        private val bySignatureKeyword = ClassKind.entries.associateBy { it.signatureKeyword }
-
-        /**
-         * Get the [ClassKind] whose [ClassKind.signatureKeyword] is equal to [keyword] or `null` if
-         * none could be found.
-         */
-        fun bySignatureKeyword(keyword: String) = bySignatureKeyword[keyword]
-    }
+    /**
+     * Get the implicit super class [ClassTypeItem] for a class of this [ClassKind] with
+     * [qualifiedName] and optional [containingClass].
+     */
+    fun implicitSuperClassType(
+        qualifiedName: String,
+        containingClass: ClassItem?,
+    ): ClassTypeItem? =
+        if (this == ENUM) {
+            val enumType =
+                TypeItem.createClassType(
+                    modifiers = TypeModifiers.emptyPlatformModifiers,
+                    qualifiedName = qualifiedName,
+                    arguments = emptyList(),
+                    outerClassType = containingClass?.type?.substitute(arguments = emptyList()),
+                )
+            implicitSuperClassType?.substitute(arguments = listOf(enumType))
+        } else {
+            implicitSuperClassType
+        }
 }

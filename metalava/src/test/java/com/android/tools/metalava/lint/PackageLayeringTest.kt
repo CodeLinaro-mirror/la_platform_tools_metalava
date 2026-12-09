@@ -17,7 +17,6 @@
 package com.android.tools.metalava.lint
 
 import com.android.tools.metalava.DriverTest
-import com.android.tools.metalava.cli.common.ARG_HIDE
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
 import org.junit.Test
@@ -27,9 +26,13 @@ class PackageLayeringTest : DriverTest() {
     @Test
     fun `Check package layering`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             // Ignore other issues.
-            extraArguments = arrayOf(ARG_HIDE, "ArrayReturn"),
+            extraArguments =
+                hiddenIssues(
+                    ApiLintIssues.ARRAY_RETURN,
+                ),
             expectedIssues =
                 """
                     src/android/content/MyClass1.java:12: warning: Field type `android.view.View` violates package layering: nothing in `package android.content` should depend on `package android.view` [PackageLayering]

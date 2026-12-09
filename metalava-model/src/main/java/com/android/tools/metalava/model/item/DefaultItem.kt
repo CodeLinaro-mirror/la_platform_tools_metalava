@@ -23,6 +23,7 @@ import com.android.tools.metalava.model.ModifierList
 import com.android.tools.metalava.model.MutableModifierList
 import com.android.tools.metalava.model.SUPPRESS_ANNOTATIONS
 import com.android.tools.metalava.model.SourceLanguage
+import com.android.tools.metalava.model.SourcePosition
 import com.android.tools.metalava.model.value.StringValue
 import com.android.tools.metalava.reporter.FileLocation
 import java.util.concurrent.atomic.AtomicInteger
@@ -30,10 +31,28 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Base [com.android.tools.metalava.model.Item] implementation that is common to all models. */
 internal sealed class DefaultItem(
     final override val codebase: Codebase,
-    final override val fileLocation: FileLocation,
+    final override val fileLocationSource: FileLocationSource,
+    final override val sourcePosition: SourcePosition,
     final override val sourceLanguage: SourceLanguage,
     modifiers: BaseModifierList,
 ) : Item {
+    final override val fileLocation: FileLocation
+        get() =
+            fileLocationSource.fileLocation(sourcePosition)
+                ?: sourceFile?.fileLocation(sourcePosition)
+                ?: FileLocation.UNKNOWN
+
+    /**
+     * Get the [FileLocationSource] to pass when duplicating this [DefaultItem] into another
+     * container whose [sourceFile] may differ from this item's [sourceFile].
+     */
+    protected fun duplicateFileLocationSource(): FileLocationSource =
+        if (fileLocationSource == FileLocationSource.NONE) {
+            FileLocationSource.fromSourceFile(sourceFile)
+        } else {
+            fileLocationSource
+        }
+
     /**
      * The immutable [modifiers].
      *
@@ -53,9 +72,9 @@ internal sealed class DefaultItem(
     final override val sortingRank: Int = nextRank.getAndIncrement()
 
     final override val originallyDeprecated
-        // Delegate to the [ModifierList.isDeprecated] method so that changes to that will affect
+        // Delegate to the [ModifierList.isDeprecated] property so that changes to that will affect
         // the value of this and [Item.effectivelyDeprecated] which delegates to this.
-        get() = modifiers.isDeprecated()
+        get() = modifiers.isDeprecated
 
     override fun mutateModifiers(mutator: MutableModifierList.() -> Unit) {
         val mutable = modifiers.toMutable()
@@ -64,19 +83,19 @@ internal sealed class DefaultItem(
     }
 
     final override val isPublic: Boolean
-        get() = modifiers.isPublic()
+        get() = modifiers.isPublic
 
     final override val isProtected: Boolean
-        get() = modifiers.isProtected()
+        get() = modifiers.isProtected
 
     final override val isInternal: Boolean
-        get() = modifiers.isInternal()
+        get() = modifiers.isInternal
 
     final override val isPackagePrivate: Boolean
-        get() = modifiers.isPackagePrivate()
+        get() = modifiers.isPackagePrivate
 
     final override val isPrivate: Boolean
-        get() = modifiers.isPrivate()
+        get() = modifiers.isPrivate
 
     companion object {
         private var nextRank = AtomicInteger()
@@ -84,7 +103,7 @@ internal sealed class DefaultItem(
 
     final override fun suppressedIssues(): Set<String> {
         return buildSet {
-            for (annotation in modifiers.annotations()) {
+            for (annotation in modifiers.annotations) {
                 val annotationName = annotation.qualifiedName
                 if (annotationName in SUPPRESS_ANNOTATIONS) {
                     for (attribute in annotation.attributes) {

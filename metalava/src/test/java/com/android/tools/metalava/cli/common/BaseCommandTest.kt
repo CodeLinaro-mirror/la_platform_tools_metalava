@@ -17,16 +17,15 @@
 package com.android.tools.metalava.cli.common
 
 import com.android.tools.lint.checks.infrastructure.TestFile
-import com.android.tools.metalava.ProgressTracker
-import com.android.tools.metalava.testing.TemporaryFolderOwner
-import com.android.tools.metalava.testing.getNoopTracer
-import com.github.ajalt.clikt.core.CliktCommand
+import com.android.tools.metalava.createTraceDriver
+import com.android.tools.metalava.testing.BaseTemporaryFolderOwner
+import com.android.tools.metalava.trace
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.subcommands
 import java.io.File
 import org.junit.Assert
 import org.junit.Rule
 import org.junit.rules.ErrorCollector
-import org.junit.rules.TemporaryFolder
 
 /**
  * Base class for command related tests.
@@ -34,9 +33,9 @@ import org.junit.rules.TemporaryFolder
  * Tests that need to run command tests must extend this and call [commandTest] to configure the
  * test.
  */
-abstract class BaseCommandTest<C : CliktCommand>(
+abstract class BaseCommandTest<C : CoreCliktCommand>(
     internal val commandFactory: (ExecutionEnvironment) -> C
-) : TemporaryFolderOwner {
+) : BaseTemporaryFolderOwner() {
 
     /**
      * Collects errors during the running of the test and reports them at the end.
@@ -47,9 +46,6 @@ abstract class BaseCommandTest<C : CliktCommand>(
      * tests.
      */
     @get:Rule val errorCollector = ErrorCollector()
-
-    /** Provides access to temporary files. */
-    @get:Rule override val temporaryFolder = TemporaryFolder()
 
     /**
      * Type safe builder for configuring and running a command related test.
@@ -75,7 +71,7 @@ abstract class BaseCommandTest<C : CliktCommand>(
  * * Extension functions could also be added for groups of options that are common to a number of
  *   different sub-commands.
  */
-class CommandTestConfig<C : CliktCommand>(private val test: BaseCommandTest<C>) {
+class CommandTestConfig<C : CoreCliktCommand>(private val test: BaseCommandTest<C>) {
 
     /**
      * The args that will be passed to `Driver.`[run].
@@ -255,8 +251,18 @@ class CommandTestConfig<C : CliktCommand>(private val test: BaseCommandTest<C>) 
         exitCode = runCommand(executionEnvironment, command)
 
         // Add checks of the expected stderr and stdout at the head of the list of verifiers.
-        verify(0) { Assert.assertEquals(expectedStderr, test.cleanupString(stderr.toString())) }
-        verify(1) { Assert.assertEquals(expectedStdout, test.cleanupString(stdout.toString())) }
+        verify(0) {
+            Assert.assertEquals(
+                expectedStderr,
+                test.removeTestSpecificDirectories(stderr.toString())
+            )
+        }
+        verify(1) {
+            Assert.assertEquals(
+                expectedStdout,
+                test.removeTestSpecificDirectories(stdout.toString())
+            )
+        }
 
         // Invoke all the verifiers.
         for (verifier in verifiers) {
@@ -266,14 +272,16 @@ class CommandTestConfig<C : CliktCommand>(private val test: BaseCommandTest<C>) 
     }
 
     private fun runCommand(executionEnvironment: ExecutionEnvironment, command: C): Int {
-        val progressTracker = ProgressTracker(stdout = executionEnvironment.stdout)
-        val metalavaCommand =
-            MetalavaCommand(
-                executionEnvironment = executionEnvironment,
-                progressTracker = progressTracker,
-                tracer = getNoopTracer()
-            )
-        metalavaCommand.subcommands(command)
-        return metalavaCommand.process(args.toTypedArray())
+        val argsArray = args.toTypedArray()
+        val earlyOptions = EarlyOptions.parse(argsArray)
+        // If a trace file was specified, run tracing for the test.
+        val traceDriver = createTraceDriver(earlyOptions.traceFile)
+        traceDriver.use {
+            val metalavaCommand =
+                MetalavaCommand(executionEnvironment = executionEnvironment, tracer = it.tracer)
+
+            metalavaCommand.subcommands(command)
+            return it.tracer.trace("process") { metalavaCommand.process(argsArray) }
+        }
     }
 }

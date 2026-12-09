@@ -20,69 +20,73 @@ import com.android.tools.metalava.model.ArrayTypeItem
 import com.android.tools.metalava.model.BaseModifierList
 import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.MemberItem
 import com.android.tools.metalava.model.ParameterItem
+import com.android.tools.metalava.model.ParameterKind
 import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SourceLanguage
+import com.android.tools.metalava.model.SourcePosition
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeItemConverter
-import com.android.tools.metalava.reporter.FileLocation
 
 internal class DefaultParameterItem(
     codebase: Codebase,
-    fileLocation: FileLocation,
+    fileLocationSource: FileLocationSource,
+    sourcePosition: SourcePosition,
     sourceLanguage: SourceLanguage,
     modifiers: BaseModifierList,
-    private val name: String,
-    protected val publicName: String?,
-    private val containingCallable: CallableItem,
+    override val name: String,
+    override val publicName: String?,
+    containingItem: MemberItem,
     override val parameterIndex: Int,
-    private var type: TypeItem,
-    private val hasDefaultValue: Boolean,
+    type: TypeItem,
+    override val hasDefaultValue: Boolean,
+    override val kind: ParameterKind,
 ) :
     DefaultItem(
         codebase = codebase,
-        fileLocation = fileLocation,
+        fileLocationSource = fileLocationSource,
+        sourcePosition = sourcePosition,
         sourceLanguage = sourceLanguage,
         modifiers = modifiers,
     ),
     ParameterItem {
+
+    override var type: TypeItem = type
+        private set
 
     init {
         // Set the varargs modifier to true if the type is a varargs.
         type.let { if (it is ArrayTypeItem && it.isVarargs) mutateModifiers { setVarArg(true) } }
     }
 
-    override fun name(): String = name
+    override val parent: MemberItem = containingItem
 
-    override fun publicName(): String? = publicName
-
-    override fun containingCallable(): CallableItem = containingCallable
-
-    override fun type(): TypeItem = type
+    override val containingCallable: CallableItem? = containingItem as? CallableItem
 
     override fun setType(type: TypeItem) {
         this.type = type
     }
 
-    override fun hasDefaultValue(): Boolean = hasDefaultValue
-
     override var property: PropertyItem? = null
 
     override fun duplicate(
-        containingCallable: CallableItem,
+        containingItem: MemberItem,
         typeConverter: TypeItemConverter,
         newParameterIndex: Int,
     ): ParameterItem =
         DefaultParameterItem(
             codebase,
-            fileLocation,
+            duplicateFileLocationSource(),
+            sourcePosition,
             sourceLanguage,
             modifiers,
-            name(),
+            name,
             publicName,
-            containingCallable,
+            containingItem,
             newParameterIndex,
-            typeConverter(type()),
-            hasDefaultValue(),
+            typeConverter(type),
+            hasDefaultValue,
+            kind,
         )
 }

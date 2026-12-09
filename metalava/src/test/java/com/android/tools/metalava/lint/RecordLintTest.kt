@@ -85,7 +85,8 @@ class RecordLintTest : DriverTest() {
                             }
                         """
                     ),
-                )
+                ),
+            javaLanguageLevel = "16", // required for records
         )
     }
 
@@ -116,7 +117,7 @@ class RecordLintTest : DriverTest() {
                         """
                     ),
                 ),
-            api =
+            expectedApiSignature =
                 """
                     package test.pkg {
                       public record Test {
@@ -128,7 +129,7 @@ class RecordLintTest : DriverTest() {
                       }
                     }
                 """,
-            stubFiles =
+            expectedStubFiles =
                 arrayOf(
                     java(
                         """
@@ -141,14 +142,12 @@ class RecordLintTest : DriverTest() {
                         """
                     ),
                 ),
+            javaLanguageLevel = "16", // required for records
         )
     }
 
     @Test
     fun `Test hiding record component and accessor method`() {
-        // Turbine does not track the location of the component yet, instead it uses the class
-        // location.
-        val componentCLocation = if (codebaseCreatorConfig.providerName == "turbine") 5 else 13
         val componentAGetterLocation =
             if (codebaseCreatorConfig.providerName == "turbine") "" else ":1"
         check(
@@ -158,7 +157,7 @@ class RecordLintTest : DriverTest() {
             expectedIssues =
                 """
                     src/test/pkg/Test.java$componentAGetterLocation: error: Cannot hide record component getter method test.pkg.Test.a() as it is an indivisible part of a record class [HidingRecordComponent]
-                    src/test/pkg/Test.java:$componentCLocation: error: Cannot hide record component test.pkg.Test.c as record components are an indivisible part of a record class [HidingRecordComponent]
+                    src/test/pkg/Test.java:13: error: Cannot hide record component test.pkg.Test.c as record components are an indivisible part of a record class [HidingRecordComponent]
                     src/test/pkg/Test.java:16: error: Cannot hide canonical constructor test.pkg.Test(int,int,int) as it is an indivisible part of a record class [HidingRecordComponent]
                     src/test/pkg/Test.java:20: error: Cannot hide record component getter method test.pkg.Test.b() as it is an indivisible part of a record class [HidingRecordComponent]
                 """,
@@ -204,7 +203,7 @@ class RecordLintTest : DriverTest() {
                         """
                     ),
                 ),
-            api =
+            expectedApiSignature =
                 """
                     package test.pkg {
                       public record Test {
@@ -218,7 +217,7 @@ class RecordLintTest : DriverTest() {
                       }
                     }
                 """,
-            stubFiles =
+            expectedStubFiles =
                 arrayOf(
                     java(
                         """
@@ -232,6 +231,7 @@ class RecordLintTest : DriverTest() {
                         """
                     ),
                 ),
+            javaLanguageLevel = "16", // required for records
         )
     }
 
@@ -257,7 +257,7 @@ class RecordLintTest : DriverTest() {
                         """
                     ),
                 ),
-            api =
+            expectedApiSignature =
                 """
                     // Signature format: 6.0
                     // - style=java
@@ -271,7 +271,7 @@ class RecordLintTest : DriverTest() {
                       }
                     }
                 """,
-            stubFiles =
+            expectedStubFiles =
                 arrayOf(
                     java(
                         """
@@ -286,6 +286,7 @@ class RecordLintTest : DriverTest() {
                         """
                     ),
                 ),
+            javaLanguageLevel = "16", // required for records
         )
     }
 }

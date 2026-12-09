@@ -16,20 +16,28 @@
 
 package com.android.tools.metalava.model.source.doc
 
+import com.android.tools.metalava.model.api.flags.ApiFlagAction
+import com.android.tools.metalava.model.api.flags.FlagState
+import com.android.tools.metalava.model.doc.DocCommentOutputFormat
+import com.android.tools.metalava.model.source.javadoc.ExtractorResult
+import com.android.tools.metalava.model.source.javadoc.JavadocContent
+import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.javadoc.toOptionalJavadocContent
+import java.io.PrintWriter
+import java.io.StringWriter
 import kotlin.test.assertEquals
 import org.junit.Test
 
 class DocCommentTest : BaseDocCommentTest() {
     /** Add a block tag section for [tagTypeName] containing [text]. */
-    private fun DocComment.addBlockTagSection(tagTypeName: String, text: String) {
-        addBlockTagSection(tagTypeName, text.toOptionalJavadocContent())
+    private fun DocComment.addBlockTagSection(tagTypeName: String, text: String): DocComment {
+        return addBlockTagSection(tagTypeName, text.toOptionalJavadocContent())
     }
 
     @Test
     fun `Test removeBlockTagSections`() {
-        val docComment =
-            createTestDocComment(
+        var (docComment, _) =
+            createTestDocCommentAndContext(
                 """
                     /**
                      * Some text.
@@ -62,7 +70,7 @@ class DocCommentTest : BaseDocCommentTest() {
 
         // Try and remove a block tag that is not present. Verify that it does not change the size
         // of block tags.
-        docComment.removeBlockTagSections { it.tagType.name == "unknown" }
+        docComment = docComment.removeBlockTagSections { it.tagType.name == "unknown" }
         assertEquals(
             countBeforeRemoval,
             docComment.blockTagSections.size,
@@ -70,7 +78,7 @@ class DocCommentTest : BaseDocCommentTest() {
         )
 
         // Remove all singleLine block tag sections. Verify that it removes 2 block tags.
-        docComment.removeBlockTagSections { it.tagType.name == "singleLine" }
+        docComment = docComment.removeBlockTagSections { it.tagType.name == "singleLine" }
         assertEquals(
             countBeforeRemoval - 2,
             docComment.blockTagSections.size,
@@ -93,7 +101,7 @@ class DocCommentTest : BaseDocCommentTest() {
         )
 
         // Remove all block tag sections. Verify that there are none left.
-        docComment.removeBlockTagSections { true }
+        docComment = docComment.removeBlockTagSections { true }
         assertEquals(0, docComment.blockTagSections.size, message = "remove all")
 
         // Make sure that the removal is reflected in the printed output.
@@ -109,8 +117,8 @@ class DocCommentTest : BaseDocCommentTest() {
 
     @Test
     fun `Test addBlockTagSection`() {
-        val docComment =
-            createTestDocComment(
+        var (docComment, _) =
+            createTestDocCommentAndContext(
                 """
                     /**
                      * Some text.
@@ -118,7 +126,7 @@ class DocCommentTest : BaseDocCommentTest() {
                 """
             )
 
-        docComment.addBlockTagSection("custom", "a custom block tag")
+        docComment = docComment.addBlockTagSection("custom", "a custom block tag")
 
         checkPrintOutput(
             docComment,
@@ -132,7 +140,7 @@ class DocCommentTest : BaseDocCommentTest() {
             message = "after adding custom tag"
         )
 
-        docComment.addBlockTagSection("custom", "another custom block tag")
+        docComment = docComment.addBlockTagSection("custom", "another custom block tag")
 
         checkPrintOutput(
             docComment,
@@ -147,5 +155,105 @@ class DocCommentTest : BaseDocCommentTest() {
                 """,
             message = "after adding another custom tag"
         )
+    }
+
+    @Test
+    fun `Test @deprecated section mutations use deprecatedSectionFlagState`() {
+        val depFlag = FlagState.additionFlag("Flags.DEP_FLAG", ApiFlagAction.KEEP)
+
+        // Case 1: `appendBlockTagDescription("deprecated", ...)` when no `@deprecated` exists yet.
+        var (docComment1, context1) = createTestDocCommentAndContext("/** Some text. */")
+        context1.deprecatedFlagState = depFlag
+        docComment1 =
+            docComment1
+                .appendBlockTagDescription("deprecated", "Use {@link AppendedDepRef}.")
+                .appendBlockTagDescription("custom", "See {@link AppendedCustomRef}.")
+        docComment1.blockTagSections.forEach { it.description }
+
+        assertEquals(
+            listOf(
+                "resolved.AppendedDepRef" to depFlag,
+                "resolved.AppendedCustomRef" to FlagState.NONE,
+            ),
+            context1.checkedReferences,
+        )
+
+        // Case 2: `addBlockTagSection("deprecated", ...)` followed by `appendBlockTagDescription`.
+        var (docComment2, context2) = createTestDocCommentAndContext("/** Some text. */")
+        context2.deprecatedFlagState = depFlag
+        docComment2 =
+            docComment2
+                .addBlockTagSection("deprecated", "Deprecated.")
+                .appendBlockTagDescription("deprecated", "Use {@link AddedThenAppendedDepRef}.")
+        docComment2.blockTagSections.forEach { it.description }
+
+        assertEquals(
+            listOf(
+                "resolved.AddedThenAppendedDepRef" to depFlag,
+            ),
+            context2.checkedReferences,
+        )
+    }
+
+    @Test
+    fun `Test DocCommentOutputFormat print plumbing`() {
+        val (docComment, _) = createTestDocCommentAndContext("/** Simple Javadoc comment. */")
+
+        fun render(format: DocCommentOutputFormat): String {
+            val sw = StringWriter()
+            PrintWriter(sw).use { writer -> docComment.print(writer, format) }
+            return sw.toString().trim()
+        }
+
+        assertEquals("/** Simple Javadoc comment. */", render(DocCommentOutputFormat.HTML))
+        assertEquals("/** Simple Javadoc comment. */", render(DocCommentOutputFormat.PRESERVE))
+    }
+
+    @Test
+    fun `Test DefaultBlockTagSection uses PreExtractedContentSupplier without invoking content`() {
+        val context = createDocContext("")
+        var supplyCalls = 0
+        val preExtracted =
+            object : PreExtractedContentSupplier {
+                override val content: JavadocContent
+                    get() =
+                        throw AssertionError(
+                            "content should not be invoked for pre-extracted supplier"
+                        )
+
+                override val reporter: DocumentationIssueReporter
+                    get() = context.reporter
+
+                override fun supplyExtractedContent(tagType: TagType<*>): ExtractorResult {
+                    supplyCalls++
+                    assertEquals(TagTypes.PARAM, tagType)
+                    return ExtractorResult(
+                        tagData = ParamTagData("x", 0),
+                        remainder = JavadocText("the parameter value"),
+                    )
+                }
+            }
+
+        val section = DefaultBlockTagSection(context, TagTypes.PARAM, preExtracted)
+        assertEquals(ParamTagData("x", 0), section.tagData)
+        assertEquals(JavadocText("the parameter value"), section.description)
+        assertEquals(1, supplyCalls)
+
+        val emptySupplier =
+            object : PreExtractedContentSupplier {
+                override val content: JavadocContent?
+                    get() =
+                        throw AssertionError(
+                            "content should not be invoked for pre-extracted supplier"
+                        )
+
+                override val reporter: DocumentationIssueReporter
+                    get() = context.reporter
+
+                override fun supplyExtractedContent(tagType: TagType<*>): ExtractorResult? = null
+            }
+        val emptySection = DefaultBlockTagSection(context, TagTypes.PARAM, emptySupplier)
+        assertEquals(null, emptySection.tagData)
+        assertEquals(null, emptySection.description)
     }
 }

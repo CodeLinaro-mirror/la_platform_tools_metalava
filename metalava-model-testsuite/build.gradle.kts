@@ -28,11 +28,9 @@ dependencies {
     implementation(project(":metalava-reporter"))
     implementation(project(":metalava-testing"))
 
-    // Needed for the update baseline command.
-    implementation(libs.clikt)
-
     implementation(libs.androidLintTests)
     implementation(libs.junit4)
     implementation(libs.truth)
     implementation(libs.kotlinTest)
+    implementation(libs.kotlinTestJUnit)
 }

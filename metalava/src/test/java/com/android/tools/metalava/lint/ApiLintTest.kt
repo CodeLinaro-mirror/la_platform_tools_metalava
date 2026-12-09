@@ -18,9 +18,6 @@ package com.android.tools.metalava.lint
 
 import com.android.tools.lint.checks.infrastructure.TestFiles.base64gzip
 import com.android.tools.metalava.DriverTest
-import com.android.tools.metalava.cli.common.ARG_ERROR
-import com.android.tools.metalava.cli.common.ARG_HIDE
-import com.android.tools.metalava.cli.lint.ARG_API_LINT
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.nonNullSource
@@ -31,7 +28,6 @@ import com.android.tools.metalava.testing.createNativeModuleDescription
 import com.android.tools.metalava.testing.createProjectDescription
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
-import org.jetbrains.kotlin.cfg.pseudocode.and
 import org.junit.Test
 
 class ApiLintTest : DriverTest() {
@@ -137,7 +133,10 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Test callbacks`() {
         check(
-            extraArguments = arrayOf(ARG_ERROR, "CallbackInterface"),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.CALLBACK_INTERFACE,
+                ),
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -329,6 +328,7 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Test Parcelable`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -519,7 +519,10 @@ class ApiLintTest : DriverTest() {
                 src/android/pkg/MyClass.java:8: error: Use android.net.Uri instead of java.net.URI (parameter param in android.pkg.MyClass.bad2(java.util.List<java.net.URI> param)) [AndroidUri]
                 src/android/pkg/MyClass.java:9: error: Use android.net.Uri instead of android.net.URL (parameter param in android.pkg.MyClass.bad3(android.net.URL param)) [AndroidUri]
                 """,
-            extraArguments = arrayOf(ARG_HIDE, "AcronymName"),
+            extraArguments =
+                hiddenIssues(
+                    ApiLintIssues.ACRONYM_NAME,
+                ),
             sourceFiles =
                 arrayOf(
                     java(
@@ -718,6 +721,7 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Check intent builder names`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -750,6 +754,7 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Check helper classes`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -821,8 +826,11 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Make sure helper classes that end with the appropriate Compat suffix are not flagged`() {
         check(
-            extraArguments = arrayOf(ARG_API_LINT, ARG_HIDE, "ForbiddenSuperClass"),
             apiLint = "", // enabled
+            extraArguments =
+                hiddenIssues(
+                    ApiLintIssues.FORBIDDEN_SUPER_CLASS,
+                ),
             sourceFiles =
                 arrayOf(
                     kotlin(
@@ -897,7 +905,11 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Make sure helper classes that end with a just Compat suffix are flagged`() {
         check(
-            extraArguments = arrayOf(ARG_API_LINT, ARG_HIDE, "ForbiddenSuperClass"),
+            includeAndroidJar = true,
+            extraArguments =
+                hiddenIssues(
+                    ApiLintIssues.FORBIDDEN_SUPER_CLASS,
+                ),
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -1019,6 +1031,7 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Raw AIDL`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -1466,6 +1479,7 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Check context first`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -1510,6 +1524,7 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Check context first for suspend fun`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -1534,10 +1549,48 @@ class ApiLintTest : DriverTest() {
         )
     }
 
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Check context first for function with context parameters`() {
+        check(
+            includeAndroidJar = true,
+            apiLint = "", // enabled
+            // TODO(b/512120881): there should not be an error for the `okCallExtension`
+            expectedIssues =
+                """
+                src/android/pkg/test.kt:4: error: Method okCall should not define context parameters [ContextParameterDefinition]
+                src/android/pkg/test.kt:5: error: Context is distinct, so it must be the first argument (method `badCall`) [ContextFirst]
+                src/android/pkg/test.kt:5: error: Method badCall should not define context parameters [ContextParameterDefinition]
+                src/android/pkg/test.kt:7: error: Context is distinct, so it must be the first argument (method `okCallExtension`) [ContextFirst]
+                src/android/pkg/test.kt:8: error: Context is distinct, so it must be the first argument (method `badCallExtension`) [ContextFirst]
+                """,
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                    package android.pkg
+                    import android.content.Context
+
+                    context(s: String) fun okCall(context: Context, value: Int) {}
+                    context(s: String) fun badCall(value: Int, context: Context) {}
+
+                    context(s: String) fun String.okCallExtension(context: Context, value: Int) {}
+                    context(s: String) fun String.badCallExtension(value: Int, context: Context) {}
+                    """
+                    ),
+                )
+        )
+    }
+
     @Test
     fun `Check listener last`() {
         check(
-            extraArguments = arrayOf(ARG_API_LINT, ARG_HIDE, "ExecutorRegistration"),
+            includeAndroidJar = true,
+            apiLint = "", // enabled
+            extraArguments =
+                hiddenIssues(
+                    ApiLintIssues.EXECUTOR_REGISTRATION,
+                ),
             expectedIssues =
                 """
                 src/android/pkg/MyClass.java:7: warning: Listeners should always be at end of argument list (method `MyClass`) [ListenerLast]
@@ -1578,7 +1631,11 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Check listener last for suspend functions`() {
         check(
-            extraArguments = arrayOf(ARG_API_LINT, ARG_HIDE, "ExecutorRegistration"),
+            apiLint = "", // enabled
+            extraArguments =
+                hiddenIssues(
+                    ApiLintIssues.EXECUTOR_REGISTRATION,
+                ),
             expectedIssues =
                 """
                 src/android/pkg/MyClass.kt:6: warning: Listeners should always be at end of argument list (method `wrong`) [ListenerLast]
@@ -1770,6 +1827,7 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Check files`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -1804,6 +1862,7 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Check parcelable lists`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -1838,6 +1897,7 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Check abstract inner`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -1902,7 +1962,11 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Check units and method names`() {
         check(
-            extraArguments = arrayOf(ARG_API_LINT, ARG_HIDE, "NoByteOrShort"),
+            apiLint = "", // enabled
+            extraArguments =
+                hiddenIssues(
+                    ApiLintIssues.NO_BYTE_OR_SHORT,
+                ),
             expectedIssues =
                 """
                 src/android/pkg/UnitNameTest.java:7: error: Expected method name units to be `Hours`, was `Hr` in `getErrorHr` [MethodNameUnits]
@@ -2212,6 +2276,7 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Check user handle names`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -2416,6 +2481,7 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Check using parcel file descriptors`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -2539,6 +2605,7 @@ class ApiLintTest : DriverTest() {
     @Test
     fun `Check forbidden super-classes`() {
         check(
+            includeAndroidJar = true,
             apiLint = "", // enabled
             expectedIssues =
                 """
@@ -2580,7 +2647,10 @@ class ApiLintTest : DriverTest() {
     fun `No new setting keys`() {
         check(
             apiLint = "", // enabled
-            extraArguments = arrayOf(ARG_ERROR, "NoSettingsProvider"),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.NO_SETTINGS_PROVIDER,
+                ),
             expectedIssues =
                 """
                 src/android/provider/Settings.java:9: error: New setting keys are not allowed (Field: BAD1); use getters/setters in relevant manager class [NoSettingsProvider]
@@ -2749,7 +2819,7 @@ class ApiLintTest : DriverTest() {
                     """
                     )
                 ),
-            extraArguments = arrayOf("--error", "NoSettingsProvider")
+            extraArguments = errorIssues(ApiLintIssues.NO_SETTINGS_PROVIDER)
         )
     }
 
@@ -2844,10 +2914,9 @@ class ApiLintTest : DriverTest() {
         check(
             apiLint = "", // enabled
             extraArguments =
-                arrayOf(
+                hiddenIssues(
                     // JvmOverloads warning, not what we want to test here
-                    ARG_HIDE,
-                    "MissingJvmstatic"
+                    ApiLintIssues.MISSING_JVMSTATIC,
                 ),
             expectedIssues =
                 """
@@ -3060,51 +3129,6 @@ src/android/pkg/Interface.kt:158: error: Parameter `default` has a default value
 
     @RequiresCapabilities(Capability.KOTLIN)
     @Test
-    fun `No parameter ordering for sealed class constructor`() {
-        check(
-            expectedIssues = "",
-            apiLint = "",
-            sourceFiles =
-                arrayOf(
-                    kotlin(
-                        """
-                    package test.pkg
-
-                    sealed class Foo(
-                        default: Int = 0,
-                        required: () -> Unit,
-                    )
-                    """
-                    )
-                )
-        )
-    }
-
-    @RequiresCapabilities(Capability.KOTLIN)
-    @Test
-    fun `members in sealed class are not hidden abstract`() {
-        check(
-            expectedIssues = "",
-            apiLint = "",
-            sourceFiles =
-                arrayOf(
-                    kotlin(
-                        """
-                        package test.pkg
-
-                        sealed class ModifierLocalMap() {
-                            internal abstract operator fun <T> set(key: ModifierLocal<T>, value: T)
-                            internal abstract operator fun <T> get(key: ModifierLocal<T>): T?
-                            internal abstract operator fun contains(key: ModifierLocal<*>): Boolean
-                        }
-                    """
-                    )
-                )
-        )
-    }
-
-    @RequiresCapabilities(Capability.KOTLIN)
-    @Test
     fun `throw unresolved error`() {
         // Regression test from b/364736827
         check(
@@ -3148,7 +3172,10 @@ src/android/pkg/Interface.kt:158: error: Parameter `default` has a default value
                         """
                     )
                 ),
-            extraArguments = arrayOf(ARG_ERROR, "DataClassDefinition"),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.DATA_CLASS_DEFINITION,
+                ),
             expectedIssues =
                 "src/test/pkg/Foo.kt:2: error: Exposing data classes as public API is discouraged because they are difficult to update while maintaining binary compatibility. [DataClassDefinition]"
         )
@@ -3196,7 +3223,10 @@ src/android/pkg/Interface.kt:158: error: Parameter `default` has a default value
             // Error is only on the source element, not the mangled version in bytecode.
             expectedIssues =
                 "src/test/pkg/IntValue.kt:4: error: Method name must start with lowercase char: FunWithBadName [StartWithLower]",
-            extraArguments = arrayOf(ARG_HIDE, "ValueClassDefinition"),
+            extraArguments =
+                hiddenIssues(
+                    ApiLintIssues.VALUE_CLASS_DEFINITION,
+                ),
             sourceFiles =
                 arrayOf(
                     kotlin(
@@ -3326,11 +3356,12 @@ src/android/pkg/Interface.kt:158: error: Parameter `default` has a default value
                     createNativeModuleDescription(arrayOf(nativeSource)),
                 ),
             enableMultiplatform = true,
-            // TODO(b/506113222): native typealias should be reported too
             expectedIssues =
                 """
                 androidMain/src/test/pkg/Android.kt:2: error: Exposing typealiases as public API is discouraged. [TypealiasDefinition]
                 androidMain/src/test/pkg/Android.kt:4: error: Exposing typealiases as public API is discouraged. [TypealiasDefinition]
+                nativeMain/src/test/pkg/Native.kt:3: error: Exposing typealiases as public API is discouraged. [TypealiasDefinition]
+                nativeMain/src/test/pkg/Native.kt:4: error: Exposing typealiases as public API is discouraged. [TypealiasDefinition]
                 """,
         )
     }

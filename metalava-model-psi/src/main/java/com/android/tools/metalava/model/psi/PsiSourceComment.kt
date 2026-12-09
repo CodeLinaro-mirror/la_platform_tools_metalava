@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.psi
 
 import com.android.tools.metalava.model.source.LazySourceComment
 import com.android.tools.metalava.reporter.FileLocation
+import com.intellij.lang.ASTNode
 import com.intellij.psi.JavaTokenType
 import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiCompiledElement
@@ -27,7 +28,10 @@ import com.intellij.psi.PsiField
 import com.intellij.psi.PsiJavaToken
 import com.intellij.psi.PsiPackageStatement
 import com.intellij.psi.PsiWhiteSpace
+import com.intellij.psi.TokenType
 import com.intellij.psi.impl.source.SourceTreeToPsiMap
+import com.intellij.psi.impl.source.tree.CompositeElement
+import com.intellij.psi.impl.source.tree.JavaDocElementType
 import com.intellij.psi.impl.source.tree.java.FieldElement
 import com.intellij.psi.javadoc.PsiDocComment
 import com.intellij.psi.util.PsiTreeUtil
@@ -38,40 +42,58 @@ import org.jetbrains.uast.UElement
  * A Psi implementation of [LazySourceComment] that retrieves the comment details from [psiElement].
  */
 internal class PsiSourceComment(private val psiElement: PsiElement) : LazySourceComment() {
+    /** Whether [psiComment] has been resolved from [psiElement]. */
+    private var commentResolved: Boolean = false
+
     /**
-     * Lazily initialized reference to the [PsiComment], if any, from which the [text] was
-     * retrieved.
+     * Lazily initialized reference to the [PsiComment], if any, associated with [psiElement].
      *
-     * This is initialized in [obtainText].
+     * Initialized in [resolveComment] without materializing the comment text.
      */
     private var psiComment: PsiComment? = null
 
     override fun obtainFileLocation(): FileLocation {
-        // Make sure that the psiComment is initialized by making sure that the text backing field
-        // has been initialized as they are initialized together in [obtainText].
-        text
+        resolveComment()
         return PsiFileLocation.fromPsiElement(psiComment)
     }
 
+    override fun obtainStartOffset(): Int {
+        resolveComment()
+        return psiComment?.textRange?.startOffset ?: -1
+    }
+
     override fun obtainText(): String {
+        resolveComment()
+        return psiComment?.text ?: ""
+    }
+
+    /**
+     * Resolve [psiComment] from [psiElement] without reading [PsiComment.getText] for Java doc
+     * comments.
+     */
+    private fun resolveComment() {
+        if (commentResolved) return
+        commentResolved = true
         when (psiElement) {
             is PsiCompiledElement -> {
                 // Drop through.
             }
             is KtDeclaration -> {
-                psiElement.docComment?.let { comment ->
-                    psiComment = comment
-                    return comment.text
-                }
+                psiElement.docComment?.let { comment -> psiComment = comment }
             }
             is UElement -> {
                 val comments = psiElement.comments
                 if (comments.isNotEmpty()) {
                     for (comment in comments) {
-                        val text = comment.text
-                        if (text.startsWith("/**")) {
-                            psiComment = comment.sourcePsi
-                            return text
+                        val sourcePsi = comment.sourcePsi
+                        val elementType = sourcePsi.node?.elementType
+                        if (
+                            elementType == JavaDocElementType.DOC_COMMENT ||
+                                (elementType != JavaDocElementType.DOC_MARKDOWN_COMMENT &&
+                                    comment.text.startsWith("/**"))
+                        ) {
+                            psiComment = sourcePsi
+                            return
                         }
                     }
                 }
@@ -134,48 +156,89 @@ internal class PsiSourceComment(private val psiElement: PsiElement) : LazySource
                             tree = tree.treePrev
                         }
 
-                        // If a field is found then check to see if it has a doc comment. It will be
-                        // the first child if it is present. If it is present then use it, otherwise
-                        // drop out.
+                        // If a preceding first field was found in a multi-field declaration, look
+                        // up its closest doc comment so subsequent fields match the first field.
                         if (firstField != null) {
-                            val docComment = firstField.firstChildNode as? PsiDocComment
-                            if (docComment != null) {
-                                val text = docComment.text
-                                // Make sure that the text is a doc comment, i.e. starts with /**.
-                                if (text.startsWith("/**")) {
-                                    psiComment = docComment
-                                    return text
-                                }
-                            }
+                            acceptJavaDocComment(closestDocComment(firstField))
+                            return
                         }
                     }
                 }
 
-                val docComment = psiElement.docComment
-                if (docComment != null) {
-                    val text = docComment.text
-                    // Make sure that the text is a doc comment, i.e. starts with /**.
-                    if (text.startsWith("/**")) {
-                        psiComment = docComment
-                        return text
-                    }
-                }
+                // Get the PsiDocComment closest to the declaration, if any. That could be a
+                // traditional doc comment or a Markdown comment. If it is a Markdown comment then
+                // it will be ignored as Metalava does not yet support parsing Markdown comments.
+                acceptJavaDocComment(closestDocComment(psiElement.node as? CompositeElement))
             }
             is PsiPackageStatement -> {
                 val docComment =
                     PsiTreeUtil.getPrevSiblingOfType(psiElement, PsiDocComment::class.java)
-                if (docComment != null) {
-                    val text = docComment.text
-                    // Make sure that the text is a doc comment, i.e. starts with /**.
-                    if (text.startsWith("/**")) {
-                        psiComment = docComment
-                        return text
-                    }
+                acceptJavaDocComment(docComment)
+            }
+        }
+    }
+
+    /**
+     * Accept [docComment] if it is a traditional `/** ... */` Javadoc comment, using AST element
+     * types to avoid materializing [PsiDocComment.getText].
+     */
+    private fun acceptJavaDocComment(docComment: PsiDocComment?) {
+        if (docComment == null) return
+        when (docComment.node?.elementType) {
+            JavaDocElementType.DOC_MARKDOWN_COMMENT -> {
+                // Ignore Markdown comments until Java 23+ Markdown support is enabled.
+            }
+            JavaDocElementType.DOC_COMMENT -> {
+                psiComment = docComment
+            }
+            else -> {
+                val text = docComment.text
+                if (text.startsWith("/**")) {
+                    psiComment = docComment
                 }
             }
         }
+    }
 
-        psiComment = null
-        return ""
+    /**
+     * Find the closest [PsiDocComment], if any, to a declaration [parent].
+     *
+     * The [PsiDocComment] could be either a traditional doc comment, or a Markdown comment.
+     */
+    private fun closestDocComment(parent: CompositeElement?): PsiDocComment? {
+        parent ?: return null
+
+        // The last PsiDocComment that has been found
+        var docComment: PsiDocComment? = null
+
+        // Iterate over the parent's ASTNodes from first to last. It will stop at the first node
+        // that is not a comment or whitespace. That will limit the work done when the doc comment
+        // does not exist.
+        var child: ASTNode? = parent.firstChildNode
+        while (child != null) {
+            // Get the node type.
+            val childType = child.elementType
+            when (childType) {
+                JavaDocElementType.DOC_COMMENT,
+                JavaDocElementType.DOC_MARKDOWN_COMMENT -> {
+                    // Remember the doc comment but continue just in case there is one closer.
+                    docComment = child as? PsiDocComment
+                }
+                TokenType.WHITE_SPACE,
+                JavaTokenType.END_OF_LINE_COMMENT,
+                JavaTokenType.C_STYLE_COMMENT -> {
+                    // Ignore white space or non-doc comments as they can appear between doc
+                    // comments. Drop out to move onto the next child.
+                }
+                else -> {
+                    // Otherwise, exit early as while syntactically documentation comments can
+                    // appear anywhere, by convention doc comments have to appear before any part of
+                    // the API declaration.
+                    break
+                }
+            }
+            child = child.treeNext
+        }
+        return docComment
     }
 }

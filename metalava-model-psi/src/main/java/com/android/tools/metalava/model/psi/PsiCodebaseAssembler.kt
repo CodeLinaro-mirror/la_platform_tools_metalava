@@ -18,17 +18,12 @@ package com.android.tools.metalava.model.psi
 
 import androidx.tracing.Tracer
 import com.android.tools.lint.UastEnvironment
-import com.android.tools.lint.annotations.Extractor
 import com.android.tools.metalava.model.AnnotationItem
-import com.android.tools.metalava.model.ApiVariantSelectors
 import com.android.tools.metalava.model.ArrayTypeItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassOrigin
-import com.android.tools.metalava.model.ItemKind
 import com.android.tools.metalava.model.JAVA_PACKAGE_INFO
 import com.android.tools.metalava.model.MethodItem
-import com.android.tools.metalava.model.ModifierContext
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.TypeItem
@@ -37,11 +32,13 @@ import com.android.tools.metalava.model.item.DefaultCodebase
 import com.android.tools.metalava.model.item.DefaultItemFactory
 import com.android.tools.metalava.model.mapIfNotSameNotNull
 import com.android.tools.metalava.model.psi.kotlin.KaCodebaseAssembler
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.source.SourceCodebaseAssembler
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.SourcePackageInfo
 import com.android.tools.metalava.model.source.SourceSet
-import com.android.tools.metalava.reporter.Issues
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.StandardFileSystems
 import com.intellij.psi.JavaPsiFacade
 import com.intellij.psi.JavaRecursiveElementVisitor
 import com.intellij.psi.PsiClass
@@ -52,10 +49,13 @@ import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiImportStatement
 import com.intellij.psi.PsiJavaFile
+import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiPackage
+import com.intellij.psi.PsiPackageStatement
 import com.intellij.psi.PsiTypeParameter
 import com.intellij.psi.javadoc.PsiDocComment
 import com.intellij.psi.search.GlobalSearchScope
+import java.io.File
 import org.jetbrains.kotlin.asJava.classes.KtLightClassForFacade
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.psi.KtFile
@@ -78,9 +78,6 @@ internal class PsiCodebaseAssembler(
             codebase = codebase,
             // Psi can process Java and Kotlin so use unknown as the default.
             defaultSourceLanguage = SourceLanguage.UNKNOWN,
-            // Source files need to track which parts belong to which API surface variants, so they
-            // need to create an ApiVariantSelectors instance that can be used to track that.
-            defaultVariantSelectorsFactory = ApiVariantSelectors.MUTABLE_FACTORY,
         )
 
     override val globalTypeItemFactory = PsiTypeItemFactory(this, TypeParameterScope.empty)
@@ -119,35 +116,44 @@ internal class PsiCodebaseAssembler(
         }
 
         val psiPackage = findPsiPackage(packageName) ?: return null
-        val annotations =
-            PsiModifierItem.create(
-                    ModifierContext.forItemKind(ItemKind.PACKAGE),
-                    psiCodebase,
-                    psiPackage,
-                )
-                .annotations()
 
-        // Try and find a package-info.java file for the package in the project files.
+        // Try and find a package-info.java file for the package in the project files. Using the
+        // package statement from the resolved file rather than `psiPackage.annotationList` avoids
+        // PSI's default behavior of merging annotations across all `package-info.java` and
+        // `package-info.class` files in the project.
         val psiJavaFile =
             psiPackage.getFiles(projectSearchScope).find {
                 // Make sure that the file is a PsiJavaFile with the correct package name.
                 it is PsiJavaFile && it.name == JAVA_PACKAGE_INFO && it.packageName == packageName
             } as? PsiJavaFile
 
-        return if (psiJavaFile == null) {
-            SourcePackageInfo(
-                annotations = annotations,
-            )
-        } else {
-            val documentationFactory =
-                psiJavaFile.packageStatement?.createItemDocumentation(psiCodebase)
+        if (psiJavaFile != null) {
+            val packageStatement = psiJavaFile.packageStatement
+            val annotations = packageStatement.createAnnotations()
+            val documentationFactory = packageStatement?.createItemDocumentation(psiCodebase)
             val sourceFile = PsiSourceFile(psiCodebase, psiJavaFile)
-            SourcePackageInfo(
+            return SourcePackageInfo(
                 sourceFile = sourceFile,
                 annotations = annotations,
                 commentFactory = documentationFactory,
             )
         }
+
+        // No package-info.java was found, so fall back to the first matching package-info.class
+        // on the classpath.
+        val packageInfoClass = findPsiClass("$packageName.${PsiPackage.PACKAGE_INFO_CLASS}")
+        val clsFile = packageInfoClass?.containingFile as? PsiJavaFile ?: return null
+        val annotations = clsFile.packageStatement.createAnnotations()
+        return SourcePackageInfo(
+            annotations = annotations,
+        )
+    }
+
+    /** Create [AnnotationItem]s for the annotations declared on this [PsiPackageStatement]. */
+    private fun PsiPackageStatement?.createAnnotations(): List<AnnotationItem> {
+        val psiAnnotations = this?.annotationList?.annotations ?: return emptyList()
+        if (psiAnnotations.isEmpty()) return emptyList()
+        return psiAnnotations.distinct().mapNotNull { PsiAnnotationItem.create(psiCodebase, it) }
     }
 
     override fun isValidPackage(packageName: String) = findPsiPackage(packageName) != null
@@ -297,9 +303,6 @@ internal class PsiCodebaseAssembler(
                 )
             }
 
-        // Add any Kotlin properties to the class.
-        kaCodebaseAssembler?.addPropertiesToClassFromClasspath(createdClassItem)
-
         // Select the class item to return.
         return if (missingPsiClass == psiClass) {
             // The created class item was what was requested so just return it.
@@ -309,6 +312,10 @@ internal class PsiCodebaseAssembler(
             // containing class was created.
             psiCodebase.findClass(psiClass)!!
         }
+    }
+
+    override fun addPropertiesToClassFromClasspath(classItem: SkeletonClassItem) {
+        kaCodebaseAssembler?.addPropertiesToClassFromClasspath(classItem)
     }
 
     /** Lists all packages in the psi project. */
@@ -321,30 +328,37 @@ internal class PsiCodebaseAssembler(
         return listPackages(rootPackage).toSet()
     }
 
+    private fun createUnitsForFiles(project: Project, files: List<File>): List<PsiFile> {
+        val fileSystem = StandardFileSystems.local()
+        val manager = PsiManager.getInstance(project)
+        return files.mapNotNull { file ->
+            fileSystem.findFileByPath(file.path)?.let { manager.findFile(it) }
+        }
+    }
+
     internal fun initializeFromSources(
         sourceSet: SourceSet,
         apiPackages: PackageFilter?,
-        includeKotlinInCodebase: Boolean,
         tracer: Tracer,
     ) {
         // Get the list of `PsiFile`s from the `SourceSet`.
-        val psiFiles = Extractor.createUnitsForFiles(uastEnvironment.ideaProject, sourceSet.sources)
+        val psiFiles = createUnitsForFiles(uastEnvironment.ideaProject, sourceSet.sources)
 
         // Get the `PsiClass`es from the `PsiFile`s.
         val psiClasses =
-            tracer.trace("getPsiClassesFromPsiFiles") { getPsiClassesFromPsiFiles(psiFiles) }
+            tracer.trace("getPsiClassesFromPsiFiles") {
+                getPsiClassesFromPsiFiles(psiFiles, apiPackages)
+            }
 
         // Create the initial set of packages that were found in the source files.
-        tracer.trace("createInitialPackages") { createInitialPackages(sourceSet) }
+        tracer.trace("createInitialPackages") { createInitialPackages(sourceSet, apiPackages) }
 
         // Add type aliases.
         val kotlinFiles = psiFiles.filterIsInstance<KtFile>()
-        if (includeKotlinInCodebase) {
-            kaCodebaseAssembler =
-                psiCodebase.mainAnalysisModule?.let {
-                    KaCodebaseAssembler(kotlinFiles, psiCodebase)
-                }
-        }
+        kaCodebaseAssembler =
+            psiCodebase.mainAnalysisModule?.let {
+                KaCodebaseAssembler(kotlinFiles, psiCodebase, apiPackages)
+            }
 
         kaCodebaseAssembler?.apply {
             // Provide a list of all packages when all typealiases are needed in order to inline
@@ -368,15 +382,19 @@ internal class PsiCodebaseAssembler(
         }
 
         // Copy type use only nullness annotations to items.
-        copyTypeUseOnlyNullnessAnnotationsToItems()
+        tracer.trace("copyTypeUseOnlyNullnessAnnotationsToItems") {
+            copyTypeUseOnlyNullnessAnnotationsToItems()
+        }
 
         // Psi does not correctly track annotations in some cases so fix them up. Done here as it
         // cannot fix them up earlier because it requires resolving annotation classes and doing it
         // earlier would result in annotation classes being loaded multiple times.
-        correctIncorrectlyAppliedAnnotations()
+        tracer.trace("correctIncorrectlyAppliedAnnotations") {
+            correctIncorrectlyAppliedAnnotations()
+        }
 
         // Add kotlin-only APIs.
-        kaCodebaseAssembler?.assemble()
+        tracer.trace("kaCodebaseAssembler?.assemble()") { kaCodebaseAssembler?.assemble() }
     }
 
     /**
@@ -388,20 +406,33 @@ internal class PsiCodebaseAssembler(
      * non-type use annotations from the type.
      */
     fun correctIncorrectlyAppliedAnnotations() {
-        // Iterate over all the classes in all the packages.
-        for (classItem in codebase.getPackages().allClasses()) {
-            // Ignore any Kotlin classes as Kotlin syntax unambiguously differentiates between
-            // type use and declaration annotations so does not have the problem of incorrectly
-            // applied annotations.
-            if (classItem.sourceLanguage == SourceLanguage.KOTLIN) continue
+        for (pkg in codebase.getPackages().packages) {
+            if (!pkg.emit) continue
+            for (classItem in pkg.topLevelClasses) {
+                correctIncorrectlyAppliedAnnotations(classItem)
+            }
+        }
+    }
 
-            // Iterate over all the methods in each class.
-            for (methodItem in classItem.methods()) {
+    private fun correctIncorrectlyAppliedAnnotations(classItem: ClassItem) {
+        // Skip non-emitted classes and classes without API visibility (e.g. private,
+        // package-private, or non-@PublishedApi internal) so that their nested classes, methods,
+        // and return types are not traversed or modified.
+        if (!classItem.emit || !classItem.modifiers.hasApiVisibility()) return
+
+        // Ignore any Kotlin classes as Kotlin syntax unambiguously differentiates between
+        // type use and declaration annotations so does not have the problem of incorrectly
+        // applied annotations.
+        if (classItem.sourceLanguage != SourceLanguage.KOTLIN) {
+            // Iterate over all the methods in the class.
+            for (methodItem in classItem.methods) {
+                if (!methodItem.modifiers.hasApiVisibility()) continue
+
                 // Ignore methods that have no type parameters.
                 if (methodItem.typeParameterList.isEmpty()) continue
 
                 // Get the return type.
-                val returnType = methodItem.returnType()
+                val returnType = methodItem.returnType
 
                 // Add any declaration annotations in the closest part of the return type to method
                 // item and remove any non-type use annotations. The closest part of the return type
@@ -414,6 +445,10 @@ internal class PsiCodebaseAssembler(
                     methodItem.setType(newReturnType)
                 }
             }
+        }
+
+        for (nestedClass in classItem.nestedClasses) {
+            correctIncorrectlyAppliedAnnotations(nestedClass)
         }
     }
 
@@ -441,7 +476,7 @@ internal class PsiCodebaseAssembler(
                         // If the annotation should be copied to the item, and it does not already
                         // exist in its annotations then add it to them.
                         if (shouldCopyTypeAnnotationToMethodItem(annotation)) {
-                            val itemAnnotations = item.modifiers.annotations()
+                            val itemAnnotations = item.modifiers.annotations
                             if (annotation !in itemAnnotations) {
                                 item.mutateModifiers { mutateAnnotations { add(annotation) } }
                             }
@@ -490,6 +525,12 @@ internal class PsiCodebaseAssembler(
         multiFileClasses: HashMap<FqName, Set<PsiFile>>,
         apiPackages: PackageFilter?
     ) {
+        // If a package filter is supplied then ignore any classes that do not match it.
+        if (apiPackages != null) {
+            val packageName = psiClass.packageName
+            if (!apiPackages.matches(packageName)) return
+        }
+
         // Multi file classes appear from each file they're defined in. When the class parts are
         // defined in the same source set, the PsiClass from each file is identical, but if the
         // class parts are in different source sets, the members of each PsiClass will contain
@@ -532,12 +573,6 @@ internal class PsiCodebaseAssembler(
             }
         }
 
-        // If a package filter is supplied then ignore any classes that do not match it.
-        if (apiPackages != null) {
-            val packageName = psiClass.packageName
-            if (!apiPackages.matches(packageName)) return
-        }
-
         val classItem =
             createTopLevelClassAndContents(
                 psiClass,
@@ -550,13 +585,22 @@ internal class PsiCodebaseAssembler(
     /**
      * Extract all the top level classes from [psiFiles].
      *
-     * During the processing this checks each [PsiFile] for unresolved imports and syntax errors.
+     * During the processing this checks each [PsiFile] that matches [apiPackages] for unresolved
+     * imports and syntax errors.
      */
-    private fun getPsiClassesFromPsiFiles(psiFiles: List<PsiFile>): List<PsiClass> {
+    private fun getPsiClassesFromPsiFiles(
+        psiFiles: List<PsiFile>,
+        apiPackages: PackageFilter?,
+    ): List<PsiClass> {
         // Make sure we only process the files once; sometimes there's overlap in the source lists
         return psiFiles
             .asSequence()
             .distinct()
+            .filter { psiFile ->
+                apiPackages == null ||
+                    (psiFile as? PsiClassOwner)?.let { apiPackages.matches(it.packageName) } !=
+                        false
+            }
             .flatMap { psiFile ->
                 // Check for syntax errors across the whole file.
                 checkForSyntaxErrors(psiFile)
@@ -580,7 +624,7 @@ internal class PsiCodebaseAssembler(
                         super.visitImportStatement(element)
                         if (element.resolve() == null) {
                             reporter.report(
-                                Issues.UNRESOLVED_IMPORT,
+                                SourceModelIssues.UNRESOLVED_IMPORT,
                                 element,
                                 "Unresolved import: `${element.qualifiedName}`"
                             )
@@ -607,7 +651,7 @@ internal class PsiCodebaseAssembler(
                 override fun visitErrorElement(element: PsiErrorElement) {
                     super.visitErrorElement(element)
                     reporter.report(
-                        Issues.INVALID_SYNTAX,
+                        SourceModelIssues.INVALID_SYNTAX,
                         element,
                         "Syntax error: `${element.errorDescription}`"
                     )

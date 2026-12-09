@@ -30,8 +30,6 @@ import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.ParameterItem
 import com.android.tools.metalava.model.PropertyItem
-import com.android.tools.metalava.model.TargetLanguage
-import com.android.tools.metalava.model.TargetLanguageSet
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeTransformer
 import com.android.tools.metalava.model.typeUseAnnotationFilter
@@ -46,11 +44,11 @@ import com.android.tools.metalava.model.typeUseAnnotationFilter
  * writers which will allow access to unfiltered `Item`s.
  *
  * Preserves class nesting as required by the [delegate]'s [DelegatedVisitor.requiresClassNesting]
- * property.
+ * property and sorts classes as required by the [delegate]'s
+ * [DelegatedVisitor.requiresSortedClasses] property.
  */
 class FilteringApiVisitor(
     val delegate: DelegatedVisitor,
-    inlineInheritedFields: Boolean = true,
     /**
      * Optional lambda for sorting the filtered, list of interface types from a [ClassItem].
      *
@@ -74,22 +72,15 @@ class FilteringApiVisitor(
      * This is mutually exclusive with [interfaceListSorter].
      */
     private val interfaceListComparator: Comparator<TypeItem>? = null,
-    apiFilters: ApiFilters,
-    private val preFiltered: Boolean,
-    private val filterSuperClassType: Boolean = true,
-    showUnannotated: Boolean = true,
-    private val ignoreEmit: Boolean = false,
-    targetLanguages: Set<TargetLanguage> = TargetLanguageSet.ALL,
+    apiFilters: ApiFilters?,
 ) :
     ApiVisitor(
         preserveClassNesting = delegate.requiresClassNesting,
         // Only `SelectableItem`s can be filtered separately, i.e. `ParameterItem`s will be included
         // if and only if their containing method is included.
         visitParameterItems = false,
-        inlineInheritedFields = inlineInheritedFields,
-        apiFilters = apiFilters,
-        showUnannotated = showUnannotated,
-        targetLanguages = targetLanguages,
+        orderClassesByName = delegate.requiresSortedClasses,
+        apiFilters = apiFilters ?: ApiFilters.ALL,
     ),
     ItemVisitor {
 
@@ -97,7 +88,7 @@ class FilteringApiVisitor(
      * A [TypeTransformer] that will remove any type annotations for which [filterReference] returns
      * false when called against the annotation's [ClassItem].
      */
-    private val typeAnnotationFilter = typeUseAnnotationFilter(filterReference)
+    private val typeAnnotationFilter = filterReference?.typeUseAnnotationFilter()
 
     override fun visitCodebase(codebase: Codebase) {
         // This does not create a filtering wrapper around the Codebase as the classes to which this
@@ -125,10 +116,6 @@ class FilteringApiVisitor(
     /** The current [ClassItem] being visited, */
     private var currentClassItem: FilteringClassItem? = null
 
-    override fun include(cls: ClassItem): Boolean {
-        return ignoreEmit || cls.emit
-    }
-
     override fun visitClass(cls: ClassItem) {
         // Switch the current class, if any, to be a containing class.
         containingClassStack.addLast(currentClassItem)
@@ -141,7 +128,7 @@ class FilteringApiVisitor(
     override fun afterVisitClass(cls: ClassItem) {
         // Consistency check to make sure that the visitClass/afterVisitClass are called correctly.
         if (currentClassItem?.delegate !== cls)
-            throw IllegalStateException("Expected ${currentClassItem?.delegate}, found ${cls}")
+            throw IllegalStateException("Expected ${currentClassItem?.delegate}, found $cls")
 
         // Visit the class after its contents.
         delegate.afterVisitClass(currentClassItem!!)
@@ -178,73 +165,100 @@ class FilteringApiVisitor(
         val delegate: ClassItem,
     ) : ClassItem by delegate {
 
-        override fun superClass() = superClassType()?.resolveClass(codebase)
+        override val superClass: ClassItem?
+            get() = superClassType?.resolveClass(codebase)
 
-        override fun superClassType() =
-            if (!filterSuperClassType || preFiltered) delegate.superClassType()
-            else delegate.filteredSuperClassType(filterReference)?.transform(typeAnnotationFilter)
+        override val superClassType: ClassTypeItem?
+            get() =
+                if (filterReference == null) delegate.superClassType
+                else
+                    delegate
+                        .filteredSuperClassType(filterReference)
+                        ?.transform(typeAnnotationFilter)
 
-        override fun interfaceTypes(): List<ClassTypeItem> {
-            // Get the filtered list from the delegate.
-            val filtered =
-                if (preFiltered) delegate.interfaceTypes()
-                else delegate.filteredInterfaceTypes(filterReference).toList()
+        override val interfaceTypes: List<ClassTypeItem>
+            get() {
+                // Get the filtered list from the delegate.
+                val filtered =
+                    if (filterReference == null) delegate.interfaceTypes
+                    else delegate.filteredInterfaceTypes(filterReference).toList()
 
-            // If the list is empty then nothing else is needed.
-            if (filtered.isEmpty()) return emptyList()
+                // If the list is empty then nothing else is needed.
+                if (filtered.isEmpty()) return emptyList()
 
-            // Order the list.
-            val ordered =
-                when {
-                    // 0. If the list only has 1 element then it does not need sorting
-                    filtered.size == 1 -> filtered
+                // Order the list.
+                val ordered =
+                    when {
+                        // 0. If the list only has 1 element then it does not need sorting
+                        filtered.size == 1 -> filtered
 
-                    // 1. Use the custom sorter, if available.
-                    interfaceListSorter != null -> {
-                        // Make sure a interfaceListComparator was not provided as well.
-                        interfaceListComparator?.let {
-                            error(
-                                "Cannot specify both interfaceListSorter and interfaceListComparator"
-                            )
+                        // 1. Use the custom sorter, if available.
+                        interfaceListSorter != null -> {
+                            // Make sure a interfaceListComparator was not provided as well.
+                            interfaceListComparator?.let {
+                                error(
+                                    "Cannot specify both interfaceListSorter and interfaceListComparator"
+                                )
+                            }
+
+                            // Get the unfiltered lists from the delegate.
+                            val unfiltered =
+                                if (filterReference == null) {
+                                    // If pre-filtered then the filtered and unfiltered are the
+                                    // same.
+                                    filtered
+                                } else delegate.interfaceTypes
+
+                            interfaceListSorter.invoke(delegate, filtered, unfiltered)
                         }
 
-                        // Get the unfiltered lists from the delegate.
-                        val unfiltered =
-                            if (preFiltered) {
-                                // If pre-filtered then the filtered and unfiltered are the
-                                // same.
-                                filtered
-                            } else delegate.interfaceTypes()
+                        // 2. Sort using the comparator, if available.
+                        interfaceListComparator != null -> {
+                            filtered.sortedWith(interfaceListComparator)
+                        }
 
-                        interfaceListSorter.invoke(delegate, filtered, unfiltered)
+                        // 3. Preserve the input order.
+                        else -> filtered
                     }
 
-                    // 2. Sort using the comparator, if available.
-                    interfaceListComparator != null -> {
-                        filtered.sortedWith(interfaceListComparator)
+                // If required then filter annotation types from the ordered list before returning.
+                return if (filterReference == null) ordered
+                else
+                    ordered.map {
+                        // Filter any inaccessible annotations from the interfaces
+                        it.transform(typeAnnotationFilter)
+                    }
+            }
+
+        override val permitTypes: List<ClassTypeItem>
+            get() =
+                if (filterEmit == null) delegate.permitTypes
+                else
+                    delegate.permitTypes.filter { type ->
+                        val classItem = type.resolveClass(codebase) ?: return@filter false
+                        // Use `filterEmit` instead of `filterReference`. That is because
+                        // `filterEmit` will only match classes that will be emitted as part of the
+                        // same API surface as this class. However, `filterReference` will also
+                        // match classes that are defined in another API surface. The latter would
+                        // not work as sealed classes and their subclasses have to be defined within
+                        // the same API surface as they depend on each other.
+                        filterEmit.test(classItem)
                     }
 
-                    // 3. Preserve the input order.
-                    else -> filtered
-                }
+        override val constructors: List<ConstructorItem>
+            get() =
+                if (filterReference == null) delegate.constructors
+                else
+                    delegate
+                        .filteredConstructors(filterReference)
+                        .map { FilteringConstructorItem(it) }
+                        .toList()
 
-            // If required then filter annotation types from the ordered list before returning.
-            return if (preFiltered) ordered
-            else
-                ordered.map {
-                    // Filter any inaccessible annotations from the interfaces
-                    it.transform(typeAnnotationFilter)
-                }
-        }
-
-        override fun constructors() =
-            delegate
-                .filteredConstructors(filterReference)
-                .map { FilteringConstructorItem(it) }
-                .toList()
-
-        override fun fields(): List<FieldItem> =
-            delegate.filteredFields(filterReference, showUnannotated).map { FilteringFieldItem(it) }
+        override val fields: List<FieldItem>
+            get() =
+                if (filterReference == null) delegate.fields
+                else
+                    delegate.filteredFields(filterReference).map { FilteringFieldItem(it) }.toList()
 
         override val aliasedType: TypeItem
             get() = delegate.aliasedType.transform(typeAnnotationFilter)
@@ -257,23 +271,24 @@ class FilteringApiVisitor(
     private inner class FilteringParameterItem(private val delegate: ParameterItem) :
         ParameterItem by delegate {
 
-        override fun type() = delegate.type().transform(typeAnnotationFilter)
+        override val type: TypeItem
+            get() = delegate.type.transform(typeAnnotationFilter)
     }
 
     /** Get the [MethodItem.returnType] and apply the [typeAnnotationFilter] to it. */
     fun filteredReturnType(callableItem: CallableItem) =
-        callableItem.returnType().transform(typeAnnotationFilter)
+        callableItem.returnType.transform(typeAnnotationFilter)
 
     /** Get the [MethodItem.parameters] and wrap each one in a [FilteringParameterItem]. */
     fun filteredParameters(callableItem: CallableItem): List<ParameterItem> =
-        callableItem.parameters().map { FilteringParameterItem(it) }
+        callableItem.parameters.map { FilteringParameterItem(it) }
 
     /**
      * Get the [MethodItem.filteredThrowsTypes] and apply [typeAnnotationFilter] to each
      * [ExceptionTypeItem] in the list.
      */
     private fun filteredThrowsTypes(callableItem: CallableItem) =
-        if (preFiltered) callableItem.throwsTypes()
+        if (filterReference == null) callableItem.throwsTypes
         else
             callableItem.filteredThrowsTypes(filterReference).map {
                 it.transform(typeAnnotationFilter)
@@ -286,13 +301,20 @@ class FilteringApiVisitor(
     private inner class FilteringConstructorItem(private val delegate: ConstructorItem) :
         ConstructorItem by delegate {
 
-        override fun containingClass() = FilteringClassItem(delegate.containingClass())
+        override val containingClass: ClassItem
+            get() = FilteringClassItem(delegate.containingClass)
 
-        override fun returnType() = filteredReturnType(delegate) as ClassTypeItem
+        override val type: ClassTypeItem
+            get() = returnType
 
-        override fun parameters() = filteredParameters(delegate)
+        override val returnType: ClassTypeItem
+            get() = filteredReturnType(delegate) as ClassTypeItem
 
-        override fun throwsTypes() = filteredThrowsTypes(delegate)
+        override val parameters: List<ParameterItem>
+            get() = filteredParameters(delegate)
+
+        override val throwsTypes: List<ExceptionTypeItem>
+            get() = filteredThrowsTypes(delegate)
     }
 
     /**
@@ -302,11 +324,17 @@ class FilteringApiVisitor(
     private inner class FilteringMethodItem(private val delegate: MethodItem) :
         MethodItem by delegate {
 
-        override fun returnType() = filteredReturnType(delegate)
+        override val type: TypeItem
+            get() = returnType
 
-        override fun parameters() = filteredParameters(delegate)
+        override val returnType: TypeItem
+            get() = filteredReturnType(delegate)
 
-        override fun throwsTypes() = filteredThrowsTypes(delegate)
+        override val parameters: List<ParameterItem>
+            get() = filteredParameters(delegate)
+
+        override val throwsTypes: List<ExceptionTypeItem>
+            get() = filteredThrowsTypes(delegate)
     }
 
     /**
@@ -316,7 +344,8 @@ class FilteringApiVisitor(
     private inner class FilteringFieldItem(private val delegate: FieldItem) :
         FieldItem by delegate {
 
-        override fun type() = delegate.type().transform(typeAnnotationFilter)
+        override val type: TypeItem
+            get() = delegate.type.transform(typeAnnotationFilter)
     }
 
     /**
@@ -326,6 +355,7 @@ class FilteringApiVisitor(
     private inner class FilteringPropertyItem(private val delegate: PropertyItem) :
         PropertyItem by delegate {
 
-        override fun type() = delegate.type().transform(typeAnnotationFilter)
+        override val type: TypeItem
+            get() = delegate.type.transform(typeAnnotationFilter)
     }
 }

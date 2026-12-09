@@ -23,8 +23,6 @@ import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassOrVariableTypeItem
 import com.android.tools.metalava.model.ClassOrigin
-import com.android.tools.metalava.model.ConstructorItem
-import com.android.tools.metalava.model.ItemDocumentationFactory
 import com.android.tools.metalava.model.ItemKind
 import com.android.tools.metalava.model.ModifierContext
 import com.android.tools.metalava.model.ModifierFlags
@@ -45,6 +43,7 @@ import com.android.tools.metalava.model.ModifierFlags.Companion.VARARG
 import com.android.tools.metalava.model.ModifierFlags.Companion.VOLATILE
 import com.android.tools.metalava.model.MutableModifierList
 import com.android.tools.metalava.model.ParameterItem
+import com.android.tools.metalava.model.ParameterKind
 import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.SkeletonTypeParameterItem
@@ -56,10 +55,11 @@ import com.android.tools.metalava.model.WellKnownTypes
 import com.android.tools.metalava.model.addDefaultRetentionPolicyAnnotation
 import com.android.tools.metalava.model.createMutableModifiers
 import com.android.tools.metalava.model.hasAnnotation
+import com.android.tools.metalava.model.item.ClassMemberInitializer
+import com.android.tools.metalava.model.item.ClassMemberMask
 import com.android.tools.metalava.model.type.MethodFingerprint
 import com.android.tools.metalava.model.type.TypeParameterListAndFactory
 import com.android.tools.metalava.model.value.ValueUseSite
-import com.android.tools.metalava.reporter.FileLocation
 import com.google.common.collect.ImmutableList
 import com.google.common.collect.ImmutableMap
 import com.google.turbine.binder.bound.SourceTypeBoundClass
@@ -102,7 +102,7 @@ internal class TurbineClassBuilder(
     private val sourceTypeBoundClass = typeBoundClass as? SourceTypeBoundClass
 
     /** The [FieldResolver] used for resolving [Tree.ConstVarName] to [TypeBoundClass.FieldInfo]. */
-    private var fieldResolver = createFieldResolver(classSymbol, typeBoundClass)
+    private val fieldResolver = createFieldResolver(classSymbol, typeBoundClass)
 
     /**
      * Create a [ClassItem] for the [classSymbol]/[typeBoundClass] pair.
@@ -132,16 +132,9 @@ internal class TurbineClassBuilder(
             if (sourceTypeBoundClass != null) {
                 sourceFileCache.turbineSourceFile(sourceTypeBoundClass.source())
             } else null
-        val fileLocation =
-            when {
-                sourceFile != null -> TurbineFileLocation.forTree(sourceFile, decl)
-                containingClassItem != null ->
-                    TurbineFileLocation.forTree(containingClassItem, decl)
-                else -> FileLocation.UNKNOWN
-            }
 
         // Create class
-        val qualifiedName = classSymbol.qualifiedName
+        val qualifiedName = qualifiedName(classSymbol)
         val classKind = getClassKind(typeBoundClass.kind())
         val modifiers =
             createModifiers(
@@ -149,10 +142,12 @@ internal class TurbineClassBuilder(
                 typeBoundClass.access(),
                 typeBoundClass.annotations(),
             )
+        val classEnclosingTypeItemFactory =
+            enclosingClassTypeItemFactory.withFieldResolver(fieldResolver)
         val (typeParameters, classTypeItemFactory) =
             createTypeParameters(
                 typeBoundClass.typeParameterTypes(),
-                enclosingClassTypeItemFactory,
+                classEnclosingTypeItemFactory,
                 "class $qualifiedName",
             )
 
@@ -188,11 +183,19 @@ internal class TurbineClassBuilder(
                 }
                 .sortedWith(TypeItem.qualifiedComparator)
 
+        // Only populate members eagerly for classes specified on the command line that have API
+        // visibility; classes resolved from the classpath or source path, or command line classes
+        // without API visibility, will populate their members lazily on demand.
+        val createEagerly =
+            origin == ClassOrigin.COMMAND_LINE &&
+                modifiers.hasApiVisibility() &&
+                containingClassItem?.hasApiVisibility() != false
+
         val classItem =
             itemFactory.createClassItem(
-                fileLocation = fileLocation,
+                sourcePosition = decl.sourcePosition,
                 modifiers = modifiers,
-                documentationFactory = itemDocumentationFactoryForDecl(sourceFile, decl),
+                documentationFactory = itemDocumentationFactoryForDecl(decl),
                 source = sourceFile,
                 classKind = classKind,
                 containingClass = containingClassItem,
@@ -215,22 +218,57 @@ internal class TurbineClassBuilder(
                     else {
                         null
                     },
+                memberInitializer =
+                    if (createEagerly) null else LazyMemberInitializer(classTypeItemFactory),
             )
 
-        // Create fields
-        createFields(classItem, typeBoundClass.fields(), classTypeItemFactory)
+        if (createEagerly) {
+            // Create fields
+            createFields(classItem, typeBoundClass.fields(), classTypeItemFactory)
 
-        // Create methods
-        createMethods(classItem, typeBoundClass.methods(), classTypeItemFactory)
+            // Create methods
+            createMethods(classItem, typeBoundClass.methods(), classTypeItemFactory)
 
-        // Create constructors
-        createConstructors(classItem, typeBoundClass.methods(), classTypeItemFactory)
+            // Create constructors
+            createConstructors(classItem, typeBoundClass.methods(), classTypeItemFactory)
+        }
 
         // Create InnerClasses.
         val children = typeBoundClass.children()
         createNestedClasses(classItem, children.values.asList(), classTypeItemFactory)
 
         return classItem
+    }
+
+    /**
+     * Lazily populates fields, methods, and constructors of a non-[ClassOrigin.COMMAND_LINE] class
+     * on demand.
+     *
+     * @param classTypeItemFactory the [TurbineTypeItemFactory] scoped to the class being
+     *   initialized.
+     */
+    private inner class LazyMemberInitializer(
+        private val classTypeItemFactory: TurbineTypeItemFactory,
+    ) :
+        ClassMemberInitializer(
+            // Turbine only models Java sources and bytecode and never creates PropertyItems, so
+            // ClassMemberMask.PROPERTIES does not need to be initialized.
+            ClassMemberMask.CONSTRUCTORS or ClassMemberMask.METHODS or ClassMemberMask.FIELDS
+        ) {
+        override fun initializeMembers(
+            classItem: SkeletonClassItem,
+            mask: ClassMemberMask,
+        ) {
+            if (ClassMemberMask.FIELDS in mask) {
+                createFields(classItem, typeBoundClass.fields(), classTypeItemFactory)
+            }
+            if (ClassMemberMask.METHODS in mask) {
+                createMethods(classItem, typeBoundClass.methods(), classTypeItemFactory)
+            }
+            if (ClassMemberMask.CONSTRUCTORS in mask) {
+                createConstructors(classItem, typeBoundClass.methods(), classTypeItemFactory)
+            }
+        }
     }
 
     /**
@@ -259,8 +297,8 @@ internal class TurbineClassBuilder(
             }
         modifiers.setDeprecated(isDeprecated(annotations))
 
-        // Set exhaustivity as true until proven otherwise either by an inaccessible subclass.
-        if (modifiers.isSealed()) {
+        // Set exhaustivity as true until proven otherwise by an inaccessible subclass.
+        if (modifiers.isSealed) {
             modifiers.setExhaustive(true)
         }
 
@@ -443,20 +481,16 @@ internal class TurbineClassBuilder(
                 )
 
             // Ignore private member fields in records.
-            if (
-                ignorePrivateMemberFields &&
-                    fieldmodifiers.isPrivate() &&
-                    !fieldmodifiers.isStatic()
-            )
+            if (ignorePrivateMemberFields && fieldmodifiers.isPrivate && !fieldmodifiers.isStatic)
                 continue
 
             val isEnumConstant = (flags and TurbineFlag.ACC_ENUM) != 0
             val type =
                 typeItemFactory.getFieldType(
                     underlyingType = field.type(),
-                    itemAnnotations = fieldmodifiers.annotations(),
+                    itemAnnotations = fieldmodifiers.annotations,
                     isEnumConstant = isEnumConstant,
-                    isFinal = fieldmodifiers.isFinal(),
+                    isFinal = fieldmodifiers.isFinal,
                     isInitialValueNonNull = {
                         // The initial value is non-null if the value is a literal which is not
                         // null.
@@ -468,7 +502,7 @@ internal class TurbineClassBuilder(
                 field.value()?.let { const ->
                     // In Java fields have to be static and final in order for them to have a
                     // constant value
-                    if (!fieldmodifiers.isStatic() || !fieldmodifiers.isFinal()) {
+                    if (!fieldmodifiers.isStatic || !fieldmodifiers.isFinal) {
                         return@let null
                     }
                     val expr = field.decl()?.init()?.getOrNull()
@@ -478,9 +512,9 @@ internal class TurbineClassBuilder(
 
             val fieldItem =
                 itemFactory.createFieldItem(
-                    fileLocation = TurbineFileLocation.forTree(classItem, decl),
+                    sourcePosition = decl.sourcePosition,
                     modifiers = fieldmodifiers,
-                    documentationFactory = itemDocumentationFactoryForDecl(classItem, decl),
+                    documentationFactory = itemDocumentationFactoryForDecl(decl),
                     name = field.name(),
                     containingClass = classItem,
                     type = type,
@@ -529,8 +563,16 @@ internal class TurbineClassBuilder(
                 )
 
             // Final modifier is superfluous on a method in a final class.
-            if (methodmodifiers.isFinal() && classItem.modifiers.isFinal()) {
+            if (methodmodifiers.isFinal && classItem.modifiers.isFinal) {
                 methodmodifiers.setFinal(false)
+            }
+
+            // Interface methods cannot be protected or package-private; promote to public to match
+            // PSI.
+            if (
+                (classItem.isInterface || classItem.isAnnotationType) && !methodmodifiers.isPrivate
+            ) {
+                methodmodifiers.setVisibilityLevel(VisibilityLevel.PUBLIC)
             }
 
             val name = method.name()
@@ -548,11 +590,11 @@ internal class TurbineClassBuilder(
 
             val parameters = method.parameters()
             val fingerprint = MethodFingerprint(name, parameters.size)
-            val isAnnotationElement = classItem.isAnnotationType() && !methodmodifiers.isStatic()
+            val isAnnotationElement = classItem.isAnnotationType && !methodmodifiers.isStatic
             val returnType =
                 methodTypeItemFactory.getMethodReturnType(
                     underlyingReturnType = method.returnType(),
-                    itemAnnotations = methodmodifiers.annotations(),
+                    itemAnnotations = methodmodifiers.annotations,
                     fingerprint = fingerprint,
                     isAnnotationElement = isAnnotationElement,
                 )
@@ -564,9 +606,9 @@ internal class TurbineClassBuilder(
 
             val methodItem =
                 itemFactory.createMethodItem(
-                    fileLocation = TurbineFileLocation.forTree(classItem, decl),
+                    sourcePosition = decl.sourcePosition,
                     modifiers = methodmodifiers,
-                    documentationFactory = itemDocumentationFactoryForDecl(classItem, decl),
+                    documentationFactory = itemDocumentationFactoryForDecl(decl),
                     name = name,
                     containingClass = classItem,
                     typeParameterList = typeParams,
@@ -574,6 +616,7 @@ internal class TurbineClassBuilder(
                     parameterItemsFactory = { containingCallable ->
                         createParameters(
                             containingCallable,
+                            method.access(),
                             decl?.params(),
                             parameters,
                             methodTypeItemFactory,
@@ -593,36 +636,39 @@ internal class TurbineClassBuilder(
 
     private fun createParameters(
         containingCallable: CallableItem,
+        callableAccess: Int,
         parameterDecls: List<VarDecl>?,
         parameters: List<ParamInfo>,
         typeItemFactory: TurbineTypeItemFactory,
     ): List<ParameterItem> {
-        val fingerprint = MethodFingerprint(containingCallable.name(), parameters.size)
-        // Some parameters in [parameters] are implicit parameters that do not have a corresponding
-        // entry in the [parameterDecls] list. The number of implicit parameters is the total
-        // number of [parameters] minus the number of declared parameters [parameterDecls]. The
-        // implicit parameters are always at the beginning so the offset from the declared parameter
-        // in [parameterDecls] to the corresponding parameter in [parameters] is simply the number
-        // of the implicit parameters.
-        val ignoreSynthetic = containingCallable is ConstructorItem
+        val fingerprint = MethodFingerprint(containingCallable.name, parameters.size)
         return buildList {
             var parameterIndex = 0
-            for (parameter in parameters) {
-                if (ignoreSynthetic && parameter.synthetic()) continue
+            for ((idx, parameter) in parameters.withIndex()) {
+                if (parameter.synthetic()) continue
+                // Bytecode does not store the varargs flag on the parameter, it stores it on the
+                // method, so if the callable has the varargs flag set then make sure it is also set
+                // on the last parameter.
+                val flags =
+                    if (idx == parameters.lastIndex) {
+                        parameter.access() or (callableAccess and TurbineFlag.ACC_VARARGS)
+                    } else {
+                        parameter.access()
+                    }
                 val parametermodifiers =
                     createModifiers(
                             ModifierContext.forItemKind(ItemKind.PARAMETER),
-                            parameter.access(),
+                            flags,
                             parameter.annotations(),
                         )
                         .toImmutable()
                 val type =
                     typeItemFactory.getMethodParameterType(
                         underlyingParameterType = parameter.type(),
-                        itemAnnotations = parametermodifiers.annotations(),
+                        itemAnnotations = parametermodifiers.annotations,
                         fingerprint = fingerprint,
                         parameterIndex = parameterIndex,
-                        isVarArg = parametermodifiers.isVarArg(),
+                        isVarArg = parametermodifiers.isVarArg,
                     )
                 // Get the [Tree.VarDecl] corresponding to the [ParamInfo], if available.
                 // [parameterDecls] will be null for a binary class. It will be empty for a
@@ -632,19 +678,22 @@ internal class TurbineClassBuilder(
                         parameterDecls.get(parameterIndex)
                     else null
 
-                val fileLocation =
-                    TurbineFileLocation.forTree(containingCallable.containingClass(), decl)
+                // Bytecode without a MethodParameters attribute has a null name; synthesize
+                // Metalava's default parameter names ("p", "p1", "p2", ...) to match PSI.
+                val name = parameter.name() ?: if (parameterIndex == 0) "p" else "p$parameterIndex"
                 val parameterItem =
                     itemFactory.createParameterItem(
-                        fileLocation = fileLocation,
+                        sourcePosition = decl.sourcePosition,
                         modifiers = parametermodifiers,
-                        name = parameter.name(),
+                        name = name,
                         publicName = null,
-                        containingCallable = containingCallable,
+                        containingItem = containingCallable,
                         parameterIndex = parameterIndex,
                         type = type,
                         // Java parameters can't have default values
                         hasDefaultValue = false,
+                        // Java only has value parameters
+                        kind = ParameterKind.VALUE,
                     )
                 add(parameterItem)
                 parameterIndex += 1
@@ -657,17 +706,28 @@ internal class TurbineClassBuilder(
         methods: List<MethodInfo>,
         enclosingClassTypeItemFactory: TurbineTypeItemFactory,
     ) {
+        // An abstract sealed class cannot be instantiated directly so treat its constructors as if
+        // they were private.
+        val treatConstructorsAsPrivate =
+            classItem.modifiers.let { modifiers -> modifiers.isSealed && modifiers.isAbstract }
+
         for (constructor in methods) {
             // Skip real methods.
             if (constructor.sym().name() != "<init>") continue
 
+            // Get the source declaration for the constructor. Will be null for constructors loaded
+            // from the class path.
             val decl: MethDecl? = constructor.decl()
-            val constructormodifiers =
+
+            val modifiers =
                 createModifiers(
                     ModifierContext.forItemKind(ItemKind.CONSTRUCTOR),
                     constructor.access(),
                     constructor.annotations(),
                 )
+            if (treatConstructorsAsPrivate) {
+                modifiers.setVisibilityLevel(VisibilityLevel.PRIVATE)
+            }
             val (typeParams, constructorTypeItemFactory) =
                 createTypeParameters(
                     constructor.tyParams(),
@@ -676,22 +736,24 @@ internal class TurbineClassBuilder(
                 )
             val isImplicitDefaultConstructor =
                 (constructor.access() and TurbineFlag.ACC_SYNTH_CTOR) != 0
-            val name = classItem.simpleName()
+            val name = classItem.simpleName
+
             val constructorItem =
                 itemFactory.createConstructorItem(
-                    fileLocation = TurbineFileLocation.forTree(classItem, decl),
-                    modifiers = constructormodifiers,
-                    documentationFactory = itemDocumentationFactoryForDecl(classItem, decl),
+                    sourcePosition = decl.sourcePosition,
+                    modifiers = modifiers,
+                    documentationFactory = itemDocumentationFactoryForDecl(decl),
                     // Turbine's Binder gives return type of constructors as void but the
                     // model expects it to the type of object being created. So, use the
                     // containing [ClassItem]'s type as the constructor return type.
                     name = name,
                     containingClass = classItem,
                     typeParameterList = typeParams,
-                    returnType = classItem.type(),
+                    returnType = classItem.type,
                     parameterItemsFactory = { constructorItem ->
                         createParameters(
                             constructorItem,
+                            constructor.access(),
                             decl?.params(),
                             constructor.parameters(),
                             constructorTypeItemFactory,
@@ -740,7 +802,7 @@ internal class TurbineClassBuilder(
             val type = classTypeItemFactory.getGeneralType(componentInfo.type())
 
             itemFactory.createRecordComponentItem(
-                fileLocation = classItem.fileLocation,
+                sourcePosition = componentInfo.decl()?.name().sourcePosition,
                 modifiers = modifiers,
                 name = componentInfo.name(),
                 containingClass = classItem,
@@ -749,10 +811,6 @@ internal class TurbineClassBuilder(
             )
         }
 
-    /** Get an [ItemDocumentationFactory] for [decl] in [classItem]. */
-    private fun itemDocumentationFactoryForDecl(classItem: ClassItem, decl: Tree?) =
-        itemDocumentationFactoryForDecl(classItem.sourceFile() as? TurbineSourceFile, decl)
-
     /**
      * Check to see whether the initial value for [field] is non-null.
      *
@@ -760,8 +818,7 @@ internal class TurbineClassBuilder(
      * had an `@NonNull` annotation.
      */
     private fun isInitialValueNonNull(field: FieldInfo): Boolean {
-        val optExpr = field.decl()?.init()
-        val expr = if (optExpr != null && optExpr.isPresent) optExpr.get() else null
+        val expr = field.decl()?.init()?.getOrNull()
         val constantValue = field.value()?.value
 
         val initialValueWithoutRequiredConstant =
@@ -769,17 +826,11 @@ internal class TurbineClassBuilder(
                 constantValue != null -> constantValue
                 expr == null -> null
                 else ->
-                    when (expr.kind()) {
-                        Tree.Kind.LITERAL -> {
-                            (expr as Literal).value().underlyingValue
-                        }
+                    when (expr) {
+                        is Literal -> underlyingValue(expr.value())
                         // Class Type
-                        Tree.Kind.CLASS_LITERAL -> {
-                            expr
-                        }
-                        else -> {
-                            null
-                        }
+                        is Tree.ClassLiteral -> expr
+                        else -> null
                     }
             }
 

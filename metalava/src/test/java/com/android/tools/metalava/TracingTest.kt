@@ -18,6 +18,12 @@ package com.android.tools.metalava
 
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.testing.java
+import java.nio.file.Files
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TracingTest : DriverTest() {
@@ -35,7 +41,7 @@ class TracingTest : DriverTest() {
                     ),
                 ),
             format = FileFormat.V5,
-            api =
+            expectedApiSignature =
                 """
                     package test.pkg {
                       public class ClassMcClassface {
@@ -45,5 +51,86 @@ class TracingTest : DriverTest() {
                 """,
             enableTracing = true
         )
+    }
+
+    @Test
+    fun `Check that emitting many trace batches writes trace data`() {
+        val traceFile = newFile("many-batches.perfetto-trace")
+        val tracePath = traceFile.toPath()
+        createTraceDriver(traceFile.path).use { traceDriver ->
+            val tracer = traceDriver.tracer
+            var previousSize = 0L
+
+            for (round in 1..50) {
+                for (batch in 1..16) {
+                    for (i in 1..16) {
+                        tracer.trace("batch-$round-$batch-$i") {}
+                    }
+                }
+                traceDriver.flush()
+                val currentSize = Files.size(tracePath)
+                assertTrue(
+                    "Expected trace file to grow on round $round " +
+                        "(previousSize=$previousSize, currentSize=$currentSize)",
+                    currentSize > previousSize,
+                )
+                previousSize = currentSize
+            }
+        }
+        assertTrue("Trace file exists", traceFile.exists())
+        assertTrue("Trace file is not empty", Files.size(tracePath) > 0)
+    }
+
+    @Test
+    fun `Check that concurrent tracing and flushing succeeds`() {
+        val traceFile = newFile("concurrent-batches.perfetto-trace")
+        val tracePath = traceFile.toPath()
+        createTraceDriver(traceFile.path).use { traceDriver ->
+            val tracer = traceDriver.tracer
+            val threadCount = 4
+            val readyLatch = CountDownLatch(threadCount)
+            val startLatch = CountDownLatch(1)
+            val failures = ConcurrentLinkedQueue<Throwable>()
+            val threads =
+                List(threadCount) { threadId ->
+                    Thread {
+                            try {
+                                readyLatch.countDown()
+                                startLatch.await()
+                                for (round in 1..10) {
+                                    for (batch in 1..8) {
+                                        for (i in 1..16) {
+                                            tracer.trace(
+                                                "thread-$threadId-round-$round-batch-$batch-$i"
+                                            ) {}
+                                        }
+                                    }
+                                    traceDriver.flush()
+                                }
+                            } catch (t: Throwable) {
+                                failures.add(t)
+                            }
+                        }
+                        .apply { start() }
+                }
+
+            try {
+                assertTrue(
+                    "Worker threads did not become ready within timeout",
+                    readyLatch.await(10, TimeUnit.SECONDS),
+                )
+            } finally {
+                startLatch.countDown()
+            }
+
+            for (thread in threads) {
+                thread.join(30_000)
+                assertFalse("Worker thread did not finish within timeout", thread.isAlive)
+            }
+
+            failures.firstOrNull()?.let { throw AssertionError("Concurrent tracing failed", it) }
+        }
+        assertTrue("Trace file exists", traceFile.exists())
+        assertTrue("Trace file is not empty", Files.size(tracePath) > 0)
     }
 }

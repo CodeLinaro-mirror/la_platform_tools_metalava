@@ -16,8 +16,8 @@
 
 package com.android.tools.metalava.model.text
 
-import com.android.tools.metalava.model.ApiVariantSelectors
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.ClassPathResolver
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
@@ -25,6 +25,8 @@ import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.WellKnownTypes.JAVA_LANG_ANNOTATION_NON_NULL_TYPE
+import com.android.tools.metalava.model.annotation.AnnotationDefaults
+import com.android.tools.metalava.model.api.SelectedApi
 import com.android.tools.metalava.model.bestGuessAtFullName
 import com.android.tools.metalava.model.item.DefaultCodebase
 import com.android.tools.metalava.model.item.DefaultCodebaseAssembler
@@ -34,6 +36,8 @@ import com.android.tools.metalava.model.item.PackageInfo
 import com.android.tools.metalava.model.utils.extractOptionalQualifierName
 import com.android.tools.metalava.model.utils.extractPossiblyEmptyQualifierName
 import java.io.File
+import java.util.Collections
+import java.util.IdentityHashMap
 
 internal class TextCodebaseAssembler(
     codebaseFactory: DefaultCodebaseFactory,
@@ -49,9 +53,6 @@ internal class TextCodebaseAssembler(
             // Signature files do not contain information about whether an item was originally
             // created from Java or Kotlin.
             defaultSourceLanguage = SourceLanguage.UNKNOWN,
-            // Signature files have already been separated by API surface variants, so they can use
-            // the same immutable ApiVariantSelectors.
-            defaultVariantSelectorsFactory = ApiVariantSelectors.IMMUTABLE_FACTORY,
         )
 
     override fun createPackageFromUnderlyingModel(qualifiedName: String) =
@@ -78,10 +79,40 @@ internal class TextCodebaseAssembler(
      */
     private val requiredStubKindForClass = mutableMapOf<String, StubKind>()
 
+    /**
+     * Placeholder [SkeletonClassItem]s fabricated on demand by [StubClassBuilder] in
+     * [getOrCreateClass]. Tracked separately from real [ClassOrigin.CLASS_PATH] classes (such as
+     * those parsed from `--api-path` signature files) so only fabricated stubs are replaced if a
+     * real declaration for the same class is parsed later. Backed by an identity set because
+     * [ClassItem.equals] compares by `qualifiedName()` rather than object identity.
+     */
+    private val fabricatedStubs: MutableSet<SkeletonClassItem> =
+        Collections.newSetFromMap(IdentityHashMap())
+
+    /** Returns whether [classItem] is a placeholder stub fabricated by [StubClassBuilder]. */
+    internal fun isFabricatedStub(classItem: SkeletonClassItem): Boolean =
+        classItem in fabricatedStubs
+
+    /**
+     * Replace a previously fabricated [stubClass] with the real class produced by
+     * [createReplacement].
+     */
+    internal fun replaceFabricatedStub(
+        stubClass: SkeletonClassItem,
+        createReplacement: () -> SkeletonClassItem,
+    ): SkeletonClassItem {
+        check(stubClass in fabricatedStubs) {
+            "${stubClass.qualifiedName} is not a fabricated stub"
+        }
+        return codebase.replaceStubClass(stubClass, createReplacement).also {
+            fabricatedStubs.remove(stubClass)
+        }
+    }
+
     override fun newClassRegistered(classItem: ClassItem) {
         // A real class exists so a stub will not be created so the hint as to the kind of class
         // that the stubs should be is no longer needed.
-        requiredStubKindForClass.remove(classItem.qualifiedName())
+        requiredStubKindForClass.remove(classItem.qualifiedName)
     }
 
     /** Override to return [PackageInfo.NO_COMMENT]. */
@@ -94,18 +125,26 @@ internal class TextCodebaseAssembler(
      * [StubKind] for the [ClassTypeItem.qualifiedName], making sure that it does not conflict with
      * any previous requirements.
      */
-    fun requireStubKindFor(classTypeItem: ClassTypeItem, stubKind: StubKind) {
-        val qualifiedName = classTypeItem.qualifiedName
+    fun requireStubKindFor(classTypeItem: ClassTypeItem, stubKind: StubKind) =
+        requireStubKindFor(classTypeItem.qualifiedName, stubKind)
 
+    /**
+     * Register that [qualifiedName] requires [stubKind] if a stub class later needs to be
+     * fabricated.
+     */
+    fun requireStubKindFor(qualifiedName: String, stubKind: StubKind) {
         // If a real class already exists then a stub will not need to be created.
         if (codebase.findClass(qualifiedName) != null) return
 
-        val existing = requiredStubKindForClass.put(qualifiedName, stubKind)
-        if (existing != null && existing != stubKind) {
-            error(
-                "Mismatching required stub kinds for $qualifiedName, found $existing and $stubKind"
-            )
-        }
+        val existing = requiredStubKindForClass[qualifiedName]
+        val combined =
+            if (existing == null) stubKind
+            else
+                existing.combineWith(stubKind)
+                    ?: error(
+                        "Mismatching required stub kinds for $qualifiedName, found $existing and $stubKind"
+                    )
+        requiredStubKindForClass[qualifiedName] = combined
     }
 
     /**
@@ -164,21 +203,22 @@ internal class TextCodebaseAssembler(
                 val pkgName = qualifiedName.extractPossiblyEmptyQualifierName()
                 codebase.findOrCreatePackage(pkgName)
             } else {
-                outerClass.containingPackage()
+                outerClass.containingPackage
             }
 
         // Build a stub class of the required kind.
         val requiredStubKind = requiredStubKindForClass.remove(qualifiedName) ?: StubKind.CLASS
 
         return StubClassBuilder.build(
-            assembler = this,
-            qualifiedName = qualifiedName,
-            containingClass = outerClass,
-            containingPackage = pkg,
-        ) {
-            // Apply stub kind specific mutations to the stub class being built.
-            requiredStubKind.mutator(this)
-        }
+                assembler = this,
+                qualifiedName = qualifiedName,
+                containingClass = outerClass,
+                containingPackage = pkg,
+            ) {
+                // Apply stub kind specific mutations to the stub class being built.
+                requiredStubKind.mutator(this)
+            }
+            .also { fabricatedStubs.add(it) }
     }
 
     companion object {
@@ -192,15 +232,41 @@ internal class TextCodebaseAssembler(
             val assembler =
                 TextCodebaseAssembler(
                     codebaseFactory = { assembler ->
-                        DefaultCodebase(
-                            location = location,
-                            description = description,
-                            preFiltered = true,
-                            config = codebaseConfig,
-                            trustedApi = true,
-                            supportsDocumentation = false,
-                            assembler = assembler,
-                        )
+                        object :
+                            DefaultCodebase(
+                                location = location,
+                                description = description,
+                                preFiltered = true,
+                                config = codebaseConfig,
+                                trustedApi = true,
+                                supportsDocumentation = false,
+                                assembler = assembler,
+                                // Create a [SelecteApi] instance that will be populated while
+                                // parsing the signature files.
+                                selectedApiFactory = SelectedApi.MUTABLE_FACTORY,
+                            ) {
+                            override fun annotationClassReferenced(originalName: String) {
+                                (assembler as TextCodebaseAssembler).requireStubKindFor(
+                                    originalName,
+                                    StubKind.ANNOTATION_TYPE,
+                                )
+                            }
+
+                            override fun defaultsForAnnotationClass(
+                                qualifiedName: String,
+                            ): AnnotationDefaults {
+                                // Look up existing classes or classpath classes without
+                                // fabricating an empty stub class and polluting packageTracker.
+                                val classItem =
+                                    findClass(qualifiedName)
+                                        ?: classPathResolver?.resolveClass(qualifiedName)
+                                return if (classItem?.isAnnotationType == true) {
+                                    classItem.annotationClass.defaults
+                                } else {
+                                    AnnotationDefaults.EMPTY
+                                }
+                            }
+                        }
                     },
                     classPathResolver = classPathResolver,
                 )

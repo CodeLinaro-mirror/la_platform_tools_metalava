@@ -16,9 +16,11 @@
 
 package com.android.tools.metalava.model.testsuite
 
-import com.android.tools.metalava.model.api.surface.ApiSurfaces
+import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.surface.ApiVariantType
+import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.testing.java
 import kotlin.test.assertEquals
@@ -63,7 +65,7 @@ class CommonApiSurfacesTest : BaseModelTest() {
     @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `Test Codebase apiSurfaces with base`() {
-        val fixtureApiSurfaces = ApiSurfaces.create(needsBase = true)
+        val apiSurfaceRules = ApiSurfaceRules.create(needsBase = true)
         runCodebaseTest(
             signature(
                 """
@@ -86,17 +88,18 @@ class CommonApiSurfacesTest : BaseModelTest() {
             ),
             testFixture =
                 TestFixture(
-                    apiSurfaces = fixtureApiSurfaces,
+                    apiSurfaceRules = apiSurfaceRules,
                 ),
         ) {
             val apiSurfaces = codebase.apiSurfaces
             // No need to check the state of the ApiSurfaces, just that it is passed through to the
             // codebase untouched.
-            assertSame(fixtureApiSurfaces, apiSurfaces, "api surfaces gets passed through")
+            assertSame(apiSurfaceRules.apiSurfaces, apiSurfaces, "api surfaces gets passed through")
         }
     }
 
-    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
+    @RequiresCapabilities(Capability.MUTATE_SELECTED_API)
+    @SupportedInputFormats(InputFormat.SIGNATURE)
     @Test
     fun `Test mutating selectedApiVariants`() {
         runCodebaseTest(
@@ -110,33 +113,23 @@ class CommonApiSurfacesTest : BaseModelTest() {
                     }
                 """
             ),
-            java(
-                """
-                    package test.pkg;
-
-                    public class Test {
-                        public Test() {}
-                    }
-                """
-            ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
 
-            // Make sure that the selectedApiVariants is empty.
-            testClass.mutateSelectedApiVariants { clear() }
+            val selectedApi = testClass.selectedApi
 
             assertEquals(
-                "ApiVariantSet[]",
-                testClass.selectedApiVariants.toString(),
-                "empty selectedApiVariants"
+                "ApiVariantSet[main(C)]",
+                selectedApi.itemApiVariants.formatFor(codebase.apiSurfaces),
+                "initial itemApiVariants"
             )
 
-            val mainStubsApiVariant = codebase.apiSurfaces.main.variantFor(ApiVariantType.DOC_ONLY)
-            testClass.mutateSelectedApiVariants { add(mainStubsApiVariant) }
+            val mainDocOnlyVariant = codebase.apiSurfaces.main.variantFor(ApiVariantType.DOC_ONLY)
+            selectedApi.addItemApiVariant(mainDocOnlyVariant)
             assertEquals(
-                "ApiVariantSet[main(D)]",
-                testClass.selectedApiVariants.toString(),
-                "mutated selectedApiVariants"
+                "ApiVariantSet[main(CD)]",
+                selectedApi.itemApiVariants.formatFor(codebase.apiSurfaces),
+                "mutated itemApiVariants"
             )
         }
     }

@@ -17,6 +17,7 @@
 package com.android.tools.metalava.cli.common
 
 import com.android.tools.metalava.reporter.DefaultReportFormatter
+import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Report
 import com.android.tools.metalava.reporter.ReportFormatter
 import com.android.tools.metalava.reporter.Severity
@@ -26,25 +27,16 @@ internal class TerminalReportFormatter
 private constructor(
     /** Whether output should be colorized */
     val terminal: Terminal = plainTerminal,
-) : DefaultReportFormatter() {
+    issueDocUrlTemplate: String? = null,
+) : DefaultReportFormatter(issueDocUrlTemplate) {
 
     override fun beginImportantSection(builder: StringBuilder) {
         builder.append(terminal.attributes(bold = true))
     }
 
     override fun beginSeverity(builder: StringBuilder, severity: Severity) {
-        when (severity) {
-            Severity.INFO -> {
-                builder.append(terminal.attributes(foreground = TerminalColor.CYAN))
-            }
-            Severity.WARNING,
-            Severity.WARNING_ERROR_WHEN_NEW -> {
-                builder.append(terminal.attributes(foreground = TerminalColor.YELLOW))
-            }
-            Severity.ERROR -> {
-                builder.append(terminal.attributes(foreground = TerminalColor.RED))
-            }
-            else -> {}
+        severityColor(severity)?.let { color ->
+            builder.append(terminal.attributes(foreground = color))
         }
     }
 
@@ -52,7 +44,31 @@ private constructor(
         builder.append(terminal.reset())
     }
 
+    override fun appendIssueReference(
+        builder: StringBuilder,
+        issue: Issues.Issue,
+        docUrl: String?,
+    ) {
+        if (docUrl == null || !terminal.hyperlinks) {
+            super.appendIssueReference(builder, issue, docUrl)
+            return
+        }
+        builder
+            .append(" [")
+            .append(terminal.hyperlink(issue.name, docUrl))
+            .append("] (see ")
+            .append(terminal.hyperlink(docUrl, docUrl))
+            .append(")")
+    }
+
     companion object {
-        fun forTerminal(terminal: Terminal): ReportFormatter = TerminalReportFormatter(terminal)
+        /**
+         * Creates a [ReportFormatter] styled for [terminal], optionally appending a documentation
+         * link derived from [issueDocUrlTemplate] to each diagnostic.
+         */
+        fun forTerminal(
+            terminal: Terminal,
+            issueDocUrlTemplate: String? = null,
+        ): ReportFormatter = TerminalReportFormatter(terminal, issueDocUrlTemplate)
     }
 }

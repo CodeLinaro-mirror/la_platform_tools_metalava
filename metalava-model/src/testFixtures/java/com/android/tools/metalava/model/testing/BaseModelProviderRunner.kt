@@ -17,12 +17,12 @@
 package com.android.tools.metalava.model.testing
 
 import com.android.tools.metalava.model.ModelOptions
-import com.android.tools.metalava.model.junit4.CustomizableParameterizedRunner
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.provider.FilterableCodebaseCreator
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.BaseModelProviderRunner.ModelProviderWrapper
 import com.android.tools.metalava.testing.BaselineTestRule
+import com.android.tools.metalava.testing.junit4.CustomizableParameterizedRunner
 import java.lang.reflect.AnnotatedElement
 import java.util.EnumSet
 import java.util.Locale

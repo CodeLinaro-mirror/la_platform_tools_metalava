@@ -16,28 +16,34 @@
 
 package com.android.tools.metalava.cli.signature
 
-import com.android.tools.metalava.cli.common.DefaultSignatureFileLoader
+import com.android.tools.metalava.api.signature.AnnotationMode
+import com.android.tools.metalava.api.signature.SignatureInput
+import com.android.tools.metalava.api.signature.SignatureParseException
+import com.android.tools.metalava.api.signature.SignatureReader
+import com.android.tools.metalava.api.signature.SignatureStreamOptions
 import com.android.tools.metalava.cli.common.MetalavaSubCommand
+import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.cli.common.existingFile
 import com.android.tools.metalava.cli.common.newFile
-import com.android.tools.metalava.cli.common.progressTracker
-import com.android.tools.metalava.createOutputFileFromCodebaseFragment
-import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.CodebaseFragment
-import com.android.tools.metalava.model.text.SignatureFile
-import com.android.tools.metalava.model.visitors.ApiPredicate
-import com.android.tools.metalava.model.visitors.ApiType
-import com.android.tools.metalava.model.visitors.FilteringApiVisitor
+import com.android.tools.metalava.cli.common.tracer
+import com.android.tools.metalava.trace
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
+import java.io.IOException
 
 const val ARG_OUT = "--out"
 
 class SignatureToDexCommand :
     MetalavaSubCommand(
-        help = "Convert API signature files into a file containing a list of DEX signatures.",
+        help =
+            """
+                Convert API signature files into a file containing a list of DEX signatures.
+
+                Each input signature file must be sorted in canonical signature order.
+            """
+                .trimIndent(),
     ) {
 
     private val apiFiles by
@@ -57,31 +63,33 @@ class SignatureToDexCommand :
             .required()
 
     override fun run() {
-        val codebaseConfig = Codebase.Config.NOOP
-        val signatureFileLoader = DefaultSignatureFileLoader(codebaseConfig)
-        val signatureApi = signatureFileLoader.load(SignatureFile.fromFiles(apiFiles))
+        val options =
+            SignatureStreamOptions.builder().setAnnotationMode(AnnotationMode.NONE).build()
+        val inputs = apiFiles.map(SignatureInput::fromFile)
 
-        val apiPredicateConfig = ApiPredicate.Config()
-        val apiType = ApiType.ALL
-        val apiFilters = apiType.getApiFilters(apiPredicateConfig)
-
-        val codebaseFragment =
-            CodebaseFragment.create(signatureApi) { delegatedVisitor ->
-                FilteringApiVisitor(
-                    delegatedVisitor,
-                    inlineInheritedFields = true,
-                    apiFilters = apiFilters,
-                    preFiltered = signatureApi.preFiltered,
-                )
+        tracer.trace("stream DEX API") {
+            var createdOutput = false
+            var completed = false
+            try {
+                SignatureReader.streamClasses(inputs, options).use { stream ->
+                    outFile.bufferedWriter(Charsets.UTF_8).use { writer ->
+                        createdOutput = true
+                        val dexWriter = DexApiWriter(writer)
+                        stream.forEach(dexWriter::writeClass)
+                    }
+                }
+                completed = true
+            } catch (ex: SignatureParseException) {
+                cliError("Unable to parse signature file: ${ex.message}")
+            } catch (ex: IOException) {
+                val message =
+                    if (createdOutput) "Failed to write file" else "Cannot open file for write"
+                cliError("$message: $outFile (${ex.message})")
+            } finally {
+                if (createdOutput && !completed) {
+                    outFile.delete()
+                }
             }
-
-        createOutputFileFromCodebaseFragment(
-            progressTracker,
-            codebaseFragment,
-            outFile,
-            "DEX API"
-        ) { printWriter ->
-            DexApiWriter(printWriter)
         }
     }
 }

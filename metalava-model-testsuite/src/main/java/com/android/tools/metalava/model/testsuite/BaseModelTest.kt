@@ -20,16 +20,18 @@ import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.lint.checks.infrastructure.TestFiles
 import com.android.tools.metalava.model.AnnotationManager
 import com.android.tools.metalava.model.Assertions
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.TypeParameterItem
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
+import com.android.tools.metalava.model.api.ApiSurfaceRules
+import com.android.tools.metalava.model.api.ApiSurfaceSelector
 import com.android.tools.metalava.model.api.flags.ApiFlags
-import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.model.multiplatform.MultiplatformCodebase
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.source.DEFAULT_JAVA_LANGUAGE_LEVEL
+import com.android.tools.metalava.model.source.PackageFilter
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfigAware
 import com.android.tools.metalava.model.testing.SupportedInputFormats
@@ -37,12 +39,11 @@ import com.android.tools.metalava.model.testing.inheritedSupportedInputFormats
 import com.android.tools.metalava.model.testing.testTypeString
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.RecordingReporter
-import com.android.tools.metalava.testing.TemporaryFolderOwner
+import com.android.tools.metalava.testing.BaseTemporaryFolderOwner
 import java.io.File
 import javax.annotation.CheckReturnValue
 import kotlin.test.assertEquals
 import org.junit.Rule
-import org.junit.rules.TemporaryFolder
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runner.RunWith
@@ -63,9 +64,9 @@ import org.junit.runners.model.Statement
  * into the same project and run tests against them all at the same time.
  */
 @RunWith(ModelTestSuiteRunner::class)
-abstract class BaseModelTest() :
+abstract class BaseModelTest :
     CodebaseCreatorConfigAware<ModelSuiteRunner>,
-    TemporaryFolderOwner,
+    BaseTemporaryFolderOwner(),
     Assertions,
     InputSetFactory {
 
@@ -107,8 +108,6 @@ abstract class BaseModelTest() :
      */
     protected val inputFormat
         get() = codebaseCreatorConfig.inputFormat!!
-
-    @get:Rule override val temporaryFolder = TemporaryFolder()
 
     /**
      * A rule that checks to make sure that the [SupportedInputFormats] annotation that applies to a
@@ -162,9 +161,6 @@ abstract class BaseModelTest() :
         /** The [InputSet] from which [codebase] was created. */
         val inputSet: InputSet
 
-        /** Replace any test run specific directories in [string] with a placeholder string. */
-        fun removeTestSpecificDirectories(string: String): String
-
         /**
          * Remove any reported issues and returns them with any test specific directories replaced
          * with fixed symbols.
@@ -186,14 +182,10 @@ abstract class BaseModelTest() :
         override val optionalCodebase: Codebase?,
         override val optionalMultiplatformCodebase: MultiplatformCodebase?,
         override val inputSet: InputSet,
-        private val fileToSymbol: Map<File, String>,
         private val recordingReporter: RecordingReporter,
     ) : CodebaseContext {
 
         override val inputFormat = inputSet.inputFormat
-
-        override fun removeTestSpecificDirectories(string: String) =
-            replaceFileWithSymbol(string, fileToSymbol)
 
         override fun removeReportedIssues() =
             removeTestSpecificDirectories(recordingReporter.removeIssues())
@@ -216,7 +208,7 @@ abstract class BaseModelTest() :
 
         /**
          * The [AnnotationManager] factory to use when creating a [Codebase], if `null` then will
-         * create a [DefaultAnnotationManager].
+         * create a [BaseAnnotationManager].
          */
         val annotationManagerFactory: (TestFixture.() -> AnnotationManager)? = null,
 
@@ -229,8 +221,8 @@ abstract class BaseModelTest() :
          */
         val apiPackages: PackageFilter? = null,
 
-        /** The set of [ApiSurfaces] used in the test. */
-        val apiSurfaces: ApiSurfaces = ApiSurfaces.DEFAULT,
+        /** The set of [ApiSurfaceRules] used in the test. */
+        val apiSurfaceRules: ApiSurfaceRules = ApiSurfaceRules.DEFAULT,
 
         /** Additional jar files to add to the class path. */
         val additionalClassPath: List<File> = emptyList(),
@@ -246,9 +238,29 @@ abstract class BaseModelTest() :
          * [BaseModelTest.supportedInputFormatsRule].
          */
         val checkSupportedInputFormats: Boolean = true,
+
+        /** Whether to include additional overrides when matching method signatures. */
+        val addAdditionalOverrides: Boolean = false,
+
+        /**
+         * The optional previously released [Codebase] to check against when reverting flagged APIs.
+         */
+        val previouslyReleasedCodebase: Codebase? = null,
+
+        /**
+         * Set of package prefixes for external packages that are not in the codebase, but may be
+         * referenced from documentation.
+         */
+        val externalPackagePrefixes: Set<String> = emptySet(),
     ) {
         /** The [RecordingReporter] used by the test. */
-        val recordingReporter = RecordingReporter(excludedIssues)
+        val recordingReporter =
+            RecordingReporter(
+                excludedIssues
+                // Ignore DeprecatedSurfaceDocTag issues as they break too many tests.
+                // TODO(b/519195092): Remove this when tests have been migrated to use annotations.
+                + SourceModelIssues.DEPRECATED_SURFACE_DOC_TAG
+            )
 
         /** The [Codebase.Config] to use when creating a [Codebase] to test. */
         val codebaseConfig
@@ -260,16 +272,20 @@ abstract class BaseModelTest() :
                         annotationManager
                             // Otherwise, use the factory, if available.
                             ?: annotationManagerFactory?.invoke(this)
-                            // Finally, create a default manager.
-                            ?: DefaultAnnotationManager(
-                                DefaultAnnotationManager.Config(
-                                    apiFlags = apiFlags,
-                                    reporter = recordingReporter,
-                                )
+                            // Finally, create a base manager.
+                            ?: BaseAnnotationManager(
+                                apiSurfaceSelector =
+                                    ApiSurfaceSelector(
+                                        apiSurfaceRules,
+                                        addAdditionalOverrides = addAdditionalOverrides,
+                                    ),
+                                apiFlags = apiFlags,
                             ),
                     apiFlags = apiFlags,
-                    apiSurfaces = apiSurfaces,
+                    apiSurfaces = apiSurfaceRules.apiSurfaces,
                     reporter = recordingReporter,
+                    previouslyReleasedCodebaseProvider = { previouslyReleasedCodebase },
+                    externalPackagePrefixes = externalPackagePrefixes,
                 )
     }
 
@@ -312,10 +328,11 @@ abstract class BaseModelTest() :
             )
         }
         for (inputSet in applicableInputSets) {
-            val mainSourceDir = sourceDir(inputSet)
+            val mainSourceDir = mainSourceDir(inputSet)
             val projectDescriptionFile = projectDescription?.createFile(mainSourceDir.dir)
 
-            val additionalSourceDir = inputSet.additionalTestFiles?.let { sourceDir(it) }
+            val additionalSourceDir =
+                inputSet.additionalTestFiles?.let { sourceDir(it, "ADDITIONAL_SRC") }
 
             val recordingReporter = testFixture.recordingReporter
 
@@ -336,12 +353,6 @@ abstract class BaseModelTest() :
                             codebase,
                             multiplatformCodebase,
                             inputSet,
-                            buildMap {
-                                this[mainSourceDir.dir] = "MAIN_SRC"
-                                additionalSourceDir?.dir?.let { dir ->
-                                    this[dir] = "ADDITIONAL_SRC"
-                                }
-                            },
                             recordingReporter,
                         )
                     context.test()
@@ -356,12 +367,14 @@ abstract class BaseModelTest() :
         }
     }
 
-    private fun sourceDir(inputSet: InputSet): ModelSuiteRunner.SourceDir {
-        return sourceDir(inputSet.testFiles)
-    }
+    private fun mainSourceDir(inputSet: InputSet) =
+        sourceDir(inputSet.testFiles, testLabel = "MAIN_SRC")
 
-    private fun sourceDir(testFiles: List<TestFile>): ModelSuiteRunner.SourceDir {
-        val tempDir = temporaryFolder.newFolder()
+    private fun sourceDir(
+        testFiles: List<TestFile>,
+        testLabel: String,
+    ): ModelSuiteRunner.SourceDir {
+        val tempDir = temporaryFolder.newFolderWithTestLabel(testLabel)
         return ModelSuiteRunner.SourceDir(dir = tempDir, contents = testFiles)
     }
 
@@ -514,7 +527,7 @@ abstract class BaseModelTest() :
             }
         assertEquals(
             expected,
-            typeBounds().joinToString {
+            typeBounds.joinToString {
                 it.testTypeString(
                     annotations = true,
                     kotlinStyleNulls = true,

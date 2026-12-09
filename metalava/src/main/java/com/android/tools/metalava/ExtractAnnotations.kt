@@ -16,10 +16,8 @@
 
 package com.android.tools.metalava
 
-import com.android.tools.lint.LintCliClient.Companion.printWriter
+import com.android.tools.metalava.annotation.AnnotationIssues
 import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PREFIX
-import com.android.tools.metalava.model.ANDROIDX_REQUIRES_PERMISSION_READ
-import com.android.tools.metalava.model.ANDROIDX_REQUIRES_PERMISSION_WRITE
 import com.android.tools.metalava.model.ANDROID_ANNOTATION_PREFIX
 import com.android.tools.metalava.model.ANNOTATION_ATTR_VALUE
 import com.android.tools.metalava.model.AnnotationAttribute
@@ -33,20 +31,25 @@ import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.JAVA_LANG_PREFIX
 import com.android.tools.metalava.model.MemberItem
-import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.ParameterItem
+import com.android.tools.metalava.model.api.surface.ApiSurface
+import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.findAnnotation
+import com.android.tools.metalava.model.testOrTrue
 import com.android.tools.metalava.model.value.AnnotationValue
 import com.android.tools.metalava.model.value.FieldReferenceValue
 import com.android.tools.metalava.model.value.SingleArrayElementFormat
 import com.android.tools.metalava.model.value.Value
 import com.android.tools.metalava.model.value.ValueStringConfiguration
-import com.android.tools.metalava.model.visitors.ApiPredicate
-import com.android.tools.metalava.model.visitors.ApiVisitor
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.model.visitors.ApiFilters
+import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
 import com.android.tools.metalava.reporter.Reporter
-import com.google.common.xml.XmlEscapers
+import com.android.tools.metalava.xml.AMP_ENTITY
+import com.android.tools.metalava.xml.APOS_ENTITY
+import com.android.tools.metalava.xml.GT_ENTITY
+import com.android.tools.metalava.xml.LT_ENTITY
+import com.android.tools.metalava.xml.QUOT_ENTITY
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -61,10 +64,10 @@ class ExtractAnnotations(
     private val codebase: Codebase,
     private val reporter: Reporter,
     private val outputFile: File,
-    apiPredicateConfig: ApiPredicate.Config,
+    apiSurface: ApiSurface,
 ) :
-    ApiVisitor(
-        apiPredicateConfig = apiPredicateConfig,
+    ApiFiltersVisitor(
+        apiFilters = ApiFilters(reference = ApiSurfacePredicate.wholeCoreApi(apiSurface)),
     ) {
     // Used linked hash map for order such that we always emit parameters after their surrounding
     // method etc
@@ -82,16 +85,16 @@ class ExtractAnnotations(
                 val sortedPackages =
                     packageToAnnotationPairs.keys
                         .asSequence()
-                        .sortedBy { it.qualifiedName() }
+                        .sortedBy { it.qualifiedName }
                         .toList()
 
                 // Create a print writer to the JarOutputStream. Care must be taken not to close
                 // this until all entries have been written.
-                val printWriter = zos.printWriter()
+                val printWriter = PrintWriter(zos, true, Charsets.UTF_8)
 
                 for (pkg in sortedPackages) {
                     // Note: Using / rather than File.separator: jar lib requires it
-                    val name = pkg.qualifiedName().replace('.', '/') + "/annotations.xml"
+                    val name = pkg.qualifiedName.replace('.', '/') + "/annotations.xml"
 
                     val outEntry = JarEntry(name)
                     outEntry.time = 0
@@ -147,9 +150,9 @@ class ExtractAnnotations(
     private fun addItem(item: Item, annotation: AnnotationItem) {
         val pkg =
             when (item) {
-                is ClassItem -> item.containingPackage()
-                is MemberItem -> item.containingClass().containingPackage()
-                is ParameterItem -> item.containingCallable().containingClass().containingPackage()
+                is ClassItem -> item.containingPackage
+                is MemberItem -> item.containingClass.containingPackage
+                is ParameterItem -> item.containingClass.containingPackage
                 else -> return
             }
 
@@ -181,7 +184,7 @@ class ExtractAnnotations(
 
     /** For a given item, extract the relevant annotations for that item */
     private fun checkItem(item: Item) {
-        for (annotation in item.modifiers.annotations()) {
+        for (annotation in item.modifiers.annotations) {
             val qualifiedName = annotation.qualifiedName
             if (
                 qualifiedName.startsWith(JAVA_LANG_PREFIX) ||
@@ -208,8 +211,8 @@ class ExtractAnnotations(
             }
 
             val typeDefClass = annotation.resolve() ?: continue
-            val className = typeDefClass.qualifiedName()
-            if (typeDefClass.isAnnotationType()) {
+            val className = typeDefClass.qualifiedName
+            if (typeDefClass.isAnnotationType) {
                 val cached = classToAnnotationHolder[className]
                 if (cached != null) {
                     addItem(item, cached)
@@ -222,7 +225,7 @@ class ExtractAnnotations(
                     // Make sure it has the right retention
                     if (typeDefClass.annotationClass.retention != AnnotationRetention.SOURCE) {
                         reporter.report(
-                            Issues.ANNOTATION_EXTRACTION,
+                            AnnotationIssues.ANNOTATION_EXTRACTION,
                             typeDefClass,
                             "This typedef annotation class should have @Retention(RetentionPolicy.SOURCE)"
                         )
@@ -230,41 +233,44 @@ class ExtractAnnotations(
 
                     classToAnnotationHolder[className] = typeDefAnnotation
                     addItem(item, typeDefAnnotation)
-
-                    if (
-                        item is MethodItem &&
-                            !reporter.isSuppressed(Issues.RETURNING_UNEXPECTED_CONSTANT)
-                    ) {
-                        item.body.verifyReturnedConstants(typeDefAnnotation, typeDefClass)
-                    }
                 }
             }
         }
     }
 
-    private fun escapeXml(unescaped: String): String {
-        return XmlEscapers.xmlAttributeEscaper().escape(unescaped)
-    }
+    private fun escapeXml(unescaped: String): String =
+        buildString(unescaped.length) {
+            for (ch in unescaped) {
+                when (ch) {
+                    '&' -> append(AMP_ENTITY)
+                    '<' -> append(LT_ENTITY)
+                    '>' -> append(GT_ENTITY)
+                    '"' -> append(QUOT_ENTITY)
+                    '\'' -> append(APOS_ENTITY)
+                    else -> append(ch)
+                }
+            }
+        }
 
     private fun Item.getExternalAnnotationSignature(): String? {
         when (this) {
             is PackageItem -> {
-                return escapeXml(qualifiedName())
+                return escapeXml(qualifiedName)
             }
             is ClassItem -> {
-                return escapeXml(qualifiedName())
+                return escapeXml(qualifiedName)
             }
             is CallableItem -> {
                 val sb = StringBuilder(100)
-                sb.append(escapeXml(containingClass().qualifiedName()))
+                sb.append(escapeXml(containingClass.qualifiedName))
                 sb.append(' ')
 
-                if (isConstructor()) {
-                    sb.append(escapeXml(containingClass().simpleName()))
+                if (isConstructor) {
+                    sb.append(escapeXml(containingClass.simpleName))
                 } else {
-                    sb.append(escapeXml(returnType().toTypeString()))
+                    sb.append(escapeXml(returnType.toTypeString()))
                     sb.append(' ')
-                    sb.append(escapeXml(name()))
+                    sb.append(escapeXml(name))
                 }
 
                 sb.append('(')
@@ -275,7 +281,7 @@ class ExtractAnnotations(
                 // space after each comma between parameters, and *no* spaces between
                 // generics variables, e.g. foo(Map<A,B>, int)
                 var i = 0
-                val parameterList = parameters()
+                val parameterList = parameters
                 val n = parameterList.size
                 while (i < n) {
                     if (i > 0) {
@@ -283,7 +289,7 @@ class ExtractAnnotations(
                     }
                     val type =
                         parameterList[i]
-                            .type()
+                            .type
                             .toTypeString()
                             .replace(" ", "")
                             .replace("?extends", "? extends ")
@@ -295,12 +301,10 @@ class ExtractAnnotations(
                 return sb.toString()
             }
             is FieldItem -> {
-                return escapeXml(containingClass().qualifiedName()) + " " + name()
+                return escapeXml(containingClass.qualifiedName) + " " + name
             }
             is ParameterItem -> {
-                return containingCallable().getExternalAnnotationSignature() +
-                    " " +
-                    this.parameterIndex
+                return parent.getExternalAnnotationSignature() + " " + this.parameterIndex
             }
         }
 
@@ -327,7 +331,7 @@ class ExtractAnnotations(
                     ("prefix" == name || "suffix" == name) && annotationItem.isTypeDefAnnotation()
                 ) {
                     reporter.report(
-                        Issues.SUPERFLUOUS_PREFIX,
+                        AnnotationIssues.SUPERFLUOUS_PREFIX,
                         item,
                         "Superfluous $name attribute on typedef"
                     )
@@ -344,7 +348,7 @@ class ExtractAnnotations(
                                 val fieldItem = value.resolve()
                                 if (fieldItem == null) {
                                     reporter.report(
-                                        Issues.INTERNAL_ERROR,
+                                        AnnotationIssues.INTERNAL_ERROR,
                                         reportable = null,
                                         "Unexpected reference to ${value.toValueString()}",
                                         location = annotationItem.fileLocation,
@@ -355,10 +359,10 @@ class ExtractAnnotations(
                                 if (keepFieldReferences) {
                                     // If keeping the field then make sure it can be referenced from
                                     // the API. If not then discard it.
-                                    if (!filterReference.test(fieldItem)) {
+                                    if (!filterReference.testOrTrue(fieldItem)) {
                                         // This field is not visible: remove from typedef
                                         reporter.report(
-                                            Issues.HIDDEN_TYPEDEF_CONSTANT,
+                                            AnnotationIssues.HIDDEN_TYPEDEF_CONSTANT,
                                             fieldItem,
                                             "Typedef class references hidden field $fieldItem: removed from typedef metadata"
                                         )
@@ -489,7 +493,7 @@ class ExtractAnnotations(
          */
         private val EXTRACT_VALUE_STRING_CONFIGURATION =
             ValueStringConfiguration(
-                singleArrayElementFormat = SingleArrayElementFormat.UNWRAP,
+                singleArrayElementFormat = SingleArrayElementFormat.WRAP,
             )
     }
 }

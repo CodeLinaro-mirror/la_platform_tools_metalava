@@ -98,7 +98,7 @@ class UastTest : DriverTest() {
                     )
                 ),
             format = FileFormat.V4,
-            api =
+            expectedApiSignature =
                 """
                 // Signature format: 4.0
                 package androidx.annotation.experimental {
@@ -170,7 +170,7 @@ class UastTest : DriverTest() {
                     )
                 ),
             format = FileFormat.V4,
-            api = api,
+            expectedApiSignature = api,
         )
     }
 
@@ -189,7 +189,7 @@ class UastTest : DriverTest() {
                     """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public final class Foo {
@@ -507,7 +507,7 @@ class UastTest : DriverTest() {
                         "/+Tt/gr8R96R/Am4h+LfOQD/ivdHruH+CU+D5m+5qyANAfn7a/C/7rRfL1RH" +
                         "8/vTfwDsaV/bYy4AAA=="
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public final class Alignment {
@@ -601,7 +601,7 @@ class UastTest : DriverTest() {
                         """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public final class Test {
@@ -630,7 +630,7 @@ class UastTest : DriverTest() {
                     """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public final class TestKt {
@@ -658,7 +658,7 @@ class UastTest : DriverTest() {
                     """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public final class Foo {
@@ -693,7 +693,7 @@ class UastTest : DriverTest() {
                     ),
                     requiresApiSource,
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   @RequiresApi(31) public final class TestKt {
@@ -738,7 +738,7 @@ class UastTest : DriverTest() {
                     """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public enum Event {
@@ -785,7 +785,7 @@ class UastTest : DriverTest() {
                     """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public final class Bar {
@@ -855,7 +855,7 @@ class UastTest : DriverTest() {
                     """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public enum PowerCategory {
@@ -919,7 +919,7 @@ class UastTest : DriverTest() {
                         """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public final class PerfettoSdkHandshake {
@@ -955,7 +955,7 @@ class UastTest : DriverTest() {
                         """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public interface AnimatedContentTransitionScope<S> {
@@ -1070,7 +1070,7 @@ class UastTest : DriverTest() {
                         "P51E+TNLPYl1VB3Hv2yI6ufGchLt6MC5j5s9/Q/1ZQSjov7+Gs3hxUcOAGTQ" +
                         "f3/6D8pqH4XNDAAA"
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public interface AnimatedContentTransitionScope<S> {
@@ -1109,7 +1109,7 @@ class UastTest : DriverTest() {
                         """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public final class Test {
@@ -1144,7 +1144,7 @@ class UastTest : DriverTest() {
                     """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public abstract class ActivityResultContract<I, O> {
@@ -1197,7 +1197,7 @@ class UastTest : DriverTest() {
                     """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public abstract class AbstractAlarm<Self extends test.pkg.AbstractAlarm<Self, Builder>, Builder extends test.pkg.AbstractAlarm.Builder<Builder, Self>> implements test.pkg.Alarm {
@@ -1275,7 +1275,7 @@ class UastTest : DriverTest() {
                         "MokwIExHLsBApSQqwFVmopuCnKGlUEyox1v0oZuDHApyKOZsZSRUGKCbhexr" +
                         "aRSzTrDgDcUAb1Y2kDIWIFQGWqvCCuIBAECnUIpdBgAA"
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public interface GattClientScope {
@@ -1310,7 +1310,7 @@ class UastTest : DriverTest() {
                         """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public final class PrepareGetCredentialResponse {
@@ -1356,7 +1356,7 @@ class UastTest : DriverTest() {
                         """
                     ),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   @kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.SOURCE) @kotlin.annotation.Target(allowedTargets=kotlin.annotation.AnnotationTarget.ANNOTATION_CLASS) public @interface MyIntDef {
@@ -1804,7 +1804,7 @@ class UastTest : DriverTest() {
                         "akn/nj3+JP067zh+I2EC/x/C+RP765T7/U3xqP86hbXVMTB/Pobz4/Pqx9/k" +
                         "8I+h+y/TO8ltHR0AAA=="
                 ),
-            api = api,
+            expectedApiSignature = api,
         )
     }
 
@@ -1846,7 +1846,7 @@ class UastTest : DriverTest() {
                     createAndroidModuleDescription(arrayOf(androidSource)),
                     createCommonModuleDescription(arrayOf(commonSource)),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public final class PointerEvent {
@@ -1898,7 +1898,7 @@ class UastTest : DriverTest() {
                         """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public final class PointerEvent {
@@ -1959,7 +1959,7 @@ class UastTest : DriverTest() {
                         dependsOn = emptyList()
                     ),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public final class PointerEvent {
@@ -2007,7 +2007,7 @@ class UastTest : DriverTest() {
                     createAndroidModuleDescription(arrayOf(androidSource)),
                     createCommonModuleDescription(arrayOf(commonSource)),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package pkg {
                   public final class TestClass {
@@ -2062,7 +2062,7 @@ class UastTest : DriverTest() {
                     createAndroidModuleDescription(arrayOf(androidSource)),
                     createCommonModuleDescription(commonSources),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package pkg2 {
                   @kotlin.jvm.JvmDefaultWithCompatibility public interface TestInterface {
@@ -2114,7 +2114,7 @@ class UastTest : DriverTest() {
                     createAndroidModuleDescription(arrayOf(androidSource)),
                     createCommonModuleDescription(commonSources),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package pkg2 {
                   @kotlin.jvm.JvmDefaultWithCompatibility public interface TestInterface {
@@ -2166,7 +2166,7 @@ class UastTest : DriverTest() {
                     createAndroidModuleDescription(arrayOf(androidSource)),
                     createCommonModuleDescription(commonSources),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package pkg2 {
                   @kotlin.jvm.JvmDefaultWithCompatibility public interface TestInterface {
@@ -2194,7 +2194,7 @@ class UastTest : DriverTest() {
                         """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
             package test.pkg {
               @kotlin.jvm.JvmInline public final value class IntValue {
@@ -2236,7 +2236,7 @@ class UastTest : DriverTest() {
                     createAndroidModuleDescription(arrayOf(androidSource)),
                     createCommonModuleDescription(arrayOf(commonSource)),
                 ),
-            api =
+            expectedApiSignature =
                 """
                     package test.pkg {
                       public final class Foo {
@@ -2284,7 +2284,7 @@ class UastTest : DriverTest() {
                         dependsOn = emptyList(),
                     ),
                 ),
-            api =
+            expectedApiSignature =
                 """
                     package test.pkg {
                       public final class Foo {
@@ -2362,7 +2362,7 @@ class UastTest : DriverTest() {
                         "1W/B+5Xu38fPWP+jyrcLBP5OIfrnyP5R5NvWKH0nwgf9YvN+lPn2t8rfyfiK" +
                         "/LKrdjbbhL8+A20dZQEA4Ih8vf0bs6I1lA0JAAA="
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   @kotlin.jvm.JvmInline public final value class IntValue {
@@ -2464,7 +2464,7 @@ class UastTest : DriverTest() {
                         "15eif8Q7FlYhwH/p30e/b/nyx/VXafPPlO8VDv6BcP2vQ+OfId+PQPwHyO9s" +
                         "f+v+P4O+/++PIFbuv52frSU7x7drbF/3cRYAwI372+lfMSXvwZELAAA="
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   @kotlin.jvm.JvmInline public final value class IntValue {
@@ -2506,7 +2506,7 @@ class UastTest : DriverTest() {
                     """
                     ),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg.main {
                   public final class Foo {
@@ -2548,7 +2548,7 @@ class UastTest : DriverTest() {
                     createCommonModuleDescription(arrayOf(commonSource)),
                     createAndroidModuleDescription(arrayOf(androidSource))
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   @java.lang.annotation.Repeatable(AnnotationCanRepeat.Entries::class) @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface AnnotationCanRepeat {
@@ -2581,7 +2581,7 @@ class UastTest : DriverTest() {
                         """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 // Signature format: 5.0
                 package test.pkg {
@@ -2622,7 +2622,7 @@ class UastTest : DriverTest() {
                         """
                     ),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 // Signature format: 5.0
                 package test.pkg {
@@ -2664,7 +2664,7 @@ class UastTest : DriverTest() {
                         """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 // Signature format: 5.0
                 package test.pkg {
@@ -2694,7 +2694,7 @@ class UastTest : DriverTest() {
                         """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 // Signature format: 5.0
                 package test.pkg {
@@ -2747,7 +2747,7 @@ class UastTest : DriverTest() {
                     ),
                     createAndroidModuleDescription(arrayOf(androidSource)),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 // Signature format: 5.0
                 package test.pkg {
@@ -2846,43 +2846,122 @@ class UastTest : DriverTest() {
                         "v1N+nP7YT4Qb/1dw/s76cVqZn1hlwH/9PcKCX+D7td07a3RnFxb6fvoTwPLm" +
                         "GvsJAAA="
                 ),
-            // The mapped collection APIs shouldn't be bytecode only, but it is better that they are
-            // tracked that way than not tracked at all.
-            api =
+            expectedApiSignature =
                 """
                 // Signature format: 5.0
                 package test.pkg {
                   public final class EmptyStringList implements kotlin.jvm.internal.markers.KMappedMarker java.util.List<java.lang.String> {
                     ctor public EmptyStringList();
-                    method @BytecodeOnly public void add(int, String!);
-                    method @BytecodeOnly public boolean add(String!);
-                    method @BytecodeOnly public boolean addAll(int, java.util.Collection<? extends java.lang.String!>!);
-                    method @BytecodeOnly public boolean addAll(java.util.Collection<? extends java.lang.String!>!);
-                    method @BytecodeOnly public void clear();
-                    method @BytecodeOnly public boolean contains(Object!);
+                    method @InaccessibleFromKotlin public void add(int p, String! p1);
+                    method @InaccessibleFromKotlin public boolean add(String! p);
+                    method @InaccessibleFromKotlin public boolean addAll(int p, java.util.Collection<? extends java.lang.String!>! p1);
+                    method @InaccessibleFromKotlin public boolean addAll(java.util.Collection<? extends java.lang.String!>! p);
+                    method @InaccessibleFromKotlin public void clear();
+                    method @InaccessibleFromKotlin public boolean contains(Object element);
                     method public boolean contains(String element);
-                    method public boolean containsAll(java.util.Collection<java.lang.String> elements);
+                    method public boolean containsAll(java.util.Collection<? extends java.lang.Object?> elements);
                     method public Void get(int index);
                     method @InaccessibleFromKotlin public int getSize();
-                    method @BytecodeOnly public int indexOf(Object!);
+                    method @InaccessibleFromKotlin public int indexOf(Object element);
                     method public int indexOf(String element);
                     method public boolean isEmpty();
                     method public Void iterator();
-                    method @BytecodeOnly public int lastIndexOf(Object!);
+                    method @InaccessibleFromKotlin public int lastIndexOf(Object element);
                     method public int lastIndexOf(String element);
                     method public Void listIterator();
                     method public Void listIterator(int index);
-                    method @BytecodeOnly public String! remove(int);
-                    method @BytecodeOnly public boolean remove(Object!);
-                    method @BytecodeOnly public boolean removeAll(java.util.Collection<? extends java.lang.Object!>!);
+                    method @InaccessibleFromKotlin public String! remove(int p);
+                    method @InaccessibleFromKotlin public boolean remove(Object! p);
+                    method @InaccessibleFromKotlin public boolean removeAll(java.util.Collection<? extends java.lang.Object?>! p);
                     method @BytecodeOnly public void replaceAll(java.util.function.UnaryOperator<java.lang.String!>!);
-                    method @BytecodeOnly public boolean retainAll(java.util.Collection<? extends java.lang.Object!>!);
-                    method @BytecodeOnly public String! set(int, String!);
-                    method @BytecodeOnly public int size();
+                    method @InaccessibleFromKotlin public boolean retainAll(java.util.Collection<? extends java.lang.Object?>! p);
+                    method @InaccessibleFromKotlin public String! set(int p, String! p1);
+                    method @InaccessibleFromKotlin public int size();
                     method @BytecodeOnly public void sort(java.util.Comparator<? super java.lang.String!>!);
                     method public test.pkg.EmptyStringList subList(int fromIndex, int toIndex);
-                    method @BytecodeOnly public Object![]! toArray();
-                    method @BytecodeOnly public <T> T[]! toArray(T[]!);
+                    method @InaccessibleFromKotlin public Object![]! toArray();
+                    method @InaccessibleFromKotlin public <T> T[]! toArray(T[]! p);
+                    property public int size;
+                  }
+                }
+                """
+        )
+    }
+
+    @Test
+    fun `Test mapped collections methods by delegate`() {
+        check(
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                        package test.pkg
+                        class StringList(private val items: MutableList<String>): List<String> by items
+                        class ObjectList(private val items: MutableList<Any>): List<Any> by items
+                        """
+                    )
+                ),
+            expectedApiSignature =
+                """
+                // Signature format: 5.0
+                package test.pkg {
+                  public final class ObjectList implements kotlin.jvm.internal.markers.KMappedMarker java.util.List<java.lang.Object> {
+                    ctor public ObjectList(java.util.List<java.lang.Object> items);
+                    method @InaccessibleFromKotlin public void add(int p, Object! p1);
+                    method @InaccessibleFromKotlin public boolean add(Object! p);
+                    method @InaccessibleFromKotlin public boolean addAll(int p, java.util.Collection<? extends java.lang.Object?>! p1);
+                    method @InaccessibleFromKotlin public boolean addAll(java.util.Collection<? extends java.lang.Object?>! p);
+                    method @InaccessibleFromKotlin public void clear();
+                    method public boolean contains(Object element);
+                    method public boolean containsAll(java.util.Collection<? extends java.lang.Object?> elements);
+                    method public operator Object get(int index);
+                    method public int getSize();
+                    method public int indexOf(Object element);
+                    method public boolean isEmpty();
+                    method public operator java.util.Iterator<java.lang.Object> iterator();
+                    method public int lastIndexOf(Object element);
+                    method public java.util.ListIterator<java.lang.Object> listIterator();
+                    method public java.util.ListIterator<java.lang.Object> listIterator(int index);
+                    method @InaccessibleFromKotlin public Object! remove(int p);
+                    method @InaccessibleFromKotlin public boolean remove(Object! p);
+                    method @InaccessibleFromKotlin public boolean removeAll(java.util.Collection<? extends java.lang.Object?>! p);
+                    method @InaccessibleFromKotlin public boolean retainAll(java.util.Collection<? extends java.lang.Object?>! p);
+                    method @InaccessibleFromKotlin public Object! set(int p, Object! p1);
+                    method @InaccessibleFromKotlin public int size();
+                    method public java.util.List<java.lang.Object> subList(int fromIndex, int toIndex);
+                    method @InaccessibleFromKotlin public Object![]! toArray();
+                    method @InaccessibleFromKotlin public <T> T[]! toArray(T[]! p);
+                    property public int size;
+                  }
+                  public final class StringList implements kotlin.jvm.internal.markers.KMappedMarker java.util.List<java.lang.String> {
+                    ctor public StringList(java.util.List<java.lang.String> items);
+                    method @InaccessibleFromKotlin public void add(int p, String! p1);
+                    method @InaccessibleFromKotlin public boolean add(String! p);
+                    method @InaccessibleFromKotlin public boolean addAll(int p, java.util.Collection<? extends java.lang.String!>! p1);
+                    method @InaccessibleFromKotlin public boolean addAll(java.util.Collection<? extends java.lang.String!>! p);
+                    method @InaccessibleFromKotlin public void clear();
+                    method @InaccessibleFromKotlin public boolean contains(Object element);
+                    method public operator boolean contains(String element);
+                    method public boolean containsAll(java.util.Collection<? extends java.lang.Object?> elements);
+                    method public operator String get(int index);
+                    method public int getSize();
+                    method @InaccessibleFromKotlin public int indexOf(Object element);
+                    method public int indexOf(String element);
+                    method public boolean isEmpty();
+                    method public operator java.util.Iterator<java.lang.String> iterator();
+                    method @InaccessibleFromKotlin public int lastIndexOf(Object element);
+                    method public int lastIndexOf(String element);
+                    method public java.util.ListIterator<java.lang.String> listIterator();
+                    method public java.util.ListIterator<java.lang.String> listIterator(int index);
+                    method @InaccessibleFromKotlin public String! remove(int p);
+                    method @InaccessibleFromKotlin public boolean remove(Object! p);
+                    method @InaccessibleFromKotlin public boolean removeAll(java.util.Collection<? extends java.lang.Object?>! p);
+                    method @InaccessibleFromKotlin public boolean retainAll(java.util.Collection<? extends java.lang.Object?>! p);
+                    method @InaccessibleFromKotlin public String! set(int p, String! p1);
+                    method @InaccessibleFromKotlin public int size();
+                    method public java.util.List<java.lang.String> subList(int fromIndex, int toIndex);
+                    method @InaccessibleFromKotlin public Object![]! toArray();
+                    method @InaccessibleFromKotlin public <T> T[]! toArray(T[]! p);
                     property public int size;
                   }
                 }
@@ -2906,7 +2985,7 @@ class UastTest : DriverTest() {
                         """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 // Signature format: 5.0
                 package test.pkg {
@@ -2943,7 +3022,7 @@ class UastTest : DriverTest() {
                         """
                     )
                 ),
-            api =
+            expectedApiSignature =
                 """
                 // Signature format: 5.0
                 package test.pkg {
@@ -2989,7 +3068,7 @@ class UastTest : DriverTest() {
                     createCommonModuleDescription(arrayOf(commonSource)),
                     createAndroidModuleDescription(arrayOf(androidSource)),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 // Signature format: 5.0
                 package test.pkg {
@@ -3034,7 +3113,7 @@ class UastTest : DriverTest() {
                     createCommonModuleDescription(arrayOf(commonSource)),
                     createAndroidModuleDescription(arrayOf(androidSource)),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 // Signature format: 5.0
                 package test.pkg {
@@ -3077,7 +3156,7 @@ class UastTest : DriverTest() {
                     createCommonModuleDescription(arrayOf(commonSource)),
                     createAndroidModuleDescription(arrayOf(androidSource)),
                 ),
-            api =
+            expectedApiSignature =
                 """
                 // Signature format: 5.0
                 package test.pkg {
@@ -3207,8 +3286,94 @@ class UastTest : DriverTest() {
             // has a different method name. The codebase created should be based on the androidMain
             // source set, so the resolved class here should be the android version.
             val conflictingClass = codebase!!.assertResolvedClass("other.pkg.ConflictingClass")
-            val method = conflictingClass.methods().single()
-            assertEquals(method.name(), "android")
+            val method = conflictingClass.methods.single()
+            assertEquals(method.name, "android")
         }
+    }
+
+    @Test
+    fun `Optional parameters on expect actual constructor`() {
+        // Test for https://youtrack.jetbrains.com/issue/KT-87343
+        val commonSource =
+            kotlin(
+                "src/commonMain/test/pkg/Expect.kt",
+                """
+                package test.pkg
+
+                // This uses a value class type so that the ConstructorItem is created through
+                // the analysis API.
+                expect class Foo(
+                    private val foo: IntValue,
+                    private val bar: IntValue = IntValue(0),
+                )
+
+                @JvmInline
+                value class IntValue(val value: Int)
+                """
+            )
+        val androidSource =
+            kotlin(
+                "src/androidMain/test/pkg/Actual.kt",
+                """
+                package test.pkg
+
+                actual class Foo actual constructor(
+                    private actual val foo: IntValue,
+                    private actual val bar: IntValue,
+                )
+                """
+            )
+        check(
+            format = FileFormat.V4,
+            sourceFiles = arrayOf(commonSource, androidSource),
+            projectDescription =
+                createProjectDescription(
+                    createCommonModuleDescription(arrayOf(commonSource)),
+                    createAndroidModuleDescription(arrayOf(androidSource)),
+                ),
+            expectedApiSignature =
+                """
+                // Signature format: 4.0
+                package test.pkg {
+                  public final class Foo {
+                    ctor @KotlinOnly public Foo(test.pkg.IntValue foo, optional test.pkg.IntValue bar);
+                  }
+                  public final value class IntValue {
+                    ctor @KotlinOnly public IntValue(int value);
+                    method @InaccessibleFromKotlin public int getValue();
+                    property public int value;
+                  }
+                }
+                """
+        )
+    }
+
+    @Test
+    fun `Unmapped kotlin collection superclass`() {
+        check(
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                        package test.pkg
+                        class StringList: AbstractList<String>() {
+                            override fun get(index: Int): String = ""
+                            override val size: Int = 0
+                        }
+                        """
+                    )
+                ),
+            expectedApiSignature =
+                """
+                package test.pkg {
+                  public final class StringList extends kotlin.collections.AbstractList<java.lang.String> {
+                    ctor public StringList();
+                    method public String get(int index);
+                    method @InaccessibleFromKotlin public int getSize();
+                    property public int size;
+                  }
+                }
+                """,
+        )
     }
 }

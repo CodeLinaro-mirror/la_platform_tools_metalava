@@ -17,11 +17,9 @@
 package com.android.tools.metalava.model.text
 
 import com.android.tools.metalava.model.CallableItem
-import com.android.tools.metalava.model.FlaggedApiInheritance
 import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
-import com.android.tools.metalava.model.text.CustomizableProperty.Companion.FLAGGED_API_INHERITANCE
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_DEFAULT_PARAMETER_VALUES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_TYPE_USE_ANNOTATIONS
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.JAVA_RECORD_CLASSES
@@ -182,7 +180,6 @@ data class FileFormat(
                 version.baseDefaults.buildCopy {
                     this.version = version
                     this[ADD_ADDITIONAL_OVERRIDES] = true
-                    this[FLAGGED_API_INHERITANCE] = FlaggedApiInheritance.NESTED_CLASSES
                     this[JAVA_RECORD_CLASSES] = true
                     this[NORMALIZE_ABSTRACT_MODIFIER] = true
                     this[NORMALIZE_FINAL_MODIFIER] = true
@@ -489,14 +486,19 @@ data class FileFormat(
             // signature file.
             val prefixLength = SIGNATURE_FORMAT_PREFIX.length
             val buffer = CharArray(prefixLength)
-            val prefix =
-                reader.read(buffer, 0, prefixLength).let { count ->
-                    if (count == -1) {
-                        // An empty file.
-                        return null
-                    }
-                    String(buffer, 0, count)
+            var totalRead = 0
+            while (totalRead < prefixLength) {
+                val count = reader.read(buffer, totalRead, prefixLength - totalRead)
+                if (count == -1) {
+                    break
                 }
+                totalRead += count
+            }
+            if (totalRead == 0) {
+                // An empty file.
+                return null
+            }
+            val prefix = String(buffer, 0, totalRead)
 
             if (prefix != SIGNATURE_FORMAT_PREFIX) {
                 // If the prefix is blank then either the whole file is blank in which case it is

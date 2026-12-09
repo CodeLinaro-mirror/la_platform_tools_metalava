@@ -17,10 +17,8 @@
 package com.android.tools.metalava.lint
 
 import com.android.tools.metalava.DriverTest
-import com.android.tools.metalava.cli.common.ARG_ERROR
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
 import org.junit.Test
@@ -43,7 +41,10 @@ class TypeParameterNamingLintTest : DriverTest() {
                     """
                     )
                 ),
-            extraArguments = arrayOf(ARG_ERROR, Issues.TYPE_PARAMETER_NAME.name),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.TYPE_PARAMETER_NAME,
+                ),
         )
     }
 
@@ -63,7 +64,10 @@ class TypeParameterNamingLintTest : DriverTest() {
                     """
                     )
                 ),
-            extraArguments = arrayOf(ARG_ERROR, Issues.TYPE_PARAMETER_NAME.name),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.TYPE_PARAMETER_NAME,
+                ),
         )
     }
 
@@ -83,7 +87,10 @@ class TypeParameterNamingLintTest : DriverTest() {
                     """
                     )
                 ),
-            extraArguments = arrayOf(ARG_ERROR, Issues.TYPE_PARAMETER_NAME.name),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.TYPE_PARAMETER_NAME,
+                ),
         )
     }
 
@@ -105,7 +112,10 @@ class TypeParameterNamingLintTest : DriverTest() {
                     """
                     )
                 ),
-            extraArguments = arrayOf(ARG_ERROR, Issues.TYPE_PARAMETER_NAME.name),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.TYPE_PARAMETER_NAME,
+                ),
         )
     }
 
@@ -128,7 +138,10 @@ class TypeParameterNamingLintTest : DriverTest() {
                     """
                     )
                 ),
-            extraArguments = arrayOf(ARG_ERROR, Issues.TYPE_PARAMETER_NAME.name),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.TYPE_PARAMETER_NAME,
+                ),
         )
     }
 
@@ -153,7 +166,10 @@ class TypeParameterNamingLintTest : DriverTest() {
                     """
                     )
                 ),
-            extraArguments = arrayOf(ARG_ERROR, Issues.TYPE_PARAMETER_NAME.name),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.TYPE_PARAMETER_NAME,
+                ),
         )
     }
 
@@ -173,7 +189,10 @@ class TypeParameterNamingLintTest : DriverTest() {
                     """
                     )
                 ),
-            extraArguments = arrayOf(ARG_ERROR, Issues.TYPE_PARAMETER_NAME.name),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.TYPE_PARAMETER_NAME,
+                ),
         )
     }
 
@@ -193,7 +212,10 @@ class TypeParameterNamingLintTest : DriverTest() {
                     """
                     )
                 ),
-            extraArguments = arrayOf(ARG_ERROR, Issues.TYPE_PARAMETER_NAME.name),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.TYPE_PARAMETER_NAME,
+                ),
         )
     }
 
@@ -216,7 +238,10 @@ class TypeParameterNamingLintTest : DriverTest() {
                     """
                     )
                 ),
-            extraArguments = arrayOf(ARG_ERROR, Issues.TYPE_PARAMETER_NAME.name),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.TYPE_PARAMETER_NAME,
+                ),
         )
     }
 
@@ -241,7 +266,10 @@ class TypeParameterNamingLintTest : DriverTest() {
                     """
                     )
                 ),
-            extraArguments = arrayOf(ARG_ERROR, Issues.TYPE_PARAMETER_NAME.name),
+            extraArguments =
+                errorIssues(
+                    ApiLintIssues.TYPE_PARAMETER_NAME,
+                ),
         )
     }
 }

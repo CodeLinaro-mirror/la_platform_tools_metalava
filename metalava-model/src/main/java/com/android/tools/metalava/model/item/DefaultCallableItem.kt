@@ -16,10 +16,7 @@
 
 package com.android.tools.metalava.model.item
 
-import com.android.tools.metalava.model.ApiVariantSelectorsFactory
 import com.android.tools.metalava.model.BaseModifierList
-import com.android.tools.metalava.model.CallableBody
-import com.android.tools.metalava.model.CallableBodyFactory
 import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.Codebase
@@ -27,6 +24,7 @@ import com.android.tools.metalava.model.ExceptionTypeItem
 import com.android.tools.metalava.model.ItemDocumentationFactory
 import com.android.tools.metalava.model.ParameterItem
 import com.android.tools.metalava.model.SourceLanguage
+import com.android.tools.metalava.model.SourcePosition
 import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeItemConverter
@@ -34,7 +32,6 @@ import com.android.tools.metalava.model.TypeParameterBindings
 import com.android.tools.metalava.model.TypeParameterList
 import com.android.tools.metalava.model.scope.NameClassification
 import com.android.tools.metalava.model.scope.ReferencableNameScope
-import com.android.tools.metalava.reporter.FileLocation
 
 /**
  * A lamda that given a [CallableItem] will create a list of [ParameterItem]s for it.
@@ -48,36 +45,36 @@ typealias ParameterItemsFactory = (CallableItem) -> List<ParameterItem>
 
 internal sealed class DefaultCallableItem(
     codebase: Codebase,
-    fileLocation: FileLocation,
+    fileLocationSource: FileLocationSource,
+    sourcePosition: SourcePosition,
     sourceLanguage: SourceLanguage,
     targetLanguages: Set<TargetLanguage>,
     modifiers: BaseModifierList,
     documentationFactory: ItemDocumentationFactory,
-    variantSelectorsFactory: ApiVariantSelectorsFactory,
     name: String,
     containingClass: ClassItem,
     override val typeParameterList: TypeParameterList,
     returnType: TypeItem,
     parameterItemsFactory: ParameterItemsFactory,
-    internal val throwsTypes: List<ExceptionTypeItem>,
-    callableBodyFactory: CallableBodyFactory,
+    override val throwsTypes: List<ExceptionTypeItem>,
 ) :
     DefaultMemberItem(
         codebase,
-        fileLocation,
+        fileLocationSource,
+        sourcePosition,
         sourceLanguage,
         targetLanguages,
         modifiers,
         documentationFactory,
-        variantSelectorsFactory,
         name,
         containingClass,
     ),
     CallableItem {
 
-    /** Make it readable to subclasses but not writable. */
-    protected var returnType: TypeItem = returnType
-        private set
+    private var _returnType: TypeItem = returnType
+
+    override val returnType: TypeItem
+        get() = _returnType
 
     /**
      * Create the [ParameterItem] list during initialization of this callable to allow them to
@@ -86,31 +83,16 @@ internal sealed class DefaultCallableItem(
      * The leaking of `this` to `parameterItemsFactory` is ok as implementations follow the rules
      * explained in the documentation of [ParameterItemsFactory].
      */
-    @Suppress("LeakingThis") internal val parameters = parameterItemsFactory(this)
-
-    override fun returnType(): TypeItem = returnType
+    @Suppress("LeakingThis") override val parameters = parameterItemsFactory(this)
 
     override fun setType(type: TypeItem) {
-        returnType = type
+        _returnType = type
     }
-
-    final override fun parameters(): List<ParameterItem> = parameters
-
-    final override fun throwsTypes(): List<ExceptionTypeItem> = throwsTypes
-
-    /**
-     * Create the [CallableBody] during initialization of this callable to allow it to contain an
-     * immutable reference to this object.
-     *
-     * The leaking of `this` to `callableBodyFactory` is ok as implementations follow the rules
-     * explained in the documentation of [CallableBodyFactory].
-     */
-    final override val body: CallableBody = callableBodyFactory(@Suppress("LeakingThis") this)
 
     override val containingScope: ReferencableNameScope?
         get() =
             // Fallback to the containing class.
-            containingClass()
+            containingClass
 
     override fun resolveReferencableItemBySimpleName(
         simpleName: String,
@@ -118,7 +100,7 @@ internal sealed class DefaultCallableItem(
         isFirstSimpleName: Boolean
     ) =
         // Check for type parameters.
-        nameClassification.findTypeParameter { typeParameterList.find { it.name() == simpleName } }
+        nameClassification.findTypeParameter { typeParameterList.find { it.name == simpleName } }
 
     companion object {
         /**

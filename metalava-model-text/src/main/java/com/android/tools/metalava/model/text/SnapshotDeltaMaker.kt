@@ -20,6 +20,7 @@ import com.android.tools.metalava.model.BaseItemVisitor
 import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
+import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.CodebaseFragment
 import com.android.tools.metalava.model.FieldItem
@@ -28,7 +29,9 @@ import com.android.tools.metalava.model.MemberItem
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.TypeComparator
 import com.android.tools.metalava.model.TypeParameterListOwner
+import com.android.tools.metalava.model.equalTo
 import com.android.tools.metalava.model.snapshot.EmittableDelegatingVisitor
 import com.android.tools.metalava.model.snapshot.NonFilteringDelegatingVisitor
 
@@ -81,7 +84,7 @@ private constructor(
     private fun ClassItem.markEmit() {
         if (!emit) {
             emit = true
-            containingPackage().markEmit()
+            containingPackage.markEmit()
         }
     }
 
@@ -93,7 +96,7 @@ private constructor(
     private fun MemberItem.markEmit() {
         if (!emit) {
             emit = true
-            containingClass().markEmit()
+            containingClass.markEmit()
         }
     }
 
@@ -101,22 +104,26 @@ private constructor(
     override fun skipPackage(pkg: PackageItem) = false
 
     /** Override to skip any non-public or protected items. */
-    override fun skip(item: Item): Boolean = !item.modifiers.isPublicOrProtected()
+    override fun skip(item: SelectableItem): Boolean = !item.modifiers.isPublicOrProtected
 
     override fun visitClass(cls: ClassItem) {
         cls.findCorrespondingItemIn(base)?.let { baseClass ->
             // If super class type is set and is different to the base class then drop out to emit
-            // this class.
-            val superClassType = cls.superClassType()
-            if (superClassType != null && baseClass.superClassType() != superClassType) {
+            // this class. Compare using TypeComparator.STRICT so type variable references from the
+            // two different codebases are compared by name rather than object identity.
+            val superClassType = cls.superClassType
+            if (
+                superClassType != null &&
+                    !superClassType.equalTo(baseClass.superClassType, TypeComparator.STRICT)
+            ) {
                 return@let
             }
 
             // If the interface types are set and different from the base class then drop out to
             // emit this class.
             if (
-                cls.interfaceTypes().isNotEmpty() &&
-                    cls.interfaceTypes().toSet() != baseClass.interfaceTypes().toSet()
+                cls.interfaceTypes.isNotEmpty() &&
+                    !equivalentInterfaceTypes(baseClass.interfaceTypes, cls.interfaceTypes)
             ) {
                 return@let
             }
@@ -155,7 +162,7 @@ private constructor(
                 if (!equivalentModifiers(baseCallable, callable)) return@let
 
                 // Check if a change in a parameter requires emitting the callable.
-                val zippedParameters = baseCallable.parameters().zip(callable.parameters())
+                val zippedParameters = baseCallable.parameters.zip(callable.parameters)
                 for ((baseParameter, callableParameter) in zippedParameters) {
                     if (!equivalentModifiers(baseParameter, callableParameter)) {
                         return@let
@@ -194,6 +201,15 @@ private constructor(
                 if (!equivalentTypeParameters(baseProperty, property)) {
                     return@let
                 }
+
+                // Check if a change in a context parameter requires emitting the property.
+                val zippedParameters =
+                    baseProperty.contextParameters.zip(property.contextParameters)
+                for ((baseParameter, callableParameter) in zippedParameters) {
+                    if (!equivalentModifiers(baseParameter, callableParameter)) {
+                        return@let
+                    }
+                }
             }
 
             return
@@ -203,10 +219,35 @@ private constructor(
         property.markEmit()
     }
 
+    /**
+     * Checks if [baseInterfaces] and [extensionInterfaces] contain the same set of interface types
+     * according to [TypeComparator.STRICT].
+     *
+     * [TypeComparator.STRICT] is used instead of [com.android.tools.metalava.model.TypeItem.equals]
+     * ([TypeComparator.IDENTICAL]) so that type variable references from the two different
+     * codebases are compared by name rather than
+     * [com.android.tools.metalava.model.TypeParameterItem] object identity.
+     */
+    private fun equivalentInterfaceTypes(
+        baseInterfaces: List<ClassTypeItem>,
+        extensionInterfaces: List<ClassTypeItem>,
+    ): Boolean {
+        if (baseInterfaces.size != extensionInterfaces.size) return false
+
+        // TypeComparator.STRICT does not have a corresponding hashCode implementation so Set
+        // equality cannot be used; check mutual inclusion in both directions instead.
+        return extensionInterfaces.all { extItf ->
+            baseInterfaces.any { baseItf -> extItf.equalTo(baseItf, TypeComparator.STRICT) }
+        } &&
+            baseInterfaces.all { baseItf ->
+                extensionInterfaces.any { extItf -> baseItf.equalTo(extItf, TypeComparator.STRICT) }
+            }
+    }
+
     /** Checks if the two items have the same set of annotations. */
     private fun equivalentAnnotations(baseItem: Item, extensionItem: Item): Boolean {
-        val baseAnnotations = baseItem.modifiers.annotations().toSet()
-        val extensionAnnotations = extensionItem.modifiers.annotations().toSet()
+        val baseAnnotations = baseItem.modifiers.annotations.toSet()
+        val extensionAnnotations = extensionItem.modifiers.annotations.toSet()
         return extensionAnnotations == baseAnnotations
     }
 
@@ -226,7 +267,7 @@ private constructor(
     ): Boolean {
         val zippedParameters = baseOwner.typeParameterList.zip(extensionOwner.typeParameterList)
         for ((baseParameter, callableParameter) in zippedParameters) {
-            if (baseParameter.isReified() != callableParameter.isReified()) return false
+            if (baseParameter.isReified != callableParameter.isReified) return false
         }
         return true
     }
