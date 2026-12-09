@@ -20,12 +20,27 @@ import com.android.tools.metalava.api.model.InternalMetalavaModelApi
 import com.android.tools.metalava.api.signature.SignatureInput
 import com.android.tools.metalava.api.signature.SignatureParseOptions
 import com.android.tools.metalava.model.Codebase
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotSame
 import org.junit.Test
 
-/** Unit tests verifying per-parse state isolation in [TextSignatureReaderProvider]. */
+/**
+ * Unit tests verifying per-parse state isolation and preconditions in
+ * [TextSignatureReaderProvider].
+ */
 @OptIn(InternalMetalavaModelApi::class)
 class TextSignatureReaderProviderTest {
+
+    @Test
+    fun `parse rejects empty inputs directly`() {
+        val provider = TextSignatureReaderProvider()
+        val ex =
+            assertFailsWith<IllegalArgumentException> {
+                provider.parse(emptyList(), SignatureParseOptions.DEFAULT)
+            }
+        assertEquals("inputs must not be empty", ex.message)
+    }
 
     @Test
     fun `parse allocates distinct AnnotationManager per call with default options`() {

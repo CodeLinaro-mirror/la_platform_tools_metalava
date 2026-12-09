@@ -502,6 +502,10 @@ class SignatureReaderEndToEndTest {
             assertFailsWith<SignatureParseException> {
                 SignatureReader.parse(input, invalidOptions)
             }
+        assertEquals(
+            "invalid version, found '99.0', expected one of '2.0', '4.0', '5.0', '6.0'",
+            invalidEx.message,
+        )
         assertNotNull(invalidEx.cause)
     }
 

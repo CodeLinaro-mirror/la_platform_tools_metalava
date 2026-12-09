@@ -34,6 +34,7 @@ import java.io.InputStream
 import java.util.function.Predicate
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -336,7 +337,10 @@ class SignatureStreamTest {
                     listOf(SignatureInput.fromText("legacy.txt", legacyText)),
                     SignatureStreamOptions.builder().setLegacyFormatSpecifier("2.0").build(),
                 )
-                .use { it.toList() }
+                .use { stream ->
+                    assertFalse(stream.isParallel)
+                    stream.toList()
+                }
         assertEquals(listOf("android.legacy.OldApi"), classes.map { it.qualifiedName })
 
         val badEx =
@@ -346,7 +350,10 @@ class SignatureStreamTest {
                     SignatureStreamOptions.builder().setLegacyFormatSpecifier("99.0").build(),
                 )
             }
-        assertTrue(badEx.message.orEmpty().contains("99.0"))
+        assertEquals(
+            "invalid version, found '99.0', expected one of '2.0', '4.0', '5.0', '6.0'",
+            badEx.message,
+        )
         assertNotNull(badEx.cause)
     }
 
