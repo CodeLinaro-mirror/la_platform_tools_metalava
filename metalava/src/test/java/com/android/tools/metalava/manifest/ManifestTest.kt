@@ -266,14 +266,10 @@ class ManifestTest {
                 manifest.getPermissionLevel("test.perm.CONFLICT")
             }
 
-        // TODO(b/594823023): Narrow the parse try/catch in Manifest.readManifestInfo() so
-        //  ThrowingReporter's exception propagates directly instead of being caught and
-        //  double-wrapped in a generic "Failed to parse ..." ParseError.
         assertThat(exception.message)
             .isEqualTo(
-                "$second: error: Failed to parse $second: " +
-                    "$second: error: Conflicting protectionLevel for permission " +
-                    "'test.perm.CONFLICT': 'normal' vs 'dangerous' [ParseError] [ParseError]"
+                "$second: error: Conflicting protectionLevel for permission " +
+                    "'test.perm.CONFLICT': 'normal' vs 'dangerous' [ParseError]"
             )
     }
 

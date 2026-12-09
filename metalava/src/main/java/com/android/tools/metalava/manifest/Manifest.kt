@@ -71,53 +71,60 @@ class Manifest(manifests: List<File>, private val reporter: Reporter?) {
         var minSdkVersion: MinSdkVersion = UnsetMinSdkVersion
 
         for (manifest in manifests) {
-            try {
-                val doc = parseDocument(manifest.readText(Charsets.UTF_8), true)
+            val (doc, fileMinSdkVersion) =
+                try {
+                    val doc = parseDocument(manifest.readText(Charsets.UTF_8), true)
 
-                // Parse minSdkVersion before mutating shared state so a malformed attribute fails
-                // this file atomically without partially merging its permissions.
-                val fileMinSdkVersion: MinSdkVersion = run {
-                    val usesSdk = getFirstSubTagByName(doc.documentElement, TAG_USES_SDK)
-                    if (usesSdk == null) {
-                        UnsetMinSdkVersion
-                    } else {
-                        val value = usesSdk.getAttributeNS(ANDROID_URI, ATTR_MIN_SDK_VERSION)
-                        if (value.isEmpty()) UnsetMinSdkVersion else SetMinSdkVersion(value.toInt())
-                    }
-                }
-
-                // Merge permissions for this manifest in declaration order.
-                var current = getFirstSubTagByName(doc.documentElement, TAG_PERMISSION)
-                while (current != null) {
-                    val permissionName = current.getAttributeNS(ANDROID_URI, ATTR_NAME)
-                    val protectionLevel = current.getAttributeNS(ANDROID_URI, "protectionLevel")
-                    if (permissionName.isNotEmpty()) {
-                        val existing = permissions[permissionName]
-                        if (existing != null && existing != protectionLevel) {
-                            reportConflictingProtectionLevel(
-                                manifest,
-                                permissionName,
-                                existing,
-                                protectionLevel,
-                            )
+                    // Parse minSdkVersion before mutating shared state so a malformed attribute
+                    // fails this file atomically without partially merging its permissions.
+                    val fileMinSdkVersion: MinSdkVersion = run {
+                        val usesSdk = getFirstSubTagByName(doc.documentElement, TAG_USES_SDK)
+                        if (usesSdk == null) {
+                            UnsetMinSdkVersion
                         } else {
-                            permissions[permissionName] = protectionLevel
+                            val value = usesSdk.getAttributeNS(ANDROID_URI, ATTR_MIN_SDK_VERSION)
+                            if (value.isEmpty()) UnsetMinSdkVersion
+                            else SetMinSdkVersion(value.toInt())
                         }
                     }
-                    current = getNextTagByName(current, TAG_PERMISSION)
+
+                    doc to fileMinSdkVersion
+                } catch (error: Throwable) {
+                    reporter?.report(
+                        ManifestIssues.PARSE_ERROR,
+                        manifest,
+                        "Failed to parse $manifest: ${error.message}",
+                    ) ?: throw error
+                    continue
                 }
 
-                // Keep the first declared minSdkVersion so supplementary manifests do not override
-                // the primary manifest's SDK level.
-                if (minSdkVersion is UnsetMinSdkVersion && fileMinSdkVersion is SetMinSdkVersion) {
-                    minSdkVersion = fileMinSdkVersion
+            // Merge permissions outside the parse try/catch so exceptions thrown by a throwing
+            // Reporter (such as ThrowingReporter) propagate directly without being re-wrapped as a
+            // parse failure.
+            var current = getFirstSubTagByName(doc.documentElement, TAG_PERMISSION)
+            while (current != null) {
+                val permissionName = current.getAttributeNS(ANDROID_URI, ATTR_NAME)
+                val protectionLevel = current.getAttributeNS(ANDROID_URI, "protectionLevel")
+                if (permissionName.isNotEmpty()) {
+                    val existing = permissions[permissionName]
+                    if (existing != null && existing != protectionLevel) {
+                        reportConflictingProtectionLevel(
+                            manifest,
+                            permissionName,
+                            existing,
+                            protectionLevel,
+                        )
+                    } else {
+                        permissions[permissionName] = protectionLevel
+                    }
                 }
-            } catch (error: Throwable) {
-                reporter?.report(
-                    ManifestIssues.PARSE_ERROR,
-                    manifest,
-                    "Failed to parse $manifest: ${error.message}",
-                ) ?: throw error
+                current = getNextTagByName(current, TAG_PERMISSION)
+            }
+
+            // Keep the first declared minSdkVersion so supplementary manifests do not override the
+            // primary manifest's SDK level.
+            if (minSdkVersion is UnsetMinSdkVersion && fileMinSdkVersion is SetMinSdkVersion) {
+                minSdkVersion = fileMinSdkVersion
             }
         }
 
