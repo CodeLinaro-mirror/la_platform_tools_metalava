@@ -379,6 +379,10 @@ class HiddenAspectsInheritor(
             if (typeParameter.hasHiddenBounds(typeVariableMap, visited)) return true
         }
 
+        for (throwsType in throwsTypes) {
+            if (throwsType.hasHiddenType(typeVariableMap, visited)) return true
+        }
+
         return false
     }
 
