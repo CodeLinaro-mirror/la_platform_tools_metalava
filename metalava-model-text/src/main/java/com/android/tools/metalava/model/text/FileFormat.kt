@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.model.text
 
-import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
@@ -268,12 +267,12 @@ data class FileFormat(
         val propertyMap: PropertyMap by lazy(LazyThreadSafetyMode.NONE) { createPropertyMap() }
     }
 
-    enum class OverloadedMethodOrder(val comparator: Comparator<CallableItem>) {
+    enum class OverloadedMethodOrder {
         /** Sort overloaded methods according to source order. */
-        SOURCE(CallableItem.sourceOrderForOverloadedMethodsComparator),
+        SOURCE,
 
         /** Sort overloaded methods by their signature. */
-        SIGNATURE(CallableItem.comparator)
+        SIGNATURE,
     }
 
     /** Different ways of spacing out type arguments in [TypeItem.toTypeString]. */

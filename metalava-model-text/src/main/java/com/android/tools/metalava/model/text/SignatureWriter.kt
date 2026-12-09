@@ -669,6 +669,17 @@ private fun getInterfacesInOrder(
     return sortedInterfaces
 }
 
+/**
+ * Returns the [CallableItem] comparator corresponding to this [FileFormat.OverloadedMethodOrder].
+ */
+val FileFormat.OverloadedMethodOrder.comparator: Comparator<CallableItem>
+    get() =
+        when (this) {
+            FileFormat.OverloadedMethodOrder.SOURCE ->
+                CallableItem.sourceOrderForOverloadedMethodsComparator
+            FileFormat.OverloadedMethodOrder.SIGNATURE -> CallableItem.comparator
+        }
+
 /** Create a [CodebaseFragment] suitable for writing to a signature file. */
 fun createCodebaseFragmentForSignatureFile(
     codebase: Codebase,
