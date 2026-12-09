@@ -154,6 +154,16 @@ interface DocLookupContext {
     fun isFlagReverted(flagName: String): Boolean
 
     /**
+     * Returns the `android:protectionLevel` declared for [permissionName] (for example, `"normal"`,
+     * `"dangerous"`, or `"signature|privileged"`) in the `AndroidManifest.xml` file(s) supplied via
+     * `--manifest`, or `null` if no manifest was configured or [permissionName] is not declared.
+     *
+     * Returns `""` if `<permission>` declares [permissionName] without an explicit
+     * `android:protectionLevel` attribute.
+     */
+    fun permissionProtectionLevel(permissionName: String): String?
+
+    /**
      * Returns the display label configured for [apiVersion] via `--api-version-label` (for example,
      * `"36.0"` to `"Baklava"`), or the normalized version string if no custom label is configured.
      *

@@ -33,6 +33,7 @@ package com.android.tools.metalava.api.docplugin {
     method public default String linkToField(com.android.tools.metalava.api.model.ApiItem from, com.android.tools.metalava.api.model.ApiField field, kotlin.jvm.functions.Function0<String> onHidden);
     method public String linkToMethod(com.android.tools.metalava.api.model.ApiItem from, String qualifiedClassName, String methodName, java.util.List<String> erasedParameterTypes, String? label, kotlin.jvm.functions.Function0<String> onHidden);
     method public default String linkToMethod(com.android.tools.metalava.api.model.ApiItem from, String qualifiedClassName, String methodName, java.util.List<String> erasedParameterTypes, kotlin.jvm.functions.Function0<String> onHidden);
+    method public String? permissionProtectionLevel(String permissionName);
     method public void reportError(com.android.tools.metalava.api.model.ApiItem target, String message);
     method public void reportWarning(com.android.tools.metalava.api.model.ApiItem target, String message);
     method public com.android.tools.metalava.api.model.ApiClass? resolveClass(com.android.tools.metalava.api.model.ApiType type);

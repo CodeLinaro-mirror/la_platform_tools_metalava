@@ -21,6 +21,8 @@ import com.android.tools.metalava.annotation.AnnotationIssues
 import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.containsNullWord
+import com.android.tools.metalava.manifest.Manifest
+import com.android.tools.metalava.manifest.emptyManifest
 import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PREFIX
 import com.android.tools.metalava.model.ANDROIDX_FLOAT_RANGE
 import com.android.tools.metalava.model.ANDROIDX_INT_RANGE
@@ -90,6 +92,8 @@ class DocAnalyzer(
     private val docPluginOptions: Map<String, Map<String, String>> = emptyMap(),
     /** Plugin IDs explicitly referenced on the CLI via `--doc-plugin-option`. */
     private val docPluginCliOptionIds: Set<String> = emptySet(),
+    /** Parsed `AndroidManifest.xml` file(s) supplied via `--manifest`. */
+    private val manifest: Manifest = emptyManifest,
 ) {
     /** Filters that selects items that will be analyzed and/or enhanced. */
     private val apiFilters = ApiFilters(reference = ApiSurfacePredicate.wholeCoreApi(apiSurface))
@@ -145,6 +149,7 @@ class DocAnalyzer(
                 pluginOptions = docPluginOptions,
                 cliOptionPluginIds = docPluginCliOptionIds,
                 apiVersionLabelProvider = apiVersionLabelProvider,
+                manifest = manifest,
             )
             .use { docPluginRuntime -> documentsFromAnnotations(docPluginRuntime) }
     }

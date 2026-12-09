@@ -2289,6 +2289,265 @@ class DocPluginIntegrationTest : DriverTest() {
             .containsExactly("close failed: test.first")
     }
 
+    @Test
+    fun `plugin queries permissionProtectionLevel across multiple manifests`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.manifest"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.DocPerm")
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession {
+                    return object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            val perm = annotation.attributeValue("value")?.asString() ?: return
+                            val level = context.permissionProtectionLevel(perm)
+                            val renderedLevel =
+                                when {
+                                    level == null -> "<null>"
+                                    level.isEmpty() -> "<empty>"
+                                    else -> level
+                                }
+                            sink.append("$perm=$renderedLevel.")
+                        }
+                    }
+                }
+            }
+
+        val sources =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+
+                        /** @hide */
+                        public @interface DocPerm {
+                            String value();
+                        }
+                    """,
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class CarProps {
+                            @DocPerm("android.car.permission.CAR_ENERGY")
+                            public static final int ENERGY = 1;
+
+                            @DocPerm("android.permission.ACCESS_FINE_LOCATION")
+                            public static final int LOCATION = 2;
+
+                            @DocPerm("android.car.permission.UNSPECIFIED_LEVEL")
+                            public static final int UNSPECIFIED = 3;
+
+                            @DocPerm("android.car.permission.UNKNOWN")
+                            public static final int UNKNOWN = 4;
+                        }
+                    """,
+                ),
+            )
+
+        // Without --manifest, permissionProtectionLevel() returns null.
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            sourceFiles = sources,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class CarProps {
+                            public CarProps() { throw new RuntimeException("Stub!"); }
+                            /** android.car.permission.CAR_ENERGY=<null>. */
+                            public static final int ENERGY = 1;
+                            /** android.permission.ACCESS_FINE_LOCATION=<null>. */
+                            public static final int LOCATION = 2;
+                            /** android.car.permission.UNKNOWN=<null>. */
+                            public static final int UNKNOWN = 4;
+                            /** android.car.permission.UNSPECIFIED_LEVEL=<null>. */
+                            public static final int UNSPECIFIED = 3;
+                            }
+                        """,
+                    ),
+                ),
+        )
+
+        // With multiple --manifest files, permissions from every manifest are resolved.
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            sourceFiles = sources,
+            manifests =
+                listOf(
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <permission
+                                android:name="android.car.permission.CAR_ENERGY"
+                                android:protectionLevel="dangerous" />
+                            <permission
+                                android:name="android.car.permission.UNSPECIFIED_LEVEL" />
+                        </manifest>
+                    """,
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <permission
+                                android:name="android.permission.ACCESS_FINE_LOCATION"
+                                android:protectionLevel="dangerous|instant" />
+                        </manifest>
+                    """,
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class CarProps {
+                            public CarProps() { throw new RuntimeException("Stub!"); }
+                            /** android.car.permission.CAR_ENERGY=dangerous. */
+                            public static final int ENERGY = 1;
+                            /** android.permission.ACCESS_FINE_LOCATION=dangerous|instant. */
+                            public static final int LOCATION = 2;
+                            /** android.car.permission.UNKNOWN=<null>. */
+                            public static final int UNKNOWN = 4;
+                            /** android.car.permission.UNSPECIFIED_LEVEL=<empty>. */
+                            public static final int UNSPECIFIED = 3;
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `JAR-loaded plugin accesses manifest permission protection levels`() {
+        requirePluginLoadingSupported()
+        val pluginJar =
+            compilePluginJar(
+                jarName = "manifest-plugin.jar",
+                sources =
+                    mapOf(
+                        "test/plugin/ManifestJarPlugin.java" to
+                            """
+                                package test.plugin;
+
+                                import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin;
+                                import com.android.tools.metalava.api.docplugin.AnnotationDocSession;
+                                import com.android.tools.metalava.api.docplugin.DocLookupContext;
+                                import com.android.tools.metalava.api.docplugin.DocOutputSink;
+                                import com.android.tools.metalava.api.docplugin.DocPlacement;
+                                import com.android.tools.metalava.api.docplugin.DocPluginInitContext;
+                                import com.android.tools.metalava.api.docplugin.DocPluginSpi;
+                                import com.android.tools.metalava.api.model.ApiAnnotation;
+                                import com.android.tools.metalava.api.model.ApiItem;
+                                import java.util.Collections;
+                                import java.util.Set;
+
+                                public final class ManifestJarPlugin implements AnnotationDocPlugin {
+                                    @Override
+                                    public String getId() {
+                                        return "test.jarmanifest";
+                                    }
+
+                                    @Override
+                                    public int getSpiVersion() {
+                                        return DocPluginSpi.SPI_VERSION;
+                                    }
+
+                                    @Override
+                                    public Set<String> getSupportedAnnotations() {
+                                        return Collections.singleton("test.pkg.DocPerm");
+                                    }
+
+                                    @Override
+                                    public AnnotationDocSession createSession(
+                                            DocPluginInitContext context) {
+                                        return new AnnotationDocSession() {
+                                            @Override
+                                            public void process(
+                                                    ApiAnnotation annotation,
+                                                    ApiItem target,
+                                                    DocLookupContext lookup,
+                                                    DocOutputSink sink) {
+                                                String perm =
+                                                        annotation.attributeValue("value")
+                                                                .asString();
+                                                String level =
+                                                        lookup.permissionProtectionLevel(perm);
+                                                sink.append(
+                                                        "JAR: " + level + ".",
+                                                        DocPlacement.MAIN);
+                                            }
+                                        };
+                                    }
+                                }
+                            """
+                                .trimIndent(),
+                    ),
+                serviceProviders = listOf("test.plugin.ManifestJarPlugin"),
+            )
+
+        check(
+            docStubs = true,
+            extraArguments = arrayOf(ARG_DOC_PLUGIN, pluginJar.path),
+            manifest =
+                """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                        <permission
+                            android:name="android.car.permission.CAR_SPEED"
+                            android:protectionLevel="signature|privileged" />
+                    </manifest>
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface DocPerm {
+                                String value();
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Props {
+                                @DocPerm("android.car.permission.CAR_SPEED")
+                                public static final int SPEED = 1;
+                            }
+                        """,
+                    ),
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Props {
+                            public Props() { throw new RuntimeException("Stub!"); }
+                            /** JAR: signature|privileged. */
+                            public static final int SPEED = 1;
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
     /** Compiles [sources] into a real test plugin JAR under [temporaryFolder]. */
     private fun compilePluginJar(
         jarName: String,

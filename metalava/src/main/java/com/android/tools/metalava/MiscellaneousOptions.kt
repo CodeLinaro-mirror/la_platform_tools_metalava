@@ -63,8 +63,9 @@ class MiscellaneousOptions() :
                 ARG_MANIFEST,
                 help =
                     """
-                        A manifest file, used to check permissions to cross check APIs and retrieve
-                        min_sdk_version. Can be specified multiple times. (default: no manifest)
+                        A manifest file, used to check permissions to cross check APIs, expose
+                        permission metadata to documentation plugins, and retrieve min_sdk_version.
+                        Can be specified multiple times. (default: no manifest)
                     """
                         .trimIndent(),
             )

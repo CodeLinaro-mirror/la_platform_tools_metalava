@@ -23,6 +23,8 @@ import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.doc.ApiVersionLabelProvider
 import com.android.tools.metalava.doc.DocAnalyzer
+import com.android.tools.metalava.manifest.Manifest
+import com.android.tools.metalava.manifest.emptyManifest
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.CodebaseFragment
 import com.android.tools.metalava.model.MatchAllPredicate
@@ -102,6 +104,12 @@ internal class StubGenerator(
          * loaded plugins so typos fail fast.
          */
         val docPluginCliOptionIds: Set<String> = emptySet(),
+
+        /**
+         * Parsed `AndroidManifest.xml` file(s) supplied via `--manifest`, exposed to documentation
+         * plugins for permission metadata lookups.
+         */
+        val manifest: Manifest = emptyManifest,
     )
 
     /** Generate the stubs. */
@@ -145,6 +153,7 @@ internal class StubGenerator(
                 docPluginJars = config.docPluginJars,
                 docPluginOptions = config.docPluginOptions,
                 docPluginCliOptionIds = config.docPluginCliOptionIds,
+                manifest = config.manifest,
             )
         tracer.trace("DocAnalyzer.enhance") { docAnalyzer.enhance() }
 

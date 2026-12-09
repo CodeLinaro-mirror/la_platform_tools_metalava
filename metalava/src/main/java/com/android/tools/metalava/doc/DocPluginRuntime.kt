@@ -34,6 +34,8 @@ import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.doc.linkToClass as docLinkToClass
 import com.android.tools.metalava.doc.linkToField as docLinkToField
 import com.android.tools.metalava.doc.linkToMethod as docLinkToMethod
+import com.android.tools.metalava.manifest.Manifest
+import com.android.tools.metalava.manifest.emptyManifest
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.ClassTypeItem
@@ -132,6 +134,7 @@ private constructor(
             pluginOptions: Map<String, Map<String, String>>,
             cliOptionPluginIds: Set<String>,
             apiVersionLabelProvider: ApiVersionLabelProvider = ApiVersion::toString,
+            manifest: Manifest = emptyManifest,
         ): DocPluginRuntime {
             if (pluginJars.isEmpty() && extraPlugins.isEmpty() && cliOptionPluginIds.isEmpty()) {
                 return EMPTY
@@ -187,6 +190,7 @@ private constructor(
                                     codebase = codebase,
                                     reporter = reporter,
                                     apiVersionLabelProvider = apiVersionLabelProvider,
+                                    manifest = manifest,
                                 ),
                         )
                     activeSessions.add(active)
@@ -263,6 +267,7 @@ private class DocLookupContextImpl(
     private val codebase: Codebase,
     private val reporter: Reporter,
     private val apiVersionLabelProvider: ApiVersionLabelProvider,
+    private val manifest: Manifest,
 ) : DocLookupContext {
     /**
      * Item currently being processed by [AnnotationDocSession.process], used to anchor diagnostics
@@ -377,6 +382,9 @@ private class DocLookupContextImpl(
         val apiFlags = codebase.config.apiFlags ?: return false
         return apiFlags[flagName].action.revert
     }
+
+    override fun permissionProtectionLevel(permissionName: String): String? =
+        if (manifest.isEmpty()) null else manifest.getPermissionLevel(permissionName)
 
     override fun apiVersionLabel(apiVersion: String): String {
         val parsed =

@@ -69,6 +69,7 @@ public class DocPluginApiJavaTest {
                             lookup.linkToClass(target, "test.Foo", () -> "fallback");
                     String version = lookup.apiVersionLabel("36.0");
                     String next = lookup.unfinalizedApiVersionLabel();
+                    String permLevel = lookup.permissionProtectionLevel("test.perm.ACCESS");
                     sink.append(
                             (prefix != null ? prefix : "")
                                     + link
@@ -76,6 +77,8 @@ public class DocPluginApiJavaTest {
                                     + version
                                     + "->"
                                     + next
+                                    + ", level="
+                                    + permLevel
                                     + ")");
                     sink.append("returns value", DocPlacement.RETURN);
                 }
@@ -170,6 +173,11 @@ public class DocPluginApiJavaTest {
                     }
 
                     @Override
+                    public String permissionProtectionLevel(String permissionName) {
+                        return "test.perm.ACCESS".equals(permissionName) ? "dangerous" : null;
+                    }
+
+                    @Override
                     public String apiVersionLabel(String apiVersion) {
                         return "36.0".equals(apiVersion) ? "Baklava" : apiVersion;
                     }
@@ -224,7 +232,7 @@ public class DocPluginApiJavaTest {
 
         assertThat(emitted)
                 .containsExactly(
-                        "MAIN:See: {@link test.Foo} (Baklava->CinnamonBun)",
+                        "MAIN:See: {@link test.Foo} (Baklava->CinnamonBun, level=dangerous)",
                         "RETURN:returns value");
     }
 }

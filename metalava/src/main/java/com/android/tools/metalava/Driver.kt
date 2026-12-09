@@ -418,6 +418,7 @@ class Driver(
                 javaSealedClasses = signatureFormatOptions.fileFormat[JAVA_SEALED_CLASSES],
                 docPluginConfigOptions =
                     configFileOptions.config.documentation?.toPluginOptions() ?: emptyMap(),
+                manifest = miscellaneousOptions.manifest,
             )
         StubGenerator(
                 generatorConfig,

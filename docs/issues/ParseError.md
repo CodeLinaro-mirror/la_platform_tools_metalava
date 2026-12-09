@@ -19,10 +19,10 @@ codename or placeholder value that Metalava does not map to a numeric SDK
 level).
 
 Metalava reads the manifest(s) to inspect `<permission>` protection levels
-(used by permission checks) and `minSdkVersion` (used to gate API lint checks
-such as `NotCloseable` and `UseIcu`). Conflicting `android:protectionLevel`
-values for the same permission name within or across manifests also trigger
-`ParseError`.
+(used by permission checks and documentation plugins) and `minSdkVersion` (used
+to gate API lint checks such as `NotCloseable` and `UseIcu`). Conflicting
+`android:protectionLevel` values for the same permission name within or across
+manifests also trigger `ParseError`.
 
 ## How to Fix
 

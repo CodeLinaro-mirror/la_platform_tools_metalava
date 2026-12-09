@@ -23,6 +23,8 @@ import com.android.tools.metalava.cli.common.PreviouslyReleasedApi
 import com.android.tools.metalava.cli.common.existingFile
 import com.android.tools.metalava.cli.common.map
 import com.android.tools.metalava.cli.common.newDir
+import com.android.tools.metalava.manifest.Manifest
+import com.android.tools.metalava.manifest.emptyManifest
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.text.SignatureFile
@@ -329,6 +331,8 @@ class StubGenerationOptions :
      * @param docPluginConfigOptions Documentation plugin options loaded from XML
      *   `<documentation><plugin>` configuration files, overridden by any matching
      *   [ARG_DOC_PLUGIN_OPTION] CLI flags.
+     * @param manifest Parsed `AndroidManifest.xml` file(s) supplied via `--manifest`, exposed to
+     *   documentation plugins for permission metadata lookups.
      */
     internal fun generatorConfig(
         signatureFileLoader: (List<SignatureFile>) -> Codebase = {
@@ -337,6 +341,7 @@ class StubGenerationOptions :
         javaRecordClasses: Boolean = false,
         javaSealedClasses: Boolean = false,
         docPluginConfigOptions: Map<String, Map<String, String>> = emptyMap(),
+        manifest: Manifest = emptyManifest,
     ): StubGenerator.Config {
         // Always include documentations in the doc stubs and include documentation in the normal
         // stubs unless explicitly excluded.
@@ -408,6 +413,7 @@ class StubGenerationOptions :
             docPluginJars = docPluginJars,
             docPluginOptions = mergedDocPluginOptions.mapValues { (_, options) -> options.toMap() },
             docPluginCliOptionIds = cliPluginIds,
+            manifest = manifest,
         )
     }
 }

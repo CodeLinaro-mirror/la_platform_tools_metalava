@@ -134,6 +134,8 @@ class DocPluginApiTest {
 
         assertThat(context.apiVersionLabel("36.0")).isEqualTo("label:36.0")
         assertThat(context.unfinalizedApiVersionLabel()).isEqualTo("label:10000")
+        assertThat(context.permissionProtectionLevel("test.perm.DANGEROUS")).isEqualTo("dangerous")
+        assertThat(context.permissionProtectionLevel("test.perm.UNKNOWN")).isNull()
     }
 
     @Test
@@ -212,6 +214,9 @@ class DocPluginApiTest {
             "method:$qualifiedClassName#$methodName(${erasedParameterTypes.joinToString(",")}):$label"
 
         override fun isFlagReverted(flagName: String): Boolean = false
+
+        override fun permissionProtectionLevel(permissionName: String): String? =
+            if (permissionName == "test.perm.DANGEROUS") "dangerous" else null
 
         override fun apiVersionLabel(apiVersion: String): String = "label:$apiVersion"
 
