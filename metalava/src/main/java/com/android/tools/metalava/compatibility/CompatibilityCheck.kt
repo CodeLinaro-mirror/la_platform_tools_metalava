@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.compatibility
 
+import com.android.tools.metalava.JAVA_LANG_ERROR
+import com.android.tools.metalava.JAVA_LANG_RUNTIME_EXCEPTION
 import com.android.tools.metalava.JVM_DEFAULT_WITH_COMPATIBILITY
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.cli.compatibility.CheckRequest.CheckType
@@ -32,8 +34,6 @@ import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.Item
-import com.android.tools.metalava.model.JAVA_LANG_ERROR
-import com.android.tools.metalava.model.JAVA_LANG_RUNTIME_EXCEPTION
 import com.android.tools.metalava.model.LambdaTypeItem
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.ModelIssues

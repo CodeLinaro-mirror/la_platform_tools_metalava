@@ -20,7 +20,6 @@ import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.BaseModifierList
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.JAVA_LANG_ANNOTATION_TARGET
-import com.android.tools.metalava.model.JAVA_LANG_TYPE_USE_TARGET
 import com.android.tools.metalava.model.ModifierContext
 import com.android.tools.metalava.model.ModifierFlags.Companion.ABSTRACT
 import com.android.tools.metalava.model.ModifierFlags.Companion.ACTUAL
@@ -588,6 +587,8 @@ internal object PsiModifierItem {
             createMutableModifiers(flags, annotations)
         }
     }
+
+    private const val JAVA_LANG_TYPE_USE_TARGET = "java.lang.annotation.ElementType.TYPE_USE"
 
     private val NOT_NULL = NotNull::class.qualifiedName
     private val NULLABLE = Nullable::class.qualifiedName

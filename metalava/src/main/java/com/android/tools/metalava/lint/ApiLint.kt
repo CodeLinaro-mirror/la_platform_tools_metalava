@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.lint
 
+import com.android.tools.metalava.JAVA_LANG_ERROR
+import com.android.tools.metalava.JAVA_LANG_RUNTIME_EXCEPTION
 import com.android.tools.metalava.KotlinInteropChecks
 import com.android.tools.metalava.lint.ApiLint.PackageRank.Companion.INVALID_RANK
 import com.android.tools.metalava.lint.ApiLintIssues.ABSTRACT_INNER
@@ -2009,7 +2011,7 @@ private constructor(
                 when (val qualifiedName = throwableClass.qualifiedName) {
                     "java.lang.Exception",
                     "java.lang.Throwable",
-                    "java.lang.Error" -> {
+                    JAVA_LANG_ERROR -> {
                         report(
                             GENERIC_EXCEPTION,
                             callable,
@@ -2046,7 +2048,7 @@ private constructor(
      */
     private fun isUncheckedException(exception: ClassItem): Boolean {
         val superNames = exception.allSuperClasses().map { it.qualifiedName }
-        return superNames.any { it == "java.lang.RuntimeException" || it == "java.lang.Error" }
+        return superNames.any { it == JAVA_LANG_RUNTIME_EXCEPTION || it == JAVA_LANG_ERROR }
     }
 
     private fun checkGoogle(

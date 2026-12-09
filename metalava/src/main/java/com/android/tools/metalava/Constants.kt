@@ -28,6 +28,9 @@ const val ENV_VAR_METALAVA_APPEND_ARGS = "METALAVA_APPEND_ARGS"
 
 const val JVM_DEFAULT_WITH_COMPATIBILITY = "kotlin.jvm.JvmDefaultWithCompatibility"
 
+const val JAVA_LANG_ERROR = "java.lang.Error"
+const val JAVA_LANG_RUNTIME_EXCEPTION = "java.lang.RuntimeException"
+
 const val DOT_JAR = ".jar"
 const val DOT_JAVA = ".java"
 const val DOT_TXT = ".txt"
