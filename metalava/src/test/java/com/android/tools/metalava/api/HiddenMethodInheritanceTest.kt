@@ -576,4 +576,113 @@ class HiddenMethodInheritanceTest : DriverTest() {
                 """,
         )
     }
+
+    @Test
+    fun `Inherit methods throwing hidden exceptions from hidden superclass`() {
+        // TODO(b/375636198): `hasHiddenType` does not inspect `throwsTypes`, so concrete methods on
+        //  hidden superclasses that throw a hidden exception (directly, via a mapped class type
+        //  parameter, via a subclass type parameter with a hidden bound, or via a raw hidden
+        //  superclass) are wrongly inherited into public subclasses.
+        check(
+            format = FileFormat.V2,
+            extraArguments =
+                hiddenIssues(
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import java.io.IOException;
+
+                            class HiddenException extends Exception {}
+
+                            class HiddenSuper<E extends Exception> {
+                                public void throwsPublic() throws IOException {}
+                                public void throwsDirectHidden() throws HiddenException {}
+                                public void throwsTypeVar() throws E {}
+                            }
+
+                            class HiddenSuperBounded<E extends HiddenException> {
+                                public void throwsPublic() throws IOException {}
+                                public void throwsBoundedTypeVar() throws E {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class PublicSubMappedHidden extends HiddenSuper<HiddenException> {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import java.io.IOException;
+
+                            public class PublicSubMappedPublic extends HiddenSuper<IOException> {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class PublicSubBoundedHidden<S extends HiddenException>
+                                extends HiddenSuper<S> {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            @SuppressWarnings("rawtypes")
+                            public class PublicSubRawHidden extends HiddenSuperBounded {}
+                        """
+                    ),
+                ),
+            expectedIssues =
+                """
+                    src/test/pkg/HiddenException.java:9: error: Class test.pkg.HiddenException is not public but was referenced (as exception) from public method test.pkg.PublicSubBoundedHidden.throwsDirectHidden() [ReferencesHidden]
+                    src/test/pkg/HiddenException.java:9: error: Class test.pkg.HiddenException is not public but was referenced (as exception) from public method test.pkg.PublicSubMappedHidden.throwsDirectHidden() [ReferencesHidden]
+                    src/test/pkg/HiddenException.java:9: error: Class test.pkg.HiddenException is not public but was referenced (as exception) from public method test.pkg.PublicSubMappedPublic.throwsDirectHidden() [ReferencesHidden]
+                    src/test/pkg/HiddenException.java:10: error: Class test.pkg.HiddenException is not public but was referenced (as exception) from public method test.pkg.PublicSubMappedHidden.throwsTypeVar() [ReferencesHidden]
+                    src/test/pkg/HiddenException.java:15: error: Class test.pkg.HiddenException is not public but was referenced (as exception) from public method test.pkg.PublicSubRawHidden.throwsBoundedTypeVar() [ReferencesHidden]
+                    src/test/pkg/PublicSubBoundedHidden.java:3: error: Class test.pkg.HiddenException is not public but was referenced (as type parameter) from public class test.pkg.PublicSubBoundedHidden [ReferencesHidden]
+                """,
+            expectedApiSignature =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class PublicSubBoundedHidden<S extends test.pkg.HiddenException> {
+                        ctor public PublicSubBoundedHidden();
+                        method public void throwsDirectHidden() throws java.lang.Exception;
+                        method public void throwsPublic() throws java.io.IOException;
+                        method public void throwsTypeVar() throws S;
+                      }
+                      public class PublicSubMappedHidden {
+                        ctor public PublicSubMappedHidden();
+                        method public void throwsDirectHidden() throws java.lang.Exception;
+                        method public void throwsPublic() throws java.io.IOException;
+                        method public void throwsTypeVar() throws java.lang.Exception;
+                      }
+                      public class PublicSubMappedPublic {
+                        ctor public PublicSubMappedPublic();
+                        method public void throwsDirectHidden() throws java.lang.Exception;
+                        method public void throwsPublic() throws java.io.IOException;
+                        method public void throwsTypeVar() throws java.io.IOException;
+                      }
+                      public class PublicSubRawHidden {
+                        ctor public PublicSubRawHidden();
+                        method public void throwsBoundedTypeVar() throws java.lang.Exception;
+                        method public void throwsPublic() throws java.io.IOException;
+                      }
+                    }
+                """,
+        )
+    }
 }
