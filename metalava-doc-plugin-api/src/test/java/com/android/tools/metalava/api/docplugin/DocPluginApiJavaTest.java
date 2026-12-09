@@ -58,6 +58,7 @@ public class DocPluginApiJavaTest {
         @Override
         public AnnotationDocSession createSession(DocPluginInitContext context) {
             final String prefix = context.stringOption("prefix");
+            final boolean hasManifest = context.hasManifest();
             return new AnnotationDocSession() {
                 @Override
                 public void process(
@@ -77,6 +78,8 @@ public class DocPluginApiJavaTest {
                                     + version
                                     + "->"
                                     + next
+                                    + ", manifest="
+                                    + hasManifest
                                     + ", level="
                                     + permLevel
                                     + ")");
@@ -101,6 +104,11 @@ public class DocPluginApiJavaTest {
                     @Override
                     public File fileOption(String key) {
                         return null;
+                    }
+
+                    @Override
+                    public boolean hasManifest() {
+                        return true;
                     }
 
                     @Override
@@ -232,7 +240,8 @@ public class DocPluginApiJavaTest {
 
         assertThat(emitted)
                 .containsExactly(
-                        "MAIN:See: {@link test.Foo} (Baklava->CinnamonBun, level=dangerous)",
+                        "MAIN:See: {@link test.Foo} (Baklava->CinnamonBun, manifest=true,"
+                                + " level=dangerous)",
                         "RETURN:returns value");
     }
 }

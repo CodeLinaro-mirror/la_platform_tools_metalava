@@ -57,6 +57,7 @@ package com.android.tools.metalava.api.docplugin {
 
   public interface DocPluginInitContext {
     method public java.io.File? fileOption(String key);
+    method public boolean hasManifest();
     method public void reportConfigError(String message);
     method public String? stringOption(String key);
   }

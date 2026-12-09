@@ -159,6 +159,8 @@ class DocPluginApiTest {
 
         override fun fileOption(key: String): File? = null
 
+        override fun hasManifest(): Boolean = false
+
         override fun reportConfigError(message: String) {}
     }
 

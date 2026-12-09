@@ -44,6 +44,15 @@ interface DocPluginInitContext {
     fun fileOption(key: String): File?
 
     /**
+     * Returns `true` if at least one `AndroidManifest.xml` file was configured via `--manifest`.
+     *
+     * Plugins that require manifest permission metadata can check this during
+     * [AnnotationDocPlugin.createSession] and call [reportConfigError] once rather than failing
+     * repeatedly for each annotated item.
+     */
+    fun hasManifest(): Boolean
+
+    /**
      * Reports a fatal plugin configuration or initialization error (for example, a missing required
      * option or malformed input file), causing the invocation to fail before documentation
      * enhancement proceeds.

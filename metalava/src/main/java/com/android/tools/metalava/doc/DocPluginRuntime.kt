@@ -177,6 +177,7 @@ private constructor(
                         DocPluginInitContextImpl(
                             pluginId = plugin.id,
                             options = pluginOptions[plugin.id].orEmpty(),
+                            hasManifest = !manifest.isEmpty(),
                             configErrors = configErrors,
                         )
                     val session = plugin.createSession(initContext)
@@ -236,6 +237,7 @@ private constructor(
 private class DocPluginInitContextImpl(
     private val pluginId: String,
     private val options: Map<String, String>,
+    private val hasManifest: Boolean,
     private val configErrors: MutableList<String>,
 ) : DocPluginInitContext {
     override fun stringOption(key: String): String? = options[key]
@@ -252,6 +254,8 @@ private class DocPluginInitContextImpl(
         }
         return file
     }
+
+    override fun hasManifest(): Boolean = hasManifest
 
     override fun reportConfigError(message: String) {
         configErrors.add("[$pluginId] $message")

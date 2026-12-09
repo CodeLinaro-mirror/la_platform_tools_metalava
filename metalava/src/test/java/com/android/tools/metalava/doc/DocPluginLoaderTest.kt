@@ -268,6 +268,8 @@ class DocPluginLoaderTest {
 
                             override fun fileOption(key: String): File? = null
 
+                            override fun hasManifest(): Boolean = false
+
                             override fun reportConfigError(message: String) {
                                 reportedVersions.add(message)
                             }
@@ -535,6 +537,8 @@ class DocPluginLoaderTest {
             override fun stringOption(key: String): String? = null
 
             override fun fileOption(key: String): File? = null
+
+            override fun hasManifest(): Boolean = false
 
             override fun reportConfigError(message: String) {}
         }

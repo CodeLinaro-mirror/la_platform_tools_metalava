@@ -2290,7 +2290,7 @@ class DocPluginIntegrationTest : DriverTest() {
     }
 
     @Test
-    fun `plugin queries permissionProtectionLevel across multiple manifests`() {
+    fun `plugin queries permissionProtectionLevel and hasManifest across multiple manifests`() {
         val plugin =
             object : AnnotationDocPlugin {
                 override val id: String = "test.manifest"
@@ -2298,6 +2298,7 @@ class DocPluginIntegrationTest : DriverTest() {
                 override val supportedAnnotations: Set<String> = setOf("test.pkg.DocPerm")
 
                 override fun createSession(context: DocPluginInitContext): AnnotationDocSession {
+                    val hasManifest = context.hasManifest()
                     return object : AnnotationDocSession {
                         override fun process(
                             annotation: ApiAnnotation,
@@ -2313,7 +2314,7 @@ class DocPluginIntegrationTest : DriverTest() {
                                     level.isEmpty() -> "<empty>"
                                     else -> level
                                 }
-                            sink.append("$perm=$renderedLevel.")
+                            sink.append("hasManifest=$hasManifest, $perm=$renderedLevel.")
                         }
                     }
                 }
@@ -2352,7 +2353,7 @@ class DocPluginIntegrationTest : DriverTest() {
                 ),
             )
 
-        // Without --manifest, permissionProtectionLevel() returns null.
+        // Without --manifest, hasManifest() is false and permissionProtectionLevel() returns null.
         check(
             docStubs = true,
             docPlugins = listOf(plugin),
@@ -2365,13 +2366,13 @@ class DocPluginIntegrationTest : DriverTest() {
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class CarProps {
                             public CarProps() { throw new RuntimeException("Stub!"); }
-                            /** android.car.permission.CAR_ENERGY=<null>. */
+                            /** hasManifest=false, android.car.permission.CAR_ENERGY=<null>. */
                             public static final int ENERGY = 1;
-                            /** android.permission.ACCESS_FINE_LOCATION=<null>. */
+                            /** hasManifest=false, android.permission.ACCESS_FINE_LOCATION=<null>. */
                             public static final int LOCATION = 2;
-                            /** android.car.permission.UNKNOWN=<null>. */
+                            /** hasManifest=false, android.car.permission.UNKNOWN=<null>. */
                             public static final int UNKNOWN = 4;
-                            /** android.car.permission.UNSPECIFIED_LEVEL=<null>. */
+                            /** hasManifest=false, android.car.permission.UNSPECIFIED_LEVEL=<null>. */
                             public static final int UNSPECIFIED = 3;
                             }
                         """,
@@ -2413,15 +2414,58 @@ class DocPluginIntegrationTest : DriverTest() {
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class CarProps {
                             public CarProps() { throw new RuntimeException("Stub!"); }
-                            /** android.car.permission.CAR_ENERGY=dangerous. */
+                            /** hasManifest=true, android.car.permission.CAR_ENERGY=dangerous. */
                             public static final int ENERGY = 1;
-                            /** android.permission.ACCESS_FINE_LOCATION=dangerous|instant. */
+                            /** hasManifest=true, android.permission.ACCESS_FINE_LOCATION=dangerous|instant. */
                             public static final int LOCATION = 2;
-                            /** android.car.permission.UNKNOWN=<null>. */
+                            /** hasManifest=true, android.car.permission.UNKNOWN=<null>. */
                             public static final int UNKNOWN = 4;
-                            /** android.car.permission.UNSPECIFIED_LEVEL=<empty>. */
+                            /** hasManifest=true, android.car.permission.UNSPECIFIED_LEVEL=<empty>. */
                             public static final int UNSPECIFIED = 3;
                             }
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `plugin requiring manifest can fail fast via hasManifest in createSession`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.requiremanifest"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.DocPerm")
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession {
+                    if (!context.hasManifest()) {
+                        context.reportConfigError("At least one --manifest file is required.")
+                    }
+                    return object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {}
+                    }
+                }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+            expectedFail =
+                "Aborting: Documentation plugin configuration error(s):\n" +
+                    "    [test.requiremanifest] At least one --manifest file is required.",
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Api {}
                         """,
                     ),
                 ),
@@ -2471,6 +2515,7 @@ class DocPluginIntegrationTest : DriverTest() {
                                     @Override
                                     public AnnotationDocSession createSession(
                                             DocPluginInitContext context) {
+                                        final boolean hasManifest = context.hasManifest();
                                         return new AnnotationDocSession() {
                                             @Override
                                             public void process(
@@ -2484,7 +2529,7 @@ class DocPluginIntegrationTest : DriverTest() {
                                                 String level =
                                                         lookup.permissionProtectionLevel(perm);
                                                 sink.append(
-                                                        "JAR: " + level + ".",
+                                                        "JAR(" + hasManifest + "): " + level + ".",
                                                         DocPlacement.MAIN);
                                             }
                                         };
@@ -2539,7 +2584,7 @@ class DocPluginIntegrationTest : DriverTest() {
                             @SuppressWarnings({"unchecked", "deprecation", "all"})
                             public class Props {
                             public Props() { throw new RuntimeException("Stub!"); }
-                            /** JAR: signature|privileged. */
+                            /** JAR(true): signature|privileged. */
                             public static final int SPEED = 1;
                             }
                         """,
