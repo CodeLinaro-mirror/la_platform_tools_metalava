@@ -61,7 +61,7 @@ class TextSignatureReaderProvider : SignatureReaderProvider {
                 formatForLegacyFiles = formatForLegacyFiles,
             )
         } catch (e: ApiParseException) {
-            throw SignatureParseException(e.message ?: "Failed to parse signature input", e)
+            throw SignatureParseException(e.message, e)
         } catch (e: IOException) {
             throw SignatureParseException(e.message ?: "Failed to read signature input", e)
         }

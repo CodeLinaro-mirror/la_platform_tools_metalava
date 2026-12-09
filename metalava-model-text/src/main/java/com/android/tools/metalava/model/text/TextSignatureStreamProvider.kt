@@ -131,9 +131,6 @@ internal fun parseLegacyFormat(specifier: String?): FileFormat? {
     return try {
         FileFormat.parseSpecifier(specifier)
     } catch (e: ApiParseException) {
-        throw SignatureParseException(
-            e.message ?: "Invalid legacy format specifier: '$specifier'",
-            e,
-        )
+        throw SignatureParseException(e.message, e)
     }
 }
