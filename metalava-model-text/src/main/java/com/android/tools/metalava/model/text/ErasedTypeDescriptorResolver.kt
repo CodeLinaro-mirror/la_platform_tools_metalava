@@ -85,6 +85,21 @@ class ErasedTypeDescriptorResolver {
     }
 
     /**
+     * Internal overload used by [ErasedTypeScope] while resolving a type parameter bound so
+     * recursive lookups carry the call-stack [resolving] cycle-detection chain without allocating a
+     * wrapper scope.
+     */
+    internal fun resolveDescriptor(
+        type: String,
+        scope: ErasedTypeScope,
+        resolving: ErasedTypeScope.ResolvingEntry,
+    ): String {
+        val sb = StringBuilder(type.length + 16)
+        TypeScanner(type).appendDescriptor(sb, scope, isVarargs = false, resolving = resolving)
+        return sb.toString()
+    }
+
+    /**
      * Appends the erased JVM descriptor for [type] directly to [out].
      *
      * @param out the [StringBuilder] to append the descriptor to.
@@ -335,6 +350,7 @@ class ErasedTypeDescriptorResolver {
             out: StringBuilder,
             scope: ErasedTypeScope,
             isVarargs: Boolean,
+            resolving: ErasedTypeScope.ResolvingEntry? = null,
         ) {
             // Remember the insertion point in `out` so array `[` prefixes can be inserted once all
             // trailing `[]` and `...` dimensions have been counted.
@@ -353,7 +369,7 @@ class ErasedTypeDescriptorResolver {
                 // Kotlin type parameter shadows a class or primitive name), then primitives, then
                 // unqualified `java.lang.*` classes.
                 val simpleName = type.substring(firstStart, firstEnd)
-                val typeParamDesc = scope.findDescriptor(simpleName)
+                val typeParamDesc = scope.findDescriptor(simpleName, resolving)
                 if (typeParamDesc != null) {
                     out.append(typeParamDesc)
                 } else {

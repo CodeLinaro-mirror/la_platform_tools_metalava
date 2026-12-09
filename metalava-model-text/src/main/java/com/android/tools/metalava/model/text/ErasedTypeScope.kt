@@ -93,20 +93,6 @@ sealed class ErasedTypeScope {
     }
 
     /**
-     * Thread-confined wrapper passed into [ErasedTypeDescriptorResolver.resolveDescriptor] while
-     * resolving a bound so recursive lookups carry the active [resolving] cycle-detection stack.
-     */
-    private class CycleDetectingScope(
-        private val root: PopulatedScope,
-        private val resolving: ResolvingEntry,
-    ) : ErasedTypeScope() {
-        override fun findDescriptor(name: String, resolving: ResolvingEntry?): String? =
-            root.findDescriptor(name, resolving ?: this.resolving)
-
-        override fun contains(name: String): Boolean = root.contains(name)
-    }
-
-    /**
      * An [ErasedTypeScope] containing one or more [typeParameters] on top of a [parent] scope.
      *
      * Bounds are resolved lazily on first lookup so forward-referenced type parameter bounds within
@@ -152,7 +138,8 @@ sealed class ErasedTypeScope {
                             val nextResolving = ResolvingEntry(this, i, resolving)
                             resolver.resolveDescriptor(
                                 firstBound.type,
-                                scope = CycleDetectingScope(this, nextResolving),
+                                scope = this,
+                                resolving = nextResolving,
                             )
                         }
                     resolved.compareAndSet(i, null, descriptor)
