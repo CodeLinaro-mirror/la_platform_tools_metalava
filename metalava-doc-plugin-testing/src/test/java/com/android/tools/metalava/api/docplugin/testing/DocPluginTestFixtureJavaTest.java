@@ -54,6 +54,7 @@ public class DocPluginTestFixtureJavaTest {
         @Override
         public AnnotationDocSession createSession(DocPluginInitContext context) {
             final String prefix = context.stringOption("prefix");
+            final boolean hasManifest = context.hasManifest();
             return new AnnotationDocSession() {
                 @Override
                 public void process(
@@ -63,7 +64,9 @@ public class DocPluginTestFixtureJavaTest {
                         DocOutputSink sink) {
                     ApiValue value = annotation.attributeValue("value");
                     String text = value != null ? value.asString() : "";
-                    sink.append((prefix != null ? prefix : "") + text, DocPlacement.MAIN);
+                    String level = lookup.permissionProtectionLevel("test.perm.SAMPLE");
+                    String suffix = hasManifest ? " [" + level + "]" : "";
+                    sink.append((prefix != null ? prefix : "") + text + suffix, DocPlacement.MAIN);
                 }
             };
         }
@@ -89,5 +92,34 @@ public class DocPluginTestFixtureJavaTest {
         assertThat(result.getExitCode()).isEqualTo(0);
         assertThat(result.getIssues()).isEmpty();
         assertThat(result.stubFor("test.pkg.Sample")).contains("Note: from java test");
+    }
+
+    @Test
+    public void javaBuilderSupportsManifestLookup() {
+        DocPluginTestResult result =
+                DocPluginTestFixture.builder()
+                        .plugin(new SimpleJavaPlugin())
+                        .manifest(
+                                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                                        + "<manifest"
+                                        + " xmlns:android=\"http://schemas.android.com/apk/res/android\">\n"
+                                        + "  <permission android:name=\"test.perm.SAMPLE\""
+                                        + " android:protectionLevel=\"signature|privileged\" />\n"
+                                        + "</manifest>\n")
+                        .sources(
+                                DocPluginTestSource.java(
+                                        "package test.pkg;\n"
+                                                + "/** @hide */\n"
+                                                + "public @interface Note { String value(); }\n"),
+                                DocPluginTestSource.java(
+                                        "package test.pkg;\n"
+                                                + "@Note(\"requires\")\n"
+                                                + "public class Sample {}\n"))
+                        .run();
+
+        assertThat(result.getExitCode()).isEqualTo(0);
+        assertThat(result.getIssues()).isEmpty();
+        assertThat(result.stubFor("test.pkg.Sample"))
+                .contains("requires [signature|privileged]");
     }
 }

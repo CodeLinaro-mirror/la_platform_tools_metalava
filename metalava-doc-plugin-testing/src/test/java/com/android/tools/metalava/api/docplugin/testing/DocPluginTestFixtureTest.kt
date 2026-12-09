@@ -423,4 +423,118 @@ class DocPluginTestFixtureTest {
         assertThat(labeledResult.stubFor("test.pkg.Api"))
             .contains("Released=Baklava, Next=CinnamonBun.")
     }
+
+    @Test
+    fun `manifest configures inline and file manifests for permission lookups`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.manifest"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.PermDoc")
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession {
+                    val hasManifest = context.hasManifest()
+                    return object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            val perm = annotation.attributeValue("value")?.asString() ?: return
+                            val level = context.permissionProtectionLevel(perm)
+                            sink.append("hasManifest=$hasManifest, level=$level.")
+                        }
+                    }
+                }
+            }
+
+        val sources =
+            listOf(
+                DocPluginTestSource.java(
+                    """
+                        package test.pkg;
+
+                        /** @hide */
+                        public @interface PermDoc {
+                            String value();
+                        }
+                    """,
+                ),
+                DocPluginTestSource.java(
+                    """
+                        package test.pkg;
+
+                        public class Props {
+                            @PermDoc("android.car.permission.CAR_INFO")
+                            public static final int INFO = 1;
+
+                            @PermDoc("android.permission.ACCESS_FINE_LOCATION")
+                            public static final int LOCATION = 2;
+
+                            @PermDoc("android.car.permission.CAR_SPEED")
+                            public static final int SPEED = 3;
+                        }
+                    """,
+                ),
+            )
+
+        val noManifestResult =
+            DocPluginTestFixture.run {
+                plugin(plugin)
+                sources(sources)
+            }
+        assertThat(noManifestResult.exitCode).isEqualTo(0)
+        assertThat(noManifestResult.issues).isEmpty()
+        assertThat(noManifestResult.stubFor("test.pkg.Props"))
+            .contains("hasManifest=false, level=null.")
+
+        val externalManifest =
+            tempFolder.newFile("platform-manifest.xml").apply {
+                writeText(
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <permission
+                                android:name="android.permission.ACCESS_FINE_LOCATION"
+                                android:protectionLevel="dangerous|instant" />
+                        </manifest>
+                    """
+                        .trimIndent()
+                )
+            }
+
+        val multiManifestResult =
+            DocPluginTestFixture.run {
+                plugin(plugin)
+                sources(sources)
+                manifest(
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <permission
+                                android:name="android.car.permission.CAR_INFO"
+                                android:protectionLevel="normal" />
+                        </manifest>
+                    """,
+                )
+                manifest(externalManifest)
+                manifest(
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <permission
+                                android:name="android.car.permission.CAR_SPEED"
+                                android:protectionLevel="signature|privileged" />
+                        </manifest>
+                    """,
+                )
+            }
+        assertThat(multiManifestResult.exitCode).isEqualTo(0)
+        assertThat(multiManifestResult.issues).isEmpty()
+        val stub = multiManifestResult.stubFor("test.pkg.Props")
+        assertThat(stub).contains("hasManifest=true, level=normal.")
+        assertThat(stub).contains("hasManifest=true, level=dangerous|instant.")
+        assertThat(stub).contains("hasManifest=true, level=signature|privileged.")
+    }
 }

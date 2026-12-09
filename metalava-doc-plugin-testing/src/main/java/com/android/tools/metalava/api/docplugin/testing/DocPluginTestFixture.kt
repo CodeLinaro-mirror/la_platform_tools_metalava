@@ -22,6 +22,7 @@ import com.android.tools.metalava.ARG_CONFIG_FILE
 import com.android.tools.metalava.ARG_DOC_PLUGIN
 import com.android.tools.metalava.ARG_DOC_PLUGIN_OPTION
 import com.android.tools.metalava.ARG_DOC_STUBS
+import com.android.tools.metalava.ARG_MANIFEST
 import com.android.tools.metalava.Driver
 import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
 import com.android.tools.metalava.cli.common.ARG_CLASS_PATH
@@ -49,6 +50,13 @@ import java.nio.file.Path
  */
 class DocPluginTestFixture private constructor() {
 
+    /** An `AndroidManifest.xml` input provided either inline or from an existing [File]. */
+    private sealed interface ManifestInput {
+        data class Content(val xml: String) : ManifestInput
+
+        data class ExistingFile(val file: File) : ManifestInput
+    }
+
     /** Fluent builder configuring a single hermetic Metalava doc-stubs test run. */
     class Builder {
         private val plugins = mutableListOf<AnnotationDocPlugin>()
@@ -57,6 +65,7 @@ class DocPluginTestFixture private constructor() {
         private val pluginOptions = linkedMapOf<String, MutableMap<String, String>>()
         private val apiFlags = linkedMapOf<String, Boolean>()
         private val apiVersionLabels = linkedMapOf<String, String>()
+        private val manifests = mutableListOf<ManifestInput>()
         private var surface: DocPluginTestSurface? = null
         private val classpath = mutableListOf<File>()
         private val extraArgs = mutableListOf<String>()
@@ -120,6 +129,26 @@ class DocPluginTestFixture private constructor() {
         /** Configures multiple `--api-version-label` mappings (`version -> label`). */
         fun apiVersionLabels(labels: Map<String, String>): Builder = apply {
             apiVersionLabels.putAll(labels)
+        }
+
+        /**
+         * Configures an `AndroidManifest.xml` file with inline XML [content] via `--manifest`.
+         *
+         * Can be called multiple times (and interleaved with `manifest(File)`) to supply multiple
+         * manifests in declaration order.
+         */
+        fun manifest(content: String): Builder = apply {
+            manifests.add(ManifestInput.Content(content))
+        }
+
+        /**
+         * Configures an existing `AndroidManifest.xml` [file] via `--manifest`.
+         *
+         * Can be called multiple times (and interleaved with `manifest(String)`) to supply multiple
+         * manifests in declaration order.
+         */
+        fun manifest(file: File): Builder = apply {
+            manifests.add(ManifestInput.ExistingFile(file))
         }
 
         /** Selects an API surface preset (`PUBLIC` or `SYSTEM`). */
@@ -239,6 +268,25 @@ class DocPluginTestFixture private constructor() {
             for ((version, label) in apiVersionLabels) {
                 args.add(ARG_API_VERSION_LABEL)
                 args.add("$version:$label")
+            }
+
+            var inlineManifestCount = 0
+            for (manifestInput in manifests) {
+                val manifestFile =
+                    when (manifestInput) {
+                        is ManifestInput.Content -> {
+                            inlineManifestCount++
+                            val fileName =
+                                if (inlineManifestCount == 1) "manifest.xml"
+                                else "manifest-$inlineManifestCount.xml"
+                            File(workDir, fileName).apply {
+                                writeText(manifestInput.xml.trimIndent())
+                            }
+                        }
+                        is ManifestInput.ExistingFile -> manifestInput.file
+                    }
+                args.add(ARG_MANIFEST)
+                args.add(manifestFile.path)
             }
 
             args.add(ARG_DOC_STUBS)
