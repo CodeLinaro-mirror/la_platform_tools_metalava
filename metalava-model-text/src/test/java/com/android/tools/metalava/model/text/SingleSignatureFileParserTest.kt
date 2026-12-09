@@ -229,8 +229,333 @@ class SingleSignatureFileParserTest : BaseTextCodebaseTest() {
         assertFailsWith<ApiParseException> { brokenParser.skipClassBody() }
     }
 
-    /** Creates a [SignatureFileConsumer] that appends parsed declaration events to [events]. */
-    private fun recordingConsumer(events: MutableList<String>): SignatureFileConsumer =
+    @Test
+    fun `parseKeywordModifiers populates visibility and all modifier flags`() {
+        val text =
+            """
+                package test.pkg {
+                  public abstract sealed class SealedDefault {
+                  }
+                  protected sealed exhaustive class SealedExhaustive {
+                  }
+                  internal sealed nonexhaustive class SealedNonExhaustive {
+                  }
+                  private non-sealed final data value class RichClass {
+                    method public static deprecated synchronized native strictfp void javaMods();
+                    method public default infix operator inline suspend void kotlinMods(vararg String args);
+                    field public transient volatile int state;
+                  }
+                  fun interface SamIface {
+                  }
+                }
+            """
+                .trimIndent()
+
+        val classModifiers = mutableMapOf<String, MutableModifierList>()
+        val methodModifiers = mutableMapOf<String, MutableModifierList>()
+        val methodParams = mutableMapOf<String, List<ParsedParameter>>()
+        val fieldModifiers = mutableMapOf<String, MutableModifierList>()
+
+        parseAll(
+            text = text,
+            consumer =
+                recordingConsumer(
+                    onClass = { name, modifiers -> classModifiers[name] = modifiers },
+                    onMethod = { name, modifiers, params, _ ->
+                        methodModifiers[name] = modifiers
+                        methodParams[name] = params
+                    },
+                    onField = { name, modifiers, _ -> fieldModifiers[name] = modifiers },
+                ),
+        )
+
+        val sealedDefault = checkNotNull(classModifiers["SealedDefault"])
+        assertThat(sealedDefault.isPublic).isTrue()
+        assertThat(sealedDefault.isAbstract).isTrue()
+        assertThat(sealedDefault.isSealed).isTrue()
+        assertThat(sealedDefault.isExhaustive).isFalse()
+
+        val sealedExhaustive = checkNotNull(classModifiers["SealedExhaustive"])
+        assertThat(sealedExhaustive.isProtected).isTrue()
+        assertThat(sealedExhaustive.isSealed).isTrue()
+        assertThat(sealedExhaustive.isExhaustive).isTrue()
+
+        val sealedNonExhaustive = checkNotNull(classModifiers["SealedNonExhaustive"])
+        assertThat(sealedNonExhaustive.isInternal).isTrue()
+        assertThat(sealedNonExhaustive.isSealed).isTrue()
+        assertThat(sealedNonExhaustive.isExhaustive).isFalse()
+
+        val richClass = checkNotNull(classModifiers["RichClass"])
+        assertThat(richClass.isPrivate).isTrue()
+        assertThat(richClass.isNonSealed).isTrue()
+        assertThat(richClass.isFinal).isTrue()
+        assertThat(richClass.isData).isTrue()
+        assertThat(richClass.isValue).isTrue()
+
+        val samIface = checkNotNull(classModifiers["SamIface"])
+        assertThat(samIface.isPackagePrivate).isTrue()
+        assertThat(samIface.isFunctional).isTrue()
+
+        val javaMods = checkNotNull(methodModifiers["javaMods"])
+        assertThat(javaMods.isPublic).isTrue()
+        assertThat(javaMods.isStatic).isTrue()
+        assertThat(javaMods.isDeprecated).isTrue()
+        assertThat(javaMods.isSynchronized).isTrue()
+        assertThat(javaMods.isNative).isTrue()
+        assertThat(javaMods.isStrictFp).isTrue()
+
+        val kotlinMods = checkNotNull(methodModifiers["kotlinMods"])
+        assertThat(kotlinMods.isDefault).isTrue()
+        assertThat(kotlinMods.isInfix).isTrue()
+        assertThat(kotlinMods.isOperator).isTrue()
+        assertThat(kotlinMods.isInline).isTrue()
+        assertThat(kotlinMods.isSuspend).isTrue()
+        assertThat(kotlinMods.isNative).isFalse()
+        assertThat(kotlinMods.isSynchronized).isFalse()
+        assertThat(kotlinMods.isStrictFp).isFalse()
+        assertThat(checkNotNull(methodParams["kotlinMods"]).single().modifiers.isVarArg).isTrue()
+
+        val stateField = checkNotNull(fieldModifiers["state"])
+        assertThat(stateField.isTransient).isTrue()
+        assertThat(stateField.isVolatile).isTrue()
+    }
+
+    @Test
+    fun `scanValueUntilSemicolon handles nested angle brackets, parens, braces, and stray closing angles`() {
+        val text =
+            """
+                package test.pkg {
+                  public @interface Defaults {
+                    method public abstract Class<?> genericClass() default java.util.List<String>.class;
+                    method public abstract Class<?> nestedGenericClass() default java.util.Map<String, java.util.List<Integer>>.class;
+                    method public abstract test.pkg.Inner nestedAnno() default @test.pkg.Inner(values = {"a;b", "c"}, nested = (1));
+                    field public static final boolean STRAY_GT = 2 > 1;
+                    field public static final int AFTER = 42;
+                  }
+                }
+            """
+                .trimIndent()
+
+        val methodDefaults = mutableMapOf<String, String?>()
+        val fieldValues = mutableMapOf<String, String?>()
+
+        parseAll(
+            text = text,
+            consumer =
+                recordingConsumer(
+                    onMethod = { name, _, _, defaultValue -> methodDefaults[name] = defaultValue },
+                    onField = { name, _, valueString -> fieldValues[name] = valueString },
+                ),
+        )
+
+        assertThat(methodDefaults)
+            .containsExactly(
+                "genericClass",
+                "java.util.List<String>.class",
+                "nestedGenericClass",
+                "java.util.Map<String, java.util.List<Integer>>.class",
+                "nestedAnno",
+                """@test.pkg.Inner(values = {"a;b", "c"}, nested = (1))""",
+            )
+        assertThat(fieldValues)
+            .containsExactly(
+                "STRAY_GT",
+                "2 > 1",
+                "AFTER",
+                "42",
+            )
+    }
+
+    @Test
+    fun `parser reports ApiParseException for invalid class kind, throws syntax, and Kotlin-order names`() {
+        val invalidClassKind =
+            assertFailsWith<ApiParseException> {
+                parseAll(
+                    text =
+                        """
+                            package test.pkg {
+                              public widget Foo {
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                )
+            }
+        assertThat(invalidClassKind.message)
+            .isEqualTo(
+                "test.txt:2: expected one of interface, enum, @interface, class, record, typealias; found: widget"
+            )
+
+        val missingMethodColon =
+            assertFailsWith<ApiParseException> {
+                parseAll(
+                    text =
+                        """
+                            package test.pkg {
+                              public class Foo {
+                                method public bar() String;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    kotlinNameTypeOrder = true,
+                )
+            }
+        assertThat(missingMethodColon.message)
+            .contains("""Expecting ":" after parameter list, found String.""")
+
+        val spaceSeparatedThrows =
+            assertFailsWith<ApiParseException> {
+                parseAll(
+                    text =
+                        """
+                            package test.pkg {
+                              public class Foo {
+                                method public void bar() throws java.io.IOException java.lang.Exception;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                )
+            }
+        assertThat(spaceSeparatedThrows.message).contains("Expected ',' or ';' got java")
+
+        for (badThrows in
+            listOf(
+                "throws , java.io.IOException;",
+                "throws java.io.IOException, , java.lang.Exception;",
+            )) {
+            val commaEx =
+                assertFailsWith<ApiParseException> {
+                    parseAll(
+                        text =
+                            """
+                                package test.pkg {
+                                  public class Foo {
+                                    method public void bar() $badThrows
+                                  }
+                                }
+                            """
+                                .trimIndent(),
+                    )
+                }
+            assertThat(commaEx.message).contains("Expected exception, got ','")
+        }
+
+        val nonIdentKotlinField =
+            assertFailsWith<ApiParseException> {
+                parseAll(
+                    text =
+                        """
+                            package test.pkg {
+                              public class Foo {
+                                field public 123: int;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    kotlinNameTypeOrder = true,
+                )
+            }
+        assertThat(nonIdentKotlinField.message).contains("Expected identifier: 123")
+
+        val nonIdentKotlinParam =
+            assertFailsWith<ApiParseException> {
+                parseAll(
+                    text =
+                        """
+                            package test.pkg {
+                              public class Foo {
+                                method public bar(123: int): void;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    kotlinNameTypeOrder = true,
+                )
+            }
+        assertThat(nonIdentKotlinParam.message).contains("Expected identifier: 123")
+
+        val nonIdentRecordComponent =
+            assertFailsWith<ApiParseException> {
+                parseAll(
+                    text =
+                        """
+                            package test.pkg {
+                              public record Point {
+                                record_component #0 123: int;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                )
+            }
+        assertThat(nonIdentRecordComponent.message).contains("Expected identifier: 123")
+
+        val missingFieldColon =
+            assertFailsWith<ApiParseException> {
+                parseAll(
+                    text =
+                        """
+                            package test.pkg {
+                              public class Foo {
+                                field public count int;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                    kotlinNameTypeOrder = true,
+                )
+            }
+        assertThat(missingFieldColon.message)
+            .contains("""Expecting name ending with ":" but found count.""")
+
+        val missingRecordComponentColon =
+            assertFailsWith<ApiParseException> {
+                parseAll(
+                    text =
+                        """
+                            package test.pkg {
+                              public record Point {
+                                record_component #0 x int;
+                              }
+                            }
+                        """
+                            .trimIndent(),
+                )
+            }
+        assertThat(missingRecordComponentColon.message)
+            .contains("""Expecting name ending with ":" but found x.""")
+    }
+
+    /** Parses [text] to completion with [SingleSignatureFileParser] and [consumer]. */
+    private fun parseAll(
+        text: String,
+        kotlinNameTypeOrder: Boolean = false,
+        consumer: SignatureFileConsumer = recordingConsumer(),
+    ) {
+        SingleSignatureFileParser(
+                consumer = consumer,
+                path = Path.of("test.txt"),
+                apiText = text,
+                lineMap = LineMap.create(text),
+                kotlinNameTypeOrder = kotlinNameTypeOrder,
+            )
+            .parse()
+    }
+
+    /**
+     * Creates a [SignatureFileConsumer] that appends parsed declaration events to [events] and
+     * invokes optional [onClass], [onMethod], and [onField] inspection hooks.
+     */
+    private fun recordingConsumer(
+        events: MutableList<String> = mutableListOf(),
+        onClass: (String, MutableModifierList) -> Unit = { _, _ -> },
+        onMethod: (String, MutableModifierList, List<ParsedParameter>, String?) -> Unit =
+            { _, _, _, _ ->
+            },
+        onField: (String, MutableModifierList, String?) -> Unit = { _, _, _ -> },
+    ): SignatureFileConsumer =
         object : SignatureFileConsumer {
             override fun startFile(
                 signatureFile: SignatureFile,
@@ -279,6 +604,7 @@ class SingleSignatureFileParserTest : BaseTextCodebaseTest() {
                 permitTypeStrings: List<TypeString>,
                 recordComponents: List<ParsedRecordComponent>?,
             ) {
+                onClass(fullName, modifiers)
                 val suffix =
                     recordComponents?.let { comps -> "[${comps.joinToString(",") { it.name }}]" }
                         ?: ""
@@ -310,6 +636,7 @@ class SingleSignatureFileParserTest : BaseTextCodebaseTest() {
                 throwsTypeStrings: List<TypeString>,
                 defaultAnnotationMethodValue: String?,
             ) {
+                onMethod(name, modifiers, parameters, defaultAnnotationMethodValue)
                 events += "method:$name"
             }
 
@@ -322,6 +649,7 @@ class SingleSignatureFileParserTest : BaseTextCodebaseTest() {
                 valueString: String?,
                 isEnumConstant: Boolean,
             ) {
+                onField(name, modifiers, valueString)
                 events += "field:$name"
             }
 

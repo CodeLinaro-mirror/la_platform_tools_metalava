@@ -142,6 +142,20 @@ class SignatureStreamTest {
             listOf("v2.txt" to v2, "v4.txt" to v4, "v5.txt" to v5, "v6.txt" to v6)) {
             assertParityWithEagerParse(name, text)
         }
+
+        // Verify ground-truth modifiers (including synchronized and native, which SignatureWriter
+        // strips on regular methods) that could otherwise fail identically on both eager and
+        // streaming paths when sharing SingleSignatureFileParser.
+        val v2Manager =
+            SignatureReader.streamClasses(listOf(SignatureInput.fromText("v2.txt", v2)))
+                .use { it.toList() }
+                .single { it.qualifiedName == "android.test.Manager" }
+        val nativeOp = v2Manager.methods.single { it.name == "nativeOp" }
+        assertTrue(nativeOp.modifiers.hasModifier(ApiModifier.SYNCHRONIZED))
+        assertTrue(nativeOp.modifiers.hasModifier(ApiModifier.NATIVE))
+        val stateField = assertNotNull(v2Manager.findField("state"))
+        assertTrue(stateField.modifiers.hasModifier(ApiModifier.TRANSIENT))
+        assertTrue(stateField.modifiers.hasModifier(ApiModifier.VOLATILE))
     }
 
     @Test
