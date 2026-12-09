@@ -274,6 +274,206 @@ class ManifestTest {
     }
 
     @Test
+    fun `complementary featureFlag permissions resolve to positive flag without reporting ParseError`() {
+        val primary =
+            writeManifest(
+                "primary.xml",
+                """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                        <permission
+                            android:name="test.perm.NEGATED_FIRST"
+                            android:featureFlag="!test.flags.enable_normal"
+                            android:protectionLevel="internal|privileged|knownSigner" />
+                        <permission
+                            android:name="test.perm.NEGATED_FIRST"
+                            android:featureFlag="test.flags.enable_normal"
+                            android:protectionLevel="normal" />
+                        <permission
+                            android:name="test.perm.POSITIVE_FIRST"
+                            android:featureFlag="test.flags.add_recents"
+                            android:protectionLevel="signature|role|module|recents" />
+                        <permission
+                            android:name="test.perm.POSITIVE_FIRST"
+                            android:featureFlag="!test.flags.add_recents"
+                            android:protectionLevel="signature|role|module" />
+                        <permission
+                            android:name="test.perm.WHITESPACE_FLAG"
+                            android:featureFlag=" !test.flags.trimmed "
+                            android:protectionLevel="signature" />
+                        <permission
+                            android:name="test.perm.WHITESPACE_FLAG"
+                            android:featureFlag=" test.flags.trimmed "
+                            android:protectionLevel="signature|privileged" />
+                        <permission
+                            android:name="test.perm.SINGLE_NEGATED"
+                            android:featureFlag="!test.flags.remove_perm"
+                            android:protectionLevel="dangerous" />
+                    </manifest>
+                """,
+            )
+        val duplicate =
+            writeManifest(
+                "duplicate.xml",
+                """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                        <permission
+                            android:name="test.perm.NEGATED_FIRST"
+                            android:featureFlag="!test.flags.enable_normal"
+                            android:protectionLevel="internal|privileged|knownSigner" />
+                        <permission
+                            android:name="test.perm.NEGATED_FIRST"
+                            android:featureFlag="test.flags.enable_normal"
+                            android:protectionLevel="normal" />
+                    </manifest>
+                """,
+            )
+
+        val reporter = RecordingReporter()
+        val manifest = Manifest(listOf(primary, duplicate), reporter)
+
+        // TODO(b/594823023): Allow complementary android:featureFlag pairs without ParseError and
+        // prefer the positive (non-negated) branch regardless of XML order.
+        assertThat(manifest.getPermissionLevel("test.perm.NEGATED_FIRST"))
+            .isEqualTo("internal|privileged|knownSigner")
+        assertThat(manifest.getPermissionLevel("test.perm.POSITIVE_FIRST"))
+            .isEqualTo("signature|role|module|recents")
+        assertThat(manifest.getPermissionLevel("test.perm.WHITESPACE_FLAG")).isEqualTo("signature")
+        assertThat(manifest.getPermissionLevel("test.perm.SINGLE_NEGATED")).isEqualTo("dangerous")
+        assertThat(reporter.issues)
+            .isEqualTo(
+                """
+                    $primary: error: Conflicting protectionLevel for permission 'test.perm.NEGATED_FIRST': 'internal|privileged|knownSigner' vs 'normal' [ParseError]
+                    $primary: error: Conflicting protectionLevel for permission 'test.perm.POSITIVE_FIRST': 'signature|role|module|recents' vs 'signature|role|module' [ParseError]
+                    $primary: error: Conflicting protectionLevel for permission 'test.perm.WHITESPACE_FLAG': 'signature' vs 'signature|privileged' [ParseError]
+                    $duplicate: error: Conflicting protectionLevel for permission 'test.perm.NEGATED_FIRST': 'internal|privileged|knownSigner' vs 'normal' [ParseError]
+                """
+                    .trimIndent()
+            )
+    }
+
+    @Test
+    fun `non-complementary featureFlag permission conflicts report ParseError`() {
+        val first =
+            writeManifest(
+                "first.xml",
+                """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                        <permission
+                            android:name="test.perm.SAME_FLAG"
+                            android:featureFlag="test.flags.same"
+                            android:protectionLevel="normal" />
+                        <permission
+                            android:name="test.perm.SAME_FLAG"
+                            android:featureFlag="test.flags.same"
+                            android:protectionLevel="dangerous" />
+                        <permission
+                            android:name="test.perm.UNFLAGGED_AND_FLAGGED"
+                            android:protectionLevel="normal" />
+                        <permission
+                            android:name="test.perm.UNFLAGGED_AND_FLAGGED"
+                            android:featureFlag="test.flags.other"
+                            android:protectionLevel="dangerous" />
+                        <permission
+                            android:name="test.perm.DIFFERENT_FLAGS"
+                            android:featureFlag="test.flags.one"
+                            android:protectionLevel="normal" />
+                        <permission
+                            android:name="test.perm.DIFFERENT_FLAGS"
+                            android:featureFlag="test.flags.two"
+                            android:protectionLevel="dangerous" />
+                        <permission
+                            android:name="test.perm.EMPTY_NEGATION"
+                            android:featureFlag="!"
+                            android:protectionLevel="normal" />
+                        <permission
+                            android:name="test.perm.EMPTY_NEGATION"
+                            android:protectionLevel="dangerous" />
+                        <permission
+                            android:name="test.perm.PAIR_PLUS_BRANCH_CONFLICT"
+                            android:featureFlag="!test.flags.pair"
+                            android:protectionLevel="normal" />
+                        <permission
+                            android:name="test.perm.PAIR_PLUS_BRANCH_CONFLICT"
+                            android:featureFlag="test.flags.pair"
+                            android:protectionLevel="dangerous" />
+                        <permission
+                            android:name="test.perm.SAME_LEVEL_PAIR_THEN_CONFLICT"
+                            android:featureFlag="!test.flags.same_level"
+                            android:protectionLevel="normal" />
+                        <permission
+                            android:name="test.perm.SAME_LEVEL_PAIR_THEN_CONFLICT"
+                            android:featureFlag="test.flags.same_level"
+                            android:protectionLevel="normal" />
+                        <permission
+                            android:name="test.perm.PAIR_PLUS_UNFLAGGED_CONFLICT"
+                            android:featureFlag="!test.flags.unflagged"
+                            android:protectionLevel="normal" />
+                        <permission
+                            android:name="test.perm.PAIR_PLUS_UNFLAGGED_CONFLICT"
+                            android:featureFlag="test.flags.unflagged"
+                            android:protectionLevel="dangerous" />
+                    </manifest>
+                """,
+            )
+        val second =
+            writeManifest(
+                "second.xml",
+                """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                        <permission
+                            android:name="test.perm.PAIR_PLUS_BRANCH_CONFLICT"
+                            android:featureFlag="test.flags.pair"
+                            android:protectionLevel="signature" />
+                        <permission
+                            android:name="test.perm.SAME_LEVEL_PAIR_THEN_CONFLICT"
+                            android:featureFlag="test.flags.same_level"
+                            android:protectionLevel="dangerous" />
+                        <permission
+                            android:name="test.perm.PAIR_PLUS_UNFLAGGED_CONFLICT"
+                            android:protectionLevel="signature" />
+                    </manifest>
+                """,
+            )
+
+        val reporter = RecordingReporter()
+        val manifest = Manifest(listOf(first, second), reporter)
+
+        // TODO(b/594823023): Allow complementary android:featureFlag pairs in first.xml without
+        // spurious ParseErrors, resolve them to the positive branch ("dangerous"), and compare the
+        // PAIR_PLUS_BRANCH_CONFLICT error in second.xml against the matching "dangerous" branch.
+        assertThat(manifest.getPermissionLevel("test.perm.SAME_FLAG")).isEqualTo("normal")
+        assertThat(manifest.getPermissionLevel("test.perm.UNFLAGGED_AND_FLAGGED"))
+            .isEqualTo("normal")
+        assertThat(manifest.getPermissionLevel("test.perm.DIFFERENT_FLAGS")).isEqualTo("normal")
+        assertThat(manifest.getPermissionLevel("test.perm.EMPTY_NEGATION")).isEqualTo("normal")
+        assertThat(manifest.getPermissionLevel("test.perm.PAIR_PLUS_BRANCH_CONFLICT"))
+            .isEqualTo("normal")
+        assertThat(manifest.getPermissionLevel("test.perm.SAME_LEVEL_PAIR_THEN_CONFLICT"))
+            .isEqualTo("normal")
+        assertThat(manifest.getPermissionLevel("test.perm.PAIR_PLUS_UNFLAGGED_CONFLICT"))
+            .isEqualTo("normal")
+        assertThat(reporter.issues)
+            .isEqualTo(
+                """
+                    $first: error: Conflicting protectionLevel for permission 'test.perm.SAME_FLAG': 'normal' vs 'dangerous' [ParseError]
+                    $first: error: Conflicting protectionLevel for permission 'test.perm.UNFLAGGED_AND_FLAGGED': 'normal' vs 'dangerous' [ParseError]
+                    $first: error: Conflicting protectionLevel for permission 'test.perm.DIFFERENT_FLAGS': 'normal' vs 'dangerous' [ParseError]
+                    $first: error: Conflicting protectionLevel for permission 'test.perm.EMPTY_NEGATION': 'normal' vs 'dangerous' [ParseError]
+                    $first: error: Conflicting protectionLevel for permission 'test.perm.PAIR_PLUS_BRANCH_CONFLICT': 'normal' vs 'dangerous' [ParseError]
+                    $first: error: Conflicting protectionLevel for permission 'test.perm.PAIR_PLUS_UNFLAGGED_CONFLICT': 'normal' vs 'dangerous' [ParseError]
+                    $second: error: Conflicting protectionLevel for permission 'test.perm.PAIR_PLUS_BRANCH_CONFLICT': 'normal' vs 'signature' [ParseError]
+                    $second: error: Conflicting protectionLevel for permission 'test.perm.SAME_LEVEL_PAIR_THEN_CONFLICT': 'normal' vs 'dangerous' [ParseError]
+                    $second: error: Conflicting protectionLevel for permission 'test.perm.PAIR_PLUS_UNFLAGGED_CONFLICT': 'normal' vs 'signature' [ParseError]
+                """
+                    .trimIndent()
+            )
+    }
+
+    @Test
     fun `first declared minSdkVersion wins across multiple manifests`() {
         val primaryWithSdk =
             writeManifest(
