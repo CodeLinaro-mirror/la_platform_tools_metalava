@@ -10,7 +10,8 @@ Metalava reads the manifest(s) to inspect `<permission>` protection levels
 (used by permission checks and documentation plugins) and `minSdkVersion` (used
 to gate API lint checks such as `NotCloseable` and `UseIcu`). Conflicting
 `android:protectionLevel` values for the same permission name within or across
-manifests also trigger `ParseError`.
+manifests also trigger `ParseError`, except when guarded by complementary
+`android:featureFlag` attributes (`flag` and `!flag`).
 
 ## How to Fix
 
@@ -20,7 +21,9 @@ manifests also trigger `ParseError`.
 - Verify that the path passed to `--manifest` points to the intended manifest
   file rather than an unmerged template containing unresolved placeholders.
 - Reconcile duplicate `<permission>` declarations that specify different
-  `android:protectionLevel` values for the same `android:name`.
+  `android:protectionLevel` values for the same `android:name` (unless they are
+  guarded by complementary `android:featureFlag` values such as `flag` and
+  `!flag`).
 
 ## Limitations
 

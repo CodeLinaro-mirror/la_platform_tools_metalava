@@ -333,24 +333,13 @@ class ManifestTest {
         val reporter = RecordingReporter()
         val manifest = Manifest(listOf(primary, duplicate), reporter)
 
-        // TODO(b/594823023): Allow complementary android:featureFlag pairs without ParseError and
-        // prefer the positive (non-negated) branch regardless of XML order.
-        assertThat(manifest.getPermissionLevel("test.perm.NEGATED_FIRST"))
-            .isEqualTo("internal|privileged|knownSigner")
+        assertThat(manifest.getPermissionLevel("test.perm.NEGATED_FIRST")).isEqualTo("normal")
         assertThat(manifest.getPermissionLevel("test.perm.POSITIVE_FIRST"))
             .isEqualTo("signature|role|module|recents")
-        assertThat(manifest.getPermissionLevel("test.perm.WHITESPACE_FLAG")).isEqualTo("signature")
+        assertThat(manifest.getPermissionLevel("test.perm.WHITESPACE_FLAG"))
+            .isEqualTo("signature|privileged")
         assertThat(manifest.getPermissionLevel("test.perm.SINGLE_NEGATED")).isEqualTo("dangerous")
-        assertThat(reporter.issues)
-            .isEqualTo(
-                """
-                    $primary: error: Conflicting protectionLevel for permission 'test.perm.NEGATED_FIRST': 'internal|privileged|knownSigner' vs 'normal' [ParseError]
-                    $primary: error: Conflicting protectionLevel for permission 'test.perm.POSITIVE_FIRST': 'signature|role|module|recents' vs 'signature|role|module' [ParseError]
-                    $primary: error: Conflicting protectionLevel for permission 'test.perm.WHITESPACE_FLAG': 'signature' vs 'signature|privileged' [ParseError]
-                    $duplicate: error: Conflicting protectionLevel for permission 'test.perm.NEGATED_FIRST': 'internal|privileged|knownSigner' vs 'normal' [ParseError]
-                """
-                    .trimIndent()
-            )
+        assertThat(reporter.issues).isEmpty()
     }
 
     @Test
@@ -442,20 +431,17 @@ class ManifestTest {
         val reporter = RecordingReporter()
         val manifest = Manifest(listOf(first, second), reporter)
 
-        // TODO(b/594823023): Allow complementary android:featureFlag pairs in first.xml without
-        // spurious ParseErrors, resolve them to the positive branch ("dangerous"), and compare the
-        // PAIR_PLUS_BRANCH_CONFLICT error in second.xml against the matching "dangerous" branch.
         assertThat(manifest.getPermissionLevel("test.perm.SAME_FLAG")).isEqualTo("normal")
         assertThat(manifest.getPermissionLevel("test.perm.UNFLAGGED_AND_FLAGGED"))
             .isEqualTo("normal")
         assertThat(manifest.getPermissionLevel("test.perm.DIFFERENT_FLAGS")).isEqualTo("normal")
         assertThat(manifest.getPermissionLevel("test.perm.EMPTY_NEGATION")).isEqualTo("normal")
         assertThat(manifest.getPermissionLevel("test.perm.PAIR_PLUS_BRANCH_CONFLICT"))
-            .isEqualTo("normal")
+            .isEqualTo("dangerous")
         assertThat(manifest.getPermissionLevel("test.perm.SAME_LEVEL_PAIR_THEN_CONFLICT"))
             .isEqualTo("normal")
         assertThat(manifest.getPermissionLevel("test.perm.PAIR_PLUS_UNFLAGGED_CONFLICT"))
-            .isEqualTo("normal")
+            .isEqualTo("dangerous")
         assertThat(reporter.issues)
             .isEqualTo(
                 """
@@ -463,9 +449,7 @@ class ManifestTest {
                     $first: error: Conflicting protectionLevel for permission 'test.perm.UNFLAGGED_AND_FLAGGED': 'normal' vs 'dangerous' [ParseError]
                     $first: error: Conflicting protectionLevel for permission 'test.perm.DIFFERENT_FLAGS': 'normal' vs 'dangerous' [ParseError]
                     $first: error: Conflicting protectionLevel for permission 'test.perm.EMPTY_NEGATION': 'normal' vs 'dangerous' [ParseError]
-                    $first: error: Conflicting protectionLevel for permission 'test.perm.PAIR_PLUS_BRANCH_CONFLICT': 'normal' vs 'dangerous' [ParseError]
-                    $first: error: Conflicting protectionLevel for permission 'test.perm.PAIR_PLUS_UNFLAGGED_CONFLICT': 'normal' vs 'dangerous' [ParseError]
-                    $second: error: Conflicting protectionLevel for permission 'test.perm.PAIR_PLUS_BRANCH_CONFLICT': 'normal' vs 'signature' [ParseError]
+                    $second: error: Conflicting protectionLevel for permission 'test.perm.PAIR_PLUS_BRANCH_CONFLICT': 'dangerous' vs 'signature' [ParseError]
                     $second: error: Conflicting protectionLevel for permission 'test.perm.SAME_LEVEL_PAIR_THEN_CONFLICT': 'normal' vs 'dangerous' [ParseError]
                     $second: error: Conflicting protectionLevel for permission 'test.perm.PAIR_PLUS_UNFLAGGED_CONFLICT': 'normal' vs 'signature' [ParseError]
                 """

@@ -27,12 +27,57 @@ private const val ANDROID_URI = "http://schemas.android.com/apk/res/android"
 private const val TAG_PERMISSION = "permission"
 private const val TAG_USES_SDK = "uses-sdk"
 private const val ATTR_MIN_SDK_VERSION = "minSdkVersion"
+private const val ATTR_PROTECTION_LEVEL = "protectionLevel"
+private const val ATTR_FEATURE_FLAG = "featureFlag"
 
 /**
  * An empty manifest. This is safe to share as while it is not strictly immutable it only mutates
  * the object when lazily initializing [Manifest.info].
  */
 val emptyManifest: Manifest by lazy { Manifest(emptyList(), null) }
+
+/**
+ * Parsed `android:featureFlag` attribute (`"pkg.flag"` or `"!pkg.flag"`), matching `aapt2`'s
+ * `FeatureFlagsFilter` syntax.
+ */
+private data class FeatureFlag(val name: String, val negated: Boolean) {
+    /** Returns `true` if [other] is the boolean negation of the same flag. */
+    fun isComplementOf(other: FeatureFlag): Boolean = name == other.name && negated != other.negated
+
+    companion object {
+        /**
+         * Parses [rawValue], returning `null` when absent, blank, or missing a flag name after `!`.
+         */
+        fun parse(rawValue: String): FeatureFlag? {
+            val trimmed = rawValue.trim()
+            if (trimmed.isEmpty()) return null
+            val negated = trimmed.startsWith('!')
+            val name = if (negated) trimmed.substring(1) else trimmed
+            if (name.isEmpty()) return null
+            return FeatureFlag(name = name, negated = negated)
+        }
+    }
+}
+
+/** A single `<permission>` declaration extracted from a manifest. */
+private data class PermissionDeclaration(
+    val protectionLevel: String,
+    val featureFlag: FeatureFlag?,
+) {
+    /**
+     * Returns `true` if this declaration can be active at the same time as [other] with a different
+     * [protectionLevel].
+     *
+     * Declarations guarded by complementary `android:featureFlag` attributes (`flag` and `!flag`)
+     * are mutually exclusive and never conflict.
+     */
+    fun conflictsWith(other: PermissionDeclaration): Boolean {
+        if (protectionLevel == other.protectionLevel) return false
+        val flag = featureFlag
+        val otherFlag = other.featureFlag
+        return flag == null || otherFlag == null || !flag.isComplementOf(otherFlag)
+    }
+}
 
 private data class ManifestInfo(
     val permissions: Map<String, String>,
@@ -44,11 +89,12 @@ private val defaultInfo = ManifestInfo(emptyMap(), UnsetMinSdkVersion)
 /**
  * Provides access to information from one or more `AndroidManifest.xml` files.
  *
- * When multiple manifests are supplied, permissions are merged in list order (identical duplicates
- * are allowed; conflicting `android:protectionLevel` values within or across manifests report
- * [ManifestIssues.PARSE_ERROR] and retain the first declared value), the first declared `<uses-sdk
- * android:minSdkVersion>` wins, and malformed files fail atomically without discarding valid
- * sibling manifests.
+ * When multiple manifests are supplied, permissions are merged in list order, the first declared
+ * `<uses-sdk android:minSdkVersion>` wins, and malformed files fail atomically without discarding
+ * valid sibling manifests. Identical duplicates and mutually exclusive `android:featureFlag` pairs
+ * (`flag` and `!flag`, resolving to the non-negated branch) are allowed; other conflicting
+ * `android:protectionLevel` values within or across manifests report [ManifestIssues.PARSE_ERROR]
+ * and retain the first declared value.
  */
 class Manifest(manifests: List<File>, private val reporter: Reporter?) {
     private val manifests: List<File> = manifests.toList()
@@ -67,7 +113,7 @@ class Manifest(manifests: List<File>, private val reporter: Reporter?) {
             return defaultInfo
         }
 
-        val permissions = HashMap<String, String>(600)
+        val declarationsByName = HashMap<String, MutableList<PermissionDeclaration>>(600)
         var minSdkVersion: MinSdkVersion = UnsetMinSdkVersion
 
         for (manifest in manifests) {
@@ -104,18 +150,27 @@ class Manifest(manifests: List<File>, private val reporter: Reporter?) {
             var current = getFirstSubTagByName(doc.documentElement, TAG_PERMISSION)
             while (current != null) {
                 val permissionName = current.getAttributeNS(ANDROID_URI, ATTR_NAME)
-                val protectionLevel = current.getAttributeNS(ANDROID_URI, "protectionLevel")
+                val protectionLevel = current.getAttributeNS(ANDROID_URI, ATTR_PROTECTION_LEVEL)
+                val featureFlag =
+                    FeatureFlag.parse(current.getAttributeNS(ANDROID_URI, ATTR_FEATURE_FLAG))
                 if (permissionName.isNotEmpty()) {
-                    val existing = permissions[permissionName]
-                    if (existing != null && existing != protectionLevel) {
-                        reportConflictingProtectionLevel(
-                            manifest,
-                            permissionName,
-                            existing,
-                            protectionLevel,
-                        )
+                    val declaration = PermissionDeclaration(protectionLevel, featureFlag)
+                    val existingDeclarations = declarationsByName[permissionName]
+                    if (existingDeclarations == null) {
+                        declarationsByName[permissionName] = mutableListOf(declaration)
                     } else {
-                        permissions[permissionName] = protectionLevel
+                        val conflicting =
+                            existingDeclarations.firstOrNull { it.conflictsWith(declaration) }
+                        if (conflicting != null) {
+                            reportConflictingProtectionLevel(
+                                manifest,
+                                permissionName,
+                                conflicting.protectionLevel,
+                                protectionLevel,
+                            )
+                        } else if (declaration !in existingDeclarations) {
+                            existingDeclarations.add(declaration)
+                        }
                     }
                 }
                 current = getNextTagByName(current, TAG_PERMISSION)
@@ -126,6 +181,16 @@ class Manifest(manifests: List<File>, private val reporter: Reporter?) {
             if (minSdkVersion is UnsetMinSdkVersion && fileMinSdkVersion is SetMinSdkVersion) {
                 minSdkVersion = fileMinSdkVersion
             }
+        }
+
+        val permissions = HashMap<String, String>(declarationsByName.size)
+        for ((name, declarations) in declarationsByName) {
+            // For complementary `android:featureFlag` pairs (`!flag` and `flag`), prefer the
+            // positive (enabled-flag) declaration so resolution is independent of XML order and
+            // reflects the forward-looking protection level.
+            val resolved =
+                declarations.firstOrNull { it.featureFlag?.negated != true } ?: declarations.first()
+            permissions[name] = resolved.protectionLevel
         }
 
         return ManifestInfo(permissions, minSdkVersion)
