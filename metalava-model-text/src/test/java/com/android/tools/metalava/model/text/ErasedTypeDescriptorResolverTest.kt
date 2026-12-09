@@ -20,9 +20,11 @@ import com.android.tools.metalava.model.type.TypeString
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import org.junit.Test
 
@@ -530,28 +532,26 @@ class ErasedTypeDescriptorResolverTest {
                     )
 
                 val barrier = CyclicBarrier(threadCount)
+                val cachedT = AtomicReference<String>()
                 val futures =
                     (0 until threadCount).map { idx ->
                         executor.submit {
                             barrier.await(10, TimeUnit.SECONDS)
+                            val resolvedT: String?
                             if (idx % 2 == 0) {
                                 assertEquals(
                                     "Ljava/lang/CharSequence;",
                                     innerScope.findDescriptor("V")
                                 )
-                                assertEquals(
-                                    "Ljava/lang/CharSequence;",
-                                    outerScope.findDescriptor("T")
-                                )
+                                resolvedT = outerScope.findDescriptor("T")
+                                assertEquals("Ljava/lang/CharSequence;", resolvedT)
                                 assertEquals(
                                     "Ljava/lang/CharSequence;",
                                     outerScope.findDescriptor("U")
                                 )
                             } else {
-                                assertEquals(
-                                    "Ljava/lang/CharSequence;",
-                                    outerScope.findDescriptor("T")
-                                )
+                                resolvedT = outerScope.findDescriptor("T")
+                                assertEquals("Ljava/lang/CharSequence;", resolvedT)
                                 assertEquals(
                                     "Ljava/lang/CharSequence;",
                                     innerScope.findDescriptor("V")
@@ -561,6 +561,8 @@ class ErasedTypeDescriptorResolverTest {
                                     outerScope.findDescriptor("U")
                                 )
                             }
+                            cachedT.compareAndSet(null, resolvedT)
+                            assertSame(cachedT.get(), resolvedT)
                             assertEquals("Ljava/lang/Object;", outerScope.findDescriptor("C1"))
                             assertEquals("Ljava/lang/Object;", outerScope.findDescriptor("C2"))
                             assertEquals("Ljava/lang/Comparable;", outerScope.findDescriptor("R"))
@@ -573,6 +575,27 @@ class ErasedTypeDescriptorResolverTest {
         } finally {
             executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun `ErasedTypeScope caches resolved bound descriptors across lookups`() {
+        val scope =
+            ErasedTypeScope.Empty.extend(
+                listOf(
+                    ParsedTypeParameter(
+                        name = "S",
+                        isReified = false,
+                        bounds = listOf(TypeString("CharSequence", 0)),
+                    ),
+                ),
+                resolver,
+            )
+
+        // Bound resolution constructs a fresh String via StringBuilder, so identical references on
+        // repeated lookups confirm the descriptor is cached in `resolved`.
+        val first = scope.findDescriptor("S")
+        assertEquals("Ljava/lang/CharSequence;", first)
+        assertSame(first, scope.findDescriptor("S"))
     }
 
     @Test

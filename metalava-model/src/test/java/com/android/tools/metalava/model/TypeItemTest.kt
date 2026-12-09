@@ -192,4 +192,34 @@ class TypeItemTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun `Test DefaultTypeItem caches default and erased type strings`() {
+        val type =
+            TypeItem.createClassType(
+                modifiers = TypeModifiers.emptyNonNullModifiers,
+                qualifiedName = "test.pkg.Box",
+                arguments = listOf(stringType()),
+                outerClassType = null,
+            )
+
+        // Default configuration strings are cached across repeated calls and `toString()`.
+        val firstDefault = type.toTypeString()
+        assertEquals("test.pkg.Box<java.lang.String>", firstDefault)
+        assertSame(firstDefault, type.toTypeString())
+        assertSame(firstDefault, type.toString())
+
+        // Non-default configurations format independently without overwriting the cached default.
+        val stripped =
+            type.toTypeString(
+                TypeStringConfiguration(stripJavaLangPrefix = StripJavaLangPrefix.ALWAYS)
+            )
+        assertEquals("test.pkg.Box<String>", stripped)
+        assertSame(firstDefault, type.toTypeString())
+
+        // Erased type strings are cached independently across repeated calls.
+        val firstErased = type.toErasedTypeString()
+        assertEquals("test.pkg.Box", firstErased)
+        assertSame(firstErased, type.toErasedTypeString())
+    }
 }

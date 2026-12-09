@@ -177,4 +177,36 @@ class BaseCachingValueProviderTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun `Test cached reads use unlocked fast path after initialization`() {
+        val expected = Value.createLiteralValue(null, "fast-path")
+        val valueProvider =
+            ValueProviderCounter(valueUseSite = ValueUseSite.ANNOTATION) { expected }
+        val nullProvider = ValueProviderCounter(valueUseSite = ValueUseSite.FIELD) { null }
+
+        // Prime both caches before holding their monitors on the test thread.
+        assertSame(expected, valueProvider.value)
+        assertNull(nullProvider.optionalValue)
+
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            // Holding the providers' intrinsic monitors verifies that post-initialization reads
+            // hit the volatile fast path without acquiring `synchronized(this)`.
+            synchronized(valueProvider) {
+                val readValue = executor.submit<Value> { valueProvider.value }
+                val readOptional = executor.submit<Value?> { valueProvider.optionalValue }
+                assertSame(expected, readValue.get(10, TimeUnit.SECONDS))
+                assertSame(expected, readOptional.get(10, TimeUnit.SECONDS))
+            }
+            synchronized(nullProvider) {
+                val readNull = executor.submit<Value?> { nullProvider.optionalValue }
+                assertNull(readNull.get(10, TimeUnit.SECONDS))
+            }
+            assertEquals(1, valueProvider.provideValueCallCount)
+            assertEquals(1, nullProvider.provideValueCallCount)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
 }
