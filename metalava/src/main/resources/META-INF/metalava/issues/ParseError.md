@@ -6,9 +6,11 @@ This occurs when the XML is malformed or unreadable, or when a `<uses-sdk>`
 codename or placeholder value that Metalava does not map to a numeric SDK
 level).
 
-Metalava reads the manifest to inspect `<permission>` protection levels (used by
-permission checks) and `minSdkVersion` (used to gate API lint checks such as
-`NotCloseable` and `UseIcu`).
+Metalava reads the manifest(s) to inspect `<permission>` protection levels
+(used by permission checks) and `minSdkVersion` (used to gate API lint checks
+such as `NotCloseable` and `UseIcu`). Conflicting `android:protectionLevel`
+values for the same permission name within or across manifests also trigger
+`ParseError`.
 
 ## How to Fix
 
@@ -17,6 +19,8 @@ permission checks) and `minSdkVersion` (used to gate API lint checks such as
   manifest-based checks.
 - Verify that the path passed to `--manifest` points to the intended manifest
   file rather than an unmerged template containing unresolved placeholders.
+- Reconcile duplicate `<permission>` declarations that specify different
+  `android:protectionLevel` values for the same `android:name`.
 
 ## Limitations
 

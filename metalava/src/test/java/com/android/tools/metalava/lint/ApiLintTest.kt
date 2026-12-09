@@ -2173,6 +2173,89 @@ class ApiLintTest : DriverTest() {
     }
 
     @Test
+    fun `Check closeable uses first declared minSdkVersion across multiple manifests`() {
+        val closeableSource =
+            arrayOf(
+                java(
+                    """
+                        package android.pkg;
+
+                        public abstract class MyErrorClass1 {
+                            public void close() {}
+                        }
+                    """,
+                ),
+            )
+
+        // Primary manifest sets minSdkVersion=18 (< 19), secondary sets 33 -> primary wins.
+        check(
+            apiLint = "",
+            expectedIssues = "",
+            manifests =
+                listOf(
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <uses-sdk android:minSdkVersion="18" />
+                        </manifest>
+                    """,
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <uses-sdk android:minSdkVersion="33" />
+                        </manifest>
+                    """,
+                ),
+            sourceFiles = closeableSource,
+        )
+
+        // Primary manifest sets minSdkVersion=33 (>= 19), secondary sets 18 -> primary wins.
+        check(
+            apiLint = "",
+            expectedIssues =
+                """
+                    src/android/pkg/MyErrorClass1.java:3: warning: Classes that release resources (close()) should implement AutoCloseable and CloseGuard: class android.pkg.MyErrorClass1 [NotCloseable]
+                """,
+            manifests =
+                listOf(
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <uses-sdk android:minSdkVersion="33" />
+                        </manifest>
+                    """,
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <uses-sdk android:minSdkVersion="18" />
+                        </manifest>
+                    """,
+                ),
+            sourceFiles = closeableSource,
+        )
+
+        // Primary manifest omits <uses-sdk>, secondary sets 18 -> falls back to secondary.
+        check(
+            apiLint = "",
+            expectedIssues = "",
+            manifests =
+                listOf(
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+                    """,
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <uses-sdk android:minSdkVersion="18" />
+                        </manifest>
+                    """,
+                ),
+            sourceFiles = closeableSource,
+        )
+    }
+
+    @Test
     fun `Check ICU types for minSdkVersion 24`() {
         check(
             apiLint = "", // enabled

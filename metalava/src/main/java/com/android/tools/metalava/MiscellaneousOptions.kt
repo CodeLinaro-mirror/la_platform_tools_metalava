@@ -22,6 +22,7 @@ import com.android.tools.metalava.cli.common.newFile
 import com.android.tools.metalava.manifest.Manifest
 import com.android.tools.metalava.manifest.emptyManifest
 import com.android.tools.metalava.reporter.Reporter
+import com.github.ajalt.clikt.parameters.options.multiple
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.file
 import java.io.File
@@ -56,18 +57,19 @@ class MiscellaneousOptions() :
             )
             .newFile()
 
-    /** An optional manifest [File]. */
-    private val manifestFile by
+    /** Optional manifest [File]s, in CLI declaration order. */
+    private val manifestFiles by
         option(
                 ARG_MANIFEST,
                 help =
                     """
-        A manifest file, used to check permissions to cross check APIs and retrieve min_sdk_version.
-        (default: no manifest)
+                        A manifest file, used to check permissions to cross check APIs and retrieve
+                        min_sdk_version. Can be specified multiple times. (default: no manifest)
                     """
-                        .trimIndent()
+                        .trimIndent(),
             )
             .file(mustExist = true, canBeDir = false, mustBeReadable = true)
+            .multiple()
 
     /**
      * Returns a [ComputedMiscellaneousOptions] instance based on the current state of the options.
@@ -76,7 +78,7 @@ class MiscellaneousOptions() :
         return ComputedMiscellaneousOptions(
             sdkValueDir,
             externalAnnotationsFile,
-            manifestFile,
+            manifestFiles,
             reporter,
         )
     }
@@ -92,9 +94,9 @@ internal constructor(
      * flag.
      */
     val externalAnnotationsFile: File?,
-    manifestFile: File?,
+    manifestFiles: List<File>,
     reporter: Reporter,
 ) {
     /** A [Manifest] object to look up available permissions and min_sdk_version. */
-    val manifest = manifestFile?.let { Manifest(it, reporter) } ?: emptyManifest
+    val manifest = if (manifestFiles.isEmpty()) emptyManifest else Manifest(manifestFiles, reporter)
 }

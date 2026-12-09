@@ -318,6 +318,9 @@ class ApiAnalyzer(
             val values = requiresPermissionProxy.permissionValues
             val any = requiresPermissionProxy.any
 
+            val manifestDescription =
+                if (config.manifest.manifestCount > 1) "manifests ${config.manifest}"
+                else "manifest ${config.manifest}"
             val system = ArrayList<String>()
             val nonSystem = ArrayList<String>()
             val missing = ArrayList<String>()
@@ -333,7 +336,7 @@ class ApiAnalyzer(
                     reporter.report(
                         ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION,
                         method,
-                        "Permission '$permission' is not defined by manifest ${config.manifest}."
+                        "Permission '$permission' is not defined by $manifestDescription."
                     )
                     continue
                 }
@@ -351,8 +354,8 @@ class ApiAnalyzer(
                 reporter.report(
                     ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION,
                     method,
-                    "None of the permissions ${missing.joinToString()} are defined by manifest " +
-                        "${config.manifest}."
+                    "None of the permissions ${missing.joinToString()} are defined by " +
+                        "$manifestDescription."
                 )
             }
 

@@ -495,6 +495,8 @@ abstract class DriverTest :
         expectedFail: String? = null,
         /** Optional manifest to load and associate with the codebase */
         @Language("XML") manifest: String? = null,
+        /** Optional list of manifests to load and associate with the codebase via `--manifest`. */
+        manifests: List<String> = emptyList(),
         /**
          * Packages to pre-import (these will therefore NOT be included in emitted stubs, signature
          * files etc
@@ -772,11 +774,24 @@ abstract class DriverTest :
                 emptyArray()
             }
 
+        require(manifest == null || manifests.isEmpty()) {
+            "Specify either `manifest` or `manifests`, not both"
+        }
+
         val manifestFileArgs =
             if (manifest != null) {
                 val file = File(projectDir, "manifest.xml")
                 file.writeText(manifest.trimIndent())
                 arrayOf(ARG_MANIFEST, file.path)
+            } else if (manifests.isNotEmpty()) {
+                val args = mutableListOf<String>()
+                for ((index, content) in manifests.withIndex()) {
+                    val file = File(projectDir, "manifest-${index + 1}.xml")
+                    file.writeText(content.trimIndent())
+                    args.add(ARG_MANIFEST)
+                    args.add(file.path)
+                }
+                args.toTypedArray()
             } else {
                 emptyArray()
             }

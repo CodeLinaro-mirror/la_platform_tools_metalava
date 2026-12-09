@@ -31,7 +31,8 @@ class SystemServiceCheckTest : DriverTest() {
     private fun checkSystemServicePermissions(
         expectedIssues: String?,
         sourceFiles: Array<TestFile>,
-        @Language("XML") manifest: String?,
+        @Language("XML") manifest: String? = null,
+        manifests: List<String> = emptyList(),
     ) {
         check(
             expectedIssues = expectedIssues,
@@ -46,6 +47,7 @@ class SystemServiceCheckTest : DriverTest() {
                     ),
             sourceFiles = sourceFiles,
             manifest = manifest,
+            manifests = manifests,
         )
     }
 
@@ -382,6 +384,86 @@ class SystemServiceCheckTest : DriverTest() {
                 """<?xml version="1.0" encoding="UTF-8"?>
                 <manifest/>
                 """
+        )
+    }
+
+    @Test
+    fun `Check SystemService -- permissions split across multiple manifests`() {
+        checkSystemServicePermissions(
+            expectedIssues = "",
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.RequiresPermission;
+                            @android.annotation.SystemService("Myservice")
+                            public class MyTest2 {
+                                @RequiresPermission(allOf={"foo.bar.PERMISSION1","foo.bar.PERMISSION2"})
+                                public int test() { }
+                            }
+                        """,
+                    ),
+                    systemServiceSource,
+                    requiresPermissionSource,
+                ),
+            manifests =
+                listOf(
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <permission
+                                android:name="foo.bar.PERMISSION1"
+                                android:protectionLevel="signature|privileged"/>
+                        </manifest>
+                    """,
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <permission
+                                android:name="foo.bar.PERMISSION2"
+                                android:protectionLevel="signature|privileged"/>
+                        </manifest>
+                    """,
+                ),
+        )
+    }
+
+    @Test
+    fun `Check SystemService -- missing permission lists multiple manifests`() {
+        checkSystemServicePermissions(
+            expectedIssues =
+                """
+                    src/test/pkg/MyTest2.java:6: error: Method 'test' must be protected with a system permission. [RequiresSystemPermission]
+                    src/test/pkg/MyTest2.java:6: error: Permission 'foo.bar.MISSING' is not defined by manifests TESTROOT/manifest-1.xml, TESTROOT/manifest-2.xml. [RequiresSystemPermission]
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.annotation.RequiresPermission;
+                            @android.annotation.SystemService("Myservice")
+                            public class MyTest2 {
+                                @RequiresPermission("foo.bar.MISSING")
+                                public int test() { }
+                            }
+                        """,
+                    ),
+                    systemServiceSource,
+                    requiresPermissionSource,
+                ),
+            manifests =
+                listOf(
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+                    """,
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+                    """,
+                ),
         )
     }
 }
