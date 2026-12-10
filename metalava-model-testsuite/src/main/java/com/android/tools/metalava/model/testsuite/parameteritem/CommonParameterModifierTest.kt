@@ -51,8 +51,7 @@ class CommonParameterModifierTest : BaseModelTest() {
                 """
             ),
         ) {
-            val testItem =
-                codebase.assertClass("test.pkg.Foo").methods().single().parameters().single()
+            val testItem = codebase.assertClass("test.pkg.Foo").methods.single().parameters.single()
             val expectedListWithVisibility =
                 listOf(ModifierKeyword.PACKAGE_PRIVATE_KEYWORD) + expectedModifierKeywords
             assertEquals(expectedListWithVisibility, testItem.modifiers.keywordList)

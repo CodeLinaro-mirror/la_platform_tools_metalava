@@ -16,6 +16,11 @@
 
 package com.android.tools.metalava.model.source.javadoc
 
+import org.commonmark.node.Code
+import org.commonmark.node.FencedCodeBlock
+import org.commonmark.node.IndentedCodeBlock
+import org.commonmark.node.Node
+
 /**
  * A [TextContainsAnyVisitor] subclass that will look for invalid block tags in the text and also
  * look for matching inline tag names.
@@ -32,6 +37,19 @@ internal class InvalidBlockUseVisitor :
     /** Override to check tag name as well. */
     override fun visit(inlineTag: JavadocInlineTag) =
         inlineTag.tagType.name in invalidBlockTagNames || super.visit(inlineTag)
+
+    /**
+     * Exempt Markdown code blocks and inline code spans: `MarkdownHtmlPrinter` escapes line-leading
+     * `@` as `&#64;` when emitting `/** ... */`, so `@hide` / `@removed` / `@doconly` inside code
+     * examples cannot be misinterpreted as block tags downstream.
+     */
+    override fun nodeMatches(node: Node): Boolean =
+        when (node) {
+            is FencedCodeBlock,
+            is IndentedCodeBlock,
+            is Code -> false
+            else -> super.nodeMatches(node)
+        }
 
     companion object {
         /** The set of invalid block tag names (without leading '@'). */

@@ -17,9 +17,11 @@
 package com.android.tools.metalava.cli.common
 
 import androidx.tracing.Tracer
-import com.android.tools.metalava.ProgressTracker
 import com.android.tools.metalava.trace
-import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.CoreCliktCommand
+import com.github.ajalt.clikt.core.FileNotFound
+import com.github.ajalt.clikt.core.MultiUsageError
 import com.github.ajalt.clikt.core.NoSuchOption
 import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.PrintMessage
@@ -31,17 +33,22 @@ import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import com.github.ajalt.clikt.parameters.options.eagerOption
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parsers.CommandInvocation
+import com.github.ajalt.clikt.parsers.CommandLineParser
+import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.PrintWriter
+import java.util.IdentityHashMap
 
 const val ARG_VERSION = "--version"
 
 /**
  * Main metalava command.
  *
- * If no subcommand is specified in the arguments that are passed to [parse] then this will invoke
- * the subcommand called [defaultCommandName] passing in all the arguments not already consumed by
- * Clikt options.
+ * If no subcommand is specified in the arguments that are passed to [processThrowCliException] then
+ * this will invoke the subcommand called [defaultCommandName] passing in all the arguments not
+ * already consumed by Clikt options.
  */
 open class MetalavaCommand(
     internal val executionEnvironment: ExecutionEnvironment,
@@ -51,30 +58,35 @@ open class MetalavaCommand(
      * command line arguments.
      */
     private val defaultCommandName: String? = null,
-    internal val progressTracker: ProgressTracker,
     internal val tracer: Tracer,
-) :
-    CliktCommand(
-        // Gather all the options and arguments into a list so that they can be handled by some
-        // non-Clikt option processor which it is assumed that the default command, if specified,
-        // has.
-        treatUnknownOptionsAsArgs = defaultCommandName != null,
-        // Call run on this command even if no sub-command is provided.
-        invokeWithoutSubcommand = true,
-        help =
-            """
+) : CoreCliktCommand() {
+
+    // Gather all the options and arguments into a list so that they can be handled by some
+    // non-Clikt option processor which it is assumed that the default command, if specified, has.
+    override val treatUnknownOptionsAsArgs: Boolean
+        get() = defaultCommandName != null
+
+    // Call run on this command even if no sub-command is provided.
+    override val invokeWithoutSubcommand: Boolean = true
+
+    override fun help(context: Context): String =
+        """
             Extracts metadata from source code to generate artifacts such as the signature files,
             the SDK stub files, external annotations etc.
         """
-                .trimIndent()
-    ) {
+            .trimIndent()
 
     private val stdout = executionEnvironment.stdout
     private val stderr = executionEnvironment.stderr
 
     init {
         context {
-            console = MetalavaConsole(executionEnvironment)
+            // Do not re-expand @argfiles when re-parsing for default subcommand dispatch.
+            configureJvmEnvironment(
+                executionEnvironment = executionEnvironment,
+                expandArgFiles = !isDispatchingDefaultCommand,
+            )
+            filterOptionTypoSuggestions()
 
             localization = MetalavaLocalization()
 
@@ -86,11 +98,12 @@ open class MetalavaCommand(
             helpOptionNames = emptySet()
 
             // Override the help formatter to use Metalava's special formatter.
-            helpFormatter =
+            helpFormatter = { context ->
                 MetalavaHelpFormatter(
                     { common.terminal },
-                    localization,
+                    context.localization,
                 )
+            }
         }
 
         // Print the version number if requested.
@@ -115,7 +128,7 @@ open class MetalavaCommand(
     }
 
     /** Group of common options. */
-    val common by CommonOptions()
+    val common by CommonOptions(isUnderTest = executionEnvironment.isUnderTest())
 
     /**
      * True if a stack trace should be output for any exception that is thrown and causes metalava
@@ -153,12 +166,18 @@ open class MetalavaCommand(
     /** A list of actions to perform after the command has been executed. */
     private val postCommandActions = mutableListOf<() -> Unit>()
 
+    /**
+     * True while re-parsing arguments for [defaultCommandName], preventing already expanded or
+     * escaped `@` arguments from being expanded again.
+     */
+    private var isDispatchingDefaultCommand: Boolean = false
+
     /** Process the command, handling [MetalavaCliException]s. */
     fun process(args: Array<String>): Int {
         var exitCode = 0
         try {
             tracer.trace("processThrowCliException") { processThrowCliException(args) }
-        } catch (e: PrintVersionException) {
+        } catch (_: PrintVersionException) {
             // Print the version and exit.
             stdout.println("\n$commandName version: ${Version.VERSION}")
         } catch (e: MetalavaCliException) {
@@ -207,27 +226,58 @@ open class MetalavaCommand(
     /** Process the command, throwing [MetalavaCliException]s. */
     fun processThrowCliException(args: Array<String>) {
         try {
-            parse(args)
+            isDispatchingDefaultCommand = false
+            val firstParse = CommandLineParser.parse(this, args.asList())
+            val invocation =
+                if (shouldDispatchToDefaultCommand(firstParse.invocation)) {
+                    val targetCommandName = defaultCommandName!!
+
+                    // Validate that the configured default subcommand exists before dispatching.
+                    if (registeredSubcommands().none { it.commandName == targetCommandName }) {
+                        cliError(
+                            "Invalid default command name '$targetCommandName', expected one of '${registeredSubcommandNames().joinToString("', '")}'"
+                        )
+                    }
+
+                    val dispatchArgs =
+                        buildDefaultCommandArgs(targetCommandName, firstParse.invocation)
+                    isDispatchingDefaultCommand = true
+                    try {
+                        CommandLineParser.parse(this, dispatchArgs).invocation
+                    } finally {
+                        isDispatchingDefaultCommand = false
+                    }
+                } else {
+                    firstParse.invocation
+                }
+
+            runInvocation(invocation)
         } catch (e: PrintHelpMessage) {
             throw MetalavaCliException(
-                stdout = e.command.getFormattedHelp(),
-                exitCode = if (e.error) 1 else 0
+                stdout = (e.context?.command ?: this).getFormattedHelp().orEmpty(),
+                exitCode = if (e.error) 1 else 0,
             )
         } catch (e: PrintMessage) {
             throw MetalavaCliException(
                 stdout = e.message ?: "",
-                exitCode = if (e.error) 1 else 0,
+                exitCode = e.statusCode,
                 cause = e,
             )
         } catch (e: NoSuchOption) {
-            val message = createNoSuchOptionErrorMessage(e)
+            val message = formatNoSuchOptionError(e)
             throw MetalavaCliException(
                 stderr = message,
                 exitCode = e.statusCode,
                 cause = e,
             )
         } catch (e: UsageError) {
-            val message = e.helpMessage()
+            // Clikt 5's MultiUsageError.buildOrNull leaves MultiUsageError.context null while each
+            // underlying error retains the failing subcommand's context.
+            val errorContext =
+                e.context
+                    ?: (e as? MultiUsageError)?.errors?.firstNotNullOfOrNull { it.context }
+                    ?: currentContext
+            val message = errorContext.command.getFormattedHelp(e).orEmpty()
             throw MetalavaCliException(
                 stderr = message,
                 exitCode = e.statusCode,
@@ -236,16 +286,90 @@ open class MetalavaCommand(
         }
     }
 
-    /**
-     * Create an error message that incorporates the specific usage error as well as providing
-     * documentation for all the available options.
-     */
-    private fun createNoSuchOptionErrorMessage(e: UsageError): String {
-        return buildString {
-            val errorContext = e.context ?: currentContext
-            e.message?.let { append(errorContext.localization.usageError(it)).append("\n\n") }
-            append(errorContext.command.getFormattedHelp())
+    /** Finalizes [invocation], emits any extra messages when enabled, and invokes commands. */
+    private fun runInvocation(invocation: CommandInvocation<CoreCliktCommand>) {
+        val emittedMessageCounts = IdentityHashMap<CoreCliktCommand, Int>()
+        CommandLineParser.run(invocation) { command ->
+            // Clikt 5's CoreCliktCommand / CommandLineParser.run records extra messages (such as
+            // deprecation warnings) in BaseCliktCommand.messages without automatically printing or
+            // clearing them between repeated subcommand invocations. Track emitted counts per
+            // command instance so each message is printed at most once when printExtraMessages is
+            // enabled.
+            val messages = command.messages
+            val alreadyEmitted = emittedMessageCounts[command] ?: 0
+            if (command.currentContext.printExtraMessages) {
+                for (i in alreadyEmitted until messages.size) {
+                    command.echo(messages[i], err = true)
+                }
+            }
+            emittedMessageCounts[command] = messages.size
+            command.run()
         }
+    }
+
+    /**
+     * Returns `true` if [invocation] parsed no explicit subcommand, had no parse errors or
+     * root-only control flags (`-h`, `--help`, `-?`, `--version`), and has a [defaultCommandName]
+     * to dispatch to.
+     */
+    private fun shouldDispatchToDefaultCommand(
+        invocation: CommandInvocation<CoreCliktCommand>,
+    ): Boolean {
+        if (defaultCommandName == null) return false
+        if (invocation.subcommandInvocations.isNotEmpty()) return false
+        if (invocation.errors.isNotEmpty()) return false
+
+        // Do not dispatch if any root option has an invalid value count (such as a missing value
+        // for `--trace-file` or an unexpected attached value like `--quiet=foo`); let finalization
+        // report the root option error rather than letting it misparse or consume the inserted
+        // default command name.
+        val hasInvalidOptionValueCount =
+            invocation.optionInvocations.any { (option, invocations) ->
+                invocations.any { it.values.size !in option.nvalues }
+            }
+        if (hasInvalidOptionValueCount) return false
+
+        // Do not dispatch if root help or version was requested.
+        val invokedOptionNames =
+            invocation.optionInvocations.values.asSequence().flatten().map { it.name }
+        if (invokedOptionNames.any { it == "-h" || it == "--help" || it == ARG_VERSION }) {
+            return false
+        }
+        if (invocation.argumentInvocations.any { "-?" in it.values }) {
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Builds the argument list for re-parsing on the root command with [defaultCommandName]
+     * inserted between the root options and the remaining arguments from [invocation].
+     */
+    private fun buildDefaultCommandArgs(
+        defaultCommandName: String,
+        invocation: CommandInvocation<CoreCliktCommand>,
+    ): List<String> = buildList {
+        for (optionInvocations in invocation.optionInvocations.values) {
+            for (optionInvocation in optionInvocations) {
+                add(optionInvocation.name)
+                addAll(optionInvocation.values)
+            }
+        }
+        add(defaultCommandName)
+        for (argumentInvocation in invocation.argumentInvocations) {
+            addAll(argumentInvocation.values)
+        }
+    }
+
+    /** Formats a [NoSuchOption] error along with the full help for the failing command. */
+    private fun formatNoSuchOptionError(e: NoSuchOption): String = buildString {
+        val errorContext = e.context ?: currentContext
+        val parameterFormatter = TerminalParameterFormatter { errorContext.terminal }
+        append(errorContext.localization.usageError())
+        append(" ")
+        append(e.formatMessage(errorContext.localization, parameterFormatter))
+        append("\n\n")
+        append(errorContext.command.getFormattedHelp().orEmpty())
     }
 
     /**
@@ -255,40 +379,21 @@ open class MetalavaCommand(
      * invoked then this is called before the sub-commands parameters are parsed.
      */
     override fun run() {
-        // Make this available to all sub-commands.
-        currentContext.obj = this
-
-        val subcommand = currentContext.invokedSubcommand
-        if (subcommand == null) {
+        if (currentContext.invokedSubcommand == null) {
             showHelpAndExitIfRequested()
-
-            if (defaultCommandName != null) {
-                // Get any remaining arguments/options that were not handled by Clikt.
-                val remainingArgs = flags.toTypedArray()
-
-                // Get the default command.
-                val defaultCommand =
-                    registeredSubcommands().singleOrNull { it.commandName == defaultCommandName }
-                        ?: cliError(
-                            "Invalid default command name '$defaultCommandName', expected one of '${registeredSubcommandNames().joinToString("', '")}'"
-                        )
-
-                // No sub-command was provided so use the default subcommand.
-                defaultCommand.parse(remainingArgs, currentContext)
-            }
         }
     }
 
     /**
      * Show help and exit if requested.
      *
-     * Help is requested if [showHelp] is true or [flags] contains `-?` or `-?`.
+     * Help is requested if [showHelp] is true or [flags] contains `-?`.
      */
     private fun showHelpAndExitIfRequested() {
         val remainingArgs = flags.toTypedArray()
         // Output help and exit if requested.
         if (showHelp || remainingArgs.contains("-?")) {
-            throw PrintHelpMessage(this)
+            throw PrintHelpMessage(currentContext)
         }
     }
 
@@ -300,45 +405,119 @@ open class MetalavaCommand(
 }
 
 /**
- * Get the containing [MetalavaCommand].
- *
- * It will always be set.
+ * Get the containing [MetalavaCommand] by walking the context ancestor chain, or `null` if this
+ * context is not attached to a [MetalavaCommand].
  */
-private val CliktCommand.metalavaCommand
-    get() = if (this is MetalavaCommand) this else currentContext.findObject()!!
+private val Context.metalavaCommand: MetalavaCommand?
+    get() =
+        generateSequence(this) { it.parent }
+            .map { it.command }
+            .filterIsInstance<MetalavaCommand>()
+            .firstOrNull()
+
+/**
+ * Get the containing [MetalavaCommand] by walking the context ancestor chain.
+ *
+ * Resolving via ancestors rather than `Context.obj` avoids colliding with subcommand context
+ * objects and works before [MetalavaCommand.run] executes (for example, during eager `--help`).
+ */
+private val CoreCliktCommand.metalavaCommand: MetalavaCommand
+    get() =
+        if (this is MetalavaCommand) this
+        else
+            currentContext.metalavaCommand
+                ?: error("Command $commandName is not attached to a MetalavaCommand")
 
 /** The [ExecutionEnvironment] within which the command is being run. */
-val CliktCommand.executionEnvironment
+val CoreCliktCommand.executionEnvironment
     get() = metalavaCommand.executionEnvironment
 
 /** The [PrintWriter] to use for error output from the command. */
-val CliktCommand.stderr
+val CoreCliktCommand.stderr
     get() = executionEnvironment.stderr
 
 /** The [PrintWriter] to use for non-error output from the command. */
-val CliktCommand.stdout
+val CoreCliktCommand.stdout
     get() = executionEnvironment.stdout
 
 /** The [InputStream] to use for input to the command. */
-val CliktCommand.stdin
+val CoreCliktCommand.stdin
     get() = executionEnvironment.stdin
 
-val CliktCommand.commonOptions
+val CoreCliktCommand.commonOptions
     // Retrieve the CommonOptions that is made available by the containing MetalavaCommand.
     get() = metalavaCommand.common
 
-val CliktCommand.terminal
+val CoreCliktCommand.terminal
     // Retrieve the terminal from the CommonOptions.
     get() = commonOptions.terminal
 
-val CliktCommand.progressTracker
-    // Retrieve the ProgressTracker that is made available by the containing MetalavaCommand.
-    get() = metalavaCommand.progressTracker
+/**
+ * The [Terminal] from the containing [MetalavaCommand]'s [CommonOptions], or [plainTerminal] if
+ * this context is not attached to a [MetalavaCommand].
+ */
+internal val Context.terminal: Terminal
+    get() = metalavaCommand?.common?.terminal ?: plainTerminal
 
-val CliktCommand.tracer
+val CoreCliktCommand.tracer
     // Retrieve the Tracer that is made available by the containing MetalavaCommand.
     get() = metalavaCommand.tracer
 
-fun CliktCommand.registerPostCommandAction(action: () -> Unit) {
+fun CoreCliktCommand.registerPostCommandAction(action: () -> Unit) {
     metalavaCommand.registerPostCommandAction(action)
+}
+
+/**
+ * Configures JVM console output, `@argfile` expansion, environment variable lookup, and process
+ * exit callbacks on Clikt 5's `CoreCliktCommand` context.
+ */
+internal fun Context.Builder.configureJvmEnvironment(
+    executionEnvironment: ExecutionEnvironment? = null,
+    expandArgFiles: Boolean = true,
+) {
+    echoMessage = { _, message, trailingNewline, err ->
+        val text = if (trailingNewline) "${message ?: ""}\n" else "${message ?: ""}"
+        if (executionEnvironment != null) {
+            val writer = if (err) executionEnvironment.stderr else executionEnvironment.stdout
+            writer.print(text)
+        } else {
+            val stream = if (err) System.err else System.out
+            stream.print(text)
+        }
+    }
+    readArgumentFile =
+        if (expandArgFiles) {
+            { filename ->
+                try {
+                    File(filename).readText()
+                } catch (_: IOException) {
+                    throw FileNotFound(filename)
+                }
+            }
+        } else {
+            null
+        }
+    readEnvvar = System::getenv
+    exitProcess = { kotlin.system.exitProcess(it) }
+}
+
+/**
+ * Configures typo correction suggestions so tokens that do not start with `-` ignore
+ * option-prefixed candidates.
+ *
+ * Clikt 5.2+ includes option names in sub-command typo candidates (Clikt #586), whereas Clikt 5.1.0
+ * only suggests sub-command names. Filtering option candidates keeps typo suggestions identical
+ * across AOSP (Clikt 5.1.0) and Google3 (Clikt 5.2.x).
+ */
+internal fun Context.Builder.filterOptionTypoSuggestions() {
+    val defaultSuggestor = suggestTypoCorrection
+    suggestTypoCorrection = { enteredValue, possibleValues ->
+        val filteredCandidates =
+            if (enteredValue.startsWith("-")) {
+                possibleValues
+            } else {
+                possibleValues.filterNot { it.startsWith("-") }
+            }
+        defaultSuggestor(enteredValue, filteredCandidates)
+    }
 }

@@ -15,19 +15,10 @@
  */
 package com.android.tools.metalava.model.text
 
-import com.android.tools.metalava.model.MetalavaApi
-import com.android.tools.metalava.model.parser.FileLocationTracker
 import com.android.tools.metalava.model.parser.ParseException
 import com.android.tools.metalava.reporter.FileLocation
 
-@MetalavaApi
 class ApiParseException(
     message: String,
     location: FileLocation? = null,
-) : ParseException(message, location) {
-
-    internal constructor(
-        message: String,
-        fileLocationTracker: FileLocationTracker,
-    ) : this(message, fileLocationTracker.fileLocation())
-}
+) : ParseException(message, location)

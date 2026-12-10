@@ -16,23 +16,94 @@ package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
 
-java_binary_host {
-    name: "metalava-antlr4-tool",
-    manifest: "antlr/MANIFEST.MF",
-    static_libs: [
-        "prebuilts-metalava-antlr4-tool",
-    ],
-}
-
 java_library_host {
     name: "metalava-signature-reader",
     static_libs: [
+        "metalava-api-model",
         "metalava-model",
         "metalava-model-text",
     ],
 }
 
-// Make the version.properties file available for `metalava-main` in `metalava`
+// Pre-shrink the Metalava implementation libraries once at build time so CTS
+// signature test APKs (which run D8 without R8 shrinking) do not bundle ~1,200
+// unused metalava-model / metalava-model-text / metalava-reporter classes.
+//
+// Uses a single genrule (with device_common_srcs) + java_import so R8 runs once
+// and serves both device CTS APKs and host signature tests.
+genrule {
+    name: "metalava-signature-reader-runtime-shrunk-jar",
+    visibility: ["//visibility:private"],
+    tools: [
+        "merge_zips",
+        "r8",
+        "soong_zip",
+        "zip2zip",
+    ],
+    srcs: [
+        "metalava-model-text/src/main/resources/META-INF/services/com.android.tools.metalava.api.signature.SignatureStreamProvider",
+        "metalava-signature-reader-runtime.pro",
+    ],
+    device_common_srcs: [
+        ":core-lambda-stubs",
+        ":core.current.stubs",
+        ":kotlin-annotations",
+        ":kotlin-stdlib",
+        ":kotlin-stdlib-jdk7",
+        ":kotlin-stdlib-jdk8",
+        ":metalava-api-model",
+        ":metalava-model",
+        ":metalava-model-text",
+    ],
+    out: [
+        "metalava-signature-reader-runtime-shrunk.jar",
+    ],
+    cmd: "$(location zip2zip) -i $(location :metalava-model) -o $(genDir)/model.jar " +
+        "'com/android/tools/metalava/**/*.class' && " +
+        "$(location zip2zip) -i $(location :metalava-model-text) -o $(genDir)/model-text.jar " +
+        "'com/android/tools/metalava/**/*.class' && " +
+        "$(location r8) --classfile --release " +
+        "--lib $(location :core.current.stubs) " +
+        "--lib $(location :core-lambda-stubs) " +
+        "--lib $(location :kotlin-annotations) " +
+        "--lib $(location :kotlin-stdlib) " +
+        "--lib $(location :kotlin-stdlib-jdk7) " +
+        "--lib $(location :kotlin-stdlib-jdk8) " +
+        "--lib $(location :metalava-api-model) " +
+        "--pg-conf $(location metalava-signature-reader-runtime.pro) " +
+        "--output $(genDir)/shrunk.jar " +
+        "$(genDir)/model.jar " +
+        "$(genDir)/model-text.jar && " +
+        "mkdir -p $(genDir)/res/META-INF/services && " +
+        "cp $(location metalava-model-text/src/main/resources/META-INF/services/com.android.tools.metalava.api.signature.SignatureStreamProvider) " +
+        "$(genDir)/res/META-INF/services/ && " +
+        "$(location soong_zip) -o $(genDir)/services.jar -C $(genDir)/res -D $(genDir)/res && " +
+        "$(location merge_zips) $(out) $(genDir)/shrunk.jar $(genDir)/services.jar",
+}
+
+java_import {
+    name: "metalava-signature-reader-runtime-shrunk",
+    visibility: ["//visibility:private"],
+    host_supported: true,
+    sdk_version: "current",
+    jars: [":metalava-signature-reader-runtime-shrunk-jar"],
+}
+
+java_library {
+    name: "metalava-signature-reader-runtime",
+    host_supported: true,
+    sdk_version: "current",
+    visibility: [
+        "//cts/hostsidetests/devicepolicy/app/ManagedProfile",
+        "//cts/tests/signature:__subpackages__",
+    ],
+    static_libs: [
+        "metalava-api-model",
+        "metalava-signature-reader-runtime-shrunk",
+    ],
+}
+
+// Make the version.properties file available for `metalava-core` in `metalava`
 // directory.
 filegroup {
     name: "metalava-version",
@@ -92,4 +163,13 @@ java_library {
 droiddoc_exported_dir {
     name: "metalava-manual",
     path: "manual",
+}
+
+// A filegroup containing the sources of stub-annotations.
+// This is used to compile stub-annotations from source in core library stubs
+// (where we cannot depend on the stub-annotations JAR due to circular dependencies).
+filegroup {
+    name: "stub-annotations-sources",
+    srcs: ["stub-annotations/src/main/java/**/*.java"],
+    visibility: ["//visibility:public"],
 }

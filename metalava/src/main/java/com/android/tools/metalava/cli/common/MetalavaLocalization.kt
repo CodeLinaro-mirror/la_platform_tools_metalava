@@ -18,12 +18,81 @@ package com.android.tools.metalava.cli.common
 
 import com.github.ajalt.clikt.output.Localization
 
-/** Metalava specific localizations of various help and error messages. */
-class MetalavaLocalization : Localization {
+/**
+ * Metalava specific localizations of various help and error messages.
+ *
+ * Also preserves the legacy Clikt 3 error message wording, capitalization, quoting, section titles,
+ * and metavars across the Clikt 5 upgrade so CLI diagnostics and help output remain stable.
+ */
+open class MetalavaLocalization : Localization {
+
+    override fun badParameter(): String = "Invalid value"
+
+    override fun badParameterWithMessage(message: String): String = "Invalid value: $message"
+
+    override fun badParameterWithParam(paramName: String): String =
+        "Invalid value for \"$paramName\""
+
+    override fun badParameterWithMessageAndParam(paramName: String, message: String): String =
+        "Invalid value for \"$paramName\": $message"
+
+    override fun missingOption(paramName: String): String = "Missing option \"$paramName\""
+
+    override fun missingArgument(paramName: String): String = "Missing argument \"$paramName\""
+
+    override fun noSuchSubcommand(name: String, possibilities: List<String>): String =
+        "no such subcommand: \"$name\"" +
+            when (possibilities.size) {
+                0 -> ""
+                1 -> ". Did you mean \"${possibilities[0]}\"?"
+                else ->
+                    possibilities.joinToString(prefix = ". (Possible subcommands: ", postfix = ")")
+            }
+
+    override fun noSuchOption(name: String, possibilities: List<String>): String =
+        "no such option: \"$name\"" +
+            when (possibilities.size) {
+                0 -> ""
+                1 -> ". Did you mean \"${possibilities[0]}\"?"
+                else -> possibilities.joinToString(prefix = ". (Possible options: ", postfix = ")")
+            }
+
+    override fun noSuchOptionWithSubCommandPossibility(name: String, subcommand: String): String =
+        "no such option: \"$name\". hint: \"$subcommand\" has an option \"$name\""
+
+    override fun extraArgumentOne(name: String): String = "Got unexpected extra argument $name"
+
+    override fun extraArgumentMany(name: String, count: Int): String =
+        "Got unexpected extra arguments $name"
+
+    override fun invalidFlagValueInFile(name: String): String =
+        "Invalid flag value in file for option $name"
+
+    override fun requiredMutexOption(options: String): String = "Must provide one of $options"
+
+    override fun pathTypeFile(): String = "File"
+
+    override fun pathTypeDirectory(): String = "Directory"
+
+    override fun pathTypeOther(): String = "Path"
+
+    override fun defaultMetavar(): String = "VALUE"
+
+    override fun stringMetavar(): String = "TEXT"
+
+    override fun floatMetavar(): String = "FLOAT"
+
+    override fun intMetavar(): String = "INT"
 
     override fun pathMetavar(): String {
         return "<file>"
     }
+
+    override fun fileMetavar(): String = "FILE"
+
+    override fun optionsTitle(): String = "Options:"
+
+    override fun argumentsTitle(): String = "Arguments:"
 
     override fun commandsTitle(): String {
         return "Sub-commands:"

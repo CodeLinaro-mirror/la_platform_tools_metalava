@@ -63,7 +63,7 @@ class PsiModifierItemTest : BaseModelTest() {
                     annotationManager = noOpAnnotationManager,
                 ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
             // For now, the nullability annotation needs to be attached to the method.
             assertThat(method.annotationNames())
                 .containsExactly("org.jetbrains.annotations.Nullable")
@@ -89,11 +89,11 @@ class PsiModifierItemTest : BaseModelTest() {
             )
         ) {
             val inherited = codebase.assertClass("Inherited")
-            val method = inherited.methods().first { it.name().startsWith("method") }
-            val property = inherited.properties().single()
+            val method = inherited.methods.first { it.name.startsWith("method") }
+            val property = inherited.properties.single()
 
-            assertEquals(VisibilityLevel.INTERNAL, method.modifiers.getVisibilityLevel())
-            assertEquals(VisibilityLevel.INTERNAL, property.modifiers.getVisibilityLevel())
+            assertEquals(VisibilityLevel.INTERNAL, method.modifiers.visibilityLevel)
+            assertEquals(VisibilityLevel.INTERNAL, property.modifiers.visibilityLevel)
         }
     }
 
@@ -138,40 +138,40 @@ class PsiModifierItemTest : BaseModelTest() {
             )
         ) {
             codebase.assertClass("Abstract").modifiers.let {
-                assertTrue(it.isAbstract())
-                assertFalse(it.isSealed())
-                assertFalse(it.isFinal())
+                assertTrue(it.isAbstract)
+                assertFalse(it.isSealed)
+                assertFalse(it.isFinal)
             }
 
             codebase.assertClass("Sealed").modifiers.let {
-                assertTrue(it.isAbstract())
-                assertTrue(it.isSealed())
-                assertFalse(it.isFinal())
+                assertTrue(it.isAbstract)
+                assertTrue(it.isSealed)
+                assertFalse(it.isFinal)
             }
 
             codebase.assertClass("Open").modifiers.let {
-                assertFalse(it.isAbstract())
-                assertFalse(it.isFinal())
+                assertFalse(it.isAbstract)
+                assertFalse(it.isFinal)
             }
 
             codebase.assertClass("Final").modifiers.let {
-                assertFalse(it.isAbstract())
-                assertTrue(it.isFinal())
+                assertFalse(it.isAbstract)
+                assertTrue(it.isFinal)
             }
 
             codebase.assertClass("FinalDefault").modifiers.let {
-                assertFalse(it.isAbstract())
-                assertTrue(it.isFinal())
+                assertFalse(it.isAbstract)
+                assertTrue(it.isFinal)
             }
 
             codebase.assertClass("Interface").modifiers.let {
-                assertTrue(it.isAbstract())
-                assertFalse(it.isFinal())
+                assertTrue(it.isAbstract)
+                assertFalse(it.isFinal)
             }
 
             codebase.assertClass("Annotation").modifiers.let {
-                assertTrue(it.isAbstract())
-                assertFalse(it.isFinal())
+                assertTrue(it.isAbstract)
+                assertFalse(it.isFinal)
             }
         }
     }
@@ -195,11 +195,11 @@ class PsiModifierItemTest : BaseModelTest() {
                 """
             )
         ) {
-            assertTrue(codebase.assertClass("Inline").modifiers.isInline())
-            assertTrue(codebase.assertClass("Value").modifiers.isValue())
-            assertTrue(codebase.assertClass("Data").modifiers.isData())
-            assertTrue(codebase.assertClass("Data.Companion").modifiers.isCompanion())
-            assertTrue(codebase.assertClass("FunInterface").modifiers.isFunctional())
+            assertTrue(codebase.assertClass("Inline").modifiers.isInline)
+            assertTrue(codebase.assertClass("Value").modifiers.isValue)
+            assertTrue(codebase.assertClass("Data").modifiers.isData)
+            assertTrue(codebase.assertClass("Data.Companion").modifiers.isCompanion)
+            assertTrue(codebase.assertClass("FunInterface").modifiers.isFunctional)
         }
     }
 
@@ -220,14 +220,14 @@ class PsiModifierItemTest : BaseModelTest() {
                 """
             )
         ) {
-            assertFalse(codebase.assertClass("TopLevel").modifiers.isStatic())
-            assertFalse(codebase.assertClass("TopLevel.Inner").modifiers.isStatic())
-            assertFalse(codebase.assertClass("Object").modifiers.isStatic())
+            assertFalse(codebase.assertClass("TopLevel").modifiers.isStatic)
+            assertFalse(codebase.assertClass("TopLevel.Inner").modifiers.isStatic)
+            assertFalse(codebase.assertClass("Object").modifiers.isStatic)
 
-            assertTrue(codebase.assertClass("TopLevel.Nested").modifiers.isStatic())
-            assertTrue(codebase.assertClass("TopLevel.Interface").modifiers.isStatic())
-            assertTrue(codebase.assertClass("TopLevel.Annotation").modifiers.isStatic())
-            assertTrue(codebase.assertClass("TopLevel.Object").modifiers.isStatic())
+            assertTrue(codebase.assertClass("TopLevel.Nested").modifiers.isStatic)
+            assertTrue(codebase.assertClass("TopLevel.Interface").modifiers.isStatic)
+            assertTrue(codebase.assertClass("TopLevel.Annotation").modifiers.isStatic)
+            assertTrue(codebase.assertClass("TopLevel.Object").modifiers.isStatic)
         }
     }
 
@@ -244,12 +244,11 @@ class PsiModifierItemTest : BaseModelTest() {
             )
         ) {
             val facade = codebase.assertClass("FooKt")
-            val varArg = facade.methods().single { it.name() == "varArg" }.parameters().single()
-            val nonVarArg =
-                facade.methods().single { it.name() == "nonVarArg" }.parameters().single()
+            val varArg = facade.methods.single { it.name == "varArg" }.parameters.single()
+            val nonVarArg = facade.methods.single { it.name == "nonVarArg" }.parameters.single()
 
-            assertTrue(varArg.modifiers.isVarArg())
-            assertFalse(nonVarArg.modifiers.isVarArg())
+            assertTrue(varArg.modifiers.isVarArg)
+            assertFalse(nonVarArg.modifiers.isVarArg)
         }
     }
 }

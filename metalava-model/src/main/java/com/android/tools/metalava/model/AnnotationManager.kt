@@ -17,9 +17,15 @@
 package com.android.tools.metalava.model
 
 import com.android.tools.metalava.model.annotation.AnnotationClass
+import com.android.tools.metalava.model.api.ApiSurfaceSelector
 
 /** Provides support for managing annotations within Metalava. */
 interface AnnotationManager {
+    /**
+     * The [ApiSurfaceSelector] used by this [AnnotationManager] to match API surface annotations
+     * and keep track of whether unannotated items are included in a surface.
+     */
+    val apiSurfaceSelector: ApiSurfaceSelector
 
     /** Get the [AnnotationInfo] for the specified [annotation]. */
     fun getAnnotationInfo(annotation: AnnotationItem): AnnotationInfo
@@ -40,30 +46,6 @@ interface AnnotationManager {
     ): String
 
     /**
-     * Checks to see if this has any show for stubs purposes annotations.
-     *
-     * Returns true if it has, false otherwise.
-     */
-    fun hasAnyStubPurposesAnnotations(): Boolean = false
-
-    /**
-     * Get the [Showability] for the supplied [SelectableItem].
-     *
-     * This combines the [Showability] of all the annotations of this item and returns the result.
-     *
-     * If the annotations on the item conflict then this could throw an exception or report an error
-     * as appropriate.
-     */
-    fun getShowabilityForItem(item: SelectableItem): Showability = Showability.NO_EFFECT
-
-    /**
-     * Checks to see if the modifiers contain any hide annotations.
-     *
-     * See [AnnotationItem.isHideAnnotation]
-     */
-    fun hasHideAnnotations(modifiers: ModifierList): Boolean = false
-
-    /**
      * Checks to see if the modifiers contain any suppress compatibility annotations.
      *
      * Returns `true` if it does, `false` otherwise. If `true` then the owning item (and any
@@ -80,53 +62,6 @@ interface AnnotationManager {
     val typedefMode: TypedefMode
 }
 
-/** Base class for [AnnotationManager] instances. */
-abstract class BaseAnnotationManager : AnnotationManager {
-
-    /**
-     * A map from the annotation key (returned by [getKeyForAnnotationItem]) to the corresponding
-     * [AnnotationInfo] (returned by [computeAnnotationInfo]).
-     */
-    private val annotationKeyToInfo = mutableMapOf<String, AnnotationInfo>()
-
-    override fun getAnnotationInfo(annotation: AnnotationItem): AnnotationInfo {
-        val key = getKeyForAnnotationItem(annotation)
-        val existing = annotationKeyToInfo[key]
-        if (existing != null) {
-            return existing
-        }
-        val info = computeAnnotationInfo(annotation)
-        annotationKeyToInfo[key] = info
-        return info
-    }
-
-    /**
-     * Construct a key that differentiates between all instances of the annotation class with the
-     * same qualified name as [annotationItem] that have different [AnnotationInfo].
-     *
-     * e.g. if annotation `A()` and `A(value=2)` would both produce the same [AnnotationInfo]
-     * (because the `value` attribute is ignored when computing it) then they should just use `A` as
-     * the key. However, if they would produce different [AnnotationInfo] objects (because the
-     * `value` attribute is used when computing it) then they should create a key that includes the
-     * `value`.
-     *
-     * Note: it is safe to use `annotationItem.qualifiedName!!` as [AnnotationItem.qualifiedName] is
-     * guaranteed not to be `null` when this method is called.
-     */
-    protected abstract fun getKeyForAnnotationItem(annotationItem: AnnotationItem): String
-
-    /**
-     * Compute an [AnnotationInfo] from the [annotationItem].
-     *
-     * This should only use attributes of the [annotationItem] if they are included in the key
-     * returned by [getKeyForAnnotationItem] for this [annotationItem].
-     *
-     * Note: it is safe to use `annotationItem.qualifiedName!!` as [AnnotationItem.qualifiedName] is
-     * guaranteed not to be `null` when this method is called.
-     */
-    internal abstract fun computeAnnotationInfo(annotationItem: AnnotationItem): AnnotationInfo
-}
-
 /**
  * A no op implementation of [AnnotationManager] that is suitable for use by the deprecated,
  * external use only `ApiFile.parseApi(String,String,Boolean?)` and the for test only
@@ -138,24 +73,8 @@ abstract class BaseAnnotationManager : AnnotationManager {
  */
 internal class NoOpAnnotationManager : BaseAnnotationManager() {
 
-    override fun getKeyForAnnotationItem(annotationItem: AnnotationItem): String {
-        // Just use the qualified name as the key as [computeAnnotationInfo] does not use anything
-        // else.
-        return annotationItem.qualifiedName
-    }
-
     override fun computeAnnotationInfo(annotationItem: AnnotationItem) =
         NoOpAnnotationInfo(annotationItem)
-
-    override fun normalizeInputName(qualifiedName: String): String {
-        return qualifiedName
-    }
-
-    override fun normalizeOutputName(qualifiedName: String, target: AnnotationTarget): String {
-        return qualifiedName
-    }
-
-    override val typedefMode: TypedefMode = TypedefMode.NONE
 }
 
 /**
@@ -178,9 +97,6 @@ internal class NoOpAnnotationInfo(
 
     override val surfaceData
         get() = null
-
-    override val showability
-        get() = Showability.NO_EFFECT
 
     override val apiFlag
         get() = null

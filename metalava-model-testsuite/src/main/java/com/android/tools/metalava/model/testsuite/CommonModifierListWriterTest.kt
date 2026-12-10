@@ -88,7 +88,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals("public", methodItem.writeKeywords())
         }
@@ -120,7 +120,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals("public final", methodItem.writeKeywords())
         }
@@ -152,7 +152,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals("public", methodItem.writeKeywords())
         }
@@ -184,7 +184,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals(
                 "public",
@@ -223,7 +223,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals("public", methodItem.writeKeywords())
         }
@@ -249,6 +249,10 @@ class CommonModifierListWriterTest : BaseModelTest() {
                     }
                 """
             ),
+            testFixture =
+                TestFixture(
+                    javaLanguageLevel = "16", // required for records
+                ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
 
@@ -276,6 +280,10 @@ class CommonModifierListWriterTest : BaseModelTest() {
                     }
                 """
             ),
+            testFixture =
+                TestFixture(
+                    javaLanguageLevel = "16", // required for records
+                ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
 
@@ -309,7 +317,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals(
                 expectedKeywords,
@@ -357,7 +365,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals(
                 expectedKeywords,
@@ -419,6 +427,10 @@ class CommonModifierListWriterTest : BaseModelTest() {
                     """
                 ),
             ),
+            testFixture =
+                TestFixture(
+                    javaLanguageLevel = "17", // required for sealed classes
+                ),
         ) {
             val testClass = codebase.assertClass(className)
 

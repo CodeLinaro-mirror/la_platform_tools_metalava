@@ -16,6 +16,9 @@
 
 package com.android.tools.metalava.model
 
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,5 +38,33 @@ class TypeStringConfigurationTest {
     @Test
     fun `Test isDefault on TypeStringConfiguration(annotations=true)`() {
         assertFalse(TypeStringConfiguration(annotations = true).isDefault)
+    }
+
+    @Test
+    fun `Test isDefault is thread-safe under concurrent initialization`() {
+        val threadCount = 16
+        val executor = Executors.newFixedThreadPool(threadCount)
+        try {
+            repeat(50) {
+                val defaultConfig = TypeStringConfiguration()
+                val nonDefaultConfig = TypeStringConfiguration(kotlinStyleNulls = true)
+                val barrier = CyclicBarrier(threadCount)
+                val futures =
+                    (0 until threadCount).map {
+                        executor.submit {
+                            barrier.await(10, TimeUnit.SECONDS)
+                            assertTrue(TypeStringConfiguration.DEFAULT.isDefault)
+                            assertTrue(defaultConfig.isDefault)
+                            assertFalse(TypeStringConfiguration.DEFAULT_KOTLIN_NULLS.isDefault)
+                            assertFalse(nonDefaultConfig.isDefault)
+                        }
+                    }
+                for (future in futures) {
+                    future.get(30, TimeUnit.SECONDS)
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
     }
 }

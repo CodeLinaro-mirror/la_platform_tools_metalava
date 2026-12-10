@@ -27,10 +27,17 @@ import com.android.tools.metalava.model.text.CustomizableProperty.Companion.OVER
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.STRIP_JAVA_LANG_PREFIX
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.STYLE
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.SURFACE
+import java.io.FilterReader
 import java.io.LineNumberReader
 import java.io.StringReader
+import java.net.URLClassLoader
 import java.nio.file.Path
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -38,7 +45,6 @@ import org.junit.Test
 val DEFAULTABLE_PROPERTY_NAMES =
     listOf(
         "add-additional-overrides",
-        "flagged-api-inheritance",
         "java-record-classes",
         "java-sealed-classes",
         "normalize-abstract-modifier",
@@ -116,6 +122,50 @@ class FileFormatTest {
             expectedFormat = FileFormat.V2,
             expectedNextLine = "",
         )
+    }
+
+    @Test
+    fun `Check format parsing handles short reads from chunked reader`() {
+        fun chunkedReader(
+            text: String,
+            maxCharsPerRead: Int,
+            onRead: () -> Unit = {},
+        ): LineNumberReader =
+            object :
+                LineNumberReader(
+                    object : FilterReader(StringReader(text)) {
+                        override fun read(cbuf: CharArray, off: Int, len: Int): Int =
+                            super.read(cbuf, off, minOf(len, maxCharsPerRead))
+
+                        // Prevent BufferedReader.read(char[], int, int) from draining internally
+                        // so FileFormat.parseHeader actually receives short reads.
+                        override fun ready(): Boolean = false
+                    }
+                ) {
+                override fun read(cbuf: CharArray, off: Int, len: Int): Int {
+                    onRead()
+                    return super.read(cbuf, off, len)
+                }
+            }
+
+        var v2Reads = 0
+        val v2Reader =
+            chunkedReader("// Signature format: 2.0\npackage test.pkg {\n", 2) { v2Reads++ }
+        assertEquals(FileFormat.V2, FileFormat.parseHeader(Path.of("api.txt"), v2Reader))
+        assertEquals("package test.pkg {", v2Reader.readLine())
+        assertEquals(true, v2Reads > 1)
+
+        var legacyReads = 0
+        val legacyReader = chunkedReader("package p {\n", 1) { legacyReads++ }
+        assertEquals(
+            FileFormat.V2,
+            FileFormat.parseHeader(Path.of("api.txt"), legacyReader, FileFormat.V2),
+        )
+        assertEquals("package p {", legacyReader.readLine())
+        assertEquals(true, legacyReads > 1)
+
+        val emptyReader = chunkedReader("", 1)
+        assertNull(FileFormat.parseHeader(Path.of("api.txt"), emptyReader))
     }
 
     @Test
@@ -824,7 +874,6 @@ class FileFormatTest {
         assertEquals(
             """
                 add-additional-overrides=no
-                flagged-api-inheritance=none
                 include-default-parameter-values=no
                 include-type-use-annotations=no
                 java-record-classes=no
@@ -841,5 +890,179 @@ class FileFormatTest {
                 .trimIndent(),
             properties.trim()
         )
+    }
+
+    @Test
+    fun `Check Version defaults match companion constants and concurrent header parsing`() {
+        assertSame(FileFormat.V2, FileFormat.Version.V2.defaults)
+        assertSame(FileFormat.V4, FileFormat.Version.V4.defaults)
+        assertSame(FileFormat.V5, FileFormat.Version.V5.defaults)
+        assertSame(FileFormat.V6, FileFormat.Version.V6.defaults)
+
+        val headers =
+            listOf(
+                "// Signature format: 2.0\n" to FileFormat.V2,
+                "// Signature format: 4.0\n" to FileFormat.V4,
+                "// Signature format: 5.0\n" to FileFormat.V5,
+                "// Signature format: 6.0\n" to FileFormat.V6,
+                "// Signature format: 5.0\n// - style=java\n" to
+                    FileFormat.parseSpecifier("5.0:style=java"),
+                "// Signature format: 5.0\n// - style=kotlin\n" to
+                    FileFormat.parseSpecifier("5.0:style=kotlin"),
+            )
+
+        val threadCount = 16
+        val executor = Executors.newFixedThreadPool(threadCount)
+        try {
+            val barrier = CyclicBarrier(threadCount)
+            val futures =
+                (0 until threadCount).map { threadIndex ->
+                    executor.submit {
+                        barrier.await(10, TimeUnit.SECONDS)
+                        repeat(100) { iteration ->
+                            val (headerText, expected) =
+                                headers[(threadIndex + iteration) % headers.size]
+                            val parsed =
+                                FileFormat.parseHeader(
+                                    Path.of("api.txt"),
+                                    LineNumberReader(StringReader(headerText)),
+                                )
+                            assertEquals(expected, parsed)
+                            for (version in FileFormat.Version.entries) {
+                                assertEquals(version, version.defaults.version)
+                            }
+                            assertEquals(
+                                false,
+                                FileFormat.NamedStyle.JAVA.propertyMap[KOTLIN_STYLE_NULLS],
+                            )
+                            assertEquals(
+                                true,
+                                FileFormat.NamedStyle.KOTLIN.propertyMap[KOTLIN_STYLE_NULLS],
+                            )
+                        }
+                    }
+                }
+            for (future in futures) {
+                future.get(30, TimeUnit.SECONDS)
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    /**
+     * Parallel-capable child-first [URLClassLoader] that reloads [FileFormat] and its property
+     * types in isolation so each iteration starts with uninitialized `<clinit>` and cold lazy
+     * [FileFormat.NamedStyle.propertyMap] delegates.
+     */
+    private class ChildFirstFileFormatClassLoader :
+        URLClassLoader(
+            arrayOf(FileFormat::class.java.protectionDomain.codeSource.location),
+            FileFormat::class.java.classLoader,
+        ) {
+        override fun loadClass(name: String, resolve: Boolean): Class<*> {
+            if (shouldLoadLocally(name)) {
+                synchronized(getClassLoadingLock(name)) {
+                    var loaded = findLoadedClass(name)
+                    if (loaded == null) {
+                        loaded = findClass(name)
+                    }
+                    if (resolve) {
+                        resolveClass(loaded)
+                    }
+                    return loaded
+                }
+            }
+            return super.loadClass(name, resolve)
+        }
+
+        companion object {
+            init {
+                registerAsParallelCapable()
+            }
+
+            /** Returns `true` for [FileFormat] and its property classes to load locally. */
+            private fun shouldLoadLocally(name: String): Boolean =
+                name.startsWith("com.android.tools.metalava.model.text.FileFormat") ||
+                    name.startsWith("com.android.tools.metalava.model.text.CustomizableProperty") ||
+                    name.startsWith("com.android.tools.metalava.model.text.BasePropertyMap") ||
+                    name.startsWith("com.android.tools.metalava.model.text.PropertyMap") ||
+                    name.startsWith("com.android.tools.metalava.model.text.MutablePropertyMap")
+        }
+    }
+
+    @Test
+    fun `Check concurrent cold class initialization of FileFormat, Version, and NamedStyle`() {
+        val threadCount = 4
+        val executor = Executors.newFixedThreadPool(threadCount)
+        try {
+            repeat(20) {
+                ChildFirstFileFormatClassLoader().use { loader ->
+                    val barrier = CyclicBarrier(threadCount)
+                    val fileFormatFuture =
+                        executor.submit<Any> {
+                            barrier.await(10, TimeUnit.SECONDS)
+                            val fileFormatClass =
+                                Class.forName(
+                                    "com.android.tools.metalava.model.text.FileFormat",
+                                    true,
+                                    loader,
+                                )
+                            val companion = fileFormatClass.getField("Companion").get(null)
+                            companion.javaClass.getMethod("getV6").invoke(companion)
+                        }
+                    val versionFuture =
+                        executor.submit<List<Any>> {
+                            barrier.await(10, TimeUnit.SECONDS)
+                            val versionClass =
+                                Class.forName(
+                                    "com.android.tools.metalava.model.text.FileFormat\$Version",
+                                    true,
+                                    loader,
+                                )
+                            val getDefaults = versionClass.getMethod("getDefaults")
+                            versionClass.enumConstants.map { getDefaults.invoke(it) }
+                        }
+                    val styleFutures =
+                        (0 until 2).map { index ->
+                            executor.submit<Pair<Any, Any>> {
+                                barrier.await(10, TimeUnit.SECONDS)
+                                val namedStyleClass =
+                                    Class.forName(
+                                        "com.android.tools.metalava.model.text.FileFormat\$NamedStyle",
+                                        true,
+                                        loader,
+                                    )
+                                val getPropertyMap = namedStyleClass.getMethod("getPropertyMap")
+                                val constants = namedStyleClass.enumConstants
+                                val firstStyle = constants[index % constants.size]
+                                val secondStyle = constants[(index + 1) % constants.size]
+                                val firstMap = getPropertyMap.invoke(firstStyle)
+                                val secondMap = getPropertyMap.invoke(secondStyle)
+                                val isEmptyMethod = firstMap.javaClass.getMethod("isEmpty")
+                                assertFalse(isEmptyMethod.invoke(firstMap) as Boolean)
+                                assertFalse(isEmptyMethod.invoke(secondMap) as Boolean)
+                                if (index == 0) {
+                                    firstMap to secondMap
+                                } else {
+                                    secondMap to firstMap
+                                }
+                            }
+                        }
+
+                    val v6FromCompanion = fileFormatFuture.get(30, TimeUnit.SECONDS)
+                    val versionDefaults = versionFuture.get(30, TimeUnit.SECONDS)
+                    assertEquals(4, versionDefaults.size)
+                    assertSame(v6FromCompanion, versionDefaults.last())
+
+                    val (javaMap0, kotlinMap0) = styleFutures[0].get(30, TimeUnit.SECONDS)
+                    val (javaMap1, kotlinMap1) = styleFutures[1].get(30, TimeUnit.SECONDS)
+                    assertSame(javaMap0, javaMap1)
+                    assertSame(kotlinMap0, kotlinMap1)
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
     }
 }

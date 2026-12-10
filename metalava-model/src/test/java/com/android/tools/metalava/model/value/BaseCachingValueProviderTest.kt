@@ -16,6 +16,11 @@
 
 package com.android.tools.metalava.model.value
 
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -97,5 +102,79 @@ class BaseCachingValueProviderTest {
             "Provider returned `null` but nulls are not allowed on annotation values",
             exception.message
         )
+    }
+
+    @Test
+    fun `Test safely publishes cached value across concurrent readers`() {
+        val threadCount = 16
+        val executor = Executors.newFixedThreadPool(threadCount)
+        try {
+            repeat(50) { iteration ->
+                val callCount = AtomicInteger(0)
+                val createdValue = AtomicReference<Value>()
+                val provider =
+                    object : BaseCachingValueProvider(ValueUseSite.ANNOTATION) {
+                        override fun provideValue(): Value {
+                            callCount.incrementAndGet()
+                            val value = Value.createLiteralValue(null, "cached-$iteration")
+                            createdValue.set(value)
+                            return value
+                        }
+                    }
+
+                val barrier = CyclicBarrier(threadCount)
+                val futures =
+                    (0 until threadCount).map {
+                        executor.submit {
+                            barrier.await(10, TimeUnit.SECONDS)
+                            val value = provider.value
+                            val optionalValue = provider.optionalValue
+                            val expected = createdValue.get()
+                            assertSame(expected, value)
+                            assertSame(expected, optionalValue)
+                            assertEquals(Value.createLiteralValue(null, "cached-$iteration"), value)
+                        }
+                    }
+                for (future in futures) {
+                    future.get(30, TimeUnit.SECONDS)
+                }
+                assertEquals(1, callCount.get())
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `Test safely caches null field value once across concurrent readers`() {
+        val threadCount = 16
+        val executor = Executors.newFixedThreadPool(threadCount)
+        try {
+            repeat(50) {
+                val callCount = AtomicInteger(0)
+                val provider =
+                    object : BaseCachingValueProvider(ValueUseSite.FIELD) {
+                        override fun provideValue(): Value? {
+                            callCount.incrementAndGet()
+                            return null
+                        }
+                    }
+
+                val barrier = CyclicBarrier(threadCount)
+                val futures =
+                    (0 until threadCount).map {
+                        executor.submit {
+                            barrier.await(10, TimeUnit.SECONDS)
+                            assertNull(provider.optionalValue)
+                        }
+                    }
+                for (future in futures) {
+                    future.get(30, TimeUnit.SECONDS)
+                }
+                assertEquals(1, callCount.get())
+            }
+        } finally {
+            executor.shutdownNow()
+        }
     }
 }

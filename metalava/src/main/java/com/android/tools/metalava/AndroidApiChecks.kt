@@ -28,16 +28,18 @@ import com.android.tools.metalava.model.ParameterItem
 import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TypeItem
+import com.android.tools.metalava.model.api.surface.ApiSurface
+import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentPredicate
 import com.android.tools.metalava.model.source.doc.DocContentPredicates
-import com.android.tools.metalava.model.value.asString
-import com.android.tools.metalava.model.visitors.ApiPredicate
-import com.android.tools.metalava.model.visitors.ApiVisitor
+import com.android.tools.metalava.model.source.javadoc.asPlainText
+import com.android.tools.metalava.model.visitors.ApiSurfaceVisitor
 import com.android.tools.metalava.permission.getRequiresPermissionProxy
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import com.android.tools.metalava.reporter.Severity
+import java.text.BreakIterator
+import java.util.Locale
 import java.util.regex.Pattern
 
 /**
@@ -49,13 +51,13 @@ import java.util.regex.Pattern
  */
 class AndroidApiChecks(
     private val reporter: Reporter,
-    private val apiPredicateConfig: ApiPredicate.Config,
+    private val apiSurface: ApiSurface,
 ) {
     fun check(codebase: Codebase) {
         for (packageItem in codebase.getPackages().packages) {
             // Get the package name with a trailing `.` to simplify prefix checking below. Without
             // it the checks would have to check for `android` and `android.` separately.
-            val name = packageItem.qualifiedName() + "."
+            val name = packageItem.qualifiedName + "."
 
             // Limit the checks to the android.* namespace (except for ICU)
             if (!name.startsWith("android.") || name.startsWith("android.icu.")) continue
@@ -67,8 +69,9 @@ class AndroidApiChecks(
     private fun checkPackage(packageItem: PackageItem) {
         packageItem.accept(
             object :
-                ApiVisitor(
-                    apiPredicateConfig = apiPredicateConfig,
+                ApiSurfaceVisitor(
+                    // Apply checks to the whole of the core emittable API.
+                    filterEmit = ApiSurfacePredicate.wholeCoreEmittableApi(apiSurface),
                 ) {
 
                 override fun visitSelectableItem(item: SelectableItem) {
@@ -85,34 +88,36 @@ class AndroidApiChecks(
                 override fun visitMethod(method: MethodItem) {
                     val documentation = method.documentation ?: return
                     val content = documentation.blockTagDescription("return") ?: return
+                    checkSummary(method, content, "Return value of method '${method.name}'")
                     checkVariable(
                         method,
                         content,
-                        "Return value of '" + method.name() + "'",
-                        method.returnType()
+                        "Return value of '" + method.name + "'",
+                        method.returnType
                     )
                 }
 
                 override fun visitField(field: FieldItem) {
                     val documentation = field.documentation ?: return
                     val content = documentation.mainDescription ?: return
-                    if (field.name().contains("ACTION")) {
+                    if (field.name.contains("ACTION")) {
                         checkIntentAction(field, documentation)
                     }
-                    checkVariable(field, content, "Field '" + field.name() + "'", field.type())
+                    checkVariable(field, content, "Field '" + field.name + "'", field.type)
                 }
 
                 override fun visitParameter(parameter: ParameterItem) {
                     val content = parameter.description ?: return
+                    checkSummary(
+                        parameter,
+                        content,
+                        "Parameter '${parameter.name}' of method '${parameter.parent.name}'"
+                    )
                     checkVariable(
                         parameter,
                         content,
-                        "Parameter '" +
-                            parameter.name() +
-                            "' of '" +
-                            parameter.parent().name() +
-                            "'",
-                        parameter.type()
+                        "Parameter '" + parameter.name + "' of '" + parameter.parent.name + "'",
+                        parameter.type
                     )
                 }
             }
@@ -122,7 +127,7 @@ class AndroidApiChecks(
     private fun checkTodos(item: SelectableItem) {
         val documentation = item.documentation ?: return
         if (documentation.check(CONTAINS_TODO_PREDICATE)) {
-            reporter.report(Issues.TODO, item, "Documentation mentions 'TODO'")
+            reporter.report(AndroidApiCheckIssues.TODO, item, "Documentation mentions 'TODO'")
         }
     }
 
@@ -140,9 +145,9 @@ class AndroidApiChecks(
                 val mentioned = documentation.containsWord(perm)
                 if (mentioned && !conditional) {
                     reporter.report(
-                        Issues.REQUIRES_PERMISSION,
+                        AndroidApiCheckIssues.REQUIRES_PERMISSION,
                         callable,
-                        "Method '${callable.name()}' documentation duplicates auto-generated documentation by @RequiresPermission. If the permissions are only required under certain circumstances use conditional=true to suppress the auto-documentation",
+                        "Method '${callable.name}' documentation duplicates auto-generated documentation by @RequiresPermission. If the permissions are only required under certain circumstances use conditional=true to suppress the auto-documentation",
                         // TODO(b/414336151): Temporarily downgrade severity to error-when-new as
                         //   there are a few issues in Android that were not being reported
                         //   correctly before switching to the new Value model.
@@ -150,18 +155,18 @@ class AndroidApiChecks(
                     )
                 } else if (!mentioned && conditional) {
                     reporter.report(
-                        Issues.CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED,
+                        AndroidApiCheckIssues.CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED,
                         callable,
-                        "Method '${callable.name()}' documentation does not explain when the conditional permission '$perm' is required."
+                        "Method '${callable.name}' documentation does not explain when the conditional permission '$perm' is required."
                     )
                 }
             }
         } else if (documentation.check(CONTAINS_PERMISSION_NAME_OR_FIELD_PREDICATE)) {
             reporter.report(
-                Issues.REQUIRES_PERMISSION,
+                AndroidApiCheckIssues.REQUIRES_PERMISSION,
                 callable,
                 "Method '" +
-                    callable.name() +
+                    callable.name +
                     "' documentation mentions permissions without declaring @RequiresPermission"
             )
         }
@@ -169,7 +174,7 @@ class AndroidApiChecks(
 
     private fun checkIntentAction(field: FieldItem, documentation: ItemDocumentation) {
         // Intent rules don't apply to support library
-        if (field.containingClass().qualifiedName().startsWith("android.support.")) {
+        if (field.containingClass.qualifiedName.startsWith("android.support.")) {
             return
         }
 
@@ -181,17 +186,17 @@ class AndroidApiChecks(
         if (documentation.check(CONTAINS_BROADCAST_ACTION_OR_SYSTEM_PREDICATE)) {
             if (!hasBehavior) {
                 reporter.report(
-                    Issues.BROADCAST_BEHAVIOR,
+                    AndroidApiCheckIssues.BROADCAST_BEHAVIOR,
                     field,
-                    "Field '" + field.name() + "' is missing @BroadcastBehavior"
+                    "Field '" + field.name + "' is missing @BroadcastBehavior"
                 )
             }
             if (!hasSdkConstant) {
                 reporter.report(
-                    Issues.SDK_CONSTANT,
+                    AndroidApiCheckIssues.SDK_CONSTANT,
                     field,
                     "Field '" +
-                        field.name() +
+                        field.name +
                         "' is missing @SdkConstant(SdkConstantType.BROADCAST_INTENT_ACTION)"
                 )
             }
@@ -200,10 +205,10 @@ class AndroidApiChecks(
         if (documentation.check(CONTAINS_ACTIVITY_ACTION_PREDICATE)) {
             if (!hasSdkConstant) {
                 reporter.report(
-                    Issues.SDK_CONSTANT,
+                    AndroidApiCheckIssues.SDK_CONSTANT,
                     field,
                     "Field '" +
-                        field.name() +
+                        field.name +
                         "' is missing @SdkConstant(SdkConstantType.ACTIVITY_INTENT_ACTION)"
                 )
             }
@@ -225,7 +230,7 @@ class AndroidApiChecks(
         // Check to see if it mentions a constant name that could/should be an IntDef.
         if (type.isIntType() && content.check(CONTAINS_CONSTANT_NAME_PREDICATE)) {
             var foundTypeDef = false
-            for (annotation in item.modifiers.annotations()) {
+            for (annotation in item.modifiers.annotations) {
                 val cls = annotation.resolve() ?: continue
                 val modifiers = cls.modifiers
                 if (modifiers.findAnnotation(ANDROIDX_INT_DEF) != null) {
@@ -239,7 +244,7 @@ class AndroidApiChecks(
 
             if (!foundTypeDef) {
                 reporter.report(
-                    Issues.INT_DEF,
+                    AndroidApiCheckIssues.INT_DEF,
                     item,
                     // TODO: Include source code you can paste right into the code?
                     "$ident documentation mentions constants without declaring an @IntDef"
@@ -251,9 +256,67 @@ class AndroidApiChecks(
         // correct nullability annotations.
         if (type.modifiers.isPlatformNullability && content.containsNullWord()) {
             reporter.report(
-                Issues.NULLABLE,
+                AndroidApiCheckIssues.NULLABLE,
                 item,
                 "$ident documentation mentions 'null' without declaring @NonNull or @Nullable"
+            )
+        }
+    }
+
+    /**
+     * Checks to make sure that `@param` and `@return` summaries are single sentence fragments.
+     *
+     * Summaries MUST:
+     * - Start with a lowercase letter
+     * - Be a single sentence fragment and not end with sentence-terminal punctuation
+     * - Not contain parentheses and prefer clean rephrasings instead
+     */
+    private fun checkSummary(item: Item, content: DocContent, indent: String) {
+        val plainText = content.asPlainText()
+
+        if (plainText.isEmpty()) return
+
+        // Check that summaries start with a lowercase letter.
+        val firstLetter = plainText.firstOrNull { it.isLetter() }
+        if (firstLetter != null && !firstLetter.isLowerCase()) {
+            reporter.report(
+                AndroidApiCheckIssues.INVALID_PARAM_OR_RETURN,
+                item,
+                "$indent must start with a lowercase letter: $plainText"
+            )
+        }
+
+        // Check that summaries are a single sentence fragment.
+        val iterator = BreakIterator.getSentenceInstance(Locale.US)
+        iterator.setText(plainText)
+        val firstBoundary = iterator.next()
+        if (firstBoundary != BreakIterator.DONE && firstBoundary < plainText.length) {
+            reporter.report(
+                AndroidApiCheckIssues.INVALID_PARAM_OR_RETURN,
+                item,
+                "$indent must be a single sentence fragment: $plainText"
+            )
+        }
+
+        // Check that summaries do not end with sentence-terminal punctuation.
+        val endsWithSentenceTerminal =
+            (plainText.endsWith(".") && !plainText.lowercase().endsWith("etc.")) ||
+                plainText.endsWith("!") ||
+                plainText.endsWith("?")
+        if (endsWithSentenceTerminal) {
+            reporter.report(
+                AndroidApiCheckIssues.INVALID_PARAM_OR_RETURN,
+                item,
+                "$indent must not end with sentence-terminal punctuation: $plainText"
+            )
+        }
+
+        // Check that summaries avoid using parentheses to encourage clean rephrasings.
+        if (plainText.contains("(") || plainText.contains(")")) {
+            reporter.report(
+                AndroidApiCheckIssues.INVALID_PARAM_OR_RETURN,
+                item,
+                "$indent must avoid parentheses and prefer clean rephrasings: $plainText"
             )
         }
     }

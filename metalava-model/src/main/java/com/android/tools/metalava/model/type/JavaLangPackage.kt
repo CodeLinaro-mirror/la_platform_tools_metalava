@@ -19,15 +19,33 @@ package com.android.tools.metalava.model.type
 import com.android.tools.metalava.model.ClassResolver
 import com.android.tools.metalava.model.JAVA_LANG_PACKAGE
 import com.android.tools.metalava.model.JAVA_LANG_PREFIX
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Encapsulates information about the contents of the `java.lang` package obtained from a number of
  * different sources, e.g. a [ClassResolver] or Metalava's own classpath, depending on what is
  * available.
+ *
+ * @param maxNegativeCacheSize maximum number of negative (`false`) lookup results to cache so
+ *   repeated lookups of arbitrary non-`java.lang` names cannot grow the cache without bound.
  */
-abstract class JavaLangPackage {
-    /** Cache for the result of [check]. */
-    private val nameToBoolean = mutableMapOf<String, Boolean>()
+abstract class JavaLangPackage(
+    private val maxNegativeCacheSize: Int = DEFAULT_MAX_NEGATIVE_CACHE_SIZE,
+) {
+    init {
+        require(maxNegativeCacheSize >= 0) {
+            "maxNegativeCacheSize must be non-negative, was $maxNegativeCacheSize"
+        }
+    }
+
+    /**
+     * Thread-safe cache for positive (`true`) and bounded negative (`false`) results of [check].
+     */
+    private val nameToBoolean = ConcurrentHashMap<String, Boolean>()
+
+    /** Number of negative (`false`) entries currently stored in [nameToBoolean]. */
+    private val negativeCacheSize = AtomicInteger()
 
     /**
      * Check to see if [name] exists.
@@ -39,12 +57,43 @@ abstract class JavaLangPackage {
         require(name.lastIndexOf('.') == JAVA_LANG_PACKAGE.length) {
             "'$name' must not be in a sub-package of '$JAVA_LANG_PACKAGE'"
         }
-        return nameToBoolean.computeIfAbsent(name, ::check)
+        nameToBoolean[name]?.let {
+            return it
+        }
+        val exists = check(name)
+        if (exists) {
+            nameToBoolean[name] = true
+        } else if (reserveNegativeSlot()) {
+            if (nameToBoolean.putIfAbsent(name, false) != null) {
+                // Another thread already cached this name; release the reserved slot.
+                negativeCacheSize.decrementAndGet()
+            }
+        }
+        return exists
+    }
+
+    /**
+     * Attempts to reserve one slot for caching a negative lookup result without exceeding
+     * [maxNegativeCacheSize].
+     */
+    private fun reserveNegativeSlot(): Boolean {
+        while (true) {
+            val current = negativeCacheSize.get()
+            if (current >= maxNegativeCacheSize) {
+                return false
+            }
+            if (negativeCacheSize.compareAndSet(current, current + 1)) {
+                return true
+            }
+        }
     }
 
     protected abstract fun check(name: String): Boolean
 
     companion object {
+        /** Default maximum number of negative lookup results cached by a [JavaLangPackage]. */
+        private const val DEFAULT_MAX_NEGATIVE_CACHE_SIZE = 1024
+
         /**
          * A [JavaLangPackage] implementation that uses reflection to check the running process's
          * `java.lang` package.
@@ -57,13 +106,12 @@ abstract class JavaLangPackage {
     }
 
     private class JavaLangPackageViaReflection : JavaLangPackage() {
-        private val platformClassLoader = ClassLoader.getPlatformClassLoader()
-
         override fun check(name: String) =
             try {
-                // Try and load the class.
-                platformClassLoader.loadClass(name)
-                // The class was loaded so it
+                // Load via the bootstrap classloader without running class initializers so this
+                // works on both desktop JVMs and Android ART (which lacks
+                // ClassLoader.getPlatformClassLoader()).
+                Class.forName(name, false, null)
                 true
             } catch (_: ClassNotFoundException) {
                 // The class could not be found so it does not exist.

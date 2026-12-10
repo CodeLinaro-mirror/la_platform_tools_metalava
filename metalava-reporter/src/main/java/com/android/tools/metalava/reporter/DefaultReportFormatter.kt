@@ -16,8 +16,24 @@
 
 package com.android.tools.metalava.reporter
 
-/** Formats a [Report] for output. */
-open class DefaultReportFormatter protected constructor() : ReportFormatter {
+/**
+ * Formats a [Report] for output.
+ *
+ * When [issueDocUrlTemplate] is non-null, appends a single-line ` (see <url>)` suffix to reports
+ * with an associated [Issues.Issue], substituting [ISSUE_PLACEHOLDER] with [Issues.Issue.name].
+ */
+open class DefaultReportFormatter
+protected constructor(
+    private val issueDocUrlTemplate: String? = null,
+) : ReportFormatter {
+
+    init {
+        if (issueDocUrlTemplate != null) {
+            validateIssueDocUrlTemplateError(issueDocUrlTemplate)?.let { error ->
+                throw IllegalArgumentException(error)
+            }
+        }
+    }
 
     protected open fun beginImportantSection(builder: StringBuilder) {}
 
@@ -26,6 +42,21 @@ open class DefaultReportFormatter protected constructor() : ReportFormatter {
     protected open fun endSeverity(builder: StringBuilder) {}
 
     protected open fun endImportantSection(builder: StringBuilder) {}
+
+    /**
+     * Appends the trailing `[IssueName]` tag and optional documentation URL [docUrl] to [builder].
+     * Subclasses may override this hook to add terminal styling or hyperlinks.
+     */
+    protected open fun appendIssueReference(
+        builder: StringBuilder,
+        issue: Issues.Issue,
+        docUrl: String?,
+    ) {
+        builder.append(" [").append(issue.name).append("]")
+        if (docUrl != null) {
+            builder.append(" (see ").append(docUrl).append(")")
+        }
+    }
 
     override fun format(report: Report) = buildString {
         val (severity, relativePath, line, message, id) = report
@@ -56,10 +87,48 @@ open class DefaultReportFormatter protected constructor() : ReportFormatter {
 
         append(message)
         append(severity.messageSuffix)
-        id?.let<Issues.Issue, Unit> { append(" [").append(it.name).append("]") }
+        id?.let<Issues.Issue, Unit> { issue ->
+            val docUrl = issueDocUrlTemplate?.replace(ISSUE_PLACEHOLDER, issue.name)
+            appendIssueReference(this, issue, docUrl)
+        }
     }
 
     companion object {
+        /** Placeholder replaced with [Issues.Issue.name] in an issue documentation URL template. */
+        const val ISSUE_PLACEHOLDER = "{issue}"
+
         val DEFAULT = DefaultReportFormatter()
+
+        /**
+         * Returns a [DefaultReportFormatter] using [issueDocUrlTemplate], or [DEFAULT] when `null`.
+         */
+        fun forIssueDocUrlTemplate(issueDocUrlTemplate: String?): ReportFormatter =
+            if (issueDocUrlTemplate == null) {
+                DEFAULT
+            } else {
+                DefaultReportFormatter(issueDocUrlTemplate)
+            }
+
+        /**
+         * Validates [template] for use as an issue documentation URL template, returning a
+         * human-readable error message or `null` if valid.
+         */
+        fun validateIssueDocUrlTemplateError(template: String): String? {
+            if (template.isBlank()) {
+                return "Issue documentation URL template must not be blank"
+            }
+            if (template.any { it.isWhitespace() }) {
+                return "Issue documentation URL template must not contain whitespace: '$template'"
+            }
+            if (!template.startsWith("http://") && !template.startsWith("https://")) {
+                return "Issue documentation URL template must start with 'http://' or 'https://': " +
+                    "'$template'"
+            }
+            if (ISSUE_PLACEHOLDER !in template) {
+                return "Issue documentation URL template must contain '$ISSUE_PLACEHOLDER': " +
+                    "'$template'"
+            }
+            return null
+        }
     }
 }

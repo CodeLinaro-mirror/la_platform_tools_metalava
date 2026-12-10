@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.model.item
 
-import com.android.tools.metalava.model.ApiVariantSelectorsFactory
 import com.android.tools.metalava.model.BaseModifierList
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.Codebase
@@ -24,6 +23,7 @@ import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.ItemDocumentationFactory
 import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SourceLanguage
+import com.android.tools.metalava.model.SourcePosition
 import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.duplicatingFactory
@@ -31,38 +31,38 @@ import com.android.tools.metalava.model.scope.NameClassification
 import com.android.tools.metalava.model.scope.ReferencableNameScope
 import com.android.tools.metalava.model.value.ConstantValue
 import com.android.tools.metalava.model.value.OptionalValueProvider
-import com.android.tools.metalava.reporter.FileLocation
 
 internal class DefaultFieldItem(
     codebase: Codebase,
-    fileLocation: FileLocation,
+    fileLocationSource: FileLocationSource,
+    sourcePosition: SourcePosition,
     sourceLanguage: SourceLanguage,
     targetLanguages: Set<TargetLanguage>,
-    variantSelectorsFactory: ApiVariantSelectorsFactory,
     modifiers: BaseModifierList,
     documentationFactory: ItemDocumentationFactory,
     name: String,
     containingClass: ClassItem,
-    private var type: TypeItem,
-    private val isEnumConstant: Boolean,
+    type: TypeItem,
+    override val isEnumConstant: Boolean,
     private val constantValueProvider: OptionalValueProvider?,
 ) :
     DefaultMemberItem(
         codebase = codebase,
-        fileLocation = fileLocation,
+        fileLocationSource = fileLocationSource,
+        sourcePosition = sourcePosition,
         sourceLanguage = sourceLanguage,
         targetLanguages = targetLanguages,
         modifiers = modifiers,
         documentationFactory = documentationFactory,
-        variantSelectorsFactory = variantSelectorsFactory,
         name = name,
         containingClass = containingClass,
     ),
     FieldItem {
 
-    override var inheritedFrom: ClassItem? = null
+    override var type: TypeItem = type
+        private set
 
-    override fun type(): TypeItem = type
+    override var inheritedFromItem: FieldItem? = null
 
     override fun setType(type: TypeItem) {
         this.type = type
@@ -74,29 +74,30 @@ internal class DefaultFieldItem(
         DefaultFieldItem(
                 // Create it in the same codebase as targetContainingClass.
                 codebase = targetContainingClass.codebase,
-                fileLocation = fileLocation,
+                fileLocationSource = duplicateFileLocationSource(),
+                sourcePosition = sourcePosition,
                 sourceLanguage = sourceLanguage,
                 targetLanguages = targetLanguages,
-                variantSelectorsFactory = variantSelectors::duplicate,
                 modifiers = modifiers,
                 documentationFactory = documentation.duplicatingFactory(),
-                name = name(),
+                name = name,
                 containingClass = targetContainingClass,
                 type = type,
                 isEnumConstant = isEnumConstant,
                 constantValueProvider = constantValueProvider,
             )
-            .also { duplicated -> duplicated.inheritedFrom = containingClass() }
+            .also { duplicated ->
+                duplicated.inheritedFromItem = this
+                duplicated.copySelectedApiForDuplicateFrom(this)
+            }
 
     override val constantValue
         get() = constantValueProvider?.optionalValue?.let { it as ConstantValue }
 
-    override fun isEnumConstant(): Boolean = isEnumConstant
-
     override val containingScope: ReferencableNameScope?
         get() =
             // Fallback to the containing class.
-            containingClass()
+            containingClass
 
     override fun resolveReferencableItemBySimpleName(
         simpleName: String,

@@ -124,12 +124,13 @@ val PsiMethod.psiParameters: List<PsiParameter>
  * an [ItemDocumentation] instance, otherwise it will return [ItemDocumentation.NONE_FACTORY].
  */
 internal fun PsiElement.createItemDocumentation(
-    codebase: Codebase,
+    codebase: PsiBasedCodebase,
 ) =
     if (codebase.config.allowReadingComments) {
+        val allowMarkdownComments = codebase.psiAssembler.supportsMarkdownDocComments
         // When reading comments provide full access to them.
         ItemDocumentationFactory { item ->
-            createSourceItemDocumentation(item, PsiSourceComment(this))
+            createSourceItemDocumentation(item, PsiSourceComment(this, allowMarkdownComments))
         }
     } else {
         // Otherwise, there is no documentation to use.

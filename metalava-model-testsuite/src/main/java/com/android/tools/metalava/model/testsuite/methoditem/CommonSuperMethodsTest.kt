@@ -57,7 +57,7 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 )
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
 
             assertEquals(emptyList(), method.superMethods())
         }
@@ -103,7 +103,7 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 )
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
 
             assertEquals(emptyList(), method.superMethods())
         }
@@ -135,7 +135,7 @@ class CommonSuperMethodsTest : BaseModelTest() {
             ),
             // API signature files cannot contain private methods.
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
 
             assertEquals(emptyList(), method.superMethods())
         }
@@ -181,8 +181,8 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 )
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
-            val parentClassMethod = codebase.assertClass("test.pkg.ParentClass").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
+            val parentClassMethod = codebase.assertClass("test.pkg.ParentClass").methods.first()
 
             assertEquals(listOf(parentClassMethod), method.superMethods())
         }
@@ -238,9 +238,9 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 )
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
             val grandParentClassMethod =
-                codebase.assertClass("test.pkg.GrandParentClass").methods().first()
+                codebase.assertClass("test.pkg.GrandParentClass").methods.first()
 
             assertEquals(listOf(grandParentClassMethod), method.superMethods())
         }
@@ -298,8 +298,8 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 )
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
-            val parentClassMethod = codebase.assertClass("test.pkg.ParentClass").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
+            val parentClassMethod = codebase.assertClass("test.pkg.ParentClass").methods.first()
 
             assertEquals(listOf(parentClassMethod), method.superMethods())
         }
@@ -345,9 +345,9 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 )
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
             val parentInterfaceMethod =
-                codebase.assertClass("test.pkg.ParentInterface").methods().first()
+                codebase.assertClass("test.pkg.ParentInterface").methods.first()
 
             assertEquals(listOf(parentInterfaceMethod), method.superMethods())
         }
@@ -403,9 +403,9 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 )
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
             val grandParentInterfaceMethod =
-                codebase.assertClass("test.pkg.GrandParentInterface").methods().first()
+                codebase.assertClass("test.pkg.GrandParentInterface").methods.first()
 
             assertEquals(listOf(grandParentInterfaceMethod), method.superMethods())
         }
@@ -463,9 +463,9 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 )
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
             val parentInterfaceMethod =
-                codebase.assertClass("test.pkg.ParentInterface").methods().first()
+                codebase.assertClass("test.pkg.ParentInterface").methods.first()
 
             assertEquals(listOf(parentInterfaceMethod), method.superMethods())
         }
@@ -523,11 +523,11 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 )
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
             val parentInterface1Method =
-                codebase.assertClass("test.pkg.ParentInterface1").methods().first()
+                codebase.assertClass("test.pkg.ParentInterface1").methods.first()
             val parentInterface2Method =
-                codebase.assertClass("test.pkg.ParentInterface2").methods().first()
+                codebase.assertClass("test.pkg.ParentInterface2").methods.first()
 
             assertEquals(
                 listOf(
@@ -591,11 +591,11 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 )
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
             val parentInterface1Method =
-                codebase.assertClass("test.pkg.ParentInterface1").methods().first()
+                codebase.assertClass("test.pkg.ParentInterface1").methods.first()
             val parentInterface2Method =
-                codebase.assertClass("test.pkg.ParentInterface2").methods().first()
+                codebase.assertClass("test.pkg.ParentInterface2").methods.first()
 
             assertEquals(
                 listOf(
@@ -693,15 +693,15 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 )
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
             val parentInterface1Method =
-                codebase.assertClass("test.pkg.ParentInterface1").methods().first()
+                codebase.assertClass("test.pkg.ParentInterface1").methods.first()
             val parentInterface2Method =
-                codebase.assertClass("test.pkg.ParentInterface2").methods().first()
+                codebase.assertClass("test.pkg.ParentInterface2").methods.first()
             val grandParentInterface1Method =
-                codebase.assertClass("test.pkg.GrandParentInterface1").methods().first()
+                codebase.assertClass("test.pkg.GrandParentInterface1").methods.first()
             val grandParentInterface2Method =
-                codebase.assertClass("test.pkg.GrandParentInterface2").methods().first()
+                codebase.assertClass("test.pkg.GrandParentInterface2").methods.first()
 
             assertEquals(
                 listOf(
@@ -751,10 +751,10 @@ class CommonSuperMethodsTest : BaseModelTest() {
             ),
             // API signature files cannot contain hidden classes.
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
             val parentInterfaceMethod =
-                codebase.assertClass("test.pkg.ParentInterface").methods().first()
-            val hiddenClassMethod = codebase.assertClass("test.pkg.HiddenClass").methods().first()
+                codebase.assertClass("test.pkg.ParentInterface").methods.first()
+            val hiddenClassMethod = codebase.assertClass("test.pkg.HiddenClass").methods.first()
 
             assertEquals(listOf(hiddenClassMethod, parentInterfaceMethod), method.superMethods())
         }
@@ -800,9 +800,9 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 ),
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
             val genericParentClassMethod =
-                codebase.assertClass("test.pkg.GenericParentClass").methods().first()
+                codebase.assertClass("test.pkg.GenericParentClass").methods.first()
 
             assertEquals(listOf(genericParentClassMethod), method.superMethods())
         }
@@ -848,9 +848,9 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 ),
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
             val genericParentClassMethod =
-                codebase.assertClass("test.pkg.GenericParentClass").methods().first()
+                codebase.assertClass("test.pkg.GenericParentClass").methods.first()
 
             assertEquals(listOf(genericParentClassMethod), method.superMethods())
         }
@@ -900,9 +900,9 @@ class CommonSuperMethodsTest : BaseModelTest() {
                 ),
             ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().first()
+            val method = codebase.assertClass("test.pkg.Foo").methods.first()
             val genericParentClassMethod =
-                codebase.assertClass("test.pkg.GenericParentClass").methods().first()
+                codebase.assertClass("test.pkg.GenericParentClass").methods.first()
 
             assertEquals(listOf(genericParentClassMethod), method.superMethods())
         }
@@ -940,9 +940,9 @@ class CommonSuperMethodsTest : BaseModelTest() {
             ),
             // API signature files cannot contain internal methods.
         ) {
-            val methods = codebase.assertClass("test.pkg.Foo").methods().associateBy { it.name() }
+            val methods = codebase.assertClass("test.pkg.Foo").methods.associateBy { it.name }
             val parentClassMethods =
-                codebase.assertClass("test.pkg.ParentClass").methods().associateBy { it.name() }
+                codebase.assertClass("test.pkg.ParentClass").methods.associateBy { it.name }
 
             for ((name, method) in methods.entries) {
                 val superMethods = method.superMethods()
@@ -1032,7 +1032,7 @@ class CommonSuperMethodsTest : BaseModelTest() {
             val fooWithStringsSuper = fooWithStrings.superMethods()
             assertEquals(fooWithStringsSuper.size, 1)
             assertEquals(
-                fooWithStringsSuper.single().parameters().single().type().toTypeString(),
+                fooWithStringsSuper.single().parameters.single().type.toTypeString(),
                 "java.util.List<java.lang.String>"
             )
 
@@ -1041,7 +1041,7 @@ class CommonSuperMethodsTest : BaseModelTest() {
             val fooWithIntsSuper = fooWithInts.superMethods()
             assertEquals(fooWithIntsSuper.size, 1)
             assertEquals(
-                fooWithIntsSuper.single().parameters().single().type().toTypeString(),
+                fooWithIntsSuper.single().parameters.single().type.toTypeString(),
                 "java.util.List<java.lang.Integer>"
             )
         }
@@ -1077,7 +1077,7 @@ class CommonSuperMethodsTest : BaseModelTest() {
             val fooWithStringsSuper = fooWithStrings.superMethods()
             assertEquals(fooWithStringsSuper.size, 1)
             assertEquals(
-                fooWithStringsSuper.single().parameters().single().type().toTypeString(),
+                fooWithStringsSuper.single().parameters.single().type.toTypeString(),
                 "java.util.List<? extends java.lang.String>"
             )
 
@@ -1086,7 +1086,7 @@ class CommonSuperMethodsTest : BaseModelTest() {
             val fooWithIntsSuper = fooWithInts.superMethods()
             assertEquals(fooWithIntsSuper.size, 1)
             assertEquals(
-                fooWithIntsSuper.single().parameters().single().type().toTypeString(),
+                fooWithIntsSuper.single().parameters.single().type.toTypeString(),
                 "java.util.List<? super java.lang.Integer>"
             )
 

@@ -1,0 +1,72 @@
+// Signature format: 6.0
+package com.android.tools.metalava.api.docplugin {
+
+  public interface AnnotationDocPlugin {
+    method public com.android.tools.metalava.api.docplugin.AnnotationDocSession createSession(com.android.tools.metalava.api.docplugin.DocPluginInitContext context);
+    method @InaccessibleFromKotlin public String getId();
+    method @InaccessibleFromKotlin public int getSpiVersion();
+    method @InaccessibleFromKotlin public java.util.Set<String> getSupportedAnnotations();
+    property public abstract String id;
+    property public abstract int spiVersion;
+    property public abstract java.util.Set<String> supportedAnnotations;
+  }
+
+  public interface AnnotationDocSession extends AutoCloseable {
+    method public default void close();
+    method public void process(com.android.tools.metalava.api.model.ApiAnnotation annotation, com.android.tools.metalava.api.model.ApiItem target, com.android.tools.metalava.api.docplugin.DocLookupContext context, com.android.tools.metalava.api.docplugin.DocOutputSink sink);
+  }
+
+  public interface DocLookupContext {
+    method public String apiVersionLabel(String apiVersion);
+    method public <T> T? bind(com.android.tools.metalava.api.model.ApiAnnotation annotation, com.android.tools.metalava.api.model.ApiItem target, Class<T> clazz);
+    method public com.android.tools.metalava.api.model.ApiClass? findClass(String qualifiedName);
+    method public default String ifFlag(String flagFieldRef, String thenDoc);
+    method public String ifFlag(String flagFieldRef, String thenDoc, String? elseDoc);
+    method public default String ifFlagBlock(String flagFieldRef, String thenTags);
+    method public String ifFlagBlock(String flagFieldRef, String thenTags, String? elseTags);
+    method public default String ifSurface(String surfaceName, String thenDoc);
+    method public String ifSurface(String surfaceName, String thenDoc, String? elseDoc);
+    method public boolean isFlagReverted(String flagName);
+    method public String linkToClass(com.android.tools.metalava.api.model.ApiItem from, String qualifiedClassName, String? label, kotlin.jvm.functions.Function0<String> onHidden);
+    method public default String linkToClass(com.android.tools.metalava.api.model.ApiItem from, String qualifiedClassName, kotlin.jvm.functions.Function0<String> onHidden);
+    method public String linkToField(com.android.tools.metalava.api.model.ApiItem from, com.android.tools.metalava.api.model.ApiField field, String? label, kotlin.jvm.functions.Function0<String> onHidden);
+    method public default String linkToField(com.android.tools.metalava.api.model.ApiItem from, com.android.tools.metalava.api.model.ApiField field, kotlin.jvm.functions.Function0<String> onHidden);
+    method public String linkToMethod(com.android.tools.metalava.api.model.ApiItem from, String qualifiedClassName, String methodName, java.util.List<String> erasedParameterTypes, String? label, kotlin.jvm.functions.Function0<String> onHidden);
+    method public default String linkToMethod(com.android.tools.metalava.api.model.ApiItem from, String qualifiedClassName, String methodName, java.util.List<String> erasedParameterTypes, kotlin.jvm.functions.Function0<String> onHidden);
+    method public String? permissionProtectionLevel(String permissionName);
+    method public void reportError(com.android.tools.metalava.api.model.ApiItem target, String message);
+    method public void reportWarning(com.android.tools.metalava.api.model.ApiItem target, String message);
+    method public com.android.tools.metalava.api.model.ApiClass? resolveClass(com.android.tools.metalava.api.model.ApiType type);
+    method public com.android.tools.metalava.api.model.ApiClass? resolveClass(String erasedName);
+    method public String unfinalizedApiVersionLabel();
+  }
+
+  public final class DocLookupContextKt {
+    method @KotlinOnly public static inline <reified T> T? bind(com.android.tools.metalava.api.docplugin.DocLookupContext, com.android.tools.metalava.api.model.ApiAnnotation annotation, com.android.tools.metalava.api.model.ApiItem target);
+  }
+
+  public interface DocOutputSink {
+    method public default void append(String doc);
+    method public void append(String doc, com.android.tools.metalava.api.docplugin.DocPlacement placement);
+  }
+
+  public enum DocPlacement {
+    enum_constant public static final com.android.tools.metalava.api.docplugin.DocPlacement MAIN;
+    enum_constant public static final com.android.tools.metalava.api.docplugin.DocPlacement RETURN;
+  }
+
+  public interface DocPluginInitContext {
+    method public java.io.File? fileOption(String key);
+    method public boolean hasManifest();
+    method public void reportConfigError(String message);
+    method public String? stringOption(String key);
+  }
+
+  public final class DocPluginSpi {
+    property public static int SPI_VERSION;
+    field public static final com.android.tools.metalava.api.docplugin.DocPluginSpi INSTANCE;
+    field public static final int SPI_VERSION = 1; // 0x1
+  }
+
+}
+

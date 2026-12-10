@@ -35,8 +35,10 @@ import org.junit.Test
 val SIGNATURE_FORMAT_OPTIONS_HELP = signatureFormatOptionsHelp(defaultFileFormat = FileFormat.V2)
 
 /** Get the [SignatureFormatOptions] when using [defaultFileFormat]. */
-fun signatureFormatOptionsHelp(defaultFileFormat: FileFormat) =
-    """
+fun signatureFormatOptionsHelp(defaultFileFormat: FileFormat? = FileFormat.V2): String {
+    val defaultSuffix =
+        if (defaultFileFormat != null) " (default: ${defaultFileFormat.specifier()})" else ""
+    return """
 Signature Format Output:
 
   Options controlling the format of the generated signature files.
@@ -47,8 +49,8 @@ Signature Format Output:
 
                                              A comma separated list of `<property>=<value>` assignments where
                                              `<property>` is one of the following:
+
                                              * `add-additional-overrides`
-                                             * `flagged-api-inheritance`
                                              * `java-record-classes`
                                              * `java-sealed-classes`
                                              * `normalize-abstract-modifier`
@@ -62,12 +64,12 @@ Signature Format Output:
                                              properties.
   --format <specifier>                       Specifies the output signature file format.
 
-                                             <specifier> - which has the following syntax:
+                                             `<specifier>` - which has the following syntax:
 
-                                             <version>[:<property>=<value>[,<property>=<value>]*]
+                                               <version>[:<property>=<value>[,<property>=<value>]*]
 
                                              See `metalava help signature-file-formats` for more help including a list
-                                             of the available `<version>`s and `<property>=<value>`s. (default: ${defaultFileFormat.specifier()})
+                                             of the available `<version>`s and `<property>=<value>`s.$defaultSuffix
   --use-same-format-as <file>                Specifies that the output format should be the same as the format used in
                                              the specified file. It is an error if the file does not exist. If the file
                                              is empty then this will behave as if it was not specified. If the file is
@@ -93,6 +95,7 @@ Signature Format Output:
                                              properties.
     """
         .trimIndent()
+}
 
 class SignatureFormatOptionsTest :
     BaseOptionGroupTest<SignatureFormatOptions>(
@@ -115,7 +118,7 @@ class SignatureFormatOptionsTest :
     fun `--use-same-format-as reads from a valid file and ignores --format`() {
         val path = source("api.txt", "// Signature format: 4.0\n").toFile()
         runTest("--use-same-format-as", path.path, "--format", "5.0") {
-            assertThat(options.fileFormat).isEqualTo(FileFormat.V4)
+            assertThat(options.compute().fileFormat).isEqualTo(FileFormat.V4)
         }
     }
 
@@ -123,7 +126,7 @@ class SignatureFormatOptionsTest :
     fun `--use-same-format-as ignores empty file and falls back to format`() {
         val path = source("api.txt", "").toFile()
         runTest("--use-same-format-as", path.path, "--format", "4.0") {
-            assertThat(options.fileFormat).isEqualTo(FileFormat.V4)
+            assertThat(options.compute().fileFormat).isEqualTo(FileFormat.V4)
         }
     }
 
@@ -136,7 +139,7 @@ class SignatureFormatOptionsTest :
             "--format-defaults",
             "overloaded-method-order=source"
         ) {
-            assertThat(options.fileFormat[OVERLOADED_METHOD_ORDER])
+            assertThat(options.compute().fileFormat[OVERLOADED_METHOD_ORDER])
                 .isEqualTo(FileFormat.OverloadedMethodOrder.SOURCE)
         }
     }
@@ -159,7 +162,7 @@ class SignatureFormatOptionsTest :
             assertThrows(ApiParseException::class.java) {
                 runTest("--use-same-format-as", path) {
                     // Get the file format as the file is only read when needed.
-                    options.fileFormat
+                    options.compute().fileFormat
                 }
             }
         assertEquals(
@@ -194,14 +197,14 @@ class SignatureFormatOptionsTest :
                     // - add-additional-overrides=yes
                 """
                     .trimIndent(),
-                options.fileFormat.header().trim()
+                options.compute().fileFormat.header().trim()
             )
         }
     }
 
     @Test
     fun `--format with no properties`() {
-        runTest("--format", "2.0") { assertEquals(FileFormat.V2, options.fileFormat) }
+        runTest("--format", "2.0") { assertEquals(FileFormat.V2, options.compute().fileFormat) }
     }
 
     @Test
@@ -209,7 +212,7 @@ class SignatureFormatOptionsTest :
         runTest("--format", "2.0", "--format-defaults", "overloaded-method-order=source") {
             assertEquals(
                 FileFormat.OverloadedMethodOrder.SOURCE,
-                options.fileFormat[OVERLOADED_METHOD_ORDER]
+                options.compute().fileFormat[OVERLOADED_METHOD_ORDER]
             )
         }
     }
@@ -217,7 +220,7 @@ class SignatureFormatOptionsTest :
     @Test
     fun `--format with no properties and --format-defaults add-additional-overrides=yes`() {
         runTest("--format", "2.0", "--format-defaults", "add-additional-overrides=yes") {
-            assertEquals(true, options.fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals(true, options.compute().fileFormat[ADD_ADDITIONAL_OVERRIDES])
         }
     }
 
@@ -228,7 +231,7 @@ class SignatureFormatOptionsTest :
                 FileFormat.V2.buildCopy {
                     this[OVERLOADED_METHOD_ORDER] = FileFormat.OverloadedMethodOrder.SIGNATURE
                 },
-                options.fileFormat
+                options.compute().fileFormat
             )
         }
     }
@@ -243,7 +246,7 @@ class SignatureFormatOptionsTest :
         ) {
             assertEquals(
                 FileFormat.OverloadedMethodOrder.SIGNATURE,
-                options.fileFormat[OVERLOADED_METHOD_ORDER]
+                options.compute().fileFormat[OVERLOADED_METHOD_ORDER]
             )
         }
     }
@@ -260,7 +263,7 @@ class SignatureFormatOptionsTest :
                     this[KOTLIN_STYLE_NULLS] = true
                     this[INCLUDE_DEFAULT_PARAMETER_VALUES] = true
                 },
-                options.fileFormat
+                options.compute().fileFormat
             )
         }
     }
@@ -273,7 +276,7 @@ class SignatureFormatOptionsTest :
         ) {
             assertEquals(
                 FileFormat.V2.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = true },
-                options.fileFormat
+                options.compute().fileFormat
             )
         }
     }
@@ -355,7 +358,7 @@ class SignatureFormatOptionsTest :
                     this[INCLUDE_DEFAULT_PARAMETER_VALUES] = true
                     this[MIGRATING] = "See b/295577788"
                 },
-                options.fileFormat
+                options.compute().fileFormat
             )
         }
     }
@@ -386,7 +389,7 @@ class SignatureFormatOptionsTest :
                     this[KOTLIN_STYLE_NULLS] = false
                     this[INCLUDE_DEFAULT_PARAMETER_VALUES] = false
                 },
-                options.fileFormat
+                options.compute().fileFormat
             )
         }
     }
@@ -404,7 +407,7 @@ class SignatureFormatOptionsTest :
                     this[INCLUDE_DEFAULT_PARAMETER_VALUES] = false
                     this[MIGRATING] = "See b/295577788"
                 },
-                options.fileFormat
+                options.compute().fileFormat
             )
         }
     }
@@ -440,7 +443,35 @@ class SignatureFormatOptionsTest :
                     // - include-default-parameter-values=no
                 """
                     .trimIndent(),
-                options.fileFormat.header().trim()
+                options.compute().fileFormat.header().trim()
+            )
+        }
+    }
+
+    @Test
+    fun `defaultFileFormat null uses fallback when no format option is specified`() {
+        runTest(
+            "--format-overrides",
+            "add-additional-overrides=yes",
+            optionGroup = SignatureFormatOptions(defaultFileFormat = null),
+        ) {
+            assertEquals(
+                FileFormat.V5.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = true },
+                options.compute().fileFormat { FileFormat.V5 },
+            )
+        }
+    }
+
+    @Test
+    fun `defaultFileFormat null prefers --format over fallback`() {
+        runTest(
+            "--format",
+            "2.0",
+            optionGroup = SignatureFormatOptions(defaultFileFormat = null),
+        ) {
+            assertEquals(
+                FileFormat.V2,
+                options.compute().fileFormat { error("fallback should not be invoked") },
             )
         }
     }

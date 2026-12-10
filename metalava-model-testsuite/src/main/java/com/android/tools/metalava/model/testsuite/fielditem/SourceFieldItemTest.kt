@@ -20,7 +20,6 @@ import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.model.value.asAny
-import com.android.tools.metalava.model.value.asInt
 import com.android.tools.metalava.testing.java
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -60,7 +59,7 @@ class SourceFieldItemTest : BaseModelTest() {
                     Double.POSITIVE_INFINITY,
                     61184.toChar(),
                 )
-            assertEquals(fieldValues, classItem.fields().map { it.constantValue?.asAny() })
+            assertEquals(fieldValues, classItem.fields.map { it.constantValue?.asAny() })
         }
     }
 
@@ -243,7 +242,6 @@ class SourceFieldItemTest : BaseModelTest() {
                 """
                     package test.pkg;
 
-                    /** @doconly Some docs here */
                     public class Test {
                         public static final int Field = 7;
                     }
@@ -260,8 +258,8 @@ class SourceFieldItemTest : BaseModelTest() {
             val duplicateField = fieldItem.duplicate(targetClassItem)
 
             assertEquals(
-                fieldItem.modifiers.getVisibilityLevel(),
-                duplicateField.modifiers.getVisibilityLevel(),
+                fieldItem.modifiers.visibilityLevel,
+                duplicateField.modifiers.visibilityLevel,
                 message = "duplicated visibilityLevel"
             )
             assertEquals(
@@ -269,7 +267,7 @@ class SourceFieldItemTest : BaseModelTest() {
                 fieldItem.modifiers.equivalentTo(fieldItem, duplicateField.modifiers),
                 message = "duplicated modifiers"
             )
-            assertEquals(fieldItem.type(), duplicateField.type(), message = "duplicated types")
+            assertEquals(fieldItem.type, duplicateField.type, message = "duplicated types")
             assertEquals(
                 fieldItem.constantValue,
                 duplicateField.constantValue,

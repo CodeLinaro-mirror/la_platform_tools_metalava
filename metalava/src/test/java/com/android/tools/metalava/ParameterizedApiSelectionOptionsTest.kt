@@ -77,11 +77,8 @@ class ParameterizedApiSelectionOptionsTest :
      * @param apiSurfacesConfigWithRules the [ApiSurfaceConfig] to use.
      * @param expectedMatcherState see [assertState].
      * @param expectedShowUnannotated see [assertState].
-     * @param expectedOptionSurfaceRules the expected option [ApiSurfaceRules] passed to
-     *   [ApiSurfaceSelector]. If set to `null` then this test will not be run for
-     *   [SurfaceRuleSource.OPTIONS_ONLY].
-     * @param expectedConfigSurfaceRules the expected config [ApiSurfaceRules] passed to
-     *   [ApiSurfaceSelector].
+     * @param expectedUnannotatedSurfaceName the expected name of the unannotated surface.
+     * @param expectedSurfaceRules the expected [ApiSurfaceRules] passed to [ApiSurfaceSelector].
      */
     private fun checkApiSurfaceSelectorState(
         surface: String,
@@ -89,12 +86,12 @@ class ParameterizedApiSelectionOptionsTest :
         apiSurfacesConfigWithRules: ApiSurfacesConfig,
         expectedMatcherState: String,
         expectedShowUnannotated: Boolean,
-        expectedOptionSurfaceRules: String?,
-        expectedConfigSurfaceRules: String,
+        expectedUnannotatedSurfaceName: String?,
+        expectedSurfaceRules: String,
     ) {
         // Ignore the test if it could not be replicated with options.
         if (surfaceRuleSource.useOptions) {
-            assumeTrue(ruleOptions != null && expectedOptionSurfaceRules != null)
+            assumeTrue(ruleOptions != null)
         }
 
         val apiSurfacesConfig =
@@ -104,10 +101,7 @@ class ParameterizedApiSelectionOptionsTest :
                 null
             }
 
-        val optionGroup =
-            ApiSelectionOptions(
-                apiSurfacesConfigProvider = { apiSurfacesConfig },
-            )
+        val optionGroup = ApiSelectionOptions()
         val combinedArgs = buildList {
             if (surfaceRuleSource.useConfig) {
                 add(ARG_API_SURFACE)
@@ -118,25 +112,27 @@ class ParameterizedApiSelectionOptionsTest :
             }
         }
         runTest(args = combinedArgs.toTypedArray(), optionGroup = optionGroup) {
-            val selector = options.apiSurfaceSelector
+            val computedOptions = options.compute(apiSurfacesConfig)
+            val selector = computedOptions.apiSurfaceSelector
             selector.assertState(
                 expectedMatcherState = expectedMatcherState,
                 expectedShowUnannotated = expectedShowUnannotated,
+                expectedUnannotatedSurfaceName = expectedUnannotatedSurfaceName,
             )
 
             if (surfaceRuleSource.useOptions) {
-                val rules = options.createApiSurfaceRulesFromOptions()
+                val rules = computedOptions.createApiSurfaceRulesFromOptions()
                 assertEquals(
-                    expectedOptionSurfaceRules!!.trimIndent(),
+                    expectedSurfaceRules.trimIndent(),
                     rules.toString(),
                     message = "ApiSurfaceRules from options"
                 )
             }
 
             if (surfaceRuleSource.useConfig) {
-                val rules = options.createApiSurfaceRulesFromConfig()
+                val rules = computedOptions.createApiSurfaceRulesFromConfig()
                 assertEquals(
-                    expectedConfigSurfaceRules.trimIndent(),
+                    expectedSurfaceRules.trimIndent(),
                     rules.toString(),
                     message = "ApiSurfaceRules from config"
                 )
@@ -145,9 +141,9 @@ class ParameterizedApiSelectionOptionsTest :
     }
 
     @Test
-    fun `Test configuring api surface rules - public`() {
+    fun `Test configuring api surface rules - main`() {
         checkApiSurfaceSelectorState(
-            surface = "public",
+            surface = "main",
             ruleOptions =
                 listOf(
                     ARG_HIDE_ANNOTATION,
@@ -158,7 +154,7 @@ class ParameterizedApiSelectionOptionsTest :
                     apiSurfaceList =
                         listOf(
                             ApiSurfaceConfig(
-                                name = "public",
+                                name = "main",
                                 selectionCriteria =
                                     SelectionCriteriaConfig(
                                         unannotated = EffectConfig.SHOW,
@@ -178,25 +174,17 @@ class ParameterizedApiSelectionOptionsTest :
                     AnnotationMatcher(
                         android.annotation.Hide -> {
                             Entry(
-                                result: HIDE
+                                result: SurfaceAnnotationData(surface=ApiSurface(main), effect=HIDE, recursive=true)
                             )
                         }
                     )
                 """,
             expectedShowUnannotated = true,
-            expectedOptionSurfaceRules =
+            expectedUnannotatedSurfaceName = "main",
+            expectedSurfaceRules =
                 """
                     ApiSurfaceRules(
                         main -> {
-                            SelectUnannotated
-                            SelectAnnotated(annotationPattern=android.annotation.Hide, effect=HIDE, recursive=true)
-                        }
-                    )
-                """,
-            expectedConfigSurfaceRules =
-                """
-                    ApiSurfaceRules(
-                        public -> {
                             SelectUnannotated
                             SelectAnnotated(annotationPattern=android.annotation.Hide, effect=HIDE, recursive=true)
                         }
@@ -206,9 +194,9 @@ class ParameterizedApiSelectionOptionsTest :
     }
 
     @Test
-    fun `Test configuring api surface rules - public plus other`() {
+    fun `Test configuring api surface rules - main plus other`() {
         checkApiSurfaceSelectorState(
-            surface = "public",
+            surface = "main",
             ruleOptions =
                 listOf(
                     ARG_HIDE_ANNOTATION,
@@ -222,7 +210,7 @@ class ParameterizedApiSelectionOptionsTest :
                     apiSurfaceList =
                         listOf(
                             ApiSurfaceConfig(
-                                name = "public",
+                                name = "main",
                                 selectionCriteria =
                                     SelectionCriteriaConfig(
                                         unannotated = EffectConfig.SHOW,
@@ -245,31 +233,22 @@ class ParameterizedApiSelectionOptionsTest :
                     AnnotationMatcher(
                         android.annotation.Hide -> {
                             Entry(
-                                result: HIDE
+                                result: SurfaceAnnotationData(surface=ApiSurface(main), effect=HIDE, recursive=true)
                             )
                         }
                         android.annotation.OtherApi -> {
                             Entry(
-                                result: SHOW
+                                result: SurfaceAnnotationData(surface=ApiSurface(main), effect=SHOW, recursive=true)
                             )
                         }
                     )
                 """,
             expectedShowUnannotated = true,
-            expectedOptionSurfaceRules =
+            expectedUnannotatedSurfaceName = "main",
+            expectedSurfaceRules =
                 """
                     ApiSurfaceRules(
                         main -> {
-                            SelectUnannotated
-                            SelectAnnotated(annotationPattern=android.annotation.Hide, effect=HIDE, recursive=true)
-                            SelectAnnotated(annotationPattern=android.annotation.OtherApi, effect=SHOW, recursive=true)
-                        }
-                    )
-                """,
-            expectedConfigSurfaceRules =
-                """
-                    ApiSurfaceRules(
-                        public -> {
                             SelectUnannotated
                             SelectAnnotated(annotationPattern=android.annotation.Hide, effect=HIDE, recursive=true)
                             SelectAnnotated(annotationPattern=android.annotation.OtherApi, effect=SHOW, recursive=true)
@@ -280,9 +259,9 @@ class ParameterizedApiSelectionOptionsTest :
     }
 
     @Test
-    fun `Test configuring api surface rules - system`() {
+    fun `Test configuring api surface rules - main extending base`() {
         checkApiSurfaceSelectorState(
-            surface = "system",
+            surface = "main",
             ruleOptions =
                 listOf(
                     ARG_HIDE_ANNOTATION,
@@ -295,7 +274,7 @@ class ParameterizedApiSelectionOptionsTest :
                     apiSurfaceList =
                         listOf(
                             ApiSurfaceConfig(
-                                name = "public",
+                                name = "base",
                                 selectionCriteria =
                                     SelectionCriteriaConfig(
                                         unannotated = EffectConfig.SHOW,
@@ -309,8 +288,8 @@ class ParameterizedApiSelectionOptionsTest :
                                     ),
                             ),
                             ApiSurfaceConfig(
-                                name = "system",
-                                extends = "public",
+                                name = "main",
+                                extends = "base",
                                 selectionCriteria =
                                     SelectionCriteriaConfig(
                                         annotationRules =
@@ -329,19 +308,20 @@ class ParameterizedApiSelectionOptionsTest :
                     AnnotationMatcher(
                         android.annotation.Hide -> {
                             Entry(
-                                result: HIDE
+                                result: SurfaceAnnotationData(surface=ApiSurface(base), effect=HIDE, recursive=true)
                             )
                         }
                         android.annotation.SystemApi -> {
                             Entry(
                                 client=android.annotation.SystemApi.Client.PRIVILEGED_APPS
-                                result: SHOW
+                                result: SurfaceAnnotationData(surface=ApiSurface(main), effect=SHOW, recursive=true)
                             )
                         }
                     )
                 """,
             expectedShowUnannotated = false,
-            expectedOptionSurfaceRules =
+            expectedUnannotatedSurfaceName = "base",
+            expectedSurfaceRules =
                 """
                     ApiSurfaceRules(
                         base -> {
@@ -353,25 +333,13 @@ class ParameterizedApiSelectionOptionsTest :
                         }
                     )
                 """,
-            expectedConfigSurfaceRules =
-                """
-                    ApiSurfaceRules(
-                        public -> {
-                            SelectUnannotated
-                            SelectAnnotated(annotationPattern=android.annotation.Hide, effect=HIDE, recursive=true)
-                        }
-                        system -> {
-                            SelectAnnotated(annotationPattern=android.annotation.SystemApi(client=android.annotation.SystemApi.Client.PRIVILEGED_APPS), effect=SHOW, recursive=true)
-                        }
-                    )
-                """,
         )
     }
 
     @Test
-    fun `Test configuring api surface rules - module-lib`() {
+    fun `Test configuring api surface rules - extra`() {
         checkApiSurfaceSelectorState(
-            surface = "module-lib",
+            surface = "extra",
             // Is not supported using command line options.
             ruleOptions = null,
             apiSurfacesConfigWithRules =
@@ -379,7 +347,7 @@ class ParameterizedApiSelectionOptionsTest :
                     apiSurfaceList =
                         listOf(
                             ApiSurfaceConfig(
-                                name = "public",
+                                name = "base",
                                 selectionCriteria =
                                     SelectionCriteriaConfig(
                                         unannotated = EffectConfig.SHOW,
@@ -393,8 +361,8 @@ class ParameterizedApiSelectionOptionsTest :
                                     ),
                             ),
                             ApiSurfaceConfig(
-                                name = "system",
-                                extends = "public",
+                                name = "main",
+                                extends = "base",
                                 selectionCriteria =
                                     SelectionCriteriaConfig(
                                         annotationRules =
@@ -407,8 +375,8 @@ class ParameterizedApiSelectionOptionsTest :
                                     ),
                             ),
                             ApiSurfaceConfig(
-                                name = "module-lib",
-                                extends = "system",
+                                name = "extra",
+                                extends = "main",
                                 selectionCriteria =
                                     SelectionCriteriaConfig(
                                         annotationRules =
@@ -427,35 +395,34 @@ class ParameterizedApiSelectionOptionsTest :
                     AnnotationMatcher(
                         android.annotation.Hide -> {
                             Entry(
-                                result: HIDE
+                                result: SurfaceAnnotationData(surface=ApiSurface(base), effect=HIDE, recursive=true)
                             )
                         }
                         android.annotation.SystemApi -> {
                             Entry(
                                 client=android.annotation.SystemApi.Client.MODULE_LIBRARIES
-                                result: SHOW
+                                result: SurfaceAnnotationData(surface=ApiSurface(extra), effect=SHOW, recursive=true)
                             )
                             Entry(
                                 client=android.annotation.SystemApi.Client.PRIVILEGED_APPS
-                                result: SHOW_FOR_STUBS
+                                result: SurfaceAnnotationData(surface=ApiSurface(main), effect=SHOW, recursive=true)
                             )
                         }
                     )
                 """,
             expectedShowUnannotated = false,
-            // Is not supported using command line options.
-            expectedOptionSurfaceRules = null,
-            expectedConfigSurfaceRules =
+            expectedUnannotatedSurfaceName = "base",
+            expectedSurfaceRules =
                 """
                     ApiSurfaceRules(
-                        public -> {
+                        base -> {
                             SelectUnannotated
                             SelectAnnotated(annotationPattern=android.annotation.Hide, effect=HIDE, recursive=true)
                         }
-                        system -> {
+                        main -> {
                             SelectAnnotated(annotationPattern=android.annotation.SystemApi(client=android.annotation.SystemApi.Client.PRIVILEGED_APPS), effect=SHOW, recursive=true)
                         }
-                        module-lib -> {
+                        extra -> {
                             SelectAnnotated(annotationPattern=android.annotation.SystemApi(client=android.annotation.SystemApi.Client.MODULE_LIBRARIES), effect=SHOW, recursive=true)
                         }
                     )
@@ -466,7 +433,7 @@ class ParameterizedApiSelectionOptionsTest :
     @Test
     fun `Test configuring api surface rules - non-recursive`() {
         checkApiSurfaceSelectorState(
-            surface = "system",
+            surface = "main",
             // Is not supported using command line options.
             ruleOptions = null,
             apiSurfacesConfigWithRules =
@@ -474,7 +441,7 @@ class ParameterizedApiSelectionOptionsTest :
                     apiSurfaceList =
                         listOf(
                             ApiSurfaceConfig(
-                                name = "public",
+                                name = "base",
                                 selectionCriteria =
                                     SelectionCriteriaConfig(
                                         unannotated = EffectConfig.SHOW,
@@ -488,8 +455,8 @@ class ParameterizedApiSelectionOptionsTest :
                                     ),
                             ),
                             ApiSurfaceConfig(
-                                name = "system",
-                                extends = "public",
+                                name = "main",
+                                extends = "base",
                                 selectionCriteria =
                                     SelectionCriteriaConfig(
                                         annotationRules =
@@ -509,28 +476,27 @@ class ParameterizedApiSelectionOptionsTest :
                     AnnotationMatcher(
                         android.annotation.Hide -> {
                             Entry(
-                                result: HIDE
+                                result: SurfaceAnnotationData(surface=ApiSurface(base), effect=HIDE, recursive=true)
                             )
                         }
                         android.annotation.SystemApi -> {
                             Entry(
                                 client=android.annotation.SystemApi.Client.PRIVILEGED_APPS
-                                result: SHOW_SINGLE
+                                result: SurfaceAnnotationData(surface=ApiSurface(main), effect=SHOW, recursive=false)
                             )
                         }
                     )
                 """,
             expectedShowUnannotated = false,
-            // Is not supported using command line options.
-            expectedOptionSurfaceRules = null,
-            expectedConfigSurfaceRules =
+            expectedUnannotatedSurfaceName = "base",
+            expectedSurfaceRules =
                 """
                     ApiSurfaceRules(
-                        public -> {
+                        base -> {
                             SelectUnannotated
                             SelectAnnotated(annotationPattern=android.annotation.Hide, effect=HIDE, recursive=true)
                         }
-                        system -> {
+                        main -> {
                             SelectAnnotated(annotationPattern=android.annotation.SystemApi(client=android.annotation.SystemApi.Client.PRIVILEGED_APPS), effect=SHOW, recursive=false)
                         }
                     )

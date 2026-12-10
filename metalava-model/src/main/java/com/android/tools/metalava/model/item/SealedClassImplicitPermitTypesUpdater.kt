@@ -83,9 +83,9 @@ private constructor(
             return
         }
 
-        classItem.superClassType()?.let { processPossibleSealedClassType(it, classItem) }
+        classItem.superClassType?.let { processPossibleSealedClassType(it, classItem) }
 
-        for (interfaceType in classItem.interfaceTypes()) {
+        for (interfaceType in classItem.interfaceTypes) {
             processPossibleSealedClassType(interfaceType, classItem)
         }
     }
@@ -109,13 +109,17 @@ private constructor(
 
         // If the class item is not a sealed class then there is nothing to do so return
         // immediately.
-        if (!classItem.modifiers.isSealed()) return
+        if (!classItem.modifiers.isSealed) return
 
         // If the sealed class has an empty list of permit types then keep track of its actual
         // subclasses.
         if (classItem.permitTypes.isEmpty()) {
             val permits = classToPermits.computeIfAbsent(classItem) { mutableListOf() }
-            permits.add(subClassItem.type().substitute(arguments = emptyList()))
+
+            // Per JLS 8.1.6, `permits` clauses contain only non-parameterized class names, so
+            // erase both the subclass's own type arguments and any enclosing outer-class type
+            // arguments.
+            permits.add(subClassItem.type.asErasedType())
         }
     }
 

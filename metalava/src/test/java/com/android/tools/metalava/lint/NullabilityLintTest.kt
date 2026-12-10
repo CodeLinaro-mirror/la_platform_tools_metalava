@@ -17,11 +17,14 @@
 package com.android.tools.metalava.lint
 
 import com.android.tools.metalava.DriverTest
+import com.android.tools.metalava.KnownApiSurface
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.libcoreNonNullSource
 import com.android.tools.metalava.libcoreNullableSource
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.nonNullSource
+import com.android.tools.metalava.suppressLintSource
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
@@ -82,7 +85,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.ENUM,
+                    ApiLintIssues.ENUM,
                 ),
             sourceFiles =
                 arrayOf(
@@ -115,7 +118,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.STATIC_UTILS,
+                    ApiLintIssues.STATIC_UTILS,
                 ),
             sourceFiles =
                 arrayOf(
@@ -149,7 +152,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.ARRAY_RETURN,
+                    ApiLintIssues.ARRAY_RETURN,
                 ),
             expectedIssues =
                 """
@@ -210,7 +213,8 @@ class NullabilityLintTest : DriverTest() {
                     """
                     ),
                     KnownSourceFiles.androidxNullableJavaSource,
-                    KnownSourceFiles.androidxNonNullJavaSource
+                    KnownSourceFiles.androidxNonNullJavaSource,
+                    suppressLintSource,
                 )
         )
     }
@@ -261,7 +265,7 @@ class NullabilityLintTest : DriverTest() {
                 ),
             extraArguments =
                 hiddenIssues(
-                    Issues.INHERIT_CHANGES_SIGNATURE,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
                 ),
         )
     }
@@ -549,6 +553,7 @@ class NullabilityLintTest : DriverTest() {
     @Test
     fun `Nullability overrides in unbounded generics - Object to generic and back`() {
         check(
+            includeAndroidJar = true,
             apiLint = "",
             expectedIssues =
                 "src/test/pkg/ArrayMap.java:11: error: Invalid nullability on type java.lang.Object in parameter `key` in method `get`. Parameter in method override cannot use a non-null type when the corresponding type from the super method is nullable. [InvalidNullabilityOverride]",
@@ -677,7 +682,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "",
             extraArguments =
                 errorIssues(
-                    Issues.MISSING_INNER_NULLABILITY,
+                    ApiLintIssues.MISSING_INNER_NULLABILITY,
                 ),
             expectedIssues =
                 """
@@ -714,7 +719,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "",
             extraArguments =
                 hiddenIssues(
-                    Issues.NULLABLE_COLLECTION_ELEMENT,
+                    ApiLintIssues.NULLABLE_COLLECTION_ELEMENT,
                 ),
             expectedIssues =
                 """
@@ -759,7 +764,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "",
             extraArguments =
                 hiddenIssues(
-                    Issues.NULLABLE_COLLECTION_ELEMENT,
+                    ApiLintIssues.NULLABLE_COLLECTION_ELEMENT,
                 ),
             sourceFiles =
                 arrayOf(
@@ -787,6 +792,47 @@ class NullabilityLintTest : DriverTest() {
                     libcoreNonNullSource,
                     libcoreNullableSource,
                 )
+        )
+    }
+
+    @Test
+    fun `Test overriding method marked with @Hide is checked for nullability`() {
+        check(
+            apiLint = "",
+            expectedIssues =
+                """
+                    src/test/pkg/Sub.java:8: error: Attempting to hide method test.pkg.Sub.method(String) which overrides method test.pkg.Base.method(String) which is already part of the API [HidingApiMethodOverride]
+                    src/test/pkg/Sub.java:8: error: Missing nullability on parameter `str` in method `method` [MissingNullability]
+                """,
+            apiSurface = KnownApiSurface.PUBLIC,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.NonNull;
+
+                            public class Base {
+                                public void method(@NonNull String str) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.Hide;
+
+                            public class Sub extends Base {
+                                @Override
+                                @Hide
+                                public void method(String str) {}
+                            }
+                        """
+                    ),
+                    nonNullSource,
+                ),
         )
     }
 }

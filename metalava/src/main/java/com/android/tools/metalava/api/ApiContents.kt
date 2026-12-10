@@ -20,30 +20,30 @@ import com.android.tools.metalava.model.BaseItemVisitor
 import com.android.tools.metalava.model.BaseTypeVisitor
 import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.EmittedOnlyPredicate
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.Item
+import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TargetLanguageSet
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeParameterList
 import com.android.tools.metalava.model.VariableTypeItem
-import com.android.tools.metalava.model.visitors.ApiPredicate
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.model.api.surface.ApiReferenceStrategy
+import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
+import com.android.tools.metalava.model.api.surface.ReferenceKind
 
 /** Determines all the [ClassItem]s that are part of the API. */
 internal class ApiContents(
     private val codebase: Codebase,
-    apiPredicateConfig: ApiPredicate.Config,
 ) :
     BaseItemVisitor(
-        // Preserve class nesting as otherwise this requires that PackageItem visit method is called
-        // to flatten the classes. This does not visit packages because that could cause
-        // ConcurrentModificationException issues as this may cause additional ClassItems to be
-        // added to
-        // the PackageItem that is being visited.
+        // Preserve class nesting so that visiting a top-level ClassItem also visits its nested
+        // classes, and skipping an outer class skips its nested classes.
         preserveClassNesting = true,
 
         // Parameter items are already visited by [visitCallable].
@@ -52,18 +52,36 @@ internal class ApiContents(
     private val reporter = codebase.reporter
 
     /**
+     * The [ApiReferenceStrategy] used to check whether items and referenced classes are valid code
+     * references in the target API surface.
+     */
+    private val referenceStrategy = codebase.apiSurfaces.referenceStrategy
+
+    /**
      * The set of [ClassItem]s that are part of the API.
      *
      * Populated by [computeTransitiveClosure].
      */
     private val notStrippable = HashSet<ClassItem>(5000)
 
-    /** The filter that determines which [SelectableItem]s are included in the API. */
+    /**
+     * The filter that determines which [SelectableItem]s are included in the API.
+     *
+     * This is constructed from predicates in order from quickest to slowest to avoid calling the
+     * slower predicates unnecessarily.
+     */
     private val filter =
-        ApiPredicate(config = apiPredicateConfig.copy(ignoreShown = true)).and { selectableItem ->
+        // Only consider items that are emitted in the codebase as part of the API.
+        EmittedOnlyPredicate
             // Don't consider references from elements that only exist in bytecode.
-            selectableItem.targetLanguages != TargetLanguageSet.BYTECODE_ONLY
-        }
+            .and { selectableItem ->
+                selectableItem.targetLanguages != TargetLanguageSet.BYTECODE_ONLY
+            }
+            // Only include items that are valid code references in the target API surface (or any
+            // of its base surfaces), excluding hidden, removed, and `@DocOnly` items.
+            .and { selectableItem ->
+                referenceStrategy.isValidReference(null, selectableItem, ReferenceKind.CODE)
+            }
 
     /**
      * Computes the transitive closure of the API surface.
@@ -74,12 +92,8 @@ internal class ApiContents(
      * classes that were visited.
      */
     private fun computeTransitiveClosure(): Set<ClassItem> {
-        // Create a list containing all top level classes to avoid a ConcurrentModificationException
-        // when visiting.
-        val allTopLevelClasses = codebase.getPackages().allTopLevelClasses().toList()
-
-        // Iterate over the list of classes.
-        for (classItem in allTopLevelClasses) {
+        // Iterate over all the top level classes.
+        for (classItem in codebase.getPackages().allTopLevelClasses()) {
             // Check the class reference.
             classItem.accept(this)
         }
@@ -92,14 +106,12 @@ internal class ApiContents(
      * Override to ensure that when an outer class is skipped then its nested classes are not
      * visited.
      */
-    override fun skip(item: Item): Boolean {
-        if (item is ClassItem) {
-            // If a class is not public or protected, hidden, or not marked for emitting then it
-            // not part of the API and neither are its nested classes.
-            if (!item.isApiCandidate() || !item.emit) return true
-        }
+    override fun visit(cls: ClassItem) {
+        // If a class is not public or protected, hidden, or not marked for emitting then it is not
+        // part of the API and neither are its nested classes.
+        if (!cls.isApiCandidate() || !cls.emit) return
 
-        return false
+        super.visit(cls)
     }
 
     /**
@@ -108,11 +120,10 @@ internal class ApiContents(
      * This is called both for top-level classes and nested classes.
      */
     override fun visitClass(cls: ClassItem) {
-        val containingClass = cls.containingClass()
-        if (containingClass == null) {
-            checkClassReferences(cls, cls, "self")
-        } else {
-            checkClassReferences(cls, containingClass, "as nested class")
+        checkClassReferences(cls, cls, "self")
+        val effectiveCls = (cls.selectedApi.revertItem as? ClassItem) ?: cls
+        if (effectiveCls.classKind == ClassKind.TYPEALIAS) {
+            checkTypeReferences(effectiveCls.aliasedType, cls, "aliased type")
         }
     }
 
@@ -128,12 +139,14 @@ internal class ApiContents(
         }
 
         // Report issues before checking to see if this class has been visited before so that it
-        // will report all references to the hidden class.
-        if (cl.isHiddenOrRemoved() || cl.isPackagePrivate && !cl.isApiCandidate()) {
+        // will report all references to the unavailable class (e.g. hidden, not public, removed, or
+        // `@DocOnly`).
+        val result = referenceStrategy.checkReference(from, cl, ReferenceKind.CODE)
+        if (result is ReferenceCheckResult.Invalid) {
             reporter.report(
-                Issues.REFERENCES_HIDDEN,
+                ApiAnalysisIssues.REFERENCES_HIDDEN,
                 from,
-                "Class ${cl.qualifiedName()} is ${if (cl.isHiddenOrRemoved()) "hidden" else "not public"} but was referenced ($usage) from public ${from.describe()}"
+                "Class ${cl.qualifiedName} is ${result.reasonLabel} but was referenced ($usage) from public ${from.describe()}"
             )
         }
 
@@ -146,54 +159,78 @@ internal class ApiContents(
         // This is not needed for classes checked directly from [computeTransitiveClosure] as that
         // always starts with the outermost class. This is needed for type references to nested
         // source classes that are found on the source path.
-        val containingClass = cl.containingClass()
+        val containingClass = cl.containingClass
         if (containingClass != null) {
             checkClassReferences(containingClass, cl, "as containing class")
         }
 
-        // Check this class's type parameters.
-        checkTypeParameterListReferences(cl.typeParameterList, cl)
+        val effectiveCl = (cl.selectedApi.revertItem as? ClassItem) ?: cl
 
-        // Check super type references.
-        // TODO: Consider using val superClass = cl.filteredSuperclass(filter)
-        val allSuperItems = cl.allInterfaces().toMutableSet()
-        val directSuperItems = cl.interfaceTypes().map { it.qualifiedName }.toMutableSet()
-        cl.superClass()?.let { superClass ->
+        // Check this class's effective type parameters.
+        checkTypeParameterListReferences(effectiveCl.typeParameterList, cl)
+
+        // Check effective super type references.
+        val allSuperItems = cl.effectiveAllInterfaces().toMutableSet()
+        val directSuperItems = cl.effectiveInterfaceTypes().map { it.qualifiedName }.toMutableSet()
+        cl.effectiveSuperClass()?.let { superClass ->
             allSuperItems.add(superClass)
-            directSuperItems.add(superClass.qualifiedName())
+            directSuperItems.add(superClass.qualifiedName)
         }
 
         for (superItem in allSuperItems) {
-            // allInterfaces includes cl itself if cl is an interface
-            if (superItem.isHiddenOrRemoved() && superItem != cl) {
+            // allInterfaces includes cl itself if cl is an interface.
+            if (superItem == cl) {
+                continue
+            }
+            // java.lang.Object is the implicit superclass of all classes and is never unavailable.
+            if (superItem.isJavaLangObject()) {
+                continue
+            }
+
+            // Implicit super types of annotations and enums are never unavailable.
+            val implicitSuperType =
+                when (val classKind = effectiveCl.classKind) {
+                    ClassKind.ANNOTATION_TYPE -> classKind.implicitInterfaceType
+                    ClassKind.ENUM -> classKind.implicitSuperClassType
+                    else -> null
+                }
+            if (superItem.qualifiedName == implicitSuperType?.qualifiedName) {
+                continue
+            }
+
+            // Check whether `superItem` is a valid code reference from `cl` in the target API
+            // surface (excluding hidden, removed, or `@DocOnly` superclasses/interfaces).
+            if (
+                !referenceStrategy.isValidReference(cl, superItem, ReferenceKind.CODE) &&
+                    (superItem.modifiers.isPublic || superItem.modifiers.isProtected)
+            ) {
                 // cl is a public class declared as extending a hidden superclass or implementing
-                // a hidden interface.
-                // this is not a desired practice, but it's happened, so we deal
+                // a hidden interface. This is not a desired practice, but it's happened, so we deal
                 // with it by finding the first super class which passes checkLevel for purposes of
                 // generating the doc & stub information, and proceeding normally.
                 if (
                     // Make sure the parent element is either the superclass or an interface
                     // that cl is implementing directly (as opposed to indirectly via parent class)
-                    superItem.qualifiedName() in directSuperItems
+                    superItem.qualifiedName in directSuperItems
                 ) {
                     reporter.report(
-                        Issues.HIDDEN_SUPERCLASS,
+                        ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                         cl,
                         "Public class " +
-                            cl.qualifiedName() +
+                            cl.qualifiedName +
                             " stripped of unavailable superclass " +
-                            superItem.qualifiedName()
+                            superItem.qualifiedName
                     )
                 }
             } else {
                 if (superItem.isPrivate && superItem.origin != ClassOrigin.CLASS_PATH) {
                     reporter.report(
-                        Issues.PRIVATE_SUPERCLASS,
+                        ApiAnalysisIssues.PRIVATE_SUPERCLASS,
                         cl,
                         "Public class " +
-                            cl.qualifiedName() +
+                            cl.qualifiedName +
                             " extends private class " +
-                            superItem.qualifiedName()
+                            superItem.qualifiedName
                     )
                 }
             }
@@ -205,7 +242,26 @@ internal class ApiContents(
         if (!filter.test(field)) {
             return
         }
-        checkTypeReferences(field.type(), field, "in field type")
+        val effectiveField = (field.selectedApi.revertItem as? FieldItem) ?: field
+        checkTypeReferences(effectiveField.type, field, "in field type")
+    }
+
+    /**
+     * Check all the references from [property] to [ClassItem]s when the property is not already
+     * covered by a getter method or backing field (e.g. in non-JVM multiplatform source sets or for
+     * Kotlin properties with inline value class types).
+     */
+    override fun visitProperty(property: PropertyItem) {
+        if (property.getter != null || property.backingField != null) {
+            return
+        }
+        if (!filter.test(property)) {
+            return
+        }
+        val effectiveProperty = (property.selectedApi.revertItem as? PropertyItem) ?: property
+        checkTypeParameterListReferences(effectiveProperty.typeParameterList, property)
+        effectiveProperty.receiver?.let { checkTypeReferences(it, property, "in receiver type") }
+        checkTypeReferences(effectiveProperty.type, property, "in property type")
     }
 
     /** Check all the references from [callable] to [ClassItem]s. */
@@ -213,19 +269,22 @@ internal class ApiContents(
         if (!filter.test(callable)) {
             return
         }
-        checkTypeParameterListReferences(callable.typeParameterList, callable)
-        for (parameter in callable.parameters()) {
-            checkTypeReferences(parameter.type(), parameter, "in parameter type")
+        val effectiveCallable = (callable.selectedApi.revertItem as? CallableItem) ?: callable
+        checkTypeParameterListReferences(effectiveCallable.typeParameterList, callable)
+        val sourceParameters = callable.parameters
+        for ((index, parameter) in effectiveCallable.parameters.withIndex()) {
+            val context = sourceParameters.getOrNull(index) ?: callable
+            checkTypeReferences(parameter.type, context, "in parameter type")
         }
-        for (thrown in callable.throwsTypes()) {
+        for (thrown in effectiveCallable.throwsTypes) {
             if (thrown is VariableTypeItem) continue
             val classItem = thrown.asErasedClass(codebase) ?: continue
             checkClassReferences(classItem, callable, "as exception")
         }
         // Constructor return types are the containing class which has already been checked so there
         // is no point in checking that.
-        if (!callable.isConstructor()) {
-            checkTypeReferences(callable.returnType(), callable, "in return type")
+        if (!effectiveCallable.isConstructor) {
+            checkTypeReferences(effectiveCallable.returnType, callable, "in return type")
         }
     }
 
@@ -235,7 +294,7 @@ internal class ApiContents(
         from: Item,
     ) {
         for (typeParameter in typeParameterList) {
-            for (bound in typeParameter.typeBounds()) {
+            for (bound in typeParameter.typeBounds) {
                 checkTypeReferences(bound, from, "as type parameter")
             }
         }
@@ -261,14 +320,17 @@ internal class ApiContents(
         /** Compute the set of [ClassItem]s that are in the API. */
         fun computeContents(
             codebase: Codebase,
-            apiPredicateConfig: ApiPredicate.Config,
         ): Set<ClassItem> {
-            val apiContents = ApiContents(codebase, apiPredicateConfig)
+            val apiContents = ApiContents(codebase)
             return apiContents.computeTransitiveClosure()
         }
     }
 }
 
-/** Returns true if this item is public or protected and so a candidate for inclusion in an API. */
+/**
+ * Returns true if this item is public or protected and is a valid [ReferenceKind.CODE] reference in
+ * the target API surface, making it a candidate for inclusion in an API.
+ */
 internal fun SelectableItem.isApiCandidate() =
-    !isHiddenOrRemoved() && (modifiers.isPublic() || modifiers.isProtected())
+    codebase.apiSurfaces.referenceStrategy.isValidReference(null, this, ReferenceKind.CODE) &&
+        (modifiers.isPublic || modifiers.isProtected)

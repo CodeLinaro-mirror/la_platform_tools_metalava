@@ -33,8 +33,6 @@ import com.android.tools.metalava.model.text.CustomizableProperty.Companion.NORM
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.STRIP_JAVA_LANG_PREFIX
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.TYPE_ARGUMENT_SPACING
 import com.android.tools.metalava.model.text.FileFormat.TypeArgumentSpacing
-import com.android.tools.metalava.model.value.asString
-import com.android.tools.metalava.model.visitors.ApiFilters
 import com.google.common.truth.Truth.assertThat
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -114,9 +112,8 @@ class SignatureInputOutputTest : Assertions {
             createCodebaseFragmentForSignatureFile(
                 codebase,
                 fileFormat = fileFormat,
-                apiFilters = ApiFilters.ALL,
-                preFiltered = true,
-                showUnannotated = false,
+                // Pre-filtered so does not need any filters.
+                apiFilters = null,
             )
 
         val fragment = codebaseKind.transformFragment(baseFragment)
@@ -153,9 +150,9 @@ class SignatureInputOutputTest : Assertions {
 
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.constructors()).hasSize(1)
-            val ctor = foo.constructors().single()
-            assertThat(ctor.parameters()).isEmpty()
+            assertThat(foo.constructors).hasSize(1)
+            val ctor = foo.constructors.single()
+            assertThat(ctor.parameters).isEmpty()
         }
     }
 
@@ -171,12 +168,12 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.properties()).hasSize(1)
+            assertThat(foo.properties).hasSize(1)
 
-            val prop = foo.properties().single()
-            assertThat(prop.name()).isEqualTo("foo")
-            assertThat(prop.type().isString()).isTrue()
-            assertThat(prop.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
+            val prop = foo.properties.single()
+            assertThat(prop.name).isEqualTo("foo")
+            assertThat(prop.type.isString()).isTrue()
+            assertThat(prop.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
         }
     }
 
@@ -192,12 +189,12 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.fields()).hasSize(1)
+            assertThat(foo.fields).hasSize(1)
 
-            val field = foo.fields().single()
-            assertThat(field.name()).isEqualTo("foo")
-            assertThat(field.type().isString()).isTrue()
-            assertThat(field.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PROTECTED)
+            val field = foo.fields.single()
+            assertThat(field.name).isEqualTo("foo")
+            assertThat(field.type.isString()).isTrue()
+            assertThat(field.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PROTECTED)
             assertThat(field.constantValue).isNull()
         }
     }
@@ -214,13 +211,13 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.fields()).hasSize(1)
+            assertThat(foo.fields).hasSize(1)
 
-            val field = foo.fields().single()
-            assertThat(field.name()).isEqualTo("foo")
-            assertThat(field.type().isString()).isTrue()
-            assertThat(field.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
-            assertThat(field.modifiers.isStatic()).isTrue()
+            val field = foo.fields.single()
+            assertThat(field.name).isEqualTo("foo")
+            assertThat(field.type.isString()).isTrue()
+            assertThat(field.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(field.modifiers.isStatic).isTrue()
             assertThat(field.constantValue?.asString()).isEqualTo("hi")
         }
     }
@@ -237,13 +234,13 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.methods()).hasSize(1)
+            assertThat(foo.methods).hasSize(1)
 
-            val method = foo.methods().single()
-            assertThat(method.name()).isEqualTo("foo")
-            assertThat(method.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
-            assertThat(method.returnType().isString()).isTrue()
-            assertThat(method.parameters()).isEmpty()
+            val method = foo.methods.single()
+            assertThat(method.name).isEqualTo("foo")
+            assertThat(method.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(method.returnType.isString()).isTrue()
+            assertThat(method.parameters).isEmpty()
         }
     }
 
@@ -259,17 +256,17 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.methods()).hasSize(1)
+            assertThat(foo.methods).hasSize(1)
 
-            val method = foo.methods().single()
-            assertThat(method.name()).isEqualTo("foo")
-            assertThat(method.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
-            assertThat((method.returnType() as PrimitiveTypeItem).kind)
+            val method = foo.methods.single()
+            assertThat(method.name).isEqualTo("foo")
+            assertThat(method.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat((method.returnType as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.VOID)
-            assertThat(method.parameters()).isEmpty()
+            assertThat(method.parameters).isEmpty()
 
-            assertThat(method.throwsTypes()).hasSize(1)
-            assertThat(method.throwsTypes().single().toTypeString())
+            assertThat(method.throwsTypes).hasSize(1)
+            assertThat(method.throwsTypes.single().toTypeString())
                 .isEqualTo("java.lang.IllegalStateException")
         }
     }
@@ -286,14 +283,14 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.methods()).hasSize(1)
+            assertThat(foo.methods).hasSize(1)
 
-            val method = foo.methods().single()
-            assertThat(method.name()).isEqualTo("foo")
-            assertThat(method.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
-            assertThat((method.returnType() as PrimitiveTypeItem).kind)
+            val method = foo.methods.single()
+            assertThat(method.name).isEqualTo("foo")
+            assertThat(method.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat((method.returnType as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
-            assertThat(method.parameters()).isEmpty()
+            assertThat(method.parameters).isEmpty()
 
             assertThat(method.defaultValue)
                 .isEqualTo(fieldReferenceValue("java.lang.Integer", "MIN_VALUE"))
@@ -312,13 +309,13 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
-            assertThat(method.parameters()).hasSize(1)
-            val param = method.parameters().single()
-            assertThat(param.name()).isEqualTo("arg")
-            assertThat(param.publicName()).isEqualTo("arg")
-            assertThat((param.type() as PrimitiveTypeItem).kind)
+            assertThat(method.parameters).hasSize(1)
+            val param = method.parameters.single()
+            assertThat(param.name).isEqualTo("arg")
+            assertThat(param.publicName).isEqualTo("arg")
+            assertThat((param.type as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
         }
     }
@@ -335,16 +332,16 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
-            assertThat(method.parameters()).hasSize(1)
-            val param = method.parameters().single()
-            assertThat(param.name()).isEqualTo("arg")
-            assertThat(param.publicName()).isEqualTo("arg")
-            assertThat((param.type() as PrimitiveTypeItem).kind)
+            assertThat(method.parameters).hasSize(1)
+            val param = method.parameters.single()
+            assertThat(param.name).isEqualTo("arg")
+            assertThat(param.publicName).isEqualTo("arg")
+            assertThat((param.type as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
 
-            assertThat(param.hasDefaultValue()).isTrue()
+            assertThat(param.hasDefaultValue).isTrue()
         }
     }
 
@@ -360,16 +357,16 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
-            assertThat(method.parameters()).hasSize(1)
-            val param = method.parameters().single()
-            assertThat(param.name()).isEqualTo("vals")
-            assertThat(param.publicName()).isEqualTo("vals")
+            assertThat(method.parameters).hasSize(1)
+            val param = method.parameters.single()
+            assertThat(param.name).isEqualTo("vals")
+            assertThat(param.publicName).isEqualTo("vals")
 
-            assertThat((param.type() as ArrayTypeItem).isVarargs).isTrue()
-            assertThat(param.isVarArgs()).isTrue()
-            assertThat(param.modifiers.isVarArg()).isTrue()
+            assertThat((param.type as ArrayTypeItem).isVarargs).isTrue()
+            assertThat(param.isVarArgs).isTrue()
+            assertThat(param.modifiers.isVarArg).isTrue()
         }
     }
 
@@ -386,13 +383,13 @@ class SignatureInputOutputTest : Assertions {
 
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
-            assertThat(method.parameters()).hasSize(1)
-            val param = method.parameters().single()
-            assertThat(param.name()).isEqualTo("arg1")
-            assertThat(param.publicName()).isNull()
-            assertThat((param.type() as PrimitiveTypeItem).kind)
+            assertThat(method.parameters).hasSize(1)
+            val param = method.parameters.single()
+            assertThat(param.name).isEqualTo("arg1")
+            assertThat(param.publicName).isNull()
+            assertThat((param.type as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
         }
     }
@@ -409,14 +406,14 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
-            assertThat(method.parameters()).hasSize(1)
-            val param = method.parameters().single()
-            assertThat(param.name()).isEqualTo("arg1")
-            assertThat(param.publicName()).isNull()
-            assertThat((param.type() as ClassTypeItem).qualifiedName).isEqualTo("test.pkg.Foo")
-            assertThat(param.modifiers.isVolatile()).isTrue()
+            assertThat(method.parameters).hasSize(1)
+            val param = method.parameters.single()
+            assertThat(param.name).isEqualTo("arg1")
+            assertThat(param.publicName).isNull()
+            assertThat((param.type as ClassTypeItem).qualifiedName).isEqualTo("test.pkg.Foo")
+            assertThat(param.modifiers.isVolatile).isTrue()
         }
     }
 
@@ -432,32 +429,32 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
-            assertThat(method.parameters()).hasSize(3)
+            assertThat(method.parameters).hasSize(3)
 
             // i: int
-            val p0 = method.parameters()[0]
-            assertThat(p0.name()).isEqualTo("i")
-            assertThat(p0.publicName()).isEqualTo("i")
-            assertThat((p0.type() as PrimitiveTypeItem).kind)
+            val p0 = method.parameters[0]
+            assertThat(p0.name).isEqualTo("i")
+            assertThat(p0.publicName).isEqualTo("i")
+            assertThat((p0.type as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
 
             // map: java.util.Map<java.lang.String, java.lang.Object>
-            val p1 = method.parameters()[1]
-            assertThat(p1.name()).isEqualTo("map")
-            assertThat(p1.publicName()).isEqualTo("map")
-            val mapType = p1.type() as ClassTypeItem
+            val p1 = method.parameters[1]
+            assertThat(p1.name).isEqualTo("map")
+            assertThat(p1.publicName).isEqualTo("map")
+            val mapType = p1.type as ClassTypeItem
             assertThat(mapType.qualifiedName).isEqualTo("java.util.Map")
             assertThat(mapType.arguments).hasSize(2)
             assertThat(mapType.arguments[0].isString()).isTrue()
             assertThat(mapType.arguments[1].isJavaLangObject()).isTrue()
 
             // arr: String[]
-            val p2 = method.parameters()[2]
-            assertThat(p2.name()).isEqualTo("arr")
-            assertThat(p2.publicName()).isEqualTo("arr")
-            assertThat((p2.type() as ArrayTypeItem).componentType.isString()).isTrue()
+            val p2 = method.parameters[2]
+            assertThat(p2.name).isEqualTo("arr")
+            assertThat(p2.publicName).isEqualTo("arr")
+            assertThat((p2.type as ArrayTypeItem).componentType.isString()).isTrue()
         }
     }
 
@@ -473,32 +470,32 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, kotlinStyleFormat) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            val method = foo.methods().single()
+            val method = foo.methods.single()
 
-            assertThat(method.parameters()).hasSize(3)
+            assertThat(method.parameters).hasSize(3)
 
             // _: int
-            val p0 = method.parameters()[0]
-            assertThat(p0.name()).isEqualTo("arg1")
-            assertThat(p0.publicName()).isNull()
-            assertThat((p0.type() as PrimitiveTypeItem).kind)
+            val p0 = method.parameters[0]
+            assertThat(p0.name).isEqualTo("arg1")
+            assertThat(p0.publicName).isNull()
+            assertThat((p0.type as PrimitiveTypeItem).kind)
                 .isEqualTo(PrimitiveTypeItem.Primitive.INT)
 
             // _: java.util.Map<java.lang.String, java.lang.Object>
-            val p1 = method.parameters()[1]
-            assertThat(p1.name()).isEqualTo("arg2")
-            assertThat(p1.publicName()).isNull()
-            val mapType = p1.type() as ClassTypeItem
+            val p1 = method.parameters[1]
+            assertThat(p1.name).isEqualTo("arg2")
+            assertThat(p1.publicName).isNull()
+            val mapType = p1.type as ClassTypeItem
             assertThat(mapType.qualifiedName).isEqualTo("java.util.Map")
             assertThat(mapType.arguments).hasSize(2)
             assertThat(mapType.arguments[0].isString()).isTrue()
             assertThat(mapType.arguments[1].isJavaLangObject()).isTrue()
 
             // _: String[]
-            val p2 = method.parameters()[2]
-            assertThat(p2.name()).isEqualTo("arg3")
-            assertThat(p2.publicName()).isNull()
-            assertThat((p2.type() as ArrayTypeItem).componentType.isString()).isTrue()
+            val p2 = method.parameters[2]
+            assertThat(p2.name).isEqualTo("arg3")
+            assertThat(p2.publicName).isNull()
+            assertThat((p2.type as ArrayTypeItem).componentType.isString()).isTrue()
         }
     }
 
@@ -514,11 +511,11 @@ class SignatureInputOutputTest : Assertions {
                 }
             """
         runInputOutputTest(api, format) {
-            val method = codebase.assertClass("test.pkg.MyTest").methods().single()
+            val method = codebase.assertClass("test.pkg.MyTest").methods.single()
             // Return type has platform nullability
-            assertThat(method.returnType().modifiers.isPlatformNullability).isTrue()
+            assertThat(method.returnType.modifiers.isPlatformNullability).isTrue()
 
-            val annotationArrayArray = method.returnType()
+            val annotationArrayArray = method.returnType
             assertThat(annotationArrayArray).isInstanceOf(ArrayTypeItem::class.java)
             assertThat(annotationArrayArray.modifiers.annotations.map { it.qualifiedName })
                 .containsExactly("androidx.annotation.A")
@@ -549,10 +546,10 @@ class SignatureInputOutputTest : Assertions {
             """
         runInputOutputTest(api, format) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val superClassType = fooClass.superClassType()
+            val superClassType = fooClass.superClassType
             assertThat(superClassType!!.modifiers.annotations.map { it.qualifiedName })
                 .containsExactly("test.pkg.A")
-            val interfaceType = fooClass.interfaceTypes().single()
+            val interfaceType = fooClass.interfaceTypes.single()
             assertThat(interfaceType.modifiers.annotations.map { it.qualifiedName })
                 .containsExactly("test.pkg.B")
         }
@@ -739,17 +736,17 @@ class SignatureInputOutputTest : Assertions {
      */
     private fun checkStrippedCodebaseTypes(codebase: Codebase) {
         val fooClass = codebase.assertClass("test.pkg.Foo")
-        val superTypes = listOfNotNull(fooClass.superClassType()) + fooClass.interfaceTypes()
+        val superTypes = listOfNotNull(fooClass.superClassType) + fooClass.interfaceTypes
         assertThat(superTypes.joinToString { it.toTypeString() })
             .isEqualTo(
                 "java.util.AbstractList<java.lang.String>, java.lang.Comparable<java.lang.String>, kotlin.collections.List<java.lang.String>"
             )
 
-        val fooMethod = fooClass.methods().single()
-        assertThat(fooMethod.returnType().toTypeString()).isEqualTo("java.lang.String")
-        assertThat(fooMethod.parameters().single().type().toTypeString())
+        val fooMethod = fooClass.methods.single()
+        assertThat(fooMethod.returnType.toTypeString()).isEqualTo("java.lang.String")
+        assertThat(fooMethod.parameters.single().type.toTypeString())
             .isEqualTo("java.lang.String...")
-        assertThat(fooMethod.throwsTypes().single().toTypeString()).isEqualTo("java.lang.Exception")
+        assertThat(fooMethod.throwsTypes.single().toTypeString()).isEqualTo("java.lang.Exception")
     }
 
     @Test
@@ -1139,5 +1136,24 @@ class SignatureInputOutputTest : Assertions {
                 """,
             fileFormat = FileFormat.V5
         )
+    }
+
+    @Test
+    fun `Test mangled names containing hyphens`() {
+        val api =
+            """
+            // Signature format: 5.0
+            package test.pkg {
+              public final class -Foo-Bar {
+                method @BytecodeOnly public int box-impl(int);
+                method @BytecodeOnly public static int foo--bar(long, long);
+              }
+            }
+            """
+        runInputOutputTest(api, FileFormat.V5) {
+            val cls = codebase.assertClass("test.pkg.-Foo-Bar")
+            cls.assertMethod("box-impl", listOf("int"))
+            cls.assertMethod("foo--bar", listOf("long", "long"))
+        }
     }
 }
