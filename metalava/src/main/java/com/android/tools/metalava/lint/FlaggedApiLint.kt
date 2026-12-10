@@ -391,6 +391,21 @@ private class CoreFlaggedApiLint(
         return false
     }
 
+    override fun checkSelectableItem(item: SelectableItem) {
+        // Base-surface methods emitted into a wider surface delta solely via
+        // `superClassApiVariants` (because they were elided in their own surface but are required
+        // overrides for a wider-surface supertype) are linted in their own base-surface pass;
+        // wider-surface supertype additions are checked on the containing class header.
+        if (
+            item is MethodItem &&
+                baseIncludedSurfaces != null &&
+                coreVariant !in item.selectedApi.itemApiVariants
+        ) {
+            return
+        }
+        super.checkSelectableItem(item)
+    }
+
     override fun checkHasFlaggedApi(item: SelectableItem) {
         // Cannot flag an implicit constructor.
         if (item is ConstructorItem && item.isImplicitConstructor) return
@@ -776,11 +791,11 @@ private class RemovedFlaggedApiLint(
     private val removedVariant: ApiVariant,
 ) : BaseFlaggedApiLint(sourceCodebase, reporter, apiFilters) {
     override fun checkSelectableItem(item: SelectableItem) {
-        // ApiSurfacePredicate.forDelta (used by filterEmit) also matches classes via
-        // superClassApiVariants when a superclass belongs to the delta. Require `removedVariant`
-        // directly in `itemApiVariants` so only items actually removed in this specific API surface
-        // delta are checked (excluding base-surface removals when checking an extended surface such
-        // as `@SystemApi`).
+        // ApiSurfacePredicate.forDelta (used by filterEmit) also matches classes and methods via
+        // superClassApiVariants when a superclass or required override belongs to the delta.
+        // Require `removedVariant` directly in `itemApiVariants` so only items actually removed in
+        // this specific API surface delta are checked (excluding base-surface removals when
+        // checking an extended surface such as `@SystemApi`).
         if (removedVariant !in item.selectedApi.itemApiVariants) return
 
         // Only check items that existed in `oldCodebase` (the previously released core API, i.e.

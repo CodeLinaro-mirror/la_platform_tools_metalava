@@ -193,6 +193,7 @@ import com.android.tools.metalava.model.PrimitiveTypeItem.Primitive
 import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.RecordComponentItem
 import com.android.tools.metalava.model.SDK_EXTENSION_API_FLAG_GUARDED
+import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.TargetLanguageSet
 import com.android.tools.metalava.model.TypeComparator
@@ -205,9 +206,12 @@ import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.WildcardTypeItem
 import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
+import com.android.tools.metalava.model.api.surface.ApiVariant
+import com.android.tools.metalava.model.api.surface.ApiVariantType
 import com.android.tools.metalava.model.findAnnotation
 import com.android.tools.metalava.model.hasAnnotation
 import com.android.tools.metalava.model.value.ValueKind
+import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
 import com.android.tools.metalava.model.visitors.ApiType
 import com.android.tools.metalava.reporter.FileLocation
@@ -231,12 +235,7 @@ private constructor(
 ) :
     ApiFiltersVisitor(
         visitParameterItems = false,
-        apiFilters =
-            ApiSurfacePredicate.forSurfaceFilters(
-                    ApiType.CORE,
-                    apiSurface,
-                )
-                .forTargetLanguages(TargetLanguageSet.SOURCE),
+        apiFilters = apiFiltersForApiLint(apiSurface),
     ) {
 
     data class Config(
@@ -3625,6 +3624,43 @@ private constructor(
     }
 
     companion object {
+        /**
+         * Named [FilterPredicate] (avoiding anonymous `javaClass.simpleName == ""` in
+         * [FilterPredicate.toString]) that excludes base-surface [MethodItem]s present in an
+         * extending surface only via
+         * [com.android.tools.metalava.model.api.SelectedApi.superClassApiVariants].
+         */
+        private class NotBaseSurfaceDeltaMethodPredicate(
+            private val coreVariant: ApiVariant,
+        ) : FilterPredicate() {
+            override fun test(item: SelectableItem): Boolean =
+                item !is MethodItem || coreVariant in item.selectedApi.itemApiVariants
+        }
+
+        /**
+         * Build [ApiFilters] for [ApiLint] on [apiSurface].
+         *
+         * For extending surfaces, excludes base-surface [MethodItem]s that only match the delta via
+         * [com.android.tools.metalava.model.api.SelectedApi.superClassApiVariants] (required
+         * overrides for wider-surface supertypes) so they are linted only in their base surface.
+         */
+        private fun apiFiltersForApiLint(apiSurface: ApiSurface): ApiFilters {
+            val filters =
+                ApiSurfacePredicate.forSurfaceFilters(
+                        ApiType.CORE,
+                        apiSurface,
+                    )
+                    .forTargetLanguages(TargetLanguageSet.SOURCE)
+            if (apiSurface.extends == null) return filters
+
+            val notBaseSurfaceDeltaMethod =
+                NotBaseSurfaceDeltaMethodPredicate(apiSurface.variantFor(ApiVariantType.CORE))
+            return filters.copy(
+                emit = filters.emit.and(notBaseSurfaceDeltaMethod),
+                traversal = filters.traversal?.and(notBaseSurfaceDeltaMethod),
+            )
+        }
+
         /** [TypeStringConfiguration] for use in [checkAccessorNullabilityMatches] */
         private val KOTLIN_NULLS_TYPE_STRING_CONFIGURATION =
             TypeStringConfiguration(kotlinStyleNulls = true)

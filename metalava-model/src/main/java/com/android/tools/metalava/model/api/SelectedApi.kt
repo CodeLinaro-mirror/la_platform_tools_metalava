@@ -45,27 +45,35 @@ sealed class SelectedApi {
 
     /**
      * The [ApiVariantSet] inherited from wider-surface supertypes (superclasses and implemented or
-     * extended interfaces) of a [ClassItem].
+     * extended interfaces) of a [ClassItem], or required on a [MethodItem] in a wider surface delta
+     * when it was elided in its own surface.
      *
-     * This is always empty by default except for [ClassItem]s.
+     * This is always empty by default except for [ClassItem]s and [MethodItem]s.
      *
-     * **Why this is needed:** When a class belongs to a narrower API surface than a visible
-     * superclass or implemented/extended interface (e.g. a public class extending a `SystemApi`
-     * class or implementing a `SystemApi` interface, possibly through hidden or wider-surface
-     * intermediates), the class must also be included in the wider API surface so that the type
-     * hierarchy in the wider API surface remains complete and consistent. Tracking these variants
-     * separately from [contentApiVariants] (which tracks variants from child items) allows
-     * distinguishing between variants introduced by enclosed members and those introduced by the
-     * class hierarchy.
+     * **Why this is needed:**
+     * - For [ClassItem]s: when a class belongs to a narrower API surface than a visible superclass
+     *   or implemented/extended interface (e.g. a public class extending a `SystemApi` class or
+     *   implementing a `SystemApi` interface, possibly through hidden or wider-surface
+     *   intermediates), the class must also be included in the wider API surface so that the type
+     *   hierarchy in the wider API surface remains complete and consistent. Tracking these variants
+     *   separately from [contentApiVariants] (which tracks variants from child items) allows
+     *   distinguishing between variants introduced by enclosed members and those introduced by the
+     *   class hierarchy.
+     * - For [MethodItem]s: when a method belongs to a narrower surface (`CORE` or `REMOVED`) and is
+     *   elided there (so omitted from the base signature file), but becomes non-elidable in a wider
+     *   surface (e.g. because a wider-surface abstract superclass or interface requires the
+     *   override), it must be emitted in the narrowest wider surface's delta signature file so
+     *   stubs generated from the combined signature files compile.
      *
      * **How it is set:** Lazily initialized for [ClassItem]s by [ClassSourceSelectedApi] when
-     * [superClassApiVariants] or [contentApiVariants] is accessed. Traverses superclasses and
-     * interfaces past hidden, variant-incompatible (`REMOVED`/`DOC_ONLY`), and wider-surface
-     * intermediate supertypes; for each closest reference-visible supertype whose narrowest API
-     * surface is wider than this class's widest API surface, this class's variants are translated
-     * to the supertype's surface (e.g. a `public(C)` class gains `system(C)`, and a `public(R)`
-     * class extending a `system(C)` superclass gains `system(R)`), added to this set, and
-     * propagated to the containing package so delta visitors traverse packages containing only
+     * [superClassApiVariants] or [contentApiVariants] is accessed, and computed for [MethodItem]s
+     * by [MethodSourceSelectedApi] alongside [elidableApiVariants]. For classes, traverses
+     * superclasses and interfaces past hidden, variant-incompatible (`REMOVED`/`DOC_ONLY`), and
+     * wider-surface intermediate supertypes; for each closest reference-visible supertype whose
+     * narrowest API surface is wider than this class's widest API surface, this class's variants
+     * are translated to the supertype's surface (e.g. a `public(C)` class gains `system(C)`, and a
+     * `public(R)` class extending a `system(C)` superclass gains `system(R)`), added to this set,
+     * and propagated to the containing package so delta visitors traverse packages containing only
      * narrower-surface classes.
      */
     open val superClassApiVariants: ApiVariantSet
