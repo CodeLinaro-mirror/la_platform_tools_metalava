@@ -542,6 +542,7 @@ object KnownSourceFiles {
                 @Target({TYPE, METHOD, CONSTRUCTOR, FIELD, ANNOTATION_TYPE})
                 @Retention(RetentionPolicy.CLASS)
                 public @interface SdkExtensionApi {
+                    int FLAG_GUARDED = 1_000_000_000;
                     int value();
                 }
             """

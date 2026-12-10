@@ -44,6 +44,11 @@ class SdkExtensionApiTest : DriverTest() {
                         public static final int S_V2 = 32;
                         public static final int TIRAMISU = 33;
                         public static final int UPSIDE_DOWN_CAKE = 34;
+                        public static final int CUR_DEVELOPMENT = 10000;
+                    }
+                    public static class VERSION_CODES_FULL {
+                        private VERSION_CODES_FULL() {}
+                        public static final int BAKLAVA_1 = 3600001;
                     }
                 }
             """
@@ -476,6 +481,40 @@ class SdkExtensionApiTest : DriverTest() {
 
                                 @SdkExtensionApi(Build.VERSION_CODES.Q)
                                 public void preRFloor() {}
+                            }
+                        """
+                    ),
+                    versionCodesSource,
+                    sdkExtensionApiSource,
+                ),
+        )
+    }
+
+    @Test
+    fun `Test ApiLint rejects CUR_DEVELOPMENT and VERSION_CODES_FULL SdkExtensionApi values`() {
+        check(
+            extraArguments = arrayOf(ARG_STUB_PACKAGES, "test.pkg*"),
+            apiLint = "",
+            // TODO(b/507875039): Reject CUR_DEVELOPMENT (10000) and VERSION_CODES_FULL minor
+            //  version constants as @SdkExtensionApi floors.
+            expectedIssues = "",
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.os.Build;
+                            import $ANDROID_SDK_EXTENSION_API;
+
+                            public class Foo {
+                                public Foo() {}
+
+                                @SdkExtensionApi(Build.VERSION_CODES.CUR_DEVELOPMENT)
+                                public void curDevelopmentFloor() {}
+
+                                @SdkExtensionApi(Build.VERSION_CODES_FULL.BAKLAVA_1)
+                                public void minorVersionFloor() {}
                             }
                         """
                     ),

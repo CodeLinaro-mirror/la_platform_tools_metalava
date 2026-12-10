@@ -30,6 +30,13 @@ const val ANDROID_FLAGGED_API = "android.annotation.FlaggedApi"
 const val ANDROID_REQUIRES_FLAG = "android.annotation.RequiresFlag"
 const val ANDROID_SDK_EXTENSION_API = "android.annotation.SdkExtensionApi"
 
+/**
+ * Sentinel value of `android.annotation.SdkExtensionApi.FLAG_GUARDED` for `@FlaggedApi` extension
+ * APIs whose minimum supported Android release does not yet have a finalized `Build.VERSION_CODES`
+ * constant.
+ */
+const val SDK_EXTENSION_API_FLAG_GUARDED = 1_000_000_000
+
 const val ANDROIDX_ANNOTATION_PACKAGE = "androidx.annotation"
 const val ANDROIDX_ANNOTATION_PREFIX = "androidx.annotation."
 const val ANDROIDX_INT_DEF = "androidx.annotation.IntDef"
