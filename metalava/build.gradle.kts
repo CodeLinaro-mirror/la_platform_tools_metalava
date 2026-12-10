@@ -14,6 +14,11 @@
  * limitations under the License.
  */
 
+import com.android.tools.metalava.apitracking.METALAVA_DISTRIBUTION_CATEGORY
+import com.android.tools.metalava.apitracking.METALAVA_DISTRIBUTION_CONFIGURATION
+import org.gradle.api.attributes.Category
+import org.gradle.process.CommandLineArgumentProvider
+
 plugins {
     id("application")
     id("org.jetbrains.kotlin.jvm")
@@ -27,131 +32,99 @@ application {
 }
 
 dependencies {
+    embedImplementation(project(":metalava-doc-plugin-api"))
     implementation(project(":metalava-model"))
-    implementation(project(":metalava-model-psi"))
     implementation(project(":metalava-model-source"))
     implementation(project(":metalava-model-text"))
     implementation(project(":metalava-reporter"))
-    implementation(libs.androidToolsExternalUast)
-    implementation(libs.androidToolsExternalKotlinCompiler)
-    implementation(libs.androidToolsExternalIntellijCore)
-    implementation(libs.androidLintApi)
-    implementation(libs.androidLintChecks)
-    implementation(libs.androidLintGradle)
-    implementation(libs.androidLint)
-    implementation(libs.androidToolsCommon)
-    implementation(libs.androidToolsSdkCommon)
-    implementation(libs.androidToolsSdklib)
-    implementation(libs.clikt)
-    implementation(libs.kotlinStdlib)
-    implementation(libs.asm)
-    implementation(libs.asmTree)
+    implementation(libs.clikt) {
+        // Exclude Clikt 5's transitive kotlin-stdlib:2.3.0 so Metalava stays on Kotlin 2.2.x.
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
+    }
+    implementation(libs.commonmark)
     implementation(libs.gson)
-    implementation(libs.jacksonDataformatXml)
-    implementation(libs.jacksonModuleKotlin)
     implementation(libs.tracingWire)
 
-    testImplementation(project(":metalava-model-turbine"))
+    runtimeOnly(project(":metalava-model-psi"))
+
     testImplementation(project(":metalava-testing"))
     testImplementation(testFixtures(project(":metalava-model")))
     testImplementation(testFixtures(project(":metalava-model-text")))
+    testImplementation(libs.androidLint)
+    testImplementation(libs.androidLintChecks)
     testImplementation(libs.androidLintTests)
     testImplementation(libs.junit4)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinTest)
-}
+    testImplementation(libs.kotlinTestJUnit)
 
-/** The location into which a fake representation of the prebuilts/sdk directory will be written. */
-val testPrebuiltsSdkDir = layout.buildDirectory.dir("prebuilts/sdk")
+    // Include :metalava-model-turbine in tests when available (it is only included in
+    // settings.gradle.kts when ../../external/turbine is present in the checkout).
+    if (findProject(":metalava-model-turbine") != null) {
+        testRuntimeOnly(project(":metalava-model-turbine"))
+    }
+}
 
 val testDataDir = layout.projectDirectory.dir("src/testdata")
-
-/**
- * Register tasks to emulate parts of the prebuilts/sdk repository using source from this directory.
- *
- * [sourceDir] is the path to the root directory of code that is compiled into a jar that
- * corresponds to the jar specified by [destJar].
- *
- * [destJar] is the path to a jar within prebuilts/sdk. The fake jar created from [sourceDir] is
- * copied to getBuildDirectory()/prebuilts/sdk/$destJar.
- *
- * The jars created by this can be accessed by tests via the `METALAVA_TEST_PREBUILTS_SDK_ROOT`
- * environment variable which is set to point to getBuildDirectory()/prebuilts/sdk; see [testTask].
- */
-fun registerTestPrebuiltsSdkTasks(sourceDir: String, destJar: String): TaskProvider<Jar> {
-    val basename = sourceDir.replace("/", "-")
-    val javaCompileTaskName = "$basename.classes"
-    val jarTaskName = "$basename.jar"
-
-    val compileTask =
-        project.tasks.register(javaCompileTaskName, JavaCompile::class) {
-            options.compilerArgs = listOf("--patch-module", "java.base=" + file(sourceDir))
-            source = fileTree(sourceDir)
-            classpath = project.files()
-            destinationDirectory.set(layout.buildDirectory.dir(javaCompileTaskName))
-        }
-
-    val destJarFile = File(destJar)
-    val dir = destJarFile.parent
-    val filename = destJarFile.name
-    if (dir == ".") {
-        throw IllegalArgumentException("bad destJar argument '$destJar'")
+val repoRootDir = isolated.rootProject.projectDirectory
+val stubAnnotationsSrcDir = repoRootDir.dir("stub-annotations/src/main/java")
+val issueDocsDir = repoRootDir.dir("docs/issues")
+val issueResourceDocFiles =
+    fileTree(repoRootDir) {
+        include("metalava*/src/main/resources/META-INF/metalava/issues/**")
+        include(
+            "metalava*/src/main/resources/META-INF/services/com.android.tools.metalava.reporter.IssueProvider"
+        )
     }
 
-    val jarTask =
-        project.tasks.register(jarTaskName, Jar::class) {
-            from(compileTask.flatMap { it.destinationDirectory })
-            archiveFileName.set(filename)
-            destinationDirectory.set(testPrebuiltsSdkDir.map { it.dir(dir) })
-        }
-
-    return jarTask
-}
-
-val testPrebuiltsSdkApi30 =
-    registerTestPrebuiltsSdkTasks("src/testdata/prebuilts-sdk-test/30", "30/public/android.jar")
-val testPrebuiltsSdkApi31 =
-    registerTestPrebuiltsSdkTasks("src/testdata/prebuilts-sdk-test/31", "31/public/android.jar")
-val testPrebuiltsSdkExt1 =
-    registerTestPrebuiltsSdkTasks(
-        "src/testdata/prebuilts-sdk-test/extensions/1",
-        "extensions/1/public/framework-ext.jar"
-    )
-val testPrebuiltsSdkExt2 =
-    registerTestPrebuiltsSdkTasks(
-        "src/testdata/prebuilts-sdk-test/extensions/2",
-        "extensions/2/public/framework-ext.jar"
-    )
-val testPrebuiltsSdkExt3 =
-    registerTestPrebuiltsSdkTasks(
-        "src/testdata/prebuilts-sdk-test/extensions/3",
-        "extensions/3/public/framework-ext.jar"
-    )
-
-project.tasks.register("test-sdk-extensions-info.xml", Copy::class) {
-    from("src/testdata/prebuilts-sdk-test/sdk-extensions-info.xml")
-    into(testPrebuiltsSdkDir)
-}
-
-project.tasks.register("test-prebuilts-sdk") {
-    dependsOn(testPrebuiltsSdkApi30)
-    dependsOn(testPrebuiltsSdkApi31)
-    dependsOn(testPrebuiltsSdkExt1)
-    dependsOn(testPrebuiltsSdkExt2)
-    dependsOn(testPrebuiltsSdkExt3)
-    dependsOn("test-sdk-extensions-info.xml")
-}
+val generateIssueDocs =
+    tasks.register<JavaExec>("generateIssueDocs") {
+        group = "documentation"
+        description = "Generates checked-in Markdown issue documentation under docs/issues/."
+        classpath = sourceSets.getByName("main").runtimeClasspath
+        mainClass.set("com.android.tools.metalava.cli.help.IssueDocGenerator")
+        outputs.dir(issueDocsDir)
+        outputs.cacheIf { false }
+        val outputDir = issueDocsDir.asFile
+        argumentProviders.add(CommandLineArgumentProvider { listOf(outputDir.absolutePath) })
+    }
 
 tasks.named<Test>("test").configure {
-    dependsOn("test-prebuilts-sdk")
-
     // Add some additional environment variables to pass in some directories needed by the test.
     environment.putAll(
         mapOf(
-            "METALAVA_TEST_PREBUILTS_SDK_ROOT" to testPrebuiltsSdkDir.get().asFile.absolutePath,
             "METALAVA_TESTDATA_DIR" to testDataDir.asFile.absolutePath,
         )
     )
+
+    // Track repository directories with relative path sensitivity and pass absolute paths at
+    // execution time so they are not baked into the build cache key.
+    inputs
+        .dir(stubAnnotationsSrcDir)
+        .withPropertyName("stubAnnotationsSrcDir")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(issueDocsDir)
+        .withPropertyName("issueDocsDir")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .files(issueResourceDocFiles)
+        .withPropertyName("issueResourceDocFiles")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+
+    val stubAnnotationsSrcDirPath = stubAnnotationsSrcDir.asFile.absolutePath
+    val issueDocsDirPath = issueDocsDir.asFile.absolutePath
+    val repoRootDirPath = repoRootDir.asFile.absolutePath
+    doFirst {
+        environment["METALAVA_STUB_ANNOTATIONS_SRC_DIR"] = stubAnnotationsSrcDirPath
+        environment["METALAVA_ISSUE_DOCS_DIR"] = issueDocsDirPath
+        environment["METALAVA_REPO_ROOT_DIR"] = repoRootDirPath
+    }
+
+    // Do not auto-run generateIssueDocs during test (checked-in docs must already be fresh),
+    // but if both are requested in the same invocation, generate first so Gradle's task-graph
+    // validation sees the explicit ordering.
+    mustRunAfter(generateIssueDocs)
 }
 
 // Copy the version.properties from the root project into its own directory.
@@ -163,3 +136,12 @@ val copyVersion =
 
 // Add the version directory to the directories from which the jar is built.
 sourceSets.getByName("main").output.dir(copyVersion)
+
+// Expose the installed CLI distribution with zero outgoing transitive dependencies so tracked
+// projects (including leaf libraries depended on by :metalava) can invoke Metalava without cycles.
+configurations.consumable(METALAVA_DISTRIBUTION_CONFIGURATION) {
+    attributes {
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(METALAVA_DISTRIBUTION_CATEGORY))
+    }
+    outgoing.artifact(tasks.named("installDist"))
+}

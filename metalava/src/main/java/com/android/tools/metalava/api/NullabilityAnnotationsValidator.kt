@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.api
 
+import com.android.tools.metalava.annotation.AnnotationIssues
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ArrayTypeItem
@@ -28,9 +29,8 @@ import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.SUPPORT_TYPE_USE_ANNOTATIONS
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.VariableTypeItem
-import com.android.tools.metalava.model.visitors.ApiPredicate
-import com.android.tools.metalava.model.visitors.ApiVisitor
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
+import com.android.tools.metalava.model.visitors.ApiSurfaceVisitor
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
 import java.io.PrintWriter
@@ -42,8 +42,6 @@ class NullabilityAnnotationsValidator(
     private val reporter: Reporter,
     private val nullabilityErrorsFatal: Boolean,
     private val nullabilityWarningsTxt: File?,
-    private val apiPredicateConfig: ApiPredicate.Config,
-
     /**
      * An optional [File] containing a list of top level classes whose contents should be checked by
      * this.
@@ -95,6 +93,7 @@ class NullabilityAnnotationsValidator(
      * classes. Violations are stored by the validator and will be reported by [report].
      */
     fun validateAll(codebase: Codebase, topLevelClassNames: List<String>) {
+        val filterEmit = ApiSurfacePredicate.wholeCoreEmittableApi(codebase.apiSurfaces.main)
         for (topLevelClassName in topLevelClassNames) {
             val topLevelClass =
                 codebase.findClass(topLevelClassName)
@@ -106,20 +105,20 @@ class NullabilityAnnotationsValidator(
             // nested classes as well.
             topLevelClass.accept(
                 object :
-                    ApiVisitor(
-                        apiPredicateConfig = apiPredicateConfig,
+                    ApiSurfaceVisitor(
+                        filterEmit = filterEmit,
                     ) {
 
                     override fun visitMethod(method: MethodItem) {
-                        checkItem(method, RETURN_LABEL, method.returnType(), method)
+                        checkItem(method, RETURN_LABEL, method.returnType, method)
                     }
 
                     override fun visitParameter(parameter: ParameterItem) {
-                        parameter.containingCallable()?.let { containingCallable ->
+                        parameter.containingCallable?.let { containingCallable ->
                             checkItem(
                                 containingCallable,
                                 parameter.toString(),
-                                parameter.type(),
+                                parameter.type,
                                 parameter
                             )
                         }
@@ -150,7 +149,7 @@ class NullabilityAnnotationsValidator(
         if (type == null) {
             cliError("Missing type on $callable item $label")
         }
-        val annotations = item.modifiers.annotations()
+        val annotations = item.modifiers.annotations
         val nullabilityAnnotations = annotations.filter(this::isAnyNullabilityAnnotation)
         if (nullabilityAnnotations.size > 1) {
             errors.add(Error(callable, label, ErrorType.MULTIPLE))
@@ -235,7 +234,11 @@ class NullabilityAnnotationsValidator(
         // Fatal issues are thrown.
         if (fatalIssues.isNotEmpty()) {
             fatalIssues.forEach {
-                reporter.report(Issues.INVALID_NULLABILITY_ANNOTATION, it.callable, it.toString())
+                reporter.report(
+                    AnnotationIssues.INVALID_NULLABILITY_ANNOTATION,
+                    it.callable,
+                    it.toString()
+                )
             }
         }
 
@@ -247,7 +250,7 @@ class NullabilityAnnotationsValidator(
         } else {
             nonFatalIssues.forEach {
                 reporter.report(
-                    Issues.INVALID_NULLABILITY_ANNOTATION_WARNING,
+                    AnnotationIssues.INVALID_NULLABILITY_ANNOTATION_WARNING,
                     it.callable,
                     "Nullability issue: $it"
                 )

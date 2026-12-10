@@ -16,34 +16,30 @@
 
 package com.android.tools.metalava.model.item
 
-import com.android.tools.metalava.model.ApiVariantSelectors
-import com.android.tools.metalava.model.ApiVariantSelectorsFactory
 import com.android.tools.metalava.model.BaseModifierList
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.ItemDocumentation
 import com.android.tools.metalava.model.ItemDocumentationFactory
 import com.android.tools.metalava.model.SelectableItem
-import com.android.tools.metalava.model.Showability
 import com.android.tools.metalava.model.SourceLanguage
+import com.android.tools.metalava.model.SourcePosition
 import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.api.SelectedApi
-import com.android.tools.metalava.model.api.surface.ApiVariantSet
-import com.android.tools.metalava.model.api.surface.MutableApiVariantSet
-import com.android.tools.metalava.reporter.FileLocation
 
 internal sealed class DefaultSelectableItem(
     codebase: Codebase,
-    fileLocation: FileLocation,
+    fileLocationSource: FileLocationSource,
+    sourcePosition: SourcePosition,
     sourceLanguage: SourceLanguage,
     modifiers: BaseModifierList,
     documentationFactory: ItemDocumentationFactory,
-    variantSelectorsFactory: ApiVariantSelectorsFactory,
     override var targetLanguages: Set<TargetLanguage>,
 ) :
     DefaultItem(
         codebase,
-        fileLocation,
+        fileLocationSource,
+        sourcePosition,
         sourceLanguage,
         modifiers,
     ),
@@ -58,14 +54,8 @@ internal sealed class DefaultSelectableItem(
      * In that case this ignores its [ItemDocumentationFactory] and uses `null` instead.
      */
     final override val documentation =
-        if (modifiers.isPrivate()) null
+        if (modifiers.isPrivate) null
         else @Suppress("LeakingThis") documentationFactory.create(this)
-
-    init {
-        if (!modifiers.isDeprecated() && documentation?.hasBlockTagOfType("deprecated") == true) {
-            @Suppress("LeakingThis") mutateModifiers { setDeprecated(true) }
-        }
-    }
 
     private lateinit var _selectedApi: SelectedApi
 
@@ -85,49 +75,22 @@ internal sealed class DefaultSelectableItem(
             return _selectedApi
         }
 
-    /** Delegate to [selectedApi]'s [SelectedApi.itemApiVariants]. */
-    final override var selectedApiVariants: ApiVariantSet
-        get() = selectedApi.itemApiVariants
-        set(value) {
-            selectedApi.itemApiVariants = value
+    /**
+     * Copy [SelectedApi] state from [original] onto this duplicated item when both share the same
+     * [Codebase.apiSurfaces] instance and this item's [codebase] uses [SelectedApi.MUTABLE_FACTORY]
+     * or [SelectedApi.SNAPSHOT_FACTORY].
+     *
+     * Source-backed [SelectedApi] instances are intentionally left uninitialized so they compute
+     * their state lazily from the duplicated item and its new containing class only if accessed.
+     */
+    internal fun copySelectedApiForDuplicateFrom(original: SelectableItem) {
+        if (codebase.apiSurfaces !== original.codebase.apiSurfaces) return
+        val factory = (codebase as? DefaultCodebase)?.selectedApiFactory ?: return
+        if (factory === SelectedApi.MUTABLE_FACTORY || factory === SelectedApi.SNAPSHOT_FACTORY) {
+            selectedApi.copyForDuplicate(this, original)
         }
-
-    override fun mutateSelectedApiVariants(mutator: MutableApiVariantSet.() -> Unit) {
-        val mutable = selectedApiVariants.toMutable()
-        mutable.mutator()
-        selectedApiVariants = mutable.toImmutable()
     }
 
     // Default to true, may be updated later
     final override var emit = true
-
-    /**
-     * Create an [ApiVariantSelectors] appropriate for this [SelectableItem].
-     *
-     * The leaking of `this` is safe as the implementations do not access anything that has not been
-     * initialized.
-     */
-    override val variantSelectors = @Suppress("LeakingThis") variantSelectorsFactory(this)
-
-    /**
-     * Manually delegate to [ApiVariantSelectors.originallyHidden] as property delegates are
-     * expensive.
-     */
-    final override val originallyHidden
-        get() = variantSelectors.originallyHidden
-
-    /** Manually delegate to [ApiVariantSelectors.hidden] as property delegates are expensive. */
-    final override val hidden
-        get() = variantSelectors.hidden
-
-    /** Manually delegate to [ApiVariantSelectors.removed] as property delegates are expensive. */
-    final override val removed: Boolean
-        get() = variantSelectors.removed
-
-    final override val showability: Showability
-        get() = variantSelectors.showability
-
-    override fun includeOnlyForStubPurposes(): Boolean {
-        return variantSelectors.includeOnlyForStubPurposes
-    }
 }

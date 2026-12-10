@@ -51,8 +51,8 @@ class NullnessMigration : ComparisonVisitor() {
     override fun compareCallableItems(old: CallableItem, new: CallableItem) {
         @Suppress("ConstantConditionIf")
         if (SUPPORT_TYPE_USE_ANNOTATIONS) {
-            val newType = new.returnType()
-            val oldType = old.returnType()
+            val newType = new.returnType
+            val oldType = old.returnType
             checkType(oldType, newType)
         }
     }
@@ -60,8 +60,8 @@ class NullnessMigration : ComparisonVisitor() {
     override fun compareFieldItems(old: FieldItem, new: FieldItem) {
         @Suppress("ConstantConditionIf")
         if (SUPPORT_TYPE_USE_ANNOTATIONS) {
-            val newType = new.type()
-            val oldType = old.type()
+            val newType = new.type
+            val oldType = old.type
             checkType(oldType, newType)
         }
     }
@@ -69,8 +69,8 @@ class NullnessMigration : ComparisonVisitor() {
     override fun compareParameterItems(old: ParameterItem, new: ParameterItem) {
         @Suppress("ConstantConditionIf")
         if (SUPPORT_TYPE_USE_ANNOTATIONS) {
-            val newType = new.type()
-            val oldType = old.type()
+            val newType = new.type
+            val oldType = old.type
             checkType(oldType, newType)
         }
     }

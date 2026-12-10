@@ -37,9 +37,12 @@ dependencies {
     // SourceModelProvider.
     testImplementation(testFixtures(project(":metalava-model-source")))
 
-    // Include the turbine model's SourceModelProvider so that the test suite will run its Java
+    // Include the turbine model's SourceModelProvider, if available (i.e. when
+    // ../../external/turbine is present in the checkout), so that the test suite will run its Java
     // based tests on a snapshot of the codebase it produces.
-    testImplementation(project(":metalava-model-turbine"))
+    if (findProject(":metalava-model-turbine") != null) {
+        testImplementation(project(":metalava-model-turbine"))
+    }
 
     // Include the psi model's SourceModelProvider so that the test suite will run its Java based
     // tests on a snapshot of the codebase it produces.

@@ -17,21 +17,22 @@
 package com.android.tools.metalava.cli.signature
 
 import com.android.tools.metalava.JDiffXmlWriter
+import com.android.tools.metalava.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.cli.common.DefaultSignatureFileLoader
 import com.android.tools.metalava.cli.common.MetalavaSubCommand
 import com.android.tools.metalava.cli.common.existingFile
 import com.android.tools.metalava.cli.common.newFile
-import com.android.tools.metalava.cli.common.progressTracker
 import com.android.tools.metalava.cli.common.stderr
+import com.android.tools.metalava.cli.common.tracer
 import com.android.tools.metalava.createFilteringVisitorForJDiffWriter
 import com.android.tools.metalava.createOutputFileFromCodebaseFragment
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.CodebaseFragment
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.model.text.SignatureFile
 import com.android.tools.metalava.model.text.SnapshotDeltaMaker
 import com.android.tools.metalava.reporter.BasicReporter
+import com.android.tools.metalava.trace
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.options.convert
 import com.github.ajalt.clikt.parameters.options.option
@@ -121,13 +122,7 @@ class SignatureToJDiffCommand :
         val baseFile = baseApiFile
 
         val signatureFragment =
-            CodebaseFragment.create(signatureApi) { delegate ->
-                createFilteringVisitorForJDiffWriter(
-                    delegate,
-                    // Signature files are always pre-filtered so require no filtering.
-                    apiFilters = null,
-                )
-            }
+            CodebaseFragment.create(signatureApi, factory = ::createFilteringVisitorForJDiffWriter)
 
         val outputFragment =
             if (baseFile != null) {
@@ -145,16 +140,16 @@ class SignatureToJDiffCommand :
 
         // See JDiff's XMLToAPI#nameAPI
         val apiName = xmlFile.nameWithoutExtension.replace(' ', '_')
-        createOutputFileFromCodebaseFragment(
-            progressTracker,
-            outputFragment,
-            xmlFile,
-            "JDiff File"
-        ) { printWriter ->
-            JDiffXmlWriter(
-                writer = printWriter,
-                apiName = apiName,
-            )
+        tracer.trace("createOutputFileFromCodebaseFragment JDiff") {
+            createOutputFileFromCodebaseFragment(
+                outputFragment,
+                xmlFile,
+            ) { printWriter ->
+                JDiffXmlWriter(
+                    writer = printWriter,
+                    apiName = apiName,
+                )
+            }
         }
     }
 }

@@ -16,16 +16,13 @@
 
 package com.android.tools.metalava.cli.common
 
-import com.android.tools.metalava.ProgressTracker
+import androidx.tracing.Tracer
 import com.android.tools.metalava.testing.BaseTemporaryFolderOwner
-import com.android.tools.metalava.testing.getNoopTracer
-import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.CoreNoOpCliktCommand
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
-import kotlin.properties.PropertyDelegateProvider
-import kotlin.reflect.KProperty
 import org.junit.Assert
 import org.junit.Test
 
@@ -45,25 +42,18 @@ abstract class BaseOptionGroupTest<O : OptionGroup>(
      * @param args the arguments to pass to Clikt to parse.
      * @param optionGroup the [OptionGroup] implementation to use, if `null` then this will use
      *   [createOptions] to create a new one.
-     * @param includeDependentGroups `true` if dependent [OptionGroup]s, i.e. [OptionGroup]s whose
-     *   option properties are referenced from [optionGroup], need to be included in the test so
-     *   that they are initialized properly. If this is `true` and [optionGroup] implements
-     *   [RequiresOtherGroups] then [OptionGroup]s in [RequiresOtherGroups.requiredGroups] are added
-     *   to the [CliktCommand] used for testing.
      */
     protected fun runTest(
         vararg args: String,
         optionGroup: O? = null,
-        includeDependentGroups: Boolean = true,
         test: Result<O>.() -> Unit,
     ) {
         val testFactory = { optionGroup ?: createOptions() }
-        val command = MockCommand(testFactory, includeDependentGroups)
+        val command = MockCommand(testFactory)
         val (executionEnvironment, stdout, stderr) = ExecutionEnvironment.forTest()
-        val rootCommand =
-            MetalavaCommand(executionEnvironment, null, ProgressTracker(), getNoopTracer())
+        val rootCommand = MetalavaCommand(executionEnvironment, null, Tracer.getStubTracer())
         rootCommand.subcommands(command)
-        rootCommand.process(arrayOf("mock") + args)
+        rootCommand.process(arrayOf(ARG_NO_COLOR, "mock") + args)
         val result =
             Result(
                 options = command.options,
@@ -89,11 +79,7 @@ abstract class BaseOptionGroupTest<O : OptionGroup>(
 
     @Test
     fun `Test help`() {
-        runTest(
-            "--help",
-            // Do not include dependent groups when generating the help.
-            includeDependentGroups = false,
-        ) {
+        runTest("--help") {
             val trimmedOut =
                 stdout.removePrefix(
                     """
@@ -110,70 +96,16 @@ abstract class BaseOptionGroupTest<O : OptionGroup>(
 }
 
 /**
- * A [PropertyDelegateProvider] that will retrieve any [RequiresOtherGroups.requiredGroups] from
- * [optionGroup] and treat them as if they were property delegated of the [CliktCommand] to which
- * this belongs.
- */
-private class DependentGroupsProvider(
-    private val optionGroup: OptionGroup,
-    private val includeDependentGroups: Boolean
-) : PropertyDelegateProvider<CliktCommand, DependentGroupsProvider> {
-    /**
-     * If [includeDependentGroups] is `true` and [optionGroup] is a [RequiresOtherGroups] then this
-     * will invoke [OptionGroup.provideDelegate] on each [OptionGroup] in
-     * [RequiresOtherGroups.requiredGroups].
-     */
-    override fun provideDelegate(
-        thisRef: CliktCommand,
-        property: KProperty<*>
-    ): DependentGroupsProvider {
-        if (includeDependentGroups) {
-            if (optionGroup is RequiresOtherGroups) {
-                for (dependentGroup in optionGroup.requiredGroups) {
-                    dependentGroup.provideDelegate(thisRef, property)
-                }
-            }
-        }
-
-        return this
-    }
-
-    /** Needed to be a property delegate; simply returns this. */
-    operator fun getValue(command: CliktCommand, property: KProperty<*>): DependentGroupsProvider {
-        return this
-    }
-}
-
-/**
- * A [CliktCommand] that is used to parse test arguments and initialize the [OptionGroup] being
- * tested.
+ * A [CoreNoOpCliktCommand] that is used to parse test arguments and initialize the [OptionGroup]
+ * being tested.
  *
  * @param O the type of [OptionGroup] being tested.
  * @param factory a factory for creating the [OptionGroup] to be tested.
- * @param includeDependentGroups if dependent [OptionGroup]s need to be included in the test. See
- *   [BaseOptionGroupTest.runTest] for more details.
  */
-private class MockCommand<O : OptionGroup>(factory: () -> O, includeDependentGroups: Boolean) :
-    CliktCommand() {
+private class MockCommand<O : OptionGroup>(factory: () -> O) : CoreNoOpCliktCommand() {
     val options by factory()
 
-    /**
-     * Register the [DependentGroupsProvider] as a property delegate of this instance so that it can
-     * register any dependent [OptionGroup]s, if required.
-     *
-     * This is unused as it is here only for its side effect of registering dependent
-     * [OptionGroup]s.
-     */
-    @Suppress("unused")
-    private val dependentGroups by DependentGroupsProvider(options, includeDependentGroups)
-
     init {
-        context {
-            localization = MetalavaLocalization()
-            helpFormatter = MetalavaHelpFormatter(::plainTerminal, localization)
-            helpOptionNames = setOf("--help")
-        }
+        context { helpOptionNames = setOf("--help") }
     }
-
-    override fun run() {}
 }

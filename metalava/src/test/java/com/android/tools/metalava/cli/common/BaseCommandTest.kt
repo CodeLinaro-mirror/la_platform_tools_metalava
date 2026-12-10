@@ -17,10 +17,10 @@
 package com.android.tools.metalava.cli.common
 
 import com.android.tools.lint.checks.infrastructure.TestFile
-import com.android.tools.metalava.ProgressTracker
+import com.android.tools.metalava.createTraceDriver
 import com.android.tools.metalava.testing.BaseTemporaryFolderOwner
-import com.android.tools.metalava.testing.getNoopTracer
-import com.github.ajalt.clikt.core.CliktCommand
+import com.android.tools.metalava.trace
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.subcommands
 import java.io.File
 import org.junit.Assert
@@ -33,7 +33,7 @@ import org.junit.rules.ErrorCollector
  * Tests that need to run command tests must extend this and call [commandTest] to configure the
  * test.
  */
-abstract class BaseCommandTest<C : CliktCommand>(
+abstract class BaseCommandTest<C : CoreCliktCommand>(
     internal val commandFactory: (ExecutionEnvironment) -> C
 ) : BaseTemporaryFolderOwner() {
 
@@ -71,7 +71,7 @@ abstract class BaseCommandTest<C : CliktCommand>(
  * * Extension functions could also be added for groups of options that are common to a number of
  *   different sub-commands.
  */
-class CommandTestConfig<C : CliktCommand>(private val test: BaseCommandTest<C>) {
+class CommandTestConfig<C : CoreCliktCommand>(private val test: BaseCommandTest<C>) {
 
     /**
      * The args that will be passed to `Driver.`[run].
@@ -272,14 +272,16 @@ class CommandTestConfig<C : CliktCommand>(private val test: BaseCommandTest<C>) 
     }
 
     private fun runCommand(executionEnvironment: ExecutionEnvironment, command: C): Int {
-        val progressTracker = ProgressTracker(stdout = executionEnvironment.stdout)
-        val metalavaCommand =
-            MetalavaCommand(
-                executionEnvironment = executionEnvironment,
-                progressTracker = progressTracker,
-                tracer = getNoopTracer()
-            )
-        metalavaCommand.subcommands(command)
-        return metalavaCommand.process(args.toTypedArray())
+        val argsArray = args.toTypedArray()
+        val earlyOptions = EarlyOptions.parse(argsArray)
+        // If a trace file was specified, run tracing for the test.
+        val traceDriver = createTraceDriver(earlyOptions.traceFile)
+        traceDriver.use {
+            val metalavaCommand =
+                MetalavaCommand(executionEnvironment = executionEnvironment, tracer = it.tracer)
+
+            metalavaCommand.subcommands(command)
+            return it.tracer.trace("process") { metalavaCommand.process(argsArray) }
+        }
     }
 }

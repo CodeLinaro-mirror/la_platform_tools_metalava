@@ -16,21 +16,24 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiParameter
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
 
-@MetalavaApi
 interface ParameterItem :
-    ClassContentItem, Item, PossiblyPropertyRelated, PossiblyRecordComponentRelated {
-    /** The name of this field */
-    fun name(): String
+    ClassContentItem, Item, PossiblyPropertyRelated, PossiblyRecordComponentRelated, ApiParameter {
+    /** The name of this parameter */
+    override val name: String
+
+    /** The type of this parameter */
+    override val type: TypeItem
 
     override fun describe(capitalize: Boolean) = buildString {
         append(if (capitalize) "Parameter" else "parameter")
         append(' ')
-        append(name())
+        append(name)
         append(" in ")
-        when (val parent = parent()) {
+        when (val parent = this@ParameterItem.parent) {
             is CallableItem ->
                 with(parent) {
                     appendCallableSignature(
@@ -42,15 +45,12 @@ interface ParameterItem :
         }
     }
 
-    /** The type of this field */
-    @MetalavaApi override fun type(): TypeItem
-
     override fun findCorrespondingItemIn(
         codebase: Codebase,
         superMethods: Boolean,
         duplicate: Boolean,
     ) =
-        when (val parent = parent()) {
+        when (val parent = this@ParameterItem.parent) {
             is CallableItem ->
                 parent
                     .findCorrespondingItemIn(
@@ -58,7 +58,7 @@ interface ParameterItem :
                         superMethods = superMethods,
                         duplicate = duplicate
                     )
-                    ?.parameters()
+                    ?.parameters
                     ?.getOrNull(parameterIndex)
             is PropertyItem ->
                 parent
@@ -73,10 +73,11 @@ interface ParameterItem :
         }
 
     /** The containing callable. */
-    fun containingCallable(): CallableItem?
+    val containingCallable: CallableItem?
 
     /** The possible containing method, returns null if this is a constructor parameter. */
-    fun possibleContainingMethod(): MethodItem? = containingCallable().let { it as? MethodItem }
+    val possibleContainingMethod: MethodItem?
+        get() = containingCallable as? MethodItem
 
     /** Index of this parameter in the parameter list (0-based) */
     val parameterIndex: Int
@@ -85,18 +86,19 @@ interface ParameterItem :
      * The public name of this parameter. In Kotlin, names are part of the public API; in Java they
      * are not.
      */
-    fun publicName(): String?
+    val publicName: String?
 
     /**
-     * Returns whether this parameter has a default value. In Kotlin, this is supported directly; in
-     * Java, it's supported via a special annotation, {@literal @DefaultValue("source"). This does
-     * not necessarily imply that the default value is accessible, and we know the body of the
-     * default value.
+     * Whether this parameter has a default value. In Kotlin, this is supported directly; in Java,
+     * it's supported via a special annotation, {@literal @DefaultValue("source"). This does not
+     * necessarily imply that the default value is accessible, and we know the body of the default
+     * value.
      */
-    fun hasDefaultValue(): Boolean
+    val hasDefaultValue: Boolean
 
     /** Whether this is a varargs parameter */
-    fun isVarArgs(): Boolean = modifiers.isVarArg()
+    val isVarArgs: Boolean
+        get() = modifiers.isVarArg
 
     /** The kind of parameter this is. See the values of [ParameterKind] for more details. */
     val kind: ParameterKind
@@ -109,18 +111,17 @@ interface ParameterItem :
     override var property: PropertyItem?
 
     override val isRecordComponentRelated: Boolean
-        get() = containingCallable()?.isRecordComponentRelated == true
+        get() = containingCallable?.isRecordComponentRelated == true
 
     override val recordComponentRelationship: String?
         get() = if (isRecordComponentRelated) "canonical constructor" else null
 
-    override fun parent(): MemberItem
+    override val parent: MemberItem
 
     override val effectivelyDeprecated: Boolean
-        get() = originallyDeprecated || parent().effectivelyDeprecated
+        get() = originallyDeprecated || parent.effectivelyDeprecated
 
-    override fun baselineElementId() =
-        parent().baselineElementId() + " parameter #" + parameterIndex
+    override fun baselineElementId() = parent.baselineElementId() + " parameter #" + parameterIndex
 
     override fun accept(visitor: ItemVisitor) {
         visitor.visit(this)
@@ -143,30 +144,32 @@ interface ParameterItem :
     ): ParameterItem
 
     override val description: DocContent?
-        get() = parent().documentation?.paramTagDescription(name())
+        get() = parent.documentation?.paramTagDescription(name)
 
     override val descriptionOwner: DocContentOwner
-        get() = parent().requiredDocumentation.paramTagDescriptionOwner(name())
+        get() = parent.requiredDocumentation.paramTagDescriptionOwner(name)
 
     override fun equalsToItem(other: Any?): Boolean {
         if (this === other) return true
         if (other !is ParameterItem) return false
 
-        return parameterIndex == other.parameterIndex && parent() == other.parent()
+        return parameterIndex == other.parameterIndex && parent == other.parent
     }
 
     override fun hashCodeForItem(): Int {
-        return name().hashCode()
+        return name.hashCode()
     }
 
-    override fun toStringForItem() = "parameter ${name()}"
+    override fun toStringForItem() = "parameter ${name}"
 
-    override fun containingClass(): ClassItem = parent().containingClass()
+    override val containingClass: ClassItem
+        get() = parent.containingClass
 
-    override fun containingPackage(): PackageItem? = parent().containingPackage()
+    override val containingPackage: PackageItem?
+        get() = parent.containingPackage
 
     override val targetLanguages: Set<TargetLanguage>
-        get() = parent().targetLanguages
+        get() = parent.targetLanguages
 
     // TODO: modifier list
 }

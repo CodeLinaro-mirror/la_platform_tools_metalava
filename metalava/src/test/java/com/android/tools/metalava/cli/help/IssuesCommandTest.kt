@@ -17,6 +17,7 @@
 package com.android.tools.metalava.cli.help
 
 import com.android.tools.metalava.cli.common.BaseCommandTest
+import com.android.tools.metalava.compatibility.CompatibilityIssues
 import org.junit.Test
 
 class IssuesCommandTest : BaseCommandTest<HelpCommand>({ HelpCommand() }) {
@@ -31,251 +32,263 @@ Usage: metalava help issues <issue>?
 
   Provides help related to issues and issue reporting
 
-Available Issues                             |  Category                             |   Default Severity
----------------------------------------------+---------------------------------------+--------------------
-  AbstractInner                              |  api_lint                             |   warning
-  AcronymName                                |  api_lint                             |   warning
-  ActionValue                                |  api_lint                             |   error
-  AddedAbstractMethod                        |  binary_and_source_compatibility      |   error
-  AddedAbstractProperty                      |  source_compatibility_only            |   error
-  AddedAnnotation                            |  other_compatibility                  |   error
-  AddedClass                                 |  other_compatibility                  |   hidden
-  AddedField                                 |  other_compatibility                  |   hidden
-  AddedFinal                                 |  binary_and_source_compatibility      |   error
-  AddedFinalUninstantiable                   |  other_compatibility                  |   hidden
-  AddedInterface                             |  other_compatibility                  |   hidden
-  AddedMethod                                |  other_compatibility                  |   hidden
-  AddedPackage                               |  other_compatibility                  |   hidden
-  AddedProperty                              |  other_compatibility                  |   hidden
-  AddedRecordComponent                       |  binary_and_source_compatibility      |   error
-  AddedReified                               |  binary_compatibility_only            |   error
-  AddedSealed                                |  source_compatibility_only            |   error
-  AddedSourceSet                             |  source_compatibility_only            |   info
-  AddedSubclassToSealedClass                 |  source_compatibility_only            |   error
-  AllUpper                                   |  api_lint                             |   error
-  AndroidUri                                 |  api_lint                             |   error
-  AnnotationExtraction                       |  unknown                              |   error
-  ArrayRecordComponent                       |  api_lint                             |   error
-  ArrayReturn                                |  api_lint                             |   warning
-  AsyncSuffixFuture                          |  api_lint                             |   error
-  AutoBoxing                                 |  api_lint                             |   error
-  BadFuture                                  |  api_lint                             |   error
-  BannedThrow                                |  api_lint                             |   error
-  BecameUnchecked                            |  other_compatibility                  |   error
-  BothPackageInfoAndHtml                     |  documentation                        |   warning
-  BroadcastBehavior                          |  documentation                        |   error
-  BuilderSetStyle                            |  api_lint                             |   warning
-  CallbackInterface                          |  api_lint                             |   hidden
-  CallbackMethodName                         |  api_lint                             |   error
-  CallbackName                               |  api_lint                             |   warning
-  ChangedAbstract                            |  binary_and_source_compatibility      |   error
-  ChangedAnnotationRetention                 |  other_compatibility                  |   error
-  ChangedClass                               |  binary_and_source_compatibility      |   error
-  ChangedDefault                             |  binary_and_source_compatibility      |   error
-  ChangedDeprecated                          |  source_compatibility_only            |   hidden
-  ChangedNative                              |  other_compatibility                  |   hidden
-  ChangedRecordComponent                     |  binary_and_source_compatibility      |   error
-  ChangedScope                               |  binary_and_source_compatibility      |   error
-  ChangedStatic                              |  binary_and_source_compatibility      |   error
-  ChangedSuperclass                          |  binary_and_source_compatibility      |   error
-  ChangedThrows                              |  binary_and_source_compatibility      |   error
-  ChangedType                                |  binary_and_source_compatibility      |   error
-  ChangedValue                               |  binary_compatibility_only            |   error
-  ChangedVolatile                            |  other_compatibility                  |   error
-  CompileTimeConstant                        |  api_lint                             |   error
-  ConcreteCollection                         |  api_lint                             |   error
-  ConcreteSealedClass                        |  api_lint                             |   warning
-  ConditionalRequiresPermissionNotExplained  |  api_lint                             |   hidden
-  ConfigFieldName                            |  api_lint                             |   error
-  ContextFirst                               |  api_lint                             |   error
-  ContextNameSuffix                          |  api_lint                             |   error
-  DataClassDefinition                        |  api_lint                             |   hidden
-  DefaultValueChange                         |  source_compatibility_only            |   error
-  Deprecated                                 |  documentation                        |   hidden
-  DeprecatedSurfaceDocTag                    |  unknown                              |   hidden
-  DeprecationMismatch                        |  documentation                        |   error
-  DuplicateSourceClass                       |  unknown                              |   warning
-  EndsWithImpl                               |  api_lint                             |   error
-  Enum                                       |  api_lint                             |   error
-  EqualsAndHashCode                          |  api_lint                             |   error
-  ExceptionName                              |  api_lint                             |   error
-  ExecutorRegistration                       |  api_lint                             |   warning
-  ExhaustiveSealedClass                      |  api_lint                             |   warning
-  ExtendsDeprecated                          |  api_lint                             |   hidden
-  ExtendsError                               |  api_lint                             |   error
-  FacadeClassJvmName                         |  api_lint                             |   hidden
-  FlaggedApiLiteral                          |  api_lint                             |   error
-  ForbiddenSuperClass                        |  api_lint                             |   error
-  ForbiddenTag                               |  documentation                        |   error
-  FractionFloat                              |  api_lint                             |   error
-  FunRemoval                                 |  source_compatibility_only            |   error
-  GenericCallbacks                           |  api_lint                             |   error
-  GenericException                           |  api_lint                             |   error
-  GetterOnBuilder                            |  api_lint                             |   warning
-  GetterSetterNames                          |  api_lint                             |   error
-  GetterSetterNullability                    |  api_lint                             |   warning_error_when_new
-  HeavyBitSet                                |  api_lint                             |   error
-  HiddenAbstractMethod                       |  api_lint                             |   error
-  HiddenShowAnnotation                       |  api_lint                             |   warning_error_when_new
-  HiddenSuperclass                           |  documentation                        |   warning
-  HiddenTypeParameter                        |  documentation                        |   warning
-  HiddenTypedefConstant                      |  unknown                              |   error
-  HidingRecordComponent                      |  api_lint                             |   error
-  IgnoringSymlink                            |  unknown                              |   info
-  InconsistentMergeAnnotation                |  api_lint                             |   warning_error_when_new
-  InfixRemoval                               |  source_compatibility_only            |   error
-  InheritChangesSignature                    |  unknown                              |   warning_error_when_new
-  IntDef                                     |  documentation                        |   hidden
-  IntentBuilderName                          |  api_lint                             |   warning
-  IntentName                                 |  api_lint                             |   error
-  InterfaceConstant                          |  api_lint                             |   error
-  InternalClasses                            |  api_lint                             |   error
-  InternalError                              |  unknown                              |   error
-  InternalField                              |  api_lint                             |   error
-  InvalidAnnotationBinding                   |  api_lint                             |   error
-  InvalidBlockTagUse                         |  documentation                        |   error
-  InvalidDevicePolicyAnnotation              |  documentation                        |   error
-  InvalidDocThrowsType                       |  documentation                        |   error
-  InvalidFeatureEnforcement                  |  documentation                        |   error
-  InvalidIfTag                               |  documentation                        |   error
-  InvalidJavadoc                             |  documentation                        |   warning_error_when_new
-  InvalidJavadocExpr                         |  documentation                        |   error
-  InvalidNullConversion                      |  source_compatibility_only            |   error
-  InvalidNullabilityAnnotation               |  unknown                              |   error
-  InvalidNullabilityAnnotationWarning        |  unknown                              |   warning
-  InvalidNullabilityOverride                 |  api_lint                             |   error
-  InvalidPackage                             |  unknown                              |   error
-  InvalidSyntax                              |  unknown                              |   error
-  InvalidTagForm                             |  documentation                        |   warning_error_when_new
-  IoError                                    |  unknown                              |   error
-  KmpDeprecationMismatch                     |  api_lint                             |   error
-  KmpExperimentalMismatch                    |  api_lint                             |   error
-  KmpHideShowAnnotationMismatch              |  api_lint                             |   error
-  KmpModifierMismatch                        |  api_lint                             |   error
-  KmpOriginMismatch                          |  api_lint                             |   error
-  KmpReifiedMismatch                         |  api_lint                             |   error
-  KmpSignatureClash                          |  api_lint                             |   error
-  KmpVisibilityMismatch                      |  api_lint                             |   error
-  KotlinDefaultParameterOrder                |  api_lint                             |   error
-  KotlinKeyword                              |  api_lint                             |   error
-  KotlinOperator                             |  api_lint                             |   info
-  ListenerInterface                          |  api_lint                             |   error
-  ListenerLast                               |  api_lint                             |   warning
-  MalformedDocReference                      |  documentation                        |   warning_error_when_new
-  ManagerConstructor                         |  api_lint                             |   error
-  ManagerLookup                              |  api_lint                             |   error
-  MentionsGoogle                             |  api_lint                             |   error
-  MethodNameTense                            |  api_lint                             |   warning
-  MethodNameUnits                            |  api_lint                             |   error
-  MinMaxConstant                             |  api_lint                             |   warning
-  MissingAnnotationsXmlItem                  |  api_lint                             |   hidden
-  MissingBuildMethod                         |  api_lint                             |   warning
-  MissingColumn                              |  documentation                        |   warning
-  MissingEnvironmentsValue                   |  api_lint                             |   error
-  MissingGetterMatchingBuilder               |  api_lint                             |   warning
-  MissingInnerNullability                    |  api_lint                             |   hidden
-  MissingJvmstatic                           |  api_lint                             |   warning
-  MissingNullability                         |  api_lint                             |   error
-  MissingPermission                          |  documentation                        |   error
-  MissingRequiredAttribute                   |  api_lint                             |   error
-  MultipleFlagging                           |  api_lint                             |   error
-  MultipleThreadAnnotations                  |  documentation                        |   error
-  MutableBareField                           |  api_lint                             |   error
-  NoByteOrShort                              |  api_lint                             |   warning
-  NoClone                                    |  api_lint                             |   error
-  NoPreviouslyReleasedApi                    |  api_lint                             |   error
-  NoSettingsProvider                         |  api_lint                             |   hidden
-  NotCloseable                               |  api_lint                             |   warning
-  Nullable                                   |  documentation                        |   hidden
-  NullableCollection                         |  api_lint                             |   warning
-  NullableCollectionElement                  |  api_lint                             |   warning
-  OnNameExpected                             |  api_lint                             |   warning
-  OperatorRemoval                            |  source_compatibility_only            |   error
-  OptionalBuilderConstructorArgument         |  api_lint                             |   warning
-  OverlappingApiSurfaces                     |  api_lint                             |   warning_error_when_new
-  OverlappingConstants                       |  api_lint                             |   warning
-  PackageLayering                            |  api_lint                             |   warning
-  PairedRegistration                         |  api_lint                             |   error
-  ParameterKindChange                        |  source_compatibility_only            |   error
-  ParameterNameChange                        |  source_compatibility_only            |   error
-  ParcelConstructor                          |  api_lint                             |   error
-  ParcelCreator                              |  api_lint                             |   error
-  ParcelNotFinal                             |  api_lint                             |   error
-  ParcelableList                             |  api_lint                             |   warning
-  ParseError                                 |  unknown                              |   error
-  PercentageInt                              |  api_lint                             |   error
-  PrivateSuperclass                          |  documentation                        |   warning
-  ProtectedMember                            |  api_lint                             |   error
-  PublicTypedef                              |  api_lint                             |   error
-  RawAidl                                    |  api_lint                             |   error
-  ReferencesDeprecated                       |  api_lint                             |   hidden
-  ReferencesHidden                           |  api_lint                             |   error
-  RemovedAnnotation                          |  other_compatibility                  |   error
-  RemovedClass                               |  binary_and_source_compatibility      |   error
-  RemovedDeprecatedClass                     |  binary_and_source_compatibility      |   inherit
-  RemovedDeprecatedField                     |  binary_and_source_compatibility      |   inherit
-  RemovedDeprecatedMethod                    |  binary_and_source_compatibility      |   inherit
-  RemovedField                               |  binary_and_source_compatibility      |   error
-  RemovedFinal                               |  binary_compatibility_only            |   error
-  RemovedFinalStrict                         |  other_compatibility                  |   error
-  RemovedFromBytecode                        |  binary_compatibility_only            |   error
-  RemovedFromJava                            |  source_compatibility_only            |   error
-  RemovedFromKotlin                          |  source_compatibility_only            |   error
-  RemovedInterface                           |  binary_and_source_compatibility      |   error
-  RemovedJvmDefaultWithCompatibility         |  binary_compatibility_only            |   error
-  RemovedMethod                              |  binary_and_source_compatibility      |   error
-  RemovedPackage                             |  binary_and_source_compatibility      |   error
-  RemovedProperty                            |  source_compatibility_only            |   error
-  RemovedRecordComponent                     |  binary_and_source_compatibility      |   error
-  RemovedSourceSet                           |  source_compatibility_only            |   error
-  RemovedTypeAlias                           |  source_compatibility_only            |   error
-  RequiresPermission                         |  documentation                        |   error
-  RequiresSystemPermission                   |  documentation                        |   hidden
-  ResourceFieldName                          |  api_lint                             |   error
-  ResourceStyleFieldName                     |  api_lint                             |   error
-  ResourceValueFieldName                     |  api_lint                             |   error
-  RethrowRemoteException                     |  api_lint                             |   error
-  SamShouldBeLast                            |  api_lint                             |   warning
-  SdkConstant                                |  documentation                        |   error
-  SealedClassExhaustivityChanged             |  source_compatibility_only            |   error
-  ServiceName                                |  api_lint                             |   error
-  SetterReturnsThis                          |  api_lint                             |   warning
-  ShowingMemberInHiddenClass                 |  api_lint                             |   error
-  SignatureFileError                         |  unknown                              |   error
-  SingleMethodInterface                      |  api_lint                             |   error
-  SingletonConstructor                       |  api_lint                             |   error
-  SingularCallback                           |  api_lint                             |   error
-  StartWithLower                             |  api_lint                             |   error
-  StartWithUpper                             |  api_lint                             |   error
-  StaticFinalBuilder                         |  api_lint                             |   warning
-  StaticUtils                                |  api_lint                             |   error
-  StreamFiles                                |  api_lint                             |   warning
-  SuperfluousPrefix                          |  unknown                              |   warning
-  Todo                                       |  documentation                        |   error
-  TopLevelBuilder                            |  api_lint                             |   warning
-  TypeParameterName                          |  api_lint                             |   warning_error_when_new
-  TypeParseError                             |  unknown                              |   error
-  TypealiasDefinition                        |  api_lint                             |   error
-  UnavailableSymbol                          |  documentation                        |   warning
-  UnclosedInlineTag                          |  documentation                        |   error
-  UnexportedFlaggedApi                       |  api_lint                             |   warning_error_when_new
-  UnflaggedApi                               |  api_lint                             |   hidden
-  UnhiddenSystemApi                          |  api_lint                             |   error
-  UniqueKotlinOperator                       |  api_lint                             |   error
-  UnmatchedMergeAnnotation                   |  api_lint                             |   error
-  UnqualifiedTypeError                       |  unknown                              |   hidden
-  UnresolvedImport                           |  unknown                              |   info
-  UnresolvedLink                             |  documentation                        |   warning_error_when_new
-  UseIcu                                     |  api_lint                             |   warning
-  UseParcelFileDescriptor                    |  api_lint                             |   error
-  UserHandle                                 |  api_lint                             |   warning
-  UserHandleName                             |  api_lint                             |   warning
-  UsingJavaLangRecord                        |  api_lint                             |   error
-  ValueClassDefinition                       |  api_lint                             |   error
-  ValueClassUsageFromConstructor             |  api_lint                             |   hidden
-  ValueClassUsageWithoutJvmName              |  api_lint                             |   hidden
-  VarargRemoval                              |  binary_and_source_compatibility      |   error
-  VisiblySynchronized                        |  api_lint                             |   error
+Available Issues                             |  Category                         |  Default Severity
+---------------------------------------------+-----------------------------------+------------------------
+  AbstractInner                              |  api_lint                         |  warning
+  AcronymName                                |  api_lint                         |  warning
+  ActionValue                                |  api_lint                         |  error
+  AddedAbstractMethod                        |  binary_and_source_compatibility  |  error
+  AddedAbstractProperty                      |  source_compatibility_only        |  error
+  AddedAnnotation                            |  other_compatibility              |  error
+  AddedClass                                 |  other_compatibility              |  hidden
+  AddedField                                 |  other_compatibility              |  hidden
+  AddedFinal                                 |  binary_and_source_compatibility  |  error
+  AddedFinalUninstantiable                   |  other_compatibility              |  hidden
+  AddedInterface                             |  other_compatibility              |  hidden
+  AddedMethod                                |  other_compatibility              |  hidden
+  AddedPackage                               |  other_compatibility              |  hidden
+  AddedProperty                              |  other_compatibility              |  hidden
+  AddedRecordComponent                       |  binary_and_source_compatibility  |  error
+  AddedReified                               |  binary_compatibility_only        |  error
+  AddedSealed                                |  source_compatibility_only        |  error
+  AddedSourceSet                             |  source_compatibility_only        |  info
+  AddedSubclassToSealedClass                 |  source_compatibility_only        |  error
+  AllUpper                                   |  api_lint                         |  error
+  AndroidUri                                 |  api_lint                         |  error
+  AnnotationExtraction                       |  unknown                          |  error
+  ArrayRecordComponent                       |  api_lint                         |  error
+  ArrayReturn                                |  api_lint                         |  warning
+  AsyncSuffixFuture                          |  api_lint                         |  error
+  AutoBoxing                                 |  api_lint                         |  error
+  BadFuture                                  |  api_lint                         |  error
+  BannedThrow                                |  api_lint                         |  error
+  BecameUnchecked                            |  other_compatibility              |  error
+  BothPackageInfoAndHtml                     |  documentation                    |  warning
+  BroadcastBehavior                          |  documentation                    |  error
+  BuilderSetStyle                            |  api_lint                         |  warning
+  CallbackInterface                          |  api_lint                         |  hidden
+  CallbackMethodName                         |  api_lint                         |  error
+  CallbackName                               |  api_lint                         |  warning
+  ChangedAbstract                            |  binary_and_source_compatibility  |  error
+  ChangedAbstractToConcrete                  |  other_compatibility              |  hidden
+  ChangedAnnotationRetention                 |  other_compatibility              |  error
+  ChangedClass                               |  binary_and_source_compatibility  |  error
+  ChangedDefault                             |  binary_and_source_compatibility  |  error
+  ChangedDeprecated                          |  source_compatibility_only        |  hidden
+  ChangedNative                              |  other_compatibility              |  hidden
+  ChangedRecordComponent                     |  binary_and_source_compatibility  |  error
+  ChangedScope                               |  binary_and_source_compatibility  |  error
+  ChangedSdkExtensionApi                     |  other_compatibility              |  warning
+  ChangedStatic                              |  binary_and_source_compatibility  |  error
+  ChangedSuperclass                          |  binary_and_source_compatibility  |  error
+  ChangedThrows                              |  source_compatibility_only        |  error
+  ChangedType                                |  binary_and_source_compatibility  |  error
+  ChangedValue                               |  binary_compatibility_only        |  error
+  ChangedVolatile                            |  other_compatibility              |  error
+  CompileTimeConstant                        |  api_lint                         |  error
+  ConcreteCollection                         |  api_lint                         |  error
+  ConcreteSealedClass                        |  api_lint                         |  warning
+  ConditionalRequiresPermissionNotExplained  |  api_lint                         |  hidden
+  ConfigFieldName                            |  api_lint                         |  error
+  ContextFirst                               |  api_lint                         |  error
+  ContextNameSuffix                          |  api_lint                         |  error
+  ContextParameterDefinition                 |  api_lint                         |  error
+  DataClassDefinition                        |  api_lint                         |  hidden
+  DefaultValueChange                         |  source_compatibility_only        |  error
+  Deprecated                                 |  documentation                    |  hidden
+  DeprecatedSurfaceDocTag                    |  unknown                          |  hidden
+  DeprecationMismatch                        |  documentation                    |  error
+  DocPluginError                             |  documentation                    |  error
+  DocPluginWarning                           |  documentation                    |  warning
+  DuplicateSourceClass                       |  unknown                          |  warning
+  EmptyBuilder                               |  api_lint                         |  warning
+  EndsWithImpl                               |  api_lint                         |  error
+  Enum                                       |  api_lint                         |  error
+  EqualsAndHashCode                          |  api_lint                         |  error
+  ExceptionName                              |  api_lint                         |  error
+  ExecutorRegistration                       |  api_lint                         |  warning
+  ExhaustiveSealedClass                      |  api_lint                         |  warning
+  ExtendsDeprecated                          |  api_lint                         |  hidden
+  ExtendsError                               |  api_lint                         |  error
+  FacadeClassJvmName                         |  api_lint                         |  hidden
+  FlaggedApiLiteral                          |  api_lint                         |  error
+  ForbiddenSuperClass                        |  api_lint                         |  error
+  ForbiddenTag                               |  documentation                    |  error
+  FractionFloat                              |  api_lint                         |  error
+  FunRemoval                                 |  source_compatibility_only        |  error
+  GenericCallbacks                           |  api_lint                         |  error
+  GenericException                           |  api_lint                         |  error
+  GetterOnBuilder                            |  api_lint                         |  warning
+  GetterSetterNames                          |  api_lint                         |  error
+  GetterSetterNullability                    |  api_lint                         |  warning_error_when_new
+  HeavyBitSet                                |  api_lint                         |  error
+  HiddenAbstractMethod                       |  api_lint                         |  error
+  HiddenAbstractMethodInInterface            |  api_lint                         |  hidden
+  HiddenDocReference                         |  documentation                    |  warning_error_when_new
+  HiddenShowAnnotation                       |  api_lint                         |  warning_error_when_new
+  HiddenSuperclass                           |  documentation                    |  warning
+  HiddenTypedefConstant                      |  unknown                          |  error
+  HiddenTypedefDocReference                  |  documentation                    |  warning_error_when_new
+  HidingApiMethodOverride                    |  api_lint                         |  hidden
+  HidingApiMethodOverrideClasspath           |  api_lint                         |  hidden
+  HidingRecordComponent                      |  api_lint                         |  error
+  IgnoringSymlink                            |  unknown                          |  info
+  InconsistentApiHistory                     |  unknown                          |  error
+  InconsistentMergeAnnotation                |  api_lint                         |  warning_error_when_new
+  InfixRemoval                               |  source_compatibility_only        |  error
+  InheritChangesSignature                    |  unknown                          |  warning_error_when_new
+  IntDef                                     |  documentation                    |  hidden
+  IntentBuilderName                          |  api_lint                         |  warning
+  IntentName                                 |  api_lint                         |  error
+  InterfaceConstant                          |  api_lint                         |  error
+  InternalClasses                            |  api_lint                         |  error
+  InternalError                              |  unknown                          |  error
+  InternalField                              |  api_lint                         |  error
+  InvalidAnnotationBinding                   |  api_lint                         |  error
+  InvalidBlockTagUse                         |  documentation                    |  error
+  InvalidDocThrowsType                       |  documentation                    |  error
+  InvalidFeatureEnforcement                  |  documentation                    |  error
+  InvalidFlagNesting                         |  api_lint                         |  error
+  InvalidIfTag                               |  documentation                    |  error
+  InvalidJavadoc                             |  documentation                    |  warning_error_when_new
+  InvalidJavadocExpr                         |  documentation                    |  error
+  InvalidNullConversion                      |  source_compatibility_only        |  error
+  InvalidNullabilityAnnotation               |  unknown                          |  error
+  InvalidNullabilityAnnotationWarning        |  unknown                          |  warning
+  InvalidNullabilityOverride                 |  api_lint                         |  error
+  InvalidPackage                             |  unknown                          |  error
+  InvalidParamOrReturn                       |  unknown                          |  hidden
+  InvalidSdkExtensionApi                     |  api_lint                         |  error
+  InvalidSources                             |  unknown                          |  error
+  InvalidSyntax                              |  unknown                          |  error
+  InvalidTagForm                             |  documentation                    |  warning_error_when_new
+  IoError                                    |  unknown                          |  error
+  KmpDeprecationMismatch                     |  api_lint                         |  error
+  KmpExperimentalMismatch                    |  api_lint                         |  error
+  KmpHideShowAnnotationMismatch              |  api_lint                         |  error
+  KmpModifierMismatch                        |  api_lint                         |  error
+  KmpReifiedMismatch                         |  api_lint                         |  error
+  KmpSignatureClash                          |  api_lint                         |  error
+  KmpVisibilityMismatch                      |  api_lint                         |  error
+  KotlinDefaultParameterOrder                |  api_lint                         |  error
+  KotlinKeyword                              |  api_lint                         |  error
+  KotlinOperator                             |  api_lint                         |  info
+  ListenerInterface                          |  api_lint                         |  error
+  ListenerLast                               |  api_lint                         |  warning
+  MalformedDocReference                      |  documentation                    |  warning_error_when_new
+  ManagerConstructor                         |  api_lint                         |  error
+  ManagerLookup                              |  api_lint                         |  error
+  MentionsGoogle                             |  api_lint                         |  error
+  MethodNameTense                            |  api_lint                         |  warning
+  MethodNameUnits                            |  api_lint                         |  error
+  MinMaxConstant                             |  api_lint                         |  warning
+  MissingAnnotationsXmlItem                  |  api_lint                         |  hidden
+  MissingBuildMethod                         |  api_lint                         |  warning
+  MissingColumn                              |  documentation                    |  warning
+  MissingEnvironmentsValue                   |  api_lint                         |  error
+  MissingGetterMatchingBuilder               |  api_lint                         |  warning
+  MissingInnerNullability                    |  api_lint                         |  hidden
+  MissingJvmstatic                           |  api_lint                         |  warning
+  MissingNullability                         |  api_lint                         |  error
+  MissingPermission                          |  documentation                    |  error
+  MissingRequiredAttribute                   |  api_lint                         |  error
+  MultipleFlagging                           |  api_lint                         |  error
+  MultipleThreadAnnotations                  |  documentation                    |  error
+  MutableBareField                           |  api_lint                         |  error
+  NoByteOrShort                              |  api_lint                         |  warning
+  NoClone                                    |  api_lint                         |  error
+  NoPreviouslyReleasedApi                    |  api_lint                         |  error
+  NoSettingsProvider                         |  api_lint                         |  hidden
+  NotCloseable                               |  api_lint                         |  warning
+  Nullable                                   |  documentation                    |  hidden
+  NullableCollection                         |  api_lint                         |  warning
+  NullableCollectionElement                  |  api_lint                         |  warning
+  OnNameExpected                             |  api_lint                         |  warning
+  OperatorRemoval                            |  source_compatibility_only        |  error
+  OptionalBuilderConstructorArgument         |  api_lint                         |  warning
+  OverlappingApiSurfaces                     |  api_lint                         |  warning_error_when_new
+  OverlappingConstants                       |  api_lint                         |  warning
+  PackageLayering                            |  api_lint                         |  warning
+  PairedRegistration                         |  api_lint                         |  error
+  ParameterKindChange                        |  source_compatibility_only        |  error
+  ParameterNameChange                        |  source_compatibility_only        |  error
+  ParcelConstructor                          |  api_lint                         |  error
+  ParcelCreator                              |  api_lint                         |  error
+  ParcelNotFinal                             |  api_lint                         |  error
+  ParcelableList                             |  api_lint                         |  warning
+  ParseError                                 |  unknown                          |  error
+  PercentageInt                              |  api_lint                         |  error
+  PrivateSuperclass                          |  documentation                    |  warning
+  ProtectedMember                            |  api_lint                         |  error
+  PublicTypedef                              |  api_lint                         |  error
+  RawAidl                                    |  api_lint                         |  error
+  ReferencesDeprecated                       |  api_lint                         |  hidden
+  ReferencesHidden                           |  api_lint                         |  error
+  RemovedAnnotation                          |  other_compatibility              |  error
+  RemovedClass                               |  binary_and_source_compatibility  |  error
+  RemovedDeprecatedClass                     |  binary_and_source_compatibility  |  inherit
+  RemovedDeprecatedField                     |  binary_and_source_compatibility  |  inherit
+  RemovedDeprecatedMethod                    |  binary_and_source_compatibility  |  inherit
+  RemovedField                               |  binary_and_source_compatibility  |  error
+  RemovedFinal                               |  binary_compatibility_only        |  error
+  RemovedFinalStrict                         |  other_compatibility              |  error
+  RemovedFromBytecode                        |  binary_compatibility_only        |  error
+  RemovedFromJava                            |  source_compatibility_only        |  error
+  RemovedFromKotlin                          |  source_compatibility_only        |  error
+  RemovedInterface                           |  binary_and_source_compatibility  |  error
+  RemovedJvmDefaultWithCompatibility         |  binary_compatibility_only        |  error
+  RemovedMethod                              |  binary_and_source_compatibility  |  error
+  RemovedPackage                             |  binary_and_source_compatibility  |  error
+  RemovedProperty                            |  source_compatibility_only        |  error
+  RemovedRecordComponent                     |  binary_and_source_compatibility  |  error
+  RemovedSourceSet                           |  source_compatibility_only        |  error
+  RemovedTypeAlias                           |  source_compatibility_only        |  error
+  RequiresPermission                         |  documentation                    |  error
+  RequiresSystemPermission                   |  documentation                    |  hidden
+  ResourceFieldName                          |  api_lint                         |  error
+  ResourceStyleFieldName                     |  api_lint                         |  error
+  ResourceValueFieldName                     |  api_lint                         |  error
+  RethrowRemoteException                     |  api_lint                         |  error
+  SamShouldBeLast                            |  api_lint                         |  warning
+  SdkConstant                                |  documentation                    |  error
+  SealedClassExhaustivityChanged             |  source_compatibility_only        |  error
+  ServiceName                                |  api_lint                         |  error
+  SetterReturnsThis                          |  api_lint                         |  warning
+  ShowingMemberInHiddenClass                 |  api_lint                         |  error
+  SignatureFileError                         |  unknown                          |  error
+  SingleMethodInterface                      |  api_lint                         |  error
+  SingletonConstructor                       |  api_lint                         |  error
+  SingularCallback                           |  api_lint                         |  error
+  StartWithLower                             |  api_lint                         |  error
+  StartWithUpper                             |  api_lint                         |  error
+  StaticFinalBuilder                         |  api_lint                         |  warning
+  StaticUtils                                |  api_lint                         |  error
+  StreamFiles                                |  api_lint                         |  warning
+  SuperfluousPrefix                          |  unknown                          |  warning
+  Todo                                       |  documentation                    |  error
+  TopLevelBuilder                            |  api_lint                         |  warning
+  TypeParameterName                          |  api_lint                         |  warning_error_when_new
+  TypeParseError                             |  unknown                          |  error
+  TypealiasDefinition                        |  api_lint                         |  error
+  UnclosedInlineTag                          |  documentation                    |  error
+  UnexportedFlaggedApi                       |  api_lint                         |  warning_error_when_new
+  UnflaggedApi                               |  api_lint                         |  hidden
+  UniqueKotlinOperator                       |  api_lint                         |  error
+  UnmatchedMergeAnnotation                   |  api_lint                         |  error
+  UnqualifiedTypeError                       |  unknown                          |  hidden
+  UnresolvedImport                           |  unknown                          |  info
+  UnresolvedLink                             |  documentation                    |  warning_error_when_new
+  UnsupportedDocTag                          |  documentation                    |  error
+  UseIcu                                     |  api_lint                         |  warning
+  UseParcelFileDescriptor                    |  api_lint                         |  error
+  UserHandle                                 |  api_lint                         |  warning
+  UserHandleName                             |  api_lint                         |  warning
+  UsingJavaLangRecord                        |  api_lint                         |  error
+  ValueClassDefinition                       |  api_lint                         |  error
+  ValueClassUsageFromConstructor             |  api_lint                         |  hidden
+  ValueClassUsageWithoutJvmName              |  api_lint                         |  hidden
+  VarargRemoval                              |  binary_and_source_compatibility  |  error
+  VisiblySynchronized                        |  api_lint                         |  error
 """
                     .trimIndent()
         }
@@ -284,9 +297,71 @@ Available Issues                             |  Category                        
     @Test
     fun `Test issue help`() {
         commandTest {
-            args += arrayOf("help", "issues", "AddedFinal")
+            args += arrayOf("help", "issues", CompatibilityIssues.ADDED_FINAL.name)
 
-            expectedStdout = "Under construction. No additional help available at the moment."
+            expectedStdout =
+                """
+                    AddedFinal
+                      Category:         Binary and Source Compatibility Breaking (BinaryAndSourceCompatibility)
+                      Default Severity: error
+                      API Guideline:    https://source.android.com/docs/setup/contribute/api-guidelines#binary-compat
+
+                    The `final` modifier was added to an extensible class, method, property, or field
+
+                    Why This Happens
+
+                    The `final` modifier was added to an API element that callers could previously extend, override, or mutate:
+
+                    - Adding `final` to a previously extensible class prevents external subclassing (existing compiled subclasses fail at
+                      class-load time with `VerifyError` or `IncompatibleClassChangeError`, and source subclasses fail to compile).
+                    - Adding `final` (directly or via its containing class) to a previously overridable non-static method or Kotlin property
+                      breaks subclasses that override it. This also applies to an experimental method that was previously `abstract` on a
+                      non-experimental extensible abstract class, because subclasses were forced to implement it.
+                    - Adding `final` to a previously mutable field breaks callers that assign to it (`IllegalAccessError` at runtime and
+                      compile errors).
+
+                    Example
+
+                      java
+                      // Previously released API: extensible class with overridable method.
+                      public class RetryPolicy {
+                          public long getDelayMillis(int attempt) {
+                              return 1000L * attempt;
+                          }
+                      }
+
+                      java
+                      // Breaking: making the class or method final breaks existing subclasses.
+                      public final class RetryPolicy {
+                          public final long getDelayMillis(int attempt) {
+                              return 1000L * attempt;
+                          }
+                      }
+
+                    How to Fix
+
+                    - Remove `final` (or keep `open` in Kotlin) on already-released extensible classes, overridable methods and properties,
+                      and mutable fields.
+                    - If a new class should not be subclassed, mark it `final` (or use private / package-private constructors) before its
+                      initial release. Note that adding `final` to a class that was already uninstantiable externally is safe and is
+                      reported only under the hidden `AddedFinalUninstantiable` audit check.
+
+                    Limitations
+
+                    - `AddedFinal` is skipped on `enum` types and `static` methods, where compiler and signature representations vary.
+                    - Source-level suppression (`@SuppressLint`, `@SuppressWarnings`, or `@Suppress`) works only in source-vs-signature
+                      compatibility mode. In signature-vs-signature mode, suppression annotations are stripped from signature files; use
+                      baselines, CLI flags, or XML configuration instead.
+
+                    Suppression & Configuration
+                      - Annotation: @SuppressLint("AddedFinal") (Android), @SuppressWarnings("AddedFinal") (Java), or
+                                    @Suppress("AddedFinal") (Kotlin)
+                      - Baseline:   --baseline:compatibility:released / --update-baseline:compatibility:released (or --baseline /
+                                    --update-baseline)
+                      - CLI flags:  --hide AddedFinal | --warning AddedFinal | --error-when-new AddedFinal | --error AddedFinal
+                      - XML config: <issue name="AddedFinal" severity="hidden"/>
+                """
+                    .trimIndent()
         }
     }
 

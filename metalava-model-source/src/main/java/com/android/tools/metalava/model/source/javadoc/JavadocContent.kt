@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.source.javadoc
 
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentPredicate
+import com.android.tools.metalava.model.source.markdown.MarkdownContent
 
 /**
  * A component of a Javadoc comment.
@@ -25,7 +26,7 @@ import com.android.tools.metalava.model.doc.DocContentPredicate
  * This represents a block of text and inline tags in a Javadoc comment. It can either be in the
  * main description for the item or the description of a block tag in the item.
  */
-internal sealed interface JavadocContent : DocContent {
+internal interface JavadocContent : DocContent {
     /** Add this to [list], flattening if this is a [JavadocContentList]. */
     fun flattenTo(list: MutableList<JavadocContent>) {
         list.add(this)
@@ -51,6 +52,9 @@ internal interface JavadocContentVisitor<R> {
     fun visit(inlineTag: JavadocInlineTag): R
 
     fun visit(text: JavadocText): R
+
+    /** Visit a parsed JEP 467 Markdown documentation section ([markdown]). */
+    fun visit(markdown: MarkdownContent): R
 }
 
 /** A specialised [JavadocContentVisitor] that can be treated as a predicate on [JavadocContent]. */

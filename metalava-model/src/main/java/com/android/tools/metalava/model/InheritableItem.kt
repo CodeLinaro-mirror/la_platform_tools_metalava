@@ -28,6 +28,13 @@ interface InheritableItem : MemberItem {
      * to the original class it was inherited from
      */
     val inheritedFrom: ClassItem?
+        get() = inheritedFromItem?.containingClass
+
+    /**
+     * If this member is inherited from a super class (typically via [duplicate]) this property
+     * points to the original [InheritableItem] it was duplicated from.
+     */
+    val inheritedFromItem: InheritableItem?
 
     /**
      * Duplicates this member item.
@@ -35,11 +42,10 @@ interface InheritableItem : MemberItem {
      * This is only used when comparing two [Codebase]s, in which case it is called to inherit a
      * member from a super class/interface when it exists in the other [Codebase]. The resulting
      * [InheritableItem] is expected to behave as if it was part of the [targetContainingClass] but
-     * is otherwise identical to `this`, e.g. if [targetContainingClass] is [hidden] then so should
-     * the returned [InheritableItem].
+     * is otherwise identical to `this`.
      *
-     * The [inheritedFrom] property in the returned [InheritableItem] is set to [containingClass] of
-     * this [InheritableItem].
+     * The [inheritedFromItem] property in the returned [InheritableItem] is set to this
+     * [InheritableItem] (so [inheritedFrom] returns its [containingClass]).
      *
      * @param targetContainingClass the [ClassItem] that will be used as
      *   [InheritableItem.containingClass]. Note, this may be from a different [Codebase]

@@ -37,11 +37,10 @@ class DefaultAnnotationClass(private val classItem: ClassItem) : AnnotationClass
     override val defaults by
         lazy(LazyThreadSafetyMode.NONE) {
             val nameToValue =
-                classItem
-                    .methods()
+                classItem.methods
                     .mapNotNull {
                         val value = it.defaultValue ?: return@mapNotNull null
-                        val name = it.name()
+                        val name = it.name
                         name to value
                     }
                     .toMap()
@@ -81,8 +80,7 @@ private val KOTLIN_ANNOTATION_TARGET_NAME = Target::class.java.name
  * If no [AnnotationUse] can be found then returns null.
  */
 private fun ClassItem.computeAnnotationUse() =
-    modifiers
-        .annotations()
+    modifiers.annotations
         .mapNotNull {
             when (it.qualifiedName) {
                 JAVA_ANNOTATION_TARGET_NAME -> {

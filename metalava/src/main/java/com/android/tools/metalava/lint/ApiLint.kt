@@ -16,9 +16,109 @@
 
 package com.android.tools.metalava.lint
 
-import com.android.sdklib.SdkVersionInfo
 import com.android.tools.metalava.KotlinInteropChecks
 import com.android.tools.metalava.lint.ApiLint.PackageRank.Companion.INVALID_RANK
+import com.android.tools.metalava.lint.ApiLintIssues.ABSTRACT_INNER
+import com.android.tools.metalava.lint.ApiLintIssues.ACRONYM_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.ACTION_VALUE
+import com.android.tools.metalava.lint.ApiLintIssues.ALL_UPPER
+import com.android.tools.metalava.lint.ApiLintIssues.ANDROID_URI
+import com.android.tools.metalava.lint.ApiLintIssues.ARRAY_RETURN
+import com.android.tools.metalava.lint.ApiLintIssues.ASYNC_SUFFIX_FUTURE
+import com.android.tools.metalava.lint.ApiLintIssues.AUTO_BOXING
+import com.android.tools.metalava.lint.ApiLintIssues.BAD_FUTURE
+import com.android.tools.metalava.lint.ApiLintIssues.BANNED_THROW
+import com.android.tools.metalava.lint.ApiLintIssues.BUILDER_SET_STYLE
+import com.android.tools.metalava.lint.ApiLintIssues.CALLBACK_INTERFACE
+import com.android.tools.metalava.lint.ApiLintIssues.CALLBACK_METHOD_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.CALLBACK_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.COMPILE_TIME_CONSTANT
+import com.android.tools.metalava.lint.ApiLintIssues.CONCRETE_COLLECTION
+import com.android.tools.metalava.lint.ApiLintIssues.CONCRETE_SEALED_CLASS
+import com.android.tools.metalava.lint.ApiLintIssues.CONFIG_FIELD_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.CONTEXT_FIRST
+import com.android.tools.metalava.lint.ApiLintIssues.CONTEXT_NAME_SUFFIX
+import com.android.tools.metalava.lint.ApiLintIssues.CONTEXT_PARAMETER_DEFINITION
+import com.android.tools.metalava.lint.ApiLintIssues.DATA_CLASS_DEFINITION
+import com.android.tools.metalava.lint.ApiLintIssues.EMPTY_BUILDER
+import com.android.tools.metalava.lint.ApiLintIssues.ENDS_WITH_IMPL
+import com.android.tools.metalava.lint.ApiLintIssues.ENUM
+import com.android.tools.metalava.lint.ApiLintIssues.EQUALS_AND_HASH_CODE
+import com.android.tools.metalava.lint.ApiLintIssues.EXCEPTION_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.EXECUTOR_REGISTRATION
+import com.android.tools.metalava.lint.ApiLintIssues.EXHAUSTIVE_SEALED_CLASS
+import com.android.tools.metalava.lint.ApiLintIssues.EXTENDS_ERROR
+import com.android.tools.metalava.lint.ApiLintIssues.FORBIDDEN_SUPER_CLASS
+import com.android.tools.metalava.lint.ApiLintIssues.FRACTION_FLOAT
+import com.android.tools.metalava.lint.ApiLintIssues.GENERIC_CALLBACKS
+import com.android.tools.metalava.lint.ApiLintIssues.GENERIC_EXCEPTION
+import com.android.tools.metalava.lint.ApiLintIssues.GETTER_ON_BUILDER
+import com.android.tools.metalava.lint.ApiLintIssues.GETTER_SETTER_NAMES
+import com.android.tools.metalava.lint.ApiLintIssues.HEAVY_BIT_SET
+import com.android.tools.metalava.lint.ApiLintIssues.INTENT_BUILDER_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.INTENT_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.INTERFACE_CONSTANT
+import com.android.tools.metalava.lint.ApiLintIssues.INTERNAL_CLASSES
+import com.android.tools.metalava.lint.ApiLintIssues.INTERNAL_FIELD
+import com.android.tools.metalava.lint.ApiLintIssues.INVALID_NULLABILITY_OVERRIDE
+import com.android.tools.metalava.lint.ApiLintIssues.INVALID_SDK_EXTENSION_API
+import com.android.tools.metalava.lint.ApiLintIssues.KOTLIN_DEFAULT_PARAMETER_ORDER
+import com.android.tools.metalava.lint.ApiLintIssues.KOTLIN_OPERATOR
+import com.android.tools.metalava.lint.ApiLintIssues.LISTENER_INTERFACE
+import com.android.tools.metalava.lint.ApiLintIssues.LISTENER_LAST
+import com.android.tools.metalava.lint.ApiLintIssues.MANAGER_CONSTRUCTOR
+import com.android.tools.metalava.lint.ApiLintIssues.MANAGER_LOOKUP
+import com.android.tools.metalava.lint.ApiLintIssues.MENTIONS_GOOGLE
+import com.android.tools.metalava.lint.ApiLintIssues.METHOD_NAME_TENSE
+import com.android.tools.metalava.lint.ApiLintIssues.METHOD_NAME_UNITS
+import com.android.tools.metalava.lint.ApiLintIssues.MIN_MAX_CONSTANT
+import com.android.tools.metalava.lint.ApiLintIssues.MISSING_BUILD_METHOD
+import com.android.tools.metalava.lint.ApiLintIssues.MISSING_GETTER_MATCHING_BUILDER
+import com.android.tools.metalava.lint.ApiLintIssues.MISSING_INNER_NULLABILITY
+import com.android.tools.metalava.lint.ApiLintIssues.MISSING_NULLABILITY
+import com.android.tools.metalava.lint.ApiLintIssues.MUTABLE_BARE_FIELD
+import com.android.tools.metalava.lint.ApiLintIssues.NOT_CLOSEABLE
+import com.android.tools.metalava.lint.ApiLintIssues.NO_BYTE_OR_SHORT
+import com.android.tools.metalava.lint.ApiLintIssues.NO_CLONE
+import com.android.tools.metalava.lint.ApiLintIssues.NO_SETTINGS_PROVIDER
+import com.android.tools.metalava.lint.ApiLintIssues.NULLABLE_COLLECTION
+import com.android.tools.metalava.lint.ApiLintIssues.NULLABLE_COLLECTION_ELEMENT
+import com.android.tools.metalava.lint.ApiLintIssues.ON_NAME_EXPECTED
+import com.android.tools.metalava.lint.ApiLintIssues.OPTIONAL_BUILDER_CONSTRUCTOR_ARGUMENT
+import com.android.tools.metalava.lint.ApiLintIssues.OVERLAPPING_CONSTANTS
+import com.android.tools.metalava.lint.ApiLintIssues.PACKAGE_LAYERING
+import com.android.tools.metalava.lint.ApiLintIssues.PAIRED_REGISTRATION
+import com.android.tools.metalava.lint.ApiLintIssues.PARCELABLE_LIST
+import com.android.tools.metalava.lint.ApiLintIssues.PARCEL_CONSTRUCTOR
+import com.android.tools.metalava.lint.ApiLintIssues.PARCEL_CREATOR
+import com.android.tools.metalava.lint.ApiLintIssues.PARCEL_NOT_FINAL
+import com.android.tools.metalava.lint.ApiLintIssues.PERCENTAGE_INT
+import com.android.tools.metalava.lint.ApiLintIssues.PROTECTED_MEMBER
+import com.android.tools.metalava.lint.ApiLintIssues.PUBLIC_TYPEDEF
+import com.android.tools.metalava.lint.ApiLintIssues.RAW_AIDL
+import com.android.tools.metalava.lint.ApiLintIssues.RESOURCE_FIELD_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.RESOURCE_STYLE_FIELD_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.RESOURCE_VALUE_FIELD_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.RETHROW_REMOTE_EXCEPTION
+import com.android.tools.metalava.lint.ApiLintIssues.SERVICE_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.SETTER_RETURNS_THIS
+import com.android.tools.metalava.lint.ApiLintIssues.SINGLETON_CONSTRUCTOR
+import com.android.tools.metalava.lint.ApiLintIssues.SINGLE_METHOD_INTERFACE
+import com.android.tools.metalava.lint.ApiLintIssues.SINGULAR_CALLBACK
+import com.android.tools.metalava.lint.ApiLintIssues.START_WITH_LOWER
+import com.android.tools.metalava.lint.ApiLintIssues.START_WITH_UPPER
+import com.android.tools.metalava.lint.ApiLintIssues.STATIC_FINAL_BUILDER
+import com.android.tools.metalava.lint.ApiLintIssues.STATIC_UTILS
+import com.android.tools.metalava.lint.ApiLintIssues.STREAM_FILES
+import com.android.tools.metalava.lint.ApiLintIssues.TOP_LEVEL_BUILDER
+import com.android.tools.metalava.lint.ApiLintIssues.TYPEALIAS_DEFINITION
+import com.android.tools.metalava.lint.ApiLintIssues.TYPE_PARAMETER_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.UNIQUE_KOTLIN_OPERATOR
+import com.android.tools.metalava.lint.ApiLintIssues.USER_HANDLE
+import com.android.tools.metalava.lint.ApiLintIssues.USER_HANDLE_NAME
+import com.android.tools.metalava.lint.ApiLintIssues.USE_ICU
+import com.android.tools.metalava.lint.ApiLintIssues.USE_PARCEL_FILE_DESCRIPTOR
+import com.android.tools.metalava.lint.ApiLintIssues.VISIBLY_SYNCHRONIZED
 import com.android.tools.metalava.lint.ResourceType.AAPT
 import com.android.tools.metalava.lint.ResourceType.ANIM
 import com.android.tools.metalava.lint.ResourceType.ANIMATOR
@@ -52,6 +152,7 @@ import com.android.tools.metalava.lint.ResourceType.XML
 import com.android.tools.metalava.manifest.Manifest
 import com.android.tools.metalava.manifest.SetMinSdkVersion
 import com.android.tools.metalava.manifest.emptyManifest
+import com.android.tools.metalava.model.ANDROID_SDK_EXTENSION_API
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ArrayTypeItem
 import com.android.tools.metalava.model.BaseTypeVisitor
@@ -70,6 +171,7 @@ import com.android.tools.metalava.model.JAVA_LANG_OBJECT
 import com.android.tools.metalava.model.JAVA_LANG_RECORD
 import com.android.tools.metalava.model.JAVA_LANG_STRING
 import com.android.tools.metalava.model.JAVA_LANG_THROWABLE
+import com.android.tools.metalava.model.LambdaTypeItem
 import com.android.tools.metalava.model.MemberItem
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.MultipleTypeVisitor
@@ -82,6 +184,7 @@ import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.RecordComponentItem
 import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.TargetLanguageSet
+import com.android.tools.metalava.model.TypeComparator
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeNullability
 import com.android.tools.metalava.model.TypeParameterItem
@@ -89,114 +192,15 @@ import com.android.tools.metalava.model.TypeParameterListOwner
 import com.android.tools.metalava.model.TypeStringConfiguration
 import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.WildcardTypeItem
+import com.android.tools.metalava.model.api.surface.ApiSurface
+import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.findAnnotation
 import com.android.tools.metalava.model.hasAnnotation
-import com.android.tools.metalava.model.value.asInt
-import com.android.tools.metalava.model.value.asString
-import com.android.tools.metalava.model.visitors.ApiPredicate
+import com.android.tools.metalava.model.value.ValueKind
+import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
 import com.android.tools.metalava.model.visitors.ApiType
-import com.android.tools.metalava.model.visitors.ApiVisitor
 import com.android.tools.metalava.reporter.FileLocation
-import com.android.tools.metalava.reporter.Issues
-import com.android.tools.metalava.reporter.Issues.ABSTRACT_INNER
-import com.android.tools.metalava.reporter.Issues.ACRONYM_NAME
-import com.android.tools.metalava.reporter.Issues.ACTION_VALUE
-import com.android.tools.metalava.reporter.Issues.ALL_UPPER
-import com.android.tools.metalava.reporter.Issues.ANDROID_URI
-import com.android.tools.metalava.reporter.Issues.ARRAY_RETURN
-import com.android.tools.metalava.reporter.Issues.ASYNC_SUFFIX_FUTURE
-import com.android.tools.metalava.reporter.Issues.AUTO_BOXING
-import com.android.tools.metalava.reporter.Issues.BAD_FUTURE
-import com.android.tools.metalava.reporter.Issues.BANNED_THROW
-import com.android.tools.metalava.reporter.Issues.BUILDER_SET_STYLE
-import com.android.tools.metalava.reporter.Issues.CALLBACK_INTERFACE
-import com.android.tools.metalava.reporter.Issues.CALLBACK_METHOD_NAME
-import com.android.tools.metalava.reporter.Issues.CALLBACK_NAME
-import com.android.tools.metalava.reporter.Issues.COMPILE_TIME_CONSTANT
-import com.android.tools.metalava.reporter.Issues.CONCRETE_COLLECTION
-import com.android.tools.metalava.reporter.Issues.CONCRETE_SEALED_CLASS
-import com.android.tools.metalava.reporter.Issues.CONFIG_FIELD_NAME
-import com.android.tools.metalava.reporter.Issues.CONTEXT_FIRST
-import com.android.tools.metalava.reporter.Issues.CONTEXT_NAME_SUFFIX
-import com.android.tools.metalava.reporter.Issues.DATA_CLASS_DEFINITION
-import com.android.tools.metalava.reporter.Issues.ENDS_WITH_IMPL
-import com.android.tools.metalava.reporter.Issues.ENUM
-import com.android.tools.metalava.reporter.Issues.EQUALS_AND_HASH_CODE
-import com.android.tools.metalava.reporter.Issues.EXCEPTION_NAME
-import com.android.tools.metalava.reporter.Issues.EXECUTOR_REGISTRATION
-import com.android.tools.metalava.reporter.Issues.EXHAUSTIVE_SEALED_CLASS
-import com.android.tools.metalava.reporter.Issues.EXTENDS_ERROR
-import com.android.tools.metalava.reporter.Issues.FORBIDDEN_SUPER_CLASS
-import com.android.tools.metalava.reporter.Issues.FRACTION_FLOAT
-import com.android.tools.metalava.reporter.Issues.GENERIC_CALLBACKS
-import com.android.tools.metalava.reporter.Issues.GENERIC_EXCEPTION
-import com.android.tools.metalava.reporter.Issues.GETTER_ON_BUILDER
-import com.android.tools.metalava.reporter.Issues.GETTER_SETTER_NAMES
-import com.android.tools.metalava.reporter.Issues.HEAVY_BIT_SET
-import com.android.tools.metalava.reporter.Issues.INTENT_BUILDER_NAME
-import com.android.tools.metalava.reporter.Issues.INTENT_NAME
-import com.android.tools.metalava.reporter.Issues.INTERFACE_CONSTANT
-import com.android.tools.metalava.reporter.Issues.INTERNAL_CLASSES
-import com.android.tools.metalava.reporter.Issues.INTERNAL_FIELD
-import com.android.tools.metalava.reporter.Issues.INVALID_NULLABILITY_OVERRIDE
 import com.android.tools.metalava.reporter.Issues.Issue
-import com.android.tools.metalava.reporter.Issues.KOTLIN_DEFAULT_PARAMETER_ORDER
-import com.android.tools.metalava.reporter.Issues.KOTLIN_OPERATOR
-import com.android.tools.metalava.reporter.Issues.LISTENER_INTERFACE
-import com.android.tools.metalava.reporter.Issues.LISTENER_LAST
-import com.android.tools.metalava.reporter.Issues.MANAGER_CONSTRUCTOR
-import com.android.tools.metalava.reporter.Issues.MANAGER_LOOKUP
-import com.android.tools.metalava.reporter.Issues.MENTIONS_GOOGLE
-import com.android.tools.metalava.reporter.Issues.METHOD_NAME_TENSE
-import com.android.tools.metalava.reporter.Issues.METHOD_NAME_UNITS
-import com.android.tools.metalava.reporter.Issues.MIN_MAX_CONSTANT
-import com.android.tools.metalava.reporter.Issues.MISSING_BUILD_METHOD
-import com.android.tools.metalava.reporter.Issues.MISSING_GETTER_MATCHING_BUILDER
-import com.android.tools.metalava.reporter.Issues.MISSING_INNER_NULLABILITY
-import com.android.tools.metalava.reporter.Issues.MISSING_NULLABILITY
-import com.android.tools.metalava.reporter.Issues.MUTABLE_BARE_FIELD
-import com.android.tools.metalava.reporter.Issues.NOT_CLOSEABLE
-import com.android.tools.metalava.reporter.Issues.NO_BYTE_OR_SHORT
-import com.android.tools.metalava.reporter.Issues.NO_CLONE
-import com.android.tools.metalava.reporter.Issues.NO_SETTINGS_PROVIDER
-import com.android.tools.metalava.reporter.Issues.NULLABLE_COLLECTION
-import com.android.tools.metalava.reporter.Issues.NULLABLE_COLLECTION_ELEMENT
-import com.android.tools.metalava.reporter.Issues.ON_NAME_EXPECTED
-import com.android.tools.metalava.reporter.Issues.OPTIONAL_BUILDER_CONSTRUCTOR_ARGUMENT
-import com.android.tools.metalava.reporter.Issues.OVERLAPPING_CONSTANTS
-import com.android.tools.metalava.reporter.Issues.PACKAGE_LAYERING
-import com.android.tools.metalava.reporter.Issues.PAIRED_REGISTRATION
-import com.android.tools.metalava.reporter.Issues.PARCELABLE_LIST
-import com.android.tools.metalava.reporter.Issues.PARCEL_CONSTRUCTOR
-import com.android.tools.metalava.reporter.Issues.PARCEL_CREATOR
-import com.android.tools.metalava.reporter.Issues.PARCEL_NOT_FINAL
-import com.android.tools.metalava.reporter.Issues.PERCENTAGE_INT
-import com.android.tools.metalava.reporter.Issues.PROTECTED_MEMBER
-import com.android.tools.metalava.reporter.Issues.PUBLIC_TYPEDEF
-import com.android.tools.metalava.reporter.Issues.RAW_AIDL
-import com.android.tools.metalava.reporter.Issues.RESOURCE_FIELD_NAME
-import com.android.tools.metalava.reporter.Issues.RESOURCE_STYLE_FIELD_NAME
-import com.android.tools.metalava.reporter.Issues.RESOURCE_VALUE_FIELD_NAME
-import com.android.tools.metalava.reporter.Issues.RETHROW_REMOTE_EXCEPTION
-import com.android.tools.metalava.reporter.Issues.SERVICE_NAME
-import com.android.tools.metalava.reporter.Issues.SETTER_RETURNS_THIS
-import com.android.tools.metalava.reporter.Issues.SINGLETON_CONSTRUCTOR
-import com.android.tools.metalava.reporter.Issues.SINGLE_METHOD_INTERFACE
-import com.android.tools.metalava.reporter.Issues.SINGULAR_CALLBACK
-import com.android.tools.metalava.reporter.Issues.START_WITH_LOWER
-import com.android.tools.metalava.reporter.Issues.START_WITH_UPPER
-import com.android.tools.metalava.reporter.Issues.STATIC_FINAL_BUILDER
-import com.android.tools.metalava.reporter.Issues.STATIC_UTILS
-import com.android.tools.metalava.reporter.Issues.STREAM_FILES
-import com.android.tools.metalava.reporter.Issues.TOP_LEVEL_BUILDER
-import com.android.tools.metalava.reporter.Issues.TYPEALIAS_DEFINITION
-import com.android.tools.metalava.reporter.Issues.TYPE_PARAMETER_NAME
-import com.android.tools.metalava.reporter.Issues.UNIQUE_KOTLIN_OPERATOR
-import com.android.tools.metalava.reporter.Issues.USER_HANDLE
-import com.android.tools.metalava.reporter.Issues.USER_HANDLE_NAME
-import com.android.tools.metalava.reporter.Issues.USE_ICU
-import com.android.tools.metalava.reporter.Issues.USE_PARCEL_FILE_DESCRIPTOR
-import com.android.tools.metalava.reporter.Issues.VISIBLY_SYNCHRONIZED
 import com.android.tools.metalava.reporter.Reporter
 import com.android.tools.metalava.reporter.Severity
 import java.util.Locale
@@ -210,13 +214,17 @@ private constructor(
     private val codebase: Codebase,
     oldCodebase: Codebase?,
     reporter: Reporter,
-    apiPredicateConfig: ApiPredicate.Config,
+    apiSurface: ApiSurface,
     private val config: Config,
 ) :
-    ApiVisitor(
+    ApiFiltersVisitor(
         visitParameterItems = false,
-        apiFilters = ApiType.PUBLIC_API.getNonElidingApiFilters(apiPredicateConfig),
-        targetLanguages = TargetLanguageSet.SOURCE,
+        apiFilters =
+            ApiSurfacePredicate.forSurfaceFilters(
+                    ApiType.CORE,
+                    apiSurface,
+                )
+                .forTargetLanguages(TargetLanguageSet.SOURCE),
     ) {
 
     data class Config(
@@ -259,6 +267,10 @@ private constructor(
             null
         }
 
+    override fun visitItem(item: Item) {
+        filteredReporter.withContext(item) { checkSdkExtensionApi(item) }
+    }
+
     override fun visitClass(cls: ClassItem) {
         val methods = cls.filteredMethods(filterReference).asSequence()
         val fields = cls.filteredFields(filterReference).asSequence()
@@ -279,15 +291,15 @@ private constructor(
             checkListenerLast(callable)
 
             for (typeParameterItem in callable.typeParameterList) {
-                checkEveryType(typeParameterItem.type(), callable, TypeUseSite.TYPE_PARAMETER)
+                checkEveryType(typeParameterItem.type, callable, TypeUseSite.TYPE_PARAMETER)
             }
 
-            val returnType = callable.returnType()
+            val returnType = callable.returnType
             checkEveryType(returnType, callable, TypeUseSite.RETURN)
 
             checkNullableCollections(returnType, callable, TypeUseSite.RETURN)
-            for (parameter in callable.parameters()) {
-                val parameterType = parameter.type()
+            for (parameter in callable.parameters) {
+                val parameterType = parameter.type
                 checkEveryType(parameterType, parameter, TypeUseSite.PARAMETER)
             }
             checkParameterOrder(callable)
@@ -306,6 +318,7 @@ private constructor(
             checkCallbackOrListenerMethod(method)
             checkMethodSuffixListenableFutureReturn(method)
             checkTypeParameterNames(method)
+            checkContextParameters(method)
             kotlinInterop?.checkMethod(method)
         }
     }
@@ -317,14 +330,91 @@ private constructor(
     override fun visitField(field: FieldItem) {
         filteredReporter.withContext(field) {
             checkField(field)
-            val type = field.type()
+            val type = field.type
             checkEveryType(type, field, TypeUseSite.FIELD)
             kotlinInterop?.checkField(field)
         }
     }
 
     override fun visitProperty(property: PropertyItem) {
-        filteredReporter.withContext(property) { kotlinInterop?.checkProperty(property) }
+        filteredReporter.withContext(property) {
+            checkContextParameters(property)
+            kotlinInterop?.checkProperty(property)
+        }
+    }
+
+    /**
+     * Check that the `@SdkExtensionApi` annotation on [item], if any, is valid, reporting
+     * [INVALID_SDK_EXTENSION_API] if it is not.
+     *
+     * An `@SdkExtensionApi` annotation is valid if:
+     * 1. Its `value` references a symbolic constant, e.g. `Build.VERSION_CODES.TIRAMISU`, rather
+     *    than an integer literal. This is only checked in sources, i.e. when the codebase is not
+     *    pre-filtered, as signature files always contain the resolved integer value.
+     * 2. Its `value` resolves to a valid SDK extension floor, see [isValidSdkExtensionFloor].
+     * 3. It does not contradict an `@SdkExtensionApi` annotation on an enclosing class, i.e. it
+     *    does not mix an [AD_SERVICES_EXTENSION_ID] floor with a dessert release floor, and is not
+     *    lower than the floor of the enclosing class.
+     */
+    private fun checkSdkExtensionApi(item: Item) {
+        // Only check items that are annotated with @SdkExtensionApi.
+        val annotation = item.modifiers.findAnnotation(ANDROID_SDK_EXTENSION_API) ?: return
+        val attr = annotation.findAttribute("value")
+
+        // 1. In sources, the value must reference a symbolic constant, not a literal.
+        if (!item.codebase.preFiltered && attr != null && attr.value.kind != ValueKind.FIELD) {
+            report(
+                INVALID_SDK_EXTENSION_API,
+                item,
+                "@SdkExtensionApi must reference a symbolic constant from android.os.Build.VERSION_CODES or android.os.ext.SdkExtensions, not a literal",
+                location = annotation.fileLocation,
+            )
+        }
+
+        // 2. The value must resolve to a valid floor. A missing or non-int value is invalid.
+        val floor = attr?.value?.asInt()
+        if (floor == null || !isValidSdkExtensionFloor(floor)) {
+            report(
+                INVALID_SDK_EXTENSION_API,
+                item,
+                "Invalid @SdkExtensionApi value $floor: must be >= $MIN_DESSERT_SDK (excluding $S_V2_SDK)",
+                location = annotation.fileLocation,
+            )
+        } else {
+            // 3. The floor must not contradict the floor of any enclosing class. Walk outwards
+            // through the enclosing classes, reporting at most one contradiction.
+            var enclosingClass = item.containingClass
+            while (enclosingClass != null) {
+                val outerFloor = enclosingClass.sdkExtensionFloor()
+                // Ignore enclosing classes that are unannotated or have an invalid floor, as an
+                // invalid floor is reported on the enclosing class itself.
+                if (outerFloor != null && isValidSdkExtensionFloor(outerFloor)) {
+                    val innerIsAdServices = floor == AD_SERVICES_EXTENSION_ID
+                    val outerIsAdServices = outerFloor == AD_SERVICES_EXTENSION_ID
+                    if (innerIsAdServices != outerIsAdServices) {
+                        // AD_SERVICES is independent of the dessert releases so cannot be mixed.
+                        report(
+                            INVALID_SDK_EXTENSION_API,
+                            item,
+                            "@SdkExtensionApi($floor) on ${item.describe()} conflicts with @SdkExtensionApi($outerFloor) on enclosing ${enclosingClass.describe()}: cannot mix AD_SERVICES and dessert extension floors",
+                            location = annotation.fileLocation,
+                        )
+                        break
+                    } else if (floor < outerFloor) {
+                        // An item cannot be available in older SDK extensions than its enclosing
+                        // class.
+                        report(
+                            INVALID_SDK_EXTENSION_API,
+                            item,
+                            "@SdkExtensionApi($floor) on ${item.describe()} cannot be lower than @SdkExtensionApi($outerFloor) on enclosing ${enclosingClass.describe()}",
+                            location = annotation.fileLocation,
+                        )
+                        break
+                    }
+                }
+                enclosingClass = enclosingClass.containingClass
+            }
+        }
     }
 
     /**
@@ -382,7 +472,7 @@ private constructor(
         )
         if (foundArrayType) {
             report(
-                Issues.ARRAY_RECORD_COMPONENT,
+                ApiLintIssues.ARRAY_RECORD_COMPONENT,
                 component,
                 "${component.describe(capitalize = true)} type '${type.toTypeString()}' contains an array type; they do not work correctly with Record methods"
             )
@@ -394,8 +484,8 @@ private constructor(
     fun <T> checkTypeParameterNames(item: T) where T : Item, T : TypeParameterListOwner {
         val invalidTypeParameters =
             item.typeParameterList
-                .filter { !isValidGenericTypeName(it.name()) }
-                .map { "\"${it.name()}\"" }
+                .filter { !isValidGenericTypeName(it.name) }
+                .map { "\"${it.name}\"" }
 
         if (invalidTypeParameters.isNotEmpty()) {
             report(
@@ -459,7 +549,7 @@ private constructor(
         // after the call returns. The calling CoroutineContext generally contains a
         // ContinuationInterceptor/CoroutineDispatcher which provides a default analog to an
         // Executor; the ExecutorRegistration lint check is not necessary for suspend funs.
-        checkCallbackHandlers(cls, callables.filterNot { it.modifiers.isSuspend() }, superClass)
+        checkCallbackHandlers(cls, callables.filterNot { it.modifiers.isSuspend }, superClass)
         checkGenericCallbacks(cls, methods, constructors, fields)
         checkResourceNames(cls, fields)
         checkFiles(callables)
@@ -480,10 +570,10 @@ private constructor(
 
         // Check class types.
         for (typeParameterItem in cls.typeParameterList) {
-            checkEveryType(typeParameterItem.type(), cls, TypeUseSite.TYPE_PARAMETER)
+            checkEveryType(typeParameterItem.type, cls, TypeUseSite.TYPE_PARAMETER)
         }
         superClass?.let {
-            cls.superClassType()?.let { checkEveryType(it, cls, TypeUseSite.SUPER_CLASS) }
+            cls.superClassType?.let { checkEveryType(it, cls, TypeUseSite.SUPER_CLASS) }
         }
         for (interfaceType in interfaces) {
             checkEveryType(interfaceType, cls, TypeUseSite.INTERFACE)
@@ -497,7 +587,7 @@ private constructor(
 
     private fun checkField(field: FieldItem) {
         val modifiers = field.modifiers
-        if (modifiers.isStatic() && modifiers.isFinal()) {
+        if (modifiers.isStatic && modifiers.isFinal) {
             checkConstantNames(field)
             checkActions(field)
             checkIntentExtras(field)
@@ -506,18 +596,18 @@ private constructor(
         checkServices(field)
         checkFieldName(field)
         checkSettingKeys(field)
-        checkNullableCollections(field.type(), field, TypeUseSite.FIELD)
+        checkNullableCollections(field.type, field, TypeUseSite.FIELD)
     }
 
     private fun checkEnums(cls: ClassItem) {
-        if (cls.isEnum()) {
+        if (cls.isEnum) {
             report(ENUM, cls, "Enums are discouraged in Android APIs")
         }
     }
 
     private fun checkMethodNames(method: MethodItem) {
         // Existing violations
-        val containing = method.containingClass().qualifiedName()
+        val containing = method.containingClass.qualifiedName
         if (
             containing.startsWith("android.opengl") ||
                 containing.startsWith("android.renderscript") ||
@@ -528,13 +618,13 @@ private constructor(
         }
 
         val name =
-            if (method.isKotlin() && method.name().contains("-")) {
+            if (method.isKotlin() && method.name.contains("-")) {
                 // Kotlin renames certain methods in binary, e.g. fun foo(bar: Bar) where Bar is an
                 // inline class becomes foo-HASHCODE. We only want to consider the original name for
                 // this API lint check
-                method.name().substringBefore("-")
+                method.name.substringBefore("-")
             } else {
-                method.name()
+                method.name
             }
         val first = name[0]
 
@@ -563,9 +653,9 @@ private constructor(
     private fun checkClassNames(cls: ClassItem) {
         // Don't check the name for the class generated to hold top level declarations, which isn't
         // a real class.
-        if (cls.simpleName() == ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) return
+        if (cls.simpleName == ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME) return
         // Existing violations
-        val qualifiedName = cls.qualifiedName()
+        val qualifiedName = cls.qualifiedName
         if (
             qualifiedName.startsWith("android.opengl") ||
                 qualifiedName.startsWith("android.renderscript") ||
@@ -575,7 +665,7 @@ private constructor(
             return
         }
 
-        val name = cls.simpleName()
+        val name = cls.simpleName
         val first = name[0]
         when {
             first !in 'A'..'Z' -> {
@@ -610,7 +700,7 @@ private constructor(
         }
 
         // Existing violations
-        val qualified = field.containingClass().qualifiedName()
+        val qualified = field.containingClass.qualifiedName
         if (
             qualified.startsWith("android.os.Build") ||
                 qualified == "android.system.OsConstants" ||
@@ -621,24 +711,22 @@ private constructor(
             return
         }
 
-        val name = field.name()
+        val name = field.name
         if (!constantNamePattern.matches(name)) {
-            val suggested = SdkVersionInfo.camelCaseToUnderlines(name).uppercase(Locale.US)
+            val suggested = camelCaseToUnderlines(name).uppercase(Locale.US)
             report(
                 ALL_UPPER,
                 field,
                 "Constant field names must be named with only upper case characters: `$qualified#$name`, should be `$suggested`?"
             )
-        } else if (
-            (name.startsWith("MIN_") || name.startsWith("MAX_")) && !field.type().isString()
-        ) {
+        } else if ((name.startsWith("MIN_") || name.startsWith("MAX_")) && !field.type.isString()) {
             report(
                 MIN_MAX_CONSTANT,
                 field,
                 "If min/max could change in future, make them dynamic methods: $qualified#$name"
             )
         } else if (
-            (field.type() is PrimitiveTypeItem || field.type().isString()) &&
+            (field.type is PrimitiveTypeItem || field.type.isString()) &&
                 field.constantValue?.asLiteralValue() == null
         ) {
             report(
@@ -651,12 +739,12 @@ private constructor(
 
     private fun checkCallbacks(cls: ClassItem) {
         // Existing violations
-        val qualified = cls.qualifiedName()
+        val qualified = cls.qualifiedName
         if (qualified == "android.speech.tts.SynthesisCallback") {
             return
         }
 
-        val name = cls.simpleName()
+        val name = cls.simpleName
         when {
             name.endsWith("Callbacks") -> {
                 report(SINGULAR_CALLBACK, cls, "Callback class names should be singular: $name")
@@ -666,7 +754,7 @@ private constructor(
                 report(CALLBACK_NAME, cls, "Class should be named ${prefix}Callback")
             }
             name.endsWith("Callback") -> {
-                if (cls.isInterface()) {
+                if (cls.isInterface) {
                     report(
                         CALLBACK_INTERFACE,
                         cls,
@@ -678,25 +766,25 @@ private constructor(
     }
 
     private fun checkCallbackOrListenerMethod(method: MethodItem) {
-        if (method.modifiers.isStatic() || method.modifiers.isFinal()) {
+        if (method.modifiers.isStatic || method.modifiers.isFinal) {
             return
         }
-        val cls = method.containingClass()
+        val cls = method.containingClass
 
         // These are not listeners or callbacks despite their name.
         when {
-            cls.modifiers.isFinal() -> return
-            cls.qualifiedName() == "android.telephony.ims.ImsCallSessionListener" -> return
+            cls.modifiers.isFinal -> return
+            cls.qualifiedName == "android.telephony.ims.ImsCallSessionListener" -> return
         }
 
-        val containingClassSimpleName = cls.simpleName()
+        val containingClassSimpleName = cls.simpleName
         val kind =
             when {
                 containingClassSimpleName.endsWith("Callback") -> "Callback"
                 containingClassSimpleName.endsWith("Listener") -> "Listener"
                 else -> return
             }
-        val methodName = method.name()
+        val methodName = method.name
 
         if (!onCallbackNamePattern.matches(methodName)) {
             report(
@@ -706,16 +794,16 @@ private constructor(
             )
         }
 
-        for (parameter in method.parameters()) {
+        for (parameter in method.parameters) {
             // We require nonnull collections as parameters to callback methods
-            checkNullableCollections(parameter.type(), parameter, TypeUseSite.PARAMETER)
+            checkNullableCollections(parameter.type, parameter, TypeUseSite.PARAMETER)
         }
     }
 
     private fun checkListeners(cls: ClassItem, methods: Sequence<MethodItem>) {
-        val name = cls.simpleName()
+        val name = cls.simpleName
         if (name.endsWith("Listener")) {
-            if (cls.isClass()) {
+            if (cls.isClass) {
                 report(
                     LISTENER_INTERFACE,
                     cls,
@@ -724,10 +812,10 @@ private constructor(
             } else {
                 if (methods.count() == 1) {
                     val method = methods.first()
-                    val methodName = method.name()
+                    val methodName = method.name
                     if (
                         methodName.startsWith("On") &&
-                            !("${methodName}Listener").equals(cls.simpleName(), ignoreCase = true)
+                            !("${methodName}Listener").equals(cls.simpleName, ignoreCase = true)
                     ) {
                         report(
                             SINGLE_METHOD_INTERFACE,
@@ -746,21 +834,21 @@ private constructor(
         constructors: Sequence<ConstructorItem>,
         fields: Sequence<FieldItem>
     ) {
-        val simpleName = cls.simpleName()
+        val simpleName = cls.simpleName
         if (!simpleName.endsWith("Callback") && !simpleName.endsWith("Listener")) return
 
         // The following checks for an interface or abstract class of the same shape as
         // OutcomeReceiver, i.e. two methods, both with the "on" prefix for callbacks, one of
         // them taking a Throwable or subclass.
-        if (constructors.any { !it.isImplicitConstructor() }) return
+        if (constructors.any { !it.isImplicitConstructor }) return
         if (fields.any()) return
         if (methods.count() != 2) return
 
         fun isSingleParamCallbackMethod(method: MethodItem) =
-            method.parameters().size == 1 &&
-                method.name().startsWith("on") &&
-                method.parameters().first().type() !is PrimitiveTypeItem &&
-                (method.returnType() as? PrimitiveTypeItem)?.kind == Primitive.VOID
+            method.parameters.size == 1 &&
+                method.name.startsWith("on") &&
+                method.parameters.first().type !is PrimitiveTypeItem &&
+                (method.returnType as? PrimitiveTypeItem)?.kind == Primitive.VOID
 
         if (!methods.all(::isSingleParamCallbackMethod)) return
 
@@ -771,34 +859,34 @@ private constructor(
                 ?.extends(JAVA_LANG_THROWABLE) == true
 
         fun isErrorMethod(method: MethodItem) =
-            method.name().run { startsWith("onError") || startsWith("onFail") } &&
-                method.parameters().first().type().extendsThrowable()
+            method.name.run { startsWith("onError") || startsWith("onFail") } &&
+                method.parameters.first().type.extendsThrowable()
 
         if (methods.count(::isErrorMethod) == 1) {
             report(
                 GENERIC_CALLBACKS,
                 cls,
-                "${cls.fullName()} can be replaced with OutcomeReceiver<R,E> (platform)" +
+                "${cls.fullName} can be replaced with OutcomeReceiver<R,E> (platform)" +
                     " or suspend fun / ListenableFuture (AndroidX)."
             )
         }
     }
 
     private fun checkActions(field: FieldItem) {
-        val name = field.name()
+        val name = field.name
         if (
             name.startsWith("EXTRA_") || name == "SERVICE_INTERFACE" || name == "PROVIDER_INTERFACE"
         ) {
             return
         }
-        if (!field.type().isString()) {
+        if (!field.type.isString()) {
             return
         }
         val value = field.constantValue?.asString() ?: return
         if (!(name.contains("_ACTION") || name.contains("ACTION_") || value.contains(".action."))) {
             return
         }
-        val className = field.containingClass().qualifiedName()
+        val className = field.containingClass.qualifiedName
         when (className) {
             "android.Manifest.permission" -> return
         }
@@ -810,7 +898,7 @@ private constructor(
             when (className) {
                 "android.content.Intent" -> "android.intent.action"
                 "android.provider.Settings" -> "android.settings"
-                else -> field.containingClass().containingPackage().qualifiedName() + ".action"
+                else -> field.containingClass.containingPackage.qualifiedName + ".action"
             }
         val expected = prefix + "." + name.substring(7)
         if (value != expected) {
@@ -823,7 +911,7 @@ private constructor(
     }
 
     private fun checkIntentExtras(field: FieldItem) {
-        val className = field.containingClass().qualifiedName()
+        val className = field.containingClass.qualifiedName
         if (
             className == "android.app.Notification" ||
                 className == "android.appwidget.AppWidgetManager"
@@ -831,8 +919,8 @@ private constructor(
             return
         }
 
-        val name = field.name()
-        if (name.startsWith("ACTION_") || !field.type().isString()) {
+        val name = field.name
+        if (name.startsWith("ACTION_") || !field.type.isString()) {
             return
         }
         val value = field.constantValue?.asString() ?: return
@@ -844,7 +932,7 @@ private constructor(
             return
         }
 
-        val packageName = field.containingClass().containingPackage().qualifiedName()
+        val packageName = field.containingClass.containingPackage.qualifiedName
         val prefix =
             when {
                 className == "android.content.Intent" -> "android.intent.extra"
@@ -876,27 +964,27 @@ private constructor(
             report(
                 EQUALS_AND_HASH_CODE,
                 method,
-                "Must override both equals and hashCode; missing one in ${method.containingClass().qualifiedName()}"
+                "Must override both equals and hashCode; missing one in ${method.containingClass.qualifiedName}"
             )
         }
     }
 
     private fun isEqualsMethod(method: MethodItem): Boolean {
-        return method.name() == "equals" &&
-            method.parameters().size == 1 &&
-            (method.parameters()[0].type().isJavaLangObject() ||
+        return method.name == "equals" &&
+            method.parameters.size == 1 &&
+            (method.parameters[0].type.isJavaLangObject() ||
                 // For a Kotlin-version of the equals method (which will be used in a multiplatform
                 // codebase, the parameter type will `Any`, which maps to `Object` for JVM.
                 (method.targetLanguages == TargetLanguageSet.KOTLIN_ONLY &&
-                    (method.parameters()[0].type() as? ClassTypeItem)?.qualifiedName ==
+                    (method.parameters[0].type as? ClassTypeItem)?.qualifiedName ==
                         "kotlin.Any")) &&
-            !method.modifiers.isStatic()
+            !method.modifiers.isStatic
     }
 
     private fun isHashCodeMethod(method: MethodItem): Boolean {
-        return method.name() == "hashCode" &&
-            method.parameters().isEmpty() &&
-            !method.modifiers.isStatic()
+        return method.name == "hashCode" &&
+            method.parameters.isEmpty() &&
+            !method.modifiers.isStatic
     }
 
     private fun checkParcelable(
@@ -909,57 +997,55 @@ private constructor(
             return
         }
 
-        if (fields.none { it.name() == "CREATOR" }) {
+        if (fields.none { it.name == "CREATOR" }) {
             report(
                 PARCEL_CREATOR,
                 cls,
-                "Parcelable requires a `CREATOR` field; missing in ${cls.qualifiedName()}"
+                "Parcelable requires a `CREATOR` field; missing in ${cls.qualifiedName}"
             )
         }
-        if (methods.none { it.name() == "writeToParcel" }) {
+        if (methods.none { it.name == "writeToParcel" }) {
             report(
                 PARCEL_CREATOR,
                 cls,
-                "Parcelable requires `void writeToParcel(Parcel, int)`; missing in ${cls.qualifiedName()}"
+                "Parcelable requires `void writeToParcel(Parcel, int)`; missing in ${cls.qualifiedName}"
             )
         }
-        if (methods.none { it.name() == "describeContents" }) {
+        if (methods.none { it.name == "describeContents" }) {
             report(
                 PARCEL_CREATOR,
                 cls,
-                "Parcelable requires `public int describeContents()`; missing in ${cls.qualifiedName()}"
+                "Parcelable requires `public int describeContents()`; missing in ${cls.qualifiedName}"
             )
         }
 
-        if (!cls.modifiers.isFinal()) {
+        if (!cls.modifiers.isFinal) {
             report(
                 PARCEL_NOT_FINAL,
                 cls,
-                "Parcelable classes must be final: ${cls.qualifiedName()} is not final"
+                "Parcelable classes must be final: ${cls.qualifiedName} is not final"
             )
         }
 
         val parcelConstructor =
             constructors.firstOrNull {
-                val parameters = it.parameters()
-                parameters.size == 1 && parameters[0].type().toTypeString() == "android.os.Parcel"
+                val parameters = it.parameters
+                parameters.size == 1 && parameters[0].type.toTypeString() == "android.os.Parcel"
             }
 
         if (parcelConstructor != null) {
             report(
                 PARCEL_CONSTRUCTOR,
                 parcelConstructor,
-                "Parcelable inflation is exposed through CREATOR, not raw constructors, in ${cls.qualifiedName()}"
+                "Parcelable inflation is exposed through CREATOR, not raw constructors, in ${cls.qualifiedName}"
             )
         }
     }
 
     private fun checkProtected(member: MemberItem) {
         val modifiers = member.modifiers
-        if (modifiers.isProtected()) {
-            if (
-                member.name() == "finalize" && member is MethodItem && member.parameters().isEmpty()
-            ) {
+        if (modifiers.isProtected) {
+            if (member.name == "finalize" && member is MethodItem && member.parameters.isEmpty()) {
                 return
             }
 
@@ -972,9 +1058,9 @@ private constructor(
     }
 
     private fun checkFieldName(field: FieldItem) {
-        val className = field.containingClass().qualifiedName()
+        val className = field.containingClass.qualifiedName
         val modifiers = field.modifiers
-        if (!modifiers.isFinal()) {
+        if (!modifiers.isFinal) {
             if (
                 className !in classesWithBareFields &&
                     !className.endsWith("LayoutParams") &&
@@ -983,44 +1069,44 @@ private constructor(
                 report(
                     MUTABLE_BARE_FIELD,
                     field,
-                    "Bare field ${field.name()} must be marked final, or moved behind accessors if mutable"
+                    "Bare field ${field.name} must be marked final, or moved behind accessors if mutable"
                 )
             }
         }
-        if (!modifiers.isStatic()) {
-            if (!fieldNamePattern.matches(field.name())) {
+        if (!modifiers.isStatic) {
+            if (!fieldNamePattern.matches(field.name)) {
                 report(
                     START_WITH_LOWER,
                     field,
-                    "Non-static field ${field.name()} must be named using fooBar style"
+                    "Non-static field ${field.name} must be named using fooBar style"
                 )
             }
         }
-        if (internalNamePattern.matches(field.name())) {
-            report(INTERNAL_FIELD, field, "Internal field ${field.name()} must not be exposed")
+        if (internalNamePattern.matches(field.name)) {
+            report(INTERNAL_FIELD, field, "Internal field ${field.name} must not be exposed")
         }
-        if (constantNamePattern.matches(field.name()) && field.isJava()) {
-            if (!modifiers.isStatic() || !modifiers.isFinal()) {
-                report(ALL_UPPER, field, "Constant ${field.name()} must be marked static final")
+        if (constantNamePattern.matches(field.name) && field.isJava()) {
+            if (!modifiers.isStatic || !modifiers.isFinal) {
+                report(ALL_UPPER, field, "Constant ${field.name} must be marked static final")
             }
         }
     }
 
     private fun checkSettingKeys(field: FieldItem) {
-        val className = field.containingClass().qualifiedName()
+        val className = field.containingClass.qualifiedName
         val modifiers = field.modifiers
-        val type = field.type()
+        val type = field.type
 
         if (
-            modifiers.isFinal() &&
-                modifiers.isStatic() &&
+            modifiers.isFinal &&
+                modifiers.isStatic &&
                 type.isString() &&
                 className in settingsKeyClasses
         ) {
             report(
                 NO_SETTINGS_PROVIDER,
                 field,
-                "New setting keys are not allowed (Field: ${field.name()}); use getters/setters in relevant manager class"
+                "New setting keys are not allowed (Field: ${field.name}); use getters/setters in relevant manager class"
             )
         }
     }
@@ -1035,7 +1121,7 @@ private constructor(
         ) {
             if (method.superMethods().isNotEmpty()) return // Do not report for override methods
             for (candidate in methods) {
-                if (candidate.name() == name) {
+                if (candidate.name == name) {
                     return
                 }
             }
@@ -1043,12 +1129,12 @@ private constructor(
             report(
                 PAIRED_REGISTRATION,
                 method,
-                "Found ${method.name()} but not $name in ${cls.qualifiedName()}"
+                "Found ${method.name} but not $name in ${cls.qualifiedName}"
             )
         }
 
         for (method in methods) {
-            val name = method.name()
+            val name = method.name
             // the python version looks for any substring, but that includes a lot of other stuff,
             // like plurals
             if (name.endsWith("Callback") || name.endsWith("Listener")) {
@@ -1070,7 +1156,7 @@ private constructor(
     }
 
     private fun checkSynchronized(method: MethodItem) {
-        if (method.modifiers.isSynchronized()) {
+        if (method.modifiers.isSynchronized) {
             // The synchronizing is being done implicitly bny the method so there is no more
             // specific location to provide.
             val message = StringBuilder("Internal locks must not be exposed")
@@ -1082,12 +1168,12 @@ private constructor(
     }
 
     private fun checkIntentBuilder(method: MethodItem) {
-        if (method.returnType().toTypeString() == "android.content.Intent") {
-            val name = method.name()
+        if (method.returnType.toTypeString() == "android.content.Intent") {
+            val name = method.name
             if (name.startsWith("create") && name.endsWith("Intent")) {
                 return
             }
-            if (method.containingClass().simpleName() == "Intent") {
+            if (method.containingClass.simpleName == "Intent") {
                 return
             }
 
@@ -1106,7 +1192,7 @@ private constructor(
     ) {
         fun ensureFieldValue(fields: Sequence<FieldItem>, fieldName: String, fieldValue: String) {
             fields
-                .firstOrNull { it.name() == fieldName }
+                .firstOrNull { it.name == fieldName }
                 ?.let { field ->
                     if (field.constantValue?.asString() != fieldValue) {
                         report(
@@ -1120,7 +1206,7 @@ private constructor(
 
         fun ensureContextNameSuffixes(cls: ClassItem, suffixes: List<String>) {
             // Check if the class name ends with any of the provided suffixes
-            val hasMatchingSuffix = suffixes.any { suffix -> cls.simpleName().endsWith(suffix) }
+            val hasMatchingSuffix = suffixes.any { suffix -> cls.simpleName.endsWith(suffix) }
 
             if (!hasMatchingSuffix) {
                 // Build a user-friendly string of expected suffixes
@@ -1130,7 +1216,7 @@ private constructor(
                 report(
                     CONTEXT_NAME_SUFFIX,
                     cls,
-                    "Inconsistent class name; should end with one of [${expectedSuffixesString}], but was `${cls.simpleName()}`"
+                    "Inconsistent class name; should end with one of [${expectedSuffixesString}], but was `${cls.simpleName}`"
                 )
             }
         }
@@ -1141,12 +1227,12 @@ private constructor(
             cls.extends("android.app.Service") -> {
                 testMethods = true
                 ensureContextNameSuffixes(cls, arrayListOf("Service", "ServiceCompat"))
-                ensureFieldValue(fields, "SERVICE_INTERFACE", cls.qualifiedName())
+                ensureFieldValue(fields, "SERVICE_INTERFACE", cls.qualifiedName)
             }
             cls.extends("android.content.ContentProvider") -> {
                 testMethods = true
                 ensureContextNameSuffixes(cls, arrayListOf("Provider", "ProviderCompat"))
-                ensureFieldValue(fields, "PROVIDER_INTERFACE", cls.qualifiedName())
+                ensureFieldValue(fields, "PROVIDER_INTERFACE", cls.qualifiedName)
             }
             cls.extends("android.content.BroadcastReceiver") -> {
                 testMethods = true
@@ -1161,13 +1247,13 @@ private constructor(
         if (testMethods) {
             for (method in methods) {
                 val modifiers = method.modifiers
-                if (modifiers.isFinal() || modifiers.isStatic()) {
+                if (modifiers.isFinal || modifiers.isStatic) {
                     continue
                 }
-                val name = method.name()
+                val name = method.name
                 if (!onCallbackNamePattern.matches(name)) {
                     val message =
-                        if (modifiers.isAbstract()) {
+                        if (modifiers.isAbstract) {
                             "Methods implemented by developers should follow the on<Something> style, was `$name`"
                         } else {
                             "If implemented by developer, should follow the on<Something> style; otherwise consider marking final"
@@ -1195,7 +1281,7 @@ private constructor(
         // * It directly extends `java.lang.Object` (implicitly or otherwise).
         // * It does not implement any interfaces.
         if (
-            !builderClass.simpleName().endsWith("Builder") ||
+            !builderClass.simpleName.endsWith("Builder") ||
                 (superClass != null && !superClass.isJavaLangObject()) ||
                 interfaces.any()
         ) {
@@ -1203,37 +1289,37 @@ private constructor(
         }
 
         // Builders must be nested class of the class they are building.
-        if (builderClass.isTopLevelClass()) {
+        if (builderClass.isTopLevelClass) {
             report(
                 TOP_LEVEL_BUILDER,
                 builderClass,
-                "Builder should be defined as nested class: ${builderClass.qualifiedName()}"
+                "Builder should be defined as nested class: ${builderClass.qualifiedName}"
             )
         }
 
         // They must be final classes.
-        if (!builderClass.modifiers.isFinal()) {
+        if (!builderClass.modifiers.isFinal) {
             report(
                 STATIC_FINAL_BUILDER,
                 builderClass,
-                "Builder must be final: ${builderClass.qualifiedName()}"
+                "Builder must be final: ${builderClass.qualifiedName}"
             )
         }
 
         // They must be static classes.
-        if (!builderClass.modifiers.isStatic() && !builderClass.isTopLevelClass()) {
+        if (!builderClass.modifiers.isStatic && !builderClass.isTopLevelClass) {
             report(
                 STATIC_FINAL_BUILDER,
                 builderClass,
-                "Builder must be static: ${builderClass.qualifiedName()}"
+                "Builder must be static: ${builderClass.qualifiedName}"
             )
         }
 
         // Constructor arguments cannot be optional, i.e. nullable. Options properties must be set
         // using setter methods.
         for (constructor in constructors) {
-            for (arg in constructor.parameters()) {
-                if (arg.type().modifiers.isNullable) {
+            for (arg in constructor.parameters) {
+                if (arg.type.modifiers.isNullable) {
                     report(
                         OPTIONAL_BUILDER_CONSTRUCTOR_ARGUMENT,
                         arg,
@@ -1246,15 +1332,15 @@ private constructor(
         // Maps each setter to a list of potential getters that would satisfy it.
         val expectedGetters = mutableListOf<Pair<Item, Set<String>>>()
         var builtType: TypeItem? = null
-        val builderType = builderClass.type()
+        val builderType = builderClass.type
 
         for (method in methods) {
-            val name = method.name()
+            val name = method.name
             if (name == "build") {
                 // TODO(b/477255952): Provide stricter checking of the `build` methods.
                 // * What is there are multiple matching methods? At the moment it just uses the
                 //   last one it finds.
-                builtType = method.type()
+                builtType = method.type
                 continue
             } else if (name.startsWith("get") || name.startsWith("is")) {
                 report(
@@ -1265,11 +1351,11 @@ private constructor(
             } else if (
                 name.startsWith("set") || name.startsWith("add") || name.startsWith("clear")
             ) {
-                val returnType = method.returnType()
+                val returnType = method.returnType
 
                 // If the return type and builder type are not equal (after erasing to handle
                 // type variables) then it is an error.
-                if (returnType.asErasedType() != builderType.asErasedType()) {
+                if (!TypeComparator.ERASED.compare(returnType, builderType)) {
                     report(
                         SETTER_RETURNS_THIS,
                         method,
@@ -1278,7 +1364,7 @@ private constructor(
                     )
                 }
 
-                if (method.returnType().modifiers.isNullable) {
+                if (method.returnType.modifiers.isNullable) {
                     report(
                         SETTER_RETURNS_THIS,
                         method,
@@ -1286,7 +1372,7 @@ private constructor(
                     )
                 }
                 val isBool =
-                    when (method.parameters().firstOrNull()?.type()?.toTypeString()) {
+                    when (method.parameters.firstOrNull()?.type?.toTypeString()) {
                         "boolean",
                         "java.lang.Boolean" -> true
                         else -> false
@@ -1346,7 +1432,7 @@ private constructor(
             report(
                 MISSING_BUILD_METHOD,
                 builderClass,
-                "${builderClass.qualifiedName()} does not declare a `build()` method, but builder classes are expected to"
+                "${builderClass.qualifiedName} does not declare a `build()` method, but builder classes are expected to"
             )
         }
 
@@ -1363,6 +1449,16 @@ private constructor(
         builtType?.builtClass()?.let { builtClass ->
             // Check to make sure it provides the expected getters.
             checkGettersOnBuiltClass(builtClass, expectedGetters)
+        }
+
+        if (builtType != null && methods.all { it.name == "build" }) {
+            report(
+                EMPTY_BUILDER,
+                builderClass,
+                "Public API for builder class ${builderClass.qualifiedName} only contains " +
+                    "`build` method. A public constructor on the built class should be provided " +
+                    "instead."
+            )
         }
     }
 
@@ -1388,18 +1484,18 @@ private constructor(
         val builtMethods =
             builtClass
                 .filteredMethods(filterReference, includeSuperClassMethods = true)
-                .map { it.name() }
+                .map { it.name }
                 .toSet()
         for ((setter, expectedGetterNames) in expectedGetters) {
             if (builtMethods.intersect(expectedGetterNames).isEmpty()) {
                 val expectedGetterCalls = expectedGetterNames.map { "$it()" }
                 val errorString =
                     if (expectedGetterCalls.size == 1) {
-                        "${builtClass.qualifiedName()} does not declare a " +
+                        "${builtClass.qualifiedName} does not declare a " +
                             "`${expectedGetterCalls.first()}` method matching " +
                             setter.describe()
                     } else {
-                        "${builtClass.qualifiedName()} does not declare a getter method " +
+                        "${builtClass.qualifiedName} does not declare a getter method " +
                             "matching ${setter.describe()} (expected one of: " +
                             "$expectedGetterCalls)"
                     }
@@ -1411,7 +1507,7 @@ private constructor(
     private fun checkAidl(cls: ClassItem, superClass: ClassItem?, interfaces: Sequence<TypeItem>) {
         // Instead of ClassItem.implements() and .extends() which performs hierarchy
         // searches, here we only want to flag directly extending or implementing:
-        val extendsBinder = superClass?.qualifiedName() == "android.os.Binder"
+        val extendsBinder = superClass?.qualifiedName == "android.os.Binder"
         val implementsIInterface = interfaces.any { it.toTypeString() == "android.os.IInterface" }
         if (extendsBinder || implementsIInterface) {
             val problem =
@@ -1423,13 +1519,13 @@ private constructor(
             report(
                 RAW_AIDL,
                 cls,
-                "Raw AIDL interfaces must not be exposed: ${cls.simpleName()} $problem"
+                "Raw AIDL interfaces must not be exposed: ${cls.simpleName} $problem"
             )
         }
     }
 
     private fun checkInternal(cls: ClassItem) {
-        if (cls.qualifiedName().startsWith("com.android.")) {
+        if (cls.qualifiedName.startsWith("com.android.")) {
             report(INTERNAL_CLASSES, cls, "Internal classes must not be exposed")
         }
     }
@@ -1449,7 +1545,7 @@ private constructor(
         /** Construct from a [ClassItem]. */
         constructor(classItem: ClassItem) : this(classItem.codebase) {
             // Extract the package item from the class and get its rank.
-            packageItem = classItem.containingPackage()
+            packageItem = classItem.containingPackage
             rank = packageItem.packageRank()
         }
 
@@ -1465,7 +1561,7 @@ private constructor(
 
         override fun visitClassType(classType: ClassTypeItem) {
             val classItem = classType.resolveClass(codebase) ?: return
-            val newPackageItem = classItem.containingPackage()
+            val newPackageItem = classItem.containingPackage
             val newRank = newPackageItem.packageRank()
 
             // Use the rank if it is higher than the existing one.
@@ -1486,7 +1582,7 @@ private constructor(
          * Higher means the package is more restricted about what it can depend upon.
          */
         private fun PackageItem.packageRank() =
-            when (qualifiedName()) {
+            when (qualifiedName) {
                 "android.service",
                 "android.accessibilityservice",
                 "android.inputmethodservice",
@@ -1538,18 +1634,18 @@ private constructor(
         val classRank = cls.packageRank() ?: return
 
         for (field in fields) {
-            val fieldTypeRank = field.type().packageRank() ?: continue
+            val fieldTypeRank = field.type.packageRank() ?: continue
             if (fieldTypeRank < classRank) {
                 report(
                     PACKAGE_LAYERING,
                     field,
-                    "Field type `${field.type().toTypeString()}` violates package layering: nothing in `$classRank` should depend on `$fieldTypeRank`"
+                    "Field type `${field.type.toTypeString()}` violates package layering: nothing in `$classRank` should depend on `$fieldTypeRank`"
                 )
             }
         }
 
         for (callable in callables) {
-            val returnType = callable.returnType()
+            val returnType = callable.returnType
             val returnTypeRank = returnType.packageRank() ?: continue
             if (returnTypeRank < classRank) {
                 report(
@@ -1559,13 +1655,13 @@ private constructor(
                 )
             }
 
-            for (parameter in callable.parameters()) {
-                val parameterTypeRank = parameter.type().packageRank() ?: continue
+            for (parameter in callable.parameters) {
+                val parameterTypeRank = parameter.type.packageRank() ?: continue
                 if (parameterTypeRank < classRank) {
                     report(
                         PACKAGE_LAYERING,
                         parameter,
-                        "Method parameter type `${parameter.type().toTypeString()}` violates package layering: nothing in `$classRank` should depend on `$parameterTypeRank`"
+                        "Method parameter type `${parameter.type.toTypeString()}` violates package layering: nothing in `$classRank` should depend on `$parameterTypeRank`"
                     )
                 }
             }
@@ -1593,15 +1689,15 @@ private constructor(
         */
 
         fun isBooleanGetter(method: MethodItem): Boolean {
-            val returnType = method.returnType()
-            return method.parameters().isEmpty() &&
+            val returnType = method.returnType
+            return method.parameters.isEmpty() &&
                 returnType is PrimitiveTypeItem &&
                 returnType.toTypeString() == "boolean"
         }
 
         fun isBooleanSetter(method: MethodItem): Boolean {
-            return method.parameters().size == 1 &&
-                method.parameters()[0].type().toTypeString() == "boolean"
+            return method.parameters.size == 1 &&
+                method.parameters[0].type.toTypeString() == "boolean"
         }
 
         /**
@@ -1619,7 +1715,7 @@ private constructor(
         ) {
             for (method in methods) {
                 if (
-                    method.name() == actual &&
+                    method.name == actual &&
                         ((lookingForGetter && isBooleanGetter(method)) ||
                             (!lookingForGetter && isBooleanSetter(method)))
                 ) {
@@ -1643,14 +1739,14 @@ private constructor(
             // The property name rules are the same as the getter name rules.
             val pattern =
                 goodBooleanGetterSetterPrefixes.match(
-                    propertyItem.name(),
+                    propertyItem.name,
                     GetterSetterPattern::getter
                 )
             if (pattern == null) {
                 report(
                     GETTER_SETTER_NAMES,
                     propertyItem,
-                    "Invalid name for boolean property `${propertyItem.name()}`. " +
+                    "Invalid name for boolean property `${propertyItem.name}`. " +
                         "Should start with one of $goodBooleanPropertyPrefixes."
                 )
                 return
@@ -1659,41 +1755,41 @@ private constructor(
             // The property starts with a good prefix, but could still also start with a bad prefix
             // (e.g. "isHas")
             val badPrefix =
-                badBooleanGetterPrefixes.firstOrNull { propertyItem.name().startsWith(it) }
+                badBooleanGetterPrefixes.firstOrNull { propertyItem.name.startsWith(it) }
             if (badPrefix != null && badPrefix != pattern.getter) {
                 report(
                     GETTER_SETTER_NAMES,
                     propertyItem,
-                    "Invalid prefix `$badPrefix` for boolean property `${propertyItem.name()}`."
+                    "Invalid prefix `$badPrefix` for boolean property `${propertyItem.name}`."
                 )
                 return
             }
 
-            if (getter.name() != propertyItem.name()) {
+            if (getter.name != propertyItem.name) {
                 // Only properties beginning with "is" have the correct autogenerated getter name.
                 // Others need to be set with @JvmName.
                 report(
                     GETTER_SETTER_NAMES,
                     getter,
-                    "Getter for boolean property `${propertyItem.name()}` is named `${getter.name()}` " +
+                    "Getter for boolean property `${propertyItem.name}` is named `${getter.name}` " +
                         "but should match the property name. Use `@get:JvmName` to rename."
                 )
             }
 
-            val target = propertyItem.name().substring(pattern.getter.length)
+            val target = propertyItem.name.substring(pattern.getter.length)
             val expectedSetter = "${pattern.setter}$target"
-            if (setter != null && setter.name() != expectedSetter) {
+            if (setter != null && setter.name != expectedSetter) {
                 // If this happens, the setter name must have been incorrectly set with @set:JvmName
                 report(
                     GETTER_SETTER_NAMES,
                     setter,
-                    "Invalid name for boolean property setter `${setter.name()}`, should be `$expectedSetter`."
+                    "Invalid name for boolean property setter `${setter.name}`, should be `$expectedSetter`."
                 )
             }
         }
 
         for (method in methods) {
-            val name = method.name()
+            val name = method.name
             if (isBooleanGetter(method)) {
                 // Checks for Java and Kotlin getters are handled separately
                 if (method.isKotlinProperty) {
@@ -1742,7 +1838,7 @@ private constructor(
         // The bundle class is allowed to use ArrayList for legacy reasons. This is not an Android
         // API council guideline but is rather a pragmatic exception due to it using ArrayList
         // since creation.
-        if (item.containingClass()?.qualifiedName() == "android.os.Bundle") {
+        if (item.containingClass?.qualifiedName == "android.os.Bundle") {
             if (type is ClassTypeItem && type.qualifiedName == "java.util.ArrayList") {
                 return
             }
@@ -1764,14 +1860,13 @@ private constructor(
             when (item) {
                 is MethodItem -> item.findPredicateSuperMethod(filterReference)
                 is ParameterItem ->
-                    item
-                        .possibleContainingMethod()
+                    item.possibleContainingMethod
                         ?.findPredicateSuperMethod(filterReference)
-                        ?.parameters()
+                        ?.parameters
                         ?.find { it.parameterIndex == item.parameterIndex }
                 else -> null
             }
-        val superType = superItem?.type()
+        val superType = superItem?.type
 
         // Visit all subtypes of the type (paired with the types from the super method) to check for
         // nullable collections.
@@ -1840,8 +1935,8 @@ private constructor(
             extendsOrImplements("kotlin.collections.Collection") ||
             extendsOrImplements("java.util.Map") ||
             extendsOrImplements("kotlin.collections.Map") ||
-            qualifiedName() == "android.os.Bundle" ||
-            qualifiedName() == "android.os.PersistableBundle"
+            qualifiedName == "android.os.Bundle" ||
+            qualifiedName == "android.os.PersistableBundle"
     }
 
     /**
@@ -1866,7 +1961,7 @@ private constructor(
         var known: MutableMap<String, Int>? = null
         var valueToFlag: MutableMap<Int?, String>? = null
         for (field in fields) {
-            val name = field.name()
+            val name = field.name
             val index = name.indexOf("FLAG_")
             if (index != -1) {
                 val value = field.constantValue?.asInt() ?: continue
@@ -1911,7 +2006,7 @@ private constructor(
                 // parameters as a type parameters qualifiedName(), which is just its name without
                 // any package or containing class could never match a qualified exception name.
             } else {
-                when (val qualifiedName = throwableClass.qualifiedName()) {
+                when (val qualifiedName = throwableClass.qualifiedName) {
                     "java.lang.Exception",
                     "java.lang.Throwable",
                     "java.lang.Error" -> {
@@ -1922,7 +2017,7 @@ private constructor(
                         )
                     }
                     "android.os.RemoteException" -> {
-                        when (callable.containingClass().qualifiedName()) {
+                        when (callable.containingClass.qualifiedName) {
                             "android.content.ContentProviderClient",
                             "android.os.Binder",
                             "android.os.IBinder" -> {
@@ -1950,7 +2045,7 @@ private constructor(
      * https://docs.oracle.com/javase/tutorial/essential/exceptions/runtime.html
      */
     private fun isUncheckedException(exception: ClassItem): Boolean {
-        val superNames = exception.allSuperClasses().map { it.qualifiedName() }
+        val superNames = exception.allSuperClasses().map { it.qualifiedName }
         return superNames.any { it == "java.lang.RuntimeException" || it == "java.lang.Error" }
     }
 
@@ -1965,12 +2060,12 @@ private constructor(
             }
         }
 
-        checkName(cls.simpleName(), cls)
+        checkName(cls.simpleName, cls)
         for (method in methods) {
-            checkName(method.name(), method)
+            checkName(method.name, method)
         }
         for (field in fields) {
-            checkName(field.name(), field)
+            checkName(field.name, field)
         }
     }
 
@@ -1996,13 +2091,19 @@ private constructor(
             is ClassTypeItem ->
                 qualifiedName in qualifiedClassNames ||
                     arguments.any { it.usesAnyClassIn(qualifiedClassNames, checkVariableTypes) }
+            is LambdaTypeItem ->
+                receiverType?.usesAnyClassIn(qualifiedClassNames, checkVariableTypes) == true ||
+                    parameterTypes.any {
+                        it.usesAnyClassIn(qualifiedClassNames, checkVariableTypes)
+                    } ||
+                    returnType.usesAnyClassIn(qualifiedClassNames, checkVariableTypes)
             is WildcardTypeItem ->
                 extendsBound?.usesAnyClassIn(qualifiedClassNames, checkVariableTypes) == true ||
                     superBound?.usesAnyClassIn(qualifiedClassNames, checkVariableTypes) == true
             // Make sure that there are no references to the class in the type parameter.
             is VariableTypeItem ->
                 checkVariableTypes &&
-                    asTypeParameter.typeBounds().any {
+                    asTypeParameter.typeBounds.any {
                         it.usesAnyClassIn(
                             qualifiedClassNames,
                             // Always set this to `true` to avoid getting trapped in a cycle.
@@ -2023,12 +2124,12 @@ private constructor(
         methods: Sequence<MethodItem>,
         constructors: Sequence<ConstructorItem>
     ) {
-        if (!cls.simpleName().endsWith("Manager")) {
+        if (!cls.simpleName.endsWith("Manager")) {
             return
         }
         for (method in constructors) {
-            method.modifiers.isPublic()
-            method.modifiers.isPrivate()
+            method.modifiers.isPublic
+            method.modifiers.isPrivate
             report(
                 MANAGER_CONSTRUCTOR,
                 method,
@@ -2040,44 +2141,47 @@ private constructor(
             // type contains any use of the Manager class name. That includes checking for variable
             // types.
             if (
-                method
-                    .returnType()
-                    .usesAnyClassIn(
-                        setOf(cls.qualifiedName()),
-                        // Make sure to check that the manager is not returned through a type
-                        // parameter.
-                        checkVariableTypes = true,
-                    )
+                method.returnType.usesAnyClassIn(
+                    setOf(cls.qualifiedName),
+                    // Make sure to check that the manager is not returned through a type
+                    // parameter.
+                    checkVariableTypes = true,
+                )
             ) {
                 report(
                     MANAGER_LOOKUP,
                     method,
-                    "Managers must always be obtained from Context (`${method.name()}`)"
+                    "Managers must always be obtained from Context (`${method.name}`)"
                 )
             }
         }
     }
 
     private fun checkHasNullability(item: Item) {
-        val itemType = item.type() ?: return
+        val itemType = item.type ?: return
+        // Skips nullability checks for items generated from Kotlin source for use by Java clients
+        // because the nullability of these methods is compiler-generated and can't be changed.
+        if (
+            (item is MethodItem || item is ParameterItem) &&
+                item.targetLanguages == TargetLanguageSet.NOT_KOTLIN
+        )
+            return
         val inherited =
             when (item) {
-                is ParameterItem -> item.possibleContainingMethod()?.inheritedFromAncestor == true
+                is ParameterItem -> item.possibleContainingMethod?.inheritedFromAncestor == true
                 is InheritableItem -> item.inheritedFromAncestor
                 else -> false
             }
         val superItems =
             when (item) {
                 is ParameterItem ->
-                    item.possibleContainingMethod()?.superMethods()?.mapNotNull {
-                        it.parameters().find { param ->
-                            item.parameterIndex == param.parameterIndex
-                        }
+                    item.possibleContainingMethod?.superMethods()?.mapNotNull {
+                        it.parameters.find { param -> item.parameterIndex == param.parameterIndex }
                     } ?: emptyList()
                 is MethodItem -> item.superMethods()
                 else -> emptyList()
             }
-        val superTypes = superItems.mapNotNull { it.type() }
+        val superTypes = superItems.mapNotNull { it.type }
 
         itemType.accept(
             object : MultipleTypeVisitor() {
@@ -2117,11 +2221,10 @@ private constructor(
             }
             val where =
                 when (item) {
-                    is ParameterItem ->
-                        "parameter `${item.name()}` in method `${item.parent()?.name()}`"
-                    is FieldItem -> "field `${item.name()}` in class `${item.parent()}`"
-                    is ConstructorItem -> "constructor `${item.name()}` return"
-                    is MethodItem -> "method `${item.name()}` return"
+                    is ParameterItem -> "parameter `${item.name}` in method `${item.parent?.name}`"
+                    is FieldItem -> "field `${item.name}` in class `${item.parent}`"
+                    is ConstructorItem -> "constructor `${item.name}` return"
+                    is MethodItem -> "method `${item.name}` return"
                     else -> throw IllegalStateException("Unexpected item type: $item")
                 }
 
@@ -2138,21 +2241,21 @@ private constructor(
             when (item) {
                 is ParameterItem -> {
                     // We don't enforce this check on constructor params or property context params
-                    if (item.possibleContainingMethod() == null) return
+                    if (item.possibleContainingMethod == null) return
                     if (type.modifiers.isNonNull) {
                         // TODO (b/344859664): Skip warning for inner type
                         if (supers.anyTypeHasNullability(TypeNullability.PLATFORM) && !isInner) {
                             report(
                                 INVALID_NULLABILITY_OVERRIDE,
                                 item,
-                                "Invalid nullability on type $type in parameter `${item.name()}` in method `${item.parent()?.name()}`. " +
+                                "Invalid nullability on type $type in parameter `${item.name}` in method `${item.parent?.name}`. " +
                                     "Parameter in method override cannot use a non-null type when the corresponding type from the super method is platform-nullness."
                             )
                         } else if (supers.anyTypeHasNullability(TypeNullability.NULLABLE)) {
                             report(
                                 INVALID_NULLABILITY_OVERRIDE,
                                 item,
-                                "Invalid nullability on type $type in parameter `${item.name()}` in method `${item.parent()?.name()}`. " +
+                                "Invalid nullability on type $type in parameter `${item.name}` in method `${item.parent?.name}`. " +
                                     "Parameter in method override cannot use a non-null type when the corresponding type from the super method is nullable."
                             )
                         }
@@ -2165,14 +2268,14 @@ private constructor(
                             report(
                                 INVALID_NULLABILITY_OVERRIDE,
                                 item,
-                                "Invalid nullability on type $type in method `${item.name()}` return. " +
+                                "Invalid nullability on type $type in method `${item.name}` return. " +
                                     "Method override cannot use a nullable type when the corresponding type from the super method is platform-nullness."
                             )
                         } else if (supers.anyTypeHasNullability(TypeNullability.NONNULL)) {
                             report(
                                 INVALID_NULLABILITY_OVERRIDE,
                                 item,
-                                "Invalid nullability on type $type method `${item.name()}` return. " +
+                                "Invalid nullability on type $type method `${item.name}` return. " +
                                     "Method override cannot use a nullable type when the corresponding type from the super method is non-null."
                             )
                         }
@@ -2209,7 +2312,7 @@ private constructor(
         // Only report issues with an actual type and not a generic type that extends Number as
         // there is nothing that can be done to avoid auto-boxing when using generic types.
         val qualifiedName =
-            (type as? ClassTypeItem)?.resolveClass(codebase)?.qualifiedName() ?: return
+            (type as? ClassTypeItem)?.resolveClass(codebase)?.qualifiedName ?: return
         if (isBoxType(qualifiedName)) {
             report(AUTO_BOXING, item, "Must avoid boxed primitives (`$qualifiedName`)")
         }
@@ -2221,23 +2324,23 @@ private constructor(
         constructors: Sequence<ConstructorItem>,
         fields: Sequence<FieldItem>
     ) {
-        if (!cls.isClass()) {
+        if (!cls.isClass) {
             return
         }
 
         val hasDefaultConstructor =
-            cls.constructors().any { it.isImplicitConstructor() } ||
+            cls.constructors.any { it.isImplicitConstructor } ||
                 run {
                     if (constructors.count() == 1) {
                         val constructor = constructors.first()
-                        constructor.parameters().isEmpty() && constructor.modifiers.isPublic()
+                        constructor.parameters.isEmpty() && constructor.modifiers.isPublic
                     } else {
                         false
                     }
                 }
 
         if (hasDefaultConstructor) {
-            val qualifiedName = cls.qualifiedName()
+            val qualifiedName = cls.qualifiedName
             if (
                 qualifiedName.startsWith("android.opengl.") ||
                     qualifiedName.startsWith("android.R.") ||
@@ -2250,10 +2353,7 @@ private constructor(
                 return
             }
 
-            if (
-                methods.none { !it.modifiers.isStatic() } &&
-                    fields.none { !it.modifiers.isStatic() }
-            ) {
+            if (methods.none { !it.modifiers.isStatic } && fields.none { !it.modifiers.isStatic }) {
                 report(STATIC_UTILS, cls, "Fully-static utility classes must not have constructor")
             }
         }
@@ -2282,8 +2382,8 @@ private constructor(
         }
 
         // Ignore UI packages which assume main thread
-        val classPackage = cls.containingPackage().qualifiedName()
-        val extendsPackage = superClass?.containingPackage()?.qualifiedName()
+        val classPackage = cls.containingPackage.qualifiedName
+        val extendsPackage = superClass?.containingPackage?.qualifiedName
 
         if (skipPackage(classPackage) || skipPackage(extendsPackage)) {
             return
@@ -2294,7 +2394,7 @@ private constructor(
             packageContainsSegment(classPackage, "app") ||
                 packageContainsSegment(extendsPackage, "app")
         ) {
-            val fullName = cls.fullName()
+            val fullName = cls.fullName
             if (
                 fullName.contains("ActionBar") ||
                     fullName.contains("Dialog") ||
@@ -2310,7 +2410,7 @@ private constructor(
             packageContainsSegment(classPackage, "content") ||
                 packageContainsSegment(extendsPackage, "content")
         ) {
-            val fullName = cls.fullName()
+            val fullName = cls.fullName
             if (fullName.contains("Loader")) {
                 return
             }
@@ -2319,7 +2419,7 @@ private constructor(
         val found = mutableMapOf<String, CallableItem>()
         val byName = mutableMapOf<String, MutableList<CallableItem>>()
         for (callable in callables) {
-            val name = callable.name()
+            val name = callable.name
             if (name.startsWith("unregister")) {
                 continue
             }
@@ -2339,8 +2439,8 @@ private constructor(
                     }
             list.add(callable)
 
-            for (parameter in callable.parameters()) {
-                val type = parameter.type().toTypeString()
+            for (parameter in callable.parameters) {
+                val type = parameter.type.toTypeString()
                 if (
                     type.endsWith("Listener") ||
                         type.endsWith("Callback") ||
@@ -2358,15 +2458,15 @@ private constructor(
             // conditions?
             // var takesHandler = false
 
-            val name = f.name()
+            val name = f.name
             for (method in byName[name]!!) {
                 // if (method.parameters().any { it.type().toTypeString() == "android.os.Handler" })
                 // {
                 //    takesHandler = true
                 // }
                 if (
-                    method.parameters().any {
-                        it.type().toTypeString() == "java.util.concurrent.Executor"
+                    method.parameters.any {
+                        it.type.toTypeString() == "java.util.concurrent.Executor"
                     }
                 ) {
                     takesExec = true
@@ -2383,10 +2483,10 @@ private constructor(
     }
 
     private fun checkContextFirst(callable: CallableItem) {
-        val parameters = callable.parameters()
+        val parameters = callable.parameters
         // Skip context and receiver parameters (
         val effectivelyFirstParameterPosition =
-            callable.parameters().indexOfFirst { it.kind == ParameterKind.VALUE }
+            callable.parameters.indexOfFirst { it.kind == ParameterKind.VALUE }
         val effectivelySecondParameterPosition = effectivelyFirstParameterPosition + 1
         if (
             effectivelyFirstParameterPosition == -1 ||
@@ -2394,15 +2494,15 @@ private constructor(
         )
             return
         val firstParameterTypeString =
-            parameters[effectivelyFirstParameterPosition].type().toTypeString()
+            parameters[effectivelyFirstParameterPosition].type.toTypeString()
         if (firstParameterTypeString != "android.content.Context") {
             for (i in effectivelySecondParameterPosition until parameters.size) {
                 val p = parameters[i]
-                if (p.type().toTypeString() == "android.content.Context") {
+                if (p.type.toTypeString() == "android.content.Context") {
                     report(
                         CONTEXT_FIRST,
                         p,
-                        "Context is distinct, so it must be the first argument (method `${callable.name()}`)"
+                        "Context is distinct, so it must be the first argument (method `${callable.name}`)"
                     )
                 }
             }
@@ -2410,11 +2510,11 @@ private constructor(
         if (firstParameterTypeString != "android.content.ContentResolver") {
             for (i in effectivelySecondParameterPosition until parameters.size) {
                 val p = parameters[i]
-                if (p.type().toTypeString() == "android.content.ContentResolver") {
+                if (p.type.toTypeString() == "android.content.ContentResolver") {
                     report(
                         CONTEXT_FIRST,
                         p,
-                        "ContentResolver is distinct, so it must be the first argument (method `${callable.name()}`)"
+                        "ContentResolver is distinct, so it must be the first argument (method `${callable.name}`)"
                     )
                 }
             }
@@ -2422,7 +2522,7 @@ private constructor(
     }
 
     private fun checkListenerLast(callable: CallableItem) {
-        val name = callable.name()
+        val name = callable.name
         if (name.contains("Listener") || name.contains("Callback")) {
             return
         }
@@ -2430,15 +2530,15 @@ private constructor(
         // Suspend functions add a synthetic `Continuation` parameter at the end - this is invisible
         // to Kotlin callers so just ignore it.
         val parameters =
-            if (callable.modifiers.isSuspend()) {
-                callable.parameters().dropLast(1)
+            if (callable.modifiers.isSuspend) {
+                callable.parameters.dropLast(1)
             } else {
-                callable.parameters()
+                callable.parameters
             }
         if (parameters.size > 1) {
             var found = false
             for (parameter in parameters) {
-                val type = parameter.type().toTypeString()
+                val type = parameter.type.toTypeString()
                 if (
                     type.endsWith("Callback") ||
                         type.endsWith("Callbacks") ||
@@ -2449,7 +2549,7 @@ private constructor(
                     report(
                         LISTENER_LAST,
                         parameter,
-                        "Listeners should always be at end of argument list (method `${callable.name()}`)"
+                        "Listeners should always be at end of argument list (method `${callable.name}`)"
                     )
                 }
             }
@@ -2457,11 +2557,11 @@ private constructor(
     }
 
     private fun checkResourceNames(cls: ClassItem, fields: Sequence<FieldItem>) {
-        if (!cls.qualifiedName().startsWith("android.R.")) {
+        if (!cls.qualifiedName.startsWith("android.R.")) {
             return
         }
 
-        val resourceType = ResourceType.fromClassName(cls.simpleName()) ?: return
+        val resourceType = ResourceType.fromClassName(cls.simpleName) ?: return
         when (resourceType) {
             ANIM,
             ANIMATOR,
@@ -2485,7 +2585,7 @@ private constructor(
                 // for now.
 
                 for (field in fields) {
-                    val name = field.name()
+                    val name = field.name
                     if (name.startsWith("config_")) {
                         if (!configFieldPattern.matches(name)) {
                             report(
@@ -2500,7 +2600,7 @@ private constructor(
                         report(
                             RESOURCE_FIELD_NAME,
                             field,
-                            "Expected resource name in `${cls.qualifiedName()}` to be in the `foo_bar_baz` style, was `$name`"
+                            "Expected resource name in `${cls.qualifiedName}` to be in the `foo_bar_baz` style, was `$name`"
                         )
                     }
                 }
@@ -2513,7 +2613,7 @@ private constructor(
             INTEGER -> {
                 // Resources defined inside files are fooBarBaz
                 for (field in fields) {
-                    val name = field.name()
+                    val name = field.name
                     if (name.startsWith("config_") && configFieldPattern.matches(name)) {
                         continue
                     }
@@ -2529,18 +2629,18 @@ private constructor(
                     report(
                         RESOURCE_VALUE_FIELD_NAME,
                         field,
-                        "Expected resource name in `${cls.qualifiedName()}` to be in the `fooBarBaz` style, was `$name`"
+                        "Expected resource name in `${cls.qualifiedName}` to be in the `fooBarBaz` style, was `$name`"
                     )
                 }
             }
             STYLE -> {
                 for (field in fields) {
-                    val name = field.name()
+                    val name = field.name
                     if (!styleFieldPattern.matches(name)) {
                         report(
                             RESOURCE_STYLE_FIELD_NAME,
                             field,
-                            "Expected resource name in `${cls.qualifiedName()}` to be in the `FooBar_Baz` style, was `$name`"
+                            "Expected resource name in `${cls.qualifiedName}` to be in the `FooBar_Baz` style, was `$name`"
                         )
                     }
                 }
@@ -2565,8 +2665,8 @@ private constructor(
         var hasFile: MutableSet<CallableItem>? = null
         var hasStream: MutableSet<String>? = null
         for (callable in callables) {
-            for (parameter in callable.parameters()) {
-                when (parameter.type().toTypeString()) {
+            for (parameter in callable.parameters) {
+                when (parameter.type.toTypeString()) {
                     "java.io.File" -> {
                         val set =
                             hasFile
@@ -2588,7 +2688,7 @@ private constructor(
                                     hasStream = new
                                     new
                                 }
-                        set.add(callable.name())
+                        set.add(callable.name)
                     }
                 }
             }
@@ -2597,7 +2697,7 @@ private constructor(
         if (files != null) {
             val streams = hasStream
             for (method in files) {
-                if (streams == null || !streams.contains(method.name())) {
+                if (streams == null || !streams.contains(method.name)) {
                     report(
                         STREAM_FILES,
                         method,
@@ -2609,11 +2709,11 @@ private constructor(
     }
 
     private fun checkManagerList(cls: ClassItem, methods: Sequence<MethodItem>) {
-        if (!cls.simpleName().endsWith("Manager")) {
+        if (!cls.simpleName.endsWith("Manager")) {
             return
         }
         for (method in methods) {
-            val returnType = method.returnType()
+            val returnType = method.returnType
             if (returnType is PrimitiveTypeItem) {
                 return
             }
@@ -2630,10 +2730,10 @@ private constructor(
 
     private fun checkAbstractInner(cls: ClassItem) {
         if (
-            !cls.isTopLevelClass() &&
-                cls.isClass() &&
-                cls.modifiers.isAbstract() &&
-                !cls.modifiers.isStatic()
+            !cls.isTopLevelClass &&
+                cls.isClass &&
+                cls.modifiers.isAbstract &&
+                !cls.modifiers.isStatic
         ) {
             report(
                 ABSTRACT_INNER,
@@ -2645,28 +2745,26 @@ private constructor(
 
     private fun checkError(cls: ClassItem, superClass: ClassItem?) {
         superClass ?: return
-        if (superClass.simpleName().endsWith("Error")) {
+        if (superClass.simpleName.endsWith("Error")) {
             report(
                 EXTENDS_ERROR,
                 cls,
-                "Trouble must be reported through an `Exception`, not an `Error` (`${cls.simpleName()}` extends `${superClass.simpleName()}`)"
+                "Trouble must be reported through an `Exception`, not an `Error` (`${cls.simpleName}` extends `${superClass.simpleName}`)"
             )
         }
-        if (
-            superClass.simpleName().endsWith("Exception") && !cls.simpleName().endsWith("Exception")
-        ) {
+        if (superClass.simpleName.endsWith("Exception") && !cls.simpleName.endsWith("Exception")) {
             report(
                 EXCEPTION_NAME,
                 cls,
-                "Exceptions must be named `FooException`, was `${cls.simpleName()}`"
+                "Exceptions must be named `FooException`, was `${cls.simpleName}`"
             )
         }
     }
 
     private fun checkUnits(method: MethodItem) {
-        val returnType = method.returnType()
+        val returnType = method.returnType
         var type = returnType.toTypeString()
-        val name = method.name()
+        val name = method.name
         if (type == "int" || type == "long" || type == "short") {
             if (badUnits.any { name.endsWith(it.key) }) {
                 val typeIsTypeDef =
@@ -2685,10 +2783,10 @@ private constructor(
                 }
             }
         } else if (type == "void") {
-            if (method.parameters().size != 1) {
+            if (method.parameters.size != 1) {
                 return
             }
-            type = method.parameters()[0].type().toTypeString()
+            type = method.parameters[0].type.toTypeString()
         }
         if (name.endsWith("Fraction") && (type == "int" || type == "long" || type == "short")) {
             report(FRACTION_FLOAT, method, "Fractions must use floats, was `$type` in `$name`")
@@ -2708,7 +2806,7 @@ private constructor(
 
         val foundMethods =
             methods.filter { method ->
-                when (method.name()) {
+                when (method.name) {
                     "close",
                     "release",
                     "destroy",
@@ -2726,7 +2824,7 @@ private constructor(
             foundMethods.iterator().hasNext() && !cls.implements("java.lang.AutoCloseable")
         ) { // includes java.io.Closeable
             val foundMethodsDescriptions =
-                foundMethods.joinToString { method -> "${method.name()}()" }
+                foundMethods.joinToString { method -> "${method.name}()" }
             report(
                 NOT_CLOSEABLE,
                 cls,
@@ -2754,18 +2852,18 @@ private constructor(
 
         for (method in methods) {
             if (
-                method.modifiers.isStatic() ||
-                    method.modifiers.isOperator() ||
+                method.modifiers.isStatic ||
+                    method.modifiers.isOperator ||
                     method.superMethods().isNotEmpty()
             ) {
                 continue
             }
-            when (val name = method.name()) {
+            when (val name = method.name) {
                 // https://kotlinlang.org/docs/reference/operator-overloading.html#unary-prefix-operators
                 "unaryPlus",
                 "unaryMinus",
                 "not" -> {
-                    if (method.parameters().isEmpty()) {
+                    if (method.parameters.isEmpty()) {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked as a unary operator from Kotlin: `$name`"
@@ -2775,10 +2873,7 @@ private constructor(
                 // https://kotlinlang.org/docs/reference/operator-overloading.html#increments-and-decrements
                 "inc",
                 "dec" -> {
-                    if (
-                        method.parameters().isEmpty() &&
-                            method.returnType().toTypeString() != "void"
-                    ) {
+                    if (method.parameters.isEmpty() && method.returnType.toTypeString() != "void") {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked as a pre/postfix inc/decrement operator from Kotlin: `$name`"
@@ -2793,7 +2888,7 @@ private constructor(
                 "rem",
                 "mod",
                 "rangeTo" -> {
-                    if (method.parameters().size == 1) {
+                    if (method.parameters.size == 1) {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked as a binary operator from Kotlin: `$name`"
@@ -2803,9 +2898,9 @@ private constructor(
 
                     if (
                         methods.any {
-                            it.name() == assignName &&
-                                it.parameters().size == 1 &&
-                                it.returnType().toTypeString() == "void"
+                            it.name == assignName &&
+                                it.parameters.size == 1 &&
+                                it.returnType.toTypeString() == "void"
                         }
                     ) {
                         report(
@@ -2818,8 +2913,7 @@ private constructor(
                 // https://kotlinlang.org/docs/reference/operator-overloading.html#in
                 "contains" -> {
                     if (
-                        method.parameters().size == 1 &&
-                            method.returnType().toTypeString() == "boolean"
+                        method.parameters.size == 1 && method.returnType.toTypeString() == "boolean"
                     ) {
                         flagKotlinOperator(
                             method,
@@ -2829,7 +2923,7 @@ private constructor(
                 }
                 // https://kotlinlang.org/docs/reference/operator-overloading.html#indexed
                 "get" -> {
-                    if (method.parameters().isNotEmpty()) {
+                    if (method.parameters.isNotEmpty()) {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked with an indexing operator from Kotlin: `$name`"
@@ -2838,7 +2932,7 @@ private constructor(
                 }
                 // https://kotlinlang.org/docs/reference/operator-overloading.html#indexed
                 "set" -> {
-                    if (method.parameters().size > 1) {
+                    if (method.parameters.size > 1) {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked with an indexing operator from Kotlin: `$name`"
@@ -2847,7 +2941,7 @@ private constructor(
                 }
                 // https://kotlinlang.org/docs/reference/operator-overloading.html#invoke
                 "invoke" -> {
-                    if (method.parameters().size > 1) {
+                    if (method.parameters.size > 1) {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked with function call syntax from Kotlin: `$name`"
@@ -2861,10 +2955,7 @@ private constructor(
                 "divAssign",
                 "remAssign",
                 "modAssign" -> {
-                    if (
-                        method.parameters().size == 1 &&
-                            method.returnType().toTypeString() == "void"
-                    ) {
+                    if (method.parameters.size == 1 && method.returnType.toTypeString() == "void") {
                         flagKotlinOperator(
                             method,
                             "Method can be invoked as a compound assignment operator from Kotlin: `$name`"
@@ -2882,12 +2973,12 @@ private constructor(
         }
 
         // Vararg parameters have to use arrays.
-        if (item is ParameterItem && item.isVarArgs()) {
+        if (item is ParameterItem && item.isVarArgs) {
             return
         }
 
         // Annotation classes cannot use collections and have to use arrays.
-        if (item is MethodItem && item.containingClass().isAnnotationType()) {
+        if (item is MethodItem && item.containingClass.isAnnotationType) {
             return
         }
 
@@ -2909,6 +3000,14 @@ private constructor(
             }
         }
 
+        // Allow the Java collection `toArray` method.
+        if (
+            (item is MethodItem && item.name == "toArray") ||
+                (item is ParameterItem && item.possibleContainingMethod?.name == "toArray") &&
+                    item.containingClass.isCollection()
+        )
+            return
+
         val action =
             when (item) {
                 is MethodItem -> "Method should return"
@@ -2925,7 +3024,7 @@ private constructor(
     }
 
     private fun checkUserHandle(cls: ClassItem, methods: Sequence<MethodItem>) {
-        val qualifiedName = cls.qualifiedName()
+        val qualifiedName = cls.qualifiedName
         if (
             qualifiedName == "android.content.pm.LauncherApps" ||
                 qualifiedName == "android.os.UserHandle" ||
@@ -2935,15 +3034,15 @@ private constructor(
         }
 
         for (method in methods) {
-            val parameters = method.parameters()
+            val parameters = method.parameters
             if (parameters.isEmpty()) {
                 continue
             }
-            val name = method.name()
+            val name = method.name
             if (name.startsWith("on") && onCallbackNamePattern.matches(name)) {
                 continue
             }
-            val hasArg = parameters.any { it.type().toTypeString() == "android.os.UserHandle" }
+            val hasArg = parameters.any { it.type.toTypeString() == "android.os.UserHandle" }
             if (!hasArg) {
                 continue
             }
@@ -2967,7 +3066,7 @@ private constructor(
     }
 
     private fun checkParams(cls: ClassItem) {
-        val qualifiedName = cls.qualifiedName()
+        val qualifiedName = cls.qualifiedName
         for (suffix in badParameterClassNames) {
             if (
                 qualifiedName.endsWith(suffix) &&
@@ -2981,23 +3080,23 @@ private constructor(
                 report(
                     USER_HANDLE_NAME,
                     cls,
-                    "Classes holding a set of parameters should be called `FooParams`, was `${cls.simpleName()}`"
+                    "Classes holding a set of parameters should be called `FooParams`, was `${cls.simpleName}`"
                 )
             }
         }
     }
 
     private fun checkServices(field: FieldItem) {
-        val type = field.type()
+        val type = field.type
         if (
             !type.isString() ||
-                !field.modifiers.isFinal() ||
-                !field.modifiers.isStatic() ||
-                field.containingClass().qualifiedName() != "android.content.Context"
+                !field.modifiers.isFinal ||
+                !field.modifiers.isStatic ||
+                field.containingClass.qualifiedName != "android.content.Context"
         ) {
             return
         }
-        val name = field.name()
+        val name = field.name
         val endsWithService = name.endsWith("_SERVICE")
         val value = field.constantValue?.asString()
 
@@ -3045,9 +3144,9 @@ private constructor(
     }
 
     private fun checkTense(method: MethodItem) {
-        val name = method.name()
+        val name = method.name
         if (name.endsWith("Enable")) {
-            if (method.containingClass().qualifiedName().startsWith("android.opengl")) {
+            if (method.containingClass.qualifiedName.startsWith("android.opengl")) {
                 return
             }
             report(
@@ -3091,7 +3190,7 @@ private constructor(
     }
 
     private fun checkClone(method: MethodItem) {
-        if (method.name() == "clone" && method.parameters().isEmpty()) {
+        if (method.name == "clone" && method.parameters.isEmpty()) {
             report(
                 NO_CLONE,
                 method,
@@ -3102,7 +3201,7 @@ private constructor(
 
     private fun checkPfd(type: String, item: Item) {
         if (
-            item.containingClass()?.qualifiedName() in lowLevelFileClassNames ||
+            item.containingClass?.qualifiedName in lowLevelFileClassNames ||
                 isServiceDumpMethod(item)
         ) {
             return
@@ -3115,7 +3214,7 @@ private constructor(
                 "Must use ParcelFileDescriptor instead of FileDescriptor in ${item.describe()}"
             )
         } else if (type == "int" && item is MethodItem) {
-            val name = item.name()
+            val name = item.name
             if (
                 name.contains("Fd") ||
                     name.contains("FD") ||
@@ -3150,16 +3249,14 @@ private constructor(
         }
         if (
             methods.any {
-                it.name().startsWith("get") &&
-                    it.name().endsWith("Instance") &&
-                    it.modifiers.isStatic()
+                it.name.startsWith("get") && it.name.endsWith("Instance") && it.modifiers.isStatic
             }
         ) {
             for (constructor in constructors) {
                 report(
                     SINGLETON_CONSTRUCTOR,
                     constructor,
-                    "Singleton classes should use `getInstance()` methods: `${cls.simpleName()}`"
+                    "Singleton classes should use `getInstance()` methods: `${cls.simpleName}`"
                 )
             }
         }
@@ -3168,20 +3265,20 @@ private constructor(
     private fun checkExtends(cls: ClassItem) {
         // Call cls.superClass().extends() instead of cls.extends() since extends returns true for
         // self
-        val superCls = cls.superClass()
+        val superCls = cls.superClass
         if (superCls != null) {
             if (superCls.extends("android.os.AsyncTask")) {
                 report(
                     FORBIDDEN_SUPER_CLASS,
                     cls,
-                    "${cls.simpleName()} should not extend `AsyncTask`. AsyncTask is an implementation detail. Expose a listener or, in androidx, a `ListenableFuture` API instead"
+                    "${cls.simpleName} should not extend `AsyncTask`. AsyncTask is an implementation detail. Expose a listener or, in androidx, a `ListenableFuture` API instead"
                 )
             }
             if (superCls.extends("android.app.Activity")) {
                 report(
                     FORBIDDEN_SUPER_CLASS,
                     cls,
-                    "${cls.simpleName()} should not extend `Activity`. Activity subclasses are impossible to compose. Expose a composable API instead."
+                    "${cls.simpleName} should not extend `Activity`. Activity subclasses are impossible to compose. Expose a composable API instead."
                 )
             }
         }
@@ -3192,23 +3289,23 @@ private constructor(
                 // the verb it is necessary to use `extend` if this class is an interface or a class
                 // extending another class, and `implement` otherwise.
                 val extendOrImplement =
-                    if (cls.isInterface() || cls.extends(it)) "extend" else "implement"
+                    if (cls.isInterface || cls.extends(it)) "extend" else "implement"
                 report(
                     BAD_FUTURE,
                     cls,
-                    "${cls.simpleName()} should not $extendOrImplement `$it`." +
+                    "${cls.simpleName} should not $extendOrImplement `$it`." +
                         " In AndroidX, use (but do not extend) ListenableFuture. In platform, use a combination of OutcomeReceiver<R,E>, Executor, and CancellationSignal`."
                 )
             }
     }
 
     private fun checkTypedef(cls: ClassItem) {
-        if (cls.isAnnotationType()) {
+        if (cls.isAnnotationType) {
             cls.modifiers.findAnnotation(AnnotationItem::isTypeDefAnnotation)?.let {
                 report(
                     PUBLIC_TYPEDEF,
                     cls,
-                    "Don't expose ${AnnotationItem.simpleName(it)}: ${cls.simpleName()} must be hidden."
+                    "Don't expose ${AnnotationItem.simpleName(it)}: ${cls.simpleName} must be hidden."
                 )
             }
         }
@@ -3260,7 +3357,7 @@ private constructor(
     private val javaLangRecordTypeChecker = JavaLangRecordTypeChecker()
 
     /**
-     * Reports [Issues.USING_JAVA_LANG_RECORD] if [type] uses the [JAVA_LANG_RECORD] type.
+     * Reports [ApiLintIssues.USING_JAVA_LANG_RECORD] if [type] uses the [JAVA_LANG_RECORD] type.
      *
      * This check is needed because Apps which target Android versions that do not support `record`
      * classes will have any `record` classes of their own desugared. That will add implementations
@@ -3294,7 +3391,7 @@ private constructor(
 
         if (javaLangRecordTypeChecker.typeReferencesJavaLangRecord(type)) {
             report(
-                Issues.USING_JAVA_LANG_RECORD,
+                ApiLintIssues.USING_JAVA_LANG_RECORD,
                 item,
                 "${typeUseSite.describe(item)} contains $JAVA_LANG_RECORD, that can cause issues for desugared record classes, please use $JAVA_LANG_OBJECT instead"
             )
@@ -3302,8 +3399,8 @@ private constructor(
     }
 
     private fun checkMethodSuffixListenableFutureReturn(method: MethodItem) {
-        val typeString = method.returnType().toTypeString()
-        if (typeString.contains(listenableFuture) && !method.name().endsWith("Async")) {
+        val typeString = method.returnType.toTypeString()
+        if (typeString.contains(listenableFuture) && !method.name.endsWith("Async")) {
             report(
                 ASYNC_SUFFIX_FUTURE,
                 method,
@@ -3325,17 +3422,17 @@ private constructor(
         // Suspend functions add a synthetic `Continuation` parameter at the end - this is invisible
         // to Kotlin callers so just ignore it.
         val parameters =
-            if (callable.modifiers.isSuspend()) {
-                callable.parameters().dropLast(1)
+            if (callable.modifiers.isSuspend) {
+                callable.parameters.dropLast(1)
             } else {
-                callable.parameters()
+                callable.parameters
             }
-        val (optionalParameters, requiredParameters) = parameters.partition { it.hasDefaultValue() }
+        val (optionalParameters, requiredParameters) = parameters.partition { it.hasDefaultValue }
         if (requiredParameters.isEmpty() || optionalParameters.isEmpty()) return
         val lastRequiredParameter = requiredParameters.last()
         val hasTrailingLambda =
             lastRequiredParameter.parameterIndex == parameters.lastIndex &&
-                lastRequiredParameter.type().isSamCompatibleOrKotlinLambda(codebase)
+                lastRequiredParameter.type.isSamCompatibleOrKotlinLambda(codebase)
         val lastRequiredParameterIndex =
             if (hasTrailingLambda) {
                     requiredParameters.dropLast(1).lastOrNull()
@@ -3348,11 +3445,34 @@ private constructor(
                 report(
                     KOTLIN_DEFAULT_PARAMETER_ORDER,
                     parameter,
-                    "Parameter `${parameter.name()}` has a default value and should come " +
+                    "Parameter `${parameter.name}` has a default value and should come " +
                         "after all parameters without default values (except for a trailing " +
                         "lambda parameter)"
                 )
             }
+        }
+    }
+
+    private fun checkContextParameters(method: MethodItem) {
+        // Report property context parameters on the property and not the accessors
+        if (method.isKotlinProperty) return
+        // Context parameters are always first (before receiver, value, and continuation parameters)
+        if (method.parameters.firstOrNull()?.kind == ParameterKind.CONTEXT) {
+            report(
+                CONTEXT_PARAMETER_DEFINITION,
+                method,
+                "Method ${method.name} should not define context parameters",
+            )
+        }
+    }
+
+    private fun checkContextParameters(property: PropertyItem) {
+        if (property.contextParameters.isNotEmpty()) {
+            report(
+                CONTEXT_PARAMETER_DEFINITION,
+                property,
+                "Property ${property.name} should not define context parameters",
+            )
         }
     }
 
@@ -3370,7 +3490,7 @@ private constructor(
             val getterTypeString = getterType.toTypeString(KOTLIN_NULLS_TYPE_STRING_CONFIGURATION)
             val setterTypeString = setterType.toTypeString(KOTLIN_NULLS_TYPE_STRING_CONFIGURATION)
             report(
-                Issues.GETTER_SETTER_NULLABILITY,
+                ApiLintIssues.GETTER_SETTER_NULLABILITY,
                 getter,
                 "Nullability of $getterTypeString in getter ${getter.describe()} does not match $setterTypeString in corresponding setter ${setter.describe()}"
             )
@@ -3379,24 +3499,24 @@ private constructor(
 
     /** Check that the nullability of each getter/setter pair matches. */
     private fun checkAccessorNullabilityMatches(methods: Sequence<MethodItem>) {
-        val getters = methods.filter { it.name().startsWith("get") && it.parameters().isEmpty() }
+        val getters = methods.filter { it.name.startsWith("get") && it.parameters.isEmpty() }
 
         for (getter in getters) {
             // Don't bother checking accessors generated from Kotlin properties, the nullness is
             // guaranteed to match.
             if (getter.property != null) continue
 
-            val expectedSetterName = getter.name().replaceFirst("get", "set")
+            val expectedSetterName = getter.name.replaceFirst("get", "set")
             val setter =
-                methods.singleOrNull {
-                    it.name() == expectedSetterName && it.parameters().size == 1
-                } ?: continue
+                methods.singleOrNull { it.name == expectedSetterName && it.parameters.size == 1 }
+                    ?: continue
 
-            val getterReturnType = getter.returnType()
-            val setterParamType = setter.parameters().single().type()
+            val getterReturnType = getter.returnType
+            val setterParamType = setter.parameters.single().type
             // Don't check nullness if the methods don't use the same type (this type equality check
             // doesn't consider modifiers).
-            if (getterReturnType != setterParamType) return
+            if (!TypeComparator.IGNORE_NULLABILITY.compare(getterReturnType, setterParamType))
+                return
 
             // Recur through the getter and setter type simultaneously.
             getterReturnType.accept(
@@ -3414,7 +3534,7 @@ private constructor(
     }
 
     private fun checkDataClass(cls: ClassItem) {
-        if (cls.modifiers.isData()) {
+        if (cls.modifiers.isData) {
             report(
                 DATA_CLASS_DEFINITION,
                 cls,
@@ -3426,13 +3546,13 @@ private constructor(
 
     private fun checkSealedClass(cls: ClassItem) {
         val modifiers = cls.modifiers
-        if (!modifiers.isSealed()) return
+        if (!modifiers.isSealed) return
 
         // Only report for Java to avoid breaking any existing Kotlin APIs.
         if (cls.sourceLanguage != SourceLanguage.JAVA) return
 
         // Exhaustive sealed classes cannot be extended.
-        if (modifiers.isExhaustive()) {
+        if (modifiers.isExhaustive) {
             report(
                 EXHAUSTIVE_SEALED_CLASS,
                 cls,
@@ -3441,7 +3561,7 @@ private constructor(
         }
 
         // Sealed classes should be abstract.
-        if (!modifiers.isAbstract()) {
+        if (!modifiers.isAbstract) {
             report(
                 CONCRETE_SEALED_CLASS,
                 cls,
@@ -3472,7 +3592,7 @@ private constructor(
             codebase: Codebase,
             oldCodebase: Codebase?,
             reporter: Reporter,
-            apiPredicateConfig: ApiPredicate.Config,
+            apiSurface: ApiSurface,
             config: Config,
         ) {
             val apiLint =
@@ -3480,7 +3600,7 @@ private constructor(
                     codebase,
                     oldCodebase,
                     reporter,
-                    apiPredicateConfig,
+                    apiSurface,
                     config,
                 )
             apiLint.check()
@@ -3618,15 +3738,14 @@ private constructor(
             when (item) {
                 is MethodItem -> isServiceDumpMethod(item)
                 is ParameterItem ->
-                    item.possibleContainingMethod()?.let { isServiceDumpMethod(it) } ?: false
+                    item.possibleContainingMethod?.let { isServiceDumpMethod(it) } ?: false
                 else -> false
             }
 
         private fun isServiceDumpMethod(item: MethodItem) =
-            item.name() == "dump" &&
-                item.containingClass().extends("android.app.Service") &&
-                item.parameters().map { it.type().toTypeString() } ==
-                    serviceDumpMethodParameterTypes
+            item.name == "dump" &&
+                item.containingClass.extends("android.app.Service") &&
+                item.parameters.map { it.type.toTypeString() } == serviceDumpMethodParameterTypes
 
         private fun hasAcronyms(name: String, allowedAcronyms: List<String>): Boolean {
             return getFirstAcronym(name, allowedAcronyms) != null
@@ -3655,14 +3774,13 @@ private constructor(
             if (s.none { it.isLowerCase() }) {
                 // The entire thing is capitalized. If so, just perform
                 // normal capitalization, but try dropping _'s.
-                return SdkVersionInfo.underlinesToCamelCase(s.lowercase(Locale.US))
-                    .replaceFirstChar {
-                        if (it.isLowerCase()) {
-                            it.titlecase(Locale.getDefault())
-                        } else {
-                            it.toString()
-                        }
+                return underlinesToCamelCase(s.lowercase(Locale.US)).replaceFirstChar {
+                    if (it.isLowerCase()) {
+                        it.titlecase(Locale.getDefault())
+                    } else {
+                        it.toString()
                     }
+                }
             }
 
             while (true) {
@@ -3675,6 +3793,42 @@ private constructor(
                 val decapitalized = acronym[0] + acronym.substring(1).lowercase(Locale.US)
                 s = s.replace(acronym, decapitalized)
             }
+        }
+
+        /** Converts a CamelCase word into an underlined_word. */
+        private fun camelCaseToUnderlines(string: String): String {
+            if (string.isEmpty()) {
+                return string
+            }
+
+            val sb = StringBuilder(2 * string.length)
+            var lastWasUpperCase = string[0].isUpperCase()
+            for (c in string) {
+                val isUpperCase = c.isUpperCase()
+                if (isUpperCase && !lastWasUpperCase) {
+                    sb.append('_')
+                }
+                lastWasUpperCase = isUpperCase
+                sb.append(c.lowercaseChar())
+            }
+
+            return sb.toString()
+        }
+
+        /** Converts an underlined_word into a CamelCase word. */
+        private fun underlinesToCamelCase(string: String): String {
+            val sb = StringBuilder(string.length)
+            var upcaseNext = true
+            for (c in string) {
+                if (c == '_') {
+                    upcaseNext = true
+                } else {
+                    sb.append(if (upcaseNext) c.uppercaseChar() else c)
+                    upcaseNext = false
+                }
+            }
+
+            return sb.toString()
         }
 
         /** The set of heavyweight BitSet classes that are disallowed by [checkBitSet] */
@@ -3693,6 +3847,47 @@ private constructor(
                 "android.util.ArrayMap",
             )
     }
+}
+
+/**
+ * The minimum valid `@SdkExtensionApi` floor for a dessert release based SDK extension, i.e.
+ * `android.os.Build.VERSION_CODES.R`, the first release with SDK extensions.
+ */
+private const val MIN_DESSERT_SDK = 30
+
+/**
+ * The `android.os.Build.VERSION_CODES.S_V2` SDK version, i.e. Android 12L, which is not a valid
+ * `@SdkExtensionApi` floor as it does not have its own SDK extension.
+ */
+private const val S_V2_SDK = 32
+
+/**
+ * The `android.os.ext.SdkExtensions.AD_SERVICES` SDK extension id, which is independent of the
+ * dessert releases and so cannot be mixed with dessert release floors on enclosing classes.
+ */
+private const val AD_SERVICES_EXTENSION_ID = 1000000
+
+/**
+ * Check whether [floor] is a valid `@SdkExtensionApi` floor, i.e. it is at least [MIN_DESSERT_SDK]
+ * and is not [S_V2_SDK].
+ *
+ * Dessert release independent SDK extensions, e.g. [AD_SERVICES_EXTENSION_ID], are valid as they
+ * are greater than [MIN_DESSERT_SDK].
+ */
+private fun isValidSdkExtensionFloor(floor: Int): Boolean =
+    floor >= MIN_DESSERT_SDK && floor != S_V2_SDK
+
+/**
+ * Get the floor from the `@SdkExtensionApi` annotation directly on this [Item], or `null` if it is
+ * not annotated or its `value` is not an `int`.
+ *
+ * This does not take into account any `@SdkExtensionApi` annotation on enclosing classes.
+ */
+internal fun Item.sdkExtensionFloor(): Int? {
+    // Find the @SdkExtensionApi annotation, if any.
+    val annotation = modifiers.findAnnotation(ANDROID_SDK_EXTENSION_API) ?: return null
+    // Resolve its `value` attribute to an int, e.g. resolving a constant field reference.
+    return annotation.findAttribute("value")?.value?.asInt()
 }
 
 internal const val DefaultLintErrorMessage =

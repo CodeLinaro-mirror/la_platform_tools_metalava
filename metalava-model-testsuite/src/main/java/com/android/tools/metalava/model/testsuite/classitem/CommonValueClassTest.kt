@@ -46,21 +46,21 @@ class CommonValueClassTest : BaseModelTest() {
             )
         ) {
             val publicConstructorClass = codebase.assertClass("test.pkg.PublicConstructor")
-            val publicConstructor = publicConstructorClass.constructors().single()
+            val publicConstructor = publicConstructorClass.constructors.single()
             assertTrue(publicConstructor.isPrimary)
-            assertTrue(publicConstructor.modifiers.isPublic())
+            assertTrue(publicConstructor.modifiers.isPublic)
 
-            val publicConstructorProperty = publicConstructorClass.properties().single()
+            val publicConstructorProperty = publicConstructorClass.properties.single()
             assertTrue(publicConstructorProperty.isPublic)
             assertNotNull(publicConstructorProperty.constructorParameter)
             assertNotNull(publicConstructorProperty.backingField)
 
             val privateConstructorClass = codebase.assertClass("test.pkg.PrivateConstructor")
-            val privateConstructor = privateConstructorClass.constructors().single()
+            val privateConstructor = privateConstructorClass.constructors.single()
             assertTrue(privateConstructor.isPrimary)
-            assertTrue(privateConstructor.modifiers.isPrivate())
+            assertTrue(privateConstructor.modifiers.isPrivate)
 
-            val privateConstructorProperty = privateConstructorClass.properties().single()
+            val privateConstructorProperty = privateConstructorClass.properties.single()
             // The constructor is private, but the property is public
             assertTrue(privateConstructorProperty.isPublic)
             assertNotNull(privateConstructorProperty.constructorParameter)
@@ -82,18 +82,19 @@ class CommonValueClassTest : BaseModelTest() {
             )
         ) {
             val valueClass = codebase.assertClass("test.pkg.ValueClass")
-            assertEquals(valueClass.constructors().size, 2)
+            assertEquals(valueClass.constructors.size, 2)
 
             val primaryConstructor = valueClass.assertConstructor(listOf("int"))
             assertTrue(primaryConstructor.isPrimary)
-            assertTrue(primaryConstructor.modifiers.isPublic())
+            assertTrue(primaryConstructor.modifiers.isPublic)
 
             val secondaryConstructor = valueClass.assertConstructor(listOf("int", "int"))
             assertFalse(secondaryConstructor.isPrimary)
-            assertTrue(secondaryConstructor.modifiers.isPublic())
+            assertTrue(secondaryConstructor.modifiers.isPublic)
         }
     }
 
+    @Test
     fun `Constructor with optional value`() {
         runCodebaseTest(
             kotlin(
@@ -105,11 +106,11 @@ class CommonValueClassTest : BaseModelTest() {
             )
         ) {
             val valueClass = codebase.assertClass("test.pkg.ValueClass")
-            assertEquals(valueClass.constructors().size, 1, "Expected exactly one constructor")
-            val primaryConstructor = valueClass.constructors().single()
+            assertEquals(valueClass.constructors.size, 1, "Expected exactly one constructor")
+            val primaryConstructor = valueClass.constructors.single()
             assertTrue(primaryConstructor.isPrimary, "Expected a primary constructor")
-            val param = primaryConstructor.parameters().single()
-            assertTrue(param.hasDefaultValue(), "Expected a default value")
+            val param = primaryConstructor.parameters.single()
+            assertTrue(param.hasDefaultValue, "Expected a default value")
         }
     }
 
@@ -227,31 +228,28 @@ class CommonValueClassTest : BaseModelTest() {
         ) {
             val interfaceClass = codebase.assertClass("test.pkg.Interface")
             // Abstract APIs on interface
-            assertTrue(interfaceClass.assertProperty("abstractVal").modifiers.isAbstract())
+            assertTrue(interfaceClass.assertProperty("abstractVal").modifiers.isAbstract)
             assertTrue(
                 interfaceClass
                     .assertMethod("getAbstractVal-RVb1_dM", emptyList())
                     .modifiers
-                    .isAbstract()
+                    .isAbstract
             )
             assertTrue(
-                interfaceClass
-                    .assertMethod("abstractFun-RVb1_dM", emptyList())
-                    .modifiers
-                    .isAbstract()
+                interfaceClass.assertMethod("abstractFun-RVb1_dM", emptyList()).modifiers.isAbstract
             )
             // Default APIs on interface
-            assertTrue(interfaceClass.assertProperty("defaultVal").modifiers.isDefault())
+            assertTrue(interfaceClass.assertProperty("defaultVal").modifiers.isDefault)
             // TODO(b/428221305): these are abstract in bytecode even though there are default
             // implementations, find out why.
             assertFalse(
                 interfaceClass
                     .assertMethod("getDefaultVal-RVb1_dM", emptyList())
                     .modifiers
-                    .isDefault()
+                    .isDefault
             )
             assertFalse(
-                interfaceClass.assertMethod("defaultFun-RVb1_dM", emptyList()).modifiers.isDefault()
+                interfaceClass.assertMethod("defaultFun-RVb1_dM", emptyList()).modifiers.isDefault
             )
         }
     }
@@ -330,26 +328,23 @@ class CommonValueClassTest : BaseModelTest() {
         ) {
             val abstractClass = codebase.assertClass("test.pkg.AbstractClass")
             // Abstract APIs on abstract class
-            assertTrue(abstractClass.assertProperty("abstractVal").modifiers.isAbstract())
+            assertTrue(abstractClass.assertProperty("abstractVal").modifiers.isAbstract)
             assertTrue(
                 abstractClass
                     .assertMethod("getAbstractVal-RVb1_dM", emptyList())
                     .modifiers
-                    .isAbstract()
+                    .isAbstract
             )
             assertTrue(
-                abstractClass
-                    .assertMethod("abstractFun-RVb1_dM", emptyList())
-                    .modifiers
-                    .isAbstract()
+                abstractClass.assertMethod("abstractFun-RVb1_dM", emptyList()).modifiers.isAbstract
             )
             // Final APIs on abstract class
-            assertTrue(abstractClass.assertProperty("finalVal").modifiers.isFinal())
+            assertTrue(abstractClass.assertProperty("finalVal").modifiers.isFinal)
             assertTrue(
-                abstractClass.assertMethod("getFinalVal-RVb1_dM", emptyList()).modifiers.isFinal()
+                abstractClass.assertMethod("getFinalVal-RVb1_dM", emptyList()).modifiers.isFinal
             )
             assertTrue(
-                abstractClass.assertMethod("finalFun-RVb1_dM", emptyList()).modifiers.isFinal()
+                abstractClass.assertMethod("finalFun-RVb1_dM", emptyList()).modifiers.isFinal
             )
         }
     }
@@ -377,7 +372,7 @@ class CommonValueClassTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val unboundedWithInt = fooClass.assertProperty("unboundedWithInt")
-            unboundedWithInt.type().assertClassTypeItem {
+            unboundedWithInt.type.assertClassTypeItem {
                 assertEquals(qualifiedName, "test.pkg.UnboundedValueClass")
                 arguments.single().assertClassTypeItem {
                     assertEquals(qualifiedName, "java.lang.Integer")
@@ -387,7 +382,7 @@ class CommonValueClassTest : BaseModelTest() {
             // The accessors use the erased type of the inlined value. For the unbounded type
             // parameter, this is object. When there is a bound to the variable, it is that bound.
             val getUnboundedWithInt = fooClass.assertMethod("getUnboundedWithInt", emptyList())
-            assertTrue(getUnboundedWithInt.returnType().isJavaLangObject())
+            assertTrue(getUnboundedWithInt.returnType.isJavaLangObject())
             assertEquals(unboundedWithInt.getter, getUnboundedWithInt)
             assertEquals(getUnboundedWithInt.property, unboundedWithInt)
 
@@ -397,13 +392,13 @@ class CommonValueClassTest : BaseModelTest() {
             assertEquals(setUnboundedWithInt.property, unboundedWithInt)
 
             val boundedWithString = fooClass.assertProperty("boundedWithString")
-            boundedWithString.type().assertClassTypeItem {
+            boundedWithString.type.assertClassTypeItem {
                 assertEquals(qualifiedName, "test.pkg.BoundedValueClass")
                 assertTrue(arguments.single().isString())
             }
 
             val getBoundedWithString = fooClass.assertMethod("getBoundedWithString", emptyList())
-            getBoundedWithString.returnType().assertClassTypeItem {
+            getBoundedWithString.returnType.assertClassTypeItem {
                 assertEquals(qualifiedName, "java.lang.CharSequence")
             }
             assertEquals(boundedWithString.getter, getBoundedWithString)

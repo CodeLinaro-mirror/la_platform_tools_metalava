@@ -31,10 +31,10 @@ class SourceMethodItemTest : BaseModelTest() {
 
     /** Check the state of a [ParameterItem]. */
     private fun checkMethodParameterState(duplicatedMethod: MethodItem) {
-        duplicatedMethod.parameters().forEach {
+        duplicatedMethod.parameters.forEach {
             // Make sure that the duplicated parameters consider themselves to be part of
             // the duplicated method.
-            assertSame(duplicatedMethod, it.containingCallable())
+            assertSame(duplicatedMethod, it.containingCallable)
         }
     }
 
@@ -48,7 +48,6 @@ class SourceMethodItemTest : BaseModelTest() {
 
                     import java.io.IOException;
 
-                    /** @doconly Some docs here */
                     public class Test<A,B>  {
                         public final void foo(A a, B b) throws IOException {}
 
@@ -62,45 +61,45 @@ class SourceMethodItemTest : BaseModelTest() {
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
             val targetClassItem = codebase.assertClass("test.pkg.Target")
-            val methodItem = classItem.methods().first()
-            val methodItem1 = classItem.methods().last()
+            val methodItem = classItem.methods.first()
+            val methodItem1 = classItem.methods.last()
 
             val duplicateMethod = methodItem.duplicate(targetClassItem)
             val duplicateMethod1 = methodItem1.duplicate(targetClassItem)
 
             assertEquals(
-                methodItem.modifiers.getVisibilityLevel(),
-                duplicateMethod.modifiers.getVisibilityLevel()
+                methodItem.modifiers.visibilityLevel,
+                duplicateMethod.modifiers.visibilityLevel
             )
             assertEquals(
                 true,
                 methodItem.modifiers.equivalentTo(methodItem, duplicateMethod.modifiers)
             )
-            assertEquals("void", duplicateMethod.returnType().toTypeString())
+            assertEquals("void", duplicateMethod.returnType.toTypeString())
             assertEquals(
                 listOf("M", "String"),
-                duplicateMethod.parameters().map { it.type().toTypeString() }
+                duplicateMethod.parameters.map { it.type.toTypeString() }
             )
             assertEquals(methodItem.typeParameterList, duplicateMethod.typeParameterList)
-            assertEquals(methodItem.throwsTypes(), duplicateMethod.throwsTypes())
+            assertEquals(methodItem.throwsTypes, duplicateMethod.throwsTypes)
             assertEquals(classItem, duplicateMethod.inheritedFrom)
             checkMethodParameterState(duplicateMethod)
 
             assertEquals(
-                methodItem1.modifiers.getVisibilityLevel(),
-                duplicateMethod1.modifiers.getVisibilityLevel()
+                methodItem1.modifiers.visibilityLevel,
+                duplicateMethod1.modifiers.visibilityLevel
             )
             assertEquals(
                 true,
                 methodItem1.modifiers.equivalentTo(methodItem1, duplicateMethod1.modifiers)
             )
-            assertEquals("void", duplicateMethod.returnType().toTypeString())
+            assertEquals("void", duplicateMethod.returnType.toTypeString())
             assertEquals(
                 listOf("C", "D"),
-                duplicateMethod1.parameters().map { it.type().toTypeString() }
+                duplicateMethod1.parameters.map { it.type.toTypeString() }
             )
             assertEquals(methodItem1.typeParameterList, duplicateMethod1.typeParameterList)
-            assertEquals(methodItem1.throwsTypes(), duplicateMethod1.throwsTypes())
+            assertEquals(methodItem1.throwsTypes, duplicateMethod1.throwsTypes)
             assertEquals(classItem, duplicateMethod1.inheritedFrom)
             checkMethodParameterState(duplicateMethod1)
         }

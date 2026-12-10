@@ -16,61 +16,63 @@
 
 package com.android.tools.metalava.cli.signature
 
-import com.android.tools.metalava.model.CallableItem
-import com.android.tools.metalava.model.ClassItem
-import com.android.tools.metalava.model.ConstructorItem
-import com.android.tools.metalava.model.DelegatedVisitor
-import com.android.tools.metalava.model.FieldItem
-import com.android.tools.metalava.model.MethodItem
-import java.io.PrintWriter
+import com.android.tools.metalava.api.model.ApiCallable
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiField
+import com.android.tools.metalava.api.model.isConstructor
+import java.io.Writer
 
+/** Writes DEX-format class, constructor, method, and field signatures for streamed [ApiClass]es. */
 internal class DexApiWriter(
-    private val writer: PrintWriter,
-) : DelegatedVisitor {
+    /** Destination character writer receiving newline-terminated DEX signature lines. */
+    private val writer: Writer,
+) {
+    /** Emits DEX signatures for [cls] and all of its constructors, methods, and fields. */
+    fun writeClass(cls: ApiClass) {
+        val classDescriptor = "L${cls.jvmInternalName};"
+        writer.write(classDescriptor)
+        writer.write("\n")
 
-    override fun visitClass(cls: ClassItem) {
-        writer.print(cls.type().internalName())
-        writer.print("\n")
-    }
-
-    override fun visitConstructor(constructor: ConstructorItem) {
-        writeCallable(constructor)
-    }
-
-    override fun visitMethod(method: MethodItem) {
-        if (method.inheritedFromAncestor) {
-            return
+        for (constructor in cls.constructors) {
+            writeCallable(classDescriptor, constructor)
         }
 
-        writeCallable(method)
+        for (method in cls.methods) {
+            writeCallable(classDescriptor, method)
+        }
+
+        for (field in cls.fields) {
+            writeField(classDescriptor, field)
+        }
     }
 
-    private fun writeCallable(callable: CallableItem) {
-        writer.print(callable.containingClass().type().internalName())
-        writer.print("->")
-        writer.print(callable.internalName())
-        writer.print("(")
-        for (pi in callable.parameters()) {
-            writer.print(pi.type().internalName())
+    /**
+     * Emits a single DEX descriptor line for a constructor or method owned by [classDescriptor].
+     */
+    private fun writeCallable(classDescriptor: String, callable: ApiCallable) {
+        writer.write(classDescriptor)
+        writer.write("->")
+        writer.write(if (callable.isConstructor) "<init>" else callable.name)
+        writer.write("(")
+        for (parameter in callable.parameters) {
+            writer.write(parameter.type.jvmDescriptor)
         }
-        writer.print(")")
-        if (callable.isConstructor()) {
-            writer.print("V")
+        writer.write(")")
+        if (callable.isConstructor) {
+            writer.write("V")
         } else {
-            val returnType = callable.returnType()
-            writer.print(returnType.internalName())
+            writer.write(callable.returnType.jvmDescriptor)
         }
-        writer.print("\n")
+        writer.write("\n")
     }
 
-    override fun visitField(field: FieldItem) {
-        val cls = field.containingClass()
-
-        writer.print(cls.type().internalName())
-        writer.print("->")
-        writer.print(field.name())
-        writer.print(":")
-        writer.print(field.type().internalName())
-        writer.print("\n")
+    /** Emits a single DEX descriptor line for a field or enum constant in [classDescriptor]. */
+    private fun writeField(classDescriptor: String, field: ApiField) {
+        writer.write(classDescriptor)
+        writer.write("->")
+        writer.write(field.name)
+        writer.write(":")
+        writer.write(field.type.jvmDescriptor)
+        writer.write("\n")
     }
 }

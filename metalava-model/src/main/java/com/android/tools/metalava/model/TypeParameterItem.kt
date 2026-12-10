@@ -16,23 +16,22 @@
 
 package com.android.tools.metalava.model
 
-@MetalavaApi
 interface TypeParameterItem : ReferencableItem {
     /** Return the modifiers of this class */
-    @MetalavaApi val modifiers: ModifierList
+    val modifiers: ModifierList
 
     /** The name of the type parameter. */
-    fun name(): String
+    val name: String
 
     /** The [VariableTypeItem] representing the type of this type parameter. */
-    fun type(): VariableTypeItem
+    val type: VariableTypeItem
 
     /**
      * Get the type bounds for this [TypeParameterItem].
      *
      * The returned list will always contain at least one entry.
      */
-    fun typeBounds(): List<BoundsTypeItem>
+    val typeBounds: List<BoundsTypeItem>
 
     /**
      * Get the erased type of this, i.e. the type that would be used at runtime to represent
@@ -41,23 +40,22 @@ interface TypeParameterItem : ReferencableItem {
      */
     fun asErasedType(): ClassTypeItem
 
-    fun isReified(): Boolean
+    /** Whether this type parameter is `reified` in Kotlin. */
+    val isReified: Boolean
 
     fun toSource(
         configuration: TypeStringConfiguration = SOURCE_TYPE_STRING_CONFIGURATION
     ): String {
         return buildString {
-            if (isReified()) {
+            if (isReified) {
                 append("reified ")
             }
-            append(name())
+            append(name)
             // If the only bound is Object, omit it because it is implied.
-            if (
-                typeBounds().isNotEmpty() && typeBounds().singleOrNull()?.isJavaLangObject() != true
-            ) {
+            if (typeBounds.isNotEmpty() && typeBounds.singleOrNull()?.isJavaLangObject() != true) {
                 append(" extends ")
                 var first = true
-                for (bound in typeBounds()) {
+                for (bound in typeBounds) {
                     if (!first) {
                         append(" ")
                         append("&")
