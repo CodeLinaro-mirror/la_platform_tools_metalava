@@ -17,6 +17,7 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFiles
+import com.android.tools.metalava.cli.common.ARG_SOURCE_MODEL_PROVIDER
 import com.android.tools.metalava.cli.common.BaseCommandTest
 import com.android.tools.metalava.cli.common.COMMON_BASELINE_OPTIONS_HELP
 import com.android.tools.metalava.cli.common.CommonOptions
@@ -26,6 +27,7 @@ import com.android.tools.metalava.cli.common.SOURCE_OPTIONS_HELP
 import com.android.tools.metalava.cli.compatibility.COMPATIBILITY_CHECK_OPTIONS_HELP
 import com.android.tools.metalava.cli.lint.API_LINT_OPTIONS_HELP
 import com.android.tools.metalava.cli.signature.SIGNATURE_FORMAT_OPTIONS_HELP
+import com.android.tools.metalava.cli.util.defaultSourceModelProviderName
 import java.io.File
 import org.junit.Assert
 import org.junit.Test
@@ -33,7 +35,7 @@ import org.junit.Test
 class MainCommandTest :
     BaseCommandTest<MainCommand>({ executionEnvironment ->
         MainCommand(
-            commonOptions = CommonOptions(),
+            commonOptions = CommonOptions(isUnderTest = executionEnvironment.isUnderTest()),
             executionEnvironment = executionEnvironment,
         )
     }) {
@@ -45,9 +47,7 @@ Usage: metalava main [options] [source-files]...
   The default sub-command that is run if no sub-command is specified.
 
 Options:
-  -h, --help                                 Show this message and exit
-
-$SOURCE_OPTIONS_HELP
+  -h, -?, --help                             Show this message and exit
 
 $NULLABILITY_VALIDATION_HELP
 
@@ -56,8 +56,6 @@ $ISSUE_REPORTING_OPTIONS_HELP
 $COMMON_BASELINE_OPTIONS_HELP
 
 $GENERAL_REPORTING_OPTIONS_HELP
-
-$CONFIG_FILE_OPTIONS_HELP
 
 $API_SELECTION_OPTIONS_HELP
 
@@ -75,7 +73,13 @@ $STUB_GENERATION_OPTIONS_HELP
 
 $API_LEVELS_GENERATION_OPTIONS_HELP
 
+$PROGUARD_OPTIONS_HELP
+
 $MISCELLANEOUS_OPTIONS_HELP
+
+$CONFIG_FILE_OPTIONS_HELP
+
+$SOURCE_OPTIONS_HELP
 
 Arguments:
   source-files                               Additional source files to append to --source-files
@@ -125,7 +129,13 @@ $EXPECTED_HELP
         val file = fileList.createFile(dir)
 
         commandTest {
-            args += listOf("main", "@$file")
+            args +=
+                listOf(
+                    "main",
+                    ARG_SOURCE_MODEL_PROVIDER,
+                    defaultSourceModelProviderName(),
+                    "@$file",
+                )
 
             verify {
                 fun normalize(f: File): String = f.relativeTo(dir).path

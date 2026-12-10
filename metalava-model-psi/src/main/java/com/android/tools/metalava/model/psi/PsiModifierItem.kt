@@ -20,7 +20,6 @@ import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.BaseModifierList
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.JAVA_LANG_ANNOTATION_TARGET
-import com.android.tools.metalava.model.JAVA_LANG_TYPE_USE_TARGET
 import com.android.tools.metalava.model.ModifierContext
 import com.android.tools.metalava.model.ModifierFlags.Companion.ABSTRACT
 import com.android.tools.metalava.model.ModifierFlags.Companion.ACTUAL
@@ -79,6 +78,7 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolVisibility
 import org.jetbrains.kotlin.asJava.elements.KtLightElement
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtAnnotated
+import org.jetbrains.kotlin.psi.KtClass
 import org.jetbrains.kotlin.psi.KtDeclaration
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtModifierList
@@ -116,7 +116,7 @@ internal object PsiModifierItem {
                 createFromPsiElement(codebase, flags, element)
             }
         // Set exhaustivity as true until proven otherwise by an inaccessible subclass.
-        if (modifiers.isSealed()) {
+        if (modifiers.isSealed) {
             modifiers.setExhaustive(true)
         }
         // Sometimes Psi/Kotlin interoperation goes a little awry and adds nullability annotations
@@ -143,7 +143,7 @@ internal object PsiModifierItem {
         // Kotlin varargs are not nullable but can sometimes and up with a @Nullable annotation
         // added to the [PsiParameter] so remove it from the modifiers. Only Kotlin varargs have a
         // `vararg` modifier.
-        return modifiers.isVarArg()
+        return modifiers.isVarArg
     }
 
     private fun hasDeprecatedAnnotation(modifiers: BaseModifierList) =
@@ -222,7 +222,10 @@ internal object PsiModifierItem {
                     }
                 else -> PACKAGE_PRIVATE
             }
-        if (ktModifierList != null) {
+        // Use visibility modifiers from the KtElement, unless the element is not a class but the
+        // source element is. This happens with implicit constructors or data classes, where methods
+        // are generated from the class definition.
+        if (ktModifierList != null && !(sourcePsi is KtClass && element !is UClass)) {
             if (ktModifierList.hasModifier(KtTokens.INTERNAL_KEYWORD)) {
                 // Reset visibilityFlags to INTERNAL if the internal modifier is explicitly
                 // present on the element
@@ -584,6 +587,8 @@ internal object PsiModifierItem {
             createMutableModifiers(flags, annotations)
         }
     }
+
+    private const val JAVA_LANG_TYPE_USE_TARGET = "java.lang.annotation.ElementType.TYPE_USE"
 
     private val NOT_NULL = NotNull::class.qualifiedName
     private val NULLABLE = Nullable::class.qualifiedName

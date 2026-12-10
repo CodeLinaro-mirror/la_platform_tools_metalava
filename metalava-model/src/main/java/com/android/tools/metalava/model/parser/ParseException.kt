@@ -15,10 +15,8 @@
  */
 package com.android.tools.metalava.model.parser
 
-import com.android.tools.metalava.model.MetalavaApi
 import com.android.tools.metalava.reporter.FileLocation
 
-@MetalavaApi
 open class ParseException(
     message: String,
     private val location: FileLocation? = null,

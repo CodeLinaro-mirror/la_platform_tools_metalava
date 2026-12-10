@@ -21,8 +21,11 @@ import com.android.tools.metalava.model.MemberItem
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.api.flags.FlagState
+import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
 import com.android.tools.metalava.model.source.javadoc.ExprBuilderContext
 import com.android.tools.metalava.model.source.javadoc.ExprContext
+import com.android.tools.metalava.reporter.LocationSpecificReporter
 
 /**
  * Provides contextual information from the surrounding model for use when processing a
@@ -33,6 +36,61 @@ import com.android.tools.metalava.model.source.javadoc.ExprContext
  * [DocComment].
  */
 internal interface DocCommentContext : ExprBuilderContext, ExprContext {
+    /**
+     * Check whether a documentation reference to [referencedItem] is valid from the documented
+     * item, reporting any invalid reference (such as `HiddenDocReference` or
+     * `HiddenTypedefDocReference`) to [reporter].
+     *
+     * @param referencedItem The resolved target [SelectableItem] referenced by the doc tag.
+     * @param reporter Location-specific reporter for the reference tag in the doc comment.
+     * @param conditionFlagState Any conditional [FlagState] enclosing the reference (for example,
+     *   from `{@if (flag(...))}`, `@if (flag(...))`, or `@deprecated` on a newly deprecated
+     *   `@FlaggedApi` item).
+     * @param isDirectClassReference `true` when the doc tag directly references [referencedItem] as
+     *   a class (such as `{@link Foo}`, `{@linkplain Foo}`, or `@see Foo`), rather than using it as
+     *   a member qualifier, callable parameter type, URI fragment qualifier, or `@throws` target.
+     *   Direct references to inaccessible typedef annotations report `HiddenTypedefDocReference`
+     *   instead of `HiddenDocReference`.
+     * @return The [ReferenceCheckResult] indicating whether the reference is valid or why it is
+     *   invalid.
+     */
+    fun checkReference(
+        referencedItem: SelectableItem,
+        reporter: LocationSpecificReporter,
+        conditionFlagState: FlagState = FlagState.NONE,
+        isDirectClassReference: Boolean = false,
+    ): ReferenceCheckResult
+
+    /**
+     * Additional [FlagState] guarding `@deprecated` block tag sections on the documented item
+     * (evaluated lazily when checking references inside `@deprecated` sections).
+     */
+    val deprecatedSectionFlagState: FlagState
+
+    /**
+     * Return a [DocCommentContext] that includes [flagState] in the active conditional [FlagState]
+     * passed to [checkReference] (or `this` if [flagState] is [FlagState.NONE]).
+     */
+    fun withConditionFlagState(flagState: FlagState): DocCommentContext =
+        if (flagState === FlagState.NONE) this
+        else ScopedDocCommentContext(this, conditionFlagState = flagState)
+
+    /**
+     * Return a [DocCommentContext] for a `@deprecated` block tag section that lazily combines
+     * [deprecatedSectionFlagState] when [checkReference] is invoked.
+     */
+    fun forDeprecatedSection(): DocCommentContext =
+        ScopedDocCommentContext(this, inDeprecatedSection = true)
+
+    /**
+     * Resolve the qualified class name to emit in documentation references for [classItem].
+     *
+     * Defaults to [ClassItem.qualifiedName], unless [classItem] is an annotation class that is
+     * mapped to a different annotation in documentation stubs (for example,
+     * `android.annotation.Nullable` mapped to `androidx.annotation.Nullable`).
+     */
+    fun resolveClassReferenceName(classItem: ClassItem): String = classItem.qualifiedName
+
     /**
      * Compute the ordinal value for parameter [name] in the list of all `@param` tags.
      *
@@ -67,6 +125,65 @@ internal interface DocCommentContext : ExprBuilderContext, ExprContext {
      */
     val containingClassItem: ClassItem?
 
+    /**
+     * Whether the documented item originates from Kotlin source.
+     *
+     * KDoc uses `[...]` links rather than Javadoc `{@link ...}` tags, and Kotlin stubs are not
+     * supported, so Javadoc reference resolution is skipped when `true`.
+     */
+    val isKotlin: Boolean
+        get() = false
+
+    /**
+     * JEP 467 HTML heading level offset added to Markdown ATX/Setext heading levels (`1..6`,
+     * clamped at `6`) when rendering Markdown documentation as HTML.
+     *
+     * Per JEP 467, package and class documentation uses offset `+1` (`#` -> `<h2>`), while member
+     * documentation uses offset `+3` (`#` -> `<h4>`).
+     */
+    val headingLevelOffset: Int
+        get() = 1
+
     /** Provides support for parsing type references within Javadoc content. */
     val docTypeParser: DocTypeParser
+}
+
+/**
+ * Flat delegating [DocCommentContext] that combines any active `@if` / `{@if}` [conditionFlagState]
+ * and (when [inDeprecatedSection] is `true`, evaluated lazily at [checkReference] time)
+ * [DocCommentContext.deprecatedSectionFlagState].
+ */
+private class ScopedDocCommentContext(
+    private val delegate: DocCommentContext,
+    private val conditionFlagState: FlagState = FlagState.NONE,
+    private val inDeprecatedSection: Boolean = false,
+) : DocCommentContext by delegate {
+    override fun checkReference(
+        referencedItem: SelectableItem,
+        reporter: LocationSpecificReporter,
+        conditionFlagState: FlagState,
+        isDirectClassReference: Boolean,
+    ): ReferenceCheckResult {
+        var effectiveState = this.conditionFlagState combineWith conditionFlagState
+        if (inDeprecatedSection) {
+            effectiveState = effectiveState combineWith delegate.deprecatedSectionFlagState
+        }
+        return delegate.checkReference(
+            referencedItem,
+            reporter,
+            effectiveState,
+            isDirectClassReference,
+        )
+    }
+
+    override fun withConditionFlagState(flagState: FlagState): DocCommentContext {
+        if (flagState === FlagState.NONE) return this
+        val combined = this.conditionFlagState combineWith flagState
+        if (combined == this.conditionFlagState) return this
+        return ScopedDocCommentContext(delegate, combined, inDeprecatedSection)
+    }
+
+    override fun forDeprecatedSection(): DocCommentContext =
+        if (inDeprecatedSection) this
+        else ScopedDocCommentContext(delegate, conditionFlagState, inDeprecatedSection = true)
 }

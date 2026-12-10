@@ -45,10 +45,32 @@ private constructor(
      * @param referenceVisitorFactory a factory for creating an [ItemVisitor] that delegates to a
      *   [DelegatedVisitor]. The [ItemVisitor] is used to determine which parts of [codebase] will
      *   be referenced from within but not emitted from the snapshot.
+     * @param includeDocumentation whether item documentation should be copied into the snapshot.
+     * @param revertItemGetter returns the previously released [SelectableItem] to revert to, or
+     *   `null` if the item does not revert to a previously released declaration.
+     * @param isRevertedPredicate returns `true` if a [SelectableItem] is reverted.
+     * @param previouslyReleasedCodebase optional previously released [Codebase] used to restore
+     *   previously released `CORE` members lost due to reversion of supertypes or pulled-up
+     *   ancestor members.
+     * @param memberReferenceFilter optional filter describing which classes and members are visible
+     *   in the snapshot's reference surface, used when flattening supertypes during post-revert
+     *   analysis.
+     * @param postSnapshotEmitFilter optional filter applied after post-revert elision recomputation
+     *   to update [SelectableItem.emit] to the desired API delta.
+     * @param preFiltered value for [Codebase.preFiltered] on the constructed snapshot codebase.
+     * @param addAdditionalOverrides whether text-stub additional overrides must be retained during
+     *   post-revert override elision recomputation.
      */
     fun snapshotIncludingRevertedItems(
         referenceVisitorFactory: (DelegatedVisitor) -> ItemVisitor,
         includeDocumentation: Boolean = false,
+        revertItemGetter: (SelectableItem) -> SelectableItem? = { it.selectedApi.revertItem },
+        isRevertedPredicate: (SelectableItem) -> Boolean = { it.selectedApi.revert },
+        previouslyReleasedCodebase: Codebase? = null,
+        memberReferenceFilter: FilterPredicate? = null,
+        postSnapshotEmitFilter: FilterPredicate? = null,
+        preFiltered: Boolean = true,
+        addAdditionalOverrides: Boolean = false,
     ): CodebaseFragment {
         return LazyCodebaseFragment(
             {
@@ -56,7 +78,14 @@ private constructor(
                     codebase,
                     definitionVisitorFactory = visitorFactory,
                     referenceVisitorFactory = referenceVisitorFactory,
-                    includeDocumentation,
+                    includeDocumentation = includeDocumentation,
+                    revertItemGetter = revertItemGetter,
+                    isRevertedPredicate = isRevertedPredicate,
+                    previouslyReleasedCodebase = previouslyReleasedCodebase,
+                    memberReferenceFilter = memberReferenceFilter,
+                    postSnapshotEmitFilter = postSnapshotEmitFilter,
+                    preFiltered = preFiltered,
+                    addAdditionalOverrides = addAdditionalOverrides,
                 )
             },
             callableComparator,
@@ -66,9 +95,14 @@ private constructor(
 
     /** Visit this fragment, delegating to [delegate]. */
     fun accept(delegate: DelegatedVisitor) {
-        val memberComparator = MemberItemComparator(callableComparator)
-        val sortingDelegate = MemberSortingDelegatedVisitor(memberComparator, delegate)
-        val visitor = visitorFactory(sortingDelegate)
+        val actualDelegate =
+            if (delegate.requiresSortedMembers) {
+                val memberComparator = MemberItemComparator(callableComparator)
+                MemberSortingDelegatedVisitor(memberComparator, delegate)
+            } else {
+                delegate
+            }
+        val visitor = visitorFactory(actualDelegate)
         codebase.accept(visitor)
     }
 
@@ -141,7 +175,7 @@ internal class MemberItemComparator(private val callableComparator: Comparator<C
             is ConstructorItem -> CONSTRUCTOR_ORDER
             is MethodItem -> METHOD_ORDER
             is PropertyItem -> PROPERTY_ORDER
-            is FieldItem -> if (isEnumConstant()) ENUM_CONSTANT_ORDER else FIELD_ORDER
+            is FieldItem -> if (isEnumConstant) ENUM_CONSTANT_ORDER else FIELD_ORDER
             else -> error("unknown member item type $this of $javaClass")
         }
 

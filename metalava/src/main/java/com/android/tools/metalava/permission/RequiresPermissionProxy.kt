@@ -16,7 +16,7 @@
 
 package com.android.tools.metalava.permission
 
-import com.android.tools.metalava.model.ANDROIDX_REQUIRES_PERMISSION
+import com.android.tools.metalava.ANDROIDX_REQUIRES_PERMISSION
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.annotation.binding.bindTo

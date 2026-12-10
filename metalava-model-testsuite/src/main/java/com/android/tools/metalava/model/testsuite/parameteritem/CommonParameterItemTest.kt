@@ -22,6 +22,10 @@ import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testing.testTypeString
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.KnownSourceFiles
+import com.android.tools.metalava.testing.TestFileCache
+import com.android.tools.metalava.testing.TestFileCacheRule
+import com.android.tools.metalava.testing.cacheIn
+import com.android.tools.metalava.testing.jarFromSources
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
 import com.google.common.truth.Truth.assertThat
@@ -29,10 +33,56 @@ import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.ClassRule
 import org.junit.Test
 
 /** Common tests for implementations of [ParameterItem]. */
 class CommonParameterItemTest : BaseModelTest() {
+    companion object {
+        /** Create a [TestFileCache] whose lifespan encompasses all the tests in this class. */
+        @ClassRule @JvmField val testFileCacheRule = TestFileCacheRule()
+
+        /**
+         * A jar compiled with `-parameters` so the abstract method has a `MethodParameters`
+         * attribute (and no `Code`/`LocalVariableTable` attribute) storing its parameter name in
+         * bytecode deterministically across all JDKs.
+         */
+        private val binaryClassWithParameterNamesJar =
+            jarFromSources(
+                    "binary-class-with-parameter-names.jar",
+                    java(
+                        """
+                            package test.binary;
+
+                            public abstract class BinaryClassWithParameterNames {
+                                public abstract void method(Object obj);
+                            }
+                        """
+                    ),
+                    javacArgs = listOf("-parameters"),
+                )
+                .cacheIn(testFileCacheRule)
+
+        /**
+         * A jar compiled without `-parameters` so the method parameters have no names stored in
+         * bytecode.
+         */
+        private val binaryClassWithoutParameterNamesJar =
+            jarFromSources(
+                    "binary-class-without-parameter-names.jar",
+                    java(
+                        """
+                            package test.binary;
+
+                            public abstract class BinaryClass {
+                                protected abstract void method(boolean changed, int l, int t, int r, int b);
+                            }
+                        """
+                    ),
+                )
+                .cacheIn(testFileCacheRule)
+    }
+
     @Test
     fun `Test deprecated parameter by annotation`() {
         runCodebaseTest(
@@ -66,8 +116,8 @@ class CommonParameterItemTest : BaseModelTest() {
             ),
         ) {
             val parameterItem =
-                codebase.assertClass("test.pkg.Bar").methods().single().parameters().single()
-            val annotation = parameterItem.modifiers.annotations().single()
+                codebase.assertClass("test.pkg.Bar").methods.single().parameters.single()
+            val annotation = parameterItem.modifiers.annotations.single()
             if (inputFormat == InputFormat.KOTLIN) {
                 assertEquals("kotlin.Deprecated", annotation.qualifiedName)
             } else {
@@ -111,7 +161,7 @@ class CommonParameterItemTest : BaseModelTest() {
             ),
         ) {
             val parameterItem =
-                codebase.assertClass("test.pkg.Bar").methods().single().parameters().single()
+                codebase.assertClass("test.pkg.Bar").methods.single().parameters.single()
             assertEquals("originallyDeprecated", false, parameterItem.originallyDeprecated)
             assertEquals("effectivelyDeprecated", false, parameterItem.effectivelyDeprecated)
         }
@@ -146,9 +196,9 @@ class CommonParameterItemTest : BaseModelTest() {
             ),
         ) {
             val parameterItem =
-                codebase.assertClass("test.pkg.Bar").methods().single().parameters().single()
-            assertEquals("name()", "baz", parameterItem.name())
-            assertEquals("publicName()", "baz", parameterItem.publicName())
+                codebase.assertClass("test.pkg.Bar").methods.single().parameters.single()
+            assertEquals("name()", "baz", parameterItem.name)
+            assertEquals("publicName()", "baz", parameterItem.publicName)
         }
     }
 
@@ -178,70 +228,82 @@ class CommonParameterItemTest : BaseModelTest() {
             // Kotlin treats all parameter names as public.
         ) {
             val parameterItem =
-                codebase.assertClass("test.pkg.Bar").methods().single().parameters().single()
-            assertNull("publicName()", parameterItem.publicName())
+                codebase.assertClass("test.pkg.Bar").methods.single().parameters.single()
+            assertNull("publicName()", parameterItem.publicName)
         }
     }
 
     @SupportedInputFormats(InputFormat.JAVA)
     @Test
-    fun `Test publicName reports correct name when called on binary class - Object#equals`() {
+    fun `Test publicName reports correct name when called on binary class with parameter names`() {
         runCodebaseTest(
-            java(
-                """
-                    package test.pkg;
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
 
-                    public abstract class Bar {
-                    }
-                """
+                        public abstract class Bar extends test.binary.BinaryClassWithParameterNames {
+                        }
+                    """
+                ),
             ),
             // No need to check any other sources as the source is not being tested, only used to
             // trigger the test run.
+            testFixture =
+                TestFixture(
+                    additionalClassPath = listOf(binaryClassWithParameterNamesJar.toFile()),
+                ),
         ) {
             val parameterItem =
                 codebase
-                    .assertResolvedClass("java.lang.Object")
-                    .assertMethod("equals", listOf("java.lang.Object"))
-                    .parameters()
+                    .assertResolvedClass("test.binary.BinaryClassWithParameterNames")
+                    .assertMethod("method", listOf("java.lang.Object"))
+                    .parameters
                     .single()
-            // The parameter name of the Object.equals(Object obj) method is stored in the Object
-            // class but `publicName()` should still return null because the parameter name is not
-            // part of the API of java classes.
-            assertEquals("name()", "obj", parameterItem.name())
-            assertNull("publicName()", parameterItem.publicName())
+            // The parameter name is stored in the class's MethodParameters attribute, but
+            // `publicName()` should still return null because parameter names are not part of the
+            // API of Java classes.
+            assertEquals("name()", "obj", parameterItem.name)
+            assertNull("publicName()", parameterItem.publicName)
         }
     }
 
     @SupportedInputFormats(InputFormat.JAVA)
     @Test
-    fun `Test publicName reports correct name when called on binary class - ViewGroup#onLayout`() {
+    fun `Test publicName reports correct name when called on binary class without parameter names`() {
         runCodebaseTest(
-            java(
-                """
-                    package test.pkg;
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
 
-                    public abstract class Bar extends android.view.ViewGroup {
-                    }
-                """
+                        public abstract class Bar extends test.binary.BinaryClass {
+                        }
+                    """
+                ),
             ),
             // No need to check any other sources as the source is not being tested, only used to
             // trigger the test run.
+            testFixture =
+                TestFixture(
+                    additionalClassPath = listOf(binaryClassWithoutParameterNamesJar.toFile()),
+                ),
         ) {
             val parameterItems =
                 codebase
-                    .assertResolvedClass("android.view.ViewGroup")
-                    .assertMethod("onLayout", listOf("boolean", "int", "int", "int", "int"))
-                    .parameters()
-            // For some reason ViewGroup.onLayout(boolean, int, int, int, int) does not provide the
-            // actual parameter name. Probably, because it was compiled with an older version of
-            // javac, and/or without the appropriate options to record the parameter name.
+                    .assertResolvedClass("test.binary.BinaryClass")
+                    .assertMethod("method", listOf("boolean", "int", "int", "int", "int"))
+                    .parameters
+
+            // The binary class was compiled without `-parameters`, so bytecode contains no
+            // parameter names and synthetic names are generated instead.
             val expectedNames = listOf("p", "p1", "p2", "p3", "p4")
             assertEquals("parameter count", parameterItems.size, expectedNames.size)
             for (i in parameterItems.indices) {
                 val parameterItem = parameterItems[i]
                 val expectedName = expectedNames[i]
-                assertEquals("$i:name()", expectedName, parameterItem.name())
-                assertNull("$i:publicName()$parameterItem", parameterItem.publicName())
+                assertEquals("$i:name()", expectedName, parameterItem.name)
+                assertNull("$i:publicName()$parameterItem", parameterItem.publicName)
             }
         }
     }
@@ -294,14 +356,14 @@ class CommonParameterItemTest : BaseModelTest() {
                     "method4" to "T",
                     "method5" to "java.util.Map.Entry<T,java.lang.String!>",
                 )
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
+                val name = method.name
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
-                val type = method.parameters().single().type()
+                val type = method.parameters.single().type
                 assertWithMessage(name)
                     .that(type.testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(expectedType)
@@ -357,14 +419,14 @@ class CommonParameterItemTest : BaseModelTest() {
                     "method4" to "T?",
                     "method5" to "java.util.Map.Entry<T,java.lang.String!>?",
                 )
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
+                val name = method.name
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
-                val type = method.parameters().single().type()
+                val type = method.parameters.single().type
                 assertWithMessage(name)
                     .that(type.testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(expectedType)
@@ -415,14 +477,14 @@ class CommonParameterItemTest : BaseModelTest() {
                     "nonNull" to "java.lang.String!...",
                     "platform" to "java.lang.String!...!",
                 )
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
+                val name = method.name
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
-                val type = method.parameters().single().type()
+                val type = method.parameters.single().type
                 assertWithMessage(name)
                     .that(type.testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(expectedType)
@@ -462,18 +524,18 @@ class CommonParameterItemTest : BaseModelTest() {
                     "nullable" to "java.lang.String?...",
                     "nonNull" to "java.lang.String...",
                 )
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
-                val parameterItem = method.parameters().single()
+                val name = method.name
+                val parameterItem = method.parameters.single()
 
                 // Make sure that it is modelled as a varargs parameter.
-                assertWithMessage("$name isVarArgs").that(parameterItem.isVarArgs()).isTrue()
+                assertWithMessage("$name isVarArgs").that(parameterItem.isVarArgs).isTrue()
 
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
-                val type = parameterItem.type()
+                val type = parameterItem.type
                 val expectedType = expectedTypes[name]!!
                 assertWithMessage("$name type")
                     .that(type.testTypeString(kotlinStyleNulls = true))
@@ -500,18 +562,18 @@ class CommonParameterItemTest : BaseModelTest() {
                     "nullable" to "java.lang.Object?[]",
                     "nonNull" to "java.lang.Object[]",
                 )
-            val methods = codebase.assertClass("test.pkg.TestKt").methods()
+            val methods = codebase.assertClass("test.pkg.TestKt").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
-                val parameterItem = method.parameters().first()
+                val name = method.name
+                val parameterItem = method.parameters.first()
 
                 // Make sure that it is modelled as a varargs parameter.
-                assertWithMessage("$name isVarArgs").that(parameterItem.isVarArgs()).isTrue()
+                assertWithMessage("$name isVarArgs").that(parameterItem.isVarArgs).isTrue()
 
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
-                val type = parameterItem.type()
+                val type = parameterItem.type
                 val expectedType = expectedTypes[name]!!
                 assertWithMessage(name)
                     .that(type.testTypeString(kotlinStyleNulls = true))
@@ -538,18 +600,18 @@ class CommonParameterItemTest : BaseModelTest() {
                     "nullable" to "T?...",
                     "nonNull" to "T...",
                 )
-            val methods = codebase.assertClass("test.pkg.TestKt").methods()
+            val methods = codebase.assertClass("test.pkg.TestKt").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
-                val parameterItem = method.parameters().single()
+                val name = method.name
+                val parameterItem = method.parameters.single()
 
                 // Make sure that it is modelled as a varargs parameter.
-                assertWithMessage("$name isVarArgs").that(parameterItem.isVarArgs()).isTrue()
+                assertWithMessage("$name isVarArgs").that(parameterItem.isVarArgs).isTrue()
 
                 // Compare the kotlin style format of the parameter to ensure that only the
                 // outermost type is affected by the not-type-use nullability annotation.
-                val type = parameterItem.type()
+                val type = parameterItem.type
                 val expectedType = expectedTypes[name]!!
                 assertWithMessage("$name type")
                     .that(type.testTypeString(kotlinStyleNulls = true))
@@ -598,16 +660,16 @@ class CommonParameterItemTest : BaseModelTest() {
                     "varArgsMethod" to true,
                     "nonVarArgsMethod" to false,
                 )
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals("method count", expectedTypes.size, methods.size)
             for (method in methods) {
-                val name = method.name()
-                val parameterItem = method.parameters().single()
+                val name = method.name
+                val parameterItem = method.parameters.single()
 
                 // Make sure that it is modelled as a varargs parameter if expected
                 val expectedVarArgs = expectedTypes[name]
                 assertWithMessage("$name isVarArgs")
-                    .that(parameterItem.isVarArgs())
+                    .that(parameterItem.isVarArgs)
                     .isEqualTo(expectedVarArgs)
             }
         }
@@ -650,8 +712,8 @@ class CommonParameterItemTest : BaseModelTest() {
             ),
         ) {
             val parameter =
-                codebase.assertClass("test.pkg.Foo").methods().single().parameters().single()
-            assertEquals("hasDefaultValue", false, parameter.hasDefaultValue())
+                codebase.assertClass("test.pkg.Foo").methods.single().parameters.single()
+            assertEquals("hasDefaultValue", false, parameter.hasDefaultValue)
         }
     }
 
@@ -679,8 +741,8 @@ class CommonParameterItemTest : BaseModelTest() {
             ),
         ) {
             val parameter =
-                codebase.assertClass("test.pkg.Foo").methods().single().parameters().single()
-            assertEquals("hasDefaultValue", true, parameter.hasDefaultValue())
+                codebase.assertClass("test.pkg.Foo").methods.single().parameters.single()
+            assertEquals("hasDefaultValue", true, parameter.hasDefaultValue)
         }
     }
 
@@ -704,12 +766,12 @@ class CommonParameterItemTest : BaseModelTest() {
                         "withReceiver",
                         listOf("java.lang.String", "java.lang.String", "java.lang.String")
                     )
-                    .parameters()
+                    .parameters
             // receiver parameter
-            assertThat(withReceiverParameters[0].hasDefaultValue()).isFalse()
+            assertThat(withReceiverParameters[0].hasDefaultValue).isFalse()
             // value parameters
-            assertThat(withReceiverParameters[1].hasDefaultValue()).isTrue()
-            assertThat(withReceiverParameters[2].hasDefaultValue()).isFalse()
+            assertThat(withReceiverParameters[1].hasDefaultValue).isTrue()
+            assertThat(withReceiverParameters[2].hasDefaultValue).isFalse()
         }
     }
 
@@ -737,12 +799,12 @@ class CommonParameterItemTest : BaseModelTest() {
                             "kotlin.coroutines.Continuation<? super kotlin.Unit>"
                         )
                     )
-                    .parameters()
+                    .parameters
             // value parameters
-            assertThat(withContinuationParameters[0].hasDefaultValue()).isTrue()
-            assertThat(withContinuationParameters[1].hasDefaultValue()).isFalse()
+            assertThat(withContinuationParameters[0].hasDefaultValue).isTrue()
+            assertThat(withContinuationParameters[1].hasDefaultValue).isFalse()
             // continuation parameter
-            assertThat(withContinuationParameters[2].hasDefaultValue()).isFalse()
+            assertThat(withContinuationParameters[2].hasDefaultValue).isFalse()
         }
     }
 
@@ -767,13 +829,13 @@ class CommonParameterItemTest : BaseModelTest() {
                         "withContext",
                         listOf("java.lang.String", "int", "java.lang.String", "java.lang.String")
                     )
-                    .parameters()
+                    .parameters
             // context parameters
-            assertThat(withContextParameters[0].hasDefaultValue()).isFalse()
-            assertThat(withContextParameters[1].hasDefaultValue()).isFalse()
+            assertThat(withContextParameters[0].hasDefaultValue).isFalse()
+            assertThat(withContextParameters[1].hasDefaultValue).isFalse()
             // value parameters
-            assertThat(withContextParameters[2].hasDefaultValue()).isTrue()
-            assertThat(withContextParameters[3].hasDefaultValue()).isFalse()
+            assertThat(withContextParameters[2].hasDefaultValue).isTrue()
+            assertThat(withContextParameters[3].hasDefaultValue).isFalse()
         }
     }
 
@@ -792,8 +854,8 @@ class CommonParameterItemTest : BaseModelTest() {
             )
         ) {
             val parameterItem =
-                codebase.assertClass("test.pkg.Foo").methods().single().parameters().single()
-            assertTrue(parameterItem.modifiers.isVarArg())
+                codebase.assertClass("test.pkg.Foo").methods.single().parameters.single()
+            assertTrue(parameterItem.modifiers.isVarArg)
         }
     }
 }

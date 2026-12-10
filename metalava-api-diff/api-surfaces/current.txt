@@ -1,0 +1,93 @@
+// Signature format: 6.0
+package com.android.tools.metalava.api.diff {
+
+  public interface ApiClassChange {
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClassType> getAddedInterfaces();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiClassType> getRemovedInterfaces();
+    method public boolean hasDeclarationChanges();
+    method public boolean hasKindChanged();
+    method public boolean hasSuperClassChanged();
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> addedInterfaces;
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> removedInterfaces;
+  }
+
+  public interface ApiClassDiffStats {
+  }
+
+  public interface ApiDiffContext {
+    method @InaccessibleFromKotlin public String getNewApiName();
+    method @InaccessibleFromKotlin public String getOldApiName();
+    property public abstract String newApiName;
+    property public abstract String oldApiName;
+  }
+
+  public interface ApiDiffListener {
+    method public default void onAddedClass(com.android.tools.metalava.api.model.ApiClass newClass);
+    method public default void onAddedConstructor(com.android.tools.metalava.api.model.ApiConstructor newConstructor);
+    method public default void onAddedField(com.android.tools.metalava.api.model.ApiField newField);
+    method public default void onAddedMethod(com.android.tools.metalava.api.model.ApiMethod newMethod);
+    method public default void onAddedPackageEnd(com.android.tools.metalava.api.model.ApiPackage newPackage);
+    method public default void onAddedPackageStart(com.android.tools.metalava.api.model.ApiPackage newPackage);
+    method public default void onChangedClassEnd(com.android.tools.metalava.api.model.ApiClass oldClass, com.android.tools.metalava.api.model.ApiClass newClass, com.android.tools.metalava.api.diff.ApiClassDiffStats stats);
+    method public default void onChangedClassStart(com.android.tools.metalava.api.model.ApiClass oldClass, com.android.tools.metalava.api.model.ApiClass newClass, com.android.tools.metalava.api.diff.ApiClassChange changes);
+    method public default void onChangedPackageEnd(com.android.tools.metalava.api.model.ApiPackage oldPackage, com.android.tools.metalava.api.model.ApiPackage newPackage, com.android.tools.metalava.api.diff.ApiPackageDiffStats stats);
+    method public default void onChangedPackageStart(com.android.tools.metalava.api.model.ApiPackage oldPackage, com.android.tools.metalava.api.model.ApiPackage newPackage, com.android.tools.metalava.api.diff.ApiPackageChange changes);
+    method public default void onDiffEnd(com.android.tools.metalava.api.diff.ApiDiffSummary summary);
+    method public default void onDiffStart(com.android.tools.metalava.api.diff.ApiDiffContext context);
+    method public default void onRemovedClass(com.android.tools.metalava.api.model.ApiClass oldClass);
+    method public default void onRemovedConstructor(com.android.tools.metalava.api.model.ApiConstructor oldConstructor);
+    method public default void onRemovedField(com.android.tools.metalava.api.model.ApiField oldField);
+    method public default void onRemovedMethod(com.android.tools.metalava.api.model.ApiMethod oldMethod);
+    method public default void onRemovedPackageEnd(com.android.tools.metalava.api.model.ApiPackage oldPackage);
+    method public default void onRemovedPackageStart(com.android.tools.metalava.api.model.ApiPackage oldPackage);
+  }
+
+  public final class ApiDiffOptions {
+    method public static com.android.tools.metalava.api.diff.ApiDiffOptions.Builder builder(String oldApiName, String newApiName);
+    method @InaccessibleFromKotlin public String getNewApiName();
+    method @InaccessibleFromKotlin public String getOldApiName();
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder toBuilder();
+    property public String newApiName;
+    property public String oldApiName;
+    field public static final com.android.tools.metalava.api.diff.ApiDiffOptions.Companion Companion;
+  }
+
+  public static final class ApiDiffOptions.Builder {
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions build();
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setNewApiName(String newApiName);
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setOldApiName(String oldApiName);
+  }
+
+  public static final class ApiDiffOptions.Companion {
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder builder(String oldApiName, String newApiName);
+  }
+
+  public interface ApiDiffSummary {
+    method @InaccessibleFromKotlin public String getNewApiName();
+    method @InaccessibleFromKotlin public String getOldApiName();
+    property public abstract String newApiName;
+    property public abstract String oldApiName;
+  }
+
+  public final class ApiDiffer {
+    method public static void diff(com.android.tools.metalava.api.model.ApiCodebase oldCodebase, com.android.tools.metalava.api.model.ApiCodebase newCodebase, com.android.tools.metalava.api.diff.ApiDiffOptions options, com.android.tools.metalava.api.diff.ApiDiffListener listener);
+    field public static final com.android.tools.metalava.api.diff.ApiDiffer.Companion Companion;
+  }
+
+  public static final class ApiDiffer.Companion {
+    method public void diff(com.android.tools.metalava.api.model.ApiCodebase oldCodebase, com.android.tools.metalava.api.model.ApiCodebase newCodebase, com.android.tools.metalava.api.diff.ApiDiffOptions options, com.android.tools.metalava.api.diff.ApiDiffListener listener);
+  }
+
+  public interface ApiDifferProvider {
+    method public void diff(com.android.tools.metalava.api.model.ApiCodebase oldCodebase, com.android.tools.metalava.api.model.ApiCodebase newCodebase, com.android.tools.metalava.api.diff.ApiDiffOptions options, com.android.tools.metalava.api.diff.ApiDiffListener listener);
+  }
+
+  public interface ApiPackageChange {
+    method public boolean hasDeclarationChanges();
+  }
+
+  public interface ApiPackageDiffStats {
+  }
+
+}
+

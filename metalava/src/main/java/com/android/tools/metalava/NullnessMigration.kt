@@ -26,6 +26,8 @@ import com.android.tools.metalava.model.RECENTLY_NONNULL
 import com.android.tools.metalava.model.RECENTLY_NULLABLE
 import com.android.tools.metalava.model.SUPPORT_TYPE_USE_ANNOTATIONS
 import com.android.tools.metalava.model.TypeItem
+import com.android.tools.metalava.model.comparison.CodebaseComparator
+import com.android.tools.metalava.model.comparison.ComparisonVisitor
 import com.android.tools.metalava.model.findAnnotation
 import com.android.tools.metalava.model.hasAnnotation
 
@@ -51,8 +53,8 @@ class NullnessMigration : ComparisonVisitor() {
     override fun compareCallableItems(old: CallableItem, new: CallableItem) {
         @Suppress("ConstantConditionIf")
         if (SUPPORT_TYPE_USE_ANNOTATIONS) {
-            val newType = new.returnType()
-            val oldType = old.returnType()
+            val newType = new.returnType
+            val oldType = old.returnType
             checkType(oldType, newType)
         }
     }
@@ -60,8 +62,8 @@ class NullnessMigration : ComparisonVisitor() {
     override fun compareFieldItems(old: FieldItem, new: FieldItem) {
         @Suppress("ConstantConditionIf")
         if (SUPPORT_TYPE_USE_ANNOTATIONS) {
-            val newType = new.type()
-            val oldType = old.type()
+            val newType = new.type
+            val oldType = old.type
             checkType(oldType, newType)
         }
     }
@@ -69,8 +71,8 @@ class NullnessMigration : ComparisonVisitor() {
     override fun compareParameterItems(old: ParameterItem, new: ParameterItem) {
         @Suppress("ConstantConditionIf")
         if (SUPPORT_TYPE_USE_ANNOTATIONS) {
-            val newType = new.type()
-            val oldType = old.type()
+            val newType = new.type
+            val oldType = old.type
             checkType(oldType, newType)
         }
     }

@@ -19,6 +19,7 @@ package com.android.tools.metalava.model.testsuite
 import com.android.tools.metalava.model.ANNOTATION_ATTR_VALUE
 import com.android.tools.metalava.model.AnnotationRetention
 import com.android.tools.metalava.model.ClassTypeItem
+import com.android.tools.metalava.model.JAVA_LANG_ANNOTATION_TARGET
 import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.noOpAnnotationManager
@@ -30,7 +31,6 @@ import com.android.tools.metalava.model.testing.value.arrayValue
 import com.android.tools.metalava.model.testing.value.arrayValueFromAny
 import com.android.tools.metalava.model.testing.value.classObjectValue
 import com.android.tools.metalava.model.testing.value.fieldReferenceValue
-import com.android.tools.metalava.model.value.asInt
 import com.android.tools.metalava.testing.java
 import com.google.common.truth.Truth.assertThat
 import kotlin.test.assertEquals
@@ -72,7 +72,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             ),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            assertEquals("test.pkg.Test", classItem.qualifiedName())
+            assertEquals("test.pkg.Test", classItem.qualifiedName)
         }
     }
 
@@ -89,8 +89,8 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             ),
         ) {
             val packageItem = codebase.assertPackage("test.pkg")
-            assertEquals("test.pkg", packageItem.qualifiedName())
-            assertEquals(1, packageItem.topLevelClasses().size, message = "")
+            assertEquals("test.pkg", packageItem.qualifiedName)
+            assertEquals(1, packageItem.topLevelClasses.size, message = "")
         }
     }
 
@@ -109,8 +109,8 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
             val fieldItem = testClass.assertField("field")
-            assertEquals("field", fieldItem.name())
-            assertEquals(testClass, fieldItem.containingClass())
+            assertEquals("field", fieldItem.name)
+            assertEquals(testClass, fieldItem.containingClass)
         }
     }
 
@@ -129,7 +129,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
             val methodItem = testClass.assertMethod("method", emptyList())
-            assertEquals("method", methodItem.name())
+            assertEquals("method", methodItem.name)
         }
     }
 
@@ -148,7 +148,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
             val constructorItem = testClass.assertConstructor(emptyList())
-            assertEquals("Test", constructorItem.name())
+            assertEquals("Test", constructorItem.name)
         }
     }
 
@@ -167,11 +167,11 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
             val innerClassItem = codebase.assertClass("test.pkg.Test.InnerTestClass")
-            assertEquals("test.pkg.Test.InnerTestClass", innerClassItem.qualifiedName())
-            assertEquals("Test.InnerTestClass", innerClassItem.fullName())
-            assertEquals("InnerTestClass", innerClassItem.simpleName())
-            assertEquals(classItem, innerClassItem.containingClass())
-            assertEquals(1, classItem.nestedClasses().count(), message = "")
+            assertEquals("test.pkg.Test.InnerTestClass", innerClassItem.qualifiedName)
+            assertEquals("Test.InnerTestClass", innerClassItem.fullName)
+            assertEquals("InnerTestClass", innerClassItem.simpleName)
+            assertEquals(classItem, innerClassItem.containingClass)
+            assertEquals(1, classItem.nestedClasses.count(), message = "")
         }
     }
 
@@ -207,7 +207,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val superInterfaceItem = codebase.assertClass("test.parent.SuperInterface")
             val childInterfaceItem = codebase.assertClass("test.pkg.ChildInterface")
             val superChildInterfaceItem = codebase.assertClass("test.pkg.SuperChildInterface")
-            assertEquals(superClassItem, classItem.superClass())
+            assertEquals(superClassItem, classItem.superClass)
             assertEquals(
                 setOf(childInterfaceItem, superChildInterfaceItem, superInterfaceItem),
                 classItem.allInterfaces().toSet()
@@ -235,9 +235,9 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val interfaceItem = codebase.assertClass("test.pkg.TestInterface")
             val enumItem = codebase.assertClass("test.pkg.TestEnum")
             val annotationItem = codebase.assertClass("test.pkg.TestAnnotation")
-            assertEquals(true, interfaceItem.isInterface())
-            assertEquals(true, enumItem.isEnum())
-            assertEquals(true, annotationItem.isAnnotationType())
+            assertEquals(true, interfaceItem.isInterface)
+            assertEquals(true, enumItem.isEnum)
+            assertEquals(true, annotationItem.isAnnotationType)
         }
     }
 
@@ -266,13 +266,13 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val rootPackageItem = codebase.assertPackage("")
             val classItem = codebase.assertClass("test.pkg.Test")
             val innerClassItem = codebase.assertClass("test.pkg.Test.Inner")
-            assertEquals(1, packageItem.topLevelClasses().size)
-            assertEquals(0, parentPackageItem.topLevelClasses().size)
-            assertEquals(parentPackageItem, packageItem.containingPackage())
-            assertEquals(rootPackageItem, parentPackageItem.containingPackage())
-            assertEquals(null, rootPackageItem.containingPackage())
-            assertEquals(packageItem, classItem.containingPackage())
-            assertEquals(packageItem, innerClassItem.containingPackage())
+            assertEquals(1, packageItem.topLevelClasses.size)
+            assertEquals(0, parentPackageItem.topLevelClasses.size)
+            assertEquals(parentPackageItem, packageItem.containingPackage)
+            assertEquals(rootPackageItem, parentPackageItem.containingPackage)
+            assertEquals(null, rootPackageItem.containingPackage)
+            assertEquals(packageItem, classItem.containingPackage)
+            assertEquals(packageItem, innerClassItem.containingPackage)
         }
     }
 
@@ -301,14 +301,14 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val fieldMod1 = fieldItem1.modifiers
             val fieldMod2 = fieldItem2.modifiers
             val fieldMod3 = fieldItem3.modifiers
-            assertEquals(true, packageMod.isPublic())
-            assertEquals(true, classMod1.isPublic())
-            assertEquals(false, classMod1.isSynchronized())
-            assertEquals(true, fieldMod1.isPrivate())
-            assertEquals(false, fieldMod1.isPackagePrivate())
-            assertEquals(false, fieldMod2.isPrivate())
+            assertEquals(true, packageMod.isPublic)
+            assertEquals(true, classMod1.isPublic)
+            assertEquals(false, classMod1.isSynchronized)
+            assertEquals(true, fieldMod1.isPrivate)
+            assertEquals(false, fieldMod1.isPackagePrivate)
+            assertEquals(false, fieldMod2.isPrivate)
             assertEquals(true, fieldMod2.asAccessibleAs(fieldMod1))
-            assertEquals(true, fieldMod3.isPackagePrivate())
+            assertEquals(true, fieldMod3.isPackagePrivate)
         }
     }
 
@@ -340,7 +340,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             assertEquals(true, classItem.emit)
 
             // Force the Test super class (java.util.Date) to be resolved.
-            val classItemSuperClass = classItem.superClass()
+            val classItemSuperClass = classItem.superClass
 
             // Check that the class and package have been loaded but will not be emitted.
             val utilPkgItem = codebase.assertPackage("java.util")
@@ -352,7 +352,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             assertEquals(utilClassItem, classItemSuperClass)
 
             // Force the Date super class (java.lang.Object) to be resolved.
-            val utilClassSuperClass = utilClassItem.superClass()
+            val utilClassSuperClass = utilClassItem.superClass
 
             // Check that the class and package have been loaded but will not be emitted.
             val langPkgItem = codebase.assertPackage("java.lang")
@@ -380,11 +380,11 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             ),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            val superClassType = classItem.superClassType()
+            val superClassType = classItem.superClassType
 
-            assertEquals(null, classItem.superClass())
+            assertEquals(null, classItem.superClass)
             assertEquals(1, classItem.allInterfaces().count())
-            assertEquals(2, classItem.interfaceTypes().count())
+            assertEquals(2, classItem.interfaceTypes.count())
 
             assertNotNull(superClassType)
             assertEquals(null, superClassType.resolveClass(codebase))
@@ -469,14 +469,14 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val custAnno1Attr3 = customAnno1.assertAttribute("cls")
             val annoClassItem1 = codebase.assertClass("test.anno.FieldInfo")
             val retAnno = annoClassItem1.assertAnnotation("java.lang.annotation.Retention")
-            val tarAnno = annoClassItem1.assertAnnotation("java.lang.annotation.Target")
+            val tarAnno = annoClassItem1.assertAnnotation(JAVA_LANG_ANNOTATION_TARGET)
             val tarAnnoAttr1 = tarAnno.assertAttribute("value")
 
             val customAnno2 = fieldItem.assertAnnotation("anno.FieldValue")
             val annoClassItem2 = codebase.assertClass("anno.FieldValue")
             val custAnno2Attr1 = customAnno2.assertAttribute("value")
 
-            assertEquals(3, fieldItem.modifiers.annotations().count())
+            assertEquals(3, fieldItem.modifiers.annotations.count())
 
             assertEquals(true, nullAnno.isNullable())
 
@@ -504,7 +504,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             )
             assertEquals(
                 annotationItem(
-                    "java.lang.annotation.Target",
+                    JAVA_LANG_ANNOTATION_TARGET,
                     ANNOTATION_ATTR_VALUE to
                         arrayValue(
                             fieldReferenceValue("java.lang.annotation.ElementType", "FIELD"),
@@ -597,7 +597,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
                 """
             ),
         ) {
-            val fieldTypeItem = codebase.assertClass("test.pkg.Test").assertField("field").type()
+            val fieldTypeItem = codebase.assertClass("test.pkg.Test").assertField("field").type
             assertThat(fieldTypeItem).isInstanceOf(PrimitiveTypeItem::class.java)
             assertEquals(PrimitiveTypeItem.Primitive.INT, (fieldTypeItem as PrimitiveTypeItem).kind)
         }
@@ -615,7 +615,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
                     public class Test {
                         public int field;
 
-                        public void method(String a, List<Outer<String>> [] ... b, List<?extends   String> c){}
+                        public void method(String a, List<?extends   String> b, List<Outer<String>> [] ... c){}
 
                         public <T> Outer<Integer>.Inner<T, Test1<String>> foo() {
                             return (new Outer<Integer>()).new Inner<Boolean, Test1<String>>();
@@ -631,25 +631,25 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             ),
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
-            val methodItem1 = classItem.methods()[0]
-            val methodItem2 = classItem.methods()[1]
+            val methodItem1 = classItem.methods[0]
+            val methodItem2 = classItem.methods[1]
 
-            val fieldTypeItem = classItem.assertField("field").type()
-            val returnTypeItem1 = methodItem1.returnType()
-            val parameterTypeItem1 = methodItem1.parameters()[0].type()
-            val parameterTypeItem2 = methodItem1.parameters()[1].type()
-            val parameterTypeItem3 = methodItem1.parameters()[2].type()
-            val returnTypeItem2 = methodItem2.returnType()
+            val fieldTypeItem = classItem.assertField("field").type
+            val returnTypeItem1 = methodItem1.returnType
+            val parameterTypeItem1 = methodItem1.parameters[0].type
+            val parameterTypeItem2 = methodItem1.parameters[1].type
+            val parameterTypeItem3 = methodItem1.parameters[2].type
+            val returnTypeItem2 = methodItem2.returnType
 
             assertEquals("int", fieldTypeItem.toTypeString())
             assertEquals("void", returnTypeItem1.toTypeString())
             assertEquals("java.lang.String", parameterTypeItem1.toTypeString())
             assertEquals(
-                "java.util.List<test.pkg.Outer<java.lang.String>>[]...",
+                "java.util.List<? extends java.lang.String>",
                 parameterTypeItem2.toTypeString()
             )
             assertEquals(
-                "java.util.List<? extends java.lang.String>",
+                "java.util.List<test.pkg.Outer<java.lang.String>>[]...",
                 parameterTypeItem3.toTypeString()
             )
             assertEquals(
@@ -677,9 +677,9 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             val testClass1 = codebase.assertClass("test.pkg.Test1")
             val testClass2 = codebase.assertClass("test.pkg.Test1.Test2")
-            val testClassType = testClass.type()
-            val testClassType1 = testClass1.type()
-            val testClassType2 = testClass2.type()
+            val testClassType = testClass.type
+            val testClassType1 = testClass1.type
+            val testClassType2 = testClass2.type
 
             assertThat(testClassType).isInstanceOf(ClassTypeItem::class.java)
             assertEquals("test.pkg.Test", testClassType.qualifiedName)
@@ -703,7 +703,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val typeParameter2 = testClass2.typeParameterList.single()
             typeArgument2.assertReferencesTypeParameter(typeParameter2)
             assertEquals("T", (typeArgument2 as VariableTypeItem).toString())
-            assertEquals("test.pkg.Test", typeParameter2.typeBounds().single().toString())
+            assertEquals("test.pkg.Test", typeParameter2.typeBounds.single().toString())
             assertEquals("test.pkg.Test1<S>.Test2<T>", testClassType2.toString())
             assertEquals(testClassType1, testClassType2.outerClassType)
         }
@@ -728,18 +728,18 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            assertEquals(2, testClass.constructors().count())
-            val constructorItem = testClass.constructors().first()
-            assertEquals("Test", constructorItem.name())
-            assertEquals(testClass.type(), constructorItem.returnType())
-            assertEquals(false, constructorItem.isImplicitConstructor())
+            assertEquals(2, testClass.constructors.count())
+            val constructorItem = testClass.constructors.first()
+            assertEquals("Test", constructorItem.name)
+            assertEquals(testClass.type, constructorItem.returnType)
+            assertEquals(false, constructorItem.isImplicitConstructor)
 
             val testClass1 = codebase.assertClass("test.pkg.Test.Test1")
-            val constructorItem1 = testClass1.constructors().single()
-            assertEquals("Test1", constructorItem1.name())
-            assertEquals("test.pkg.Test.Test1", constructorItem1.returnType().toString())
-            assertEquals(testClass1.type(), constructorItem1.returnType())
-            assertEquals(true, constructorItem1.isImplicitConstructor())
+            val constructorItem1 = testClass1.constructors.single()
+            assertEquals("Test1", constructorItem1.name)
+            assertEquals("test.pkg.Test.Test1", constructorItem1.returnType.toString())
+            assertEquals(testClass1.type, constructorItem1.returnType)
+            assertEquals(true, constructorItem1.isImplicitConstructor)
         }
     }
 
@@ -767,8 +767,8 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
         ) {
             val classItem = codebase.assertClass("test.pkg.Test")
             val annoItem = codebase.assertClass("test.pkg.Nullable")
-            val method1Item = classItem.methods()[0]
-            val method2Item = classItem.methods()[1]
+            val method1Item = classItem.methods[0]
+            val method2Item = classItem.methods[1]
             val classTypeParameterList = classItem.typeParameterList
             val method1TypeParameterList = method1Item.typeParameterList
             val method2TypeParameterList = method2Item.typeParameterList
@@ -778,12 +778,12 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val method1ParameterNames = listOf("Q", "R", "S")
             val method2TypeParameterNames = listOf("A", "B")
 
-            assertEquals(true, classItem.hasTypeVariables())
+            assertEquals(true, classItem.hasTypeParameters)
 
-            assertEquals(classParameterNames, classTypeParameterList.map { it.name() })
-            assertEquals(emptyList(), annoTypeParameterList.map { it.name() })
-            assertEquals(method1ParameterNames, method1TypeParameterList.map { it.name() })
-            assertEquals(method2TypeParameterNames, method2TypeParameterList.map { it.name() })
+            assertEquals(classParameterNames, classTypeParameterList.map { it.name })
+            assertEquals(emptyList(), annoTypeParameterList.map { it.name })
+            assertEquals(method1ParameterNames, method1TypeParameterList.map { it.name })
+            assertEquals(method2TypeParameterNames, method2TypeParameterList.map { it.name })
 
             assertEquals(
                 "<T, U extends java.util.Map<? super U, java.lang.String>, V extends java.lang.Comparable & java.io.Serializable>",
@@ -828,7 +828,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             assertNull(codebase.findClass("java.io.IOException"))
 
             // Resolve the types to classes.
-            val throwableClasses = methodItem.throwsTypes().map { it.asErasedClass(codebase) }
+            val throwableClasses = methodItem.throwsTypes.map { it.asErasedClass(codebase) }
 
             // This must be available after resolving throwable types.
             val ioExceptionClass = codebase.assertClass("java.io.IOException", expectedEmit = false)
@@ -858,9 +858,9 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val innerClass1 = codebase.assertClass("test.pkg.Outer.Inner1")
             val innerInnerClass = codebase.assertClass("test.pkg.Outer.Inner1.InnerInner")
 
-            assertEquals(outerClass, innerClass.containingClass())
-            assertEquals(outerClass, innerClass1.containingClass())
-            assertEquals(innerClass1, innerInnerClass.containingClass())
+            assertEquals(outerClass, innerClass.containingClass)
+            assertEquals(outerClass, innerClass1.containingClass)
+            assertEquals(innerClass1, innerInnerClass.containingClass)
         }
     }
 
@@ -878,15 +878,12 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val classItem = codebase.assertClass("test.pkg.Test")
             val ctorItem = classItem.createImplicitDefaultConstructor()
 
-            assertEquals("Test", ctorItem.name())
-            assertEquals(classItem, ctorItem.containingClass())
-            assertEquals(classItem.type(), ctorItem.returnType())
-            assertEquals(
-                ctorItem.modifiers.getVisibilityLevel(),
-                classItem.modifiers.getVisibilityLevel()
-            )
-            assertEquals(emptyList(), ctorItem.throwsTypes())
-            assertEquals(emptyList(), ctorItem.parameters())
+            assertEquals("Test", ctorItem.name)
+            assertEquals(classItem, ctorItem.containingClass)
+            assertEquals(classItem.type, ctorItem.returnType)
+            assertEquals(ctorItem.modifiers.visibilityLevel, classItem.modifiers.visibilityLevel)
+            assertEquals(emptyList(), ctorItem.throwsTypes)
+            assertEquals(emptyList(), ctorItem.parameters)
         }
     }
 
@@ -926,10 +923,10 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val classItem = codebase.assertClass("test.pkg.Test")
             val classItem1 = codebase.assertClass("test.pkg.Test1")
             val innerClassItem = codebase.assertClass("test.pkg.Test.Inner")
-            val methodItem = classItem.methods().single()
+            val methodItem = classItem.methods.single()
             val fieldItem = classItem.assertField("field")
             val fieldItem1 = classItem.assertField("field1")
-            val sourceFile = classItem.sourceFile()!!
+            val sourceFile = classItem.sourceFile!!
             val headerComment =
                 """
                     /*
@@ -950,7 +947,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
                      */
                 """
                     .trimIndent()
-            assertSame(sourceFile, innerClassItem.sourceFile(), message = "inner class sourceFile")
+            assertSame(sourceFile, innerClassItem.sourceFile, message = "inner class sourceFile")
             assertEquals(headerComment, sourceFile.getHeaderComments())
             methodItem.assertPrintedDocumentation(
                 expectedOutput = methodComment,
@@ -966,7 +963,7 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             )
             fieldItem1.assertPrintedDocumentation(expectedOutput = "", message = "field1")
             pkgItem.assertPrintedDocumentation(expectedOutput = "", message = "package")
-            assertSame(classItem.sourceFile(), classItem1.sourceFile())
+            assertSame(classItem.sourceFile, classItem1.sourceFile)
         }
     }
 
@@ -1004,46 +1001,13 @@ class BootstrapSourceModelProviderTest : BaseModelTest() {
             val classItem1 = codebase.assertClass("test.pkg.Test1")
             val nonEnumClassField = codebase.assertClass("test.pkg.Test2").assertField("field")
 
-            assertEquals(true, classItem.isEnum())
-            assertEquals(2, classItem.methods().count())
-            assertEquals(true, fieldItem1.isEnumConstant())
-            assertEquals(false, fieldItem2.isEnumConstant())
-            assertEquals(true, classItem1.isEnum())
-            assertEquals(0, classItem1.methods().count())
-            assertEquals(false, nonEnumClassField.isEnumConstant())
-        }
-    }
-
-    @Test
-    fun `260 - test doconly members`() {
-        runSourceCodebaseTest(
-            java(
-                """
-                    package test.pkg;
-
-                    public class Test {
-                        /** @doconly */
-                        public class Inner {
-                            public int InnerField;
-                        }
-
-                        /** @doconly Some docs here */
-                        public int Field;
-                    }
-                """
-            ),
-        ) {
-            val classItem = codebase.assertClass("test.pkg.Test")
-            val classSelectors = classItem.variantSelectors
-            val innerClassItem = codebase.assertClass("test.pkg.Test.Inner")
-            val innerClassSelectors = innerClassItem.variantSelectors
-            val fieldSelectors = classItem.assertField("Field").variantSelectors
-            val innerFieldSelectors = innerClassItem.assertField("InnerField").variantSelectors
-
-            assertEquals(false, classSelectors.docOnly, message = "classSelectors.docOnly")
-            assertEquals(true, innerClassSelectors.docOnly, message = "innerClassSelectors.docOnly")
-            assertEquals(true, innerFieldSelectors.docOnly, message = "innerFieldSelectors.docOnly")
-            assertEquals(true, fieldSelectors.docOnly, message = "fieldSelectors.docOnly")
+            assertEquals(true, classItem.isEnum)
+            assertEquals(2, classItem.methods.count())
+            assertEquals(true, fieldItem1.isEnumConstant)
+            assertEquals(false, fieldItem2.isEnumConstant)
+            assertEquals(true, classItem1.isEnum)
+            assertEquals(0, classItem1.methods.count())
+            assertEquals(false, nonEnumClassField.isEnumConstant)
         }
     }
 }

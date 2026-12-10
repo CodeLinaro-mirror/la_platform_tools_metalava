@@ -99,8 +99,8 @@ class CommonCopyFieldItemTest : CommonCopyInheritableItemTest<FieldItem>() {
             ),
         ) {
             // Make sure that the visibility level is public.
-            assertEquals(VisibilityLevel.PUBLIC, sourceMemberItem.modifiers.getVisibilityLevel())
-            assertEquals(VisibilityLevel.PUBLIC, copiedMemberItem.modifiers.getVisibilityLevel())
+            assertEquals(VisibilityLevel.PUBLIC, sourceMemberItem.modifiers.visibilityLevel)
+            assertEquals(VisibilityLevel.PUBLIC, copiedMemberItem.modifiers.visibilityLevel)
         }
     }
 
@@ -144,8 +144,8 @@ class CommonCopyFieldItemTest : CommonCopyInheritableItemTest<FieldItem>() {
             ),
         ) {
             // Make sure that the static modifier is copied from an interface field to a class.
-            assertTrue(sourceMemberItem.modifiers.isStatic())
-            assertTrue(copiedMemberItem.modifiers.isStatic())
+            assertTrue(sourceMemberItem.modifiers.isStatic)
+            assertTrue(copiedMemberItem.modifiers.isStatic)
         }
     }
 
@@ -175,8 +175,8 @@ class CommonCopyFieldItemTest : CommonCopyInheritableItemTest<FieldItem>() {
             ),
         ) {
             // Make sure that the static modifier is copied from an interface field to a class.
-            assertTrue(sourceMemberItem.modifiers.isStatic())
-            assertTrue(copiedMemberItem.modifiers.isStatic())
+            assertTrue(sourceMemberItem.modifiers.isStatic)
+            assertTrue(copiedMemberItem.modifiers.isStatic)
         }
     }
 
@@ -335,6 +335,30 @@ class CommonCopyFieldItemTest : CommonCopyInheritableItemTest<FieldItem>() {
             // Make sure that the copied member is deprecated as its explicitly deprecated status is
             // copied.
             copiedMemberItem.assertExplicitlyDeprecated()
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE)
+    @Test
+    fun `test duplicate preserves selected api variants`() {
+        runCopyTest(
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Source {
+                            field public int field;
+                          }
+                          public class Target extends test.pkg.Source {
+                          }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            sourceMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
+            copiedMemberItem.assertItemApiVariants("ApiVariantSet[main(C)]")
         }
     }
 }

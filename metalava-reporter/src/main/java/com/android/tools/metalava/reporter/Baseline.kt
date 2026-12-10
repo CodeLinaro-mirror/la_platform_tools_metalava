@@ -19,6 +19,7 @@ package com.android.tools.metalava.reporter
 import com.android.tools.metalava.reporter.Issues.Issue
 import java.io.File
 import java.io.PrintWriter
+import java.nio.file.Path
 import kotlin.text.Charsets.UTF_8
 
 const val DEFAULT_BASELINE_NAME = "baseline.txt"
@@ -63,6 +64,15 @@ private constructor(
          * source directory.
          */
         val sourcePath: List<File>,
+
+        /**
+         * The root folder, used to convert location information for files outside [sourcePath] to
+         * be relative to the root folder.
+         */
+        val rootFolder: Path = Path.of("").toAbsolutePath(),
+
+        /** Registry used to resolve issue IDs read from [file]. */
+        val issueRegistry: IssueRegistry = IssueRegistry.default,
     )
 
     /**
@@ -166,18 +176,26 @@ private constructor(
     }
 
     /**
-     * Transform the path (which is absolute) so that it is relative to one of the source roots, and
-     * make sure that it uses `/` consistently as the file separator so that the generated files are
-     * platform independent.
+     * Transform the path so that it is relative to one of the source roots, or failing that to
+     * [Config.rootFolder], and make sure that it uses `/` consistently as the file separator so
+     * that the generated files are platform independent.
      */
-    private fun transformBaselinePath(path: String): String {
+    private fun transformBaselinePath(path: Path): String {
+        val absolutePath = path.toAbsolutePath().normalize()
         for (sourcePath in config.sourcePath) {
-            if (path.startsWith(sourcePath.path)) {
-                return path.substring(sourcePath.path.length).replace('\\', '/').removePrefix("/")
+            if (sourcePath.path.isEmpty()) continue
+            val sourceDirPath = sourcePath.toPath().toAbsolutePath().normalize()
+            if (absolutePath.startsWith(sourceDirPath)) {
+                return sourceDirPath.relativize(absolutePath).toString().replace('\\', '/')
             }
         }
 
-        return path.replace('\\', '/')
+        val rootPath = config.rootFolder.toAbsolutePath().normalize()
+        if (absolutePath.startsWith(rootPath)) {
+            return rootPath.relativize(absolutePath).toString().replace('\\', '/')
+        }
+
+        return path.toString().replace('\\', '/')
     }
 
     /**
@@ -211,7 +229,7 @@ private constructor(
 
             val message = lines[i + 1].trim()
 
-            val issue = Issues.findIssueById(issueId)
+            val issue = config.issueRegistry.findIssueById(issueId)
             if (issue == null) {
                 println("Invalid metalava baseline file: unknown issue id '$issueId'")
             } else {

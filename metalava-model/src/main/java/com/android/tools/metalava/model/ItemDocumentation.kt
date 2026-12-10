@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.model.doc.DocCommentOutputFormat
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
 import com.android.tools.metalava.model.doc.DocContentPredicate
@@ -47,18 +48,21 @@ interface ItemDocumentation {
     val isHidden: Boolean
 
     /**
-     * True if the documentation contains `@doconly` which indicates that it should only be included
-     * in stubs that are generated for documentation purposes.
-     */
-    val isDocOnly: Boolean
-
-    /**
      * True if the documentation contains `@removed` which indicates that the [Item] must not be
      * included in stubs or the main signature file but will be included in the `removed` signature
      * file as it is still considered part of the API available at runtime and so cannot be removed
      * altogether.
      */
     val isRemoved: Boolean
+
+    /**
+     * True if the documentation itself marks the [Item] as deprecated (i.e. contains an
+     * `@deprecated` block tag in a traditional `/** ... */` Javadoc comment).
+     *
+     * Returns `false` for JEP 467 `///` Markdown documentation comments, matching `javac` 23+ where
+     * `@Deprecated` is required to deprecate an API element.
+     */
+    val isDeprecated: Boolean
 
     /**
      * Return a duplicate of this instance.
@@ -81,12 +85,15 @@ interface ItemDocumentation {
     fun hasBlockTagOfType(blockTagType: String): Boolean
 
     /**
-     * Print the documentation to [writer].
+     * Print the documentation to [writer] using [outputFormat].
      *
      * The printed documentation will be suitable for use in a stub source file, i.e. references
      * will, where possible, be fully qualified.
      */
-    fun print(writer: PrintWriter)
+    fun print(
+        writer: PrintWriter,
+        outputFormat: DocCommentOutputFormat = DocCommentOutputFormat.HTML,
+    )
 
     /** Get the main description of the comment. */
     val mainDescription: DocContent?
@@ -155,6 +162,28 @@ interface ItemDocumentation {
      * @param text the text description.
      */
     fun addUniqueBlockTagSectionWithSimpleText(tagTypeName: String, text: String)
+
+    /**
+     * Parses [text] as a documentation comment fragment (supporting main description text, inline
+     * tags such as `{@link}` and `{@if ...}`, block tags, and block-level `@if` conditionals) and
+     * appends any active description and block tag sections to this documentation.
+     *
+     * Diagnostics produced while parsing or validating references in [text] are anchored to the
+     * documented item rather than offsetting into any original source comment.
+     */
+    fun appendDocComment(text: String)
+
+    /**
+     * Parses [text] as inline Javadoc content and appends it to the `@return` block tag, anchoring
+     * any diagnostics to the documented item.
+     */
+    fun appendReturnDoc(text: String)
+
+    /**
+     * Parses [text] as inline Javadoc content and appends it to the `@param` block tag for [name],
+     * anchoring any diagnostics to the documented item.
+     */
+    fun appendParamDoc(name: String, text: String)
 
     companion object {
         /**

@@ -19,7 +19,6 @@ package com.android.tools.metalava.lint
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.libcoreNonNullSource
 import com.android.tools.metalava.libcoreNullableSource
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
 import org.junit.Test
 import org.junit.runners.Parameterized
@@ -190,13 +189,13 @@ class AccessorNullabilityTest : DriverTest() {
                 ),
             extraArguments =
                 errorIssues(
-                    Issues.GETTER_SETTER_NULLABILITY,
+                    ApiLintIssues.GETTER_SETTER_NULLABILITY,
                 ) +
                     hiddenIssues(
-                        Issues.MISSING_NULLABILITY,
-                        Issues.NULLABLE_COLLECTION,
-                        Issues.ARRAY_RETURN,
-                        Issues.NULLABLE_COLLECTION_ELEMENT,
+                        ApiLintIssues.MISSING_NULLABILITY,
+                        ApiLintIssues.NULLABLE_COLLECTION,
+                        ApiLintIssues.ARRAY_RETURN,
+                        ApiLintIssues.NULLABLE_COLLECTION_ELEMENT,
                     ),
             expectedIssues = params.expectedIssues,
         )

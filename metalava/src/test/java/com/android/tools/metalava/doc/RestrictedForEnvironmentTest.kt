@@ -16,11 +16,11 @@
 package com.android.tools.metalava.doc
 
 import com.android.tools.lint.checks.infrastructure.TestFile
+import com.android.tools.metalava.ANDROIDX_ANNOTATION_PACKAGE
+import com.android.tools.metalava.ANDROID_ANNOTATION_PACKAGE
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.androidRestrictedForEnvironment
 import com.android.tools.metalava.androidXRestrictedForEnvironment
-import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PACKAGE
-import com.android.tools.metalava.model.ANDROID_ANNOTATION_PACKAGE
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
 import org.junit.Test
@@ -154,7 +154,7 @@ class RestrictedForEnvironmentTest : DriverTest() {
                     KnownSourceFiles.stringDefSource,
                 ),
             docStubs = true,
-            skipEmitPackages = listOf("androidx.annotation"),
+            skipEmitPackages = listOf(ANDROIDX_ANNOTATION_PACKAGE),
             extractAnnotations =
                 mapOf(
                     "test.pkg" to

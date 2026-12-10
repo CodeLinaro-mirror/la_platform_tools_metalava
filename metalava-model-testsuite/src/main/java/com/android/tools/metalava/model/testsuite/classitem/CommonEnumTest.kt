@@ -23,6 +23,7 @@ import com.android.tools.metalava.model.JAVA_ENUM_VALUE_OF
 import com.android.tools.metalava.model.ModifierKeyword
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.SupportedInputFormats
+import com.android.tools.metalava.model.testing.testTypeString
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
@@ -69,10 +70,11 @@ class CommonEnumTest : BaseModelTest() {
             // Make sure that the enum class is not itself treated as a ClassKind.ENUM
             assertEquals(ClassKind.CLASS, enumClass.classKind)
 
-            assertSame(enumClass, fooClass.superClassType()?.resolveClass(codebase))
-            assertSame(enumClass, fooClass.superClass())
+            assertSame(enumClass, fooClass.superClassType?.resolveClass(codebase))
+            assertSame(enumClass, fooClass.superClass)
+            assertEquals("java.lang.Enum<test.pkg.Foo>", fooClass.superClassType?.testTypeString())
 
-            val interfaceList = fooClass.interfaceTypes()
+            val interfaceList = fooClass.interfaceTypes
             assertEquals(emptyList(), interfaceList)
         }
     }
@@ -128,17 +130,17 @@ class CommonEnumTest : BaseModelTest() {
 
             // Make sure that only `values(String)` is in the class.
             val values = fooClass.assertMethod(JAVA_ENUM_VALUES, listOf("java.lang.String"))
-            assertThat(fooClass.methods().filter { it.name() == JAVA_ENUM_VALUES })
+            assertThat(fooClass.methods.filter { it.name == JAVA_ENUM_VALUES })
                 .isEqualTo(listOf(values))
 
             // Make sure that only `valueOf(int)` is in the class.
             val valueOf = fooClass.assertMethod(JAVA_ENUM_VALUE_OF, listOf("int"))
-            assertThat(fooClass.methods().filter { it.name() == JAVA_ENUM_VALUE_OF })
+            assertThat(fooClass.methods.filter { it.name == JAVA_ENUM_VALUE_OF })
                 .isEqualTo(listOf(valueOf))
 
             // Make sure that only `getEntries(String)` is in the class.
             val getEntries = fooClass.assertMethod("getEntries", listOf("java.lang.String"))
-            assertThat(fooClass.methods().filter { it.name() == "getEntries" })
+            assertThat(fooClass.methods.filter { it.name == "getEntries" })
                 .isEqualTo(listOf(getEntries))
         }
     }
@@ -177,9 +179,9 @@ class CommonEnumTest : BaseModelTest() {
                 ),
             ),
         ) {
-            val classes = codebase.assertPackage("test.pkg").topLevelClasses()
+            val classes = codebase.assertPackage("test.pkg").topLevelClasses
 
-            val fields = classes.sortedBy { it.simpleName() }.flatMap { it.fields() }
+            val fields = classes.sortedBy { it.simpleName }.flatMap { it.fields }
             val locations = buildString {
                 for (field in fields) {
                     append(field.fileLocation)
@@ -254,7 +256,7 @@ class CommonEnumTest : BaseModelTest() {
     @Test
     fun `Test enum with abstract methods - method modifiers`() {
         checkEnumWithAbstractMethods {
-            val testMethod = codebase.assertClass("test.pkg.Foo").methods().single()
+            val testMethod = codebase.assertClass("test.pkg.Foo").methods.single()
 
             assertEquals(
                 listOf(ModifierKeyword.PUBLIC_KEYWORD, ModifierKeyword.ABSTRACT_KEYWORD),

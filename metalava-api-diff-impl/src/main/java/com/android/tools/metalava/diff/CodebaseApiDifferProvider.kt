@@ -1,0 +1,451 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.diff
+
+import com.android.tools.metalava.api.diff.ApiClassChange
+import com.android.tools.metalava.api.diff.ApiClassDiffStats
+import com.android.tools.metalava.api.diff.ApiDiffContext
+import com.android.tools.metalava.api.diff.ApiDiffListener
+import com.android.tools.metalava.api.diff.ApiDiffOptions
+import com.android.tools.metalava.api.diff.ApiDiffSummary
+import com.android.tools.metalava.api.diff.ApiDifferProvider
+import com.android.tools.metalava.api.diff.ApiPackageChange
+import com.android.tools.metalava.api.diff.ApiPackageDiffStats
+import com.android.tools.metalava.api.model.ApiCallable
+import com.android.tools.metalava.api.model.ApiClass
+import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiCodebase
+import com.android.tools.metalava.api.model.ApiConstructor
+import com.android.tools.metalava.api.model.ApiField
+import com.android.tools.metalava.api.model.ApiMethod
+import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassKind
+import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ConstructorItem
+import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.JAVA_LANG_OBJECT
+import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.PackageItem
+import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.comparison.CodebaseComparator
+import com.android.tools.metalava.model.comparison.ComparisonVisitor
+import java.util.Collections
+
+/**
+ * [ApiDifferProvider] implementation backed by [CodebaseComparator].
+ *
+ * Registered via `META-INF/services/com.android.tools.metalava.api.diff.ApiDifferProvider`.
+ */
+class CodebaseApiDifferProvider : ApiDifferProvider {
+    override fun diff(
+        oldCodebase: ApiCodebase,
+        newCodebase: ApiCodebase,
+        options: ApiDiffOptions,
+        listener: ApiDiffListener,
+    ) {
+        val old =
+            oldCodebase as? Codebase
+                ?: throw IllegalArgumentException(
+                    "Unsupported oldCodebase implementation: ${oldCodebase.javaClass.name}"
+                )
+        val new =
+            newCodebase as? Codebase
+                ?: throw IllegalArgumentException(
+                    "Unsupported newCodebase implementation: ${newCodebase.javaClass.name}"
+                )
+
+        val context = CodebaseApiDiffContext(options.oldApiName, options.newApiName)
+        listener.onDiffStart(context)
+
+        val engine = DiffEngine(listener)
+        CodebaseComparator.compare(engine, old, new)
+
+        listener.onDiffEnd(SimpleApiDiffSummary(options.oldApiName, options.newApiName))
+    }
+}
+
+/** [ApiDiffContext] backed by the Metalava [Codebase] instances being diffed. */
+private class CodebaseApiDiffContext(
+    override val oldApiName: String,
+    override val newApiName: String,
+) : ApiDiffContext
+
+/** Buffered class-level event within a matched package, emitted flat in `fullName` order. */
+private sealed class ClassEvent(val fullName: String) {
+    class Removed(val oldClass: ClassItem) : ClassEvent(oldClass.fullName)
+
+    class Added(val newClass: ClassItem) : ClassEvent(newClass.fullName)
+
+    class Changed(
+        val oldClass: ClassItem,
+        val newClass: ClassItem,
+        val change: ApiClassChange,
+        val stats: ApiClassDiffStats,
+        val removedConstructors: List<ApiConstructor>,
+        val addedConstructors: List<ApiConstructor>,
+        val removedMethods: List<ApiMethod>,
+        val addedMethods: List<ApiMethod>,
+        val removedFields: List<ApiField>,
+        val addedFields: List<ApiField>,
+    ) : ClassEvent(newClass.fullName)
+}
+
+/** Buffered state for the currently visited matched package. */
+private class PackageFrame(
+    val oldPackage: PackageItem,
+    val newPackage: PackageItem,
+    val change: ApiPackageChange,
+) {
+    val classEvents = mutableListOf<ClassEvent>()
+}
+
+/** Buffered state for a currently visited matched class. */
+private class ClassFrame(
+    val oldClass: ClassItem,
+    val newClass: ClassItem,
+    val change: ApiClassChange,
+) {
+    val removedConstructors = mutableListOf<ConstructorItem>()
+    val addedConstructors = mutableListOf<ConstructorItem>()
+    val removedMethods = mutableListOf<MethodItem>()
+    val addedMethods = mutableListOf<MethodItem>()
+    val removedFields = mutableListOf<FieldItem>()
+    val addedFields = mutableListOf<FieldItem>()
+}
+
+/** [ComparisonVisitor] translating Metalava comparison events into [ApiDiffListener] callbacks. */
+private class DiffEngine(
+    private val listener: ApiDiffListener,
+) : ComparisonVisitor() {
+    private var activePackage: PackageFrame? = null
+    private val classStack = ArrayDeque<ClassFrame?>()
+
+    override fun removedPackageItem(old: PackageItem, from: PackageItem?) {
+        val classes = collectPackageClasses(old)
+        if (classes.isEmpty()) return
+        listener.onRemovedPackageStart(old)
+        for (cls in classes) {
+            listener.onRemovedClass(cls)
+        }
+        listener.onRemovedPackageEnd(old)
+    }
+
+    override fun addedPackageItem(new: PackageItem) {
+        val classes = collectPackageClasses(new)
+        if (classes.isEmpty()) return
+        listener.onAddedPackageStart(new)
+        for (cls in classes) {
+            listener.onAddedClass(cls)
+        }
+        listener.onAddedPackageEnd(new)
+    }
+
+    override fun comparePackageItems(old: PackageItem, new: PackageItem) {
+        val oldIncluded = hasIncludedClasses(old)
+        val newIncluded = hasIncludedClasses(new)
+        when {
+            !oldIncluded && !newIncluded -> activePackage = null
+            oldIncluded && !newIncluded -> {
+                activePackage = null
+                removedPackageItem(old, null)
+            }
+            !oldIncluded && newIncluded -> {
+                activePackage = null
+                addedPackageItem(new)
+            }
+            else -> activePackage = PackageFrame(old, new, SimpleApiPackageChange())
+        }
+    }
+
+    override fun afterComparePackageItems(old: PackageItem, new: PackageItem) {
+        val frame = activePackage ?: return
+        activePackage = null
+        if (!frame.change.hasDeclarationChanges() && frame.classEvents.isEmpty()) {
+            return
+        }
+
+        frame.classEvents.sortBy { it.fullName }
+
+        listener.onChangedPackageStart(frame.oldPackage, frame.newPackage, frame.change)
+        for (event in frame.classEvents) {
+            when (event) {
+                is ClassEvent.Removed -> listener.onRemovedClass(event.oldClass)
+                is ClassEvent.Added -> listener.onAddedClass(event.newClass)
+                is ClassEvent.Changed -> emitChangedClass(event)
+            }
+        }
+        listener.onChangedPackageEnd(
+            frame.oldPackage,
+            frame.newPackage,
+            SimpleApiPackageDiffStats(),
+        )
+    }
+
+    override fun removedClassItem(old: ClassItem, from: SelectableItem) {
+        val pkgFrame = activePackage ?: return
+        for (cls in old.allClasses().filter { isIncludedClass(it) }) {
+            pkgFrame.classEvents.add(ClassEvent.Removed(cls))
+        }
+    }
+
+    override fun addedClassItem(new: ClassItem) {
+        val pkgFrame = activePackage ?: return
+        for (cls in new.allClasses().filter { isIncludedClass(it) }) {
+            pkgFrame.classEvents.add(ClassEvent.Added(cls))
+        }
+    }
+
+    override fun compareClassItems(old: ClassItem, new: ClassItem) {
+        val pkgFrame = activePackage
+        if (pkgFrame == null) {
+            classStack.addLast(null)
+            return
+        }
+        // Emit only the outer class itself when transitioning across excluded entries (fabricated
+        // emit == false stubs or typealiases) so CodebaseComparator's recursion still diffs nested
+        // classes once.
+        val oldIncluded = isIncludedClass(old)
+        val newIncluded = isIncludedClass(new)
+        when {
+            !oldIncluded && !newIncluded -> classStack.addLast(null)
+            oldIncluded && !newIncluded -> {
+                pkgFrame.classEvents.add(ClassEvent.Removed(old))
+                classStack.addLast(null)
+            }
+            !oldIncluded && newIncluded -> {
+                pkgFrame.classEvents.add(ClassEvent.Added(new))
+                classStack.addLast(null)
+            }
+            else -> classStack.addLast(ClassFrame(old, new, diffClass(old, new)))
+        }
+    }
+
+    override fun afterCompareClassItems(old: ClassItem, new: ClassItem) {
+        val frame = classStack.removeLastOrNull() ?: return
+        val pkgFrame = activePackage ?: return
+
+        val hasMemberChanges =
+            frame.removedConstructors.isNotEmpty() ||
+                frame.addedConstructors.isNotEmpty() ||
+                frame.removedMethods.isNotEmpty() ||
+                frame.addedMethods.isNotEmpty() ||
+                frame.removedFields.isNotEmpty() ||
+                frame.addedFields.isNotEmpty()
+        if (!frame.change.hasDeclarationChanges() && !hasMemberChanges) {
+            return
+        }
+
+        pkgFrame.classEvents.add(
+            ClassEvent.Changed(
+                oldClass = frame.oldClass,
+                newClass = frame.newClass,
+                change = frame.change,
+                stats = SimpleApiClassDiffStats(),
+                removedConstructors =
+                    frame.removedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR),
+                addedConstructors =
+                    frame.addedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR),
+                removedMethods = frame.removedMethods.sortedWith(METHOD_COMPARATOR),
+                addedMethods = frame.addedMethods.sortedWith(METHOD_COMPARATOR),
+                removedFields = frame.removedFields.sortedBy { it.name },
+                addedFields = frame.addedFields.sortedBy { it.name },
+            )
+        )
+    }
+
+    override fun removedConstructorItem(old: ConstructorItem, from: ClassItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.removedConstructors.add(old)
+    }
+
+    override fun addedConstructorItem(new: ConstructorItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.addedConstructors.add(new)
+    }
+
+    override fun removedMethodItem(old: MethodItem, from: ClassItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.removedMethods.add(old)
+    }
+
+    override fun addedMethodItem(new: MethodItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.addedMethods.add(new)
+    }
+
+    override fun removedFieldItem(old: FieldItem, from: ClassItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.removedFields.add(old)
+    }
+
+    override fun addedFieldItem(new: FieldItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.addedFields.add(new)
+    }
+
+    /** Delivers buffered callbacks for a single changed class in canonical member order. */
+    private fun emitChangedClass(event: ClassEvent.Changed) {
+        listener.onChangedClassStart(event.oldClass, event.newClass, event.change)
+        for (ctor in event.removedConstructors) {
+            listener.onRemovedConstructor(ctor)
+        }
+        for (ctor in event.addedConstructors) {
+            listener.onAddedConstructor(ctor)
+        }
+        for (method in event.removedMethods) {
+            listener.onRemovedMethod(method)
+        }
+        for (method in event.addedMethods) {
+            listener.onAddedMethod(method)
+        }
+        for (field in event.removedFields) {
+            listener.onRemovedField(field)
+        }
+        for (field in event.addedFields) {
+            listener.onAddedField(field)
+        }
+        listener.onChangedClassEnd(event.oldClass, event.newClass, event.stats)
+    }
+
+    /** Returns `true` when [cls] is an emitted non-typealias class included in diff output. */
+    private fun isIncludedClass(cls: ClassItem): Boolean =
+        cls.emit && cls.classKind != ClassKind.TYPEALIAS
+
+    /** Returns `true` when [pkg] contains at least one included class. */
+    private fun hasIncludedClasses(pkg: PackageItem): Boolean =
+        pkg.allClasses().any { isIncludedClass(it) }
+
+    /** Returns emitted non-typealias classes in [pkg] sorted flat in ascending `fullName` order. */
+    private fun collectPackageClasses(pkg: PackageItem): List<ClassItem> =
+        pkg.allClasses().filter { isIncludedClass(it) }.sortedBy { it.fullName }.toList()
+
+    /** Computes declaration-level differences between matched classes [old] and [new]. */
+    private fun diffClass(old: ClassItem, new: ClassItem): ApiClassChange {
+        val kindChanged = old.kind != new.kind
+        val superClassChanged = effectiveSuperClassType(old) != effectiveSuperClassType(new)
+        val (removedInterfaces, addedInterfaces) =
+            diffClassTypeLists(old.interfaceTypes, new.interfaceTypes)
+        return SimpleApiClassChange(
+            kindChanged = kindChanged,
+            superClassChanged = superClassChanged,
+            removedInterfaces = removedInterfaces,
+            addedInterfaces = addedInterfaces,
+        )
+    }
+}
+
+/** Compares two string lists lexicographically element by element, then by size. */
+private fun compareStringLists(a: List<String>, b: List<String>): Int {
+    val minSize = minOf(a.size, b.size)
+    for (i in 0 until minSize) {
+        val cmp = a[i].compareTo(b[i])
+        if (cmp != 0) return cmp
+    }
+    return a.size.compareTo(b.size)
+}
+
+/**
+ * Canonical signature ordering for constructors and overloaded methods: compares erased parameter
+ * type lists first, breaking ties by full (generic) parameter type lists.
+ */
+private val CALLABLE_SIGNATURE_COMPARATOR: Comparator<ApiCallable> = Comparator { a, b ->
+    val erasedCmp =
+        compareStringLists(
+            a.parameters.map { it.type.toErasedTypeString() },
+            b.parameters.map { it.type.toErasedTypeString() },
+        )
+    if (erasedCmp != 0) {
+        erasedCmp
+    } else {
+        compareStringLists(
+            a.parameters.map { it.type.toTypeString() },
+            b.parameters.map { it.type.toTypeString() },
+        )
+    }
+}
+
+/** Canonical method ordering: ascending name, then [CALLABLE_SIGNATURE_COMPARATOR]. */
+private val METHOD_COMPARATOR: Comparator<ApiMethod> =
+    compareBy<ApiMethod> { it.name }.then(CALLABLE_SIGNATURE_COMPARATOR)
+
+/** Returns [cls]'s superclass type string, treating `java.lang.Object` as `null`. */
+private fun effectiveSuperClassType(cls: ApiClass): String? {
+    val superType = cls.superClassType ?: return null
+    return if (superType.qualifiedName == JAVA_LANG_OBJECT) null else superType.toTypeString()
+}
+
+/**
+ * Computes removed and added [ApiClassType] entries between [oldTypes] and [newTypes], keyed by
+ * full type string (preserving generic type arguments) and sorted ascending.
+ */
+private fun diffClassTypeLists(
+    oldTypes: List<ApiClassType>,
+    newTypes: List<ApiClassType>,
+): Pair<List<ApiClassType>, List<ApiClassType>> {
+    val oldKeys = oldTypes.mapTo(mutableSetOf()) { it.toTypeString() }
+    val newKeys = newTypes.mapTo(mutableSetOf()) { it.toTypeString() }
+    val removed =
+        oldTypes
+            .filter { it.toTypeString() !in newKeys }
+            .sortedBy { it.toTypeString() }
+            .unmodifiable()
+    val added =
+        newTypes
+            .filter { it.toTypeString() !in oldKeys }
+            .sortedBy { it.toTypeString() }
+            .unmodifiable()
+    return Pair(removed, added)
+}
+
+/** Returns an unmodifiable view of this list (or [emptyList] when empty). */
+private fun <T> List<T>.unmodifiable(): List<T> =
+    if (isEmpty()) emptyList() else Collections.unmodifiableList(this)
+
+/** Concrete [ApiPackageChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiPackageChange : ApiPackageChange {
+    override fun hasDeclarationChanges(): Boolean = false
+}
+
+/** Concrete [ApiClassChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiClassChange(
+    private val kindChanged: Boolean,
+    private val superClassChanged: Boolean,
+    override val removedInterfaces: List<ApiClassType>,
+    override val addedInterfaces: List<ApiClassType>,
+) : ApiClassChange {
+    override fun hasKindChanged(): Boolean = kindChanged
+
+    override fun hasSuperClassChanged(): Boolean = superClassChanged
+
+    override fun hasDeclarationChanges(): Boolean =
+        kindChanged ||
+            superClassChanged ||
+            removedInterfaces.isNotEmpty() ||
+            addedInterfaces.isNotEmpty()
+}
+
+/** Concrete [ApiClassDiffStats] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiClassDiffStats : ApiClassDiffStats
+
+/** Concrete [ApiPackageDiffStats] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiPackageDiffStats : ApiPackageDiffStats
+
+/** Concrete [ApiDiffSummary] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiDiffSummary(
+    override val oldApiName: String,
+    override val newApiName: String,
+) : ApiDiffSummary

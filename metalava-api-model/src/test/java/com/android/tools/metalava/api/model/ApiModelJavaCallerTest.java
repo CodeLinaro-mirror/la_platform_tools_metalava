@@ -1,0 +1,83 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.api.model;
+
+import static com.google.common.truth.Truth.assertThat;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import org.junit.Test;
+
+/** Verifies idiomatic Java caller ergonomics for core `com.android.tools.metalava.api.model`. */
+public class ApiModelJavaCallerTest {
+
+    @Test
+    public void testJavaModelAccessors() {
+        FakeApiPackage pkg = new FakeApiPackage("test.java", new FakeApiModifiers());
+        Set<ApiModifier> classMods = new HashSet<>();
+        classMods.add(ApiModifier.STATIC);
+        FakeApiClass enumCls =
+                new FakeApiClass(
+                        "test.java.Mode",
+                        pkg,
+                        ApiClassKind.ENUM,
+                        new FakeApiModifiers(
+                                ApiVisibility.PUBLIC, classMods, Collections.emptyList()),
+                        null,
+                        null,
+                        null,
+                        Collections.emptyList(),
+                        false);
+        FakeApiField field =
+                new FakeApiField(
+                        "FAST",
+                        enumCls,
+                        new FakeApiClassType("test.java.Mode", Collections.emptyList()),
+                        new FakeApiLiteralValue("fast"),
+                        true,
+                        new FakeApiModifiers());
+        enumCls.getFieldList().add(field);
+        pkg.getClasses().add(enumCls);
+
+        ApiPackage apiPkg = pkg;
+        assertThat(apiPkg.getAllClasses()).containsExactly(enumCls);
+        ApiClass cdef = apiPkg.getAllClasses().get(0);
+        assertThat(cdef.getKind()).isEqualTo(ApiClassKind.ENUM);
+        assertThat(cdef.getModifiers().getVisibility()).isEqualTo(ApiVisibility.PUBLIC);
+        assertThat(cdef.getModifiers().hasModifier(ApiModifier.STATIC)).isTrue();
+
+        ApiField found = cdef.findField("FAST");
+        assertThat(found).isNotNull();
+        assertThat(found.isEnumConstant()).isTrue();
+        assertThat(found.getConstantValue().asString()).isEqualTo("fast");
+        assertThat(found.getConstantValue().toValueString()).isEqualTo("\"fast\"");
+        assertThat(found.getConstantValue().asLiteralValue()).isNotNull();
+        assertThat(found.getConstantValue().asFlatList()).containsExactly(found.getConstantValue());
+        assertThat(found.getType().toTypeString()).isEqualTo("test.java.Mode");
+        assertThat(found.getType().toErasedTypeString()).isEqualTo("test.java.Mode");
+        assertThat(found.getType().toSimpleTypeString()).isEqualTo("test.java.Mode");
+        assertThat(
+                        new FakeApiClassType("java.lang.String", Collections.emptyList())
+                                .toSimpleTypeString())
+                .isEqualTo("String");
+
+        ApiFieldReferenceValue fieldRef =
+                new FakeApiFieldReferenceValue("test.java.Mode", "FAST", found);
+        assertThat(fieldRef.resolve()).isSameInstanceAs(found);
+    }
+}

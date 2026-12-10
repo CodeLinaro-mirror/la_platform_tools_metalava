@@ -16,32 +16,11 @@
 
 package com.android.tools.metalava.api
 
-import com.android.SdkConstants.AMP_ENTITY
-import com.android.SdkConstants.APOS_ENTITY
-import com.android.SdkConstants.ATTR_NAME
-import com.android.SdkConstants.DOT_JAR
-import com.android.SdkConstants.DOT_XML
-import com.android.SdkConstants.DOT_ZIP
-import com.android.SdkConstants.GT_ENTITY
-import com.android.SdkConstants.LT_ENTITY
-import com.android.SdkConstants.QUOT_ENTITY
-import com.android.SdkConstants.TYPE_DEF_FLAG_ATTRIBUTE
-import com.android.SdkConstants.TYPE_DEF_VALUE_ATTRIBUTE
-import com.android.tools.lint.annotations.Extractor.ANDROID_INT_DEF
-import com.android.tools.lint.annotations.Extractor.ANDROID_NOTNULL
-import com.android.tools.lint.annotations.Extractor.ANDROID_NULLABLE
-import com.android.tools.lint.annotations.Extractor.ANDROID_STRING_DEF
-import com.android.tools.lint.annotations.Extractor.ATTR_PURE
-import com.android.tools.lint.annotations.Extractor.ATTR_VAL
-import com.android.tools.lint.annotations.Extractor.IDEA_CONTRACT
-import com.android.tools.lint.annotations.Extractor.IDEA_MAGIC
-import com.android.tools.lint.annotations.Extractor.IDEA_NOTNULL
-import com.android.tools.lint.annotations.Extractor.IDEA_NULLABLE
-import com.android.tools.lint.annotations.Extractor.SUPPORT_NOTNULL
-import com.android.tools.lint.annotations.Extractor.SUPPORT_NULLABLE
-import com.android.tools.lint.detector.api.getChildren
-import com.android.tools.metalava.CodebaseComparator
-import com.android.tools.metalava.ComparisonVisitor
+import com.android.tools.metalava.ATTR_NAME
+import com.android.tools.metalava.DOT_JAR
+import com.android.tools.metalava.DOT_XML
+import com.android.tools.metalava.DOT_ZIP
+import com.android.tools.metalava.annotation.AnnotationIssues
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.model.ANDROIDX_INT_DEF
 import com.android.tools.metalava.model.ANDROIDX_INT_RANGE
@@ -49,19 +28,25 @@ import com.android.tools.metalava.model.ANDROIDX_NONNULL
 import com.android.tools.metalava.model.ANDROIDX_NULLABLE
 import com.android.tools.metalava.model.ANDROIDX_STRING_DEF
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
+import com.android.tools.metalava.model.ANDROID_INT_DEF
+import com.android.tools.metalava.model.ANDROID_NONNULL
+import com.android.tools.metalava.model.ANDROID_NULLABLE
+import com.android.tools.metalava.model.ANDROID_STRING_DEF
 import com.android.tools.metalava.model.AnnotationAttribute
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.JavaConstants
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TraversingVisitor
 import com.android.tools.metalava.model.TypeNullability
+import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
+import com.android.tools.metalava.model.comparison.CodebaseComparator
+import com.android.tools.metalava.model.comparison.ComparisonVisitor
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.source.SourceParser
-import com.android.tools.metalava.model.source.SourceSet
 import com.android.tools.metalava.model.text.ApiFile
 import com.android.tools.metalava.model.text.ApiParseException
 import com.android.tools.metalava.model.text.SignatureFile
@@ -69,13 +54,15 @@ import com.android.tools.metalava.model.type.TypeItemParser
 import com.android.tools.metalava.model.typeNullability
 import com.android.tools.metalava.model.value.Value
 import com.android.tools.metalava.model.value.ValueParser
-import com.android.tools.metalava.model.visitors.ApiPredicate
-import com.android.tools.metalava.model.visitors.ApiVisitor
 import com.android.tools.metalava.reporter.FileLocation
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
+import com.android.tools.metalava.xml.AMP_ENTITY
+import com.android.tools.metalava.xml.APOS_ENTITY
+import com.android.tools.metalava.xml.GT_ENTITY
+import com.android.tools.metalava.xml.LT_ENTITY
+import com.android.tools.metalava.xml.QUOT_ENTITY
+import com.android.tools.metalava.xml.getChildren
 import com.android.tools.metalava.xml.parseDocument
-import com.google.common.io.Closeables
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -88,6 +75,9 @@ import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.xml.sax.SAXParseException
 
+private const val TYPE_DEF_FLAG_ATTRIBUTE = "flag"
+private const val TYPE_DEF_VALUE_ATTRIBUTE = "value"
+
 /** Merges annotations into classes already registered in the given [Codebase] */
 class AnnotationsMerger(
     private val sourceParser: SourceParser,
@@ -96,10 +86,6 @@ class AnnotationsMerger(
     private val config: Config,
 ) {
     data class Config(
-        val apiPredicateConfig: ApiPredicate.Config = ApiPredicate.Config(),
-        val sources: List<File> = emptyList(),
-        val sourcePath: List<File> = emptyList(),
-        val classpath: List<File> = emptyList(),
         val apiPackageFilter: PackageFilter? = null,
         val nullabilityAnnotationsValidator: NullabilityAnnotationsValidator? = null,
     )
@@ -142,18 +128,8 @@ class AnnotationsMerger(
             val javaStubFiles = mutableListOf<File>()
             mergeFileOrDir(it, mergeFile, javaStubFiles)
             if (javaStubFiles.isNotEmpty()) {
-                // Set up class path to contain our main sources such that we can
-                // resolve types in the stubs
-                val roots =
-                    SourceSet(config.sources, config.sourcePath).extractRoots(reporter).sourcePath
-                val inputs =
-                    SourceParser.Inputs(
-                        SourceSet(javaStubFiles, roots),
-                        "Codebase loaded from stubs",
-                        classPath = config.classpath,
-                        apiPackages = config.apiPackageFilter,
-                    )
-                val javaStubsCodebase = sourceParser.parseSources(inputs)
+                val javaStubsCodebase =
+                    sourceParser.parseJavaStubs(javaStubFiles, config.apiPackageFilter)
                 if (javaStubsCodebase != null) {
                     mergeJavaStubsCodebase(javaStubsCodebase)
                 }
@@ -216,27 +192,20 @@ class AnnotationsMerger(
     private fun mergeFromJar(jar: File) {
         // Reads in an existing annotations jar and merges in entries found there
         // with the annotations analyzed from source.
-        var zis: JarInputStream? = null
         try {
-            val fis = FileInputStream(jar)
-            zis = JarInputStream(fis)
-            var entry: ZipEntry? = zis.nextEntry
-            while (entry != null) {
-                if (entry.name.endsWith(".xml")) {
-                    val bytes = zis.readBytes()
-                    val xml = String(bytes, UTF_8)
-                    mergeQualifierAnnotationsFromXml(jar.path + ": " + entry, xml)
+            JarInputStream(FileInputStream(jar)).use { zis ->
+                var entry: ZipEntry? = zis.nextEntry
+                while (entry != null) {
+                    if (entry.name.endsWith(".xml")) {
+                        val bytes = zis.readBytes()
+                        val xml = String(bytes, UTF_8)
+                        mergeQualifierAnnotationsFromXml(jar.path + ": " + entry, xml)
+                    }
+                    entry = zis.nextEntry
                 }
-                entry = zis.nextEntry
             }
         } catch (e: IOException) {
             reportError("I/O problem during transform: $e")
-        } finally {
-            try {
-                Closeables.close(zis, true /* swallowIOException */)
-            } catch (e: IOException) {
-                // cannot happen
-            }
         }
     }
 
@@ -278,7 +247,7 @@ class AnnotationsMerger(
 
         config.nullabilityAnnotationsValidator?.validateAll(
             codebase,
-            javaStubsCodebase.getTopLevelClassesFromSource().map(ClassItem::qualifiedName)
+            javaStubsCodebase.topLevelClassesFromSource.map { it.qualifiedName }
         )
     }
 
@@ -286,9 +255,9 @@ class AnnotationsMerger(
         val visitor =
             object : ComparisonVisitor() {
                 override fun compareItems(old: Item, new: Item) {
-                    val itemAnnotations = old.modifiers.annotations()
+                    val itemAnnotations = old.modifiers.annotations
                     mergeQualifierAnnotations(itemAnnotations, new)
-                    old.type()?.let {
+                    old.type?.let {
                         // Ignore type annotations that are duplicates of the item's annotations.
                         val typeAnnotations =
                             it.modifiers.annotations.filter { it !in itemAnnotations }
@@ -298,14 +267,14 @@ class AnnotationsMerger(
 
                 override fun removedItem(old: SelectableItem, from: SelectableItem?) {
                     // Do not report missing items if there are no annotations to copy.
-                    if (old.modifiers.annotations().isEmpty()) {
-                        old.type()?.let { typeItem ->
+                    if (old.modifiers.annotations.isEmpty()) {
+                        old.type?.let { typeItem ->
                             if (typeItem.modifiers.annotations.isEmpty()) return
                         } ?: return
                     }
 
                     reporter.report(
-                        Issues.UNMATCHED_MERGE_ANNOTATION,
+                        AnnotationIssues.UNMATCHED_MERGE_ANNOTATION,
                         old,
                         "qualifier annotations were given for $old but no matching item was found"
                     )
@@ -322,7 +291,7 @@ class AnnotationsMerger(
                     // Find any show/hide annotations or FlaggedApi annotations to merge from the
                     // external to the main codebase. If there are none to copy then return.
                     val annotationsToMerge =
-                        item.modifiers.annotations().filter { annotation ->
+                        item.modifiers.annotations.filter { annotation ->
                             val qualifiedName = annotation.qualifiedName
                             annotation.isShowabilityAnnotation() ||
                                 qualifiedName == ANDROID_FLAGGED_API
@@ -339,7 +308,7 @@ class AnnotationsMerger(
                         item.findCorrespondingItemIn(codebase)
                             ?: run {
                                 reporter.report(
-                                    Issues.UNMATCHED_MERGE_ANNOTATION,
+                                    AnnotationIssues.UNMATCHED_MERGE_ANNOTATION,
                                     item,
                                     "inclusion annotations were given for $item but no matching item was found"
                                 )
@@ -371,14 +340,14 @@ class AnnotationsMerger(
         externalCodebase.accept(visitor)
     }
 
-    /** Report an [Issues.INTERNAL_ERROR] without any location information. */
+    /** Report an [AnnotationIssues.INTERNAL_ERROR] without any location information. */
     private fun reportError(message: String) {
-        reporter.report(Issues.INTERNAL_ERROR, reportable = null, message)
+        reporter.report(AnnotationIssues.INTERNAL_ERROR, reportable = null, message)
     }
 
     /** Called when an `item` referenced in an `annotations.xml` file could not be found. */
     internal fun missingAnnotationsXmlItem(message: String) {
-        reporter.report(Issues.MISSING_ANNOTATIONS_XML_ITEM, reportable = null, message)
+        reporter.report(AnnotationIssues.MISSING_ANNOTATIONS_XML_ITEM, reportable = null, message)
     }
 
     @Suppress("PrivatePropertyName")
@@ -502,7 +471,7 @@ class AnnotationsMerger(
         @Suppress("NAME_SHADOWING") val parameters = fixParameterString(parameters)
 
         val callableItem =
-            if (methodName == classItem.simpleName()) {
+            if (methodName == classItem.simpleName) {
                 classItem.findBytecodeConstructor(parameters)
             } else {
                 classItem.findBytecodeMethod(methodName, parameters)
@@ -519,7 +488,7 @@ class AnnotationsMerger(
         }
 
         if (parameterIndex != -1) {
-            val parameterItem = callableItem.parameters()[parameterIndex]
+            val parameterItem = callableItem.parameters[parameterIndex]
             mergeQualifierAnnotationsFromXmlElement(item, parameterItem)
         } else {
             // Annotation on the method itself
@@ -617,7 +586,11 @@ class AnnotationsMerger(
 
                         // Attempt to sort in reflection order
                         if (reflectionFields != null) {
-                            val filterEmit = ApiVisitor.defaultEmitFilter(config.apiPredicateConfig)
+                            // Create predicate that matches core variants across all the API
+                            // surfaces. It will not include items that only have removed or doc
+                            // only variants or are not emitted.
+                            val filterEmit =
+                                ApiSurfacePredicate.wholeCoreEmittableApi(codebase.apiSurfaces.main)
 
                             // Attempt with reflection
                             var first = true
@@ -742,7 +715,7 @@ class AnnotationsMerger(
 
     private fun isNonNull(name: String): Boolean {
         return name == IDEA_NOTNULL ||
-            name == ANDROID_NOTNULL ||
+            name == ANDROID_NONNULL ||
             name == ANDROIDX_NONNULL ||
             name == SUPPORT_NOTNULL
     }
@@ -759,21 +732,21 @@ class AnnotationsMerger(
         if (annotations.isEmpty()) return
 
         // Check to make sure that the annotations are not adding a conflicting type nullability.
-        val nullabilityBefore = item.modifiers.annotations().typeNullability
+        val nullabilityBefore = item.modifiers.annotations.typeNullability
         if (nullabilityBefore != null) {
             val mergeNullability = annotations.typeNullability
             if (mergeNullability != null && mergeNullability != nullabilityBefore) {
                 when (nullabilityBefore) {
                     TypeNullability.NULLABLE ->
                         reporter.report(
-                            Issues.INCONSISTENT_MERGE_ANNOTATION,
+                            AnnotationIssues.INCONSISTENT_MERGE_ANNOTATION,
                             item,
                             "Merge conflict, has @Nullable (or equivalent) attempting to merge" +
                                 " @NonNull (or equivalent)"
                         )
                     TypeNullability.NONNULL ->
                         reporter.report(
-                            Issues.INCONSISTENT_MERGE_ANNOTATION,
+                            AnnotationIssues.INCONSISTENT_MERGE_ANNOTATION,
                             item,
                             "Merge conflict, has @NonNull (or equivalent) attempting to merge" +
                                 " @Nullable (or equivalent)"
@@ -811,11 +784,11 @@ class AnnotationsMerger(
         if (item is ClassItem || item is PackageItem) return
 
         // Check to make sure that the item has a type.
-        val typeItem = item.type() ?: return
+        val typeItem = item.type ?: return
 
         // If the nullability after is null then nullability annotations cannot have been added so
         // there is nothing to check.
-        val nullabilityAfter = item.modifiers.annotations().typeNullability ?: return
+        val nullabilityAfter = item.modifiers.annotations.typeNullability ?: return
 
         // If the type nullability has changed then update the type nullability to match.
         if (nullabilityAfter != nullabilityBefore) {
@@ -849,7 +822,7 @@ class AnnotationsMerger(
         // Convert the pairs of name/value strings into a list of AnnotationAttributes.
         val annotationAttributes =
             attributes.map { (name, sourceValue) ->
-                val attributeType = annotationClass?.methods()?.first { it.name() == name }?.type()
+                val attributeType = annotationClass?.methods?.first { it.name == name }?.type
                 val value: Value =
                     valueParser.parse(attributeType, sourceValue)
                         // Throw an exception if no value could be found.
@@ -870,5 +843,13 @@ class AnnotationsMerger(
 
     companion object {
         private const val ANNOTATION_VALUE_TRUE = "true"
+        private const val ATTR_PURE = "pure"
+        private const val ATTR_VAL = "val"
+        private const val IDEA_CONTRACT = "org.jetbrains.annotations.Contract"
+        private const val IDEA_MAGIC = "org.intellij.lang.annotations.MagicConstant"
+        private const val IDEA_NOTNULL = "org.jetbrains.annotations.NotNull"
+        private const val IDEA_NULLABLE = "org.jetbrains.annotations.Nullable"
+        private const val SUPPORT_NOTNULL = "android.support.annotation.NonNull"
+        private const val SUPPORT_NULLABLE = "android.support.annotation.Nullable"
     }
 }

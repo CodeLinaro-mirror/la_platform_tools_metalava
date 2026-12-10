@@ -24,6 +24,7 @@ import com.android.tools.metalava.model.DelegatedVisitor
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.ItemVisitor
+import com.android.tools.metalava.model.JAVA_PACKAGE_INFO
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.ModifierListWriter
 import com.android.tools.metalava.model.PackageItem
@@ -71,6 +72,13 @@ internal class StubWriter(
     override val requiresClassNesting: Boolean
         get() = true
 
+    /**
+     * Stubs require nested classes to be visited in deterministic sorted order so that the contents
+     * of the generated source files are reproducible.
+     */
+    override val requiresSortedClasses: Boolean
+        get() = true
+
     override fun visitPackage(pkg: PackageItem) {
         getPackageDir(pkg, create = true)
 
@@ -105,12 +113,12 @@ internal class StubWriter(
     }
 
     private fun writePackageInfo(pkg: PackageItem) {
-        val annotations = pkg.modifiers.annotations()
+        val annotations = pkg.modifiers.annotations
         val writeAnnotations = annotations.isNotEmpty() && generateAnnotations
         val writeDocumentation =
             config.includeDocumentationInStubs && pkg.documentation?.requiresSourceComment() == true
         if (writeAnnotations || writeDocumentation) {
-            val sourceFile = File(getPackageDir(pkg), "package-info.java")
+            val sourceFile = File(getPackageDir(pkg), JAVA_PACKAGE_INFO)
             val packageInfoWriter =
                 try {
                     PrintWriter(BufferedWriter(FileWriter(sourceFile)))
@@ -131,7 +139,7 @@ internal class StubWriter(
                     )
                     .write(pkg)
             }
-            packageInfoWriter.println("package ${pkg.qualifiedName()};")
+            packageInfoWriter.println("package ${pkg.qualifiedName};")
 
             packageInfoWriter.flush()
             packageInfoWriter.close()
@@ -139,7 +147,7 @@ internal class StubWriter(
     }
 
     private fun getPackageDir(packageItem: PackageItem, create: Boolean = true): File {
-        val relative = packageItem.qualifiedName().replace('.', File.separatorChar)
+        val relative = packageItem.qualifiedName.replace('.', File.separatorChar)
         val dir = File(stubsDir, relative)
         if (create && !dir.isDirectory) {
             val ok = dir.mkdirs()
@@ -152,11 +160,11 @@ internal class StubWriter(
     }
 
     private fun getClassFile(classItem: ClassItem): File {
-        assert(classItem.containingClass() == null) { "Should only be called on top level classes" }
-        val packageDir = getPackageDir(classItem.containingPackage())
+        assert(classItem.containingClass == null) { "Should only be called on top level classes" }
+        val packageDir = getPackageDir(classItem.containingPackage)
 
         // Kotlin stub generation is not supported.
-        return File(packageDir, "${classItem.simpleName()}.java")
+        return File(packageDir, "${classItem.simpleName}.java")
     }
 
     /**
@@ -196,7 +204,7 @@ internal class StubWriter(
         InaccessibleSealedSubclassManager(stubConstructorManager)
 
     override fun visitClass(cls: ClassItem) {
-        if (cls.isTopLevelClass()) {
+        if (cls.isTopLevelClass) {
             val sourceFile = getClassFile(cls)
             textWriter =
                 try {
@@ -222,7 +230,7 @@ internal class StubWriter(
                 )
 
             // Copyright statements from the original file?
-            cls.sourceFile()?.getHeaderComments()?.let { headerComment ->
+            cls.sourceFile?.getHeaderComments()?.let { headerComment ->
                 val trimmed = headerComment.trim()
                 if (trimmed.isNotEmpty()) {
                     textWriter.println(trimmed)
@@ -251,7 +259,7 @@ internal class StubWriter(
     override fun afterVisitClass(cls: ClassItem) {
         stubWriter?.afterVisitClass(cls)
 
-        if (cls.isTopLevelClass()) {
+        if (cls.isTopLevelClass) {
             textWriter.flush()
             textWriter.close()
             textWriter = errorTextWriter
@@ -299,12 +307,10 @@ internal class StubWriter(
 fun createFilteringVisitorForStubs(
     delegate: DelegatedVisitor,
     apiFilters: ApiFilters?,
-    ignoreEmit: Boolean = false,
 ): ItemVisitor {
     return FilteringApiVisitor(
         delegate = delegate,
         apiFilters = apiFilters,
-        ignoreEmit = ignoreEmit,
     )
 }
 

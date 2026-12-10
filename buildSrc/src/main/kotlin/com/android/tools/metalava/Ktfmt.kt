@@ -34,6 +34,7 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import org.gradle.work.DisableCachingByDefault
 
 /** Create a configuration that includes all the dependencies required to run ktfmt. */
 private fun Project.getKtfmtConfiguration(): Configuration {
@@ -59,6 +60,7 @@ fun Project.configureKtfmt() {
     }
 }
 
+@DisableCachingByDefault(because = "Abstract base class for ktfmt tasks")
 abstract class KtfmtBaseTask : DefaultTask() {
     @get:Inject abstract val execOperations: ExecOperations
 
@@ -90,6 +92,7 @@ abstract class KtfmtBaseTask : DefaultTask() {
 }
 
 /** A task that formats the Kotlin code. */
+@DisableCachingByDefault(because = "Formats Kotlin source files in place")
 abstract class KtfmtFormatTask : KtfmtBaseTask() {
     // Output needs to be defined for this task as it rewrites these files
     @OutputFiles
@@ -108,6 +111,7 @@ abstract class KtfmtFormatTask : KtfmtBaseTask() {
 }
 
 /** A task that checks of the Kotlin code passes formatting checks. */
+@DisableCachingByDefault(because = "Uses a placeholder output file that is never written")
 abstract class KtfmtCheckTask : KtfmtBaseTask() {
     @TaskAction
     fun doChecking() {

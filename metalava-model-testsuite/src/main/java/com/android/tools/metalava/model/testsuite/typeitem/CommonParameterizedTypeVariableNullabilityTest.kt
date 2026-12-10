@@ -20,7 +20,6 @@ import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeNullability
 import com.android.tools.metalava.model.VariableTypeItem
-import com.android.tools.metalava.model.junit4.ParameterFilter
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
 import com.android.tools.metalava.model.testsuite.BaseModelTest
@@ -30,6 +29,7 @@ import com.android.tools.metalava.testing.EntryPointCallerRule
 import com.android.tools.metalava.testing.EntryPointCallerTracker
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.junit4.ParameterFilter
 import com.android.tools.metalava.testing.kotlin
 import kotlin.test.assertEquals
 import org.junit.Rule
@@ -270,8 +270,8 @@ class CommonParameterizedTypeVariableNullabilityTest : BaseModelTest() {
             inputSet,
             testFixture = testFixture,
         ) {
-            val methodItem = codebase.assertClass("test.pkg.Test").methods().single()
-            val typeItem = unwrapper(methodItem.returnType())
+            val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
+            val typeItem = unwrapper(methodItem.returnType)
 
             // Check the nullability directly.
             assertEquals(params.expectedNullability, typeItem.modifiers.nullability)
