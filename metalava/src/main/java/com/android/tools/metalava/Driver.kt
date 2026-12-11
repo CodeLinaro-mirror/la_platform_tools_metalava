@@ -57,6 +57,7 @@ import com.android.tools.metalava.compatibility.CompatibilityCheck
 import com.android.tools.metalava.lint.ApiLint
 import com.android.tools.metalava.lint.FlaggedApiLint
 import com.android.tools.metalava.lint.MultiplatformLint
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.AnnotationManager
 import com.android.tools.metalava.model.ClassPathResolver
 import com.android.tools.metalava.model.Codebase
@@ -903,7 +904,7 @@ class Driver(
                 // both an abstract superclass method and an interface default method) so
                 // CompatibilityCheck sees the concrete override rather than the abstract super
                 // method regardless of signature format.
-                addAdditionalOverrides = true,
+                addAdditionalOverrides = AdditionalOverrides.YES,
             )
             .codebase
     }

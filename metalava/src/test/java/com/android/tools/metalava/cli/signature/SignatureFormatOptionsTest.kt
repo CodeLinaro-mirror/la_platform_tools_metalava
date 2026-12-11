@@ -17,6 +17,7 @@
 package com.android.tools.metalava.cli.signature
 
 import com.android.tools.metalava.cli.common.BaseOptionGroupTest
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.text.ApiParseException
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_DEFAULT_PARAMETER_VALUES
@@ -220,7 +221,10 @@ class SignatureFormatOptionsTest :
     @Test
     fun `--format with no properties and --format-defaults add-additional-overrides=yes`() {
         runTest("--format", "2.0", "--format-defaults", "add-additional-overrides=yes") {
-            assertEquals(true, options.compute().fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals(
+                AdditionalOverrides.YES,
+                options.compute().fileFormat[ADD_ADDITIONAL_OVERRIDES]
+            )
         }
     }
 
@@ -275,7 +279,9 @@ class SignatureFormatOptionsTest :
             "2.0:add-additional-overrides=yes",
         ) {
             assertEquals(
-                FileFormat.V2.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = true },
+                FileFormat.V2.buildCopy {
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
+                },
                 options.compute().fileFormat
             )
         }
@@ -456,7 +462,9 @@ class SignatureFormatOptionsTest :
             optionGroup = SignatureFormatOptions(defaultFileFormat = null),
         ) {
             assertEquals(
-                FileFormat.V5.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = true },
+                FileFormat.V5.buildCopy {
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
+                },
                 options.compute().fileFormat { FileFormat.V5 },
             )
         }

@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.testsuite
 
 import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.lint.checks.infrastructure.TestFiles
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.AnnotationManager
 import com.android.tools.metalava.model.Assertions
 import com.android.tools.metalava.model.BaseAnnotationManager
@@ -239,8 +240,8 @@ abstract class BaseModelTest :
          */
         val checkSupportedInputFormats: Boolean = true,
 
-        /** Whether to include additional overrides when matching method signatures. */
-        val addAdditionalOverrides: Boolean = false,
+        /** Controls which additional overrides are retained when matching method signatures. */
+        val addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.NO,
 
         /**
          * The optional previously released [Codebase] to check against when reverting flagged APIs.

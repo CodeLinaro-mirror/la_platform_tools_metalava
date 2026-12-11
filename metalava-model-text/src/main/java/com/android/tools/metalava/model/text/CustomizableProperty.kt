@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.text
 
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.text.FileFormat.Builder
 import com.android.tools.metalava.model.text.FileFormat.Companion.parseSpecifier
@@ -218,10 +219,11 @@ private constructor(
 
         // The following values must be in alphabetical order.
 
-        /** add-additional-overrides=[yes|no] */
+        /** add-additional-overrides=[no|yes] */
         val ADD_ADDITIONAL_OVERRIDES by
-            booleanProperty(
+            enumProperty<AdditionalOverrides>(
                 defaultable = true,
+                defaultValue = AdditionalOverrides.NO,
                 help =
                     """
                         If `yes` then add additional overrides into the signature file that are

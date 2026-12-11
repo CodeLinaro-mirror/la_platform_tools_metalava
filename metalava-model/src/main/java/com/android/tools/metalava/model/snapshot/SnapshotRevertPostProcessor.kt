@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.snapshot
 
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
@@ -54,7 +55,7 @@ internal class SnapshotRevertPostProcessor(
     private val previouslyReleasedCodebase: Codebase?,
     private val memberReferenceFilter: FilterPredicate?,
     private val postSnapshotEmitFilter: FilterPredicate?,
-    private val addAdditionalOverrides: Boolean,
+    private val addAdditionalOverrides: AdditionalOverrides,
 ) {
     /** Memoized results of [hasRevertedSupertypeChange]. */
     private val directSupertypeChangeCache = IdentityHashMap<ClassItem, Boolean>()
@@ -1007,7 +1008,10 @@ internal class SnapshotRevertPostProcessor(
      * inherited super method in [snapshotCodebase].
      */
     private fun isCoveredBySnapshotSuperMethod(candidateMethod: MethodItem): Boolean {
-        if (addAdditionalOverrides && candidateMethod.isRequiredOverridingMethodForTextStub()) {
+        if (
+            addAdditionalOverrides == AdditionalOverrides.YES &&
+                candidateMethod.isRequiredOverridingMethodForTextStub()
+        ) {
             return false
         }
         val itemVariants = candidateMethod.selectedApi.itemApiVariants
@@ -1150,7 +1154,10 @@ internal class SnapshotRevertPostProcessor(
                         hasRevertedAncestorMethod(originalClass, method) ||
                         hasRestoredSnapshotAncestorMethod(cls, method)
                 if (!needsRecompute) continue
-                if (addAdditionalOverrides && method.isRequiredOverridingMethodForTextStub()) {
+                if (
+                    addAdditionalOverrides == AdditionalOverrides.YES &&
+                        method.isRequiredOverridingMethodForTextStub()
+                ) {
                     snapshotSelectedApi.elidableApiVariants = ApiVariantSet.EMPTY
                     continue
                 }
@@ -1253,7 +1260,7 @@ internal class SnapshotRevertPostProcessor(
                         MethodItem.sameSignature(
                             item,
                             effectiveSuperMethod,
-                            addAdditionalOverrides = addAdditionalOverrides,
+                            compareErasedTypes = addAdditionalOverrides.compareErasedTypes,
                             superModifiers = effectiveSuperModifiers,
                         ) &&
                             (!checkNullability ||
@@ -1343,7 +1350,7 @@ internal class SnapshotRevertPostProcessor(
                         MethodItem.sameSignature(
                             oldMethod,
                             oldSuper,
-                            addAdditionalOverrides = addAdditionalOverrides,
+                            compareErasedTypes = addAdditionalOverrides.compareErasedTypes,
                         )
                 ) {
                     return true

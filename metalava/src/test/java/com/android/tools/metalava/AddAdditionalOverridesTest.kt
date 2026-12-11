@@ -19,6 +19,7 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFile
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.testing.java
@@ -43,7 +44,7 @@ class AddAdditionalOverridesTest : DriverTest() {
 
         // Signature content with additional overrides check
         check(
-            format = format.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = true },
+            format = format.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES },
             sourceFiles = sourceFiles,
             expectedApiSignature = apiWithAdditionalOverrides,
             extraArguments = extraArguments,

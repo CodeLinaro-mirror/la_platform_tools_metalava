@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.snapshot
 
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.BoundsTypeItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
@@ -70,7 +71,7 @@ private constructor(
     private val memberReferenceFilter: FilterPredicate?,
     private val postSnapshotEmitFilter: FilterPredicate?,
     private val preFiltered: Boolean,
-    private val addAdditionalOverrides: Boolean,
+    private val addAdditionalOverrides: AdditionalOverrides,
 ) : DefaultCodebaseAssembler(), DelegatedVisitor {
 
     /**
@@ -863,8 +864,8 @@ private constructor(
          * @param postSnapshotEmitFilter optional filter applied after post-revert elision
          *   recomputation to update [SelectableItem.emit] to the desired API delta.
          * @param preFiltered value for [Codebase.preFiltered] on the constructed snapshot codebase.
-         * @param addAdditionalOverrides whether text-stub additional overrides must be retained
-         *   during post-revert override elision recomputation.
+         * @param addAdditionalOverrides controls which additional overrides are retained during
+         *   post-revert override elision recomputation.
          */
         fun takeSnapshot(
             codebase: Codebase,
@@ -877,7 +878,7 @@ private constructor(
             memberReferenceFilter: FilterPredicate? = null,
             postSnapshotEmitFilter: FilterPredicate? = null,
             preFiltered: Boolean = true,
-            addAdditionalOverrides: Boolean = false,
+            addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.NO,
         ): Codebase {
             // Create a snapshot taker that will construct the snapshot. Pass in the
             // referenceVisitorFactory so it can create the reference visitor for use in creating

@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.api
 
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.BaseTypeVisitor
 import com.android.tools.metalava.model.ClassItem
@@ -55,8 +56,9 @@ class SelectedApiUpdater(
     /** The [ApiSurfaces] with which this will associate [SelectableItem]s */
     internal val apiSurfaces = apiSurfaceSelector.apiSurfaces
 
-    /** Whether to include additional overrides when matching method signatures. */
-    internal val addAdditionalOverrides = apiSurfaceSelector.addAdditionalOverrides
+    /** Controls which additional overrides are retained when matching method signatures. */
+    internal val addAdditionalOverrides: AdditionalOverrides =
+        apiSurfaceSelector.addAdditionalOverrides
 
     /**
      * The default set of variants that are used on unannotated items.

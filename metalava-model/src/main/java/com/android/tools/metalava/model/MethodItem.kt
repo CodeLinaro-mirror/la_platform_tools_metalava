@@ -379,7 +379,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
         private fun sameType(
             t1: TypeItem,
             t2: TypeItem,
-            addAdditionalOverrides: Boolean,
+            compareErasedTypes: Boolean,
         ): Boolean {
             // Compare the types in two ways.
             // 1. It should probably use `TypeComparator.STRICT` which includes everything that is
@@ -393,7 +393,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
             //    methods overrides in the signature file so only do it when adding additional
             //    overrides.
             return TypeComparator.IGNORE_NULLABILITY.compare(t1, t2) &&
-                (!addAdditionalOverrides || TypeComparator.ERASED.compare(t1, t2))
+                (!compareErasedTypes || TypeComparator.ERASED.compare(t1, t2))
         }
 
         /**
@@ -402,15 +402,15 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
          *
          * @param method the overriding method to check.
          * @param superMethod the overridden ancestor method.
-         * @param addAdditionalOverrides whether erased types are also compared so overrides needed
-         *   for text stubs are retained.
+         * @param compareErasedTypes whether erased types are also compared so overrides needed for
+         *   text stubs are retained; defaults to `true`.
          * @param superModifiers the modifier list to compare against [method]'s modifiers; defaults
          *   to [superMethod]'s own modifiers.
          */
         fun sameSignature(
             method: MethodItem,
             superMethod: MethodItem,
-            addAdditionalOverrides: Boolean,
+            compareErasedTypes: Boolean = true,
             superModifiers: BaseModifierList = superMethod.modifiers,
         ): Boolean {
             // If the return types differ, override it (e.g. parent implements clone(),
@@ -419,7 +419,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
                 !sameType(
                     method.returnType,
                     superMethod.returnType,
-                    addAdditionalOverrides = addAdditionalOverrides
+                    compareErasedTypes = compareErasedTypes
                 )
             ) {
                 return false
@@ -452,7 +452,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
                 val pt1 = p1.type
                 val pt2 = p2.type
 
-                if (!sameType(pt1, pt2, addAdditionalOverrides)) {
+                if (!sameType(pt1, pt2, compareErasedTypes)) {
                     return false
                 }
             }
@@ -657,12 +657,7 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
                     // it only required override when it is directly (not transitively) overriding
                     // it and the signature differs (e.g. visibility or modifier
                     // changes)
-                    !sameSignature(
-                        this,
-                        it.first(),
-                        // This method is only called when add-additional-overrides=yes.
-                        addAdditionalOverrides = true,
-                    )
+                    !sameSignature(this, it.first())
                 } else {
                     // Since a class can extend a single class except Object,
                     // there is only one non-Object super class method at max.

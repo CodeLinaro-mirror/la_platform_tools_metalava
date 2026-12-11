@@ -58,7 +58,7 @@ private constructor(
      * @param postSnapshotEmitFilter optional filter applied after post-revert elision recomputation
      *   to update [SelectableItem.emit] to the desired API delta.
      * @param preFiltered value for [Codebase.preFiltered] on the constructed snapshot codebase.
-     * @param addAdditionalOverrides whether text-stub additional overrides must be retained during
+     * @param addAdditionalOverrides controls which additional overrides are retained during
      *   post-revert override elision recomputation.
      */
     fun snapshotIncludingRevertedItems(
@@ -70,7 +70,7 @@ private constructor(
         memberReferenceFilter: FilterPredicate? = null,
         postSnapshotEmitFilter: FilterPredicate? = null,
         preFiltered: Boolean = true,
-        addAdditionalOverrides: Boolean = false,
+        addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.NO,
     ): CodebaseFragment {
         return LazyCodebaseFragment(
             {

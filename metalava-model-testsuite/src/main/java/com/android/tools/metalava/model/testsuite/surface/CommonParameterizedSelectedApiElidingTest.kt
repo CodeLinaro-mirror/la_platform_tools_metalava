@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.testsuite.surface
 
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.api.SelectedApi
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.HIDE
@@ -33,18 +34,10 @@ import org.junit.runners.Parameterized
  */
 class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelectedApiTest() {
 
-    /** Parameter indicating whether additional overrides should be considered. */
+    /** Parameter indicating which [AdditionalOverrides] mode should be used. */
     @Parameterized.Parameter(1) lateinit var addAdditionalOverrides: AdditionalOverrides
 
-    /**
-     * Values for the `addAdditionalOverrides` parameter.
-     *
-     * @property value the boolean value corresponding to this parameter choice.
-     */
-    enum class AdditionalOverrides(val value: Boolean) {
-        WITH(value = true),
-        WITHOUT(value = false),
-    }
+    override fun additionalOverridesForTest(): AdditionalOverrides = addAdditionalOverrides
 
     companion object : BaseCompanion() {
         /** List of tests before computing the cross product with [AdditionalOverrides]. */
@@ -643,12 +636,12 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
          * Filter out any test parameter combinations that are not valid for a specific
          * [additionalOverrides] or [CodebaseCreatorConfig].
          * - Tests created via [BaseCommonParameterizedSelectedApiTest.Builder.surfaceTest] have
-         *   `testParams.addAdditionalOverrides == null` and run under both
-         *   [AdditionalOverrides.WITH] and [AdditionalOverrides.WITHOUT].
+         *   `testParams.addAdditionalOverrides == null` and run under all [AdditionalOverrides]
+         *   values.
          * - Tests created via
          *   [BaseCommonParameterizedSelectedApiTest.Builder.additionalOverridesTest] have
-         *   `testParams.addAdditionalOverrides` set to a specific boolean value and only run under
-         *   the matching [AdditionalOverrides] setting.
+         *   `testParams.addAdditionalOverrides` set to a specific [AdditionalOverrides] value and
+         *   only run under the matching setting.
          */
         @JvmStatic
         @ParameterFilter
@@ -659,6 +652,6 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
         ) =
             BaseCommonParameterizedSelectedApiTest.parameterFilter(config, testParams) &&
                 (testParams.addAdditionalOverrides == null ||
-                    testParams.addAdditionalOverrides == additionalOverrides.value)
+                    testParams.addAdditionalOverrides == additionalOverrides)
     }
 }

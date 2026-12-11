@@ -25,6 +25,7 @@ import com.android.tools.metalava.cli.common.splitMultiple
 import com.android.tools.metalava.config.ApiSurfaceConfig
 import com.android.tools.metalava.config.ApiSurfacesConfig
 import com.android.tools.metalava.config.EffectConfig
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.TypedefMode
 import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.ApiSurfaceSelector
@@ -184,12 +185,12 @@ class ApiSelectionOptions() :
      *
      * @param apiSurfacesConfig The [ApiSurfacesConfig] that was provided in an [ARG_CONFIG_FILE],
      *   if any.
-     * @param addAdditionalOverrides Whether to include additional overrides when matching method
-     *   signatures.
+     * @param addAdditionalOverrides Controls which additional overrides are retained when matching
+     *   method signatures.
      */
     fun compute(
         apiSurfacesConfig: ApiSurfacesConfig? = null,
-        addAdditionalOverrides: Boolean = false,
+        addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.NO,
     ): ComputedApiSelectionOptions {
         return ComputedApiSelectionOptions(
             apiSurfaceName,
@@ -228,7 +229,7 @@ internal constructor(
      */
     val typedefMode: TypedefMode,
     private val apiSurfacesConfig: ApiSurfacesConfig?,
-    private val addAdditionalOverrides: Boolean = false,
+    private val addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.NO,
 ) {
 
     /**

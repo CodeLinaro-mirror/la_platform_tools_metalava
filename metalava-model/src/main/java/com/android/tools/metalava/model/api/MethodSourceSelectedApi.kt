@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.api
 
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.MethodItem
@@ -348,13 +349,13 @@ internal class MethodSourceSelectedApi(
      *
      * Preconditions:
      * - [itemApiVariants] must be initialized and non-empty.
-     * - If [SelectedApiUpdater.addAdditionalOverrides] is true and this method is required for text
-     *   stubs (via [MethodItem.isRequiredOverridingMethodForTextStub]), it cannot be elided in any
-     *   variant.
+     * - If [SelectedApiUpdater.addAdditionalOverrides] is [AdditionalOverrides.YES] and this method
+     *   is required for text stubs (via [MethodItem.isRequiredOverridingMethodForTextStub]), it
+     *   cannot be elided in any variant.
      */
     private fun computeElidableApiVariants() {
         if (
-            selectedApiUpdater.addAdditionalOverrides &&
+            selectedApiUpdater.addAdditionalOverrides == AdditionalOverrides.YES &&
                 item.isRequiredOverridingMethodForTextStub()
         ) {
             return
@@ -422,7 +423,8 @@ internal class MethodSourceSelectedApi(
                     MethodItem.sameSignature(
                         item,
                         superMethod,
-                        addAdditionalOverrides = selectedApiUpdater.addAdditionalOverrides,
+                        compareErasedTypes =
+                            selectedApiUpdater.addAdditionalOverrides.compareErasedTypes,
                     )
                 ) {
                     return superMethod

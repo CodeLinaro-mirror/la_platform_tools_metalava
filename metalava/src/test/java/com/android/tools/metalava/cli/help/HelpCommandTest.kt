@@ -107,7 +107,7 @@ Usage: metalava help signature-file-formats
 
   The supported properties are:
 
-  * `add-additional-overrides = yes|no` - If `yes` then add additional overrides into the signature file that are needed
+  * `add-additional-overrides = no|yes` - If `yes` then add additional overrides into the signature file that are needed
     in order to create compilable stubs from the signature file.
 
   * `include-default-parameter-values = yes|no` - If `no` then the signature file will not include any information about
@@ -289,7 +289,7 @@ Usage: metalava help signature-file-formats
         val boldCode = TerminalStyle(foreground = TerminalColor.CYAN, bold = true)
         assertTrue(
             "Expected bold property term in --color help, got:\n$styled",
-            styled.contains(stylingTerminal.style(boldCode, "`add-additional-overrides = yes|no`")),
+            styled.contains(stylingTerminal.style(boldCode, "`add-additional-overrides = no|yes`")),
         )
         assertTrue(
             "Expected bold version term in --color help, got:\n$styled",
