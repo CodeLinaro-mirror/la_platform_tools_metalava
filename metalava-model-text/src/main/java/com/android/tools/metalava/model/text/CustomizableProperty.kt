@@ -39,6 +39,14 @@ import kotlin.reflect.KProperty
 class CustomizableProperty<T>
 private constructor(
     val defaultable: Boolean,
+    /**
+     * Whether this property affects API selection from sources (rather than only formatting of a
+     * parsed signature file).
+     *
+     * Such properties cannot have their structural impact tested solely by re-serializing an
+     * existing signature file.
+     */
+    val affectsApiSelection: Boolean,
     val defaultValue: T,
     /** Syntax of command line values. */
     val valueSyntax: String,
@@ -55,10 +63,12 @@ private constructor(
         /** Factory method for a [Boolean] [CustomizableProperty] */
         private fun booleanProperty(
             defaultable: Boolean = false,
+            affectsApiSelection: Boolean = false,
             help: String,
         ) =
             CustomizableProperty(
                 defaultable,
+                affectsApiSelection,
                 defaultValue = false,
                 "yes|no",
                 help,
@@ -83,6 +93,7 @@ private constructor(
         /** Factory method for an [E] [CustomizableProperty] */
         private inline fun <reified E : Enum<E>> enumProperty(
             defaultable: Boolean = false,
+            affectsApiSelection: Boolean = false,
             defaultValue: E,
             help: String,
             entryFilter: (E) -> Boolean = { true },
@@ -91,6 +102,7 @@ private constructor(
             val valueSyntax = entries.joinToString("|") { it.stringFromEnum() }
             return CustomizableProperty(
                 defaultable,
+                affectsApiSelection,
                 defaultValue,
                 valueSyntax,
                 help,
@@ -102,6 +114,7 @@ private constructor(
         /** Factory method for an [E] [CustomizableProperty] */
         private inline fun <reified E : Enum<E>> optionalEnumProperty(
             defaultable: Boolean = false,
+            affectsApiSelection: Boolean = false,
             defaultValue: E?,
             help: String,
         ): CustomizableProperty<E?> {
@@ -109,6 +122,7 @@ private constructor(
             val valueSyntax = entries.joinToString("|") { it.stringFromEnum() }
             return CustomizableProperty(
                 defaultable,
+                affectsApiSelection,
                 defaultValue,
                 valueSyntax,
                 help,
@@ -158,6 +172,7 @@ private constructor(
         ) =
             CustomizableProperty(
                 defaultable = false,
+                affectsApiSelection = false,
                 defaultValue = null,
                 valueSyntax = valueSyntax,
                 help = help,
@@ -223,6 +238,7 @@ private constructor(
         val ADD_ADDITIONAL_OVERRIDES by
             enumProperty<AdditionalOverrides>(
                 defaultable = true,
+                affectsApiSelection = true,
                 defaultValue = AdditionalOverrides.NO,
                 help =
                     """

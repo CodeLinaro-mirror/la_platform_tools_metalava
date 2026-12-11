@@ -275,13 +275,10 @@ class SignatureReformatCommandTest :
             args += inputFile
 
             verify {
-                // TODO(b/319838410): --preserve-structure should preserve the original
-                //  add-additional-overrides=yes value rather than overwriting it with minimal.
                 inputFile.assertSignatureContents(
                     """
                         // Signature format: 6.0
                         // - style=java
-                        // - add-additional-overrides=minimal
                         package pkg {
                           public class Test {
                           }
@@ -316,14 +313,11 @@ class SignatureReformatCommandTest :
             args += inputFile
 
             verify {
-                // TODO(b/319838410): --preserve-structure should preserve
-                // add-additional-overrides=no
-                //  from the 2.0 file rather than overwriting it with minimal.
                 inputFile.assertSignatureContents(
                     """
                         // Signature format: 6.0
                         // - style=java
-                        // - add-additional-overrides=minimal
+                        // - add-additional-overrides=no
                         package pkg {
                           public class Test {
                           }

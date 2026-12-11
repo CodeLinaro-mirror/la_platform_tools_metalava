@@ -160,7 +160,7 @@ class SignatureMigrateCommandTest :
     private fun checkFilesMigration(
         signatureFiles: List<TestFile>,
         format: String = "6.0:style=java",
-        formatDefaults: String? = "overloaded-method-order=source",
+        formatDefaults: String? = "add-additional-overrides=yes,overloaded-method-order=source",
         additionalArgs: List<String> = emptyList(),
         expectedCommits: String,
     ) {
@@ -177,7 +177,7 @@ class SignatureMigrateCommandTest :
     private fun checkFileGroupMigration(
         signatureFileGroups: List<List<TestFile>>,
         format: String = "6.0:style=java",
-        formatDefaults: String? = "overloaded-method-order=source",
+        formatDefaults: String? = "add-additional-overrides=yes,overloaded-method-order=source",
         additionalArgs: List<String> = emptyList(),
         expectedCommits: String,
     ) {
@@ -507,7 +507,7 @@ class SignatureMigrateCommandTest :
     private fun checkFileMigration(
         signatureFile: TestFile,
         format: String = "6.0:style=java",
-        formatDefaults: String? = "overloaded-method-order=source",
+        formatDefaults: String? = "add-additional-overrides=yes,overloaded-method-order=source",
         expectedCommits: String,
     ) {
         checkFilesMigration(
@@ -958,8 +958,6 @@ class SignatureMigrateCommandTest :
 
     @Test
     fun `Migrate 5_0 file for single property skips no-op initial step`() {
-        // TODO(b/319838410): This should skip the no-op initial step and only commit the
-        //  `normalize-final-modifier` change.
         checkFileMigration(
             signatureFile =
                 signature(
@@ -976,34 +974,7 @@ class SignatureMigrateCommandTest :
             formatDefaults = null,
             expectedCommits =
                 """
-                    Step 1: Initial migration
-                      Reformatting files
-                      Committing changes
-                        ------------------------------------------------------------------------
-                        Migrate
-
-                        This change is the first in a series of 2 steps to migrate
-                        these files to format `5.0:normalize-final-modifier=yes`.
-
-                        This initial change reformats the files to be as close to the target
-                        format as possible while not changing the structure of the file. It
-                        sets properties in each file that are needed to preserve that
-                        structure. The follow-up changes will change the value of one property
-                        at a time from the original value to the target value. The intent is to
-                        simplify the review process by only making one form of structural
-                        change at a time.
-                        ------------------------------------------------------------------------
-
-                        TESTROOT/api.txt:
-                          // Signature format: 5.0
-                          // - normalize-final-modifier=no
-                          package test.pkg {
-                            public final class Test {
-                              method public final void method();
-                            }
-                          }
-
-                    Step 2: Change 'normalize-final-modifier' from 'no' to 'yes'
+                    Step 1: Change 'normalize-final-modifier' from 'no' to 'yes'
                       Reformatting files
                       Committing changes
                         ------------------------------------------------------------------------
@@ -1029,8 +1000,6 @@ class SignatureMigrateCommandTest :
 
     @Test
     fun `Migrate 6_0 file to add-additional-overrides=minimal skips no-op initial step and regenerates`() {
-        // TODO(b/319838410): This should skip the no-op initial step and run a dedicated
-        //  regeneration step for `add-additional-overrides` from `yes` to `minimal`.
         checkFileMigration(
             signatureFile =
                 signature(
@@ -1047,13 +1016,20 @@ class SignatureMigrateCommandTest :
             formatDefaults = null,
             expectedCommits =
                 """
-                    Step 1: Initial migration
+                    Step 1: Change 'add-additional-overrides' from 'yes' to 'minimal'
                       Reformatting files
+                      Regenerate signature files from sources
                       Committing changes
                         ------------------------------------------------------------------------
-                        Migrate
+                        Minimize additional overrides in signature files
 
-                        This change migrates these files to format `6.0:style=java,add-additional-overrides=minimal`.
+                        Previously, `add-additional-overrides=yes` included some overriding
+                        methods that are not strictly required for compiling stubs or their
+                        reverse dependencies.
+
+                        This change removes those unnecessary overrides by setting
+                        `add-additional-overrides=minimal` and regenerating the signature files
+                        from sources.
                         ------------------------------------------------------------------------
 
                         TESTROOT/api.txt:
@@ -1070,8 +1046,6 @@ class SignatureMigrateCommandTest :
 
     @Test
     fun `Migrate 5_0 file to add-additional-overrides=minimal skips no-op initial step and regenerates`() {
-        // TODO(b/319838410): This should skip the no-op initial step and run a dedicated
-        //  regeneration step for `add-additional-overrides` from `no` to `minimal`.
         checkFileMigration(
             signatureFile =
                 signature(
@@ -1087,13 +1061,19 @@ class SignatureMigrateCommandTest :
             formatDefaults = null,
             expectedCommits =
                 """
-                    Step 1: Initial migration
+                    Step 1: Change 'add-additional-overrides' from 'no' to 'minimal'
                       Reformatting files
+                      Regenerate signature files from sources
                       Committing changes
                         ------------------------------------------------------------------------
-                        Migrate
+                        Add minimal additional overrides needed for stub compilation
 
-                        This change migrates these files to format `5.0:add-additional-overrides=minimal`.
+                        Previously, additional overriding methods needed to compile stubs from
+                        signature files were not included.
+
+                        This change includes only the strictly required overrides by setting
+                        `add-additional-overrides=minimal` and regenerating the signature files
+                        from sources.
                         ------------------------------------------------------------------------
 
                         TESTROOT/api.txt:
@@ -1109,8 +1089,6 @@ class SignatureMigrateCommandTest :
 
     @Test
     fun `Migrate 2_0 file without add-additional-overrides default to 6_0 minimal`() {
-        // TODO(b/319838410): Step 1 should preserve `add-additional-overrides=no` and Step 2
-        //  should migrate `add-additional-overrides` from `no` to `minimal` with regeneration.
         checkFileMigration(
             signatureFile =
                 signature(
@@ -1132,7 +1110,40 @@ class SignatureMigrateCommandTest :
                         ------------------------------------------------------------------------
                         Migrate
 
-                        This change migrates these files to format `6.0:style=java,add-additional-overrides=minimal`.
+                        This change is the first in a series of 2 steps to migrate
+                        these files to format `6.0:style=java,add-additional-overrides=minimal`.
+
+                        This initial change reformats the files to be as close to the target
+                        format as possible while not changing the structure of the file. It
+                        sets properties in each file that are needed to preserve that
+                        structure. The follow-up changes will change the value of one property
+                        at a time from the original value to the target value. The intent is to
+                        simplify the review process by only making one form of structural
+                        change at a time.
+                        ------------------------------------------------------------------------
+
+                        TESTROOT/api.txt:
+                          // Signature format: 6.0
+                          // - style=java
+                          // - add-additional-overrides=no
+                          package test.pkg {
+                            public class Test {
+                            }
+                          }
+
+                    Step 2: Change 'add-additional-overrides' from 'no' to 'minimal'
+                      Reformatting files
+                      Regenerate signature files from sources
+                      Committing changes
+                        ------------------------------------------------------------------------
+                        Add minimal additional overrides needed for stub compilation
+
+                        Previously, additional overriding methods needed to compile stubs from
+                        signature files were not included.
+
+                        This change includes only the strictly required overrides by setting
+                        `add-additional-overrides=minimal` and regenerating the signature files
+                        from sources.
                         ------------------------------------------------------------------------
 
                         TESTROOT/api.txt:
@@ -1149,8 +1160,6 @@ class SignatureMigrateCommandTest :
 
     @Test
     fun `Migrate 2_0 file without add-additional-overrides default to 6_0 yes`() {
-        // TODO(b/319838410): Step 1 should preserve `add-additional-overrides=no` and Step 2
-        //  should migrate `add-additional-overrides` from `no` to `yes` with regeneration.
         checkFileMigration(
             signatureFile =
                 signature(
@@ -1172,7 +1181,39 @@ class SignatureMigrateCommandTest :
                         ------------------------------------------------------------------------
                         Migrate
 
-                        This change migrates these files to format `6.0:style=java`.
+                        This change is the first in a series of 2 steps to migrate
+                        these files to format `6.0:style=java`.
+
+                        This initial change reformats the files to be as close to the target
+                        format as possible while not changing the structure of the file. It
+                        sets properties in each file that are needed to preserve that
+                        structure. The follow-up changes will change the value of one property
+                        at a time from the original value to the target value. The intent is to
+                        simplify the review process by only making one form of structural
+                        change at a time.
+                        ------------------------------------------------------------------------
+
+                        TESTROOT/api.txt:
+                          // Signature format: 6.0
+                          // - style=java
+                          // - add-additional-overrides=no
+                          package test.pkg {
+                            public class Test {
+                            }
+                          }
+
+                    Step 2: Change 'add-additional-overrides' from 'no' to 'yes'
+                      Reformatting files
+                      Regenerate signature files from sources
+                      Committing changes
+                        ------------------------------------------------------------------------
+                        Add additional overrides needed for stub compilation
+
+                        Previously, additional overriding methods needed to compile stubs from
+                        signature files were not included.
+
+                        This change includes them by setting `add-additional-overrides=yes` and
+                        regenerating the signature files from sources.
                         ------------------------------------------------------------------------
 
                         TESTROOT/api.txt:
@@ -1188,9 +1229,6 @@ class SignatureMigrateCommandTest :
 
     @Test
     fun `Migrate 5_0 file with multiple properties keeps initial step so headers stay isolated`() {
-        // TODO(b/319838410): Step 1 should preserve `add-additional-overrides=no` and Step 2
-        //  should migrate `add-additional-overrides` from `no` to `minimal` before Step 3 changes
-        //  `strip-java-lang-prefix`.
         checkFileMigration(
             signatureFile =
                 signature(
@@ -1212,7 +1250,7 @@ class SignatureMigrateCommandTest :
                         ------------------------------------------------------------------------
                         Migrate
 
-                        This change is the first in a series of 2 steps to migrate
+                        This change is the first in a series of 3 steps to migrate
                         these files to format `5.0:add-additional-overrides=minimal,strip-java-lang-prefix=always`.
 
                         This initial change reformats the files to be as close to the target
@@ -1226,6 +1264,30 @@ class SignatureMigrateCommandTest :
 
                         TESTROOT/api.txt:
                           // Signature format: 5.0
+                          // - add-additional-overrides=no
+                          // - strip-java-lang-prefix=legacy
+                          package test.pkg {
+                            public interface Test<T extends java.lang.Number> {
+                            }
+                          }
+
+                    Step 2: Change 'add-additional-overrides' from 'no' to 'minimal'
+                      Reformatting files
+                      Regenerate signature files from sources
+                      Committing changes
+                        ------------------------------------------------------------------------
+                        Add minimal additional overrides needed for stub compilation
+
+                        Previously, additional overriding methods needed to compile stubs from
+                        signature files were not included.
+
+                        This change includes only the strictly required overrides by setting
+                        `add-additional-overrides=minimal` and regenerating the signature files
+                        from sources.
+                        ------------------------------------------------------------------------
+
+                        TESTROOT/api.txt:
+                          // Signature format: 5.0
                           // - add-additional-overrides=minimal
                           // - strip-java-lang-prefix=legacy
                           package test.pkg {
@@ -1233,7 +1295,7 @@ class SignatureMigrateCommandTest :
                             }
                           }
 
-                    Step 2: Change 'strip-java-lang-prefix' from 'legacy' to 'always'
+                    Step 3: Change 'strip-java-lang-prefix' from 'legacy' to 'always'
                       Reformatting files
                       Committing changes
                         ------------------------------------------------------------------------
@@ -1271,19 +1333,18 @@ class SignatureMigrateCommandTest :
                 }
             """
                 .trimIndent()
-        // TODO(b/319838410): This should abort before touching `api.txt` because migrating
-        //  `add-additional-overrides` requires `--regenerate-command`.
-        val exception =
-            org.junit.Assert.assertThrows(IllegalStateException::class.java) {
-                commandTest {
-                    val apiFile = inputFile("api.txt", initialContents)
-                    args += "signature-migrate"
-                    args += "--initial-title" to "Migrate"
-                    args += "--format" to "6.0:style=java,add-additional-overrides=minimal"
-                    args += apiFile
-                }
-            }
-        assertEquals(true, exception.message?.contains("committing of 'Migrate'"))
+        commandTest {
+            val apiFile = inputFile("api.txt", initialContents)
+            args += "signature-migrate"
+            args += "--initial-title" to "Migrate"
+            args += "--format" to "6.0:style=java,add-additional-overrides=minimal"
+            args += apiFile
+
+            expectedStderr =
+                "Aborting: No --regenerate-command provided so cannot regenerate the files"
+
+            verify { assertEquals(initialContents, apiFile.readText()) }
+        }
     }
 }
 
