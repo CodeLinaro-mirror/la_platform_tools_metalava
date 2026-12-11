@@ -865,7 +865,7 @@ private constructor(
             memberReferenceFilter: FilterPredicate? = null,
             postSnapshotEmitFilter: FilterPredicate? = null,
             preFiltered: Boolean = true,
-            addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.NO,
+            addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.MINIMAL,
         ): Codebase {
             // Create a snapshot taker that will construct the snapshot. Pass in the
             // referenceVisitorFactory so it can create the reference visitor for use in creating

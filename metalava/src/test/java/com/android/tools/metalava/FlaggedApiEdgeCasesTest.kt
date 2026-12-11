@@ -7144,7 +7144,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
     /**
      * Verify that under `FileFormat.V2` (`add-additional-overrides=no` for signature output),
      * `CompatibilityCheck` still constructs its reverted snapshot with
-     * `add-additional-overrides=yes` so a required concrete override of an abstract superclass
+     * `add-additional-overrides=minimal` so a required concrete override of an abstract superclass
      * method and interface default method is restored rather than reported as `ChangedAbstract`.
      */
     @Test

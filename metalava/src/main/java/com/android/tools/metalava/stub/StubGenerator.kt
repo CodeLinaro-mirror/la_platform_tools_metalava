@@ -25,7 +25,6 @@ import com.android.tools.metalava.doc.ApiVersionLabelProvider
 import com.android.tools.metalava.doc.DocAnalyzer
 import com.android.tools.metalava.manifest.Manifest
 import com.android.tools.metalava.manifest.emptyManifest
-import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.CodebaseFragment
 import com.android.tools.metalava.model.MatchAllPredicate
@@ -219,7 +218,6 @@ internal class StubGenerator(
                     previouslyReleasedCodebase =
                         codebase.config.previouslyReleasedCodebaseProvider(),
                     memberReferenceFilter = filterReference,
-                    addAdditionalOverrides = AdditionalOverrides.YES,
                 )
         }
 

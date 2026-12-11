@@ -57,7 +57,6 @@ import com.android.tools.metalava.compatibility.CompatibilityCheck
 import com.android.tools.metalava.lint.ApiLint
 import com.android.tools.metalava.lint.FlaggedApiLint
 import com.android.tools.metalava.lint.MultiplatformLint
-import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.AnnotationManager
 import com.android.tools.metalava.model.ClassPathResolver
 import com.android.tools.metalava.model.Codebase
@@ -888,6 +887,9 @@ class Driver(
                     apiFilters = definitionFilters,
                 )
             }
+        // Rely on the default `AdditionalOverrides.MINIMAL` so required concrete overrides (such as
+        // concrete methods overriding both an abstract superclass method and an interface default
+        // method) are always restored for CompatibilityCheck regardless of signature format.
         return fragment
             .snapshotIncludingRevertedItems(
                 referenceVisitorFactory = { delegate ->
@@ -899,12 +901,6 @@ class Driver(
                 previouslyReleasedCodebase = codebase.config.previouslyReleasedCodebaseProvider(),
                 memberReferenceFilter = ApiSurfacePredicate.wholeCoreApi(apiSurface),
                 preFiltered = false,
-
-                // Always restore required concrete overrides (such as concrete methods overriding
-                // both an abstract superclass method and an interface default method) so
-                // CompatibilityCheck sees the concrete override rather than the abstract super
-                // method regardless of signature format.
-                addAdditionalOverrides = AdditionalOverrides.YES,
             )
             .codebase
     }

@@ -18,7 +18,6 @@ package com.android.tools.metalava.model.testsuite.flags
 
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.ANNOTATION_IN_ALL_STUBS
-import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.ArrayTypeItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.FilterPredicate
@@ -4784,7 +4783,6 @@ class CommonFlagTest : BaseModelTest() {
                         referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
                         includeDocumentation = false,
                         previouslyReleasedCodebase = previousCodebase,
-                        addAdditionalOverrides = AdditionalOverrides.MINIMAL,
                     )
 
                 val snapshotZzzBase = snapshot.assertClass("z.ZzzBase")
@@ -4923,7 +4921,6 @@ class CommonFlagTest : BaseModelTest() {
                         referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
                         includeDocumentation = false,
                         previouslyReleasedCodebase = previousCodebase,
-                        addAdditionalOverrides = AdditionalOverrides.MINIMAL,
                     )
 
                 val snapshotZzzBase = snapshot.assertClass("z.ZzzBase")
@@ -5034,7 +5031,6 @@ class CommonFlagTest : BaseModelTest() {
                         referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
                         includeDocumentation = false,
                         previouslyReleasedCodebase = previousCodebase,
-                        addAdditionalOverrides = AdditionalOverrides.MINIMAL,
                     )
 
                 val snapshotLateRef = snapshot.resolveClass("c.LateRef")!!

@@ -70,7 +70,7 @@ private constructor(
         memberReferenceFilter: FilterPredicate? = null,
         postSnapshotEmitFilter: FilterPredicate? = null,
         preFiltered: Boolean = true,
-        addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.NO,
+        addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.MINIMAL,
     ): CodebaseFragment {
         return LazyCodebaseFragment(
             {
