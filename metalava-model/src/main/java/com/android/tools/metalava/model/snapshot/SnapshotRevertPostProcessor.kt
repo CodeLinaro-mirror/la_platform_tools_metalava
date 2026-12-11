@@ -1206,6 +1206,70 @@ internal class SnapshotRevertPostProcessor(
     }
 
     /**
+     * Return `true` if [superMethod] in [snapshotCodebase] has an equivalent API signature to
+     * [item] for snapshot override elision in [referenceMask].
+     */
+    private fun isEquivalentSnapshotSuperMethod(
+        item: MethodItem,
+        superMethod: MethodItem,
+        referenceMask: Int,
+        substituteSuperTypeVariables: Boolean,
+    ): Boolean {
+        // Check class- and property-level deprecation against the original `superMethod` before
+        // `duplicate(item.containingClass)` reparents it onto `item`'s class (which would otherwise
+        // lose `superMethod.effectivelyDeprecated`).
+        if (superMethod.effectivelyDeprecated && !item.effectivelyDeprecated) {
+            return false
+        }
+
+        val effectiveSuperMethod =
+            if (
+                (substituteSuperTypeVariables ||
+                    synthesizedInheritedRevertMethods.containsKey(item) ||
+                    restoredSnapshotMethods.containsKey(item)) &&
+                    superMethod.containingClass.hasTypeVariablesInScope()
+            ) {
+                superMethod.duplicate(item.containingClass)
+            } else {
+                superMethod
+            }
+
+        // If `superMethod` reverted to a signature-loaded declaration whose `@Deprecated` flag was
+        // synthesized solely from its `@Deprecated` enclosing class (not repeated on the source
+        // method), clear that synthesized flag so `effectiveSuperModifiers` matches `superMethod`'s
+        // true source deprecation modifier (keeping `@Deprecated` subclass overrides elided while
+        // preventing explicitly `@Deprecated` overrides on non-deprecated subclasses from being
+        // falsely elided).
+        val effectiveSuperModifiers =
+            if (revertedSignatureSynthesizedDeprecatedMethods.containsKey(superMethod)) {
+                effectiveSuperMethod.modifiers.toMutable().apply { setDeprecated(false) }
+            } else {
+                effectiveSuperMethod.modifiers
+            }
+
+        val checkNullability =
+            substituteSuperTypeVariables || restoredSnapshotMethods.containsKey(item)
+        if (
+            !MethodItem.sameSignature(
+                item,
+                effectiveSuperMethod,
+                compareErasedTypes = addAdditionalOverrides.compareErasedTypes,
+                superModifiers = effectiveSuperModifiers,
+            ) || (checkNullability && !hasMatchingNullabilityTypes(item, effectiveSuperMethod))
+        ) {
+            return false
+        }
+
+        val oldMethod = nonSynthesizedRevertedMethods[item]
+        return oldMethod == null ||
+            !hasMatchingSuperMethodInPreviousRelease(
+                oldMethod = oldMethod,
+                ancestorQualifiedName = superMethod.containingClass.qualifiedName,
+                referenceMask = referenceMask,
+            )
+    }
+
+    /**
      * Recursively search [current]'s super methods in [snapshotCodebase] for a method matching
      * [referenceMask] and [MethodItem.sameSignature], tracking [visited] super methods to guard
      * against mixed-flag hierarchy inversion cycles and avoid redundant diamond walks.
@@ -1220,65 +1284,15 @@ internal class SnapshotRevertPostProcessor(
         for (superMethod in current.superMethods()) {
             if (!visited.add(superMethod)) continue
             if (superMethod.selectedApi.itemApiVariants.bits and referenceMask != 0) {
-                // Check class- and property-level deprecation against the original `superMethod`
-                // before `duplicate(item.containingClass())` reparents it onto `item`'s class
-                // (which would otherwise lose `superMethod.effectivelyDeprecated`).
-                if (!(superMethod.effectivelyDeprecated && !item.effectivelyDeprecated)) {
-                    val effectiveSuperMethod =
-                        if (
-                            (substituteSuperTypeVariables ||
-                                synthesizedInheritedRevertMethods.containsKey(item) ||
-                                restoredSnapshotMethods.containsKey(item)) &&
-                                superMethod.containingClass.hasTypeVariablesInScope()
-                        ) {
-                            superMethod.duplicate(item.containingClass)
-                        } else {
-                            superMethod
-                        }
-
-                    // If `superMethod` reverted to a signature-loaded declaration whose
-                    // `@Deprecated` flag was synthesized solely from its `@Deprecated` enclosing
-                    // class (not repeated on the source method), clear that synthesized flag so
-                    // `effectiveSuperModifiers` matches `superMethod`'s true source deprecation
-                    // modifier (keeping `@Deprecated` subclass overrides elided while preventing
-                    // explicitly `@Deprecated` overrides on non-deprecated subclasses from being
-                    // falsely elided).
-                    val effectiveSuperModifiers =
-                        if (
-                            revertedSignatureSynthesizedDeprecatedMethods.containsKey(superMethod)
-                        ) {
-                            effectiveSuperMethod.modifiers.toMutable().apply {
-                                setDeprecated(false)
-                            }
-                        } else {
-                            effectiveSuperMethod.modifiers
-                        }
-
-                    val checkNullability =
-                        substituteSuperTypeVariables || restoredSnapshotMethods.containsKey(item)
-                    if (
-                        MethodItem.sameSignature(
-                            item,
-                            effectiveSuperMethod,
-                            compareErasedTypes = addAdditionalOverrides.compareErasedTypes,
-                            superModifiers = effectiveSuperModifiers,
-                        ) &&
-                            (!checkNullability ||
-                                hasMatchingNullabilityTypes(item, effectiveSuperMethod))
-                    ) {
-                        val oldMethod = nonSynthesizedRevertedMethods[item]
-                        if (
-                            oldMethod == null ||
-                                !hasMatchingSuperMethodInPreviousRelease(
-                                    oldMethod = oldMethod,
-                                    ancestorQualifiedName =
-                                        superMethod.containingClass.qualifiedName,
-                                    referenceMask = referenceMask,
-                                )
-                        ) {
-                            return superMethod
-                        }
-                    }
+                if (
+                    isEquivalentSnapshotSuperMethod(
+                        item = item,
+                        superMethod = superMethod,
+                        referenceMask = referenceMask,
+                        substituteSuperTypeVariables = substituteSuperTypeVariables,
+                    )
+                ) {
+                    return superMethod
                 }
                 if (item.modifiers.isAbstract && !superMethod.modifiers.isAbstract) {
                     continue
