@@ -3090,4 +3090,60 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
         )
     }
+
+    @Test
+    fun `Dont require @FlaggedApi on base-surface method emitted into SystemApi delta via superClassApiVariants`() {
+        checkFlaggedApiLint(
+            apiSurface = KnownApiSurface.SYSTEM,
+            expectedIssues = "",
+            apiLint =
+                """
+                    // Signature format: 5.0
+                    // - add-additional-overrides=minimal
+                    package android.foobar {
+                      public class PublicChild extends android.foobar.SystemAbstractBase {
+                        ctor public PublicChild();
+                      }
+                      public abstract class SystemAbstractBase {
+                        ctor public SystemAbstractBase();
+                        method public abstract String toString();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public abstract class SystemAbstractBase {
+                                public SystemAbstractBase() {}
+                                @Override
+                                public abstract String toString();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicChild extends SystemAbstractBase {
+                                public PublicChild() {}
+                                // Base-surface method emitted into the `system` delta via
+                                // `superClassApiVariants`; must not require `@FlaggedApi` in the
+                                // `system` pass even though absent from the prior signature file.
+                                @Override
+                                public String toString() { return ""; }
+                            }
+                        """
+                    ),
+                ),
+            extraArguments =
+                errorIssues(ApiLintIssues.UNFLAGGED_API) +
+                    arrayOf("--format-defaults", "add-additional-overrides=minimal"),
+        )
+    }
 }
