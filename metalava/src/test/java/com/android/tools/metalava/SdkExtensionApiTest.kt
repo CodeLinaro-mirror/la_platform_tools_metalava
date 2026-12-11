@@ -458,9 +458,9 @@ class SdkExtensionApiTest : DriverTest() {
                 """,
             expectedIssues =
                 """
-                    src/test/pkg/Foo.java:9: error: Invalid @SdkExtensionApi value 32: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/Foo.java:12: error: @SdkExtensionApi must reference a symbolic constant from android.os.Build.VERSION_CODES or android.os.ext.SdkExtensions, not a literal [InvalidSdkExtensionApi]
-                    src/test/pkg/Foo.java:15: error: Invalid @SdkExtensionApi value 29: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:9: error: Invalid @SdkExtensionApi value 32: must be a major Android SDK level >= 30 and < 10000 (excluding 32), SdkExtensions.AD_SERVICES, or SdkExtensionApi.FLAG_GUARDED [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:12: error: @SdkExtensionApi must reference a symbolic constant from android.os.Build.VERSION_CODES, android.os.ext.SdkExtensions, or android.annotation.SdkExtensionApi, not a literal [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:15: error: Invalid @SdkExtensionApi value 29: must be a major Android SDK level >= 30 and < 10000 (excluding 32), SdkExtensions.AD_SERVICES, or SdkExtensionApi.FLAG_GUARDED [InvalidSdkExtensionApi]
                 """,
             sourceFiles =
                 arrayOf(
@@ -498,8 +498,8 @@ class SdkExtensionApiTest : DriverTest() {
             apiLint = "",
             expectedIssues =
                 """
-                    src/test/pkg/Foo.java:9: error: Invalid @SdkExtensionApi value 10000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/Foo.java:12: error: Invalid @SdkExtensionApi value 3600001: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:9: error: Invalid @SdkExtensionApi value 10000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), SdkExtensions.AD_SERVICES, or SdkExtensionApi.FLAG_GUARDED [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:12: error: Invalid @SdkExtensionApi value 3600001: must be a major Android SDK level >= 30 and < 10000 (excluding 32), SdkExtensions.AD_SERVICES, or SdkExtensionApi.FLAG_GUARDED [InvalidSdkExtensionApi]
                 """,
             sourceFiles =
                 arrayOf(
@@ -577,19 +577,7 @@ class SdkExtensionApiTest : DriverTest() {
         check(
             extraArguments = arrayOf(ARG_STUB_PACKAGES, "test.pkg*"),
             apiLint = "",
-            // TODO(b/507875039): Allow @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) when
-            //  guarded by @FlaggedApi on the item or an enclosing class, including inside a
-            //  concrete dessert-floor enclosing class.
-            expectedIssues =
-                """
-                    src/test/pkg/ExistingDessertClass.java:12: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/ExistingDessertClass.java:16: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/FlagGuardedClass.java:7: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/FlagGuardedClass.java:11: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/FlagGuardedClass.java:18: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/FlaggedMembers.java:10: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/FlaggedMembers.java:14: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                """,
+            expectedIssues = "",
             sourceFiles =
                 arrayOf(
                     java(
@@ -700,18 +688,15 @@ class SdkExtensionApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/507875039): Report that @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED)
-            //  requires @FlaggedApi, and include a cleanup hint with the previously released floor
-            //  when the item already has a concrete floor in the previously released API.
             expectedIssues =
                 """
-                    src/test/pkg/Foo.java:8: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/Foo.java:11: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/Foo.java:14: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/Foo.java:17: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/Foo.java:20: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/PreviouslyReleasedExtensionClass.java:10: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/UnflaggedClass.java:5: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:8: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.Foo.newUnflaggedMethod() requires @FlaggedApi on the item or an enclosing class [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:11: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.Foo.previouslyReleasedMethod() requires @FlaggedApi on the item or an enclosing class; this API was previously released with @SdkExtensionApi(34), so replace SdkExtensionApi.FLAG_GUARDED with the corresponding android.os.Build.VERSION_CODES constant [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:14: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.Foo.previouslyReleasedAdServicesMethod() requires @FlaggedApi on the item or an enclosing class; this API was previously released with @SdkExtensionApi(1000000), so replace SdkExtensionApi.FLAG_GUARDED with SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:17: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.Foo.previouslyReleasedFlagGuardedMethod() requires @FlaggedApi on the item or an enclosing class [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:20: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.Foo.previouslyReleasedUnannotatedMethod() requires @FlaggedApi on the item or an enclosing class [InvalidSdkExtensionApi]
+                    src/test/pkg/PreviouslyReleasedExtensionClass.java:10: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.PreviouslyReleasedExtensionClass.inheritedFloorMethod() requires @FlaggedApi on the item or an enclosing class; this API was previously released with @SdkExtensionApi(33), so replace SdkExtensionApi.FLAG_GUARDED with the corresponding android.os.Build.VERSION_CODES constant [InvalidSdkExtensionApi]
+                    src/test/pkg/UnflaggedClass.java:5: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on class test.pkg.UnflaggedClass requires @FlaggedApi on the item or an enclosing class [InvalidSdkExtensionApi]
                 """,
             sourceFiles =
                 arrayOf(
@@ -817,18 +802,14 @@ class SdkExtensionApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/507875039): Reject direct, enclosing-class, and invalidated override
-            //  @RemovedFromApi @FlaggedApi annotations as missing an addition @FlaggedApi, while
-            //  still allowing finalized @FlaggedApi during the post-finalization drift window.
             expectedIssues =
                 """
                     src/test/pkg/Foo.java:11: warning: @FlaggedApi flag test.pkg.kept_removed_flag is not exported (ErrorWhenNew) [UnexportedFlaggedApi]
-                    src/test/pkg/Foo.java:12: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:12: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.Foo.removalFlaggedMethod() requires @FlaggedApi on the item or an enclosing class; this API was previously released with @SdkExtensionApi(34), so replace SdkExtensionApi.FLAG_GUARDED with the corresponding android.os.Build.VERSION_CODES constant [InvalidSdkExtensionApi]
                     src/test/pkg/Foo.java:15: warning: @FlaggedApi flag test.pkg.finalized_flag is not exported (ErrorWhenNew) [UnexportedFlaggedApi]
-                    src/test/pkg/Foo.java:16: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
                     src/test/pkg/RemovalFlaggedClass.java:8: warning: @FlaggedApi flag test.pkg.kept_removed_flag is not exported (ErrorWhenNew) [UnexportedFlaggedApi]
-                    src/test/pkg/RemovalFlaggedClass.java:12: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/Sub.java:13: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
+                    src/test/pkg/RemovalFlaggedClass.java:12: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.RemovalFlaggedClass.memberInRemovalFlaggedClass() requires @FlaggedApi on the item or an enclosing class; this API was previously released with @SdkExtensionApi(34), so replace SdkExtensionApi.FLAG_GUARDED with the corresponding android.os.Build.VERSION_CODES constant [InvalidSdkExtensionApi]
+                    src/test/pkg/Sub.java:13: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.Sub.activeMethod() requires @FlaggedApi on the item or an enclosing class; this API was previously released with @SdkExtensionApi(34), so replace SdkExtensionApi.FLAG_GUARDED with the corresponding android.os.Build.VERSION_CODES constant [InvalidSdkExtensionApi]
                     src/test/pkg/Sub.java:14: error: Attempting to remove method test.pkg.Sub.activeMethod() which overrides method test.pkg.Base.activeMethod() which is already part of the API [HidingApiMethodOverride]
                 """,
             sourceFiles =
@@ -937,9 +918,12 @@ class SdkExtensionApiTest : DriverTest() {
                       }
                     }
                 """,
-            // TODO(b/507875039): Stop suppressing InvalidSdkExtensionApi on effectively deprecated
-            //  items in FilteringReporter so unflagged FLAG_GUARDED is still reported here.
-            expectedIssues = "",
+            expectedIssues =
+                """
+                    src/test/pkg/DeprecatedOuter.java:10: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.DeprecatedOuter.memberInDeprecatedClass() requires @FlaggedApi on the item or an enclosing class [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:10: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.Foo.newDeprecatedMethod() requires @FlaggedApi on the item or an enclosing class [InvalidSdkExtensionApi]
+                    src/test/pkg/Foo.java:15: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.Foo.previouslyReleasedDeprecatedMethod() requires @FlaggedApi on the item or an enclosing class; this API was previously released with @SdkExtensionApi(34), so replace SdkExtensionApi.FLAG_GUARDED with the corresponding android.os.Build.VERSION_CODES constant [InvalidSdkExtensionApi]
+                """,
             sourceFiles =
                 arrayOf(
                     java(
@@ -989,12 +973,12 @@ class SdkExtensionApiTest : DriverTest() {
         check(
             extraArguments = arrayOf(ARG_STUB_PACKAGES, "test.pkg*"),
             apiLint = "",
-            // TODO(b/507875039): Reject mixing AD_SERVICES with FLAG_GUARDED, and reject
-            //  concrete floors on members/nested classes inside a FLAG_GUARDED enclosing class.
             expectedIssues =
                 """
-                    src/test/pkg/AdServicesOuter.java:12: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
-                    src/test/pkg/FlagGuardedOuter.java:9: error: Invalid @SdkExtensionApi value 1000000000: must be a major Android SDK level >= 30 and < 10000 (excluding 32), or SdkExtensions.AD_SERVICES [InvalidSdkExtensionApi]
+                    src/test/pkg/AdServicesOuter.java:12: error: @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on method test.pkg.AdServicesOuter.mixedWithAdServices() conflicts with @SdkExtensionApi(1000000) on enclosing class test.pkg.AdServicesOuter: cannot mix AD_SERVICES and dessert extension floors [InvalidSdkExtensionApi]
+                    src/test/pkg/FlagGuardedOuter.java:13: error: @SdkExtensionApi(34) on method test.pkg.FlagGuardedOuter.concreteInFlagGuardedClass() cannot be lower than @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on enclosing class test.pkg.FlagGuardedOuter [InvalidSdkExtensionApi]
+                    src/test/pkg/FlagGuardedOuter.java:16: error: @SdkExtensionApi(1000000) on method test.pkg.FlagGuardedOuter.adServicesInFlagGuardedClass() conflicts with @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on enclosing class test.pkg.FlagGuardedOuter: cannot mix AD_SERVICES and dessert extension floors [InvalidSdkExtensionApi]
+                    src/test/pkg/FlagGuardedOuter.java:19: error: @SdkExtensionApi(34) on class test.pkg.FlagGuardedOuter.ConcreteNestedInFlagGuardedClass cannot be lower than @SdkExtensionApi(SdkExtensionApi.FLAG_GUARDED) on enclosing class test.pkg.FlagGuardedOuter [InvalidSdkExtensionApi]
                 """,
             sourceFiles =
                 arrayOf(

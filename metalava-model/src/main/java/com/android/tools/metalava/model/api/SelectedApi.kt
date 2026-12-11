@@ -404,6 +404,30 @@ sealed class SelectedApi {
     }
 
     /**
+     * Find the non-removal `@FlaggedApi` annotation directly guarding [item], ignoring annotations
+     * that gate removal ([hasRemovedAnnotation]) or were invalidated ([ignoreOwnFlaggedApi]).
+     */
+    fun findDirectAdditionFlaggedApi(item: SelectableItem): AnnotationItem? =
+        if (!hasRemovedAnnotation() && !ignoreOwnFlaggedApi) {
+            findDirectFlaggedApi(item)
+        } else {
+            null
+        }
+
+    /**
+     * Find the effective non-removal `@FlaggedApi` annotation guarding [item], either directly via
+     * [findDirectAdditionFlaggedApi] or inherited from the nearest compatible visible enclosing
+     * class via [findInheritedEnclosingFlaggedApi].
+     */
+    fun findEffectiveAdditionFlaggedApi(item: SelectableItem): AnnotationItem? {
+        findDirectAdditionFlaggedApi(item)?.let {
+            return it
+        }
+        val isRemoved = itemApiVariants.isNotEmpty() && itemApiVariants.isHiddenOrRemoved()
+        return findInheritedEnclosingFlaggedApi(item, isRemoved)
+    }
+
+    /**
      * Find any `@FlaggedApi` annotation directly on [target] (or on its exposed backing field when
      * [target] is a Kotlin [PropertyItem] annotated with `@field:FlaggedApi`).
      */
