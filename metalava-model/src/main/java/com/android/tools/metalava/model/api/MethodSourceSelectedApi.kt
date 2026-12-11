@@ -40,6 +40,9 @@ internal class MethodSourceSelectedApi(
 
     override var elidableApiVariants = ApiVariantSet.EMPTY
 
+    override val superClassApiVariants: ApiVariantSet
+        get() = rawSuperClassApiVariants
+
     override fun itemSpecificInitialization() {
         // Record components are not separately selectable so need special initialization.
         if (item.isRecordComponentGetter) {
@@ -340,18 +343,25 @@ internal class MethodSourceSelectedApi(
     }
 
     /**
-     * Compute which [ApiVariant]s this method is an elidable override in.
+     * Compute which [ApiVariant]s this method is an elidable override in, along with any
+     * wider-surface delta [superClassApiVariants] where the override is required because it was
+     * elided in its own surface.
      *
      * Preconditions:
      * - [itemApiVariants] must be initialized.
      */
     private fun computeElidableApiVariants() {
-        elidableApiVariants =
+        val elision =
             computeMethodOverrideElision(
                 item = item,
                 apiSurfaces = selectedApiUpdater.apiSurfaces,
                 itemApiVariants = rawItemApiVariants,
                 additionalOverrides = selectedApiUpdater.addAdditionalOverrides,
             )
+        elidableApiVariants = elision.elidableApiVariants
+        if (elision.deltaRequiredVariants.isNotEmpty()) {
+            rawSuperClassApiVariants += elision.deltaRequiredVariants
+            parent.propagateFromChild(elision.deltaRequiredVariants)
+        }
     }
 }

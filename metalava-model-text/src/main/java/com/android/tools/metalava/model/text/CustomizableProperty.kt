@@ -219,15 +219,27 @@ private constructor(
 
         // The following values must be in alphabetical order.
 
-        /** add-additional-overrides=[no|yes] */
+        /** add-additional-overrides=[no|yes|minimal] */
         val ADD_ADDITIONAL_OVERRIDES by
             enumProperty<AdditionalOverrides>(
                 defaultable = true,
                 defaultValue = AdditionalOverrides.NO,
                 help =
                     """
-                        If `yes` then add additional overrides into the signature file that are
-                        needed in order to create compilable stubs from the signature file.
+                        Specifies which additional method overrides are included in the signature
+                        file in order to create compilable stubs from the signature file. The
+                        default is `no`.
+
+                        `no` - do not add additional overrides solely for stub compilation.
+
+                        `yes` - legacy mode that adds additional overrides needed to compile stubs,
+                        including some overrides that are not strictly required (such as
+                        `java.lang.Object` methods on classes implementing interfaces, single
+                        `default` interface method overrides on non-subclassable classes, and
+                        interface overrides of multiple `abstract` super methods).
+
+                        `minimal` - adds only the additional overrides strictly needed to compile
+                        stubs and their reverse dependencies.
                     """,
             )
 

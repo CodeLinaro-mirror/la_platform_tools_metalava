@@ -107,8 +107,16 @@ Usage: metalava help signature-file-formats
 
   The supported properties are:
 
-  * `add-additional-overrides = no|yes` - If `yes` then add additional overrides into the signature file that are needed
-    in order to create compilable stubs from the signature file.
+  * `add-additional-overrides = no|yes|minimal` - Specifies which additional method overrides are included in the
+    signature file in order to create compilable stubs from the signature file. The default is `no`.
+
+    `no` - do not add additional overrides solely for stub compilation.
+
+    `yes` - legacy mode that adds additional overrides needed to compile stubs, including some overrides that are not
+    strictly required (such as `java.lang.Object` methods on classes implementing interfaces, single `default` interface
+    method overrides on non-subclassable classes, and interface overrides of multiple `abstract` super methods).
+
+    `minimal` - adds only the additional overrides strictly needed to compile stubs and their reverse dependencies.
 
   * `include-default-parameter-values = yes|no` - If `no` then the signature file will not include any information about
     default parameter values. If `yes` then it will use the pseudo modifier `optional` to indicate a parameter that has
@@ -289,7 +297,9 @@ Usage: metalava help signature-file-formats
         val boldCode = TerminalStyle(foreground = TerminalColor.CYAN, bold = true)
         assertTrue(
             "Expected bold property term in --color help, got:\n$styled",
-            styled.contains(stylingTerminal.style(boldCode, "`add-additional-overrides = no|yes`")),
+            styled.contains(
+                stylingTerminal.style(boldCode, "`add-additional-overrides = no|yes|minimal`")
+            ),
         )
         assertTrue(
             "Expected bold version term in --color help, got:\n$styled",

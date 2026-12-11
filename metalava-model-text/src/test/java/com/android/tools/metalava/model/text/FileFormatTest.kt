@@ -16,7 +16,9 @@
 
 package com.android.tools.metalava.model.text
 
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.StripJavaLangPrefix
+import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_DEFAULT_PARAMETER_VALUES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_TYPE_USE_ANNOTATIONS
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.KOTLIN_NAME_TYPE_ORDER
@@ -1064,5 +1066,67 @@ class FileFormatTest {
         } finally {
             executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun `Check header and specifier with add-additional-overrides values`() {
+        headerAndSpecifierTest(
+            header =
+                """
+                    // Signature format: 5.0
+                    // - add-additional-overrides=minimal
+
+                """,
+            specifier = "5.0:add-additional-overrides=minimal",
+            format =
+                FileFormat.V5.buildCopy {
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.MINIMAL
+                },
+        )
+        headerAndSpecifierTest(
+            header =
+                """
+                    // Signature format: 6.0
+                    // - add-additional-overrides=minimal
+
+                """,
+            specifier = "6.0:add-additional-overrides=minimal",
+            format =
+                FileFormat.V6.buildCopy {
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.MINIMAL
+                },
+        )
+        headerAndSpecifierTest(
+            header =
+                """
+                    // Signature format: 6.0
+                    // - add-additional-overrides=no
+
+                """,
+            specifier = "6.0:add-additional-overrides=no",
+            format =
+                FileFormat.V6.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.NO },
+        )
+    }
+
+    @Test
+    fun `Check parseDefaults with add-additional-overrides=minimal`() {
+        val defaults = FileFormat.parseDefaults("add-additional-overrides=minimal")
+        val format = FileFormat.V5.copy(formatDefaults = defaults)
+        assertEquals(AdditionalOverrides.MINIMAL, format[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals("// Signature format: 5.0\n", format.header())
+        assertEquals("5.0", format.specifier())
+    }
+
+    @Test
+    fun `Check invalid add-additional-overrides value`() {
+        val e =
+            assertThrows(ApiParseException::class.java) {
+                FileFormat.parseSpecifier("5.0:add-additional-overrides=invalid")
+            }
+        assertEquals(
+            "unexpected value for add-additional-overrides, found 'invalid', expected one of 'no', 'yes' or 'minimal'",
+            e.message,
+        )
     }
 }

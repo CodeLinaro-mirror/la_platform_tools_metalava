@@ -471,6 +471,28 @@ class SignatureFormatOptionsTest :
     }
 
     @Test
+    fun `--format with no properties and --format-defaults add-additional-overrides=minimal`() {
+        runTest("--format", "4.0", "--format-defaults", "add-additional-overrides=minimal") {
+            assertEquals(
+                AdditionalOverrides.MINIMAL,
+                options.compute().fileFormat[ADD_ADDITIONAL_OVERRIDES]
+            )
+        }
+    }
+
+    @Test
+    fun `--format specifier with add-additional-overrides=minimal`() {
+        runTest("--format", "6.0:add-additional-overrides=minimal") {
+            assertEquals(
+                FileFormat.V6.buildCopy {
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.MINIMAL
+                },
+                options.compute().fileFormat,
+            )
+        }
+    }
+
+    @Test
     fun `defaultFileFormat null prefers --format over fallback`() {
         runTest(
             "--format",

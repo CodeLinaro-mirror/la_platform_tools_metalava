@@ -28,8 +28,30 @@ enum class AdditionalOverrides {
      */
     NO,
 
-    /** Retain additional overrides needed to compile stubs and their reverse dependencies. */
+    /**
+     * Legacy mode that retains additional overrides needed to compile stubs and their reverse
+     * dependencies, including some overrides that are not strictly required (such as
+     * `java.lang.Object` methods on classes implementing interfaces, single interface `default`
+     * method overrides on non-subclassable classes, and interface overrides of multiple `abstract`
+     * super methods).
+     */
     YES,
+
+    /**
+     * Retain only the additional overrides strictly needed to compile stubs and their reverse
+     * dependencies.
+     *
+     * Compared to [YES], this elides:
+     * - concrete overrides of `java.lang.Object` methods (`equals`, `hashCode`, `toString`) when no
+     *   visible abstract superclass re-abstracts them, even if an implemented interface also
+     *   declares them,
+     * - concrete overrides of a single visible interface `default` method on non-subclassable
+     *   (`final`, `enum`, or `record`) classes,
+     * - interface methods inheriting only `abstract` superinterface methods (no JLS §9.4.1.3
+     *   `default` conflict), and
+     * - overrides that would only be required by super methods outside the target API surface.
+     */
+    MINIMAL,
     ;
 
     /**
