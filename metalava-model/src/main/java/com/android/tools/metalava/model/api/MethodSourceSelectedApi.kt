@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.model.api
 
-import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.MethodItem
@@ -27,6 +26,7 @@ import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.api.surface.ApiVariant
 import com.android.tools.metalava.model.api.surface.ApiVariantSet
 import com.android.tools.metalava.model.api.surface.ApiVariantType
+import com.android.tools.metalava.model.computeMethodOverrideElision
 import com.android.tools.metalava.model.visitors.ApiType
 
 /**
@@ -342,109 +342,16 @@ internal class MethodSourceSelectedApi(
     /**
      * Compute which [ApiVariant]s this method is an elidable override in.
      *
-     * A method is an elidable override in an [ApiVariant] if an ancestor method with the same
-     * functional signature is already present in the reference API of that variant, meaning this
-     * override does not introduce new API surface and does not need to be emitted in signature
-     * files.
-     *
      * Preconditions:
-     * - [itemApiVariants] must be initialized and non-empty.
-     * - If [SelectedApiUpdater.addAdditionalOverrides] is [AdditionalOverrides.YES] and this method
-     *   is required for text stubs (via [MethodItem.isRequiredOverridingMethodForTextStub]), it
-     *   cannot be elided in any variant.
+     * - [itemApiVariants] must be initialized.
      */
     private fun computeElidableApiVariants() {
-        if (
-            selectedApiUpdater.addAdditionalOverrides == AdditionalOverrides.YES &&
-                item.isRequiredOverridingMethodForTextStub()
-        ) {
-            return
-        }
-
-        val elidableVariants = buildList {
-            for (variant in selectedApiUpdater.apiSurfaces.variants) {
-                if (variant.type != ApiVariantType.CORE && variant.type != ApiVariantType.REMOVED) {
-                    continue
-                }
-
-                val referenceMask = variant.referenceMask()
-                val duplicateSuper = findDuplicateSuperMethod(item, item, referenceMask) ?: continue
-
-                // For a REMOVED variant, this method is only an elidable override if this method
-                // or the duplicate super method has a removed variant in itemApiVariants (rather
-                // than merely hasRemovedAnnotation(), which is also true for unfinalized flagged
-                // removals that remain in the core API). If neither has a removed variant, the
-                // override is purely in the core API and not part of the removed API.
-                if (variant.type == ApiVariantType.REMOVED) {
-                    val allRemoved = ApiVariantSet.ALL_REMOVED
-                    if (
-                        !rawItemApiVariants.containsAny(allRemoved) &&
-                            !duplicateSuper.selectedApi.itemApiVariants.containsAny(allRemoved)
-                    ) {
-                        continue
-                    }
-                }
-
-                add(variant)
-            }
-        }
-
-        if (elidableVariants.isNotEmpty()) {
-            elidableApiVariants = selectedApiUpdater.apiSurfaces.createVariantSet(elidableVariants)
-        }
-    }
-
-    /**
-     * Recursively checks if this method has a duplicate super method in the reference API.
-     *
-     * Traverses the super method hierarchy starting from [current]. If an ancestor method belongs
-     * to the reference API (matching [referenceMask]), we check if its signature matches [item] via
-     * [MethodItem.sameSignature]. If it matches, [item] is elidable.
-     *
-     * If [item] is abstract and the super method is concrete, [item] is explicitly re-abstracting a
-     * concrete method. We stop traversing that branch because finding an earlier abstract ancestor
-     * (e.g. in an interface) should not cause [item] to be elided.
-     *
-     * If the super method is not in the reference API or does not match, we recursively search its
-     * super methods.
-     */
-    private fun findDuplicateSuperMethod(
-        item: MethodItem,
-        current: MethodItem,
-        referenceMask: Int,
-    ): MethodItem? {
-        val superMethods = current.superMethods()
-        for (superMethod in superMethods) {
-            // Check if this super method is included in the reference API.
-            if (superMethod.selectedApi.itemApiVariants.bits and referenceMask != 0) {
-                // If it is in the API and has the exact same signature, we found a duplicate
-                // super method that allows this item to be elided.
-                if (
-                    MethodItem.sameSignature(
-                        item,
-                        superMethod,
-                        compareErasedTypes =
-                            selectedApiUpdater.addAdditionalOverrides.compareErasedTypes,
-                    )
-                ) {
-                    return superMethod
-                }
-                // If item is abstract and this included super method is concrete, item is
-                // explicitly re-abstracting a concrete method. Do not search further up this
-                // inheritance path because finding an abstract ancestor (e.g. in a grandparent
-                // interface) would incorrectly cause item to be elided.
-                if (item.modifiers.isAbstract && !superMethod.modifiers.isAbstract) {
-                    continue
-                }
-            }
-            // If the super method is not in the API (e.g. from an inaccessible class or interface),
-            // or if it did not match, recursively search its super methods for an ancestor in the
-            // API.
-            val found = findDuplicateSuperMethod(item, superMethod, referenceMask)
-            if (found != null) {
-                return found
-            }
-        }
-        return null
+        elidableApiVariants =
+            computeMethodOverrideElision(
+                item = item,
+                apiSurfaces = selectedApiUpdater.apiSurfaces,
+                itemApiVariants = rawItemApiVariants,
+                additionalOverrides = selectedApiUpdater.addAdditionalOverrides,
+            )
     }
 }

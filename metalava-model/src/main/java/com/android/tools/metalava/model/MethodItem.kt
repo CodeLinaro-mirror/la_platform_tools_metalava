@@ -605,43 +605,6 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
     }
 
     /**
-     * Filter [superInterfaceMethods] to the leaf interface method of each unique superinterface
-     * hierarchy, falling back to [superInterfaceMethods] if every candidate participates in a
-     * mutual superinterface cycle.
-     */
-    private fun getUniqueSuperInterfaceMethods(
-        superInterfaceMethods: List<MethodItem>,
-    ): List<MethodItem> {
-        val visitCountMap = mutableMapOf<ClassItem, Int>()
-
-        // Perform cycle-safe BFS on all super interfaces of each super interface method's
-        // containing interface to determine the leaf interface of each unique hierarchy.
-        superInterfaceMethods.forEach {
-            val superInterface = it.containingClass
-            val visited = hashSetOf(superInterface)
-            val queue = ArrayDeque<ClassItem>()
-            queue.add(superInterface)
-            while (queue.isNotEmpty()) {
-                val s = queue.removeFirst()
-                visitCountMap[s] = visitCountMap.getOrDefault(s, 0) + 1
-                for (interfaceType in s.interfaceTypes) {
-                    val cls = interfaceType.resolveClass(codebase) ?: continue
-                    if (visited.add(cls)) {
-                        queue.add(cls)
-                    }
-                }
-            }
-        }
-
-        // If visit count is greater than 1, it means the interface is within the hierarchy of
-        // another method, thus filter out. Fall back to `superInterfaceMethods` if a mutual cycle
-        // gives every candidate a visit count > 1.
-        return superInterfaceMethods
-            .filter { visitCountMap[it.containingClass]!! == 1 }
-            .ifEmpty { superInterfaceMethods }
-    }
-
-    /**
      * Determines if the method needs to be added to the signature file in order to prevent errors
      * when compiling the stubs or the reverse dependencies of the stubs.
      *
