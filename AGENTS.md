@@ -86,6 +86,21 @@ Further background and tips can be found at `go/metalava-hints-and-tips`.
   `<module>/src/main/resources/META-INF/metalava/issues/<IssueName>.md`, regenerated `docs/issues/`
   files (`./gradlew generateIssueDocs`), and an updated `IssuesCommandTest` table.
 
+## Signature Reading Thread Safety and Memory Hygiene
+
+- **Follow the `signature-reader-concurrency` skill**: Whenever modifying code in the signature
+  reading runtime closure (`metalava-api-model`, `metalava-model-text`, `metalava-model`, or
+  `metalava-reporter`), read and follow `.agents/skills/signature-reader-concurrency/SKILL.md`.
+- **Keep independent parses and streams thread-safe**: Concurrent calls to `SignatureReader` /
+  `ApiFile` and parallel worker-pool processing of distinct streamed `ApiClass` instances must
+  never race on unsynchronized static/companion state, `LazyThreadSafetyMode.NONE`, `lateinit var`
+  caches on shared objects, transient cache sentinels, or `<clinit>` initialization cycles.
+- **Prevent memory leaks in long-lived JVMs**: Never store `Codebase`-specific data (`Codebase`,
+  `Item`, `AnnotationItem`, `AnnotationInfo`, `AnnotationContext`, `ClassResolver`, `Reporter`, or
+  closures capturing them) in static or singleton caches, keep static caches keyed by input
+  identifiers bounded, and allocate fresh per-parse collaborators (`Codebase.Config`,
+  `AnnotationManager`, parsers, reporters).
+
 ## Documentation and Comments
 
 - **KDoc required on declarations**: All new or modified classes, interfaces, objects, methods,
