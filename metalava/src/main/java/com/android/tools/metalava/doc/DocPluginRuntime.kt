@@ -17,6 +17,7 @@
 package com.android.tools.metalava.doc
 
 import com.android.tools.metalava.ARG_DOC_PLUGIN_OPTION
+import com.android.tools.metalava.CUR_DEVELOPMENT_SDK
 import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
 import com.android.tools.metalava.api.docplugin.AnnotationDocSession
 import com.android.tools.metalava.api.docplugin.DocLookupContext
@@ -453,7 +454,7 @@ private class DocLookupContextImpl(
 
     companion object {
         /** Placeholder [ApiVersion] used by Metalava for unfinalized APIs. */
-        private val UNFINALIZED_API_VERSION = ApiVersion.fromLevel(10000)
+        private val UNFINALIZED_API_VERSION = ApiVersion.fromLevel(CUR_DEVELOPMENT_SDK)
 
         /**
          * Formats block tag lines for placement inside an `@if (...) { ... }` block, prefixing

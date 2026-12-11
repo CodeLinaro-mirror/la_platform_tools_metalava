@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.apilevels
 
+import com.android.tools.metalava.CUR_DEVELOPMENT_SDK
 import com.android.tools.metalava.apilevels.ApiGenerator.SdkExtensionsArguments
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
@@ -150,7 +151,9 @@ internal fun createGenerateApiHistoryConfig(
             // 1. The version used for the current codebase.
             // 2. Or the next version, i.e. b/454053322 placeholder value
             val notFinalizedSdkVersion =
-                apiVersionForSdkExtension ?: currentVersion ?: ApiVersion.fromString("10000")
+                apiVersionForSdkExtension
+                    ?: currentVersion
+                    ?: ApiVersion.fromLevel(CUR_DEVELOPMENT_SDK)
             SdkExtensionsArguments(
                 sdkInfoFile,
                 notFinalizedSdkVersion,

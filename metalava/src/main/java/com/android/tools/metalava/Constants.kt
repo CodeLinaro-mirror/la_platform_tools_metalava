@@ -40,3 +40,17 @@ const val DOT_ZIP = ".zip"
 const val FN_FRAMEWORK_LIBRARY = "android.jar"
 
 const val ATTR_NAME = "name"
+
+/**
+ * The `android.os.Build.VERSION_CODES.CUR_DEVELOPMENT` placeholder API level (`10000`) used by
+ * Android and Metalava for unfinalized APIs targeting the next release.
+ *
+ * Used in:
+ * - [com.android.tools.metalava.apilevels.GenerateApiHistoryConfig] as the fallback not-finalized
+ *   SDK version for SDK extension history when neither `--api-version-for-sdk-extension` nor a
+ *   current API version is supplied (b/454053322).
+ * - [com.android.tools.metalava.doc.DocPluginRuntime] as the placeholder
+ *   [com.android.tools.metalava.apilevels.ApiVersion] passed when resolving the display label for
+ *   unfinalized APIs (matching the `"10000"` default documented on `DocLookupContext`).
+ */
+const val CUR_DEVELOPMENT_SDK = 10000
