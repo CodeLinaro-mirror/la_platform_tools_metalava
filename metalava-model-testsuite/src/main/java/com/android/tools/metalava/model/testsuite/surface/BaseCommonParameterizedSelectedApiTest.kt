@@ -208,15 +208,17 @@ abstract class BaseCommonParameterizedSelectedApiTest : BaseModelTest() {
             }
 
             /**
-             * Create two tests for [surface], one with [AdditionalOverrides.NO] expecting
-             * [expectedWithoutAdditionalOverrides] and one with [AdditionalOverrides.YES] expecting
-             * [expectedWithAdditionalOverrides].
+             * Create three tests for [surface], one for each [AdditionalOverrides] mode:
+             * [AdditionalOverrides.MINIMAL] expecting [expected], [AdditionalOverrides.YES]
+             * expecting [expectedLegacyYes], and [AdditionalOverrides.NO] expecting
+             * [expectedLegacyNo].
              */
             @EntryPoint
             fun additionalOverridesTest(
                 surface: String,
-                expectedWithAdditionalOverrides: String,
-                expectedWithoutAdditionalOverrides: String,
+                expected: String,
+                expectedLegacyYes: String = expected,
+                expectedLegacyNo: String = expected,
                 expectedContainsRevertedItem: Boolean = this.expectedContainsRevertedItem,
             ) {
                 params.add(
@@ -226,7 +228,7 @@ abstract class BaseCommonParameterizedSelectedApiTest : BaseModelTest() {
                         sources + extraSources,
                         compiledSources,
                         surface,
-                        expectedWithoutAdditionalOverrides,
+                        expectedLegacyNo,
                         apiFlags,
                         previouslyReleasedSources,
                         expectedContainsRevertedItem,
@@ -242,12 +244,28 @@ abstract class BaseCommonParameterizedSelectedApiTest : BaseModelTest() {
                         sources + extraSources,
                         compiledSources,
                         surface,
-                        expectedWithAdditionalOverrides,
+                        expectedLegacyYes,
                         apiFlags,
                         previouslyReleasedSources,
                         expectedContainsRevertedItem,
                         expectedIssues,
                         addAdditionalOverrides = AdditionalOverrides.YES,
+                        classpath = classpath,
+                    )
+                )
+                params.add(
+                    TestParams(
+                        "$name with minimal addAdditionalOverrides/$surface",
+                        surfaceRules,
+                        sources + extraSources,
+                        compiledSources,
+                        surface,
+                        expected,
+                        apiFlags,
+                        previouslyReleasedSources,
+                        expectedContainsRevertedItem,
+                        expectedIssues,
+                        addAdditionalOverrides = AdditionalOverrides.MINIMAL,
                         classpath = classpath,
                     )
                 )
@@ -271,7 +289,7 @@ abstract class BaseCommonParameterizedSelectedApiTest : BaseModelTest() {
         }
     }
 
-    /** Returns the [AdditionalOverrides] mode to use when running the current test. */
+    /** The [AdditionalOverrides] mode to use when running this test. */
     protected open fun additionalOverridesForTest(): AdditionalOverrides =
         params.addAdditionalOverrides ?: AdditionalOverrides.NO
 
