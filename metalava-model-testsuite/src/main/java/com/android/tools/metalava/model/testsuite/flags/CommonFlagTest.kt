@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.testsuite.flags
 
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.ANNOTATION_IN_ALL_STUBS
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.ArrayTypeItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.FilterPredicate
@@ -4658,6 +4659,391 @@ class CommonFlagTest : BaseModelTest() {
                 val revertedCtor = snapshotBox.assertConstructor(emptyList())
                 assertFalse(revertedCtor.originallyDeprecated)
                 assertEquals("test.pkg.Box<T>", revertedCtor.returnType.toTypeString())
+            }
+        }
+    }
+
+    /**
+     * Verify that `SnapshotRevertPostProcessor` restores an emitted `releasedCodebase` ancestor
+     * (`z.ZzzBase`, sorting after `a.AaaSub`) before draining a deferred reference-only
+     * intermediate class (`b.RefMid`, skipped by the delta `definitionVisitor` and queued in
+     * `pendingReferencedClasses` via `b.RefMid.Inner`), so `b.RefMid.foo()` and `a.AaaSub.foo()`
+     * both see the restored concrete `z.ZzzBase.foo()` rather than stale pre-restoration elision.
+     */
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test delta snapshot restores released ancestor before draining deferred reference-only intermediate`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package a;
+                        public interface Itf {
+                            void foo();
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package z;
+                        import a.Itf;
+                        public class ZzzBase implements Itf {
+                            public ZzzBase() {}
+                            @Override
+                            public void foo() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package a;
+                        public class AaaSub {
+                            public AaaSub() {}
+                            public void foo() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package a;
+                            public interface Itf {
+                                void foo();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package z;
+                            import a.Itf;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public abstract class ZzzBase implements Itf {
+                                public ZzzBase() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package b;
+                            import android.annotation.FlaggedApi;
+                            import z.ZzzBase;
+                            @FlaggedApi("test.pkg.flags.kept_flag")
+                            public abstract class RefMid extends ZzzBase {
+                                public RefMid() {}
+                                @Override
+                                public abstract void foo();
+                                public static class Inner {
+                                    public Inner() {}
+                                }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package a;
+                            import android.annotation.FlaggedApi;
+                            import b.RefMid;
+                            @FlaggedApi("test.pkg.flags.kept_flag")
+                            public class AaaSub extends RefMid {
+                                public AaaSub() {}
+                                @Override
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.kept_flag", KEEP),
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val snapshot =
+                    CodebaseSnapshotTaker.takeSnapshot(
+                        codebase,
+                        definitionVisitorFactory = { delegate ->
+                            object : NonFilteringDelegatingVisitor(delegate) {
+                                override fun skip(item: SelectableItem): Boolean =
+                                    item is ClassItem && item.qualifiedName == "b.RefMid"
+                            }
+                        },
+                        referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
+                        includeDocumentation = false,
+                        previouslyReleasedCodebase = previousCodebase,
+                        addAdditionalOverrides = AdditionalOverrides.MINIMAL,
+                    )
+
+                val snapshotZzzBase = snapshot.assertClass("z.ZzzBase")
+                val zzzBaseFoo = snapshotZzzBase.assertMethod("foo", emptyList())
+                assertTrue(zzzBaseFoo.selectedApi.elidableApiVariants.isEmpty())
+
+                val snapshotRefMid = snapshot.resolveClass("b.RefMid")!!
+                assertFalse(snapshotRefMid.emit)
+                val refMidFoo = snapshotRefMid.assertMethod("foo", emptyList())
+                assertTrue(
+                    refMidFoo.selectedApi.elidableApiVariants.isEmpty(),
+                    "b.RefMid.foo() re-abstracts restored concrete z.ZzzBase.foo() and must not be elided",
+                )
+
+                val snapshotAaaSub = snapshot.assertClass("a.AaaSub")
+                val aaaSubFoo = snapshotAaaSub.assertMethod("foo", emptyList())
+                assertTrue(
+                    aaaSubFoo.selectedApi.elidableApiVariants.isEmpty(),
+                    "a.AaaSub.foo() implements non-elided abstract b.RefMid.foo() and must not be elided",
+                )
+            }
+        }
+    }
+
+    /**
+     * Verify that an on-demand reference-only intermediate class (`b.RefMid`) resolved for the
+     * first time during `prepareDirectSupertypes` (not queued during the definition pass) remains
+     * deferred until its emitted `releasedCodebase` ancestor (`z.ZzzBase`, sorting after
+     * `a.AaaSub`) has restored `foo()`, so `b.RefMid` sees `z.ZzzBase.foo()` and does not wrongly
+     * restore a duplicate `foo()`.
+     */
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test delta snapshot defers on-demand reference-only supertype resolved during prepareDirectSupertypes`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package z;
+                        public class ZzzBase {
+                            public ZzzBase() {}
+                            public void foo() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package b;
+                        public class RefMid {
+                            public RefMid() {}
+                            public void foo() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package a;
+                        public class AaaSub {
+                            public AaaSub() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package z;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class FlaggedRoot {
+                                public FlaggedRoot() {}
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package z;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public class ZzzBase extends FlaggedRoot {
+                                public ZzzBase() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package b;
+                            import android.annotation.FlaggedApi;
+                            import z.ZzzBase;
+                            @FlaggedApi("test.pkg.flags.kept_flag")
+                            public class RefMid extends ZzzBase {
+                                public RefMid() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package a;
+                            import android.annotation.FlaggedApi;
+                            import b.RefMid;
+                            @FlaggedApi("test.pkg.flags.kept_flag")
+                            public class AaaSub extends RefMid {
+                                public AaaSub() {}
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.kept_flag", KEEP),
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val snapshot =
+                    CodebaseSnapshotTaker.takeSnapshot(
+                        codebase,
+                        definitionVisitorFactory = { delegate ->
+                            object : NonFilteringDelegatingVisitor(delegate) {
+                                override fun skip(item: SelectableItem): Boolean =
+                                    item is ClassItem && item.qualifiedName == "b.RefMid"
+                            }
+                        },
+                        referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
+                        includeDocumentation = false,
+                        previouslyReleasedCodebase = previousCodebase,
+                        addAdditionalOverrides = AdditionalOverrides.MINIMAL,
+                    )
+
+                val snapshotZzzBase = snapshot.assertClass("z.ZzzBase")
+                val zzzBaseFoo = snapshotZzzBase.assertMethod("foo", emptyList())
+                assertTrue(zzzBaseFoo.selectedApi.elidableApiVariants.isEmpty())
+
+                val snapshotRefMid = snapshot.resolveClass("b.RefMid")!!
+                assertFalse(snapshotRefMid.emit)
+                assertNull(
+                    snapshotRefMid.methods.firstOrNull { it.name == "foo" },
+                    "b.RefMid.foo() is already covered by restored concrete z.ZzzBase.foo() and must not be restored",
+                )
+            }
+        }
+    }
+
+    /**
+     * Verify that a reference-only class (`c.LateRef`) resolved on demand after
+     * `postProcessSnapshot()` returns also recomputes override elision against the post-revert
+     * hierarchy on source codebases.
+     */
+    @RequiresCapabilities(Capability.REVERTED_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test delta snapshot recomputes override elision for reference-only class resolved after postProcessSnapshot`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package a;
+                        public interface Itf {
+                            void foo();
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package z;
+                        import a.Itf;
+                        public class ZzzBase implements Itf {
+                            public ZzzBase() {}
+                            @Override
+                            public void foo() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(checkSupportedInputFormats = false),
+        ) {
+            val previousCodebase = codebase
+            runCodebaseTest(
+                inputSet(
+                    java(
+                        """
+                            package a;
+                            public interface Itf {
+                                void foo();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package z;
+                            import a.Itf;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("test.pkg.flags.reverted_flag")
+                            public abstract class ZzzBase implements Itf {
+                                public ZzzBase() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package c;
+                            import android.annotation.FlaggedApi;
+                            import z.ZzzBase;
+                            @FlaggedApi("test.pkg.flags.kept_flag")
+                            public abstract class LateRef extends ZzzBase {
+                                public LateRef() {}
+                                @Override
+                                public abstract void foo();
+                            }
+                        """
+                    ),
+                ),
+                testFixture =
+                    TestFixture(
+                        additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                        apiFlags =
+                            ApiFlags(
+                                listOf(
+                                    ApiFlag("test.pkg.flags.kept_flag", KEEP),
+                                    ApiFlag("test.pkg.flags.reverted_flag", REVERT),
+                                )
+                            ),
+                        previouslyReleasedCodebase = previousCodebase,
+                    ),
+            ) {
+                val snapshot =
+                    CodebaseSnapshotTaker.takeSnapshot(
+                        codebase,
+                        definitionVisitorFactory = { delegate ->
+                            object : NonFilteringDelegatingVisitor(delegate) {
+                                override fun skip(item: SelectableItem): Boolean =
+                                    item is ClassItem && item.qualifiedName == "c.LateRef"
+                            }
+                        },
+                        referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
+                        includeDocumentation = false,
+                        previouslyReleasedCodebase = previousCodebase,
+                        addAdditionalOverrides = AdditionalOverrides.MINIMAL,
+                    )
+
+                val snapshotLateRef = snapshot.resolveClass("c.LateRef")!!
+                assertFalse(snapshotLateRef.emit)
+                val lateRefFoo = snapshotLateRef.assertMethod("foo", emptyList())
+                assertTrue(
+                    lateRefFoo.selectedApi.elidableApiVariants.isEmpty(),
+                    "c.LateRef.foo() re-abstracts restored concrete z.ZzzBase.foo() and must not remain elided when resolved after postProcessSnapshot()",
+                )
             }
         }
     }

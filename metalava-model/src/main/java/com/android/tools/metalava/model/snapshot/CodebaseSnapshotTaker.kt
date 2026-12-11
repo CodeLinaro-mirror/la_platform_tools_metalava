@@ -146,15 +146,6 @@ private constructor(
      */
     private lateinit var revertPostProcessor: SnapshotRevertPostProcessor
 
-    /**
-     * Whether the initial `codebase.accept(definitionVisitor)` pass has completed.
-     *
-     * While `false`, on-demand referenced classes created by [createClassFromUnderlyingModel] are
-     * deferred in [revertPostProcessor] so member restoration cannot prematurely resolve and
-     * register later emitted classes as `emit = false` (`DUPLICATE_SOURCE_CLASS`).
-     */
-    private var definitionPassComplete = false
-
     override fun visitCodebase(codebase: Codebase) {
         this.originalCodebase = codebase
         val newCodebase =
@@ -653,18 +644,14 @@ private constructor(
         // codebase and so will not be emitted.
         classItem.emit = false
 
-        if (previouslyReleasedCodebase != null && classItem is SkeletonClassItem) {
-            if (definitionPassComplete) {
-                revertPostProcessor.restoreMissingMembersForReferencedClass(
-                    originalClass = originalClass,
-                    snapshotClass = classItem,
-                )
-            } else {
-                revertPostProcessor.deferReferencedClassRestoration(
-                    originalClass = originalClass,
-                    snapshotClass = classItem,
-                )
-            }
+        if (
+            (previouslyReleasedCodebase != null || !originalCodebase.preFiltered) &&
+                classItem is SkeletonClassItem
+        ) {
+            revertPostProcessor.onReferencedClassCreated(
+                originalClass = originalClass,
+                snapshotClass = classItem,
+            )
         }
 
         return classItem
@@ -900,7 +887,6 @@ private constructor(
             // then apply that visitor to the input codebase.
             val definitionVisitor = definitionVisitorFactory(taker)
             codebase.accept(definitionVisitor)
-            taker.definitionPassComplete = true
 
             taker.revertPostProcessor.postProcessSnapshot()
 

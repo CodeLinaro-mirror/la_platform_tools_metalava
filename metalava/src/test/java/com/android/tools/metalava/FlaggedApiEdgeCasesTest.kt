@@ -7142,10 +7142,10 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
     }
 
     /**
-     * Verify that under `FileFormat.V2` (`addAdditionalOverrides = false` for signature output),
-     * `CompatibilityCheck` still constructs its reverted snapshot with `addAdditionalOverrides =
-     * true` so a required concrete override of an abstract superclass method and interface default
-     * method is restored rather than reported as `ChangedAbstract`.
+     * Verify that under `FileFormat.V2` (`add-additional-overrides=no` for signature output),
+     * `CompatibilityCheck` still constructs its reverted snapshot with
+     * `add-additional-overrides=yes` so a required concrete override of an abstract superclass
+     * method and interface default method is restored rather than reported as `ChangedAbstract`.
      */
     @Test
     fun `Test compatibility check restores required concrete override under Format V2`() {
@@ -8753,6 +8753,458 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     }
                 """,
             format = FileFormat.V2,
+        )
+    }
+
+    /**
+     * Verify that under `add-additional-overrides=minimal` on an extending surface (`system`),
+     * `SnapshotRevertPostProcessor.isCoveredBySnapshotSuperMethod` checks wider extending surfaces
+     * so a previously released `public` override of `Object.toString()` required by a `@SystemApi`
+     * abstract superclass is restored into the `system` delta.
+     */
+    @Test
+    fun `Test multi-surface revert restores base-surface Object override required by SystemApi abstract superclass under minimal`() {
+        val sources =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+
+                        import android.annotation.SystemApi;
+
+                        @SystemApi
+                        public abstract class SystemBase {
+                            public SystemBase() {}
+                            @Override
+                            public abstract String toString();
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        import android.annotation.FlaggedApi;
+                        import android.annotation.SystemApi;
+
+                        @FlaggedApi("test.pkg.disabled_flag")
+                        @SystemApi
+                        public class RevertedMid extends SystemBase {
+                            public RevertedMid() {}
+                            @Override
+                            public String toString() { return ""; }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        import android.annotation.FlaggedApi;
+
+                        @FlaggedApi("test.pkg.disabled_flag")
+                        public class PublicChild extends RevertedMid {
+                            public PublicChild() {}
+                        }
+                    """
+                ),
+                flaggedApiSource,
+            )
+
+        check(
+            apiSurface = KnownApiSurface.SYSTEM,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags/>
+                            </config>
+                        """,
+                    ),
+                ),
+            checkCompilation = true,
+            sourceFiles = sources,
+            checkCompatibilityApiReleasedList =
+                listOf(
+                    """
+                        // Signature format: 5.0
+                        package test.pkg {
+                          public class PublicChild {
+                            ctor public PublicChild();
+                            method public String toString();
+                          }
+                        }
+                    """,
+                    """
+                        // Signature format: 5.0
+                        package test.pkg {
+                          public class PublicChild extends test.pkg.SystemBase {
+                          }
+                          public abstract class SystemBase {
+                            ctor public SystemBase();
+                            method public abstract String toString();
+                          }
+                        }
+                    """,
+                ),
+            extraArguments = arrayOf("--format-defaults", "add-additional-overrides=minimal"),
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class PublicChild extends test.pkg.SystemBase {
+                        method public String toString();
+                      }
+                      public abstract class SystemBase {
+                        ctor public SystemBase();
+                        method public abstract String toString();
+                      }
+                    }
+                """,
+            format = FileFormat.V5,
+        )
+    }
+
+    /**
+     * Verify that `SnapshotRevertPostProcessor.recomputeElidableApiVariants` under
+     * `add-additional-overrides=minimal` recomputes both `elidableApiVariants` (when reverting
+     * `final` <-> non-`final` on a class overriding a single interface `default` method) and
+     * `superClassApiVariants` (when reverting `SystemBase.toString()` from concrete back to
+     * `abstract`).
+     */
+    @Test
+    fun `Test source revert recomputes minimal elision for reverted final class and SystemApi abstract method`() {
+        check(
+            apiSurface = KnownApiSurface.SYSTEM,
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config-flags.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                                <api-flags/>
+                            </config>
+                        """,
+                    ),
+                ),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public interface DefaultItf {
+                                default void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.SystemApi;
+
+                            @FlaggedApi("test.pkg.disabled_flag")
+                            @SystemApi
+                            public final class RevertedFinalImpl implements DefaultItf {
+                                public RevertedFinalImpl() {}
+                                @Override
+                                public void action() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public abstract class SystemBase {
+                                public SystemBase() {}
+                                @FlaggedApi("test.pkg.disabled_flag")
+                                @Override
+                                public String toString() { return ""; }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class PublicChild extends SystemBase {
+                                public PublicChild() {}
+                                @Override
+                                public String toString() { return ""; }
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    // - add-additional-overrides=minimal
+                    package test.pkg {
+                      public interface DefaultItf {
+                        method public default void action();
+                      }
+                      public class PublicChild extends test.pkg.SystemBase {
+                        ctor public PublicChild();
+                        method public String toString();
+                      }
+                      public class RevertedFinalImpl implements test.pkg.DefaultItf {
+                        ctor public RevertedFinalImpl();
+                        method public void action();
+                      }
+                      public abstract class SystemBase {
+                        ctor public SystemBase();
+                        method public abstract String toString();
+                      }
+                    }
+                """,
+            extraArguments = arrayOf("--format-defaults", "add-additional-overrides=minimal"),
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public interface DefaultItf {
+                        method public default void action();
+                      }
+                      public class PublicChild extends test.pkg.SystemBase {
+                        method public String toString();
+                      }
+                      public class RevertedFinalImpl implements test.pkg.DefaultItf {
+                        ctor public RevertedFinalImpl();
+                        method public void action();
+                      }
+                      public abstract class SystemBase {
+                        ctor public SystemBase();
+                        method public abstract String toString();
+                      }
+                    }
+                """,
+            format = FileFormat.V5,
+        )
+    }
+
+    @Test
+    fun `Test minimal snapshot elision processes supertypes before alphabetically earlier subclasses`() {
+        check(
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Base {
+                                public Base() {}
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            // Named `ZzzMid` so alphabetical order visits `AaaSub` first.
+                            // Before revert, `ZzzMid.foo()` is NOT elided (because it re-abstracts
+                            // concrete `Base.foo()` under the disabled flag, which also prevents
+                            // `AaaSub.foo()` from being elided). After revert to the previously
+                            // released `ZzzMid` (where `foo()` was not re-abstracted), `ZzzMid.foo()`
+                            // reverts away/becomes elided and `AaaSub.foo()` must then also be
+                            // elided against `Base.foo()`.
+                            /** @deprecated */
+                            @Deprecated
+                            public abstract class ZzzMid extends Base {
+                                public ZzzMid() {}
+                                @FlaggedApi("test.pkg.disabled_flag")
+                                @Override
+                                public abstract void foo();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class AaaSub extends ZzzMid {
+                                public AaaSub() {}
+                                @Override
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    // - add-additional-overrides=minimal
+                    package test.pkg {
+                      public class AaaSub extends test.pkg.ZzzMid {
+                        ctor public AaaSub();
+                      }
+                      public class Base {
+                        ctor public Base();
+                        method public void foo();
+                      }
+                      @Deprecated public abstract class ZzzMid extends test.pkg.Base {
+                        ctor @Deprecated public ZzzMid();
+                      }
+                    }
+                """,
+            extraArguments = arrayOf("--format-defaults", "add-additional-overrides=minimal"),
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public class AaaSub extends test.pkg.ZzzMid {
+                        ctor public AaaSub();
+                      }
+                      public class Base {
+                        ctor public Base();
+                        method public void foo();
+                      }
+                      @Deprecated public abstract class ZzzMid extends test.pkg.Base {
+                        ctor @Deprecated public ZzzMid();
+                      }
+                    }
+                """,
+            format = FileFormat.V5,
+        )
+    }
+
+    /**
+     * Verify that `SnapshotRevertPostProcessor` interleaves supertype elision recomputation with
+     * member restoration under `add-additional-overrides=minimal`: when `GrandBase` reverts to
+     * restore concrete `foo()`, unflagged `AbstractMid.foo()` (previously elided in source against
+     * `Itf.foo()`) must have its stale elision cleared before `ConcreteSub` checks
+     * `isCoveredBySnapshotSuperMethod()`, so `ConcreteSub.foo()` is restored rather than skipped.
+     */
+    @Test
+    fun `Test minimal snapshot revert recomputes intermediate abstract elision before restoring subclass override`() {
+        check(
+            configFiles = arrayOf(KnownConfigFiles.configEmptyApiFlags),
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface Itf {
+                                void foo();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.disabled_flag")
+                            public abstract class GrandBase implements Itf {
+                                public GrandBase() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public abstract class AbstractMid extends GrandBase {
+                                public AbstractMid() {}
+                                @Override
+                                public abstract void foo();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.disabled_flag")
+                            public class NewHelper extends AbstractMid {
+                                public NewHelper() {}
+                                @Override
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.FlaggedApi;
+
+                            @FlaggedApi("test.pkg.disabled_flag")
+                            public class ConcreteSub extends NewHelper {
+                                public ConcreteSub() {}
+                            }
+                        """
+                    ),
+                    flaggedApiSource,
+                ),
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    // - add-additional-overrides=minimal
+                    package test.pkg {
+                      public abstract class AbstractMid extends test.pkg.GrandBase {
+                        ctor public AbstractMid();
+                        method public abstract void foo();
+                      }
+                      public class ConcreteSub extends test.pkg.AbstractMid {
+                        ctor public ConcreteSub();
+                        method public void foo();
+                      }
+                      public class GrandBase implements test.pkg.Itf {
+                        ctor public GrandBase();
+                        method public void foo();
+                      }
+                      public interface Itf {
+                        method public void foo();
+                      }
+                    }
+                """,
+            extraArguments = arrayOf("--format-defaults", "add-additional-overrides=minimal"),
+            expectedApiSignature =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public abstract class AbstractMid extends test.pkg.GrandBase {
+                        ctor public AbstractMid();
+                        method public abstract void foo();
+                      }
+                      public class ConcreteSub extends test.pkg.AbstractMid {
+                        ctor public ConcreteSub();
+                        method public void foo();
+                      }
+                      public class GrandBase implements test.pkg.Itf {
+                        ctor public GrandBase();
+                        method public void foo();
+                      }
+                      public interface Itf {
+                        method public void foo();
+                      }
+                    }
+                """,
+            format = FileFormat.V5,
         )
     }
 }

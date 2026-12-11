@@ -164,6 +164,57 @@ internal fun computeMethodOverrideElision(
 }
 
 /**
+ * Return `true` if every `CORE` variant of [item] in [itemApiVariants] (and, under
+ * [AdditionalOverrides.MINIMAL], every wider extending surface's `CORE` variant) is covered by an
+ * equivalent visible super method under [additionalOverrides].
+ */
+internal fun isMethodCoveredBySuperMethods(
+    item: MethodItem,
+    apiSurfaces: ApiSurfaces,
+    itemApiVariants: ApiVariantSet,
+    additionalOverrides: AdditionalOverrides,
+    isEquivalentSuperMethod: (superMethod: MethodItem, referenceMask: Int) -> Boolean,
+    isEquivalentImplicitJavaLangObject: () -> Boolean = { true },
+): Boolean {
+    if (
+        additionalOverrides == AdditionalOverrides.YES &&
+            item.isRequiredOverridingMethodForTextStub()
+    ) {
+        return false
+    }
+
+    val ownSurface = itemApiVariants.narrowestSurfaceFor(apiSurfaces)
+    var checkedAny = false
+    for (variant in apiSurfaces.variants) {
+        if (variant.type != ApiVariantType.CORE) continue
+        val isOwnVariant = variant in itemApiVariants
+        val isWiderExtendingSurface =
+            additionalOverrides == AdditionalOverrides.MINIMAL &&
+                ownSurface != null &&
+                ownSurface.variantFor(ApiVariantType.CORE) in itemApiVariants &&
+                variant.surface != ownSurface &&
+                ownSurface in variant.surface.includedSurfaces
+        if (!isOwnVariant && !isWiderExtendingSurface) continue
+        checkedAny = true
+        val referenceMask = variant.referenceMask()
+        val elisionResult =
+            findCoveringSuperMethodForMode(
+                item = item,
+                referenceMask = referenceMask,
+                additionalOverrides = additionalOverrides,
+                isEquivalentSuperMethod = { superMethod ->
+                    isEquivalentSuperMethod(superMethod, referenceMask)
+                },
+                isEquivalentImplicitJavaLangObject = isEquivalentImplicitJavaLangObject,
+            )
+        if (elisionResult !is OverrideElisionResult.Elidable) {
+            return false
+        }
+    }
+    return checkedAny
+}
+
+/**
  * Dispatch override elision for [item] in [referenceMask] to [findCoveringSuperMethod] under
  * [AdditionalOverrides.MINIMAL] or to [findLegacyDuplicateSuperMethod] under legacy modes.
  */
