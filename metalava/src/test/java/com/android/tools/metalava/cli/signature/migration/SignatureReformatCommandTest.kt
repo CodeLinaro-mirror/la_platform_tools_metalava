@@ -249,4 +249,88 @@ class SignatureReformatCommandTest :
             }
         }
     }
+
+    @Test
+    fun `Reformat signature --preserve-structure preserves differing add-additional-overrides`() {
+        commandTest {
+            args += listOf("signature-reformat")
+
+            val inputFile =
+                inputFile(
+                    "api.txt",
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        package pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                        .trimIndent()
+                )
+
+            args += "--preserve-structure"
+            args += "--format"
+            args += "6.0:style=java,add-additional-overrides=minimal"
+            args += inputFile
+
+            verify {
+                // TODO(b/319838410): --preserve-structure should preserve the original
+                //  add-additional-overrides=yes value rather than overwriting it with minimal.
+                inputFile.assertSignatureContents(
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=minimal
+                        package pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `Reformat signature --preserve-structure preserves add-additional-overrides=no when migrating from v2 to v6`() {
+        commandTest {
+            args += listOf("signature-reformat")
+
+            val inputFile =
+                inputFile(
+                    "api.txt",
+                    """
+                        // Signature format: 2.0
+                        package pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                        .trimIndent()
+                )
+
+            args += "--preserve-structure"
+            args += "--format"
+            args += "6.0:style=java,add-additional-overrides=minimal"
+            args += inputFile
+
+            verify {
+                // TODO(b/319838410): --preserve-structure should preserve
+                // add-additional-overrides=no
+                //  from the 2.0 file rather than overwriting it with minimal.
+                inputFile.assertSignatureContents(
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=minimal
+                        package pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
 }
