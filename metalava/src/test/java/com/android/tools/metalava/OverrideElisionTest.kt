@@ -17,6 +17,7 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFile
+import com.android.tools.metalava.cli.signature.ARG_USE_SAME_FORMAT_AS
 import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
@@ -1158,6 +1159,143 @@ class OverrideElisionTest : DriverTest() {
             signatureSources =
                 arrayOf(expectedPublicApi.trimIndent(), expectedSystemApi.trimIndent()),
             checkCompilation = true,
+        )
+    }
+
+    @Test
+    fun `Format 6_0 add-additional-overrides defaults to yes, honors --format-defaults, and preserves explicit yes`() {
+        val sources =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+
+                        public interface ObjectLikeInterface {
+                            String toString();
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class InterfaceImpl implements ObjectLikeInterface {
+                            public InterfaceImpl() {}
+                            @Override
+                            public String toString() { return ""; }
+                        }
+                    """
+                ),
+            )
+
+        // Format 6.0 without --format-defaults defaults to add-additional-overrides=yes.
+        check(
+            format = FileFormat.V6,
+            sourceFiles = sources,
+            expectedApiSignature =
+                """
+                    // Signature format: 6.0
+                    package test.pkg {
+                      public class InterfaceImpl implements test.pkg.ObjectLikeInterface {
+                        ctor public InterfaceImpl();
+                        method public String toString();
+                      }
+                      public interface ObjectLikeInterface {
+                        method public String toString();
+                      }
+                    }
+                """,
+        )
+
+        // TODO(b/319838410): Format 6.0 with --format-defaults add-additional-overrides=minimal
+        //  should elide Object overrides without emitting add-additional-overrides in the header.
+        check(
+            format = FileFormat.V6,
+            extraArguments = arrayOf("--format-defaults", "add-additional-overrides=minimal"),
+            sourceFiles = sources,
+            expectedApiSignature =
+                """
+                    // Signature format: 6.0
+                    package test.pkg {
+                      public class InterfaceImpl implements test.pkg.ObjectLikeInterface {
+                        ctor public InterfaceImpl();
+                        method public String toString();
+                      }
+                      public interface ObjectLikeInterface {
+                        method public String toString();
+                      }
+                    }
+                """,
+        )
+
+        // TODO(b/319838410): --use-same-format-as a 6.0:style=java file without explicit
+        //  add-additional-overrides should honor --format-defaults
+        // add-additional-overrides=minimal.
+        val implicitV6File =
+            temporaryFolder.newFile("implicit-v6.txt").apply {
+                writeText("// Signature format: 6.0\n// - style=java\n")
+            }
+        check(
+            extraArguments =
+                arrayOf(
+                    ARG_USE_SAME_FORMAT_AS,
+                    implicitV6File.path,
+                    "--format-defaults",
+                    "add-additional-overrides=minimal",
+                ),
+            sourceFiles = sources,
+            expectedApiSignature =
+                """
+                    // Signature format: 6.0
+                    // - style=java
+                    package test.pkg {
+                      public class InterfaceImpl implements test.pkg.ObjectLikeInterface {
+                        ctor public InterfaceImpl();
+                        method public String toString();
+                      }
+                      public interface ObjectLikeInterface {
+                        method public String toString();
+                      }
+                    }
+                """,
+        )
+
+        // TODO(b/319838410): --use-same-format-as a 6.0:style=java file with explicit
+        //  add-additional-overrides=yes should preserve add-additional-overrides=yes in the header.
+        val explicitYesV6File =
+            temporaryFolder.newFile("explicit-yes-v6.txt").apply {
+                writeText(
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=yes
+                    """
+                        .trimIndent() + "\n"
+                )
+            }
+        check(
+            extraArguments =
+                arrayOf(
+                    ARG_USE_SAME_FORMAT_AS,
+                    explicitYesV6File.path,
+                    "--format-defaults",
+                    "add-additional-overrides=minimal",
+                ),
+            sourceFiles = sources,
+            expectedApiSignature =
+                """
+                    // Signature format: 6.0
+                    // - style=java
+                    package test.pkg {
+                      public class InterfaceImpl implements test.pkg.ObjectLikeInterface {
+                        ctor public InterfaceImpl();
+                        method public String toString();
+                      }
+                      public interface ObjectLikeInterface {
+                        method public String toString();
+                      }
+                    }
+                """,
         )
     }
 }

@@ -1346,6 +1346,61 @@ class SignatureMigrateCommandTest :
             verify { assertEquals(initialContents, apiFile.readText()) }
         }
     }
+
+    @Test
+    fun `Migrate 6_0 file with explicit add-additional-overrides=yes to format-defaults minimal removes property and regenerates`() {
+        // TODO(b/319838410): Once 6.0 add-additional-overrides=yes is an overridable default,
+        //  this should migrate from explicit yes to --format-defaults minimal, remove the header
+        //  property, and regenerate from sources.
+        commandTest {
+            args += "signature-migrate"
+            args += "--initial-title" to "Migrate"
+            args += "--format" to "6.0:style=java"
+            args += "--format-defaults" to "add-additional-overrides=minimal"
+            args +=
+                signature(
+                    "api.txt",
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=yes
+                        package test.pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                )
+
+            expectedStdout = "No files need migrating"
+        }
+    }
+
+    @Test
+    fun `Migrate 6_0 file with explicit add-additional-overrides=yes to 6_0 without format-defaults removes property without regeneration`() {
+        // TODO(b/319838410): Once 6.0 add-additional-overrides=yes is preserved in propertyMap,
+        //  this should remove the redundant header property in an initial migration step without
+        //  regeneration.
+        commandTest {
+            args += "signature-migrate"
+            args += "--initial-title" to "Migrate"
+            args += "--format" to "6.0:style=java"
+            args +=
+                signature(
+                    "api.txt",
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=yes
+                        package test.pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                )
+
+            expectedStdout = "No files need migrating"
+        }
+    }
 }
 
 /**

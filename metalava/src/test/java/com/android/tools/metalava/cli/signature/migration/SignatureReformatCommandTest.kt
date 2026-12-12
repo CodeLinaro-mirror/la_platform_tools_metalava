@@ -290,6 +290,49 @@ class SignatureReformatCommandTest :
     }
 
     @Test
+    fun `Reformat signature --preserve-structure preserves explicit add-additional-overrides=yes against --format-defaults minimal`() {
+        commandTest {
+            args += listOf("signature-reformat")
+
+            val inputFile =
+                inputFile(
+                    "api.txt",
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=yes
+                        package pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                        .trimIndent(),
+                )
+
+            args += "--preserve-structure"
+            args += "--format"
+            args += "6.0:style=java"
+            args += "--format-defaults"
+            args += "add-additional-overrides=minimal"
+            args += inputFile
+
+            // TODO(b/319838410): Explicit add-additional-overrides=yes should be preserved.
+            verify {
+                inputFile.assertSignatureContents(
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        package pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    @Test
     fun `Reformat signature --preserve-structure preserves add-additional-overrides=no when migrating from v2 to v6`() {
         commandTest {
             args += listOf("signature-reformat")

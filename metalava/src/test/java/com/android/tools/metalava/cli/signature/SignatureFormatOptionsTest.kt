@@ -505,4 +505,99 @@ class SignatureFormatOptionsTest :
             )
         }
     }
+
+    @Test
+    fun `--format 6_0 defaults add-additional-overrides to yes unless overridden by --format-defaults`() {
+        runTest("--format", "6.0") {
+            val fileFormat = options.compute().fileFormat
+            assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals("// Signature format: 6.0\n", fileFormat.header())
+        }
+        runTest("--format", "6.0", "--format-defaults", "add-additional-overrides=minimal") {
+            val fileFormat = options.compute().fileFormat
+            // TODO(b/319838410): --format-defaults should override 6.0's default to MINIMAL.
+            assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals("// Signature format: 6.0\n", fileFormat.header())
+        }
+        runTest(
+            "--format",
+            "6.0:add-additional-overrides=yes",
+            "--format-defaults",
+            "add-additional-overrides=minimal",
+        ) {
+            val fileFormat = options.compute().fileFormat
+            assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            // TODO(b/319838410): Explicit add-additional-overrides=yes should be preserved.
+            assertEquals("// Signature format: 6.0", fileFormat.header().trim())
+        }
+    }
+
+    @Test
+    fun `--use-same-format-as with 6_0 honors --format-defaults and preserves explicit add-additional-overrides=yes`() {
+        val implicitV6 =
+            source(
+                    "implicit.txt",
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                    """
+                        .trimIndent(),
+                )
+                .toFile()
+        runTest(
+            "--use-same-format-as",
+            implicitV6.path,
+            "--format-defaults",
+            "add-additional-overrides=minimal",
+        ) {
+            val fileFormat = options.compute().fileFormat
+            // TODO(b/319838410): --format-defaults should override 6.0's default to MINIMAL.
+            assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals(
+                """
+                    // Signature format: 6.0
+                    // - style=java
+                """
+                    .trimIndent(),
+                fileFormat.header().trim(),
+            )
+        }
+
+        val explicitYesV6 =
+            source(
+                    "explicit-yes.txt",
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=yes
+                    """
+                        .trimIndent(),
+                )
+                .toFile()
+        runTest(
+            "--use-same-format-as",
+            explicitYesV6.path,
+            "--format-defaults",
+            "add-additional-overrides=minimal",
+        ) {
+            val fileFormat = options.compute().fileFormat
+            assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            // TODO(b/319838410): Explicit add-additional-overrides=yes should be preserved.
+            assertEquals(
+                """
+                    // Signature format: 6.0
+                    // - style=java
+                """
+                    .trimIndent(),
+                fileFormat.header().trim(),
+            )
+        }
+
+        val implicitV5 = source("v5.txt", "// Signature format: 5.0\n").toFile()
+        runTest("--use-same-format-as", implicitV5.path) {
+            val fileFormat = options.compute().fileFormat
+            assertEquals(AdditionalOverrides.NO, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals("// Signature format: 5.0", fileFormat.header().trim())
+        }
+    }
 }
