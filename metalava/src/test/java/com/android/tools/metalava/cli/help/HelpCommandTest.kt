@@ -262,7 +262,6 @@ Usage: metalava help signature-file-formats
     Also, provides defaults for lots of formatting properties to ensure consistent formatting. This is `5.0` plus the
     following properties:
 
-      + add-additional-overrides = yes
       + java-record-classes = yes
       + normalize-abstract-modifier = yes
       + normalize-final-modifier = yes
@@ -270,6 +269,10 @@ Usage: metalava help signature-file-formats
       + sort-whole-extends-list = yes
       + strip-java-lang-prefix = always
       + type-argument-spacing = space
+
+    It also sets the following default properties which can be overridden using `--format-defaults`:
+
+      + add-additional-overrides = yes
                 """
                     .trimIndent()
         }

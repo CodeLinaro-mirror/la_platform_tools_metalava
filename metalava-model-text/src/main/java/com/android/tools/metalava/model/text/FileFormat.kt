@@ -188,7 +188,6 @@ data class FileFormat(
             factory = { version, baseDefaults ->
                 baseDefaults!!.buildCopy {
                     this.version = version
-                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
                     this[JAVA_RECORD_CLASSES] = true
                     this[NORMALIZE_ABSTRACT_MODIFIER] = true
                     this[NORMALIZE_FINAL_MODIFIER] = true
@@ -196,6 +195,12 @@ data class FileFormat(
                     this[SORT_WHOLE_EXTENDS_LIST] = true
                     this[STRIP_JAVA_LANG_PREFIX] = StripJavaLangPrefix.ALWAYS
                     this[TYPE_ARGUMENT_SPACING] = TypeArgumentSpacing.SPACE
+                }
+            },
+            overridableDefaultsFactory = { baseOverridableDefaults ->
+                buildPropertyMap {
+                    baseOverridableDefaults?.let { copyFromOther(it) }
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
                 }
             },
             help =

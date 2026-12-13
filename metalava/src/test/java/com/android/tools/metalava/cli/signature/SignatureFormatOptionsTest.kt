@@ -515,8 +515,7 @@ class SignatureFormatOptionsTest :
         }
         runTest("--format", "6.0", "--format-defaults", "add-additional-overrides=minimal") {
             val fileFormat = options.compute().fileFormat
-            // TODO(b/319838410): --format-defaults should override 6.0's default to MINIMAL.
-            assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals(AdditionalOverrides.MINIMAL, fileFormat[ADD_ADDITIONAL_OVERRIDES])
             assertEquals("// Signature format: 6.0\n", fileFormat.header())
         }
         runTest(
@@ -527,8 +526,14 @@ class SignatureFormatOptionsTest :
         ) {
             val fileFormat = options.compute().fileFormat
             assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
-            // TODO(b/319838410): Explicit add-additional-overrides=yes should be preserved.
-            assertEquals("// Signature format: 6.0", fileFormat.header().trim())
+            assertEquals(
+                """
+                    // Signature format: 6.0
+                    // - add-additional-overrides=yes
+                """
+                    .trimIndent(),
+                fileFormat.header().trim(),
+            )
         }
     }
 
@@ -551,8 +556,7 @@ class SignatureFormatOptionsTest :
             "add-additional-overrides=minimal",
         ) {
             val fileFormat = options.compute().fileFormat
-            // TODO(b/319838410): --format-defaults should override 6.0's default to MINIMAL.
-            assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals(AdditionalOverrides.MINIMAL, fileFormat[ADD_ADDITIONAL_OVERRIDES])
             assertEquals(
                 """
                     // Signature format: 6.0
@@ -582,11 +586,11 @@ class SignatureFormatOptionsTest :
         ) {
             val fileFormat = options.compute().fileFormat
             assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
-            // TODO(b/319838410): Explicit add-additional-overrides=yes should be preserved.
             assertEquals(
                 """
                     // Signature format: 6.0
                     // - style=java
+                    // - add-additional-overrides=yes
                 """
                     .trimIndent(),
                 fileFormat.header().trim(),

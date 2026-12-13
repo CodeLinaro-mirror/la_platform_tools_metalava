@@ -279,6 +279,7 @@ class SignatureReformatCommandTest :
                     """
                         // Signature format: 6.0
                         // - style=java
+                        // - add-additional-overrides=yes
                         package pkg {
                           public class Test {
                           }
@@ -316,12 +317,12 @@ class SignatureReformatCommandTest :
             args += "add-additional-overrides=minimal"
             args += inputFile
 
-            // TODO(b/319838410): Explicit add-additional-overrides=yes should be preserved.
             verify {
                 inputFile.assertSignatureContents(
                     """
                         // Signature format: 6.0
                         // - style=java
+                        // - add-additional-overrides=yes
                         package pkg {
                           public class Test {
                           }

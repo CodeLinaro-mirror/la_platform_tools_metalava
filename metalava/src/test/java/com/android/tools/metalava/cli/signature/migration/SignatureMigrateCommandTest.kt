@@ -1349,17 +1349,9 @@ class SignatureMigrateCommandTest :
 
     @Test
     fun `Migrate 6_0 file with explicit add-additional-overrides=yes to format-defaults minimal removes property and regenerates`() {
-        // TODO(b/319838410): Once 6.0 add-additional-overrides=yes is an overridable default,
-        //  this should migrate from explicit yes to --format-defaults minimal, remove the header
-        //  property, and regenerate from sources.
-        commandTest {
-            args += "signature-migrate"
-            args += "--initial-title" to "Migrate"
-            args += "--format" to "6.0:style=java"
-            args += "--format-defaults" to "add-additional-overrides=minimal"
-            args +=
+        checkFileMigration(
+            signatureFile =
                 signature(
-                    "api.txt",
                     """
                         // Signature format: 6.0
                         // - style=java
@@ -1369,24 +1361,43 @@ class SignatureMigrateCommandTest :
                           }
                         }
                     """
-                )
+                ),
+            format = "6.0:style=java",
+            formatDefaults = "add-additional-overrides=minimal",
+            expectedCommits =
+                """
+                    Step 1: Change 'add-additional-overrides' from 'yes' to 'minimal'
+                      Reformatting files
+                      Regenerate signature files from sources
+                      Committing changes
+                        ------------------------------------------------------------------------
+                        Minimize additional overrides in signature files
 
-            expectedStdout = "No files need migrating"
-        }
+                        Previously, `add-additional-overrides=yes` included some overriding
+                        methods that are not strictly required for compiling stubs or their
+                        reverse dependencies.
+
+                        This change removes those unnecessary overrides by setting
+                        `add-additional-overrides=minimal` and regenerating the signature files
+                        from sources.
+                        ------------------------------------------------------------------------
+
+                        TESTROOT/api.txt:
+                          // Signature format: 6.0
+                          // - style=java
+                          package test.pkg {
+                            public class Test {
+                            }
+                          }
+                """,
+        )
     }
 
     @Test
     fun `Migrate 6_0 file with explicit add-additional-overrides=yes to 6_0 without format-defaults removes property without regeneration`() {
-        // TODO(b/319838410): Once 6.0 add-additional-overrides=yes is preserved in propertyMap,
-        //  this should remove the redundant header property in an initial migration step without
-        //  regeneration.
-        commandTest {
-            args += "signature-migrate"
-            args += "--initial-title" to "Migrate"
-            args += "--format" to "6.0:style=java"
-            args +=
+        checkFileMigration(
+            signatureFile =
                 signature(
-                    "api.txt",
                     """
                         // Signature format: 6.0
                         // - style=java
@@ -1396,10 +1407,29 @@ class SignatureMigrateCommandTest :
                           }
                         }
                     """
-                )
+                ),
+            format = "6.0:style=java",
+            formatDefaults = null,
+            expectedCommits =
+                """
+                    Step 1: Initial migration
+                      Reformatting files
+                      Committing changes
+                        ------------------------------------------------------------------------
+                        Migrate
 
-            expectedStdout = "No files need migrating"
-        }
+                        This change migrates these files to format `6.0:style=java`.
+                        ------------------------------------------------------------------------
+
+                        TESTROOT/api.txt:
+                          // Signature format: 6.0
+                          // - style=java
+                          package test.pkg {
+                            public class Test {
+                            }
+                          }
+                """,
+        )
     }
 }
 

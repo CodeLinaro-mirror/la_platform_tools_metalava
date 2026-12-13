@@ -1083,7 +1083,7 @@ class FileFormatTest {
                     assertTrue(isEmptyMethod.invoke(overridable0[0]) as Boolean)
                     assertTrue(isEmptyMethod.invoke(overridable0[1]) as Boolean)
                     assertTrue(isEmptyMethod.invoke(overridable0[2]) as Boolean)
-                    assertTrue(isEmptyMethod.invoke(overridable0[3]) as Boolean)
+                    assertFalse(isEmptyMethod.invoke(overridable0[3]) as Boolean)
 
                     val (javaMap0, kotlinMap0) = styleFutures[0].get(30, TimeUnit.SECONDS)
                     val (javaMap1, kotlinMap1) = styleFutures[1].get(30, TimeUnit.SECONDS)
@@ -1139,20 +1139,34 @@ class FileFormatTest {
 
     @Test
     fun `Check header and specifier with v6 add-additional-overrides=yes`() {
-        // TODO(b/319838410): Explicit add-additional-overrides=yes in 6.0 should be preserved in
-        //  header() and specifier() instead of being stripped as matching the version default.
-        val explicitYes =
-            FileFormat.V6.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES }
-        assertEquals("// Signature format: 6.0\n", explicitYes.header())
-        assertEquals("6.0", explicitYes.specifier())
+        headerAndSpecifierTest(
+            header =
+                """
+                    // Signature format: 6.0
+                    // - add-additional-overrides=yes
 
-        val explicitJavaYes =
-            FileFormat.V6.buildCopy {
-                this[STYLE] = FileFormat.NamedStyle.JAVA
-                this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
-            }
-        assertEquals("// Signature format: 6.0\n// - style=java\n", explicitJavaYes.header())
-        assertEquals("6.0:style=java", explicitJavaYes.specifier())
+                """,
+            specifier = "6.0:add-additional-overrides=yes",
+            format =
+                FileFormat.V6.buildCopy {
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
+                },
+        )
+        headerAndSpecifierTest(
+            header =
+                """
+                    // Signature format: 6.0
+                    // - style=java
+                    // - add-additional-overrides=yes
+
+                """,
+            specifier = "6.0:style=java,add-additional-overrides=yes",
+            format =
+                FileFormat.V6.buildCopy {
+                    this[STYLE] = FileFormat.NamedStyle.JAVA
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
+                },
+        )
     }
 
     @Test
@@ -1162,9 +1176,7 @@ class FileFormatTest {
         assertEquals(AdditionalOverrides.NO, FileFormat.V4[ADD_ADDITIONAL_OVERRIDES])
         assertEquals(AdditionalOverrides.NO, FileFormat.V5[ADD_ADDITIONAL_OVERRIDES])
         assertEquals(AdditionalOverrides.YES, FileFormat.V6[ADD_ADDITIONAL_OVERRIDES])
-        // TODO(b/319838410): getAsString should return null for 6.0 so add-additional-overrides
-        //  is treated as an overridable default rather than a fixed version property.
-        assertEquals("yes", FileFormat.V6.getAsString(ADD_ADDITIONAL_OVERRIDES))
+        assertNull(FileFormat.V6.getAsString(ADD_ADDITIONAL_OVERRIDES))
         assertEquals("yes", FileFormat.V6.getWithDefault(ADD_ADDITIONAL_OVERRIDES))
         assertEquals("// Signature format: 6.0\n", FileFormat.V6.header())
         assertEquals("6.0", FileFormat.V6.specifier())
@@ -1174,18 +1186,17 @@ class FileFormatTest {
         assertEquals(AdditionalOverrides.YES, v6Java[ADD_ADDITIONAL_OVERRIDES])
         assertEquals("// Signature format: 6.0\n// - style=java\n", v6Java.header())
 
-        // TODO(b/319838410): --format-defaults should override 6.0's defaultable default without
-        //  emitting it in header or specifier.
+        // --format-defaults overrides 6.0's defaultable default without emitting it in header.
         val minimalDefaults = FileFormat.parseDefaults("add-additional-overrides=minimal")
         val v6WithMinimalDefault = FileFormat.V6.copy(formatDefaults = minimalDefaults)
-        assertEquals(AdditionalOverrides.YES, v6WithMinimalDefault[ADD_ADDITIONAL_OVERRIDES])
-        assertEquals("yes", v6WithMinimalDefault.getWithDefault(ADD_ADDITIONAL_OVERRIDES))
+        assertEquals(AdditionalOverrides.MINIMAL, v6WithMinimalDefault[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals("minimal", v6WithMinimalDefault.getWithDefault(ADD_ADDITIONAL_OVERRIDES))
         assertEquals("// Signature format: 6.0\n", v6WithMinimalDefault.header())
         assertEquals("6.0", v6WithMinimalDefault.specifier())
 
         val v6JavaWithMinimalDefault = v6Java.copy(formatDefaults = minimalDefaults)
         assertEquals(
-            AdditionalOverrides.YES,
+            AdditionalOverrides.MINIMAL,
             v6JavaWithMinimalDefault[ADD_ADDITIONAL_OVERRIDES],
         )
         assertEquals(
@@ -1203,35 +1214,43 @@ class FileFormatTest {
             v6WithOrderDefault[OVERLOADED_METHOD_ORDER],
         )
 
-        // TODO(b/319838410): Explicit add-additional-overrides=yes in 6.0 should be preserved in
-        //  header() and specifier().
+        // Explicit add-additional-overrides=yes in 6.0 beats --format-defaults and is preserved.
         val v6ExplicitYes =
             FileFormat.parseSpecifier("6.0:style=java,add-additional-overrides=yes")
                 .copy(formatDefaults = minimalDefaults)
         assertEquals(AdditionalOverrides.YES, v6ExplicitYes[ADD_ADDITIONAL_OVERRIDES])
         assertEquals("yes", v6ExplicitYes.getAsString(ADD_ADDITIONAL_OVERRIDES))
-        assertEquals("// Signature format: 6.0\n// - style=java\n", v6ExplicitYes.header())
-        assertEquals("6.0:style=java", v6ExplicitYes.specifier())
+        assertEquals(
+            """
+                // Signature format: 6.0
+                // - style=java
+                // - add-additional-overrides=yes
+
+            """
+                .trimIndent(),
+            v6ExplicitYes.header(),
+        )
+        assertEquals("6.0:style=java,add-additional-overrides=yes", v6ExplicitYes.specifier())
     }
 
     @Test
     fun `Check Builder remove clears explicit property`() {
         val minimalDefaults = FileFormat.parseDefaults("add-additional-overrides=minimal")
-        val v5WithExplicitYes =
-            FileFormat.V5.copy(formatDefaults = minimalDefaults).buildCopy {
+        val v6WithExplicitYes =
+            FileFormat.V6.copy(formatDefaults = minimalDefaults).buildCopy {
                 this[STYLE] = FileFormat.NamedStyle.JAVA
                 this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
             }
-        assertEquals(AdditionalOverrides.YES, v5WithExplicitYes[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals(AdditionalOverrides.YES, v6WithExplicitYes[ADD_ADDITIONAL_OVERRIDES])
 
-        val cleared = v5WithExplicitYes.buildCopy { remove(ADD_ADDITIONAL_OVERRIDES) }
+        val cleared = v6WithExplicitYes.buildCopy { remove(ADD_ADDITIONAL_OVERRIDES) }
         assertNull(cleared.getAsString(ADD_ADDITIONAL_OVERRIDES))
         assertEquals(AdditionalOverrides.MINIMAL, cleared[ADD_ADDITIONAL_OVERRIDES])
-        assertEquals("// Signature format: 5.0\n// - style=java\n", cleared.header())
+        assertEquals("// Signature format: 6.0\n// - style=java\n", cleared.header())
 
         // Setting a property after removing it in the same builder keeps the new value.
         val removedThenSet =
-            v5WithExplicitYes.buildCopy {
+            v6WithExplicitYes.buildCopy {
                 remove(ADD_ADDITIONAL_OVERRIDES)
                 this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.NO
             }
@@ -1240,7 +1259,7 @@ class FileFormatTest {
 
         // Removing a property after setting it in the same builder clears it.
         val setThenRemoved =
-            FileFormat.V5.copy(formatDefaults = minimalDefaults).buildCopy {
+            FileFormat.V6.copy(formatDefaults = minimalDefaults).buildCopy {
                 this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
                 remove(ADD_ADDITIONAL_OVERRIDES)
             }

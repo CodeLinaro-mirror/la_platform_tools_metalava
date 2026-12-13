@@ -1207,8 +1207,8 @@ class OverrideElisionTest : DriverTest() {
                 """,
         )
 
-        // TODO(b/319838410): Format 6.0 with --format-defaults add-additional-overrides=minimal
-        //  should elide Object overrides without emitting add-additional-overrides in the header.
+        // Format 6.0 with --format-defaults add-additional-overrides=minimal elides Object
+        // overrides without emitting add-additional-overrides in the header.
         check(
             format = FileFormat.V6,
             extraArguments = arrayOf("--format-defaults", "add-additional-overrides=minimal"),
@@ -1219,7 +1219,6 @@ class OverrideElisionTest : DriverTest() {
                     package test.pkg {
                       public class InterfaceImpl implements test.pkg.ObjectLikeInterface {
                         ctor public InterfaceImpl();
-                        method public String toString();
                       }
                       public interface ObjectLikeInterface {
                         method public String toString();
@@ -1228,9 +1227,8 @@ class OverrideElisionTest : DriverTest() {
                 """,
         )
 
-        // TODO(b/319838410): --use-same-format-as a 6.0:style=java file without explicit
-        //  add-additional-overrides should honor --format-defaults
-        // add-additional-overrides=minimal.
+        // --use-same-format-as a 6.0:style=java file without explicit add-additional-overrides
+        // honors --format-defaults add-additional-overrides=minimal.
         val implicitV6File =
             temporaryFolder.newFile("implicit-v6.txt").apply {
                 writeText("// Signature format: 6.0\n// - style=java\n")
@@ -1251,7 +1249,6 @@ class OverrideElisionTest : DriverTest() {
                     package test.pkg {
                       public class InterfaceImpl implements test.pkg.ObjectLikeInterface {
                         ctor public InterfaceImpl();
-                        method public String toString();
                       }
                       public interface ObjectLikeInterface {
                         method public String toString();
@@ -1260,8 +1257,8 @@ class OverrideElisionTest : DriverTest() {
                 """,
         )
 
-        // TODO(b/319838410): --use-same-format-as a 6.0:style=java file with explicit
-        //  add-additional-overrides=yes should preserve add-additional-overrides=yes in the header.
+        // --use-same-format-as a 6.0:style=java file with explicit add-additional-overrides=yes
+        // preserves yes behavior and header property even with --format-defaults minimal.
         val explicitYesV6File =
             temporaryFolder.newFile("explicit-yes-v6.txt").apply {
                 writeText(
@@ -1286,6 +1283,7 @@ class OverrideElisionTest : DriverTest() {
                 """
                     // Signature format: 6.0
                     // - style=java
+                    // - add-additional-overrides=yes
                     package test.pkg {
                       public class InterfaceImpl implements test.pkg.ObjectLikeInterface {
                         ctor public InterfaceImpl();
