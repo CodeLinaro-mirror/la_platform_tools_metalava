@@ -30,9 +30,23 @@ data class PropertyChange<T>(
         builder[property] = oldValue
     }
 
-    /** Set [property] in [builder] to [newValue]. */
-    fun setNewValueIn(builder: FileFormat.Builder) {
-        builder[property] = newValue
+    /**
+     * Apply [targetFormat]'s setting for [property] to [builder].
+     *
+     * Sets [property] explicitly when it is explicitly set in [targetFormat]'s
+     * [FileFormat.propertyMap], or removes any explicit override from [builder] so [targetFormat]'s
+     * default (via `--format-defaults` or version defaults) applies instead.
+     */
+    fun applyTargetValue(builder: FileFormat.Builder, targetFormat: FileFormat) {
+        check(targetFormat[property] == newValue) {
+            "Expected $targetFormat[${property.propertyName}] to be $newValue, was ${targetFormat[property]}"
+        }
+        val explicitTargetValue = targetFormat.propertyMap[property]
+        if (explicitTargetValue != null) {
+            builder[property] = explicitTargetValue
+        } else {
+            builder.remove(property)
+        }
     }
 
     /** Format this [T] as a [String] for use in [describe]. */

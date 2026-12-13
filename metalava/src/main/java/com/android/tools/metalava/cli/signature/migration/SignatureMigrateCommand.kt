@@ -230,12 +230,13 @@ class SignatureMigrateCommand(
                                             fileToMigrate.originalFormat.getAsString(property))
                             }
                     }
+            val targetFormat = computedFormatOptions.fileFormat
             if (needsInitialStep) {
                 add(
                     createInitialMigrationStep(
                         filesToMigrate,
-                        computedFormatOptions.fileFormat,
-                        propertyChangeToAffectedFiles.size
+                        targetFormat,
+                        propertyChangeToAffectedFiles.size,
                     )
                 )
             }
@@ -243,7 +244,11 @@ class SignatureMigrateCommand(
             // Create a MigrationStep for each property that moves the format towards the
             // target.
             propertyChangeToAffectedFiles.mapTo(this) { (propertyChange, files) ->
-                createMigrationStepForPropertyChange(propertyChange, files)
+                createMigrationStepForPropertyChange(
+                    propertyChange,
+                    files,
+                    targetFormat,
+                )
             }
         }
 
@@ -427,12 +432,14 @@ class SignatureMigrateCommand(
         description: ChangeDescription,
         requiresRegeneratingFromSources: Boolean,
         optionalPropertyChange: PropertyChange<*>?,
+        targetFormat: FileFormat,
     ) =
         MigrationStep(
             filesToMigrate = filesToMigrate,
             description = createCommitDescription(description),
             requiresRegeneratingFromSources = requiresRegeneratingFromSources,
             optionalPropertyChange = optionalPropertyChange,
+            targetFormat = targetFormat,
         )
 
     /**
@@ -472,6 +479,7 @@ class SignatureMigrateCommand(
                 ),
             requiresRegeneratingFromSources = false,
             optionalPropertyChange = null,
+            targetFormat = targetFormat,
         )
     }
 
@@ -481,7 +489,8 @@ class SignatureMigrateCommand(
      */
     private fun <T> createMigrationStepForPropertyChange(
         propertyChange: PropertyChange<T>,
-        files: List<FileToMigrate>
+        files: List<FileToMigrate>,
+        targetFormat: FileFormat,
     ): MigrationStep {
         val migrationChange =
             propertyChangeToMigrationChange[propertyChange]
@@ -492,6 +501,7 @@ class SignatureMigrateCommand(
             description = migrationChange.description,
             requiresRegeneratingFromSources = migrationChange.requiresRegeneratingFromSources,
             optionalPropertyChange = propertyChange,
+            targetFormat = targetFormat,
         )
     }
 
@@ -794,6 +804,9 @@ private class MigrationStep(
 
     /** Optional [PropertyChange] to apply to [FileToMigrate.outputFormat]. */
     private val optionalPropertyChange: PropertyChange<*>?,
+
+    /** The target [FileFormat] for the migration. */
+    private val targetFormat: FileFormat,
 ) {
     /** Print a summary of this as step numbered [stepNumber]. */
     fun summarize(stepNumber: Int) {
@@ -822,7 +835,7 @@ private class MigrationStep(
             val outputFormat = fileToMigrate.outputFormat
             val newOutputFormat =
                 optionalPropertyChange?.let { propertyChange ->
-                    outputFormat.buildCopy { propertyChange.setNewValueIn(this) }
+                    outputFormat.buildCopy { propertyChange.applyTargetValue(this, targetFormat) }
                 } ?: outputFormat
 
             // Write the file using the new output format.
