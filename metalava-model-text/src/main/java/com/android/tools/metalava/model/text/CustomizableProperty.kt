@@ -663,6 +663,11 @@ internal constructor(
         map[property] = value
     }
 
+    /** Remove any entry for [property] from this map. */
+    fun remove(property: CustomizableProperty<*>) {
+        map.remove(property)
+    }
+
     /**
      * Parse a property assignment of the form `property=value`, updating the appropriate property
      * in this [Builder], or throwing an exception if there was a problem.

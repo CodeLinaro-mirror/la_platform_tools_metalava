@@ -699,12 +699,27 @@ data class FileFormat(
         /** Type safe map from [CustomizableProperty] to value. */
         internal val mutablePropertyMap = mutablePropertyMap()
 
+        /** Properties explicitly removed from [base.propertyMap]. */
+        private var removedProperties: MutableSet<CustomizableProperty<*>>? = null
+
         /** Delegate to [mutablePropertyMap]. */
         operator fun <T> get(property: CustomizableProperty<T>): T? = mutablePropertyMap[property]
 
         /** Delegate to [mutablePropertyMap]. */
         operator fun <T> set(property: CustomizableProperty<T>, value: T) {
+            removedProperties?.remove(property)
             mutablePropertyMap[property] = value
+        }
+
+        /**
+         * Remove any explicit value for [property] inherited from [base] or previously set in this
+         * [Builder].
+         */
+        fun remove(property: CustomizableProperty<*>) {
+            mutablePropertyMap.remove(property)
+            (removedProperties
+                    ?: mutableSetOf<CustomizableProperty<*>>().also { removedProperties = it })
+                .add(property)
         }
 
         /** Build the [FileFormat] from the information in this [Builder]. */
@@ -716,6 +731,9 @@ data class FileFormat(
 
             // Then apply any properties from the base which includes version defaults.
             mutablePropertyMap.applyDefaultsFromOther(base.propertyMap)
+
+            // Remove any properties that were explicitly cleared in this builder.
+            removedProperties?.forEach { mutablePropertyMap.remove(it) }
 
             return base.copy(
                 version = this.version ?: base.version,

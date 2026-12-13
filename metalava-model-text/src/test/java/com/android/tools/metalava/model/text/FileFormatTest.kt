@@ -1187,6 +1187,40 @@ class FileFormatTest {
     }
 
     @Test
+    fun `Check Builder remove clears explicit property`() {
+        val minimalDefaults = FileFormat.parseDefaults("add-additional-overrides=minimal")
+        val v5WithExplicitYes =
+            FileFormat.V5.copy(formatDefaults = minimalDefaults).buildCopy {
+                this[STYLE] = FileFormat.NamedStyle.JAVA
+                this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
+            }
+        assertEquals(AdditionalOverrides.YES, v5WithExplicitYes[ADD_ADDITIONAL_OVERRIDES])
+
+        val cleared = v5WithExplicitYes.buildCopy { remove(ADD_ADDITIONAL_OVERRIDES) }
+        assertNull(cleared.getAsString(ADD_ADDITIONAL_OVERRIDES))
+        assertEquals(AdditionalOverrides.MINIMAL, cleared[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals("// Signature format: 5.0\n// - style=java\n", cleared.header())
+
+        // Setting a property after removing it in the same builder keeps the new value.
+        val removedThenSet =
+            v5WithExplicitYes.buildCopy {
+                remove(ADD_ADDITIONAL_OVERRIDES)
+                this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.NO
+            }
+        assertEquals(AdditionalOverrides.NO, removedThenSet[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals("no", removedThenSet.getAsString(ADD_ADDITIONAL_OVERRIDES))
+
+        // Removing a property after setting it in the same builder clears it.
+        val setThenRemoved =
+            FileFormat.V5.copy(formatDefaults = minimalDefaults).buildCopy {
+                this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
+                remove(ADD_ADDITIONAL_OVERRIDES)
+            }
+        assertNull(setThenRemoved.getAsString(ADD_ADDITIONAL_OVERRIDES))
+        assertEquals(AdditionalOverrides.MINIMAL, setThenRemoved[ADD_ADDITIONAL_OVERRIDES])
+    }
+
+    @Test
     fun `Check parseDefaults with add-additional-overrides=minimal`() {
         val defaults = FileFormat.parseDefaults("add-additional-overrides=minimal")
         val format = FileFormat.V5.copy(formatDefaults = defaults)
