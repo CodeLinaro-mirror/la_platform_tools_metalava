@@ -40,6 +40,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -995,7 +996,7 @@ class FileFormatTest {
 
     @Test
     fun `Check concurrent cold class initialization of FileFormat, Version, and NamedStyle`() {
-        val threadCount = 4
+        val threadCount = 6
         val executor = Executors.newFixedThreadPool(threadCount)
         try {
             repeat(20) {
@@ -1024,6 +1025,21 @@ class FileFormatTest {
                                 )
                             val getDefaults = versionClass.getMethod("getDefaults")
                             versionClass.enumConstants.map { getDefaults.invoke(it) }
+                        }
+                    val overridableDefaultsFutures =
+                        (0 until 2).map {
+                            executor.submit<List<Any>> {
+                                barrier.await(10, TimeUnit.SECONDS)
+                                val versionClass =
+                                    Class.forName(
+                                        "com.android.tools.metalava.model.text.FileFormat\$Version",
+                                        true,
+                                        loader,
+                                    )
+                                val getOverridableDefaults =
+                                    versionClass.getMethod("getOverridableDefaults")
+                                versionClass.enumConstants.map { getOverridableDefaults.invoke(it) }
+                            }
                         }
                     val styleFutures =
                         (0 until 2).map { index ->
@@ -1056,6 +1072,18 @@ class FileFormatTest {
                     val versionDefaults = versionFuture.get(30, TimeUnit.SECONDS)
                     assertEquals(4, versionDefaults.size)
                     assertSame(v6FromCompanion, versionDefaults.last())
+
+                    val overridable0 = overridableDefaultsFutures[0].get(30, TimeUnit.SECONDS)
+                    val overridable1 = overridableDefaultsFutures[1].get(30, TimeUnit.SECONDS)
+                    assertEquals(4, overridable0.size)
+                    for (i in overridable0.indices) {
+                        assertSame(overridable0[i], overridable1[i])
+                    }
+                    val isEmptyMethod = overridable0[0].javaClass.getMethod("isEmpty")
+                    assertTrue(isEmptyMethod.invoke(overridable0[0]) as Boolean)
+                    assertTrue(isEmptyMethod.invoke(overridable0[1]) as Boolean)
+                    assertTrue(isEmptyMethod.invoke(overridable0[2]) as Boolean)
+                    assertTrue(isEmptyMethod.invoke(overridable0[3]) as Boolean)
 
                     val (javaMap0, kotlinMap0) = styleFutures[0].get(30, TimeUnit.SECONDS)
                     val (javaMap1, kotlinMap1) = styleFutures[1].get(30, TimeUnit.SECONDS)

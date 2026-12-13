@@ -94,13 +94,17 @@ data class FileFormat(
      *
      * This returns the first non-null value in the following:
      * 1. This [FileFormat]'s property value.
-     * 2. The [formatDefaults]'s property value
-     * 3. The [CustomizableProperty.defaultValue] which is always set.
+     * 2. The [formatDefaults]'s property value.
+     * 3. This [FileFormat]'s [version] [Version.overridableDefaults] property value.
+     * 4. The [CustomizableProperty.defaultValue] which is always set.
      *
      * @param property the property whose value is to be retrieved.
      */
     operator fun <T> get(property: CustomizableProperty<T>): T =
-        propertyMap[property] ?: formatDefaults?.get(property) ?: property.defaultValue
+        propertyMap[property]
+            ?: formatDefaults?.get(property)
+            ?: version.overridableDefaults[property]
+            ?: property.defaultValue
 
     /** The base version of the file format. */
     enum class Version(
@@ -118,6 +122,17 @@ data class FileFormat(
          * the defaults of this version from its optional base version defaults.
          */
         private val factory: (Version, FileFormat?) -> FileFormat,
+
+        /**
+         * Factory used to create [overridableDefaults] from the optional [baseVersion]'s
+         * [overridableDefaults].
+         *
+         * Only [CustomizableProperty.defaultable] properties may be populated.
+         */
+        private val overridableDefaultsFactory: (PropertyMap?) -> PropertyMap = {
+            it ?: emptyPropertyMap()
+        },
+
         /** Help text to use on the command line. */
         val help: String,
     ) {
@@ -192,6 +207,27 @@ data class FileFormat(
                 """,
         ),
         ;
+
+        /**
+         * Version-specific defaults that can be overridden by [FileFormat.formatDefaults]
+         * (`--format-defaults`).
+         *
+         * Unlike properties in [defaults]'s [FileFormat.propertyMap], properties here are
+         * overridden when supplied via `--format-defaults` and are preserved in [FileFormat.header]
+         * and [FileFormat.specifier] when explicitly set in a signature file or format specifier.
+         *
+         * Created lazily with default thread-safe synchronization so initializing [Version] does
+         * not trigger [CustomizableProperty] or [FileFormat] initialization during `<clinit>`.
+         */
+        val overridableDefaults: PropertyMap by lazy {
+            overridableDefaultsFactory(baseVersion?.overridableDefaults).also { map ->
+                for (property in map) {
+                    check(property.defaultable) {
+                        "Version $versionNumber overridable default '${property.propertyName}' must be defaultable"
+                    }
+                }
+            }
+        }
 
         /**
          * Creates the [FileFormat] defaults for this version from [baseDefaults].
