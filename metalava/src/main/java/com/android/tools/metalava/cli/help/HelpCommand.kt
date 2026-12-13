@@ -29,6 +29,7 @@ import com.android.tools.metalava.cli.common.filterOptionTypoSuggestions
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.model.text.CustomizableProperty
 import com.android.tools.metalava.model.text.FileFormat
+import com.android.tools.metalava.model.text.PropertyMap
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.context
@@ -119,15 +120,16 @@ private fun <T> StringBuilder.appendPropertyLine(
 }
 
 /**
- * Append a description to this [StringBuilder] of the delta between [baseDefaults] and [version].
+ * Append a description to this [StringBuilder] of the delta between [baseMap] and [map] for
+ * [property].
  */
 private fun <T> StringBuilder.appendPropertyDeltaDescription(
-    version: FileFormat.Version,
     property: CustomizableProperty<T>,
-    baseDefaults: FileFormat?
+    map: PropertyMap,
+    baseMap: PropertyMap?,
 ) {
-    val value = version.defaults.propertyMap[property]
-    val baseValue = baseDefaults?.propertyMap?.get(property)
+    val value = map[property]
+    val baseValue = baseMap?.get(property)
     if (baseValue == value) return
 
     if (baseValue != null) {
@@ -149,9 +151,13 @@ fun constructVersionHelp(version: FileFormat.Version): String = buildString {
     append(version.help.trimIndent())
     val baseVersion = version.baseVersion
     val delta = buildString {
-        val baseDefaults = baseVersion?.defaults
+        val basePropertyMap = baseVersion?.defaults?.propertyMap
         for (property in sortedCustomizableProperties) {
-            appendPropertyDeltaDescription(version, property, baseDefaults)
+            appendPropertyDeltaDescription(
+                property = property,
+                map = version.defaults.propertyMap,
+                baseMap = basePropertyMap,
+            )
         }
     }
     if (delta.isNotEmpty()) {
@@ -159,6 +165,25 @@ fun constructVersionHelp(version: FileFormat.Version): String = buildString {
         append("This is `${baseVersion!!.versionNumber}` plus the following properties:\n")
         append("```\n")
         append(delta)
+        append("```\n")
+    }
+    val overridableDelta = buildString {
+        val baseOverridable = baseVersion?.overridableDefaults
+        for (property in sortedCustomizableProperties) {
+            appendPropertyDeltaDescription(
+                property = property,
+                map = version.overridableDefaults,
+                baseMap = baseOverridable,
+            )
+        }
+    }
+    if (overridableDelta.isNotEmpty()) {
+        append("\n")
+        append(
+            "It also sets the following default properties which can be overridden using `--format-defaults`:\n"
+        )
+        append("```\n")
+        append(overridableDelta)
         append("```\n")
     }
 }
