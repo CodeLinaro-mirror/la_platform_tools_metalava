@@ -18,5 +18,14 @@ package com.android.tools.metalava.api.reporter {
     property public abstract String severity;
   }
 
+  public interface ApiFileLocation {
+    method @InaccessibleFromKotlin public int getCharacterPosition();
+    method @InaccessibleFromKotlin public String? getFilename();
+    method @InaccessibleFromKotlin public int getLine();
+    property public abstract int characterPosition;
+    property public abstract String? filename;
+    property public abstract int line;
+  }
+
 }
 
