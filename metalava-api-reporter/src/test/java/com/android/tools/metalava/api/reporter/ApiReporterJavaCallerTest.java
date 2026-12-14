@@ -18,6 +18,8 @@ package com.android.tools.metalava.api.reporter;
 
 import static com.google.common.truth.Truth.assertThat;
 
+import java.util.Collections;
+import java.util.List;
 import org.junit.Test;
 
 /** Verifies Java caller ergonomics for {@code com.android.tools.metalava.api.reporter}. */
@@ -48,25 +50,7 @@ public class ApiReporterJavaCallerTest {
     }
 
     @Test
-    public void testConstantClassesFromJava() {
-        assertThat(ApiSeverity.HIDDEN.getName()).isEqualTo("hidden");
-        assertThat(ApiSeverity.INFO.getName()).isEqualTo("info");
-        assertThat(ApiSeverity.WARNING.getName()).isEqualTo("warning");
-        assertThat(ApiSeverity.WARNING_ERROR_WHEN_NEW.getName())
-                .isEqualTo("warning-error-when-new");
-        assertThat(ApiSeverity.ERROR.getName()).isEqualTo("error");
-
-        assertThat(ApiIssueCategory.DOCUMENTATION.getId()).isEqualTo("Documentation");
-        assertThat(ApiIssueCategory.DOCUMENTATION.getDescription()).isEqualTo("Documentation");
-        assertThat(ApiIssueCategory.UNKNOWN.getId()).isEqualTo("Unknown");
-        assertThat(ApiIssueCategory.UNKNOWN.getDescription()).isEqualTo("Default");
-
-        assertThat(ApiSuppressionMode.STANDARD.getName()).isEqualTo("standard");
-        assertThat(ApiSuppressionMode.BASELINE_AND_CLI.getName()).isEqualTo("baseline-and-cli");
-    }
-
-    @Test
-    public void testApiIssueBuilderFromJava() {
+    public void testApiIssueBuilderAndConstantsFromJava() {
         ApiIssue issue =
                 ApiIssue.builder(
                                 "MediaProviderMissingColumn",
@@ -81,6 +65,8 @@ public class ApiReporterJavaCallerTest {
         assertThat(issue.getName()).isEqualTo("MediaProviderMissingColumn");
         assertThat(issue.getDefaultSeverity()).isSameInstanceAs(ApiSeverity.ERROR);
         assertThat(issue.getCategory()).isSameInstanceAs(ApiIssueCategory.DOCUMENTATION);
+        assertThat(issue.getCategory().getId()).isEqualTo("Documentation");
+        assertThat(issue.getCategory().getDescription()).isEqualTo("Documentation");
         assertThat(issue.getSummary()).isEqualTo("Column annotation references a missing column");
         assertThat(issue.getGuidelineUrl()).isEqualTo("https://developer.android.com/guide/columns");
         assertThat(issue.getDocUrl())
@@ -97,5 +83,52 @@ public class ApiReporterJavaCallerTest {
         assertThat(updated.getSummary()).isEqualTo("Updated column summary");
         assertThat(updated.getSuppression()).isSameInstanceAs(ApiSuppressionMode.BASELINE_AND_CLI);
         assertThat(updated).isNotEqualTo(issue);
+
+        assertThat(ApiSeverity.HIDDEN.getName()).isEqualTo("hidden");
+        assertThat(ApiSeverity.INFO.getName()).isEqualTo("info");
+        assertThat(ApiSeverity.WARNING.getName()).isEqualTo("warning");
+        assertThat(ApiSeverity.WARNING_ERROR_WHEN_NEW.getName())
+                .isEqualTo("warning-error-when-new");
+        assertThat(ApiSeverity.ERROR.getName()).isEqualTo("error");
+
+        assertThat(ApiIssueCategory.UNKNOWN.getId()).isEqualTo("Unknown");
+        assertThat(ApiIssueCategory.UNKNOWN.getDescription()).isEqualTo("Default");
+
+        assertThat(ApiSuppressionMode.STANDARD.getName()).isEqualTo("standard");
+        assertThat(ApiSuppressionMode.BASELINE_AND_CLI.getName()).isEqualTo("baseline-and-cli");
+    }
+
+    @Test
+    public void testApiIssueSetAndProviderFromJava() {
+        JavaPluginIssues issueSet = new JavaPluginIssues();
+        assertThat(issueSet.getIssues()).containsExactly(issueSet.MISSING_COLUMN);
+        assertThat(issueSet.getDocUrlTemplate())
+                .isEqualTo("https://example.com/docs/issues/{issue}.md");
+
+        ApiIssueProvider defaultTemplateProvider =
+                new ApiIssueProvider() {
+                    @Override
+                    public List<ApiIssue> getIssues() {
+                        return Collections.singletonList(issueSet.MISSING_COLUMN);
+                    }
+                };
+        assertThat(defaultTemplateProvider.getDocUrlTemplate()).isNull();
+        assertThat(defaultTemplateProvider.getIssues()).containsExactly(issueSet.MISSING_COLUMN);
+    }
+
+    private static final class JavaPluginIssues extends ApiIssueSet {
+        final ApiIssue MISSING_COLUMN =
+                register(
+                        ApiIssue.builder(
+                                        "JavaMissingColumn",
+                                        ApiSeverity.WARNING,
+                                        "Column annotation references a missing column")
+                                .setCategory(ApiIssueCategory.DOCUMENTATION)
+                                .build());
+
+        @Override
+        public String getDocUrlTemplate() {
+            return "https://example.com/docs/issues/{issue}.md";
+        }
     }
 }

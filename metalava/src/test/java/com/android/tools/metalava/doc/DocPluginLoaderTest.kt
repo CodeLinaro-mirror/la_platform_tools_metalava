@@ -172,6 +172,8 @@ class DocPluginLoaderTest {
                                         requireLoadable("com.android.tools.metalava.api.reporter.ApiSeverity");
                                         requireLoadable("com.android.tools.metalava.api.reporter.ApiIssueCategory");
                                         requireLoadable("com.android.tools.metalava.api.reporter.ApiSuppressionMode");
+                                        requireLoadable("com.android.tools.metalava.api.reporter.ApiIssueProvider");
+                                        requireLoadable("com.android.tools.metalava.api.reporter.ApiIssueSet");
 
                                         // Exercise constructing an ApiIssue inside the isolated plugin ClassLoader.
                                         ApiIssue issue =

@@ -20,7 +20,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
-/** Unit tests for `:metalava-api-reporter` types and validation invariants. */
+/** Unit tests for `:metalava-api-reporter` types, validation invariants, and [ApiIssueSet]. */
 class ApiReporterTest {
 
     @Test
@@ -211,5 +211,127 @@ class ApiReporterTest {
                 }
             assertThat(ex.message).contains("Invalid docUrl")
         }
+    }
+
+    @Test
+    fun `ApiIssueProvider docUrlTemplate defaults to null`() {
+        val issue = ApiIssue.builder("CustomCheck", ApiSeverity.INFO, "Check info").build()
+        val provider =
+            object : ApiIssueProvider {
+                override val issues: List<ApiIssue> = listOf(issue)
+            }
+        assertThat(provider.issues).containsExactly(issue)
+        assertThat(provider.docUrlTemplate).isNull()
+    }
+
+    @Test
+    fun `ApiIssueSet delegates convert UPPER_SNAKE_CASE, enforce uniqueness, and return unmodifiable view`() {
+        val set =
+            object : ApiIssueSet() {
+                override val docUrlTemplate: String = "https://example.com/issues/{issue}.md"
+
+                val MISSING_COLUMN by
+                    issue(
+                        ApiSeverity.ERROR,
+                        summary = "Column annotation references a missing column",
+                        category = ApiIssueCategory.DOCUMENTATION,
+                        guidelineUrl = "https://developer.android.com/guide/columns",
+                        docUrl = "https://example.com/custom/MissingColumn",
+                        suppression = ApiSuppressionMode.STANDARD,
+                    )
+
+                val API_V2_DEPRECATION by
+                    issue(
+                        ApiSeverity.WARNING_ERROR_WHEN_NEW,
+                        summary = "Deprecated v2 API is still referenced",
+                        suppression = ApiSuppressionMode.BASELINE_AND_CLI,
+                    )
+
+                val REGISTERED_EXPLICITLY =
+                    register(
+                        ApiIssue.builder(
+                                "ExplicitIssue",
+                                ApiSeverity.INFO,
+                                "Explicitly registered issue",
+                            )
+                            .build()
+                    )
+            }
+
+        assertThat(set.MISSING_COLUMN.name).isEqualTo("MissingColumn")
+        assertThat(set.MISSING_COLUMN.defaultSeverity).isSameInstanceAs(ApiSeverity.ERROR)
+        assertThat(set.MISSING_COLUMN.category).isSameInstanceAs(ApiIssueCategory.DOCUMENTATION)
+        assertThat(set.MISSING_COLUMN.guidelineUrl)
+            .isEqualTo("https://developer.android.com/guide/columns")
+        assertThat(set.MISSING_COLUMN.docUrl).isEqualTo("https://example.com/custom/MissingColumn")
+
+        assertThat(set.API_V2_DEPRECATION.name).isEqualTo("ApiV2Deprecation")
+        assertThat(set.API_V2_DEPRECATION.defaultSeverity)
+            .isSameInstanceAs(ApiSeverity.WARNING_ERROR_WHEN_NEW)
+        assertThat(set.API_V2_DEPRECATION.category).isSameInstanceAs(ApiIssueCategory.UNKNOWN)
+        assertThat(set.API_V2_DEPRECATION.suppression)
+            .isSameInstanceAs(ApiSuppressionMode.BASELINE_AND_CLI)
+
+        assertThat(set.REGISTERED_EXPLICITLY.name).isEqualTo("ExplicitIssue")
+        assertThat(set.docUrlTemplate).isEqualTo("https://example.com/issues/{issue}.md")
+        assertThat(set.issues)
+            .containsExactly(
+                set.MISSING_COLUMN,
+                set.API_V2_DEPRECATION,
+                set.REGISTERED_EXPLICITLY,
+            )
+            .inOrder()
+
+        // The returned issues list must be unmodifiable.
+        assertThrows(UnsupportedOperationException::class.java) {
+            @Suppress("UNCHECKED_CAST") (set.issues as MutableList<ApiIssue>).clear()
+        }
+    }
+
+    @Test
+    fun `ApiIssueSet rejects invalid delegate property names and duplicate issue names`() {
+        val camelCaseEx =
+            assertThrows(IllegalArgumentException::class.java) {
+                object : ApiIssueSet() {
+                    val CamelCase by issue(ApiSeverity.ERROR, summary = "Bad casing")
+                }
+            }
+        assertThat(camelCaseEx.message).contains("UPPER_SNAKE_CASE")
+
+        val leadingUnderscoreEx =
+            assertThrows(IllegalArgumentException::class.java) {
+                object : ApiIssueSet() {
+                    val _LEADING by issue(ApiSeverity.ERROR, summary = "Leading underscore")
+                }
+            }
+        assertThat(leadingUnderscoreEx.message).contains("empty segment")
+
+        val trailingUnderscoreEx =
+            assertThrows(IllegalArgumentException::class.java) {
+                object : ApiIssueSet() {
+                    val TRAILING_ by issue(ApiSeverity.ERROR, summary = "Trailing underscore")
+                }
+            }
+        assertThat(trailingUnderscoreEx.message).contains("empty segment")
+
+        val doubleUnderscoreEx =
+            assertThrows(IllegalArgumentException::class.java) {
+                object : ApiIssueSet() {
+                    val DOUBLE__UNDERSCORE by issue(ApiSeverity.ERROR, summary = "Double")
+                }
+            }
+        assertThat(doubleUnderscoreEx.message).contains("empty segment")
+
+        val duplicateEx =
+            assertThrows(IllegalStateException::class.java) {
+                object : ApiIssueSet() {
+                    val DUPLICATE_NAME by issue(ApiSeverity.ERROR, summary = "First")
+                    val SECOND =
+                        register(
+                            ApiIssue.builder("DuplicateName", ApiSeverity.WARNING, "Second").build()
+                        )
+                }
+            }
+        assertThat(duplicateEx.message).contains("Duplicate issue 'DuplicateName'")
     }
 }

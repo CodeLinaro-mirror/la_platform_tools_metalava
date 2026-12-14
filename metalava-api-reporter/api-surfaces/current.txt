@@ -76,6 +76,21 @@ package com.android.tools.metalava.api.reporter {
     property public com.android.tools.metalava.api.reporter.ApiIssueCategory UNKNOWN;
   }
 
+  public interface ApiIssueProvider {
+    method @InaccessibleFromKotlin public default String? getDocUrlTemplate();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.reporter.ApiIssue> getIssues();
+    property public default String? docUrlTemplate;
+    property public abstract java.util.List<com.android.tools.metalava.api.reporter.ApiIssue> issues;
+  }
+
+  public abstract class ApiIssueSet implements com.android.tools.metalava.api.reporter.ApiIssueProvider {
+    ctor public ApiIssueSet();
+    method @InaccessibleFromKotlin public final java.util.List<com.android.tools.metalava.api.reporter.ApiIssue> getIssues();
+    method protected final kotlin.properties.PropertyDelegateProvider<com.android.tools.metalava.api.reporter.ApiIssueSet, kotlin.properties.ReadOnlyProperty<com.android.tools.metalava.api.reporter.ApiIssueSet, com.android.tools.metalava.api.reporter.ApiIssue>> issue(com.android.tools.metalava.api.reporter.ApiSeverity defaultSeverity, String summary, optional com.android.tools.metalava.api.reporter.ApiIssueCategory category, optional String? guidelineUrl, optional String? docUrl, optional com.android.tools.metalava.api.reporter.ApiSuppressionMode suppression);
+    method protected final com.android.tools.metalava.api.reporter.ApiIssue register(com.android.tools.metalava.api.reporter.ApiIssue issue);
+    property public final java.util.List<com.android.tools.metalava.api.reporter.ApiIssue> issues;
+  }
+
   public final class ApiSeverity {
     method @InaccessibleFromKotlin public String getName();
     property public String name;
