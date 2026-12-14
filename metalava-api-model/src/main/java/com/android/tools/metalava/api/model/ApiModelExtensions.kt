@@ -48,6 +48,10 @@ val ApiModifiers.isAbstract: Boolean
 val ApiModifiers.isFinal: Boolean
     get() = hasModifier(ApiModifier.FINAL)
 
+/** `true` if [ApiModifier.DEPRECATED] is present. */
+val ApiModifiers.isDeprecated: Boolean
+    get() = hasModifier(ApiModifier.DEPRECATED)
+
 /** `true` if [ApiClass.kind] is [ApiClassKind.CLASS]. */
 val ApiClass.isClass: Boolean
     get() = kind == ApiClassKind.CLASS
@@ -68,14 +72,9 @@ val ApiClass.isAnnotationType: Boolean
 val ApiClass.isRecord: Boolean
     get() = kind == ApiClassKind.RECORD
 
-/** `true` if [ApiClass.kind] is [ApiClassKind.TYPEALIAS]. */
-val ApiClass.isTypeAlias: Boolean
-    get() = kind == ApiClassKind.TYPEALIAS
-
 /** `true` if this callable is an [ApiConstructor]. */
 val ApiCallable.isConstructor: Boolean
     get() = this is ApiConstructor
 
-/** `true` if this type is the class type `java.lang.String`. */
-val ApiType.isString: Boolean
-    get() = this is ApiClassType && qualifiedName == "java.lang.String"
+/** Returns `true` if this type is the class type `java.lang.String`. */
+fun ApiType.isString(): Boolean = this is ApiClassType && qualifiedName == "java.lang.String"

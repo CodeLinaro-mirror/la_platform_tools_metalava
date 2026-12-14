@@ -40,12 +40,15 @@ java_library_host {
     ],
     static_libs: [
         "metalava-api-model",
+        "metalava-doc-plugin-api",
         "metalava-model",
+        "metalava-model-comparison",
         "metalava-model-source",
         "metalava-model-text",
         "metalava-reporter",
 
         "prebuilts-metalava-clikt",
+        "prebuilts-metalava-commonmark",
         "prebuilts-metalava-gson",
         "prebuilts-metalava-tracing",
         "prebuilts-metalava-tracing-wire",
@@ -67,6 +70,10 @@ java_binary_host {
     ],
     main_class: "com.android.tools.metalava.Driver",
     wrapper: "metalava.sh",
+    // Required by metalava.sh's #!/usr/bin/env bash shebang under action sandboxing.
+    runtime_host_tool_deps: [
+        "bash",
+    ],
     target: {
         host: {
             dist: {

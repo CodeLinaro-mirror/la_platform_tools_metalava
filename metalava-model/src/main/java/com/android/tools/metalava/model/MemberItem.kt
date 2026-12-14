@@ -17,42 +17,41 @@
 package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiMember
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 
-@MetalavaApi
 interface MemberItem : ClassContentItem, SelectableItem, ApiMember {
     /**
      * The name of this method/field. Constructors have the same name as their containing class'
      * simple name
      */
-    @MetalavaApi fun name(): String
-
     override val name: String
-        get() = name()
+
+    override val supportedTargetLanguages: Set<ApiTargetLanguage>
+        get() = targetLanguages.toApiTargetLanguages()
 
     /** Returns the internal name of the method, as seen in bytecode */
-    fun internalName(): String = name()
+    fun internalName(): String = name
 
     /** The containing class */
-    @MetalavaApi override fun containingClass(): ClassItem
-
     override val containingClass: ClassItem
-        get() = containingClass()
 
-    override fun containingPackage(): PackageItem = containingClass().containingPackage()
+    override val containingPackage: PackageItem
+        get() = containingClass.containingPackage
 
-    override fun parent(): ClassItem? = containingClass()
+    override val parent: ClassItem?
+        get() = containingClass
 
     override val effectivelyDeprecated: Boolean
-        get() = originallyDeprecated || containingClass().effectivelyDeprecated
+        get() = originallyDeprecated || containingClass.effectivelyDeprecated
 
     /**
      * Returns true if this member is effectively final based on modifiers: it's either final
      * itself, or implied to be final because its containing class is final or sealed.
      */
     fun isEffectivelyFinal(): Boolean {
-        return modifiers.isFinal() ||
-            containingClass().modifiers.isFinal() ||
-            containingClass().modifiers.isSealed()
+        return modifiers.isFinal ||
+            containingClass.modifiers.isFinal ||
+            containingClass.modifiers.isSealed
     }
 
     /**
@@ -60,6 +59,6 @@ interface MemberItem : ClassContentItem, SelectableItem, ApiMember {
      * not final and its containing class can be extended.
      */
     fun canBeExternallyOverridden(): Boolean {
-        return !modifiers.isFinal() && containingClass().isExtensible()
+        return !modifiers.isFinal && containingClass.isExtensible()
     }
 }

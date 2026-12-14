@@ -22,6 +22,7 @@ import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.lint.checks.infrastructure.TestFiles.java
 import com.android.tools.lint.checks.infrastructure.TestFiles.kotlin
 import com.android.tools.lint.client.api.LintClient
+import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
 import com.android.tools.metalava.cli.common.ARG_ERROR
 import com.android.tools.metalava.cli.common.ARG_HIDE
 import com.android.tools.metalava.cli.common.ARG_JAVA_SOURCE
@@ -59,10 +60,9 @@ import com.android.tools.metalava.cli.util.testSources
 import com.android.tools.metalava.cli.util.tracingOptions
 import com.android.tools.metalava.doc.ApiHistoryProvider
 import com.android.tools.metalava.doc.MetalavaApiHistoryProvider
-import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PACKAGE
-import com.android.tools.metalava.model.ANDROID_ANNOTATION_PACKAGE
 import com.android.tools.metalava.model.Assertions
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.api.surface.ApiVariantType
 import com.android.tools.metalava.model.provider.Capability
@@ -82,7 +82,6 @@ import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.model.text.SignatureFile
 import com.android.tools.metalava.model.text.assertSignatureFilesMatch
 import com.android.tools.metalava.model.text.prepareSignatureFileForTest
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.ReporterEnvironment
 import com.android.tools.metalava.reporter.Severity
@@ -494,6 +493,8 @@ abstract class DriverTest :
         expectedFail: String? = null,
         /** Optional manifest to load and associate with the codebase */
         @Language("XML") manifest: String? = null,
+        /** Optional list of manifests to load and associate with the codebase via `--manifest`. */
+        manifests: List<String> = emptyList(),
         /**
          * Packages to pre-import (these will therefore NOT be included in emitted stubs, signature
          * files etc
@@ -594,6 +595,8 @@ abstract class DriverTest :
          * [com.android.tools.metalava.model.source.DEFAULT_JAVA_LANGUAGE_LEVEL] is used.
          */
         javaLanguageLevel: String? = null,
+        /** In-process documentation plugins injected via [TestEnvironment.docPlugins]. */
+        docPlugins: List<AnnotationDocPlugin> = emptyList(),
         /**
          * Called on a [CheckerContext] after the analysis phase in the metalava main command.
          *
@@ -751,8 +754,8 @@ abstract class DriverTest :
         // hideIssues) if needed.
         val extraArguments =
             errorIssues(
-                Issues.HIDING_API_METHOD_OVERRIDE,
-                Issues.HIDING_API_METHOD_OVERRIDE_CLASSPATH
+                ModelIssues.HIDING_API_METHOD_OVERRIDE,
+                ModelIssues.HIDING_API_METHOD_OVERRIDE_CLASSPATH
             ) + extraArguments
 
         val apiLintArgs =
@@ -769,11 +772,24 @@ abstract class DriverTest :
                 emptyArray()
             }
 
+        require(manifest == null || manifests.isEmpty()) {
+            "Specify either `manifest` or `manifests`, not both"
+        }
+
         val manifestFileArgs =
             if (manifest != null) {
                 val file = File(projectDir, "manifest.xml")
                 file.writeText(manifest.trimIndent())
                 arrayOf(ARG_MANIFEST, file.path)
+            } else if (manifests.isNotEmpty()) {
+                val args = mutableListOf<String>()
+                for ((index, content) in manifests.withIndex()) {
+                    val file = File(projectDir, "manifest-${index + 1}.xml")
+                    file.writeText(content.trimIndent())
+                    args.add(ARG_MANIFEST)
+                    args.add(file.path)
+                }
+                args.toTypedArray()
             } else {
                 emptyArray()
             }
@@ -1119,6 +1135,7 @@ abstract class DriverTest :
                 modelOptions = codebaseCreatorConfig.modelOptions,
                 postAnalysisChecker = postAnalysisChecker,
                 apiHistoryProviderLoader = apiHistoryProviderLoader,
+                docPlugins = docPlugins,
             )
 
         val actualOutput =
@@ -1746,6 +1763,12 @@ private fun restrictedForEnvironmentClass(packageName: String): TestFile =
         """
         )
         .indented()
+
+/** Package name for `android.annotation.*` test fixtures. */
+const val ANDROID_ANNOTATION_PACKAGE = "android.annotation"
+
+/** Package name for `androidx.annotation.*` test fixtures. */
+const val ANDROIDX_ANNOTATION_PACKAGE = "androidx.annotation"
 
 val androidXRestrictedForEnvironment = restrictedForEnvironmentClass(ANDROIDX_ANNOTATION_PACKAGE)
 val androidRestrictedForEnvironment = restrictedForEnvironmentClass(ANDROID_ANNOTATION_PACKAGE)

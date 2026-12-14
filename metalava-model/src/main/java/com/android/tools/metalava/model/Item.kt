@@ -35,23 +35,19 @@ import com.android.tools.metalava.reporter.Reportable
  * The abstraction also lets us back the model by an alternative implementation read from signature
  * files, to do compatibility checks.
  */
-@MetalavaApi
 interface Item : Reportable, ApiItem {
     val codebase: Codebase
 
     /** Return the modifiers of this class */
-    @MetalavaApi override val modifiers: ModifierList
+    override val modifiers: ModifierList
 
-    fun parent(): SelectableItem?
+    override val parent: SelectableItem?
 
-    override val parent: Item?
-        get() = parent()
-
+    /** The class that contains this item. */
     override val containingClass: ClassItem?
-        get() = containingClass()
 
+    /** The package that contains this item. */
     override val containingPackage: PackageItem?
-        get() = containingPackage()
 
     override val itemDescription: String
         get() = describe(capitalize = false)
@@ -62,7 +58,7 @@ interface Item : Reportable, ApiItem {
      */
     fun isCompatibilitySuppressed(): Boolean {
         return hasSuppressCompatibilityMetaAnnotation() ||
-            parent()?.isCompatibilitySuppressed() ?: false
+            parent?.isCompatibilitySuppressed() ?: false
     }
 
     /** True if this item has been marked deprecated. */
@@ -195,14 +191,9 @@ interface Item : Reportable, ApiItem {
      */
     fun describe(capitalize: Boolean = false): String
 
-    /** Returns the package that contains this item. */
-    fun containingPackage(): PackageItem?
-
-    /** Returns the class that contains this item. */
-    fun containingClass(): ClassItem?
-
-    /** Returns the corresponding source file, if any. */
-    fun sourceFile(): SourceFile? = containingClass()?.sourceFile()
+    /** The corresponding source file, if any. */
+    val sourceFile: SourceFile?
+        get() = containingClass?.sourceFile
 
     /**
      * Returns the associated type, if any.
@@ -216,7 +207,7 @@ interface Item : Reportable, ApiItem {
      * * For packages and files, it's null.
      * * For type aliases it's the underlying type for which the alias is an alternative name.
      */
-    fun type(): TypeItem?
+    val type: TypeItem?
 
     /**
      * Set the type of this.

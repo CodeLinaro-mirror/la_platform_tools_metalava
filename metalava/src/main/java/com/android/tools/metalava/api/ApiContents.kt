@@ -36,7 +36,6 @@ import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.api.surface.ApiReferenceStrategy
 import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
 import com.android.tools.metalava.model.api.surface.ReferenceKind
-import com.android.tools.metalava.reporter.Issues
 
 /** Determines all the [ClassItem]s that are part of the API. */
 internal class ApiContents(
@@ -145,9 +144,9 @@ internal class ApiContents(
         val result = referenceStrategy.checkReference(from, cl, ReferenceKind.CODE)
         if (result is ReferenceCheckResult.Invalid) {
             reporter.report(
-                Issues.REFERENCES_HIDDEN,
+                ApiAnalysisIssues.REFERENCES_HIDDEN,
                 from,
-                "Class ${cl.qualifiedName()} is ${result.reasonLabel} but was referenced ($usage) from public ${from.describe()}"
+                "Class ${cl.qualifiedName} is ${result.reasonLabel} but was referenced ($usage) from public ${from.describe()}"
             )
         }
 
@@ -160,7 +159,7 @@ internal class ApiContents(
         // This is not needed for classes checked directly from [computeTransitiveClosure] as that
         // always starts with the outermost class. This is needed for type references to nested
         // source classes that are found on the source path.
-        val containingClass = cl.containingClass()
+        val containingClass = cl.containingClass
         if (containingClass != null) {
             checkClassReferences(containingClass, cl, "as containing class")
         }
@@ -175,7 +174,7 @@ internal class ApiContents(
         val directSuperItems = cl.effectiveInterfaceTypes().map { it.qualifiedName }.toMutableSet()
         cl.effectiveSuperClass()?.let { superClass ->
             allSuperItems.add(superClass)
-            directSuperItems.add(superClass.qualifiedName())
+            directSuperItems.add(superClass.qualifiedName)
         }
 
         for (superItem in allSuperItems) {
@@ -195,7 +194,7 @@ internal class ApiContents(
                     ClassKind.ENUM -> classKind.implicitSuperClassType
                     else -> null
                 }
-            if (superItem.qualifiedName() == implicitSuperType?.qualifiedName) {
+            if (superItem.qualifiedName == implicitSuperType?.qualifiedName) {
                 continue
             }
 
@@ -203,7 +202,7 @@ internal class ApiContents(
             // surface (excluding hidden, removed, or `@DocOnly` superclasses/interfaces).
             if (
                 !referenceStrategy.isValidReference(cl, superItem, ReferenceKind.CODE) &&
-                    (superItem.modifiers.isPublic() || superItem.modifiers.isProtected())
+                    (superItem.modifiers.isPublic || superItem.modifiers.isProtected)
             ) {
                 // cl is a public class declared as extending a hidden superclass or implementing
                 // a hidden interface. This is not a desired practice, but it's happened, so we deal
@@ -212,26 +211,26 @@ internal class ApiContents(
                 if (
                     // Make sure the parent element is either the superclass or an interface
                     // that cl is implementing directly (as opposed to indirectly via parent class)
-                    superItem.qualifiedName() in directSuperItems
+                    superItem.qualifiedName in directSuperItems
                 ) {
                     reporter.report(
-                        Issues.HIDDEN_SUPERCLASS,
+                        ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                         cl,
                         "Public class " +
-                            cl.qualifiedName() +
+                            cl.qualifiedName +
                             " stripped of unavailable superclass " +
-                            superItem.qualifiedName()
+                            superItem.qualifiedName
                     )
                 }
             } else {
                 if (superItem.isPrivate && superItem.origin != ClassOrigin.CLASS_PATH) {
                     reporter.report(
-                        Issues.PRIVATE_SUPERCLASS,
+                        ApiAnalysisIssues.PRIVATE_SUPERCLASS,
                         cl,
                         "Public class " +
-                            cl.qualifiedName() +
+                            cl.qualifiedName +
                             " extends private class " +
-                            superItem.qualifiedName()
+                            superItem.qualifiedName
                     )
                 }
             }
@@ -244,7 +243,7 @@ internal class ApiContents(
             return
         }
         val effectiveField = (field.selectedApi.revertItem as? FieldItem) ?: field
-        checkTypeReferences(effectiveField.type(), field, "in field type")
+        checkTypeReferences(effectiveField.type, field, "in field type")
     }
 
     /**
@@ -262,7 +261,7 @@ internal class ApiContents(
         val effectiveProperty = (property.selectedApi.revertItem as? PropertyItem) ?: property
         checkTypeParameterListReferences(effectiveProperty.typeParameterList, property)
         effectiveProperty.receiver?.let { checkTypeReferences(it, property, "in receiver type") }
-        checkTypeReferences(effectiveProperty.type(), property, "in property type")
+        checkTypeReferences(effectiveProperty.type, property, "in property type")
     }
 
     /** Check all the references from [callable] to [ClassItem]s. */
@@ -272,20 +271,20 @@ internal class ApiContents(
         }
         val effectiveCallable = (callable.selectedApi.revertItem as? CallableItem) ?: callable
         checkTypeParameterListReferences(effectiveCallable.typeParameterList, callable)
-        val sourceParameters = callable.parameters()
-        for ((index, parameter) in effectiveCallable.parameters().withIndex()) {
+        val sourceParameters = callable.parameters
+        for ((index, parameter) in effectiveCallable.parameters.withIndex()) {
             val context = sourceParameters.getOrNull(index) ?: callable
-            checkTypeReferences(parameter.type(), context, "in parameter type")
+            checkTypeReferences(parameter.type, context, "in parameter type")
         }
-        for (thrown in effectiveCallable.throwsTypes()) {
+        for (thrown in effectiveCallable.throwsTypes) {
             if (thrown is VariableTypeItem) continue
             val classItem = thrown.asErasedClass(codebase) ?: continue
             checkClassReferences(classItem, callable, "as exception")
         }
         // Constructor return types are the containing class which has already been checked so there
         // is no point in checking that.
-        if (!effectiveCallable.isConstructor()) {
-            checkTypeReferences(effectiveCallable.returnType(), callable, "in return type")
+        if (!effectiveCallable.isConstructor) {
+            checkTypeReferences(effectiveCallable.returnType, callable, "in return type")
         }
     }
 
@@ -295,7 +294,7 @@ internal class ApiContents(
         from: Item,
     ) {
         for (typeParameter in typeParameterList) {
-            for (bound in typeParameter.typeBounds()) {
+            for (bound in typeParameter.typeBounds) {
                 checkTypeReferences(bound, from, "as type parameter")
             }
         }
@@ -334,4 +333,4 @@ internal class ApiContents(
  */
 internal fun SelectableItem.isApiCandidate() =
     codebase.apiSurfaces.referenceStrategy.isValidReference(null, this, ReferenceKind.CODE) &&
-        (modifiers.isPublic() || modifiers.isProtected())
+        (modifiers.isPublic || modifiers.isProtected)

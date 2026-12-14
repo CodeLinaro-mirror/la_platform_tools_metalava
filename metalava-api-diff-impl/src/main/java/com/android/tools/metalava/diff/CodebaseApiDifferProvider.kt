@@ -1,0 +1,1649 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.diff
+
+import com.android.tools.metalava.api.diff.ApiAnnotationChange
+import com.android.tools.metalava.api.diff.ApiAnnotationChanges
+import com.android.tools.metalava.api.diff.ApiClassChange
+import com.android.tools.metalava.api.diff.ApiClassDiffStats
+import com.android.tools.metalava.api.diff.ApiConstructorChange
+import com.android.tools.metalava.api.diff.ApiDiffContext
+import com.android.tools.metalava.api.diff.ApiDiffListener
+import com.android.tools.metalava.api.diff.ApiDiffOptions
+import com.android.tools.metalava.api.diff.ApiDiffSummary
+import com.android.tools.metalava.api.diff.ApiDifferProvider
+import com.android.tools.metalava.api.diff.ApiDocChange
+import com.android.tools.metalava.api.diff.ApiDocumentation
+import com.android.tools.metalava.api.diff.ApiFieldChange
+import com.android.tools.metalava.api.diff.ApiInheritanceChange
+import com.android.tools.metalava.api.diff.ApiInheritanceChangeKind
+import com.android.tools.metalava.api.diff.ApiMethodChange
+import com.android.tools.metalava.api.diff.ApiModifierChanges
+import com.android.tools.metalava.api.diff.ApiPackageChange
+import com.android.tools.metalava.api.diff.ApiPackageDiffStats
+import com.android.tools.metalava.api.diff.ApiParameterChange
+import com.android.tools.metalava.api.model.ApiAnnotation
+import com.android.tools.metalava.api.model.ApiCallable
+import com.android.tools.metalava.api.model.ApiClassType
+import com.android.tools.metalava.api.model.ApiCodebase
+import com.android.tools.metalava.api.model.ApiConstructor
+import com.android.tools.metalava.api.model.ApiField
+import com.android.tools.metalava.api.model.ApiItem
+import com.android.tools.metalava.api.model.ApiMethod
+import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiModifiers
+import com.android.tools.metalava.api.model.ApiNullability
+import com.android.tools.metalava.api.model.ApiParameter
+import com.android.tools.metalava.api.model.ApiTargetLanguage
+import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.model.ApiTypeAlias
+import com.android.tools.metalava.api.model.ApiVisibility
+import com.android.tools.metalava.model.ArrayTypeItem
+import com.android.tools.metalava.model.CallableItem
+import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassKind
+import com.android.tools.metalava.model.ClassTypeItem
+import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ConstructorItem
+import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.InheritableItem
+import com.android.tools.metalava.model.Item
+import com.android.tools.metalava.model.JAVA_LANG_DEPRECATED
+import com.android.tools.metalava.model.JAVA_LANG_OBJECT
+import com.android.tools.metalava.model.LambdaTypeItem
+import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.PackageItem
+import com.android.tools.metalava.model.PrimitiveTypeItem
+import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.TypeItem
+import com.android.tools.metalava.model.TypeParameterItem
+import com.android.tools.metalava.model.VariableTypeItem
+import com.android.tools.metalava.model.WildcardTypeItem
+import com.android.tools.metalava.model.comparison.CodebaseComparator
+import com.android.tools.metalava.model.comparison.ComparisonVisitor
+import com.android.tools.metalava.model.toTargetLanguage
+import com.android.tools.metalava.model.unwrapClassItem
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.util.Collections
+import java.util.IdentityHashMap
+
+/**
+ * [ApiDifferProvider] implementation backed by [CodebaseComparator].
+ *
+ * Registered via `META-INF/services/com.android.tools.metalava.api.diff.ApiDifferProvider`.
+ */
+class CodebaseApiDifferProvider : ApiDifferProvider {
+    override fun diff(
+        oldCodebase: ApiCodebase,
+        newCodebase: ApiCodebase,
+        options: ApiDiffOptions,
+        listener: ApiDiffListener,
+    ) {
+        val old =
+            oldCodebase as? Codebase
+                ?: throw IllegalArgumentException(
+                    "Unsupported oldCodebase implementation: ${oldCodebase.javaClass.name}"
+                )
+        val new =
+            newCodebase as? Codebase
+                ?: throw IllegalArgumentException(
+                    "Unsupported newCodebase implementation: ${newCodebase.javaClass.name}"
+                )
+
+        val context = CodebaseApiDiffContext(old, new, options.oldApiName, options.newApiName)
+        listener.onDiffStart(context)
+
+        val engine = DiffEngine(options, context, listener)
+        CodebaseComparator.compare(
+            visitor = engine,
+            old = old,
+            new = new,
+            requiredTargetLanguage = options.requiredTargetLanguage?.toTargetLanguage(),
+            resolveInheritedMembers = options.shouldTrackInheritedMembers,
+        )
+
+        listener.onDiffEnd(engine.buildSummary())
+    }
+}
+
+/** Sentinel cached in [CodebaseApiDiffContext] when an item has no rendered documentation. */
+private val NO_DOCUMENTATION = Any()
+
+/** Concrete [ApiDocumentation] wrapper backed by rendered documentation text. */
+private class SimpleApiDocumentation(override val text: String) : ApiDocumentation
+
+/**
+ * [ApiDiffContext] backed by the two Metalava [Codebase] instances being diffed.
+ *
+ * Duplicates `ItemDocumentation` before printing so live source-backed documentation objects are
+ * never mutated in place, and caches rendered results per [SelectableItem] for the duration of the
+ * diff run.
+ */
+private class CodebaseApiDiffContext(
+    private val oldCodebase: Codebase,
+    private val newCodebase: Codebase,
+    override val oldApiName: String,
+    override val newApiName: String,
+) : ApiDiffContext {
+    private val documentationCache = IdentityHashMap<SelectableItem, Any>()
+
+    override fun documentationFor(item: ApiItem): ApiDocumentation? {
+        val resolved = (item as? ApiTypeAlias)?.unwrapClassItem() ?: item
+        if (
+            resolved !is Item ||
+                (resolved.codebase !== oldCodebase && resolved.codebase !== newCodebase)
+        ) {
+            throw IllegalArgumentException(
+                "Item does not belong to either codebase being diffed: ${item.itemDescription}"
+            )
+        }
+        val selectable = resolved as? SelectableItem ?: return null
+        val cached = documentationCache[selectable]
+        if (cached != null) {
+            return cached as? ApiDocumentation
+        }
+        val rendered = renderDocumentation(selectable)
+        documentationCache[selectable] = rendered ?: NO_DOCUMENTATION
+        return rendered
+    }
+
+    /** Duplicates and renders [selectable]'s documentation without mutating the live model. */
+    private fun renderDocumentation(selectable: SelectableItem): ApiDocumentation? {
+        val doc = selectable.documentation ?: return null
+        val writer = StringWriter()
+        PrintWriter(writer).use { doc.duplicate(selectable).print(it) }
+        val text = writer.toString()
+        return if (isEmptyDocComment(text)) null else SimpleApiDocumentation(text)
+    }
+}
+
+/**
+ * Returns `true` when [text] is blank or an empty Javadoc shell (such as `"/** */\n"` emitted by
+ * `AbstractItemDocumentation.print()` after stripping `@hide`/`@doconly`/`@removed` tags).
+ */
+private fun isEmptyDocComment(text: String): Boolean {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty() || trimmed == "/**/") return true
+    if (trimmed.length < 5 || !trimmed.startsWith("/**") || !trimmed.endsWith("*/")) {
+        return false
+    }
+    for (i in 3 until trimmed.length - 2) {
+        val ch = trimmed[i]
+        if (!ch.isWhitespace() && ch != '*') return false
+    }
+    return true
+}
+
+/** Buffered class-level event within a matched package, emitted flat in `fullName` order. */
+private sealed class ClassEvent(val fullName: String) {
+    class Removed(val oldClass: ClassItem) : ClassEvent(oldClass.fullName)
+
+    class Added(val newClass: ClassItem) : ClassEvent(newClass.fullName)
+
+    class Changed(
+        val oldClass: ClassItem,
+        val newClass: ClassItem,
+        val change: ApiClassChange,
+        val stats: ApiClassDiffStats,
+        val removedConstructors: List<ApiConstructor>,
+        val addedConstructors: List<ApiConstructor>,
+        val changedConstructors: List<ChangedMember<ApiConstructor, ApiConstructorChange>>,
+        val removedMethods: List<ApiMethod>,
+        val addedMethods: List<ApiMethod>,
+        val changedMethods: List<ChangedMember<ApiMethod, ApiMethodChange>>,
+        val removedFields: List<ApiField>,
+        val addedFields: List<ApiField>,
+        val changedFields: List<ChangedMember<ApiField, ApiFieldChange>>,
+    ) : ClassEvent(newClass.fullName)
+}
+
+/** Buffered pair of matched members and their computed change object. */
+private data class ChangedMember<M, C>(val oldMember: M, val newMember: M, val change: C)
+
+/** Buffered state for the currently visited matched package. */
+private class PackageFrame(
+    val oldPackage: PackageItem,
+    val newPackage: PackageItem,
+    val change: ApiPackageChange,
+) {
+    var oldClassCount = 0
+    var newClassCount = 0
+    val classEvents = mutableListOf<ClassEvent>()
+}
+
+/** Buffered state for a currently visited matched class. */
+private class ClassFrame(
+    val oldClass: ClassItem,
+    val newClass: ClassItem,
+    val change: ApiClassChange,
+) {
+    var oldLocalMemberCount = 0
+    var newLocalMemberCount = 0
+    val removedConstructors = mutableListOf<ConstructorItem>()
+    val addedConstructors = mutableListOf<ConstructorItem>()
+    val changedConstructors = mutableListOf<ChangedMember<ApiConstructor, ApiConstructorChange>>()
+    val removedMethods = mutableListOf<MethodItem>()
+    val addedMethods = mutableListOf<MethodItem>()
+    val changedMethods = mutableListOf<ChangedMember<ApiMethod, ApiMethodChange>>()
+    val removedFields = mutableListOf<FieldItem>()
+    val addedFields = mutableListOf<FieldItem>()
+    val changedFields = mutableListOf<ChangedMember<ApiField, ApiFieldChange>>()
+}
+
+/** [ComparisonVisitor] translating Metalava comparison events into [ApiDiffListener] callbacks. */
+private class DiffEngine(
+    private val options: ApiDiffOptions,
+    private val context: ApiDiffContext,
+    private val listener: ApiDiffListener,
+) : ComparisonVisitor() {
+    private var activePackage: PackageFrame? = null
+    private val classStack = ArrayDeque<ClassFrame?>()
+
+    private var oldPackageCount = 0
+    private var newPackageCount = 0
+    private var packagesRemoved = 0
+    private var packagesAdded = 0
+    private var packagesChanged = 0
+    private var changedPackagePdiffSum = 0.0
+
+    private var classesRemoved = 0
+    private var classesAdded = 0
+    private var classesChanged = 0
+
+    private var constructorsRemoved = 0
+    private var constructorsAdded = 0
+    private var constructorsChanged = 0
+
+    private var methodsRemoved = 0
+    private var methodsAdded = 0
+    private var methodsChanged = 0
+
+    private var fieldsRemoved = 0
+    private var fieldsAdded = 0
+    private var fieldsChanged = 0
+
+    override fun removedPackageItem(old: PackageItem, from: PackageItem?) {
+        if (!matchesPackage(old)) return
+        val classes = collectPackageClasses(old)
+        if (classes.isEmpty()) return
+        oldPackageCount++
+        packagesRemoved++
+        listener.onRemovedPackageStart(old)
+        for (cls in classes) {
+            listener.onRemovedClass(cls)
+        }
+        listener.onRemovedPackageEnd(old)
+    }
+
+    override fun addedPackageItem(new: PackageItem) {
+        if (!matchesPackage(new)) return
+        val classes = collectPackageClasses(new)
+        if (classes.isEmpty()) return
+        newPackageCount++
+        packagesAdded++
+        listener.onAddedPackageStart(new)
+        for (cls in classes) {
+            listener.onAddedClass(cls)
+        }
+        listener.onAddedPackageEnd(new)
+    }
+
+    override fun comparePackageItems(old: PackageItem, new: PackageItem) {
+        if (!matchesPackage(old)) {
+            activePackage = null
+            return
+        }
+        val oldIncluded = hasIncludedClasses(old)
+        val newIncluded = hasIncludedClasses(new)
+        when {
+            !oldIncluded && !newIncluded -> activePackage = null
+            oldIncluded && !newIncluded -> {
+                activePackage = null
+                removedPackageItem(old, null)
+            }
+            !oldIncluded && newIncluded -> {
+                activePackage = null
+                addedPackageItem(new)
+            }
+            else -> activePackage = PackageFrame(old, new, diffPackage(old, new))
+        }
+    }
+
+    override fun afterComparePackageItems(old: PackageItem, new: PackageItem) {
+        val frame = activePackage ?: return
+        activePackage = null
+        val hasDeclarationChanges = frame.change.hasDeclarationChanges()
+        oldPackageCount++
+        newPackageCount++
+        if (!hasDeclarationChanges && frame.classEvents.isEmpty()) {
+            return
+        }
+
+        frame.classEvents.sortBy { it.fullName }
+
+        var pkgClassesRemoved = 0
+        var pkgClassesAdded = 0
+        var pkgClassesChanged = 0
+        var changedClassPdiffSum = 0.0
+
+        listener.onChangedPackageStart(frame.oldPackage, frame.newPackage, frame.change)
+        for (event in frame.classEvents) {
+            when (event) {
+                is ClassEvent.Removed -> {
+                    pkgClassesRemoved++
+                    listener.onRemovedClass(event.oldClass)
+                }
+                is ClassEvent.Added -> {
+                    pkgClassesAdded++
+                    listener.onAddedClass(event.newClass)
+                }
+                is ClassEvent.Changed -> {
+                    pkgClassesChanged++
+                    changedClassPdiffSum += event.stats.percentDifference / 100.0
+                    emitChangedClass(event)
+                }
+            }
+        }
+
+        val stats =
+            SimpleApiPackageDiffStats(
+                percentDifference =
+                    computePercentDifference(
+                        oldCount = frame.oldClassCount,
+                        newCount = frame.newClassCount,
+                        weightedChanges =
+                            pkgClassesRemoved + pkgClassesAdded + 2.0 * changedClassPdiffSum,
+                        hasDeclarationChanges = hasDeclarationChanges,
+                    ),
+                oldClassCount = frame.oldClassCount,
+                newClassCount = frame.newClassCount,
+                classesRemoved = pkgClassesRemoved,
+                classesAdded = pkgClassesAdded,
+                classesChanged = pkgClassesChanged,
+            )
+        listener.onChangedPackageEnd(frame.oldPackage, frame.newPackage, stats)
+
+        packagesChanged++
+        changedPackagePdiffSum += stats.percentDifference / 100.0
+        classesRemoved += pkgClassesRemoved
+        classesAdded += pkgClassesAdded
+        classesChanged += pkgClassesChanged
+    }
+
+    override fun removedClassItem(old: ClassItem, from: SelectableItem) {
+        val pkgFrame = activePackage ?: return
+        for (cls in old.allClasses().filter { isIncludedClass(it) }) {
+            pkgFrame.oldClassCount++
+            pkgFrame.classEvents.add(ClassEvent.Removed(cls))
+        }
+    }
+
+    override fun addedClassItem(new: ClassItem) {
+        val pkgFrame = activePackage ?: return
+        for (cls in new.allClasses().filter { isIncludedClass(it) }) {
+            pkgFrame.newClassCount++
+            pkgFrame.classEvents.add(ClassEvent.Added(cls))
+        }
+    }
+
+    override fun compareClassItems(old: ClassItem, new: ClassItem) {
+        val pkgFrame = activePackage
+        if (pkgFrame == null) {
+            classStack.addLast(null)
+            return
+        }
+        // Emit only the outer class itself when transitioning across excluded entries (emit state,
+        // typealiases, or target language) so CodebaseComparator's recursion still diffs nested
+        // classes once.
+        val oldIncluded = isIncludedClass(old)
+        val newIncluded = isIncludedClass(new)
+        when {
+            !oldIncluded && !newIncluded -> classStack.addLast(null)
+            oldIncluded && !newIncluded -> {
+                pkgFrame.oldClassCount++
+                pkgFrame.classEvents.add(ClassEvent.Removed(old))
+                classStack.addLast(null)
+            }
+            !oldIncluded && newIncluded -> {
+                pkgFrame.newClassCount++
+                pkgFrame.classEvents.add(ClassEvent.Added(new))
+                classStack.addLast(null)
+            }
+            else -> {
+                pkgFrame.oldClassCount++
+                pkgFrame.newClassCount++
+                classStack.addLast(ClassFrame(old, new, diffClass(old, new)))
+            }
+        }
+    }
+
+    override fun afterCompareClassItems(old: ClassItem, new: ClassItem) {
+        val frame = classStack.removeLastOrNull() ?: return
+        val pkgFrame = activePackage ?: return
+
+        if (options.shouldMergeSingleSignatureChanges) {
+            mergeSingleSignatureChanges(frame)
+        }
+
+        val hasMemberChanges =
+            frame.removedConstructors.isNotEmpty() ||
+                frame.addedConstructors.isNotEmpty() ||
+                frame.changedConstructors.isNotEmpty() ||
+                frame.removedMethods.isNotEmpty() ||
+                frame.addedMethods.isNotEmpty() ||
+                frame.changedMethods.isNotEmpty() ||
+                frame.removedFields.isNotEmpty() ||
+                frame.addedFields.isNotEmpty() ||
+                frame.changedFields.isNotEmpty()
+        if (!frame.change.hasDeclarationChanges() && !hasMemberChanges) {
+            return
+        }
+
+        val removedCtors = frame.removedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR)
+        val addedCtors = frame.addedConstructors.sortedWith(CALLABLE_SIGNATURE_COMPARATOR)
+        val changedCtors =
+            frame.changedConstructors.sortedWith(
+                compareBy(CALLABLE_SIGNATURE_COMPARATOR) { it.newMember }
+            )
+
+        val removedMeths = frame.removedMethods.sortedWith(METHOD_COMPARATOR)
+        val addedMeths = frame.addedMethods.sortedWith(METHOD_COMPARATOR)
+        val changedMeths =
+            frame.changedMethods.sortedWith(compareBy(METHOD_COMPARATOR) { it.newMember })
+
+        val removedFlds = frame.removedFields.sortedBy { it.name }
+        val addedFlds = frame.addedFields.sortedBy { it.name }
+        val changedFlds = frame.changedFields.sortedBy { it.newMember.name }
+
+        val weightedChanges =
+            (removedCtors.size +
+                    addedCtors.size +
+                    2 * changedCtors.size +
+                    removedMeths.size +
+                    addedMeths.size +
+                    2 * changedMeths.size +
+                    removedFlds.size +
+                    addedFlds.size +
+                    2 * changedFlds.size)
+                .toDouble()
+        val stats =
+            SimpleApiClassDiffStats(
+                percentDifference =
+                    computePercentDifference(
+                        oldCount = frame.oldLocalMemberCount,
+                        newCount = frame.newLocalMemberCount,
+                        weightedChanges = weightedChanges,
+                        hasDeclarationChanges = frame.change.hasDeclarationChanges(),
+                    ),
+                oldLocalMemberCount = frame.oldLocalMemberCount,
+                newLocalMemberCount = frame.newLocalMemberCount,
+                constructorsRemoved = removedCtors.size,
+                constructorsAdded = addedCtors.size,
+                constructorsChanged = changedCtors.size,
+                methodsRemoved = removedMeths.size,
+                methodsAdded = addedMeths.size,
+                methodsChanged = changedMeths.size,
+                fieldsRemoved = removedFlds.size,
+                fieldsAdded = addedFlds.size,
+                fieldsChanged = changedFlds.size,
+            )
+
+        pkgFrame.classEvents.add(
+            ClassEvent.Changed(
+                oldClass = frame.oldClass,
+                newClass = frame.newClass,
+                change = frame.change,
+                stats = stats,
+                removedConstructors = removedCtors,
+                addedConstructors = addedCtors,
+                changedConstructors = changedCtors,
+                removedMethods = removedMeths,
+                addedMethods = addedMeths,
+                changedMethods = changedMeths,
+                removedFields = removedFlds,
+                addedFields = addedFlds,
+                changedFields = changedFlds,
+            )
+        )
+    }
+
+    override fun removedConstructorItem(old: ConstructorItem, from: ClassItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.oldLocalMemberCount++
+        frame.removedConstructors.add(old)
+    }
+
+    override fun addedConstructorItem(new: ConstructorItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.newLocalMemberCount++
+        frame.addedConstructors.add(new)
+    }
+
+    override fun compareConstructorItems(old: ConstructorItem, new: ConstructorItem) {
+        val frame = classStack.lastOrNull() ?: return
+        frame.oldLocalMemberCount++
+        frame.newLocalMemberCount++
+        val change = diffConstructor(old, new)
+        if (change != null) {
+            frame.changedConstructors.add(ChangedMember(old, new, change))
+        }
+    }
+
+    override fun removedMethodItem(old: MethodItem, from: ClassItem) {
+        val frame = classStack.lastOrNull() ?: return
+        if (old.inheritedFrom == null) frame.oldLocalMemberCount++
+        frame.removedMethods.add(old)
+    }
+
+    override fun addedMethodItem(new: MethodItem) {
+        val frame = classStack.lastOrNull() ?: return
+        if (new.inheritedFrom == null) frame.newLocalMemberCount++
+        frame.addedMethods.add(new)
+    }
+
+    override fun compareMethodItems(old: MethodItem, new: MethodItem) {
+        val frame = classStack.lastOrNull() ?: return
+        if (old.inheritedFrom == null) frame.oldLocalMemberCount++
+        if (new.inheritedFrom == null) frame.newLocalMemberCount++
+        val change = diffMethod(old, new)
+        if (change != null) {
+            frame.changedMethods.add(ChangedMember(old, new, change))
+        }
+    }
+
+    override fun removedFieldItem(old: FieldItem, from: ClassItem) {
+        val frame = classStack.lastOrNull() ?: return
+        if (old.inheritedFrom == null) frame.oldLocalMemberCount++
+        frame.removedFields.add(old)
+    }
+
+    override fun addedFieldItem(new: FieldItem) {
+        val frame = classStack.lastOrNull() ?: return
+        if (new.inheritedFrom == null) frame.newLocalMemberCount++
+        frame.addedFields.add(new)
+    }
+
+    override fun compareFieldItems(old: FieldItem, new: FieldItem) {
+        val frame = classStack.lastOrNull() ?: return
+        if (old.inheritedFrom == null) frame.oldLocalMemberCount++
+        if (new.inheritedFrom == null) frame.newLocalMemberCount++
+        val change = diffField(old, new)
+        if (change != null) {
+            frame.changedFields.add(ChangedMember(old, new, change))
+        }
+    }
+
+    /** Builds the aggregate [ApiDiffSummary] after traversal completes. */
+    fun buildSummary(): ApiDiffSummary =
+        SimpleApiDiffSummary(
+            oldApiName = options.oldApiName,
+            newApiName = options.newApiName,
+            percentDifference =
+                computePercentDifference(
+                    oldCount = oldPackageCount,
+                    newCount = newPackageCount,
+                    weightedChanges =
+                        packagesRemoved + packagesAdded + 2.0 * changedPackagePdiffSum,
+                    hasDeclarationChanges = false,
+                ),
+            oldPackageCount = oldPackageCount,
+            newPackageCount = newPackageCount,
+            packagesRemoved = packagesRemoved,
+            packagesAdded = packagesAdded,
+            packagesChanged = packagesChanged,
+            classesRemoved = classesRemoved,
+            classesAdded = classesAdded,
+            classesChanged = classesChanged,
+            constructorsRemoved = constructorsRemoved,
+            constructorsAdded = constructorsAdded,
+            constructorsChanged = constructorsChanged,
+            methodsRemoved = methodsRemoved,
+            methodsAdded = methodsAdded,
+            methodsChanged = methodsChanged,
+            fieldsRemoved = fieldsRemoved,
+            fieldsAdded = fieldsAdded,
+            fieldsChanged = fieldsChanged,
+        )
+
+    /** Delivers buffered callbacks for a single changed class in canonical member order. */
+    private fun emitChangedClass(event: ClassEvent.Changed) {
+        listener.onChangedClassStart(event.oldClass, event.newClass, event.change)
+        for (ctor in event.removedConstructors) {
+            listener.onRemovedConstructor(ctor)
+        }
+        for (ctor in event.addedConstructors) {
+            listener.onAddedConstructor(ctor)
+        }
+        for (entry in event.changedConstructors) {
+            listener.onChangedConstructor(entry.oldMember, entry.newMember, entry.change)
+        }
+        for (method in event.removedMethods) {
+            listener.onRemovedMethod(method)
+        }
+        for (method in event.addedMethods) {
+            listener.onAddedMethod(method)
+        }
+        for (entry in event.changedMethods) {
+            listener.onChangedMethod(entry.oldMember, entry.newMember, entry.change)
+        }
+        for (field in event.removedFields) {
+            listener.onRemovedField(field)
+        }
+        for (field in event.addedFields) {
+            listener.onAddedField(field)
+        }
+        for (entry in event.changedFields) {
+            listener.onChangedField(entry.oldMember, entry.newMember, entry.change)
+        }
+        listener.onChangedClassEnd(event.oldClass, event.newClass, event.stats)
+
+        constructorsRemoved += event.stats.constructorsRemoved
+        constructorsAdded += event.stats.constructorsAdded
+        constructorsChanged += event.stats.constructorsChanged
+        methodsRemoved += event.stats.methodsRemoved
+        methodsAdded += event.stats.methodsAdded
+        methodsChanged += event.stats.methodsChanged
+        fieldsRemoved += event.stats.fieldsRemoved
+        fieldsAdded += event.stats.fieldsAdded
+        fieldsChanged += event.stats.fieldsChanged
+    }
+
+    /**
+     * Merges a single removed and single added constructor or same-named method in [frame] into a
+     * single changed callable entry when their target languages intersect and they actually differ.
+     */
+    private fun mergeSingleSignatureChanges(frame: ClassFrame) {
+        if (frame.removedConstructors.size == 1 && frame.addedConstructors.size == 1) {
+            val oldCtor = frame.removedConstructors[0]
+            val newCtor = frame.addedConstructors[0]
+            if (oldCtor.targetLanguages.intersect(newCtor.targetLanguages).isNotEmpty()) {
+                val change = diffConstructor(oldCtor, newCtor)
+                if (change != null) {
+                    frame.removedConstructors.removeAt(0)
+                    frame.addedConstructors.removeAt(0)
+                    frame.changedConstructors.add(ChangedMember(oldCtor, newCtor, change))
+                }
+            }
+        }
+
+        val removedByName = frame.removedMethods.groupBy { it.name }
+        val addedByName = frame.addedMethods.groupBy { it.name }
+        val mergedRemoved = mutableSetOf<MethodItem>()
+        val mergedAdded = mutableSetOf<MethodItem>()
+        for ((name, removedList) in removedByName) {
+            val addedList = addedByName[name] ?: continue
+            if (removedList.size == 1 && addedList.size == 1) {
+                val oldMethod = removedList[0]
+                val newMethod = addedList[0]
+                if (oldMethod.targetLanguages.intersect(newMethod.targetLanguages).isEmpty()) {
+                    continue
+                }
+                val change = diffMethod(oldMethod, newMethod)
+                if (change != null) {
+                    mergedRemoved.add(oldMethod)
+                    mergedAdded.add(newMethod)
+                    frame.changedMethods.add(ChangedMember(oldMethod, newMethod, change))
+                }
+            }
+        }
+        if (mergedRemoved.isNotEmpty()) {
+            frame.removedMethods.removeAll(mergedRemoved)
+            frame.addedMethods.removeAll(mergedAdded)
+        }
+    }
+
+    /** Returns `true` when [pkg] passes [ApiDiffOptions.packageFilter]. */
+    private fun matchesPackage(pkg: PackageItem): Boolean =
+        options.packageFilter?.test(pkg.qualifiedName) ?: true
+
+    /** Returns `true` when [cls] passes [ApiDiffOptions.classFilter]. */
+    private fun matchesClassName(cls: ClassItem): Boolean =
+        options.classFilter?.test(cls.qualifiedName) ?: true
+
+    /** Returns `true` when [languages] includes [ApiDiffOptions.requiredTargetLanguage], if set. */
+    private fun matchesTargetLanguage(languages: Set<ApiTargetLanguage>): Boolean {
+        val required = options.requiredTargetLanguage ?: return true
+        return required in languages
+    }
+
+    /** Returns `true` when [cls] is an emitted non-typealias class included in diff output. */
+    private fun isIncludedClass(cls: ClassItem): Boolean =
+        cls.emit &&
+            cls.classKind != ClassKind.TYPEALIAS &&
+            matchesClassName(cls) &&
+            matchesTargetLanguage(cls.supportedTargetLanguages)
+
+    /** Returns `true` when [pkg] contains at least one included class. */
+    private fun hasIncludedClasses(pkg: PackageItem): Boolean =
+        pkg.allClasses().any { isIncludedClass(it) }
+
+    /** Returns emitted non-typealias classes in [pkg] sorted flat in ascending `fullName` order. */
+    private fun collectPackageClasses(pkg: PackageItem): List<ClassItem> =
+        pkg.allClasses().filter { isIncludedClass(it) }.sortedBy { it.fullName }.toList()
+
+    /** Computes declaration-level differences between matched packages [old] and [new]. */
+    private fun diffPackage(old: PackageItem, new: PackageItem): ApiPackageChange {
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val annotationChanges =
+            if (options.shouldTrackAnnotations && options.shouldTrackPackageAnnotations) {
+                diffAnnotations(old.modifiers, new.modifiers)
+            } else {
+                EMPTY_ANNOTATION_CHANGES
+            }
+        val docChange = diffDocumentation(old, new)
+        return SimpleApiPackageChange(modifierChanges, annotationChanges, docChange)
+    }
+
+    /** Computes declaration-level differences between matched classes [old] and [new]. */
+    private fun diffClass(old: ClassItem, new: ClassItem): ApiClassChange {
+        val kindChanged = old.kind != new.kind
+        val typeParametersChanged =
+            typeParametersDiffer(
+                old.typeParameterList,
+                new.typeParameterList,
+                options.shouldTrackNullability,
+            )
+        val superClassChanged =
+            effectiveSuperClassType(old, options.shouldTrackNullability) !=
+                effectiveSuperClassType(new, options.shouldTrackNullability)
+        val (removedInterfaces, addedInterfaces) =
+            diffTypeLists(old.interfaceTypes, new.interfaceTypes) {
+                classTypeComparisonKey(it, options.shouldTrackNullability)
+            }
+        val (removedPermitTypes, addedPermitTypes) =
+            diffTypeLists(old.permitTypes, new.permitTypes) { it.qualifiedName }
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val annotationChanges =
+            if (options.shouldTrackAnnotations) {
+                diffAnnotations(old.modifiers, new.modifiers)
+            } else {
+                EMPTY_ANNOTATION_CHANGES
+            }
+        val docChange = diffDocumentation(old, new)
+        val isNewlyDeprecated = !old.modifiers.isDeprecated && new.modifiers.isDeprecated
+        return SimpleApiClassChange(
+            kindChanged = kindChanged,
+            typeParametersChanged = typeParametersChanged,
+            superClassChanged = superClassChanged,
+            removedInterfaces = removedInterfaces,
+            addedInterfaces = addedInterfaces,
+            removedPermitTypes = removedPermitTypes,
+            addedPermitTypes = addedPermitTypes,
+            modifierChanges = modifierChanges,
+            annotationChanges = annotationChanges,
+            docChange = docChange,
+            isNewlyDeprecated = isNewlyDeprecated,
+        )
+    }
+
+    /** Computes declaration differences between matched constructors [old] and [new]. */
+    private fun diffConstructor(old: ConstructorItem, new: ConstructorItem): ApiConstructorChange? {
+        val typeParametersChanged =
+            typeParametersDiffer(
+                old.typeParameterList,
+                new.typeParameterList,
+                options.shouldTrackNullability,
+            )
+        val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
+        val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val annotationChanges =
+            if (options.shouldTrackAnnotations) {
+                diffAnnotations(old.modifiers, new.modifiers)
+            } else {
+                EMPTY_ANNOTATION_CHANGES
+            }
+        val docChange = diffDocumentation(old, new)
+        val changed =
+            typeParametersChanged ||
+                parameterTypesChanged ||
+                parameterChanges.isNotEmpty() ||
+                removedThrows.isNotEmpty() ||
+                addedThrows.isNotEmpty() ||
+                !modifierChanges.isEmpty ||
+                !annotationChanges.isEmpty ||
+                docChange != null
+        if (!changed) return null
+        return SimpleApiConstructorChange(
+            typeParametersChanged = typeParametersChanged,
+            parameterTypesChanged = parameterTypesChanged,
+            parameterChanges = parameterChanges,
+            removedThrowsTypes = removedThrows,
+            addedThrowsTypes = addedThrows,
+            modifierChanges = modifierChanges,
+            annotationChanges = annotationChanges,
+            docChange = docChange,
+        )
+    }
+
+    /** Computes declaration differences between matched methods [old] and [new]. */
+    private fun diffMethod(old: MethodItem, new: MethodItem): ApiMethodChange? {
+        val typeParametersChanged =
+            typeParametersDiffer(
+                old.typeParameterList,
+                new.typeParameterList,
+                options.shouldTrackNullability,
+            )
+        val returnTypeChanged = old.returnType.toTypeString() != new.returnType.toTypeString()
+        val returnNullabilityChanged =
+            options.shouldTrackNullability &&
+                typeNullabilityDiffers(old.returnType, new.returnType, returnTypeChanged)
+        val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
+        val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
+        val defaultValueChanged =
+            old.defaultValue?.toValueString() != new.defaultValue?.toValueString()
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val annotationChanges =
+            if (options.shouldTrackAnnotations) {
+                diffAnnotations(old.modifiers, new.modifiers)
+            } else {
+                EMPTY_ANNOTATION_CHANGES
+            }
+        val docChange = diffDocumentation(old, new)
+        val inheritanceChange =
+            if (options.shouldTrackInheritedMembers) computeInheritanceChange(old, new) else null
+        val changed =
+            typeParametersChanged ||
+                returnTypeChanged ||
+                returnNullabilityChanged ||
+                parameterTypesChanged ||
+                parameterChanges.isNotEmpty() ||
+                removedThrows.isNotEmpty() ||
+                addedThrows.isNotEmpty() ||
+                defaultValueChanged ||
+                !modifierChanges.isEmpty ||
+                !annotationChanges.isEmpty ||
+                docChange != null ||
+                inheritanceChange != null
+        if (!changed) return null
+        return SimpleApiMethodChange(
+            typeParametersChanged = typeParametersChanged,
+            returnTypeChanged = returnTypeChanged,
+            returnNullabilityChanged = returnNullabilityChanged,
+            parameterTypesChanged = parameterTypesChanged,
+            parameterChanges = parameterChanges,
+            removedThrowsTypes = removedThrows,
+            addedThrowsTypes = addedThrows,
+            defaultValueChanged = defaultValueChanged,
+            modifierChanges = modifierChanges,
+            annotationChanges = annotationChanges,
+            docChange = docChange,
+            inheritanceChange = inheritanceChange,
+        )
+    }
+
+    /** Computes declaration differences between matched fields [old] and [new]. */
+    private fun diffField(old: FieldItem, new: FieldItem): ApiFieldChange? {
+        val typeChanged = old.type.toTypeString() != new.type.toTypeString()
+        val nullabilityChanged =
+            options.shouldTrackNullability &&
+                typeNullabilityDiffers(old.type, new.type, typeChanged)
+        val constantValueChanged = old.constantValue != new.constantValue
+        val enumConstantChanged = old.isEnumConstant != new.isEnumConstant
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val annotationChanges =
+            if (options.shouldTrackAnnotations) {
+                diffAnnotations(old.modifiers, new.modifiers)
+            } else {
+                EMPTY_ANNOTATION_CHANGES
+            }
+        val docChange = diffDocumentation(old, new)
+        val inheritanceChange =
+            if (options.shouldTrackInheritedMembers) computeInheritanceChange(old, new) else null
+        val changed =
+            typeChanged ||
+                nullabilityChanged ||
+                constantValueChanged ||
+                enumConstantChanged ||
+                !modifierChanges.isEmpty ||
+                !annotationChanges.isEmpty ||
+                docChange != null ||
+                inheritanceChange != null
+        if (!changed) return null
+        return SimpleApiFieldChange(
+            typeChanged = typeChanged,
+            nullabilityChanged = nullabilityChanged,
+            constantValueChanged = constantValueChanged,
+            enumConstantChanged = enumConstantChanged,
+            modifierChanges = modifierChanges,
+            annotationChanges = annotationChanges,
+            docChange = docChange,
+            inheritanceChange = inheritanceChange,
+        )
+    }
+
+    /** Computes parameter type changes and per-position diffs between [old] and [new]. */
+    private fun diffParameters(
+        old: CallableItem,
+        new: CallableItem,
+    ): Pair<Boolean, List<ApiParameterChange>> {
+        val oldParams = old.parameters
+        val newParams = new.parameters
+        if (oldParams.size != newParams.size) {
+            return Pair(true, emptyList())
+        }
+        var anyTypeChanged = false
+        val changes = mutableListOf<ApiParameterChange>()
+        for (index in oldParams.indices) {
+            val oldParam = oldParams[index]
+            val newParam = newParams[index]
+            val typeChanged = oldParam.type.toTypeString() != newParam.type.toTypeString()
+            val nullabilityChanged =
+                options.shouldTrackNullability &&
+                    typeNullabilityDiffers(oldParam.type, newParam.type, typeChanged)
+            if (typeChanged) {
+                anyTypeChanged = true
+            }
+            val modifierChanges = diffModifiers(oldParam.modifiers, newParam.modifiers)
+            val annotationChanges =
+                if (options.shouldTrackAnnotations) {
+                    diffAnnotations(oldParam.modifiers, newParam.modifiers)
+                } else {
+                    EMPTY_ANNOTATION_CHANGES
+                }
+            if (
+                typeChanged ||
+                    nullabilityChanged ||
+                    !modifierChanges.isEmpty ||
+                    !annotationChanges.isEmpty
+            ) {
+                changes.add(
+                    SimpleApiParameterChange(
+                        index = index,
+                        oldParameter = oldParam,
+                        newParameter = newParam,
+                        typeChanged = typeChanged,
+                        nullabilityChanged = nullabilityChanged,
+                        modifierChanges = modifierChanges,
+                        annotationChanges = annotationChanges,
+                    )
+                )
+            }
+        }
+        return Pair(anyTypeChanged, changes.unmodifiable())
+    }
+
+    /** Computes visibility, modifier, and `@Deprecated(forRemoval = ...)` differences. */
+    private fun diffModifiers(old: ApiModifiers, new: ApiModifiers): ApiModifierChanges {
+        val oldMods = effectiveModifiers(old)
+        val newMods = effectiveModifiers(new)
+        val added = (newMods - oldMods).sortedBy { it.name }.toSet().unmodifiable()
+        val removed = (oldMods - newMods).sortedBy { it.name }.toSet().unmodifiable()
+        val visibilityChanged = old.visibility != new.visibility
+        val oldForRemoval = isDeprecatedForRemoval(old)
+        val newForRemoval = isDeprecatedForRemoval(new)
+        if (
+            added.isEmpty() &&
+                removed.isEmpty() &&
+                !visibilityChanged &&
+                !oldForRemoval &&
+                !newForRemoval
+        ) {
+            return EMPTY_MODIFIER_CHANGES
+        }
+        return SimpleApiModifierChanges(
+            addedModifiers = added,
+            removedModifiers = removed,
+            oldVisibility = if (visibilityChanged) old.visibility else null,
+            newVisibility = if (visibilityChanged) new.visibility else null,
+            isOldDeprecatedForRemoval = oldForRemoval,
+            isNewDeprecatedForRemoval = newForRemoval,
+        )
+    }
+
+    /**
+     * Filters out implementation-only modifiers when disabled by [options], and synthesizes
+     * [ApiModifier.DEPRECATED] when `@java.lang.Deprecated` is present in [modifiers] (for example,
+     * on packages whose `ModifierList` does not set the `deprecated` flag).
+     */
+    private fun effectiveModifiers(modifiers: ApiModifiers): Set<ApiModifier> {
+        val filtered =
+            if (options.shouldTrackImplementationModifiers) {
+                modifiers.modifiers
+            } else {
+                modifiers.modifiers.filterNotTo(mutableSetOf()) { it in IMPLEMENTATION_MODIFIERS }
+            }
+        return if (
+            ApiModifier.DEPRECATED !in filtered &&
+                modifiers.findAnnotation(JAVA_LANG_DEPRECATED) != null
+        ) {
+            filtered + ApiModifier.DEPRECATED
+        } else {
+            filtered
+        }
+    }
+
+    /** Computes filtered annotation additions, removals, and single-annotation attribute edits. */
+    private fun diffAnnotations(old: ApiModifiers, new: ApiModifiers): ApiAnnotationChanges {
+        val oldFiltered = old.annotations.filter { options.annotationFilter.test(it) }
+        val newFiltered = new.annotations.filter { options.annotationFilter.test(it) }
+        if (oldFiltered.isEmpty() && newFiltered.isEmpty()) {
+            return EMPTY_ANNOTATION_CHANGES
+        }
+
+        val oldByName = oldFiltered.groupBy { it.qualifiedName }
+        val newByName = newFiltered.groupBy { it.qualifiedName }
+        val allNames = (oldByName.keys + newByName.keys).sorted()
+
+        val removed = mutableListOf<ApiAnnotation>()
+        val added = mutableListOf<ApiAnnotation>()
+        val changed = mutableListOf<ApiAnnotationChange>()
+
+        for (name in allNames) {
+            val oldList = oldByName[name].orEmpty()
+            val newList = newByName[name].orEmpty()
+            val remainingNew = newList.mapTo(mutableListOf()) { it to canonicalAttributeKey(it) }
+            val unmatchedOld = mutableListOf<Pair<ApiAnnotation, List<Pair<String, String>>>>()
+            for (oldAnn in oldList) {
+                val key = canonicalAttributeKey(oldAnn)
+                val matchIndex = remainingNew.indexOfFirst { it.second == key }
+                if (matchIndex >= 0) {
+                    remainingNew.removeAt(matchIndex)
+                } else {
+                    unmatchedOld.add(oldAnn to key)
+                }
+            }
+            if (unmatchedOld.size == 1 && remainingNew.size == 1) {
+                changed.add(SimpleApiAnnotationChange(unmatchedOld[0].first, remainingNew[0].first))
+            } else {
+                removed.addAll(
+                    unmatchedOld.sortedWith(ANNOTATION_ENTRY_COMPARATOR).map { it.first }
+                )
+                added.addAll(remainingNew.sortedWith(ANNOTATION_ENTRY_COMPARATOR).map { it.first })
+            }
+        }
+
+        if (removed.isEmpty() && added.isEmpty() && changed.isEmpty()) {
+            return EMPTY_ANNOTATION_CHANGES
+        }
+        return SimpleApiAnnotationChanges(
+            removed = removed.unmodifiable(),
+            added = added.unmodifiable(),
+            changed = changed.unmodifiable(),
+        )
+    }
+
+    /** Computes rendered documentation differences between [old] and [new] when enabled. */
+    private fun diffDocumentation(old: ApiItem, new: ApiItem): ApiDocChange? {
+        if (!options.shouldTrackDocChanges) return null
+        val oldDoc = context.documentationFor(old)
+        val newDoc = context.documentationFor(new)
+        return if (oldDoc?.text == newDoc?.text) null else SimpleApiDocChange(oldDoc, newDoc)
+    }
+}
+
+/**
+ * Implementation-only modifiers excluded unless `shouldTrackImplementationModifiers` is enabled.
+ */
+private val IMPLEMENTATION_MODIFIERS = setOf(ApiModifier.NATIVE, ApiModifier.SYNCHRONIZED)
+
+/** Compares two string lists lexicographically element by element, then by size. */
+private fun compareStringLists(a: List<String>, b: List<String>): Int {
+    val minSize = minOf(a.size, b.size)
+    for (i in 0 until minSize) {
+        val cmp = a[i].compareTo(b[i])
+        if (cmp != 0) return cmp
+    }
+    return a.size.compareTo(b.size)
+}
+
+/**
+ * Canonical signature ordering for constructors and overloaded methods: compares erased parameter
+ * type lists first, breaking ties by full (generic) parameter type lists.
+ */
+private val CALLABLE_SIGNATURE_COMPARATOR: Comparator<ApiCallable> = Comparator { a, b ->
+    val erasedCmp =
+        compareStringLists(
+            a.parameters.map { it.type.toErasedTypeString() },
+            b.parameters.map { it.type.toErasedTypeString() },
+        )
+    if (erasedCmp != 0) {
+        erasedCmp
+    } else {
+        compareStringLists(
+            a.parameters.map { it.type.toTypeString() },
+            b.parameters.map { it.type.toTypeString() },
+        )
+    }
+}
+
+/** Canonical method ordering: ascending name, then [CALLABLE_SIGNATURE_COMPARATOR]. */
+private val METHOD_COMPARATOR: Comparator<ApiMethod> =
+    compareBy<ApiMethod> { it.name }.then(CALLABLE_SIGNATURE_COMPARATOR)
+
+/**
+ * Returns `true` when [old] and [new] differ in top-level [TypeItem.nullability], or when their
+ * base types match and any nested/component nullability differs (such as `List<String>` vs.
+ * `List<String?>`, `List<T>` vs. `List<@NonNull T>`, `String[]` vs. `String?[]`, or wildcard
+ * bounds).
+ */
+private fun typeNullabilityDiffers(
+    old: TypeItem,
+    new: TypeItem,
+    baseTypeChanged: Boolean,
+): Boolean =
+    old.nullability != new.nullability || (!baseTypeChanged && nestedNullabilityDiffers(old, new))
+
+/**
+ * Recursively compares nested [TypeItem.nullability] across structurally matching types so all four
+ * [ApiNullability] states (including [ApiNullability.UNDEFINED] vs. [ApiNullability.NONNULL]) are
+ * distinguished at every nesting level.
+ */
+private fun nestedNullabilityDiffers(old: TypeItem, new: TypeItem): Boolean {
+    if (old is LambdaTypeItem && new is LambdaTypeItem) {
+        val oldInputs = listOfNotNull(old.receiverType) + old.parameterTypes
+        val newInputs = listOfNotNull(new.receiverType) + new.parameterTypes
+        return (oldInputs.size == newInputs.size &&
+            oldInputs.indices.any { i ->
+                typeNullabilityDiffers(oldInputs[i], newInputs[i], baseTypeChanged = false)
+            }) || typeNullabilityDiffers(old.returnType, new.returnType, baseTypeChanged = false)
+    }
+    val oldNorm = if (old is LambdaTypeItem) old.asJvmClassType() else old
+    val newNorm = if (new is LambdaTypeItem) new.asJvmClassType() else new
+    return when {
+        oldNorm is ClassTypeItem && newNorm is ClassTypeItem -> {
+            optionalTypeNullabilityDiffers(oldNorm.outerClassType, newNorm.outerClassType) ||
+                (oldNorm.arguments.size == newNorm.arguments.size &&
+                    oldNorm.arguments.indices.any { i ->
+                        typeNullabilityDiffers(
+                            oldNorm.arguments[i],
+                            newNorm.arguments[i],
+                            baseTypeChanged = false,
+                        )
+                    })
+        }
+        oldNorm is ArrayTypeItem && newNorm is ArrayTypeItem ->
+            typeNullabilityDiffers(
+                oldNorm.componentType,
+                newNorm.componentType,
+                baseTypeChanged = false,
+            )
+        oldNorm is WildcardTypeItem && newNorm is WildcardTypeItem ->
+            if (oldNorm.superBound != null || newNorm.superBound != null) {
+                optionalTypeNullabilityDiffers(oldNorm.superBound, newNorm.superBound)
+            } else {
+                optionalTypeNullabilityDiffers(oldNorm.extendsBound, newNorm.extendsBound)
+            }
+        else -> false
+    }
+}
+
+private fun optionalTypeNullabilityDiffers(old: TypeItem?, new: TypeItem?): Boolean =
+    old != null && new != null && typeNullabilityDiffers(old, new, baseTypeChanged = false)
+
+/**
+ * Returns `true` when [oldParams] and [newParams] differ in count, names, `reified` modifiers, or
+ * upper bounds (including top-level and nested nullability when [trackNullability] is `true`).
+ */
+private fun typeParametersDiffer(
+    oldParams: List<TypeParameterItem>,
+    newParams: List<TypeParameterItem>,
+    trackNullability: Boolean,
+): Boolean {
+    if (oldParams.size != newParams.size) return true
+    for (index in oldParams.indices) {
+        val oldParam = oldParams[index]
+        val newParam = newParams[index]
+        if (oldParam.name != newParam.name || oldParam.isReified != newParam.isReified) {
+            return true
+        }
+        val oldBounds = oldParam.typeBounds
+        val newBounds = newParam.typeBounds
+        if (oldBounds.size != newBounds.size) return true
+        for (boundIndex in oldBounds.indices) {
+            val oldBound = oldBounds[boundIndex]
+            val newBound = newBounds[boundIndex]
+            val baseTypeChanged = oldBound.toTypeString() != newBound.toTypeString()
+            if (
+                baseTypeChanged ||
+                    (trackNullability &&
+                        typeNullabilityDiffers(oldBound, newBound, baseTypeChanged = false))
+            ) {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+/**
+ * Returns a comparison key for [type], encoding all four [ApiNullability] states on the type and
+ * its nested components when [trackNullability] is `true`.
+ */
+private fun classTypeComparisonKey(type: ClassTypeItem, trackNullability: Boolean): String =
+    if (trackNullability) {
+        buildString { appendTypeKeyWithNullability(type) }
+    } else {
+        type.toTypeString()
+    }
+
+/**
+ * Appends a canonical key for [type] that encodes every node's [ApiNullability] explicitly so
+ * [ApiNullability.UNDEFINED] and [ApiNullability.NONNULL] never collide.
+ */
+private fun StringBuilder.appendTypeKeyWithNullability(type: TypeItem) {
+    when (type) {
+        is LambdaTypeItem -> appendTypeKeyWithNullability(type.asJvmClassType())
+        is ClassTypeItem -> {
+            val outer = type.outerClassType
+            if (outer != null) {
+                appendTypeKeyWithNullability(outer)
+                append('.')
+                append(type.className)
+            } else {
+                append(type.qualifiedName)
+            }
+            if (type.arguments.isNotEmpty()) {
+                append('<')
+                type.arguments.forEachIndexed { index, arg ->
+                    if (index > 0) append(',')
+                    appendTypeKeyWithNullability(arg)
+                }
+                append('>')
+            }
+            appendNullabilityTag(type.nullability)
+        }
+        is ArrayTypeItem -> {
+            appendTypeKeyWithNullability(type.componentType)
+            append(if (type.isVarargs) "..." else "[]")
+            appendNullabilityTag(type.nullability)
+        }
+        is WildcardTypeItem -> {
+            append('?')
+            val superBound = type.superBound
+            if (superBound != null) {
+                append(" super ")
+                appendTypeKeyWithNullability(superBound)
+            } else {
+                val extendsBound = type.extendsBound
+                if (extendsBound != null) {
+                    append(" extends ")
+                    appendTypeKeyWithNullability(extendsBound)
+                }
+            }
+            appendNullabilityTag(type.nullability)
+        }
+        is VariableTypeItem -> {
+            append(type.name)
+            appendNullabilityTag(type.nullability)
+        }
+        is PrimitiveTypeItem -> {
+            append(type.kind.primitiveName)
+            appendNullabilityTag(type.nullability)
+        }
+        else -> {
+            append(type.toTypeString())
+            appendNullabilityTag(type.nullability)
+        }
+    }
+}
+
+private fun StringBuilder.appendNullabilityTag(nullability: ApiNullability) {
+    append('#')
+    append(nullability.name)
+}
+
+/**
+ * Returns [cls]'s superclass type comparison key, treating `java.lang.Object` as `null` and
+ * including generic type-argument nullability when [trackNullability] is `true`.
+ */
+private fun effectiveSuperClassType(cls: ClassItem, trackNullability: Boolean): String? {
+    val superType = cls.superClassType ?: return null
+    return if (superType.qualifiedName == JAVA_LANG_OBJECT) {
+        null
+    } else {
+        classTypeComparisonKey(superType, trackNullability)
+    }
+}
+
+/**
+ * Computes removed and added [ApiType] entries between [oldTypes] and [newTypes], keyed by
+ * [keySelector] (defaulting to [ApiType.toTypeString]) and sorted ascending.
+ */
+private fun <T : ApiType> diffTypeLists(
+    oldTypes: List<T>,
+    newTypes: List<T>,
+    keySelector: (T) -> String = { it.toTypeString() },
+): Pair<List<T>, List<T>> {
+    val oldKeys = oldTypes.mapTo(mutableSetOf(), keySelector)
+    val newKeys = newTypes.mapTo(mutableSetOf(), keySelector)
+    val removed =
+        oldTypes.filter { keySelector(it) !in newKeys }.sortedBy(keySelector).unmodifiable()
+    val added = newTypes.filter { keySelector(it) !in oldKeys }.sortedBy(keySelector).unmodifiable()
+    return Pair(removed, added)
+}
+
+/** Computes an [ApiInheritanceChange] when [old] or [new] is inherited from a supertype. */
+private fun computeInheritanceChange(
+    old: InheritableItem,
+    new: InheritableItem,
+): ApiInheritanceChange? {
+    val oldFrom = old.inheritedFrom?.qualifiedName
+    val newFrom = new.inheritedFrom?.qualifiedName
+    return when {
+        oldFrom != null && newFrom == null ->
+            SimpleApiInheritanceChange(
+                kind = ApiInheritanceChangeKind.INHERITED_TO_LOCAL,
+                oldInheritedFrom = oldFrom,
+                newInheritedFrom = null,
+            )
+        oldFrom == null && newFrom != null ->
+            SimpleApiInheritanceChange(
+                kind = ApiInheritanceChangeKind.LOCAL_TO_INHERITED,
+                oldInheritedFrom = null,
+                newInheritedFrom = newFrom,
+            )
+        else -> null
+    }
+}
+
+/** Returns `true` when [modifiers] carries `@Deprecated(forRemoval = true)`. */
+private fun isDeprecatedForRemoval(modifiers: ApiModifiers): Boolean =
+    modifiers.findAnnotation(JAVA_LANG_DEPRECATED)?.attributeValue("forRemoval")?.asBoolean() ==
+        true
+
+/** Returns a sorted list of explicit attribute `(name, value)` pairs for annotation matching. */
+private fun canonicalAttributeKey(annotation: ApiAnnotation): List<Pair<String, String>> =
+    annotation.explicitAttributes.entries
+        .sortedBy { it.key }
+        .map { (key, value) -> key to value.toValueString() }
+
+/**
+ * Deterministic comparator for unmatched repeatable annotations with the same qualified name,
+ * ordering lexicographically by sorted explicit `(attributeName, attributeValue)` pairs.
+ */
+private val ANNOTATION_ENTRY_COMPARATOR:
+    Comparator<Pair<ApiAnnotation, List<Pair<String, String>>>> =
+    Comparator { a, b ->
+        val aKey = a.second
+        val bKey = b.second
+        val minSize = minOf(aKey.size, bKey.size)
+        for (i in 0 until minSize) {
+            val nameCmp = aKey[i].first.compareTo(bKey[i].first)
+            if (nameCmp != 0) return@Comparator nameCmp
+            val valueCmp = aKey[i].second.compareTo(bKey[i].second)
+            if (valueCmp != 0) return@Comparator valueCmp
+        }
+        aKey.size.compareTo(bKey.size)
+    }
+
+/**
+ * Computes JDiff-style percentage difference, returning 100.0% when an empty container (0 old and 0
+ * new local children) has declaration changes or non-zero weighted changes (for example, changes on
+ * members inherited from hidden superclasses).
+ */
+private fun computePercentDifference(
+    oldCount: Int,
+    newCount: Int,
+    weightedChanges: Double,
+    hasDeclarationChanges: Boolean,
+): Double {
+    val denom = oldCount + newCount
+    if (denom == 0) {
+        return if (hasDeclarationChanges || weightedChanges > 0.0) 100.0 else 0.0
+    }
+    return 100.0 * minOf(1.0, weightedChanges / denom.toDouble())
+}
+
+/** Returns an unmodifiable view of this list (or [emptyList] when empty). */
+private fun <T> List<T>.unmodifiable(): List<T> =
+    if (isEmpty()) emptyList() else Collections.unmodifiableList(this)
+
+/** Returns an unmodifiable view of this set (or [emptySet] when empty). */
+private fun <T> Set<T>.unmodifiable(): Set<T> =
+    if (isEmpty()) emptySet() else Collections.unmodifiableSet(this)
+
+/** Shared empty [ApiModifierChanges] sentinel when no modifier or visibility change occurred. */
+private val EMPTY_MODIFIER_CHANGES: ApiModifierChanges =
+    SimpleApiModifierChanges(
+        addedModifiers = emptySet(),
+        removedModifiers = emptySet(),
+        oldVisibility = null,
+        newVisibility = null,
+        isOldDeprecatedForRemoval = false,
+        isNewDeprecatedForRemoval = false,
+    )
+
+/** Shared empty [ApiAnnotationChanges] sentinel when no tracked annotation changed. */
+private val EMPTY_ANNOTATION_CHANGES: ApiAnnotationChanges =
+    SimpleApiAnnotationChanges(
+        removed = emptyList(),
+        added = emptyList(),
+        changed = emptyList(),
+    )
+
+/** Concrete [ApiModifierChanges] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiModifierChanges(
+    override val addedModifiers: Set<ApiModifier>,
+    override val removedModifiers: Set<ApiModifier>,
+    override val oldVisibility: ApiVisibility?,
+    override val newVisibility: ApiVisibility?,
+    override val isOldDeprecatedForRemoval: Boolean,
+    override val isNewDeprecatedForRemoval: Boolean,
+) : ApiModifierChanges {
+    override fun hasVisibilityChanged(): Boolean = oldVisibility != null || newVisibility != null
+
+    override fun hasDeprecatedForRemovalChanged(): Boolean =
+        isOldDeprecatedForRemoval != isNewDeprecatedForRemoval
+
+    override val isEmpty: Boolean
+        get() =
+            addedModifiers.isEmpty() &&
+                removedModifiers.isEmpty() &&
+                !hasVisibilityChanged() &&
+                !hasDeprecatedForRemovalChanged()
+}
+
+/** Concrete [ApiAnnotationChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiAnnotationChange(
+    override val oldAnnotation: ApiAnnotation,
+    override val newAnnotation: ApiAnnotation,
+) : ApiAnnotationChange
+
+/** Concrete [ApiAnnotationChanges] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiAnnotationChanges(
+    override val removed: List<ApiAnnotation>,
+    override val added: List<ApiAnnotation>,
+    override val changed: List<ApiAnnotationChange>,
+) : ApiAnnotationChanges {
+    override val isEmpty: Boolean
+        get() = removed.isEmpty() && added.isEmpty() && changed.isEmpty()
+}
+
+/** Concrete [ApiParameterChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiParameterChange(
+    override val index: Int,
+    override val oldParameter: ApiParameter,
+    override val newParameter: ApiParameter,
+    private val typeChanged: Boolean,
+    private val nullabilityChanged: Boolean,
+    override val modifierChanges: ApiModifierChanges,
+    override val annotationChanges: ApiAnnotationChanges,
+) : ApiParameterChange {
+    override fun hasTypeChanged(): Boolean = typeChanged
+
+    override fun hasNullabilityChanged(): Boolean = nullabilityChanged
+}
+
+/** Concrete [ApiInheritanceChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiInheritanceChange(
+    override val kind: ApiInheritanceChangeKind,
+    override val oldInheritedFrom: String?,
+    override val newInheritedFrom: String?,
+) : ApiInheritanceChange
+
+/** Concrete [ApiDocChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiDocChange(
+    override val oldDocumentation: ApiDocumentation?,
+    override val newDocumentation: ApiDocumentation?,
+) : ApiDocChange
+
+/** Concrete [ApiPackageChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiPackageChange(
+    override val modifierChanges: ApiModifierChanges,
+    override val annotationChanges: ApiAnnotationChanges,
+    override val docChange: ApiDocChange?,
+) : ApiPackageChange {
+    override fun hasDeclarationChanges(): Boolean =
+        !modifierChanges.isEmpty || !annotationChanges.isEmpty || docChange != null
+}
+
+/** Concrete [ApiClassChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiClassChange(
+    private val kindChanged: Boolean,
+    private val typeParametersChanged: Boolean,
+    private val superClassChanged: Boolean,
+    override val removedInterfaces: List<ApiClassType>,
+    override val addedInterfaces: List<ApiClassType>,
+    override val removedPermitTypes: List<ApiClassType>,
+    override val addedPermitTypes: List<ApiClassType>,
+    override val modifierChanges: ApiModifierChanges,
+    override val annotationChanges: ApiAnnotationChanges,
+    override val docChange: ApiDocChange?,
+    override val isNewlyDeprecated: Boolean,
+) : ApiClassChange {
+    override fun hasKindChanged(): Boolean = kindChanged
+
+    override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
+
+    override fun hasSuperClassChanged(): Boolean = superClassChanged
+
+    override fun hasDeclarationChanges(): Boolean =
+        kindChanged ||
+            typeParametersChanged ||
+            superClassChanged ||
+            removedInterfaces.isNotEmpty() ||
+            addedInterfaces.isNotEmpty() ||
+            removedPermitTypes.isNotEmpty() ||
+            addedPermitTypes.isNotEmpty() ||
+            !modifierChanges.isEmpty ||
+            !annotationChanges.isEmpty ||
+            docChange != null
+}
+
+/** Concrete [ApiConstructorChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiConstructorChange(
+    private val typeParametersChanged: Boolean,
+    private val parameterTypesChanged: Boolean,
+    override val parameterChanges: List<ApiParameterChange>,
+    override val removedThrowsTypes: List<ApiType>,
+    override val addedThrowsTypes: List<ApiType>,
+    override val modifierChanges: ApiModifierChanges,
+    override val annotationChanges: ApiAnnotationChanges,
+    override val docChange: ApiDocChange?,
+) : ApiConstructorChange {
+    override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
+
+    override fun hasParameterTypesChanged(): Boolean = parameterTypesChanged
+}
+
+/** Concrete [ApiMethodChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiMethodChange(
+    private val typeParametersChanged: Boolean,
+    private val returnTypeChanged: Boolean,
+    private val returnNullabilityChanged: Boolean,
+    private val parameterTypesChanged: Boolean,
+    override val parameterChanges: List<ApiParameterChange>,
+    override val removedThrowsTypes: List<ApiType>,
+    override val addedThrowsTypes: List<ApiType>,
+    private val defaultValueChanged: Boolean,
+    override val modifierChanges: ApiModifierChanges,
+    override val annotationChanges: ApiAnnotationChanges,
+    override val docChange: ApiDocChange?,
+    override val inheritanceChange: ApiInheritanceChange?,
+) : ApiMethodChange {
+    override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
+
+    override fun hasReturnTypeChanged(): Boolean = returnTypeChanged
+
+    override fun hasReturnNullabilityChanged(): Boolean = returnNullabilityChanged
+
+    override fun hasParameterTypesChanged(): Boolean = parameterTypesChanged
+
+    override fun hasDefaultValueChanged(): Boolean = defaultValueChanged
+}
+
+/** Concrete [ApiFieldChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiFieldChange(
+    private val typeChanged: Boolean,
+    private val nullabilityChanged: Boolean,
+    private val constantValueChanged: Boolean,
+    private val enumConstantChanged: Boolean,
+    override val modifierChanges: ApiModifierChanges,
+    override val annotationChanges: ApiAnnotationChanges,
+    override val docChange: ApiDocChange?,
+    override val inheritanceChange: ApiInheritanceChange?,
+) : ApiFieldChange {
+    override fun hasTypeChanged(): Boolean = typeChanged
+
+    override fun hasNullabilityChanged(): Boolean = nullabilityChanged
+
+    override fun hasConstantValueChanged(): Boolean = constantValueChanged
+
+    override fun hasEnumConstantChanged(): Boolean = enumConstantChanged
+}
+
+/** Concrete [ApiClassDiffStats] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiClassDiffStats(
+    override val percentDifference: Double,
+    override val oldLocalMemberCount: Int,
+    override val newLocalMemberCount: Int,
+    override val constructorsRemoved: Int,
+    override val constructorsAdded: Int,
+    override val constructorsChanged: Int,
+    override val methodsRemoved: Int,
+    override val methodsAdded: Int,
+    override val methodsChanged: Int,
+    override val fieldsRemoved: Int,
+    override val fieldsAdded: Int,
+    override val fieldsChanged: Int,
+) : ApiClassDiffStats
+
+/** Concrete [ApiPackageDiffStats] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiPackageDiffStats(
+    override val percentDifference: Double,
+    override val oldClassCount: Int,
+    override val newClassCount: Int,
+    override val classesRemoved: Int,
+    override val classesAdded: Int,
+    override val classesChanged: Int,
+) : ApiPackageDiffStats
+
+/** Concrete [ApiDiffSummary] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiDiffSummary(
+    override val oldApiName: String,
+    override val newApiName: String,
+    override val percentDifference: Double,
+    override val oldPackageCount: Int,
+    override val newPackageCount: Int,
+    override val packagesRemoved: Int,
+    override val packagesAdded: Int,
+    override val packagesChanged: Int,
+    override val classesRemoved: Int,
+    override val classesAdded: Int,
+    override val classesChanged: Int,
+    override val constructorsRemoved: Int,
+    override val constructorsAdded: Int,
+    override val constructorsChanged: Int,
+    override val methodsRemoved: Int,
+    override val methodsAdded: Int,
+    override val methodsChanged: Int,
+    override val fieldsRemoved: Int,
+    override val fieldsAdded: Int,
+    override val fieldsChanged: Int,
+) : ApiDiffSummary

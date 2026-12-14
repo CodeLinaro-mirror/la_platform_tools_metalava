@@ -18,16 +18,26 @@ package com.android.tools.metalava.snapshot
 
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.cli.common.CheckerContext
+import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.DelegatedVisitor
+import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.ItemVisitor
+import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
+import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.snapshot.CodebaseSnapshotTaker
+import com.android.tools.metalava.model.testing.RequiresCapabilities
+import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.model.visitors.ApiType
 import com.android.tools.metalava.model.visitors.FilteringApiVisitor
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.kotlin
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import org.junit.Test
 
 /** Test [CodebaseSnapshotTaker] use within the main metalava code. */
@@ -108,6 +118,146 @@ class SnapshotTest : DriverTest() {
             // snapshot because it is hidden. It should succeed but return null.
             val resolved = snapshot.resolveClass("android.annotation.SdkConstant.SdkConstantType")
             assertNull(resolved)
+        }
+    }
+
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test Kotlin property accessors in filtered snapshot`() {
+        check(
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            open class Holder(val label: String) {
+                                var count: Int = 0
+                                    protected set
+                                var secretSetter: Int = 0
+                                    private set
+                                @JvmField var tag: String = ""
+                                @get:Deprecated("use label")
+                                val deprecatedGetter: String
+                                    get() = label
+
+                                companion object {
+                                    @JvmField val COMP_TAG: String = "c"
+                                }
+                            }
+                        """
+                    ),
+                ),
+        ) {
+            val snapshot = takeSnapshotOfPublicApi()
+            val holder = assertNotNull(snapshot.findClass("test.pkg.Holder"))
+            val companion = assertNotNull(snapshot.findClass("test.pkg.Holder.Companion"))
+            val byName = holder.properties.associateBy { it.name }
+
+            val label = byName.getValue("label")
+            val labelGetter = holder.methods.single { it.name == "getLabel" }
+            val labelCtorParam = holder.constructors.single().parameters.single()
+            assertSame(snapshot, labelGetter.codebase)
+            assertSame(labelGetter, label.getter)
+            assertSame(label, labelGetter.property)
+            assertSame(label, labelGetter.owningProperty)
+            assertSame(labelCtorParam, label.constructorParameter)
+            assertSame(label, labelCtorParam.property)
+            assertSame(label, labelCtorParam.owningProperty)
+
+            val count = byName.getValue("count")
+            val countGetter = holder.methods.single { it.name == "getCount" }
+            val countSetter = holder.methods.single { it.name == "setCount" }
+            assertSame(countGetter, count.getter)
+            assertSame(count, countGetter.property)
+            assertSame(count, countGetter.owningProperty)
+            assertSame(countSetter, count.setter)
+            assertSame(count, countSetter.property)
+            assertSame(count, countSetter.owningProperty)
+            assertNull(countSetter.parameters.single().owningProperty)
+
+            val secretSetter = byName.getValue("secretSetter")
+            val secretGetter = holder.methods.single { it.name == "getSecretSetter" }
+            assertSame(secretGetter, secretSetter.getter)
+            assertSame(secretSetter, secretGetter.property)
+            assertSame(secretSetter, secretGetter.owningProperty)
+            // Private setter was filtered out of the public snapshot and must not leak from source.
+            assertNull(secretSetter.setter)
+
+            val tag = byName.getValue("tag")
+            val tagField = holder.fields.single { it.name == "tag" }
+            assertSame(tagField, tag.backingField)
+            assertSame(tag, tagField.property)
+            assertSame(tag, tagField.owningProperty)
+
+            val deprecatedProp = byName.getValue("deprecatedGetter")
+            val deprecatedPropGetter = holder.methods.single { it.name == "getDeprecatedGetter" }
+            assertSame(deprecatedPropGetter, deprecatedProp.getter)
+            assertTrue(deprecatedProp.effectivelyDeprecated)
+
+            val compProp = companion.properties.single { it.name == "COMP_TAG" }
+            val compField = holder.fields.single { it.name == "COMP_TAG" }
+            assertSame(compField, compProp.backingField)
+            assertSame(compProp, compField.property)
+            assertSame(compProp, compField.owningProperty)
+        }
+    }
+
+    @RequiresCapabilities(Capability.KOTLIN)
+    @Test
+    fun `Test on-demand companion snapshot links backing field on already-snapshotted outer class`() {
+        check(
+            sourceFiles =
+                arrayOf(
+                    kotlin(
+                        """
+                            package test.pkg
+
+                            class Holder {
+                                companion object {
+                                    @JvmField val COMP_TAG: String = "c"
+                                }
+                            }
+                        """
+                    ),
+                ),
+        ) {
+            val publicFilters =
+                ApiSurfacePredicate.apiFilters(ApiType.CORE, codebase!!.apiSurfaces.main)
+            val excludeCompanion =
+                object : FilterPredicate() {
+                    override fun test(t: SelectableItem): Boolean =
+                        t !is ClassItem || t.qualifiedName != "test.pkg.Holder.Companion"
+                }
+            val definitionFilters =
+                ApiFilters(
+                    reference = publicFilters.reference.and(excludeCompanion),
+                    emit = publicFilters.emit.and(excludeCompanion),
+                )
+            val snapshot =
+                CodebaseSnapshotTaker.takeSnapshot(
+                    codebase!!,
+                    definitionVisitorFactory = {
+                        FilteringApiVisitor(delegate = it, apiFilters = definitionFilters)
+                    },
+                    referenceVisitorFactory = {
+                        FilteringApiVisitor(delegate = it, apiFilters = publicFilters)
+                    },
+                    includeDocumentation = true,
+                )
+
+            // Outer Holder (with @JvmField COMP_TAG) was snapshotted in the definition pass while
+            // Companion was excluded.
+            val holder = assertNotNull(snapshot.findClass("test.pkg.Holder"))
+            val compField = holder.fields.single { it.name == "COMP_TAG" }
+            assertNull(snapshot.findClass("test.pkg.Holder.Companion"))
+
+            // Resolving Companion on demand after definitionPassComplete must still wire its
+            // property to the already-snapshotted backing field on Holder.
+            val companion = assertNotNull(snapshot.resolveClass("test.pkg.Holder.Companion"))
+            val compProp = companion.properties.single { it.name == "COMP_TAG" }
+            assertSame(compField, compProp.backingField)
+            assertSame(compProp, compField.property)
         }
     }
 }

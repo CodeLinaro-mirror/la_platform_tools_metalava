@@ -56,7 +56,7 @@ class FilteringReporter(
                     // almost always inherit from `java.lang.Object`. That will break the test as it
                     // expects to see both methods implemented directly on a class, and inherited
                     // methods are explicitly not allowed.
-                    Issues.EQUALS_AND_HASH_CODE -> false
+                    ApiLintIssues.EQUALS_AND_HASH_CODE -> false
 
                     // Inherit by default.
                     else -> true
@@ -71,15 +71,19 @@ class FilteringReporter(
 
             actualMaximumSeverity = minOf(actualMaximumSeverity, computedMaximumSeverity)
 
-            if (item.effectivelyDeprecated && previousItem?.effectivelyDeprecated != false) {
+            if (
+                id != ApiLintIssues.INVALID_SDK_EXTENSION_API &&
+                    item.effectivelyDeprecated &&
+                    previousItem?.effectivelyDeprecated != false
+            ) {
                 return false
             }
 
             val testItem =
                 when (item) {
-                    is ParameterItem -> item.parent()
+                    is ParameterItem -> item.parent
                     is SelectableItem -> item
-                    is RecordComponentItem -> item.containingClass()
+                    is RecordComponentItem -> item.containingClass
                     else -> error("Unknown item $item")
                 }
 
@@ -107,7 +111,7 @@ class FilteringReporter(
             // SdkExtensionApi issues are always reported even if they do appear in the previously
             // released API because they are being reported because there is a change compared with
             // the previously released API.
-            issue == Issues.INVALID_SDK_EXTENSION_API -> {
+            issue == ApiLintIssues.INVALID_SDK_EXTENSION_API -> {
                 Severity.ERROR
             }
 

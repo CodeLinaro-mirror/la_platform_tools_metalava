@@ -18,7 +18,6 @@ package com.android.tools.metalava.lint
 
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.cli.lint.ARG_API_LINT
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
 import org.junit.Test
 
@@ -34,7 +33,7 @@ class ThrowsLintTest : DriverTest() {
                 ) +
                     hiddenIssues(
                         // Conflicting advice:
-                        Issues.BANNED_THROW,
+                        ApiLintIssues.BANNED_THROW,
                     ),
             expectedIssues =
                 """

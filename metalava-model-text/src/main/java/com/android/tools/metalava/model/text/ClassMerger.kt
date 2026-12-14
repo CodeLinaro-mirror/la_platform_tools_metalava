@@ -126,7 +126,7 @@ internal class ClassMerger(
         ) {
             existingClass.origin = ClassOrigin.COMMAND_LINE
             existingClass.emit = true
-            existingClass.containingPackage().emit = true
+            existingClass.containingPackage.emit = true
         }
 
         // Handle the transition to typealias (other class kind changes are not allowed)
@@ -139,8 +139,8 @@ internal class ClassMerger(
         }
 
         // Add new annotations to the existing class
-        val newClassAnnotations = newClassCharacteristics.modifiers.annotations().toSet()
-        val existingClassAnnotations = existingCharacteristics.modifiers.annotations().toSet()
+        val newClassAnnotations = newClassCharacteristics.modifiers.annotations.toSet()
+        val existingClassAnnotations = existingCharacteristics.modifiers.annotations.toSet()
 
         // If class modifier changes are allowed, overwrite the old annotations with the new ones.
         // Otherwise, add the new ones.

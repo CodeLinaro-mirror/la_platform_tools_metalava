@@ -58,13 +58,12 @@ open class DefaultTypeItemParser(
     private val unshortenAnnotations: Boolean = false,
 ) : TypeItemParser {
     /** Parser for type-use annotations. */
-    private val valueParser by
-        lazy(LazyThreadSafetyMode.NONE) {
-            ValueParser(
-                annotationContext,
-                this,
-            )
-        }
+    private val valueParser by lazy {
+        ValueParser(
+            annotationContext,
+            this,
+        )
+    }
 
     /** A [TypeItem] representing `java.lang.Object`, suitable for general use. */
     private val objectType =

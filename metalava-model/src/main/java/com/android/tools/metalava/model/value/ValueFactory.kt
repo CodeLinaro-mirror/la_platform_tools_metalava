@@ -433,18 +433,17 @@ interface ValueFactory {
          * 5. Via inheritance to [ValueFactory]
          * 6. [ValueFactory] initializes [ValueFactory.Companion]
          */
-        private val specialFieldsToReplacementValue by
-            lazy(LazyThreadSafetyMode.NONE) {
-                buildMap {
-                    addFieldMappings("Double", "NaN", DoubleValue.NaN)
-                    addFieldMappings("Double", "NEGATIVE_INFINITY", DoubleValue.NEGATIVE_INFINITY)
-                    addFieldMappings("Double", "POSITIVE_INFINITY", DoubleValue.POSITIVE_INFINITY)
+        private val specialFieldsToReplacementValue by lazy {
+            buildMap {
+                addFieldMappings("Double", "NaN", DoubleValue.NaN)
+                addFieldMappings("Double", "NEGATIVE_INFINITY", DoubleValue.NEGATIVE_INFINITY)
+                addFieldMappings("Double", "POSITIVE_INFINITY", DoubleValue.POSITIVE_INFINITY)
 
-                    addFieldMappings("Float", "NaN", FloatValue.NaN)
-                    addFieldMappings("Float", "NEGATIVE_INFINITY", FloatValue.NEGATIVE_INFINITY)
-                    addFieldMappings("Float", "POSITIVE_INFINITY", FloatValue.POSITIVE_INFINITY)
-                }
+                addFieldMappings("Float", "NaN", FloatValue.NaN)
+                addFieldMappings("Float", "NEGATIVE_INFINITY", FloatValue.NEGATIVE_INFINITY)
+                addFieldMappings("Float", "POSITIVE_INFINITY", FloatValue.POSITIVE_INFINITY)
             }
+        }
 
         /**
          * Create a [PrimitiveValue] for [primitiveKind] and [primitiveValue].

@@ -477,4 +477,51 @@ class JavadocParserTest : BaseJavadocTest() {
                 """,
         )
     }
+
+    @Test
+    fun `Test newline-only labeled reference inline tags`() {
+        checkParse(
+            """
+                /**
+                 * {@link
+                 * }
+                 */
+            """,
+            expectedStructure =
+                """
+                    inlineTag: link
+                      text: '\n '
+                """,
+        )
+        checkParse(
+            """
+                /**
+                 * {@linkplain
+                 * }
+                 */
+            """,
+            expectedStructure =
+                """
+                    inlineTag: linkplain
+                      text: '\n '
+                """,
+        )
+        checkParse(
+            """
+                /**
+                 * {@see
+                 * }
+                 */
+            """,
+            expectedStructure =
+                """
+                    inlineTag: see
+                      text: '\n '
+                """,
+            expectedJavadocIssues =
+                """
+                    2:6: Cannot use 'see' as an inline tag [InvalidTagForm]
+                """,
+        )
+    }
 }

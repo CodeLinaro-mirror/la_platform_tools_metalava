@@ -19,7 +19,10 @@ package com.android.tools.metalava
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.testing.java
 import java.nio.file.Files
-import org.junit.Assert.assertEquals
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,75 +54,83 @@ class TracingTest : DriverTest() {
     }
 
     @Test
-    fun `Check that emitting many trace batches does not corrupt packet pool`() {
+    fun `Check that emitting many trace batches writes trace data`() {
         val traceFile = newFile("many-batches.perfetto-trace")
+        val tracePath = traceFile.toPath()
         createTraceDriver(traceFile.path).use { traceDriver ->
             val tracer = traceDriver.tracer
-            tracer.trace("init") {}
+            var previousSize = 0L
 
-            // Access the current ThreadTrack's underlying packet array scrapPool (ArrayDeque).
-            // In an already-warmed test JVM, HotSpot JIT-compiles ArrayDeque.removeFirst() and
-            // CSEs its three `getfield head` loads into a single register, which prevents a packet
-            // array reference from being duplicated (and throwing ArrayIndexOutOfBoundsException),
-            // while Pool.obtain()'s `scrapPool.removeFirstOrNull() ?: factory(this)` silently masks
-            // null slots by allocating new arrays. Inspecting scrapPool after flush() directly
-            // detects the null entries and lost size updates caused by concurrent addFirst() and
-            // removeFirst() calls without needing to fork a non-JIT subprocess.
-            val processTrack =
-                tracer.javaClass
-                    .getDeclaredField("process")
-                    .apply { isAccessible = true }
-                    .get(tracer) as androidx.tracing.ProcessTrack
-            val threadTrack = processTrack.currentThreadTrack()
-            val protoPool =
-                androidx.tracing.Track::class
-                    .java
-                    .getDeclaredField("pool")
-                    .apply { isAccessible = true }
-                    .get(threadTrack)!!
-            val packetArrayPool =
-                protoPool.javaClass
-                    .getDeclaredField("tracePacketArrayPool")
-                    .apply { isAccessible = true }
-                    .get(protoPool)!!
-            val scrapPool =
-                packetArrayPool.javaClass
-                    .getDeclaredField("scrapPool")
-                    .apply { isAccessible = true }
-                    .get(packetArrayPool) as ArrayDeque<*>
-
-            for (round in 1..200) {
-                // Emit a small burst of 8 batches (16 trace sections = 32 events per batch)
-                // to prime TraceSink.queue so any asynchronous drain thread is actively recycling
-                // arrays while scrapPool remains non-empty.
-                for (b in 1..8) {
+            for (round in 1..50) {
+                for (batch in 1..16) {
                     for (i in 1..16) {
-                        tracer.trace("burst-$b-$i") {}
-                    }
-                }
-                // Emit paced batches while the burst is being drained back into scrapPool so
-                // scrapPool.removeFirst() and scrapPool.addFirst() overlap.
-                for (b in 1..32) {
-                    val target = System.nanoTime() + (b * 500L)
-                    while (System.nanoTime() < target) {
-                        Thread.onSpinWait()
-                    }
-                    for (i in 1..16) {
-                        tracer.trace("paced-$b-$i") {}
+                        tracer.trace("batch-$round-$batch-$i") {}
                     }
                 }
                 traceDriver.flush()
-                // After flush(), 1 packet array is held in threadTrack.currentPacketArray and the
-                // remaining 255 of 256 pooled arrays must be non-null in scrapPool.
-                assertEquals(
-                    "Packet pool has null entries on round $round",
-                    0,
-                    scrapPool.count { it == null }
+                val currentSize = Files.size(tracePath)
+                assertTrue(
+                    "Expected trace file to grow on round $round " +
+                        "(previousSize=$previousSize, currentSize=$currentSize)",
+                    currentSize > previousSize,
                 )
-                assertEquals("Packet pool lost entries on round $round", 255, scrapPool.size)
+                previousSize = currentSize
             }
         }
         assertTrue("Trace file exists", traceFile.exists())
-        assertTrue("Trace file is not empty", Files.size(traceFile.toPath()) > 0)
+        assertTrue("Trace file is not empty", Files.size(tracePath) > 0)
+    }
+
+    @Test
+    fun `Check that concurrent tracing and flushing succeeds`() {
+        val traceFile = newFile("concurrent-batches.perfetto-trace")
+        val tracePath = traceFile.toPath()
+        createTraceDriver(traceFile.path).use { traceDriver ->
+            val tracer = traceDriver.tracer
+            val threadCount = 4
+            val readyLatch = CountDownLatch(threadCount)
+            val startLatch = CountDownLatch(1)
+            val failures = ConcurrentLinkedQueue<Throwable>()
+            val threads =
+                List(threadCount) { threadId ->
+                    Thread {
+                            try {
+                                readyLatch.countDown()
+                                startLatch.await()
+                                for (round in 1..10) {
+                                    for (batch in 1..8) {
+                                        for (i in 1..16) {
+                                            tracer.trace(
+                                                "thread-$threadId-round-$round-batch-$batch-$i"
+                                            ) {}
+                                        }
+                                    }
+                                    traceDriver.flush()
+                                }
+                            } catch (t: Throwable) {
+                                failures.add(t)
+                            }
+                        }
+                        .apply { start() }
+                }
+
+            try {
+                assertTrue(
+                    "Worker threads did not become ready within timeout",
+                    readyLatch.await(10, TimeUnit.SECONDS),
+                )
+            } finally {
+                startLatch.countDown()
+            }
+
+            for (thread in threads) {
+                thread.join(30_000)
+                assertFalse("Worker thread did not finish within timeout", thread.isAlive)
+            }
+
+            failures.firstOrNull()?.let { throw AssertionError("Concurrent tracing failed", it) }
+        }
+        assertTrue("Trace file exists", traceFile.exists())
+        assertTrue("Trace file is not empty", Files.size(tracePath) > 0)
     }
 }

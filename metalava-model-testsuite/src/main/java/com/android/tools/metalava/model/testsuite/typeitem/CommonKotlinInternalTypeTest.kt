@@ -46,7 +46,7 @@ class CommonKotlinInternalTypeTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fooMethod = fooClass.assertMethod("foo", listOf("test.pkg.IntValue"))
-            assertThat(fooMethod.returnType().toTypeString()).isEqualTo(params.expectedJvmType)
+            assertThat(fooMethod.returnType.toTypeString()).isEqualTo(params.expectedJvmType)
         }
     }
 

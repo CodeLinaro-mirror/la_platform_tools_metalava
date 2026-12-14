@@ -18,12 +18,13 @@ package com.android.tools.metalava.model.turbine
 
 import androidx.tracing.Tracer
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.source.AbstractEnvironment
 import com.android.tools.metalava.model.source.Environment
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.SourceParser
 import com.android.tools.metalava.model.source.SourceSet
 import com.android.tools.metalava.reporter.FileLocation
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import com.google.common.collect.ImmutableList
 import com.google.turbine.binder.Binder
@@ -303,7 +304,7 @@ internal class TurbineEnvironment(
                         TypeBoundClass.canonicalName(sym, { existing }, bindingResult.units()::get)
                     val existingPath = Paths.get(existing.source().path())
                     reporter.report(
-                        Issues.DUPLICATE_SOURCE_CLASS,
+                        ModelIssues.DUPLICATE_SOURCE_CLASS,
                         null,
                         "Attempted to register $qualifiedName twice; once from $existingPath and this one from $duplicatePath",
                         FileLocation.createLocation(duplicatePath, line = diagnostic.line()),
@@ -323,7 +324,7 @@ internal class TurbineEnvironment(
                         )
                     }
                     .orElse(FileLocation.UNKNOWN)
-            reporter.report(Issues.INVALID_SYNTAX, null, diagnostic.message(), location)
+            reporter.report(SourceModelIssues.INVALID_SYNTAX, null, diagnostic.message(), location)
         }
         clear()
     }

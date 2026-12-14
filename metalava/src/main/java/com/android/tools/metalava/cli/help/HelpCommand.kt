@@ -23,27 +23,30 @@ import com.android.tools.metalava.ARG_SHOW_ANNOTATION
 import com.android.tools.metalava.ARG_SHOW_UNANNOTATED
 import com.android.tools.metalava.apilevels.PatternNode
 import com.android.tools.metalava.cli.common.ARG_STUB_PACKAGES
-import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
+import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.buildDefinitionListHelp
+import com.android.tools.metalava.cli.common.filterOptionTypoSuggestions
 import com.android.tools.metalava.cli.common.stdout
-import com.android.tools.metalava.cli.common.terminal
 import com.android.tools.metalava.model.text.CustomizableProperty
 import com.android.tools.metalava.model.text.FileFormat
-import com.github.ajalt.clikt.core.CliktCommand
+import com.android.tools.metalava.model.text.PropertyMap
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.subcommands
-import com.github.ajalt.clikt.output.Localization
 
-class HelpCommand :
-    CliktCommand(
-        help = "Provides help for general metalava concepts.",
-        invokeWithoutSubcommand = true,
-    ) {
+class HelpCommand : CoreCliktCommand() {
+
+    override val invokeWithoutSubcommand: Boolean = true
+
+    override fun help(context: Context): String = "Provides help for general metalava concepts."
 
     init {
         context {
+            filterOptionTypoSuggestions()
+
             localization =
-                object : Localization {
+                object : MetalavaLocalization() {
                     override fun commandsTitle(): String {
                         return "Concepts"
                     }
@@ -52,8 +55,6 @@ class HelpCommand :
                         return "<concept>..."
                     }
                 }
-
-            helpFormatter = MetalavaHelpFormatter(this@HelpCommand::terminal, localization)
 
             // Help options make no sense on a help command.
             helpOptionNames = emptySet()
@@ -69,7 +70,7 @@ class HelpCommand :
 
     override fun run() {
         if (currentContext.invokedSubcommand == null) {
-            stdout.println(getFormattedHelp())
+            stdout.println(getFormattedHelp().orEmpty())
         }
     }
 }
@@ -119,15 +120,16 @@ private fun <T> StringBuilder.appendPropertyLine(
 }
 
 /**
- * Append a description to this [StringBuilder] of the delta between [baseDefaults] and [version].
+ * Append a description to this [StringBuilder] of the delta between [baseMap] and [map] for
+ * [property].
  */
 private fun <T> StringBuilder.appendPropertyDeltaDescription(
-    version: FileFormat.Version,
     property: CustomizableProperty<T>,
-    baseDefaults: FileFormat?
+    map: PropertyMap,
+    baseMap: PropertyMap?,
 ) {
-    val value = version.defaults.propertyMap[property]
-    val baseValue = baseDefaults?.propertyMap?.get(property)
+    val value = map[property]
+    val baseValue = baseMap?.get(property)
     if (baseValue == value) return
 
     if (baseValue != null) {
@@ -149,9 +151,13 @@ fun constructVersionHelp(version: FileFormat.Version): String = buildString {
     append(version.help.trimIndent())
     val baseVersion = version.baseVersion
     val delta = buildString {
-        val baseDefaults = baseVersion?.defaults
+        val basePropertyMap = baseVersion?.defaults?.propertyMap
         for (property in sortedCustomizableProperties) {
-            appendPropertyDeltaDescription(version, property, baseDefaults)
+            appendPropertyDeltaDescription(
+                property = property,
+                map = version.defaults.propertyMap,
+                baseMap = basePropertyMap,
+            )
         }
     }
     if (delta.isNotEmpty()) {
@@ -161,9 +167,28 @@ fun constructVersionHelp(version: FileFormat.Version): String = buildString {
         append(delta)
         append("```\n")
     }
+    val overridableDelta = buildString {
+        val baseOverridable = baseVersion?.overridableDefaults
+        for (property in sortedCustomizableProperties) {
+            appendPropertyDeltaDescription(
+                property = property,
+                map = version.overridableDefaults,
+                baseMap = baseOverridable,
+            )
+        }
+    }
+    if (overridableDelta.isNotEmpty()) {
+        append("\n")
+        append(
+            "It also sets the following default properties which can be overridden using `--format-defaults`:\n"
+        )
+        append("```\n")
+        append(overridableDelta)
+        append("```\n")
+    }
 }
 
-private fun signatureFileFormatsHelp(): CliktCommand {
+private fun signatureFileFormatsHelp(): CoreCliktCommand {
 
     /** Construct help for the different [FileFormat.Version]s. */
     fun versionHelp(): String {
@@ -180,11 +205,7 @@ private fun signatureFileFormatsHelp(): CliktCommand {
         )
     }
 
-    /**
-     * Construct help for the different [CustomizableProperty]s.
-     *
-     * @param filter filter the properties for which help will be provided.
-     */
+    /** Construct help for the different [CustomizableProperty]s. */
     fun customizablePropertyHelp(): String {
         fun CustomizableProperty<*>.labelGetter() = "`$propertyName = $valueSyntax`"
         return buildDefinitionListHelp(
@@ -199,7 +220,7 @@ private fun signatureFileFormatsHelp(): CliktCommand {
 
     return SimpleHelpCommand(
         name = "signature-file-formats",
-        help =
+        helpProvider = {
             """
 Describes the different signature file formats.
 
@@ -216,10 +237,11 @@ Currently, metalava supports the following versions:
 ${versionHelp()}
             """
                 .trimIndent()
+        },
     )
 }
 
-private fun historicalApiPatterns(): CliktCommand {
+private fun historicalApiPatterns(): CoreCliktCommand {
     /** Construct help for the different [PatternNode.Placeholder]s. */
     fun placeholderHelp(): String {
         fun PatternNode.Placeholder.labelGetter() = "`$label`"
@@ -249,7 +271,7 @@ private fun historicalApiPatterns(): CliktCommand {
 
     return SimpleHelpCommand(
         name = "historical-api-patterns",
-        help =
+        helpProvider = {
             """
 Explains the syntax and behavior of historical API patterns used in options like `api-history --pattern`.
 
@@ -287,6 +309,7 @@ The supported placeholders are:
 ${placeholderHelp()}
             """
                 .trimIndent()
+        },
     )
 }
 

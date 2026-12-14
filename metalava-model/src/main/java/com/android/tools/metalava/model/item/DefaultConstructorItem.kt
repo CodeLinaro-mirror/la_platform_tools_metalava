@@ -49,7 +49,7 @@ internal class DefaultConstructorItem(
     returnType: ClassTypeItem,
     parameterItemsFactory: ParameterItemsFactory,
     throwsTypes: List<ExceptionTypeItem>,
-    private val implicitConstructor: Boolean,
+    implicitConstructor: Boolean,
     isPrimary: Boolean = false,
 ) :
     DefaultCallableItem(
@@ -72,18 +72,16 @@ internal class DefaultConstructorItem(
     // If this is the canonical constructor then set it as the primary constructor.
     override val isPrimary: Boolean = isPrimary || isCanonicalRecordConstructor()
 
-    override val returnType: ClassTypeItem
-        get() = returnType()
-
     /** Override to specialize the return type. */
-    override fun returnType() = super<DefaultCallableItem>.returnType() as ClassTypeItem
+    override val returnType: ClassTypeItem
+        get() = super<DefaultCallableItem>.returnType as ClassTypeItem
 
     /** Override to make sure that [type] is a [ClassTypeItem]. */
     override fun setType(type: TypeItem) {
         super.setType(type as ClassTypeItem)
     }
 
-    override fun isImplicitConstructor() = implicitConstructor
+    override val isImplicitConstructor: Boolean = implicitConstructor
 
     companion object {
         fun createImplicitDefaultConstructor(
@@ -92,7 +90,7 @@ internal class DefaultConstructorItem(
             containingClass: DefaultClassItem,
             visibility: VisibilityLevel,
         ): ConstructorItem {
-            val name = containingClass.simpleName()
+            val name = containingClass.simpleName
             val modifiers = createImmutableModifiers(visibility)
 
             val ctorItem =
@@ -108,7 +106,7 @@ internal class DefaultConstructorItem(
                     name = name,
                     containingClass = containingClass,
                     typeParameterList = TypeParameterList.NONE,
-                    returnType = containingClass.type(),
+                    returnType = containingClass.type,
                     parameterItemsFactory = { emptyList() },
                     throwsTypes = emptyList(),
                     // This is an implicit constructor as it was not found in the source.
@@ -124,11 +122,11 @@ internal class DefaultConstructorItem(
          * the record components.
          */
         private fun ConstructorItem.isCanonicalRecordConstructor(): Boolean {
-            val containingClass = containingClass()
+            val containingClass = this.containingClass
             if (containingClass.classKind != ClassKind.RECORD) {
                 return false
             }
-            val parameters = parameters()
+            val parameters = parameters
             val components = containingClass.recordComponents
             val count = components.size
             if (count != parameters.size) {
@@ -138,7 +136,7 @@ internal class DefaultConstructorItem(
             for (index in 0..<count) {
                 val component = components[index]
                 val parameter = parameters[index]
-                if (!TypeComparator.IGNORE_NULLABILITY.compare(component.type, parameter.type())) {
+                if (!TypeComparator.IGNORE_NULLABILITY.compare(component.type, parameter.type)) {
                     return false
                 }
             }

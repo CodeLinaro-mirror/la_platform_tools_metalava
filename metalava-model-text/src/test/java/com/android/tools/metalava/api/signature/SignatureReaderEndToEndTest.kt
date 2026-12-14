@@ -33,6 +33,7 @@ import com.android.tools.metalava.api.model.isProtected
 import com.android.tools.metalava.api.model.isPublic
 import com.android.tools.metalava.api.model.isStatic
 import com.android.tools.metalava.api.model.isString
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
@@ -104,7 +105,7 @@ class SignatureReaderEndToEndTest {
         )
 
         // FlaggedApi consumer pattern: inspect annotations on classes and methods.
-        val manager = assertNotNull(codebase.findClass("android.test.Manager"))
+        val manager = assertNotNull(codebase.findApiClass("android.test.Manager"))
         assertTrue(manager.isClass)
         assertTrue(manager.modifiers.isPublic)
         assertTrue(manager.modifiers.isAbstract)
@@ -156,7 +157,7 @@ class SignatureReaderEndToEndTest {
         assertEquals("U", wildcard.extendsBound?.toTypeString())
 
         // Nested class pattern.
-        val builder = assertNotNull(codebase.findClass("android.test.Manager.Builder"))
+        val builder = assertNotNull(codebase.findApiClass("android.test.Manager.Builder"))
         assertEquals("Builder", builder.simpleName)
         assertEquals("Manager.Builder", builder.fullName)
         assertSame(manager, builder.containingClass)
@@ -166,19 +167,19 @@ class SignatureReaderEndToEndTest {
         assertTrue(builder.modifiers.hasModifier(ApiModifier.FINAL))
 
         // Enum & interface pattern.
-        val mode = assertNotNull(codebase.findClass("android.test.Mode"))
+        val mode = assertNotNull(codebase.findApiClass("android.test.Mode"))
         assertTrue(mode.isEnum)
         assertEquals(ApiClassKind.ENUM, mode.kind)
         val fastEnum = assertNotNull(mode.findField("FAST"))
         assertTrue(fastEnum.isEnumConstant)
 
-        val callback = assertNotNull(codebase.findClass("android.test.Callback"))
+        val callback = assertNotNull(codebase.findApiClass("android.test.Callback"))
         assertTrue(callback.isInterface)
 
         // SystemFeatures consumer pattern: String constant fields + value resolution.
         val featureField = assertNotNull(manager.findField("FEATURE_SAMPLE"))
         assertFalse(featureField.isEnumConstant)
-        assertTrue(featureField.type.isString)
+        assertTrue(featureField.type.isString())
         assertEquals("android.software.sample", featureField.constantValue?.asString())
 
         val countField = assertNotNull(manager.findField("DEFAULT_COUNT"))
@@ -235,9 +236,9 @@ class SignatureReaderEndToEndTest {
         val codebase = SignatureReader.parseFiles(listOf(baseFile, extFile))
 
         assertEquals(listOf("test.base", "test.ext"), codebase.allPackages.map { it.qualifiedName })
-        val baseClass = assertNotNull(codebase.findClass("test.base.BaseClass"))
+        val baseClass = assertNotNull(codebase.findApiClass("test.base.BaseClass"))
         assertEquals(setOf("baseMethod", "extMethod"), baseClass.methods.map { it.name }.toSet())
-        assertNotNull(codebase.findClass("test.ext.ExtInterface"))
+        assertNotNull(codebase.findApiClass("test.ext.ExtInterface"))
     }
 
     @Test
@@ -255,7 +256,7 @@ class SignatureReaderEndToEndTest {
 
         ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)).use { stream ->
             val codebase = SignatureReader.parse(SignatureInput.fromStream("stream.txt", stream))
-            val cls = assertNotNull(codebase.findClass("test.stream.Streamed"))
+            val cls = assertNotNull(codebase.findApiClass("test.stream.Streamed"))
             assertEquals("héllo", cls.findField("GREETING")?.constantValue?.asString())
         }
     }
@@ -327,7 +328,7 @@ class SignatureReaderEndToEndTest {
     }
 
     @Test
-    fun `findApiClass excludes non-emitted stub classes while findClass returns them`() {
+    fun `findApiClass excludes non-emitted stub classes`() {
         val deltaSignature =
             """
                 // Signature format: 2.0
@@ -340,15 +341,272 @@ class SignatureReaderEndToEndTest {
                 .trimIndent()
 
         val codebase = SignatureReader.parse(SignatureInput.fromText("delta.txt", deltaSignature))
-        assertNotNull(codebase.findClass("test.delta.Outer"))
         assertNull(codebase.findApiClass("test.delta.Outer"))
         val inner = assertNotNull(codebase.findApiClass("test.delta.Outer.Inner"))
         assertEquals("Outer.Inner", inner.fullName)
+        assertEquals("test.delta.Outer", assertNotNull(inner.containingClass).qualifiedName)
+    }
+
+    @Test
+    fun `typealiases are exposed via ApiTypeAlias and excluded from ApiClass views`() {
+        val signature =
+            """
+                // Signature format: 5.0
+                package test.aliases {
+                  public class Regular {
+                    ctor public Regular();
+                  }
+                  public typealias StringList = java.util.List<java.lang.String>;
+                  public typealias Boxed<T> = java.util.List<T>;
+                }
+            """
+                .trimIndent()
+
+        val codebase = SignatureReader.parse(SignatureInput.fromText("aliases.txt", signature))
+        assertEquals(listOf("test.aliases.Regular"), codebase.allClasses.map { it.qualifiedName })
+        assertNull(codebase.findApiClass("test.aliases.StringList"))
+        assertNull(codebase.findApiTypeAlias("test.aliases.Regular"))
+
+        val aliases = codebase.allTypeAliases
+        assertEquals(
+            listOf("test.aliases.StringList", "test.aliases.Boxed"),
+            aliases.map { it.qualifiedName },
+        )
+
+        val stringList = assertNotNull(codebase.findApiTypeAlias("test.aliases.StringList"))
+        assertEquals(aliases[0], stringList)
+        assertEquals(aliases[0].hashCode(), stringList.hashCode())
+        assertEquals("StringList", stringList.simpleName)
+        assertEquals("StringList", stringList.fullName)
+        assertEquals("java.util.List<java.lang.String>", stringList.aliasedType.toTypeString())
+        assertFalse(stringList.hasTypeParameters)
+
+        val boxed = assertNotNull(codebase.findApiTypeAlias("test.aliases.Boxed"))
+        assertTrue(boxed.hasTypeParameters)
+        assertEquals("java.util.List<T>", boxed.aliasedType.toTypeString())
+    }
+
+    @Test
+    fun `permitTypes exposes sealed class permits clause`() {
+        val signature =
+            """
+                // Signature format: 5.0
+                package test.sealed {
+                  public sealed class Shape permits test.sealed.Circle test.sealed.Square {
+                  }
+                  public final class Circle extends test.sealed.Shape {
+                  }
+                  public final class Square extends test.sealed.Shape {
+                  }
+                }
+            """
+                .trimIndent()
+
+        val codebase = SignatureReader.parse(SignatureInput.fromText("sealed.txt", signature))
+        val shape = assertNotNull(codebase.findApiClass("test.sealed.Shape"))
+        assertEquals(
+            listOf("test.sealed.Circle", "test.sealed.Square"),
+            shape.permitTypes.map { it.qualifiedName },
+        )
+        assertTrue(assertNotNull(codebase.findApiClass("test.sealed.Circle")).permitTypes.isEmpty())
     }
 
     @Test
     fun `parse rejects empty input lists`() {
         assertFailsWith<IllegalArgumentException> { SignatureReader.parse(emptyList()) }
+        assertFailsWith<IllegalArgumentException> {
+            SignatureReader.parse(emptyList(), SignatureParseOptions.DEFAULT)
+        }
         assertFailsWith<IllegalArgumentException> { SignatureReader.parseFiles(emptyList()) }
+        assertFailsWith<IllegalArgumentException> {
+            SignatureReader.parseFiles(emptyList(), SignatureParseOptions.DEFAULT)
+        }
+    }
+
+    @Test
+    fun `parse ignores recoverable signature issues by default`() {
+        val unqualifiedTypeSignature =
+            """
+                // Signature format: 2.0
+                package test.recoverable {
+                  public class Sample {
+                    method public void accept(UnknownType value);
+                  }
+                }
+            """
+                .trimIndent()
+
+        val unqualifiedInput = SignatureInput.fromText("unqualified.txt", unqualifiedTypeSignature)
+        val unqualifiedDefault = SignatureReader.parse(unqualifiedInput)
+        val unqualifiedExplicitDefault =
+            SignatureReader.parse(unqualifiedInput, SignatureParseOptions.DEFAULT)
+        assertNotNull(unqualifiedDefault.findApiClass("test.recoverable.Sample"))
+        assertNotNull(unqualifiedExplicitDefault.findApiClass("test.recoverable.Sample"))
+
+        val kotlinNullabilityInV2 =
+            """
+                // Signature format: 2.0
+                package test.recoverable {
+                  public class Sample {
+                    method public String? label();
+                  }
+                }
+            """
+                .trimIndent()
+
+        val nullabilityInput = SignatureInput.fromText("nullability-v2.txt", kotlinNullabilityInV2)
+        val nullabilityDefault = SignatureReader.parse(nullabilityInput)
+        val nullabilityExplicitDefault =
+            SignatureReader.parse(nullabilityInput, SignatureParseOptions.DEFAULT)
+        assertNotNull(nullabilityDefault.findApiClass("test.recoverable.Sample"))
+        assertNotNull(nullabilityExplicitDefault.findApiClass("test.recoverable.Sample"))
+    }
+
+    @Test
+    fun `parse delivers recoverable diagnostics to configured diagnosticHandler`() {
+        val unqualifiedDiagnostics = mutableListOf<ApiDiagnostic>()
+        val unqualifiedOptions =
+            SignatureParseOptions.builder()
+                .setDiagnosticHandler(unqualifiedDiagnostics::add)
+                .build()
+        val unqualifiedTypeSignature =
+            """
+                // Signature format: 2.0
+                package test.recoverable {
+                  public class Sample {
+                    method public void accept(UnknownType value);
+                  }
+                }
+            """
+                .trimIndent()
+
+        val unqualifiedCodebase =
+            SignatureReader.parse(
+                SignatureInput.fromText("unqualified.txt", unqualifiedTypeSignature),
+                unqualifiedOptions,
+            )
+        assertNotNull(unqualifiedCodebase.findApiClass("test.recoverable.Sample"))
+        val unqualifiedDiag = unqualifiedDiagnostics.single()
+        assertEquals("UnqualifiedTypeError", unqualifiedDiag.issueName)
+        assertEquals("hidden", unqualifiedDiag.severity)
+        assertTrue(unqualifiedDiag.message.contains("UnknownType"))
+        assertEquals("unqualified.txt", unqualifiedDiag.filename)
+        assertEquals(4, unqualifiedDiag.line)
+        assertTrue(unqualifiedDiag.formattedMessage.contains("unqualified.txt:4:"))
+        assertTrue(unqualifiedDiag.formattedMessage.contains("[UnqualifiedTypeError]"))
+
+        val nullabilityDiagnostics = mutableListOf<ApiDiagnostic>()
+        val nullabilityOptions =
+            SignatureParseOptions.builder()
+                .setDiagnosticHandler(nullabilityDiagnostics::add)
+                .build()
+        val kotlinNullabilityInV2 =
+            """
+                // Signature format: 2.0
+                package test.recoverable {
+                  public class Sample {
+                    method public String? label();
+                  }
+                }
+            """
+                .trimIndent()
+
+        val nullabilityCodebase =
+            SignatureReader.parse(
+                SignatureInput.fromText("nullability-v2.txt", kotlinNullabilityInV2),
+                nullabilityOptions,
+            )
+        assertNotNull(nullabilityCodebase.findApiClass("test.recoverable.Sample"))
+        val nullabilityDiag = nullabilityDiagnostics.single()
+        assertTrue(nullabilityDiag.issueName.isNotEmpty())
+        assertTrue(nullabilityDiag.severity.isNotEmpty())
+        assertTrue(nullabilityDiag.message.isNotEmpty())
+        assertEquals("nullability-v2.txt", nullabilityDiag.filename)
+        assertEquals(4, nullabilityDiag.line)
+        assertTrue(nullabilityDiag.formattedMessage.contains("nullability-v2.txt:4:"))
+    }
+
+    @Test
+    fun `parse honors legacyFormatSpecifier and rejects headerless input when unset`() {
+        val headerlessSignature =
+            """
+                package test.legacy {
+                  public class Legacy {
+                    ctor public Legacy();
+                    method public void run();
+                  }
+                }
+            """
+                .trimIndent()
+        val input = SignatureInput.fromText("legacy.txt", headerlessSignature)
+        val file =
+            tempFolder.newFile("legacy.txt").apply {
+                writeText(headerlessSignature, Charsets.UTF_8)
+            }
+
+        assertFailsWith<SignatureParseException> { SignatureReader.parse(input) }
+        assertFailsWith<SignatureParseException> {
+            SignatureReader.parse(input, SignatureParseOptions.DEFAULT)
+        }
+
+        val legacyOptions = SignatureParseOptions.builder().setLegacyFormatSpecifier("2.0").build()
+        for (codebase in
+            listOf(
+                SignatureReader.parse(input, legacyOptions),
+                SignatureReader.parse(listOf(input), legacyOptions),
+                SignatureReader.parseFiles(listOf(file), legacyOptions),
+            )) {
+            val legacyClass = assertNotNull(codebase.findApiClass("test.legacy.Legacy"))
+            assertEquals(listOf("run"), legacyClass.methods.map { it.name })
+        }
+
+        val invalidOptions =
+            SignatureParseOptions.builder().setLegacyFormatSpecifier("99.0").build()
+        val invalidEx =
+            assertFailsWith<SignatureParseException> {
+                SignatureReader.parse(input, invalidOptions)
+            }
+        assertEquals(
+            "invalid version, found '99.0', expected one of '2.0', '4.0', '5.0', '6.0'",
+            invalidEx.message,
+        )
+        assertNotNull(invalidEx.cause)
+    }
+
+    @Test
+    fun `parse with options accepts blank input and unsorted declarations`() {
+        val options = SignatureParseOptions.builder().setLegacyFormatSpecifier("2.0").build()
+        val blankCodebase =
+            SignatureReader.parse(SignatureInput.fromText("empty.txt", "  \n"), options)
+        assertTrue(blankCodebase.allPackages.isEmpty())
+        assertTrue(blankCodebase.allClasses.isEmpty())
+
+        val unsortedSignature =
+            """
+                // Signature format: 2.0
+                package test.zeta {
+                  public class Zulu {
+                    method public void second();
+                    method public void first();
+                  }
+                  public class Alpha {
+                    ctor public Alpha();
+                  }
+                }
+                package test.alpha {
+                  public interface First {
+                  }
+                }
+            """
+                .trimIndent()
+        val unsortedCodebase =
+            SignatureReader.parse(
+                SignatureInput.fromText("unsorted.txt", unsortedSignature),
+                options
+            )
+        assertEquals(
+            setOf("test.alpha.First", "test.zeta.Alpha", "test.zeta.Zulu"),
+            unsortedCodebase.allClasses.map { it.qualifiedName }.toSet(),
+        )
     }
 }

@@ -54,7 +54,7 @@ internal sealed class DefaultSelectableItem(
      * In that case this ignores its [ItemDocumentationFactory] and uses `null` instead.
      */
     final override val documentation =
-        if (modifiers.isPrivate()) null
+        if (modifiers.isPrivate) null
         else @Suppress("LeakingThis") documentationFactory.create(this)
 
     private lateinit var _selectedApi: SelectedApi

@@ -513,4 +513,278 @@ class DocCommentLexerTest : BaseDocCommentTest() {
                 """,
         )
     }
+
+    /**
+     * Verify tokenization of mid-line `:@<tag>` and nested `:@if` tags inside `@if { ... }`
+     * branches, including GJF-style line wrapping and consecutive empty tags.
+     */
+    @Test
+    fun `Test mid-line colon block tags and nested @if inside @if`() {
+        checkTokenize(
+            """
+                /**
+                 * @if (flag(pkg.Flags.MY_FLAG)) { :@throws
+                 *     IllegalArgumentException first reason. :@throws
+                 *     IllegalStateException second via {@link
+                 *     #helper(String)}. :@hide :@deprecated :@if (flag(pkg.Flags.INNER)) { :@see A :@see B } } else { :@see C :@see D }
+                 */
+            """,
+            expectedTokens =
+                """
+                    BLOCK_IF_TAG_START '@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'pkg'
+                    DOT '.'
+                    IDENTIFIER 'Flags'
+                    DOT '.'
+                    IDENTIFIER 'MY_FLAG'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'throws'
+                    DESCRIPTION '\n *     IllegalArgumentException first reason.'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'throws'
+                    DESCRIPTION '\n *     IllegalStateException second via {@link\n *     #helper(String)}.'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'hide'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'deprecated'
+                    BLOCK_IF_TAG_START ':@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'pkg'
+                    DOT '.'
+                    IDENTIFIER 'Flags'
+                    DOT '.'
+                    IDENTIFIER 'INNER'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'A'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'B'
+                    BRACE_CLOSE '}'
+                    BRACE_CLOSE '}'
+                    IF_TAG_ELSE 'else'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'C'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'D'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+        )
+    }
+
+    /**
+     * Verify that mid-line `:@...` sequences are not treated as block tags when not preceded by
+     * horizontal whitespace, when followed by a non-letter, inside inline tags or bare `{ ... }`
+     * blocks, outside `@if`, or when bare `@<name>` appears mid-line inside `@if`.
+     */
+    @Test
+    fun `Test mid-line colon block tag non-matching edge cases`() {
+        checkTokenize(
+            """
+                /**
+                 * Top-level :@see Ignored
+                 * @if (flag(Flags.MY_FLAG)) { :@deprecated See user:@host, @Nullable, a@b.com, :@123, {@code :@foo}, {@literal :@bar}, {@link Baz :@qux}, and { :@inBraces } :@see Real }
+                 */
+            """,
+            expectedTokens =
+                """
+                    DESCRIPTION '\n * Top-level :@see Ignored'
+                    BLOCK_IF_TAG_START '@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'Flags'
+                    DOT '.'
+                    IDENTIFIER 'MY_FLAG'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'deprecated'
+                    DESCRIPTION 'See user:@host, @Nullable, a@b.com, :@123, {@code :@foo}, {@literal :@bar}, {@link Baz :@qux}, and { :@inBraces }'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'Real'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+        )
+    }
+
+    /** Verify that trailing `:` and `:@` near end of input inside an unclosed `@if` do not fail. */
+    @Test
+    fun `Test trailing colon near end of input inside @if`() {
+        checkTokenize(
+            "/** @if (flag(Flags.MY_FLAG)) { :@see Foo :*/",
+            trimIndent = false,
+            expectedTokens =
+                """
+                    BLOCK_IF_TAG_START '@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'Flags'
+                    DOT '.'
+                    IDENTIFIER 'MY_FLAG'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'Foo :'
+                    EOF ''
+                """,
+        )
+        checkTokenize(
+            "/** @if (flag(Flags.MY_FLAG)) { :@see Foo :@*/",
+            trimIndent = false,
+            expectedTokens =
+                """
+                    BLOCK_IF_TAG_START '@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'Flags'
+                    DOT '.'
+                    IDENTIFIER 'MY_FLAG'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'Foo :@'
+                    EOF ''
+                """,
+        )
+    }
+
+    /**
+     * Verify that unprefixed block tags immediately after `{` on the same line inside `@if` or
+     * `else` report `InvalidJavadoc` and recover cleanly, while a mid-line bare `@<word>` inside a
+     * tag description remains prose.
+     */
+    @Test
+    fun `Test unprefixed same-line block tag inside @if reports InvalidJavadoc`() {
+        checkTokenize(
+            """
+                /**
+                 * @if (flag(Flags.MY_FLAG)) { @see First @see Prose } else { @see Second }
+                 */
+            """,
+            expectedTokens =
+                """
+                    BLOCK_IF_TAG_START '@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'Flags'
+                    DOT '.'
+                    IDENTIFIER 'MY_FLAG'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START '@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'First @see Prose'
+                    BRACE_CLOSE '}'
+                    IF_TAG_ELSE 'else'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START '@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'Second'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+            expectedIssues =
+                """
+                    2:32: block tag '@see' inside '@if' must be prefixed with ':' [InvalidJavadoc]
+                    2:63: block tag '@see' inside '@if' must be prefixed with ':' [InvalidJavadoc]
+                """,
+        )
+    }
+
+    /** Verify tokenization of `&&` and lone `&` inside a block `@if` condition expression. */
+    @Test
+    fun `Test @if block tag expression with double ampersand`() {
+        checkTokenize(
+            """
+                /**
+                 * @if (flag(A) && flag(B) & flag(C)) { :@see First }
+                 */
+            """,
+            expectedIssues =
+                """
+                    2:28: unexpected '&' in expression [InvalidJavadoc]
+                """,
+            expectedTokens =
+                """
+                    BLOCK_IF_TAG_START '@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'A'
+                    PAREN_CLOSE ')'
+                    DOUBLE_AMPERSAND '&&'
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'B'
+                    PAREN_CLOSE ')'
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'C'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'First'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+        )
+    }
+
+    /** Verify tokenization of `!` inside a block `@if` condition expression. */
+    @Test
+    fun `Test @if block tag expression with exclamation`() {
+        checkTokenize(
+            """
+                /**
+                 * @if (!flag(A)) { :@see First }
+                 */
+            """,
+            expectedTokens =
+                """
+                    BLOCK_IF_TAG_START '@if'
+                    PAREN_OPEN '('
+                    EXCLAMATION '!'
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'A'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    BLOCK_TAG_START ':@'
+                    BLOCK_TAG_NAME 'see'
+                    DESCRIPTION 'First'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+        )
+    }
 }

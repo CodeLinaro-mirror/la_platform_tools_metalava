@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.api
 
 import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.Codebase
@@ -25,7 +26,6 @@ import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeModifiers
 import com.android.tools.metalava.model.TypeParameterList
 import com.android.tools.metalava.model.VisibilityLevel
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.surface.ApiVariantSet
 import com.android.tools.metalava.model.api.surface.ApiVariantType
 import com.android.tools.metalava.model.createImmutableModifiers
@@ -55,10 +55,8 @@ class ClassSourceSelectedApiTest {
         val config =
             Codebase.Config(
                 annotationManager =
-                    DefaultAnnotationManager(
-                        DefaultAnnotationManager.Config(
-                            apiSurfaceSelector = ApiSurfaceSelector(rules),
-                        )
+                    BaseAnnotationManager(
+                        apiSurfaceSelector = ApiSurfaceSelector(rules),
                     ),
                 apiSurfaces = apiSurfaces,
             )

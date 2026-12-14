@@ -18,12 +18,12 @@ package com.android.tools.metalava.lint
 
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.libcoreNonNullSource
 import com.android.tools.metalava.libcoreNullableSource
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.nonNullSource
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.suppressLintSource
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
@@ -85,7 +85,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.ENUM,
+                    ApiLintIssues.ENUM,
                 ),
             sourceFiles =
                 arrayOf(
@@ -118,7 +118,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.STATIC_UTILS,
+                    ApiLintIssues.STATIC_UTILS,
                 ),
             sourceFiles =
                 arrayOf(
@@ -152,7 +152,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.ARRAY_RETURN,
+                    ApiLintIssues.ARRAY_RETURN,
                 ),
             expectedIssues =
                 """
@@ -265,7 +265,7 @@ class NullabilityLintTest : DriverTest() {
                 ),
             extraArguments =
                 hiddenIssues(
-                    Issues.INHERIT_CHANGES_SIGNATURE,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
                 ),
         )
     }
@@ -682,7 +682,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "",
             extraArguments =
                 errorIssues(
-                    Issues.MISSING_INNER_NULLABILITY,
+                    ApiLintIssues.MISSING_INNER_NULLABILITY,
                 ),
             expectedIssues =
                 """
@@ -719,7 +719,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "",
             extraArguments =
                 hiddenIssues(
-                    Issues.NULLABLE_COLLECTION_ELEMENT,
+                    ApiLintIssues.NULLABLE_COLLECTION_ELEMENT,
                 ),
             expectedIssues =
                 """
@@ -764,7 +764,7 @@ class NullabilityLintTest : DriverTest() {
             apiLint = "",
             extraArguments =
                 hiddenIssues(
-                    Issues.NULLABLE_COLLECTION_ELEMENT,
+                    ApiLintIssues.NULLABLE_COLLECTION_ELEMENT,
                 ),
             sourceFiles =
                 arrayOf(

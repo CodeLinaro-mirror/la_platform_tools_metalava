@@ -16,15 +16,23 @@
 
 package com.android.tools.metalava.api
 
+import com.android.tools.metalava.model.ArrayTypeItem
+import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.FilterPredicate
+import com.android.tools.metalava.model.LambdaTypeItem
 import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SkeletonClassItem
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.model.TypeItem
+import com.android.tools.metalava.model.TypeParameterBindings
+import com.android.tools.metalava.model.TypeParameterItem
+import com.android.tools.metalava.model.VariableTypeItem
+import com.android.tools.metalava.model.WildcardTypeItem
 import java.util.IdentityHashMap
 
 /**
@@ -68,7 +76,7 @@ class HiddenAspectsInheritor(
         val visited = UniqueClassItemSet()
         for (classItem in allClasses) {
             // If it is not a class, i.e. an interface, etc., then ignore it.
-            if (!classItem.isClass()) continue
+            if (!classItem.isClass) continue
 
             inheritHiddenInterfacesAndConcreteMethods(classItem, visited)
         }
@@ -143,7 +151,7 @@ class HiddenAspectsInheritor(
 
                 // Initialize the collections of interface types.
                 if (interfaceTypes == null) {
-                    interfaceTypes = cls.interfaceTypes().toMutableSet()
+                    interfaceTypes = cls.interfaceTypes.toMutableSet()
                 }
 
                 // If necessary rewrite a generic interface type to use the correct type parameters.
@@ -157,7 +165,7 @@ class HiddenAspectsInheritor(
                 //         extends HiddenContainer<String>
                 //         implements Container>String> { ... }
                 //
-                if (interfaceClass.hasTypeVariables()) {
+                if (interfaceClass.hasTypeParameters) {
                     val mapping = cls.effectiveMapTypeVariables(hiddenSuperClass)
                     if (mapping.isNotEmpty()) {
                         val mappedType = interfaceType.convertType(mapping)
@@ -196,7 +204,7 @@ class HiddenAspectsInheritor(
         // potential overrides.
         val inheritableMethods = MethodItemSet()
         for (interfaceClass in effectiveVisibleInterfaces(cls)) {
-            for (method in interfaceClass.methods()) {
+            for (method in interfaceClass.methods) {
                 inheritableMethods.add(method)
             }
         }
@@ -207,8 +215,8 @@ class HiddenAspectsInheritor(
         for (superClass in publicSuperClasses) {
             val effectiveSuperClass =
                 (superClass.selectedApi.revertItem as? ClassItem) ?: superClass
-            for (method in effectiveSuperClass.methods()) {
-                if (!method.modifiers.isAbstract() || !method.modifiers.isPublicOrProtected()) {
+            for (method in effectiveSuperClass.methods) {
+                if (!method.modifiers.isAbstract || !method.modifiers.isPublicOrProtected) {
                     continue
                 }
                 inheritableMethods.add(method)
@@ -231,12 +239,24 @@ class HiddenAspectsInheritor(
                 continue
             }
 
-            for (method in superClass.methods()) {
-                if (method.modifiers.isAbstract() || !method.modifiers.isPublic()) {
+            // Match DefaultMethodItem.duplicate(cls) so hidden-type checks evaluate the same
+            // substituted types (respecting @FlaggedApi reversion) that will actually be emitted.
+            val typeVariableMap =
+                if (!superClass.hasTypeVariablesInScope()) {
+                    emptyMap()
+                } else if (codebase.containsRevertedItem) {
+                    cls.effectiveMapTypeVariables(superClass).ifEmpty {
+                        cls.mapTypeVariables(superClass)
+                    }
+                } else {
+                    cls.mapTypeVariables(superClass)
+                }
+            for (method in superClass.methods) {
+                if (method.modifiers.isAbstract || !method.modifiers.isPublic) {
                     continue
                 }
 
-                if (method.hasHiddenType(filterReference)) {
+                if (method.hasHiddenType(typeVariableMap)) {
                     continue
                 }
 
@@ -251,9 +271,9 @@ class HiddenAspectsInheritor(
         val inheritedMethods = MethodItemSet()
 
         for (superClass in hiddenSuperClasses) {
-            for (method in superClass.methods()) {
+            for (method in superClass.methods) {
                 val modifiers = method.modifiers
-                if (!modifiers.isPrivate() && !modifiers.isAbstract()) {
+                if (!modifiers.isPrivate && !modifiers.isAbstract) {
                     if (inheritableMethods.containsMatchingMethod(method)) {
                         inheritedMethods.add(method)
                     }
@@ -262,7 +282,7 @@ class HiddenAspectsInheritor(
         }
 
         // Remove any methods that are overriding any of our existing methods
-        for (method in cls.methods()) {
+        for (method in cls.methods) {
             inheritedMethods.removeMatchingMethods(method)
         }
 
@@ -280,7 +300,7 @@ class HiddenAspectsInheritor(
 
         // Add all the existing methods in the class to the set of existing methods.
         val existingMethods = MethodItemSet()
-        for (method in cls.methods()) {
+        for (method in cls.methods) {
             existingMethods.add(method)
         }
 
@@ -326,9 +346,9 @@ class HiddenAspectsInheritor(
                 // the current.txt (which will show the equivalent of stubDesc) won't actually match
                 // the ABI of the library (because call sites will reference runtimeDesc).
                 reporter.report(
-                    Issues.INHERIT_CHANGES_SIGNATURE,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
                     it,
-                    "Explicitly override $it in $cls, or hide it in ${it.containingClass()};" +
+                    "Explicitly override $it in $cls, or hide it in ${it.containingClass};" +
                         " it cannot be implicitly inherited as API from the hidden super class" +
                         " because that would change its erased signature from $runtimeDesc to" +
                         " $stubDesc, and cause failures at runtime.",
@@ -343,6 +363,73 @@ class HiddenAspectsInheritor(
     }
 
     /**
+     * Returns whether this callable has any types in its signature (after applying
+     * [typeVariableMap]) that do not match [filterReference].
+     */
+    private fun CallableItem.hasHiddenType(typeVariableMap: TypeParameterBindings): Boolean {
+        val visited = mutableSetOf<TypeParameterItem>()
+
+        for (parameter in parameters) {
+            if (parameter.type.hasHiddenType(typeVariableMap, visited)) return true
+        }
+
+        if (returnType.hasHiddenType(typeVariableMap, visited)) return true
+
+        for (typeParameter in typeParameterList) {
+            if (typeParameter.hasHiddenBounds(typeVariableMap, visited)) return true
+        }
+
+        for (throwsType in throwsTypes) {
+            if (throwsType.hasHiddenType(typeVariableMap, visited)) return true
+        }
+
+        return false
+    }
+
+    /**
+     * Checks if any bound of this [TypeParameterItem] references a hidden class, tracking [visited]
+     * type parameters to avoid infinite recursion on cyclic (F-bounded) type bounds.
+     */
+    private fun TypeParameterItem.hasHiddenBounds(
+        typeVariableMap: TypeParameterBindings,
+        visited: MutableSet<TypeParameterItem>,
+    ): Boolean {
+        if (!visited.add(this)) return false
+        return typeBounds.any { it.hasHiddenType(typeVariableMap, visited) }
+    }
+
+    /** Checks if there is a reference to a hidden class anywhere in the type. */
+    private fun TypeItem.hasHiddenType(
+        typeVariableMap: TypeParameterBindings,
+        visited: MutableSet<TypeParameterItem>,
+    ): Boolean {
+        return when (this) {
+            is PrimitiveTypeItem -> false
+            is ArrayTypeItem -> componentType.hasHiddenType(typeVariableMap, visited)
+            is ClassTypeItem ->
+                resolveClass(codebase)?.let { !filterReference.test(it) } == true ||
+                    outerClassType?.hasHiddenType(typeVariableMap, visited) == true ||
+                    arguments.any { it.hasHiddenType(typeVariableMap, visited) }
+            is LambdaTypeItem ->
+                receiverType?.hasHiddenType(typeVariableMap, visited) == true ||
+                    parameterTypes.any { it.hasHiddenType(typeVariableMap, visited) } ||
+                    returnType.hasHiddenType(typeVariableMap, visited)
+            is VariableTypeItem -> {
+                val mappedType = typeVariableMap[asTypeParameter]
+                if (mappedType != null) {
+                    mappedType.hasHiddenType(emptyMap(), visited)
+                } else {
+                    asTypeParameter.hasHiddenBounds(typeVariableMap, visited)
+                }
+            }
+            is WildcardTypeItem ->
+                extendsBound?.hasHiddenType(typeVariableMap, visited) == true ||
+                    superBound?.hasHiddenType(typeVariableMap, visited) == true
+            else -> throw IllegalStateException("Unrecognized type: $this")
+        }
+    }
+
+    /**
      * For each [ClassItem] in [allClasses], inherit hidden interfaces and concrete methods that
      * implement public interface methods from any of their hidden super types.
      */
@@ -351,7 +438,7 @@ class HiddenAspectsInheritor(
         // methods or interfaces.
         for (classItem in allClasses) {
             // If it is not a class, i.e. an interface, etc., then ignore it.
-            if (!classItem.isClass()) continue
+            if (!classItem.isClass) continue
 
             inheritHiddenConstants(classItem)
         }
@@ -359,7 +446,7 @@ class HiddenAspectsInheritor(
 
     /** Return true if this is a public constant. */
     private fun FieldItem.isPublicConstant() =
-        modifiers.isStatic() && modifiers.isFinal() && modifiers.isPublic()
+        modifiers.isStatic && modifiers.isFinal && modifiers.isPublic
 
     /** Add inherited hidden constants, if any, from [superTypeClass] to [targetClassItem]. */
     private fun FieldItemSet.addInheritedHiddenConstantsFromSuperType(
@@ -370,7 +457,7 @@ class HiddenAspectsInheritor(
         // reversion (whose unreleased constants must not be inlined as if the type were @hide).
         if (filterReference.test(superTypeClass) || superTypeClass.selectedApi.revert) return
 
-        for (fieldItem in superTypeClass.fields()) {
+        for (fieldItem in superTypeClass.fields) {
             // If the field is a public constant then try and inherit it into this class.
             if (fieldItem.isPublicConstant()) {
                 // Create a duplicate of the field in this class.
@@ -432,7 +519,7 @@ class HiddenAspectsInheritor(
                     }
 
                     // Remove any fields that conflict with the current class fields.
-                    for (fieldItem in cls.fields()) {
+                    for (fieldItem in cls.fields) {
                         remove(fieldItem)
                     }
                 }
@@ -464,12 +551,12 @@ class HiddenAspectsInheritor(
         if (cls.selectedApi.revert && cls.selectedApi.revertItem == null) {
             return null
         }
-        val oldClass = cls.selectedApi.revertItem as? ClassItem ?: return cls.superClass()
-        val oldSuperClass = oldClass.superClassType()?.resolveClass(codebase)
+        val oldClass = cls.selectedApi.revertItem as? ClassItem ?: return cls.superClass
+        val oldSuperClass = oldClass.superClassType?.resolveClass(codebase)
         if (!allowHiddenForReverted) {
             return oldSuperClass
         }
-        val sourceSuperClass = cls.superClass() ?: return oldSuperClass
+        val sourceSuperClass = cls.superClass ?: return oldSuperClass
         if (
             filterReference.test(sourceSuperClass) ||
                 sourceSuperClass.isJavaLangObject() ||
@@ -487,12 +574,12 @@ class HiddenAspectsInheritor(
             if (ancestor.selectedApi.revert) {
                 return oldSuperClass
             }
-            ancestor = ancestor.superClass()
+            ancestor = ancestor.superClass
         }
         val sameVisibleSuper =
             ((ancestor == null || ancestor.isJavaLangObject()) &&
                 (oldSuperClass == null || oldSuperClass.isJavaLangObject())) ||
-                ancestor?.qualifiedName() == oldSuperClass?.qualifiedName()
+                ancestor?.qualifiedName == oldSuperClass?.qualifiedName
         return if (sameVisibleSuper) sourceSuperClass else oldSuperClass
     }
 
@@ -532,7 +619,7 @@ class HiddenAspectsInheritor(
             // superclasses), so do not climb into hidden source superclasses that may have been
             // added under the reverted flag.
             if (current.selectedApi.revertItem == null) {
-                val superClass = current.superClass()
+                val superClass = current.superClass
                 if (
                     superClass != null &&
                         !filterReference.test(superClass) &&
@@ -546,7 +633,7 @@ class HiddenAspectsInheritor(
             for (interfaceType in current.effectiveInterfaceTypes()) {
                 val itf = interfaceType.resolveClass(codebase) ?: continue
                 if (filterReference.test(itf)) {
-                    if (itf.isInterface()) {
+                    if (itf.isInterface) {
                         interfaces.add(itf)
                     }
                     collect(itf)
@@ -575,7 +662,7 @@ class HiddenAspectsInheritor(
             if (current in visited) return
             visited.add(current)
 
-            if (current.isInterface()) {
+            if (current.isInterface) {
                 interfaces.add(current)
             }
 
@@ -598,7 +685,7 @@ class HiddenAspectsInheritor(
             // `@hide` or package-private interfaces. Traverse those hidden interfaces from source
             // when `allowHidden` is `true` so previously released constants are still inherited.
             if (allowHidden && current.selectedApi.revertItem != null) {
-                for (interfaceType in current.interfaceTypes()) {
+                for (interfaceType in current.interfaceTypes) {
                     val itf = interfaceType.resolveClass(codebase) ?: continue
                     if (!filterReference.test(itf) && !itf.selectedApi.revert) {
                         collect(itf, allowHidden = false)
@@ -627,7 +714,7 @@ private typealias MethodItemSet = HashMap<String, MutableList<MethodItem>>
  * contain duplicate methods.
  */
 private fun MethodItemSet.add(method: MethodItem) {
-    val name = method.name()
+    val name = method.name
     val list = computeIfAbsent(name) { mutableListOf() }
     list.add(method)
 }
@@ -637,7 +724,7 @@ private fun MethodItemSet.add(method: MethodItem) {
  * [MethodItem.matches].
  */
 private fun MethodItemSet.containsMatchingMethod(method: MethodItem): Boolean {
-    val name = method.name()
+    val name = method.name
     val list = this[name] ?: return false
     for (existing in list) {
         if (method.matches(existing)) {
@@ -649,7 +736,7 @@ private fun MethodItemSet.containsMatchingMethod(method: MethodItem): Boolean {
 
 /** Remove any method that matches [method] as determined by [MethodItem.matches]. */
 private fun MethodItemSet.removeMatchingMethods(method: MethodItem) {
-    val name = method.name()
+    val name = method.name
     val list = this[name] ?: return
     val iterator = list.listIterator()
     while (iterator.hasNext()) {
@@ -675,12 +762,12 @@ private typealias FieldItemSet = HashMap<String, FieldItem>
  * replace an existing field.
  */
 private fun FieldItemSet.add(field: FieldItem) {
-    this[field.name()] = field
+    this[field.name] = field
 }
 
 /** Remove a field from the set. */
 private fun FieldItemSet.remove(field: FieldItem) {
-    remove(field.name())
+    remove(field.name)
 }
 
 /** A set of unique [ClassItem]s matched by their identity. */

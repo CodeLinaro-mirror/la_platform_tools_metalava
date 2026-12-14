@@ -199,7 +199,7 @@ class CommonPublishedApiTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             // No property is created, because it cannot be used from source
-            assertThat(fooClass.properties()).isEmpty()
+            assertThat(fooClass.properties).isEmpty()
 
             val fooGetter = fooClass.assertMethod("getFoo", emptyList())
             assertThat(fooGetter.modifiers.isPublishedApi()).isTrue()
@@ -352,7 +352,7 @@ class CommonPublishedApiTest : BaseModelTest() {
 
             val fooCompanion = codebase.assertClass("test.pkg.Foo.Companion")
             // No properties are created, because they cannot be used from source
-            assertThat(fooCompanion.properties()).isEmpty()
+            assertThat(fooCompanion.properties).isEmpty()
         }
     }
 
@@ -424,7 +424,7 @@ class CommonPublishedApiTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             // No version of the constructor can be used from source
-            assertThat(fooClass.constructors()).hasSize(1)
+            assertThat(fooClass.constructors).hasSize(1)
             val fooBytecodeCtor =
                 fooClass.assertConstructor(
                     listOf("int", "kotlin.jvm.internal.DefaultConstructorMarker")
@@ -504,7 +504,7 @@ class CommonPublishedApiTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             // No version of the function can be used from source
-            assertThat(fooClass.methods()).hasSize(1)
+            assertThat(fooClass.methods).hasSize(1)
             val fooBytecodeMethod = fooClass.assertMethod("foo-Vxmw0xk", listOf("int"))
             assertThat(fooBytecodeMethod.modifiers.isPublishedApi()).isTrue()
             assertThat(fooBytecodeMethod.modifiers.hasApiVisibility()).isTrue()
@@ -584,7 +584,7 @@ class CommonPublishedApiTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             // No property is created, because it cannot be used from source
-            assertThat(fooClass.properties()).isEmpty()
+            assertThat(fooClass.properties).isEmpty()
 
             val fooGetter = fooClass.assertMethod("getFoo-RVb1_dM", emptyList())
             assertThat(fooGetter.modifiers.isPublishedApi()).isTrue()
@@ -669,7 +669,7 @@ class CommonPublishedApiTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             assertThat(fooClass.hasApiVisibility()).isFalse()
-            assertThat(fooClass.methods()).isEmpty()
+            assertThat(fooClass.methods).isEmpty()
         }
     }
 
@@ -750,12 +750,12 @@ class CommonPublishedApiTest : BaseModelTest() {
             )
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            assertThat(fooClass.modifiers.isInternal()).isTrue()
+            assertThat(fooClass.modifiers.isInternal).isTrue()
             assertThat(fooClass.modifiers.isPublishedApi()).isTrue()
 
             val toString = fooClass.assertMethod("toString", emptyList())
             // toString is overridden from Object, where it is public, so the override is public
-            assertThat(toString.modifiers.isPublic()).isTrue()
+            assertThat(toString.modifiers.isPublic).isTrue()
             assertThat(toString.modifiers.isPublishedApi()).isFalse()
         }
     }

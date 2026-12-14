@@ -64,11 +64,11 @@ interface InternalTypeItemFactory {
 
     /** Create a [ClassTypeItem] for [ClassItem]. */
     fun createClassTypeForClassItem(classItem: ClassItem): ClassTypeItem {
-        val arguments = classItem.typeParameterList.map { it.type() }
+        val arguments = classItem.typeParameterList.map { it.type }
         val modifiers = TypeModifiers.emptyNonNullModifiers
         return createClassType(
             modifiers,
-            classItem.qualifiedName(),
+            classItem.qualifiedName,
             arguments,
             classItem.outerClassType,
         )
@@ -178,8 +178,8 @@ private val ClassItem.outerClassType
     get() =
         // Get the containing class type (if available) and adjust it based on the inner/static
         // nesting state of [classItem].
-        containingClass()?.type()?.let { containingType ->
-            if (modifiers.isStatic()) {
+        containingClass?.type?.let { containingType ->
+            if (modifiers.isStatic) {
                 // The type for a static nested class must not include any type arguments from its
                 // containing outer class so remove any that it may have.
                 containingType.substitute(arguments = emptyList())

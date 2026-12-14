@@ -18,6 +18,7 @@ package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassKind
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.model.annotation.AnnotationClass
 import com.android.tools.metalava.model.scope.QualifiedNameScope
 
@@ -27,7 +28,6 @@ import com.android.tools.metalava.model.scope.QualifiedNameScope
  * If you need to model array dimensions or resolved type parameters, see {@link
  * com.android.tools.metalava.model.TypeItem} instead
  */
-@MetalavaApi
 interface ClassItem :
     ClassContentItem,
     SelectableItem,
@@ -39,72 +39,86 @@ interface ClassItem :
     ReferencableCallableItem,
     QualifiedNameScope,
     ApiClass {
-    override val qualifiedName: String
-        get() = qualifiedName()
-
-    override val simpleName: String
-        get() = simpleName()
-
-    override val fullName: String
-        get() = fullName()
-
-    override val kind: ApiClassKind
-        get() = classKind.apiClassKind
-
-    override val superClassType: ClassTypeItem?
-        get() = superClassType()
-
-    override val superClass: ClassItem?
-        get() = superClass()
-
-    override val interfaceTypes: List<ClassTypeItem>
-        get() = interfaceTypes()
-
-    override val constructors: List<ConstructorItem>
-        get() = constructors()
-
-    override val methods: List<MethodItem>
-        get() = methods()
-
-    override val fields: List<FieldItem>
-        get() = fields()
-
-    override val hasTypeParameters: Boolean
-        get() = typeParameterList.isNotEmpty()
-
-    override val containingPackage: PackageItem
-        get() = containingPackage()
-
-    override fun findField(fieldName: String): FieldItem? =
-        findField(fieldName, includeSuperClasses = false, includeInterfaces = false)
-
     /**
      * The qualified name of a class. In class foo.bar.Outer.Inner, the qualified name is the whole
      * thing.
      */
-    @MetalavaApi fun qualifiedName(): String
+    override val qualifiedName: String
 
     /** The simple name of a class. In class foo.bar.Outer.Inner, the simple name is "Inner" */
-    @MetalavaApi fun simpleName(): String
+    override val simpleName: String
 
     /** The full name of a class. In class foo.bar.Outer.Inner, the full name is "Outer.Inner" */
-    @MetalavaApi fun fullName(): String
+    override val fullName: String
+
+    override val kind: ApiClassKind
+        get() =
+            classKind.apiClassKind
+                ?: error(
+                    "Typealias $qualifiedName is not an ApiClass; expose as ApiTypeAlias instead"
+                )
+
+    override val supportedTargetLanguages: Set<ApiTargetLanguage>
+        get() = targetLanguages.toApiTargetLanguages()
+
+    /**
+     * The super class type of this class, if any. The difference between this and [superClass] is
+     * that the type reference can include type arguments; e.g. in "class MyList extends
+     * List<String>" the super class is java.util.List and the super class type is
+     * java.util.List<java.lang.String>.
+     */
+    override val superClassType: ClassTypeItem?
+
+    /**
+     * The super class of this class, if any.
+     *
+     * Interfaces always return `null` for this.
+     */
+    override val superClass: ClassItem?
+        get() = superClassType?.resolveClass(codebase)
+
+    /** Any interfaces implemented by this class */
+    override val interfaceTypes: List<ClassTypeItem>
+
+    /** The constructors in this class */
+    override val constructors: List<ConstructorItem>
+
+    /** The non-constructor methods in this class */
+    override val methods: List<MethodItem>
+
+    /** The fields in this class */
+    override val fields: List<FieldItem>
+
+    override val hasTypeParameters: Boolean
+        get() = typeParameterList.isNotEmpty()
+
+    /** The containing class, for nested classes */
+    override val containingClass: ClassItem?
+
+    /** The containing package */
+    override val containingPackage: PackageItem
+
+    override fun findField(fieldName: String): FieldItem? =
+        findField(fieldName, includeSuperClasses = false, includeInterfaces = false)
 
     /** Is this a nested class? */
-    @MetalavaApi fun isNestedClass() = containingClass() != null
+    val isNestedClass: Boolean
+        get() = containingClass != null
 
     /** Is this a top level class? */
-    fun isTopLevelClass(): Boolean = containingClass() == null
+    val isTopLevelClass: Boolean
+        get() = containingClass == null
 
     /** This [ClassItem] and all of its nested classes, recursively */
     fun allClasses(): Sequence<ClassItem> {
-        return sequenceOf(this).plus(nestedClasses().asSequence().flatMap { it.allClasses() })
+        return sequenceOf(this).plus(nestedClasses.asSequence().flatMap { it.allClasses() })
     }
 
-    override fun parent(): SelectableItem? = containingClass() ?: containingPackage()
+    override val parent: SelectableItem?
+        get() = containingClass ?: containingPackage
 
     override val effectivelyDeprecated: Boolean
-        get() = originallyDeprecated || containingClass()?.effectivelyDeprecated == true
+        get() = originallyDeprecated || containingClass?.effectivelyDeprecated == true
 
     /**
      * Check if this [ClassItem] is accessible as part of an API.
@@ -113,56 +127,41 @@ interface ClassItem :
      * and any [containingClass] also has API visibility.
      */
     fun hasApiVisibility(): Boolean =
-        modifiers.hasApiVisibility() && containingClass()?.hasApiVisibility() != false
+        modifiers.hasApiVisibility() && containingClass?.hasApiVisibility() != false
 
     /** Returns the internal name of the class, as seen in bytecode */
     fun internalName(): String {
         var curr: ClassItem? = this
-        while (curr?.containingClass() != null) {
-            curr = curr.containingClass()
+        while (curr?.containingClass != null) {
+            curr = curr.containingClass
         }
 
         if (curr == null) {
-            return fullName().replace('.', '$')
+            return fullName.replace('.', '$')
         }
 
-        return curr.containingPackage().qualifiedName().replace('.', '/') +
+        return curr.containingPackage.qualifiedName.replace('.', '/') +
             "/" +
-            fullName().replace('.', '$')
+            fullName.replace('.', '$')
     }
-
-    /**
-     * The super class of this class, if any.
-     *
-     * Interfaces always return `null` for this.
-     */
-    @MetalavaApi fun superClass() = superClassType()?.resolveClass(codebase)
 
     /** All super classes, if any, guarding against supertype cycles. */
     fun allSuperClasses(): Sequence<ClassItem> = sequence {
-        var current = superClass() ?: return@sequence
+        var current = superClass ?: return@sequence
         val visited = hashSetOf(this@ClassItem)
         while (visited.add(current)) {
             yield(current)
-            current = current.superClass() ?: break
+            current = current.superClass ?: break
         }
     }
-
-    /**
-     * The super class type of this class, if any. The difference between this and [superClass] is
-     * that the type reference can include type arguments; e.g. in "class MyList extends
-     * List<String>" the super class is java.util.List and the super class type is
-     * java.util.List<java.lang.String>.
-     */
-    @MetalavaApi fun superClassType(): ClassTypeItem?
 
     /**
      * A class is effectively sealed if it is either explicitly marked sealed, or is a class with no
      * publicly accessible constructors. For more information, see b/220960090
      */
     fun isEffectivelySealed(): Boolean {
-        return modifiers.isSealed() ||
-            (isClass() && constructors().none { it.selectedApi.itemApiVariants.isNotEmpty() })
+        return modifiers.isSealed ||
+            (isClass && constructors.none { it.selectedApi.itemApiVariants.isNotEmpty() })
     }
 
     /**
@@ -178,15 +177,15 @@ interface ClassItem :
         var visited: MutableSet<ClassItem>? = null
         var steps = 0
         while (true) {
-            if (current.qualifiedName() == qualifiedName) {
+            if (current.qualifiedName == qualifiedName) {
                 return true
             }
 
-            val superClass = current.superClass()
+            val superClass = current.superClass
             if (superClass == null) {
                 return when {
-                    current.isEnum() -> qualifiedName == JAVA_LANG_ENUM
-                    current.isAnnotationType() -> qualifiedName == JAVA_LANG_ANNOTATION
+                    current.isEnum -> qualifiedName == JAVA_LANG_ENUM
+                    current.isAnnotationType -> qualifiedName == JAVA_LANG_ANNOTATION
                     else -> qualifiedName == JAVA_LANG_OBJECT
                 }
             }
@@ -205,7 +204,7 @@ interface ClassItem :
 
     /** Returns true if this class implements the given interface (includes self) */
     fun implements(qualifiedName: String): Boolean {
-        if (qualifiedName() == qualifiedName) {
+        if (this.qualifiedName == qualifiedName) {
             return true
         }
 
@@ -215,9 +214,9 @@ interface ClassItem :
         queue.add(this)
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
-            for (itfType in current.interfaceTypes()) {
+            for (itfType in current.interfaceTypes) {
                 val cls = itfType.resolveClass(current.codebase) ?: continue
-                if (cls.qualifiedName() == qualifiedName) {
+                if (cls.qualifiedName == qualifiedName) {
                     return true
                 }
                 if (visited.add(cls)) {
@@ -226,8 +225,8 @@ interface ClassItem :
             }
 
             // Might be implementing via superclass
-            current.superClass()?.let { superCls ->
-                if (superCls.qualifiedName() == qualifiedName) {
+            current.superClass?.let { superCls ->
+                if (superCls.qualifiedName == qualifiedName) {
                     return true
                 }
                 if (visited.add(superCls)) {
@@ -243,11 +242,8 @@ interface ClassItem :
     fun extendsOrImplements(qualifiedName: String): Boolean =
         extends(qualifiedName) || implements(qualifiedName)
 
-    /** Any interfaces implemented by this class */
-    @MetalavaApi fun interfaceTypes(): List<ClassTypeItem>
-
     /** The list of subclasses/subinterfaces permitted to extend this class. */
-    val permitTypes: List<ClassTypeItem>
+    override val permitTypes: List<ClassTypeItem>
 
     /**
      * All classes and interfaces implemented (by this class and its super classes and the
@@ -265,7 +261,7 @@ interface ClassItem :
      */
     fun effectiveSuperClassType(): ClassTypeItem? {
         val oldClass = selectedApi.revertItem as? ClassItem
-        return if (oldClass != null) oldClass.superClassType() else superClassType()
+        return if (oldClass != null) oldClass.superClassType else superClassType
     }
 
     /**
@@ -296,7 +292,7 @@ interface ClassItem :
      */
     fun effectiveInterfaceTypes(): List<ClassTypeItem> {
         val oldClass = selectedApi.revertItem as? ClassItem
-        return if (oldClass != null) oldClass.interfaceTypes() else interfaceTypes()
+        return if (oldClass != null) oldClass.interfaceTypes else interfaceTypes
     }
 
     /**
@@ -310,7 +306,7 @@ interface ClassItem :
 
         suspend fun SequenceScope<ClassItem>.visit(cls: ClassItem) {
             if (!visited.add(cls)) return
-            if (cls.isInterface()) {
+            if (cls.isInterface) {
                 yield(cls)
             }
             cls.effectiveSuperClass()?.let { superClass -> visit(superClass) }
@@ -327,42 +323,37 @@ interface ClassItem :
      * Any classes nested in this class, that includes inner classes which are just non-static
      * nested classes.
      */
-    fun nestedClasses(): List<ClassItem>
-
-    /** The constructors in this class */
-    @MetalavaApi fun constructors(): List<ConstructorItem>
-
-    /** The non-constructor methods in this class */
-    @MetalavaApi fun methods(): List<MethodItem>
+    val nestedClasses: List<ClassItem>
 
     /** The properties in this class */
-    fun properties(): List<PropertyItem>
-
-    /** The fields in this class */
-    @MetalavaApi fun fields(): List<FieldItem>
+    override val properties: List<PropertyItem>
 
     /** The members in this class: constructors, methods, properties, fields/enum constants */
     fun members(): Sequence<MemberItem> {
-        return constructors()
+        return constructors
             .asSequence()
-            .plus(methods().asSequence())
-            .plus(properties().asSequence())
-            .plus(fields().asSequence())
+            .plus(methods.asSequence())
+            .plus(properties.asSequence())
+            .plus(fields.asSequence())
     }
 
     val classKind: ClassKind
 
     /** Whether this class is an interface */
-    fun isInterface() = classKind == ClassKind.INTERFACE
+    val isInterface: Boolean
+        get() = classKind == ClassKind.INTERFACE
 
     /** Whether this class is an annotation type */
-    fun isAnnotationType() = classKind == ClassKind.ANNOTATION_TYPE
+    val isAnnotationType: Boolean
+        get() = classKind == ClassKind.ANNOTATION_TYPE
 
     /** Whether this class is an enum */
-    @MetalavaApi fun isEnum() = classKind == ClassKind.ENUM
+    val isEnum: Boolean
+        get() = classKind == ClassKind.ENUM
 
     /** Whether this class is a regular class (not an interface, not an enum, etc) */
-    fun isClass() = classKind == ClassKind.CLASS
+    val isClass: Boolean
+        get() = classKind == ClassKind.CLASS
 
     /**
      * Whether this class is a File Facade class, i.e. a `*Kt` class that contains declarations
@@ -403,17 +394,11 @@ interface ClassItem :
                     "class"
                 }
             }
-        return "$descriptor ${qualifiedName()}"
+        return "$descriptor ${qualifiedName}"
     }
 
-    /** The containing class, for nested classes */
-    @MetalavaApi override fun containingClass(): ClassItem?
-
-    /** The containing package */
-    override fun containingPackage(): PackageItem
-
-    /** Gets the type for this class */
-    override fun type(): ClassTypeItem
+    /** The type for this class */
+    override val type: ClassTypeItem
 
     override fun setType(type: TypeItem) =
         error("Cannot call setType(TypeItem) on PackageItem: $this")
@@ -435,10 +420,7 @@ interface ClassItem :
         codebase: Codebase,
         superMethods: Boolean,
         duplicate: Boolean,
-    ) = codebase.findClass(qualifiedName())
-
-    /** Returns true if this class has type parameters */
-    fun hasTypeVariables(): Boolean
+    ) = codebase.findClass(qualifiedName)
 
     /**
      * Returns true if this class or any non-static enclosing class whose type parameters are in
@@ -447,10 +429,10 @@ interface ClassItem :
     fun hasTypeVariablesInScope(): Boolean {
         var current: ClassItem? = this
         while (current != null) {
-            if (current.hasTypeVariables()) return true
+            if (current.hasTypeParameters) return true
             current =
-                if (current.isClass() && !current.modifiers.isStatic()) {
-                    current.containingClass()
+                if (current.isClass && !current.modifiers.isStatic) {
+                    current.containingClass
                 } else {
                     null
                 }
@@ -459,7 +441,7 @@ interface ClassItem :
     }
 
     fun isJavaLangObject(): Boolean {
-        return qualifiedName() == JAVA_LANG_OBJECT
+        return qualifiedName == JAVA_LANG_OBJECT
     }
 
     // Mutation APIs: Used to "fix up" the API hierarchy to only expose visible parts of the API.
@@ -467,7 +449,7 @@ interface ClassItem :
     // This replaces the interface types implemented by this class
     fun setInterfaceTypes(interfaceTypes: List<ClassTypeItem>)
 
-    override fun baselineElementId() = qualifiedName()
+    override fun baselineElementId() = qualifiedName
 
     override fun accept(visitor: ItemVisitor) {
         visitor.visit(this)
@@ -477,19 +459,19 @@ interface ClassItem :
         if (this === other) return true
         if (other !is ClassItem) return false
 
-        return qualifiedName() == other.qualifiedName()
+        return qualifiedName == other.qualifiedName
     }
 
     override fun hashCodeForItem(): Int {
-        return qualifiedName().hashCode()
+        return qualifiedName.hashCode()
     }
 
     companion object {
         // Same as doclava1 (modulo the new handling when class names match)
         val comparator: Comparator<in ClassItem> = Comparator { o1, o2 ->
-            val delta = o1.fullName().compareTo(o2.fullName())
+            val delta = o1.fullName.compareTo(o2.fullName)
             if (delta == 0) {
-                o1.qualifiedName().compareTo(o2.qualifiedName())
+                o1.qualifiedName.compareTo(o2.qualifiedName)
             } else {
                 delta
             }
@@ -497,7 +479,7 @@ interface ClassItem :
 
         /** A total ordering over [ClassItem] comparing [ClassItem.qualifiedName]. */
         private val qualifiedComparator: Comparator<ClassItem> =
-            Comparator.comparing { it.qualifiedName() }
+            Comparator.comparing { it.qualifiedName }
 
         /**
          * A comparator that orders [ClassItem]s by [ClassItem.qualifiedName], placing all
@@ -523,7 +505,7 @@ interface ClassItem :
         includeSuperClasses: Boolean = false,
         includeInterfaces: Boolean = false,
     ): MethodItem? {
-        methods()
+        methods
             .asSequence()
             .filter { it.matches(template) }
             .forEach {
@@ -550,10 +532,9 @@ interface ClassItem :
         visited: MutableSet<ClassItem>,
     ): MethodItem? {
         if (includeSuperClasses) {
-            superClass()?.let { superCls ->
+            superClass?.let { superCls ->
                 if (visited.add(superCls)) {
-                    superCls
-                        .methods()
+                    superCls.methods
                         .firstOrNull { it.matches(template) }
                         ?.let {
                             return it
@@ -568,10 +549,10 @@ interface ClassItem :
         }
 
         if (includeInterfaces) {
-            for (itf in interfaceTypes()) {
+            for (itf in interfaceTypes) {
                 val cls = itf.resolveClass(codebase) ?: continue
                 if (!visited.add(cls)) continue
-                cls.methods()
+                cls.methods
                     .firstOrNull { it.matches(template) }
                     ?.let {
                         return it
@@ -600,7 +581,7 @@ interface ClassItem :
     }
 
     fun findConstructor(template: ConstructorItem): ConstructorItem? {
-        constructors()
+        constructors
             .asSequence()
             .filter { it.matches(template) }
             .forEach {
@@ -618,7 +599,7 @@ interface ClassItem :
         includeSuperClasses: Boolean = false,
         includeInterfaces: Boolean = false,
     ): FieldItem? {
-        val field = fields().firstOrNull { it.name() == fieldName }
+        val field = fields.firstOrNull { it.name == fieldName }
         if (field != null) {
             return field
         }
@@ -643,11 +624,10 @@ interface ClassItem :
         visited: MutableSet<ClassItem>,
     ): FieldItem? {
         if (includeSuperClasses) {
-            superClass()?.let { superCls ->
+            superClass?.let { superCls ->
                 if (visited.add(superCls)) {
-                    superCls
-                        .fields()
-                        .firstOrNull { it.name() == fieldName }
+                    superCls.fields
+                        .firstOrNull { it.name == fieldName }
                         ?.let {
                             return it
                         }
@@ -661,11 +641,11 @@ interface ClassItem :
         }
 
         if (includeInterfaces) {
-            for (itf in interfaceTypes()) {
+            for (itf in interfaceTypes) {
                 val cls = itf.resolveClass(codebase) ?: continue
                 if (!visited.add(cls)) continue
-                cls.fields()
-                    .firstOrNull { it.name() == fieldName }
+                cls.fields
+                    .firstOrNull { it.name == fieldName }
                     ?.let {
                         return it
                     }
@@ -705,8 +685,8 @@ interface ClassItem :
 
     /** Find a property declared directly on this class matching [template]. */
     private fun findDirectProperty(template: PropertyItem): PropertyItem? =
-        properties().firstOrNull {
-            it.name() == template.name() &&
+        properties.firstOrNull {
+            it.name == template.name &&
                 PropertyItem.equalReceivers(template.receiver, it.receiver) &&
                 PropertyItem.equalContextParameters(
                     template.contextParameters,
@@ -722,7 +702,7 @@ interface ClassItem :
         visited: MutableSet<ClassItem>,
     ): PropertyItem? {
         if (includeSuperClasses) {
-            superClass()?.let { superCls ->
+            superClass?.let { superCls ->
                 if (visited.add(superCls)) {
                     superCls.findDirectProperty(template)?.let {
                         return it
@@ -737,7 +717,7 @@ interface ClassItem :
         }
 
         if (includeInterfaces) {
-            for (itf in interfaceTypes()) {
+            for (itf in interfaceTypes) {
                 val cls = itf.resolveClass(codebase) ?: continue
                 if (!visited.add(cls)) continue
                 cls.findDirectProperty(template)?.let {
@@ -772,8 +752,8 @@ interface ClassItem :
      * @param parameters the comma separated erased types of the parameters.
      */
     fun findBytecodeMethod(methodName: String, parameters: String) =
-        methods().firstOrNull {
-            it.name() == methodName &&
+        methods.firstOrNull {
+            it.name == methodName &&
                 TargetLanguage.BYTECODE in it.targetLanguages &&
                 parametersMatch(it, parameters)
         }
@@ -796,14 +776,14 @@ interface ClassItem :
      * @param parameters the comma separated erased types of the parameters.
      */
     fun findBytecodeConstructor(parameters: String) =
-        constructors().firstOrNull {
+        constructors.firstOrNull {
             TargetLanguage.BYTECODE in it.targetLanguages && parametersMatch(it, parameters)
         }
 
     private fun parametersMatch(callable: CallableItem, description: String): Boolean {
         val parameterStrings =
             description.splitToSequence(",").map(String::trim).filter(String::isNotEmpty).toList()
-        val parameters = callable.parameters()
+        val parameters = callable.parameters
         if (parameters.size != parameterStrings.size) {
             return false
         }
@@ -813,7 +793,7 @@ interface ClassItem :
             if (index != -1) {
                 parameterString = parameterString.substring(0, index)
             }
-            val parameter = parameters[i].type().toErasedTypeString()
+            val parameter = parameters[i].type.toErasedTypeString()
             if (parameter != parameterString) {
                 return false
             }
@@ -822,8 +802,8 @@ interface ClassItem :
         return true
     }
 
-    /** Returns the corresponding source file, if any */
-    override fun sourceFile(): SourceFile?
+    /** The corresponding source file, if any */
+    override val sourceFile: SourceFile?
 
     /**
      * Get the [AnnotationClass] for this class.
@@ -851,7 +831,7 @@ interface ClassItem :
      * crawling up the tree until we find someone who matches.
      */
     fun filteredSuperclass(predicate: FilterPredicate?): ClassItem? {
-        val superClass = superClass() ?: return null
+        val superClass = this.superClass ?: return null
         return if (predicate.testOrTrue(superClass)) {
             superClass
         } else {
@@ -860,12 +840,12 @@ interface ClassItem :
     }
 
     fun filteredSuperClassType(predicate: FilterPredicate?): ClassTypeItem? {
-        var superClassType: ClassTypeItem? = superClassType() ?: return null
+        var superClassType: ClassTypeItem? = this.superClassType ?: return null
         var prev: ClassItem? = null
         while (superClassType != null) {
             val superClass = superClassType.resolveClass(codebase) ?: return null
             if (predicate.testOrTrue(superClass)) {
-                if (prev == null || superClass == superClass()) {
+                if (prev == null || superClass == this.superClass) {
                     // Direct reference; no need to map type variables
                     return superClassType
                 }
@@ -878,7 +858,7 @@ interface ClassItem :
             }
 
             prev = superClass
-            superClassType = superClass.superClassType()
+            superClassType = superClass.superClassType
         }
 
         return null
@@ -892,13 +872,13 @@ interface ClassItem :
         predicate: FilterPredicate?,
         includeSuperClassMethods: Boolean = false
     ): Collection<MethodItem> {
-        if (predicate == null && !includeSuperClassMethods) return methods()
+        if (predicate == null && !includeSuperClassMethods) return methods
 
         val methods = LinkedHashSet<MethodItem>()
         val visited = if (includeSuperClassMethods) hashSetOf(this) else null
         var current: ClassItem? = this
         while (current != null) {
-            for (method in current.methods()) {
+            for (method in current.methods) {
                 if (
                     predicate.testOrTrue(method) ||
                         method.findPredicateSuperMethod(predicate) != null
@@ -908,7 +888,7 @@ interface ClassItem :
                 }
             }
             if (!includeSuperClassMethods) break
-            val next = current.superClass()
+            val next = current.superClass
             current = if (next != null && visited!!.add(next)) next else null
         }
         return methods
@@ -925,14 +905,14 @@ interface ClassItem :
 
     /** Returns the constructors that match the given predicate */
     fun filteredConstructors(predicate: FilterPredicate?) =
-        constructors().asSequence().selectableItemFilter(predicate)
+        constructors.asSequence().selectableItemFilter(predicate)
 
     /**
      * Return fields matching the given predicate. Also clones fields from ancestors that would
      * match had they been defined in this class.
      */
     fun filteredFields(predicate: FilterPredicate?) =
-        fields().asSequence().selectableItemFilter(predicate)
+        fields.asSequence().selectableItemFilter(predicate)
 
     fun filteredInterfaceTypes(predicate: FilterPredicate?) =
         filteredInterfaceTypes(
@@ -967,7 +947,7 @@ interface ClassItem :
     ): Set<ClassTypeItem> {
         if (!visited.add(this)) return types
         if (predicate != null) {
-            superClass()?.let { superClass ->
+            superClass?.let { superClass ->
                 if (!predicate.test(superClass)) {
                     superClass.filteredInterfaceTypes(
                         predicate,
@@ -980,10 +960,10 @@ interface ClassItem :
                 }
             }
         }
-        for (type in interfaceTypes()) {
+        for (type in interfaceTypes) {
             val cls = type.resolveClass(codebase) ?: continue
             if (predicate.testOrTrue(cls)) {
-                if (hasTypeVariables() && type.hasTypeArguments()) {
+                if (hasTypeParameters && type.hasTypeArguments()) {
                     val replacementMap = target.mapTypeVariables(this)
                     if (replacementMap.isNotEmpty()) {
                         val mapped = type.convertType(replacementMap)
@@ -1053,17 +1033,17 @@ interface ClassItem :
         // Gather the supertypes to check for [target]. It is only possible for [target] to be found
         // in the class hierarchy through this class's interfaces if [target] is an interface.
         val candidates =
-            if (target.isInterface()) {
-                interfaceTypes() + superClassType()
+            if (target.isInterface) {
+                interfaceTypes + superClassType
             } else {
-                listOf(superClassType())
+                listOf(superClassType)
             }
 
         for (superClassType in candidates.filterNotNull()) {
             // Get the class from the class type so that its type parameters can be accessed.
             val declaringClass = superClassType.resolveClass(codebase) ?: continue
 
-            if (declaringClass.qualifiedName() == target.qualifiedName()) {
+            if (declaringClass.qualifiedName == target.qualifiedName) {
                 // The target has been found, return the map directly.
                 return mapTypeVariablesWithRaw(target, superClassType)
             } else {
@@ -1114,23 +1094,23 @@ interface ClassItem :
             val oldParams = oldCls.typeParameterList
             val curParams = curCls.typeParameterList
             if (oldParams.isNotEmpty() && curParams.isNotEmpty()) {
-                val currentByName = curParams.associateBy { it.name() }
+                val currentByName = curParams.associateBy { it.name }
                 for ((index, oldParam) in oldParams.withIndex()) {
-                    val currentParam = currentByName[oldParam.name()] ?: curParams.getOrNull(index)
+                    val currentParam = currentByName[oldParam.name] ?: curParams.getOrNull(index)
                     if (currentParam != null) {
                         put(oldParam, currentParam)
                     }
                 }
             }
             oldCls =
-                if (oldCls.isClass() && !oldCls.modifiers.isStatic()) {
-                    oldCls.containingClass()
+                if (oldCls.isClass && !oldCls.modifiers.isStatic) {
+                    oldCls.containingClass
                 } else {
                     null
                 }
             curCls =
-                if (curCls.isClass() && !curCls.modifiers.isStatic()) {
-                    curCls.containingClass()
+                if (curCls.isClass && !curCls.modifiers.isStatic) {
+                    curCls.containingClass
                 } else {
                     null
                 }
@@ -1155,7 +1135,7 @@ interface ClassItem :
         val oldClass = selectedApi.revertItem as? ClassItem
         val oldToCurrentTypeParams: TypeParameterBindings =
             if (oldClass != null) {
-                mapOldToCurrentTypeParameters(oldClass, this).mapValues { it.value.type() }
+                mapOldToCurrentTypeParameters(oldClass, this).mapValues { it.value.type }
             } else {
                 emptyMap()
             }
@@ -1209,7 +1189,7 @@ interface ClassItem :
         }
 
         val candidates =
-            if (target.isInterface()) {
+            if (target.isInterface) {
                 effectiveInterfaceTypes() + effectiveSuperClassType()
             } else {
                 listOf(effectiveSuperClassType())
@@ -1224,7 +1204,7 @@ interface ClassItem :
                 }
             val declaringClass = superClassType.resolveClass(codebase) ?: continue
 
-            if (declaringClass.qualifiedName() == target.qualifiedName()) {
+            if (declaringClass.qualifiedName == target.qualifiedName) {
                 return mapStep(target, superClassType, includeOldKeys = false)
             } else {
                 val (nextLevelMap, nextLevelRaw) =
@@ -1275,49 +1255,46 @@ interface ClassItem :
                 // inside `class Outer<T>`) leaves `outerClassType.arguments` empty even though
                 // `Outer` is implicitly parameterized by `this`'s captured enclosing class.
                 var enclosing =
-                    if (this@ClassItem.isClass() && !this@ClassItem.modifiers.isStatic()) {
-                        this@ClassItem.containingClass()
+                    if (this@ClassItem.isClass && !this@ClassItem.modifiers.isStatic) {
+                        this@ClassItem.containingClass
                     } else {
                         null
                     }
                 while (enclosing != null) {
-                    if (enclosing.qualifiedName() == cls.qualifiedName()) {
+                    if (enclosing.qualifiedName == cls.qualifiedName) {
                         var currentTarget: ClassItem? = cls
                         var currentEnclosing: ClassItem? = enclosing
                         while (currentTarget != null) {
                             val enclosingParams =
                                 if (
-                                    currentEnclosing?.qualifiedName() ==
-                                        currentTarget.qualifiedName()
+                                    currentEnclosing?.qualifiedName == currentTarget.qualifiedName
                                 ) {
                                     currentEnclosing.typeParameterList
                                 } else {
                                     emptyList()
                                 }
-                            val enclosingParamsByName = enclosingParams.associateBy { it.name() }
+                            val enclosingParamsByName = enclosingParams.associateBy { it.name }
                             for ((index, typeParam) in
                                 currentTarget.typeParameterList.withIndex()) {
                                 val mappedParam =
-                                    enclosingParamsByName[typeParam.name()]
+                                    enclosingParamsByName[typeParam.name]
                                         ?: enclosingParams.getOrNull(index)
                                         ?: typeParam
-                                bindings[typeParam] = mappedParam.type()
+                                bindings[typeParam] = mappedParam.type
                             }
                             currentTarget =
-                                if (
-                                    currentTarget.isClass() && !currentTarget.modifiers.isStatic()
-                                ) {
-                                    currentTarget.containingClass()
+                                if (currentTarget.isClass && !currentTarget.modifiers.isStatic) {
+                                    currentTarget.containingClass
                                 } else {
                                     null
                                 }
                             currentEnclosing =
                                 if (
                                     currentEnclosing != null &&
-                                        currentEnclosing.isClass() &&
-                                        !currentEnclosing.modifiers.isStatic()
+                                        currentEnclosing.isClass &&
+                                        !currentEnclosing.modifiers.isStatic
                                 ) {
-                                    currentEnclosing.containingClass()
+                                    currentEnclosing.containingClass
                                 } else {
                                     null
                                 }
@@ -1341,8 +1318,8 @@ interface ClassItem :
                         return
                     }
                     enclosing =
-                        if (enclosing.isClass() && !enclosing.modifiers.isStatic()) {
-                            enclosing.containingClass()
+                        if (enclosing.isClass && !enclosing.modifiers.isStatic) {
+                            enclosing.containingClass
                         } else {
                             null
                         }
@@ -1373,8 +1350,8 @@ interface ClassItem :
             }
 
             // A non-static inner class captures its enclosing class's type parameters.
-            if (cls.isClass() && !cls.modifiers.isStatic()) {
-                val containingClass = cls.containingClass() ?: return
+            if (cls.isClass && !cls.modifiers.isStatic) {
+                val containingClass = cls.containingClass ?: return
                 addBindingsForLevel(containingClass, type?.outerClassType)
             }
         }
@@ -1401,7 +1378,7 @@ interface ClassItem :
      * @param visibility the visibility of the constructor, defaults to the same as this class.
      */
     fun createImplicitDefaultConstructor(
-        visibility: VisibilityLevel = modifiers.getVisibilityLevel()
+        visibility: VisibilityLevel = modifiers.visibilityLevel
     ): ConstructorItem
 
     /** Add a method to this class. */
@@ -1412,10 +1389,10 @@ interface ClassItem :
      * least one accessible constructor.
      */
     fun isExtensible() =
-        !modifiers.isFinal() &&
-            !modifiers.isSealed() &&
+        !modifiers.isFinal &&
+            !modifiers.isSealed &&
             // There are no constructors for an interface but that doesn't mean that it's not
             // extensible. If the interface is public or protected it is extensible.
-            (isInterface() && (isPublic || isProtected) ||
-                constructors().any { it.isPublic || it.isProtected })
+            (isInterface && (isPublic || isProtected) ||
+                constructors.any { it.isPublic || it.isProtected })
 }

@@ -20,7 +20,6 @@ import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.BaseModifierList
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.JAVA_LANG_ANNOTATION_TARGET
-import com.android.tools.metalava.model.JAVA_LANG_TYPE_USE_TARGET
 import com.android.tools.metalava.model.ModifierContext
 import com.android.tools.metalava.model.ModifierFlags.Companion.ABSTRACT
 import com.android.tools.metalava.model.ModifierFlags.Companion.ACTUAL
@@ -117,7 +116,7 @@ internal object PsiModifierItem {
                 createFromPsiElement(codebase, flags, element)
             }
         // Set exhaustivity as true until proven otherwise by an inaccessible subclass.
-        if (modifiers.isSealed()) {
+        if (modifiers.isSealed) {
             modifiers.setExhaustive(true)
         }
         // Sometimes Psi/Kotlin interoperation goes a little awry and adds nullability annotations
@@ -144,7 +143,7 @@ internal object PsiModifierItem {
         // Kotlin varargs are not nullable but can sometimes and up with a @Nullable annotation
         // added to the [PsiParameter] so remove it from the modifiers. Only Kotlin varargs have a
         // `vararg` modifier.
-        return modifiers.isVarArg()
+        return modifiers.isVarArg
     }
 
     private fun hasDeprecatedAnnotation(modifiers: BaseModifierList) =
@@ -588,6 +587,8 @@ internal object PsiModifierItem {
             createMutableModifiers(flags, annotations)
         }
     }
+
+    private const val JAVA_LANG_TYPE_USE_TARGET = "java.lang.annotation.ElementType.TYPE_USE"
 
     private val NOT_NULL = NotNull::class.qualifiedName
     private val NULLABLE = Nullable::class.qualifiedName

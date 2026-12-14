@@ -26,13 +26,18 @@ import com.android.tools.metalava.model.createMutableModifiers
 import com.android.tools.metalava.model.parser.LineMap
 import com.android.tools.metalava.model.parser.SharedTokenType
 import com.android.tools.metalava.model.parser.TokenStream
+import com.android.tools.metalava.model.text.ErasedTypeDescriptorResolver
+import com.android.tools.metalava.model.text.ErasedTypeScope
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.model.text.ParsedParameter
 import com.android.tools.metalava.model.text.ParsedRecordComponent
 import com.android.tools.metalava.model.text.ParsedTypeParameter
 import com.android.tools.metalava.model.text.SignatureFile
 import com.android.tools.metalava.model.text.SignatureFileConsumer
+import com.android.tools.metalava.model.text.scanQualifiedAnnotationName
+import com.android.tools.metalava.model.text.skipBalancedParens
 import com.android.tools.metalava.model.type.TypeString
+import com.android.tools.metalava.reporter.FileLocation
 import java.nio.file.Path
 
 /**
@@ -117,12 +122,20 @@ internal class ApiSignatureFileConsumer(
      */
     private var currentSdkExtensionApi: Int? = null
 
+    /** Path of the file currently being parsed, used lazily for diagnostic [FileLocation]s. */
+    private lateinit var currentPath: Path
+
+    /** Line map of the file currently being parsed, used lazily for diagnostic [FileLocation]s. */
+    private lateinit var currentLineMap: LineMap
+
     override fun startFile(
         signatureFile: SignatureFile,
         path: Path,
         lineMap: LineMap,
         format: FileFormat,
     ) {
+        currentPath = path
+        currentLineMap = lineMap
         // Record the version on the Api once before processing any files for this version.
         if (!updatedApi) {
             updater.update(api)
@@ -195,47 +208,54 @@ internal class ApiSignatureFileConsumer(
     ): Boolean {
         currentSdkExtensionApi = null
 
-        // Consume `@` and the first identifier of the annotation name.
+        // Consume `@` and scan the qualified annotation name.
         tokenStream.consume()
-        val firstNameToken = tokenStream.consume()
-        val nameStart = firstNameToken.startOffset
-        var nameEnd = firstNameToken.endOffset
-        // Consume any `.Identifier` segments of a qualified annotation name.
-        while (tokenStream.match(SharedTokenType.DOT)) {
-            nameEnd = tokenStream.consume().endOffset
+        var isSdkExtensionApi = false
+        var isDeprecated = false
+        tokenStream.scanQualifiedAnnotationName(apiText, ::fileLocation) {
+            nameStart,
+            nameEnd,
+            nameBuilder ->
+            if (nameBuilder == null) {
+                val nameLength = nameEnd - nameStart
+                isSdkExtensionApi =
+                    apiText.regionMatchesExactly(
+                        nameStart,
+                        nameLength,
+                        SDK_EXTENSION_API_SIMPLE_NAME,
+                    ) ||
+                        apiText.regionMatchesExactly(
+                            nameStart,
+                            nameLength,
+                            SDK_EXTENSION_API_QUALIFIED_NAME,
+                        )
+                isDeprecated =
+                    apiText.regionMatchesExactly(nameStart, nameLength, DEPRECATED_SIMPLE_NAME) ||
+                        apiText.regionMatchesExactly(
+                            nameStart,
+                            nameLength,
+                            DEPRECATED_QUALIFIED_NAME,
+                        )
+            } else {
+                isSdkExtensionApi = SDK_EXTENSION_API_QUALIFIED_NAME.contentEquals(nameBuilder)
+                isDeprecated = DEPRECATED_QUALIFIED_NAME.contentEquals(nameBuilder)
+            }
         }
-        val nameLength = nameEnd - nameStart
-
-        // Check whether the annotation name matches `SdkExtensionApi` or
-        // `android.annotation.SdkExtensionApi` without allocating a substring.
-        val isSdkExtensionApi =
-            apiText.regionMatchesExactly(nameStart, nameLength, SDK_EXTENSION_API_SIMPLE_NAME) ||
-                apiText.regionMatchesExactly(
-                    nameStart,
-                    nameLength,
-                    SDK_EXTENSION_API_QUALIFIED_NAME,
-                )
 
         // If the annotation has an argument list, consume balanced `(...)` tokens.
         if (tokenStream.match(SharedTokenType.PAREN_OPEN)) {
             if (isSdkExtensionApi) {
                 currentSdkExtensionApi = parseSdkExtensionApiValue(tokenStream, apiText)
             }
-            var balance = 1
-            while (balance > 0 && tokenStream.peekType() != SharedTokenType.EOF) {
-                when (tokenStream.consume().type) {
-                    SharedTokenType.PAREN_OPEN -> balance++
-                    SharedTokenType.PAREN_CLOSE -> balance--
-                    else -> {}
-                }
-            }
+            tokenStream.skipBalancedParens(::fileLocation)
         }
 
-        // Check whether the annotation name matches `Deprecated` or `java.lang.Deprecated` without
-        // allocating a substring.
-        return apiText.regionMatchesExactly(nameStart, nameLength, DEPRECATED_SIMPLE_NAME) ||
-            apiText.regionMatchesExactly(nameStart, nameLength, DEPRECATED_QUALIFIED_NAME)
+        return isDeprecated
     }
+
+    /** Resolves [offset] into a [FileLocation] for diagnostic reporting. */
+    private fun fileLocation(offset: Int): FileLocation =
+        FileLocation.createLocation(currentPath, currentLineMap.lineNumber(offset))
 
     /**
      * Parse the value of an `@SdkExtensionApi` annotation whose `(` has just been consumed from
@@ -329,7 +349,7 @@ internal class ApiSignatureFileConsumer(
         // existing ClassContext instead of replacing it.
         classesByQualifiedName[qualifiedName]?.let { existingClass ->
             updater.updateSdkExtensionApi(existingClass.apiClass, sdkExtensionApiFor(modifiers))
-            if (modifiers.isDeprecated() && !existingClass.effectivelyDeprecated) {
+            if (modifiers.isDeprecated && !existingClass.effectivelyDeprecated) {
                 existingClass.effectivelyDeprecated = true
                 api.updateClass(
                     existingClass.apiClass.name,
@@ -395,7 +415,7 @@ internal class ApiSignatureFileConsumer(
         val classTypeScope = parentScope.extend(typeParameters, typeDescriptorResolver)
 
         val effectivelyDeprecated =
-            modifiers.isDeprecated() || (outerClass?.effectivelyDeprecated == true)
+            modifiers.isDeprecated || (outerClass?.effectivelyDeprecated == true)
         val classNameInApi = if (api.useInternalNames) internalName else qualifiedName
         val apiClass =
             api.updateClass(
@@ -447,7 +467,7 @@ internal class ApiSignatureFileConsumer(
             ClassContext(
                 apiClass = apiClass,
                 classKind = classKind,
-                isStatic = modifiers.isStatic(),
+                isStatic = modifiers.isStatic,
                 outerInternalName = outerInternalName,
                 effectivelyDeprecated = effectivelyDeprecated,
                 typeScope = classTypeScope,
@@ -521,7 +541,7 @@ internal class ApiSignatureFileConsumer(
         throwsTypeStrings: List<TypeString>,
     ) {
         // Private and package-private constructors are not included in the API history.
-        if (modifiers.isPrivate() || modifiers.isPackagePrivate()) {
+        if (modifiers.isPrivate || modifiers.isPackagePrivate) {
             return
         }
 
@@ -543,7 +563,7 @@ internal class ApiSignatureFileConsumer(
                             this,
                             parameter.typeString.type,
                             scope = constructorScope,
-                            isVarargs = parameter.modifiers.isVarArg(),
+                            isVarargs = parameter.modifiers.isVarArg,
                         )
                     }
                     append(")V")
@@ -552,7 +572,7 @@ internal class ApiSignatureFileConsumer(
                 formatSourceCallableSignature(name, typeParameters, parameters, constructorScope)
             }
 
-        val effectivelyDeprecated = modifiers.isDeprecated() || currentClass.effectivelyDeprecated
+        val effectivelyDeprecated = modifiers.isDeprecated || currentClass.effectivelyDeprecated
         val method = currentClass.apiClass.updateMethod(signature, updater, effectivelyDeprecated)
         updater.updateSdkExtensionApi(method, sdkExtensionApiFor(modifiers))
     }
@@ -569,7 +589,7 @@ internal class ApiSignatureFileConsumer(
         defaultAnnotationMethodValue: String?,
     ) {
         // Private and package-private methods are not included in the API history.
-        if (modifiers.isPrivate() || modifiers.isPackagePrivate()) {
+        if (modifiers.isPrivate || modifiers.isPackagePrivate) {
             return
         }
 
@@ -585,7 +605,7 @@ internal class ApiSignatureFileConsumer(
             if (
                 parameters.size == 1 &&
                     name == "valueOf" &&
-                    !parameters[0].modifiers.isVarArg() &&
+                    !parameters[0].modifiers.isVarArg &&
                     typeDescriptorResolver.resolveDescriptor(
                         parameters[0].typeString.type,
                         scope = methodScope,
@@ -605,7 +625,7 @@ internal class ApiSignatureFileConsumer(
                             this,
                             parameter.typeString.type,
                             scope = methodScope,
-                            isVarargs = parameter.modifiers.isVarArg(),
+                            isVarargs = parameter.modifiers.isVarArg,
                         )
                     }
                     append(')')
@@ -619,7 +639,7 @@ internal class ApiSignatureFileConsumer(
                 formatSourceCallableSignature(name, typeParameters, parameters, methodScope)
             }
 
-        val effectivelyDeprecated = modifiers.isDeprecated() || currentClass.effectivelyDeprecated
+        val effectivelyDeprecated = modifiers.isDeprecated || currentClass.effectivelyDeprecated
         val method = currentClass.apiClass.updateMethod(signature, updater, effectivelyDeprecated)
         updater.updateSdkExtensionApi(method, sdkExtensionApiFor(modifiers))
     }
@@ -645,7 +665,7 @@ internal class ApiSignatureFileConsumer(
                 this,
                 parameter.typeString.type,
                 scope = scope,
-                isVarargs = parameter.modifiers.isVarArg(),
+                isVarargs = parameter.modifiers.isVarArg,
                 spaceBetweenTypeArguments = false,
             )
         }
@@ -713,13 +733,13 @@ internal class ApiSignatureFileConsumer(
         isEnumConstant: Boolean,
     ) {
         // Private and package-private fields are not included in the API history.
-        if (modifiers.isPrivate() || modifiers.isPackagePrivate()) {
+        if (modifiers.isPrivate || modifiers.isPackagePrivate) {
             return
         }
 
         // Field names in Api do not include their type descriptor or constant value, so updateField
         // can be called directly without parsing typeString or valueString.
-        val effectivelyDeprecated = modifiers.isDeprecated() || currentClass.effectivelyDeprecated
+        val effectivelyDeprecated = modifiers.isDeprecated || currentClass.effectivelyDeprecated
         val field = currentClass.apiClass.updateField(name, updater, effectivelyDeprecated)
         updater.updateSdkExtensionApi(field, sdkExtensionApiFor(modifiers))
     }

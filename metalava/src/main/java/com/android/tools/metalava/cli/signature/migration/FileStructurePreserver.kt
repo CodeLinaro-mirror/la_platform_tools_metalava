@@ -73,9 +73,9 @@ internal class FileStructurePreserver(
         } else if (targetValue != currentValue) {
             // The target value is different from the current value so see whether it needs
             // to be changed.
-            if (property.defaultable) {
-                // Defaultable properties should only be specified if needed. Check to see
-                // if its value has any impact on the generated signature file.
+            if (property.defaultable && !property.affectsApiSelection) {
+                // Defaultable properties that only affect formatting should only be specified if
+                // needed. Check to see if its value has any impact on the generated signature file.
 
                 // Build a [FileFormat] that is the same as the [currentFormat] but with
                 // its [property] set to the [targetFormat]'s value.
@@ -92,12 +92,12 @@ internal class FileStructurePreserver(
                     builder[property] = currentValue
                 }
             } else {
-                // Always keep the current value for non-defaultable properties as they are
-                // significant even if they do not affect the current signature file.
-                // e.g. if the current sets `kotlin-style-nulls=no` and the target sets
-                // `kotlin-style-nulls=yes` this cannot just use the latter even if it has
-                // no impact on the current structure that is a fundamental change in the
-                // information that will be recorded.
+                // Always keep the current value for non-defaultable properties and properties that
+                // affect API selection from sources. Non-defaultable properties are significant
+                // even if they do not affect the current signature file (e.g. changing
+                // `kotlin-style-nulls` from `no` to `yes` changes the information recorded), and
+                // API-selection properties (such as `add-additional-overrides`) cannot have their
+                // impact detected merely by reformatting an existing signature file.
                 builder[property] = currentValue
             }
         }

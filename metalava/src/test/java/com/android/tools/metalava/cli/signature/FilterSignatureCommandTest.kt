@@ -2039,4 +2039,398 @@ class FilterSignatureCommandTest :
             }
         }
     }
+
+    /**
+     * Verifies `filter-signature` with `add-additional-overrides=minimal`:
+     * - restores a previously released concrete override of an interface `default` method on a
+     *   non-`final` class when the covering intermediate superclass is reverted,
+     * - does not restore a single interface `default` override on a `final` class,
+     * - does not restore `Object.toString()` on a class implementing an interface declaring
+     *   `toString()` even when `java.lang.Object` is not declared in the signature files, and
+     * - restores `toString()` when a visible abstract superclass re-abstracts `toString()`.
+     */
+    @Test
+    fun `Test filter-signature with add-additional-overrides=minimal`() {
+        commandTest {
+            args += "filter-signature"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags/>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_PREVIOUSLY_RELEASED_API to
+                    signature(
+                        "prev-api.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            // - add-additional-overrides=minimal
+                            package test.pkg {
+                              public abstract class AbstractToStringBase {
+                                ctor public AbstractToStringBase();
+                                method public abstract String toString();
+                              }
+                              public class AbstractToStringSub extends test.pkg.AbstractToStringBase {
+                                ctor public AbstractToStringSub();
+                                method public String toString();
+                              }
+                              public interface ExistingDefaultInterface {
+                                method public default void action();
+                              }
+                              public final class FinalSub implements test.pkg.ExistingDefaultInterface {
+                                ctor public FinalSub();
+                                method public void action();
+                              }
+                              public interface Named {
+                                method public String toString();
+                              }
+                              public class NamedSub implements test.pkg.Named {
+                                ctor public NamedSub();
+                                method public String toString();
+                              }
+                              public class OpenSub implements test.pkg.ExistingDefaultInterface {
+                                ctor public OpenSub();
+                                method public void action();
+                              }
+                            }
+                        """,
+                    )
+
+            val output = outputFile("filtered.txt")
+            args += ARG_OUTPUT_FILE to output
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "current-api.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            // - add-additional-overrides=minimal
+                            package test.pkg {
+                              public abstract class AbstractToStringBase {
+                                ctor public AbstractToStringBase();
+                                method public abstract String toString();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public class RevertedAbstractToStringMid extends test.pkg.AbstractToStringBase {
+                                ctor public RevertedAbstractToStringMid();
+                                method public String toString();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public class AbstractToStringSub extends test.pkg.RevertedAbstractToStringMid {
+                                ctor public AbstractToStringSub();
+                              }
+                              public interface ExistingDefaultInterface {
+                                method public default void action();
+                              }
+                              public interface Named {
+                                method public String toString();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public class RevertedMid implements test.pkg.ExistingDefaultInterface test.pkg.Named {
+                                ctor public RevertedMid();
+                                method public void action();
+                                method public String toString();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public final class FinalSub extends test.pkg.RevertedMid implements test.pkg.ExistingDefaultInterface {
+                                ctor public FinalSub();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public class NamedSub extends test.pkg.RevertedMid implements test.pkg.Named {
+                                ctor public NamedSub();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public class OpenSub extends test.pkg.RevertedMid implements test.pkg.ExistingDefaultInterface {
+                                ctor public OpenSub();
+                              }
+                            }
+                        """,
+                    )
+
+            verify {
+                output.assertSignatureContents(
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=minimal
+                        package test.pkg {
+                          public abstract class AbstractToStringBase {
+                            ctor public AbstractToStringBase();
+                            method public abstract String toString();
+                          }
+                          public class AbstractToStringSub extends test.pkg.AbstractToStringBase {
+                            ctor public AbstractToStringSub();
+                            method public String toString();
+                          }
+                          public interface ExistingDefaultInterface {
+                            method public default void action();
+                          }
+                          public final class FinalSub implements test.pkg.ExistingDefaultInterface {
+                            ctor public FinalSub();
+                          }
+                          public interface Named {
+                            method public String toString();
+                          }
+                          public class NamedSub implements test.pkg.Named {
+                            ctor public NamedSub();
+                          }
+                          public class OpenSub implements test.pkg.ExistingDefaultInterface {
+                            ctor public OpenSub();
+                            method public void action();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    /**
+     * Verifies `filter-signature` with `add-additional-overrides=minimal` and Kotlin-style nulls:
+     * - restores `Object` overrides with explicit incompatible nullability (`String? toString()`
+     *   and non-null `equals(Object)`),
+     * - elides default-nullability `Object` overrides (`String toString()` and `equals(Object?)`),
+     *   and
+     * - restores an `abstract` re-abstraction of `Object.toString()` on an abstract class even when
+     *   an implemented interface also declares `toString()`.
+     */
+    @Test
+    fun `Test filter-signature with add-additional-overrides=minimal preserves Object nullability and abstract re-abstractions`() {
+        commandTest {
+            args += "filter-signature"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags/>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_PREVIOUSLY_RELEASED_API to
+                    signature(
+                        "prev-api.txt",
+                        """
+                            // Signature format: 6.0
+                            // - add-additional-overrides=minimal
+                            package test.pkg {
+                              public abstract class AbstractNamed implements test.pkg.Named {
+                                ctor public AbstractNamed();
+                                method public abstract String toString();
+                              }
+                              public class DefaultNullabilitySub implements test.pkg.Named {
+                                ctor public DefaultNullabilitySub();
+                                method public boolean equals(Object?);
+                                method public String toString();
+                              }
+                              public class ExplicitNullabilitySub implements test.pkg.Named {
+                                ctor public ExplicitNullabilitySub();
+                                method public boolean equals(Object);
+                                method public String? toString();
+                              }
+                              public interface Named {
+                                method public String toString();
+                              }
+                            }
+                        """,
+                    )
+
+            val output = outputFile("filtered.txt")
+            args += ARG_OUTPUT_FILE to output
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "current-api.txt",
+                        """
+                            // Signature format: 6.0
+                            // - add-additional-overrides=minimal
+                            package test.pkg {
+                              public interface Named {
+                                method public String toString();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public abstract class RevertedAbstractMid implements test.pkg.Named {
+                                ctor public RevertedAbstractMid();
+                                method public abstract String toString();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public abstract class AbstractNamed extends test.pkg.RevertedAbstractMid implements test.pkg.Named {
+                                ctor public AbstractNamed();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public class RevertedConcreteMid implements test.pkg.Named {
+                                ctor public RevertedConcreteMid();
+                                method public boolean equals(Object);
+                                method public String? toString();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public class DefaultNullabilitySub extends test.pkg.RevertedConcreteMid implements test.pkg.Named {
+                                ctor public DefaultNullabilitySub();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public class ExplicitNullabilitySub extends test.pkg.RevertedConcreteMid implements test.pkg.Named {
+                                ctor public ExplicitNullabilitySub();
+                              }
+                            }
+                        """,
+                    )
+
+            verify {
+                output.assertSignatureContents(
+                    """
+                        // Signature format: 6.0
+                        // - add-additional-overrides=minimal
+                        package test.pkg {
+                          public abstract class AbstractNamed implements test.pkg.Named {
+                            ctor public AbstractNamed();
+                            method public abstract String toString();
+                          }
+                          public class DefaultNullabilitySub implements test.pkg.Named {
+                            ctor public DefaultNullabilitySub();
+                          }
+                          public class ExplicitNullabilitySub implements test.pkg.Named {
+                            ctor public ExplicitNullabilitySub();
+                            method public boolean equals(Object);
+                            method public String? toString();
+                          }
+                          public interface Named {
+                            method public String toString();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    /**
+     * Verifies `filter-signature` with `add-additional-overrides=minimal` when `java.lang.Object`
+     * is partially populated in the signature codebase (declaring only `finalize()` without
+     * `equals`/`hashCode`/`toString`, as in merged `current.txt` + `removed.txt` or delta
+     * signatures):
+     * - concrete `equals`/`hashCode`/`toString` overrides are still elided against implicit
+     *   `java.lang.Object`, and
+     * - `abstract` re-abstractions of `Object` methods (`toString()` and `finalize()`) on an
+     *   abstract class implementing an interface with the same methods are retained rather than
+     *   falsely elided against the interface.
+     */
+    @Test
+    fun `Test filter-signature with add-additional-overrides=minimal handles partially populated java lang Object`() {
+        commandTest {
+            args += "filter-signature"
+
+            args +=
+                ARG_CONFIG_FILE to
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <api-flags/>
+                            </config>
+                        """,
+                    )
+
+            args +=
+                ARG_PREVIOUSLY_RELEASED_API to
+                    signature(
+                        "prev-api.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            // - add-additional-overrides=minimal
+                            package java.lang {
+                              public class Object {
+                                method protected void finalize() throws Throwable;
+                              }
+                            }
+                            package test.pkg {
+                              public abstract class AbstractNamed implements test.pkg.Named {
+                                ctor public AbstractNamed();
+                                method public abstract String toString();
+                              }
+                              public class ConcreteNamed implements test.pkg.Named {
+                                ctor public ConcreteNamed();
+                                method public boolean equals(Object);
+                                method public int hashCode();
+                                method public String toString();
+                              }
+                              public interface Named {
+                                method public String toString();
+                              }
+                            }
+                        """,
+                    )
+
+            val output = outputFile("filtered.txt")
+            args += ARG_OUTPUT_FILE to output
+
+            args +=
+                ARG_API_FILES to
+                    signature(
+                        "current-api.txt",
+                        """
+                            // Signature format: 6.0
+                            // - style=java
+                            // - add-additional-overrides=minimal
+                            package java.lang {
+                              public class Object {
+                                method protected void finalize() throws Throwable;
+                              }
+                            }
+                            package test.pkg {
+                              public interface Named {
+                                method public String toString();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public abstract class RevertedAbstractMid implements test.pkg.Named {
+                                ctor public RevertedAbstractMid();
+                                method public abstract String toString();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public abstract class AbstractNamed extends test.pkg.RevertedAbstractMid implements test.pkg.Named {
+                                ctor public AbstractNamed();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public class RevertedConcreteMid implements test.pkg.Named {
+                                ctor public RevertedConcreteMid();
+                                method public boolean equals(Object);
+                                method public int hashCode();
+                                method public String toString();
+                              }
+                              @FlaggedApi("test.pkg.disabled_flag") public class ConcreteNamed extends test.pkg.RevertedConcreteMid implements test.pkg.Named {
+                                ctor public ConcreteNamed();
+                              }
+                            }
+                        """,
+                    )
+
+            verify {
+                output.assertSignatureContents(
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=minimal
+                        package java.lang {
+                          public class Object {
+                            method protected void finalize() throws Throwable;
+                          }
+                        }
+                        package test.pkg {
+                          public abstract class AbstractNamed implements test.pkg.Named {
+                            ctor public AbstractNamed();
+                            method public abstract String toString();
+                          }
+                          public class ConcreteNamed implements test.pkg.Named {
+                            ctor public ConcreteNamed();
+                          }
+                          public interface Named {
+                            method public String toString();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
 }

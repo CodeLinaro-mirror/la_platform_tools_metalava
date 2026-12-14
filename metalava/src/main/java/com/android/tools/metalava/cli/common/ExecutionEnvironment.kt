@@ -42,6 +42,7 @@ data class ExecutionEnvironment(
             stderr = stderr,
         ),
     val testEnvironment: TestEnvironment? = null,
+    private val underTest: Boolean = false,
 ) {
     /** Whether metalava is being invoked as part of an Android platform build */
     fun isBuildingAndroid() = System.getenv("ANDROID_BUILD_TOP") != null && !isUnderTest()
@@ -52,7 +53,7 @@ data class ExecutionEnvironment(
     }
 
     /** Whether metalava is running unit tests */
-    fun isUnderTest() = testEnvironment != null
+    fun isUnderTest() = underTest || testEnvironment != null
 
     companion object {
         /** Get an [ExecutionEnvironment] suitable for use by tests. */
@@ -66,6 +67,7 @@ data class ExecutionEnvironment(
                     stdout = stdout,
                     stderr = stderr,
                     stdin = stdin.byteInputStream(),
+                    underTest = true,
                 ),
                 stdoutString,
                 stderrString,

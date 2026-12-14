@@ -21,7 +21,6 @@ import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.nonNullSource
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.createAndroidModuleDescription
 import com.android.tools.metalava.testing.createCommonModuleDescription
@@ -136,7 +135,7 @@ class ApiLintTest : DriverTest() {
         check(
             extraArguments =
                 errorIssues(
-                    Issues.CALLBACK_INTERFACE,
+                    ApiLintIssues.CALLBACK_INTERFACE,
                 ),
             apiLint = "", // enabled
             expectedIssues =
@@ -522,7 +521,7 @@ class ApiLintTest : DriverTest() {
                 """,
             extraArguments =
                 hiddenIssues(
-                    Issues.ACRONYM_NAME,
+                    ApiLintIssues.ACRONYM_NAME,
                 ),
             sourceFiles =
                 arrayOf(
@@ -830,7 +829,7 @@ class ApiLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.FORBIDDEN_SUPER_CLASS,
+                    ApiLintIssues.FORBIDDEN_SUPER_CLASS,
                 ),
             sourceFiles =
                 arrayOf(
@@ -909,7 +908,7 @@ class ApiLintTest : DriverTest() {
             includeAndroidJar = true,
             extraArguments =
                 hiddenIssues(
-                    Issues.FORBIDDEN_SUPER_CLASS,
+                    ApiLintIssues.FORBIDDEN_SUPER_CLASS,
                 ),
             apiLint = "", // enabled
             expectedIssues =
@@ -1559,7 +1558,9 @@ class ApiLintTest : DriverTest() {
             // TODO(b/512120881): there should not be an error for the `okCallExtension`
             expectedIssues =
                 """
+                src/android/pkg/test.kt:4: error: Method okCall should not define context parameters [ContextParameterDefinition]
                 src/android/pkg/test.kt:5: error: Context is distinct, so it must be the first argument (method `badCall`) [ContextFirst]
+                src/android/pkg/test.kt:5: error: Method badCall should not define context parameters [ContextParameterDefinition]
                 src/android/pkg/test.kt:7: error: Context is distinct, so it must be the first argument (method `okCallExtension`) [ContextFirst]
                 src/android/pkg/test.kt:8: error: Context is distinct, so it must be the first argument (method `badCallExtension`) [ContextFirst]
                 """,
@@ -1588,7 +1589,7 @@ class ApiLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.EXECUTOR_REGISTRATION,
+                    ApiLintIssues.EXECUTOR_REGISTRATION,
                 ),
             expectedIssues =
                 """
@@ -1633,7 +1634,7 @@ class ApiLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.EXECUTOR_REGISTRATION,
+                    ApiLintIssues.EXECUTOR_REGISTRATION,
                 ),
             expectedIssues =
                 """
@@ -1964,7 +1965,7 @@ class ApiLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 hiddenIssues(
-                    Issues.NO_BYTE_OR_SHORT,
+                    ApiLintIssues.NO_BYTE_OR_SHORT,
                 ),
             expectedIssues =
                 """
@@ -2168,6 +2169,89 @@ class ApiLintTest : DriverTest() {
                     """
                     )
                 )
+        )
+    }
+
+    @Test
+    fun `Check closeable uses first declared minSdkVersion across multiple manifests`() {
+        val closeableSource =
+            arrayOf(
+                java(
+                    """
+                        package android.pkg;
+
+                        public abstract class MyErrorClass1 {
+                            public void close() {}
+                        }
+                    """,
+                ),
+            )
+
+        // Primary manifest sets minSdkVersion=18 (< 19), secondary sets 33 -> primary wins.
+        check(
+            apiLint = "",
+            expectedIssues = "",
+            manifests =
+                listOf(
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <uses-sdk android:minSdkVersion="18" />
+                        </manifest>
+                    """,
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <uses-sdk android:minSdkVersion="33" />
+                        </manifest>
+                    """,
+                ),
+            sourceFiles = closeableSource,
+        )
+
+        // Primary manifest sets minSdkVersion=33 (>= 19), secondary sets 18 -> primary wins.
+        check(
+            apiLint = "",
+            expectedIssues =
+                """
+                    src/android/pkg/MyErrorClass1.java:3: warning: Classes that release resources (close()) should implement AutoCloseable and CloseGuard: class android.pkg.MyErrorClass1 [NotCloseable]
+                """,
+            manifests =
+                listOf(
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <uses-sdk android:minSdkVersion="33" />
+                        </manifest>
+                    """,
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <uses-sdk android:minSdkVersion="18" />
+                        </manifest>
+                    """,
+                ),
+            sourceFiles = closeableSource,
+        )
+
+        // Primary manifest omits <uses-sdk>, secondary sets 18 -> falls back to secondary.
+        check(
+            apiLint = "",
+            expectedIssues = "",
+            manifests =
+                listOf(
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+                    """,
+                    """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                            <uses-sdk android:minSdkVersion="18" />
+                        </manifest>
+                    """,
+                ),
+            sourceFiles = closeableSource,
         )
     }
 
@@ -2648,7 +2732,7 @@ class ApiLintTest : DriverTest() {
             apiLint = "", // enabled
             extraArguments =
                 errorIssues(
-                    Issues.NO_SETTINGS_PROVIDER,
+                    ApiLintIssues.NO_SETTINGS_PROVIDER,
                 ),
             expectedIssues =
                 """
@@ -2818,7 +2902,7 @@ class ApiLintTest : DriverTest() {
                     """
                     )
                 ),
-            extraArguments = errorIssues(Issues.NO_SETTINGS_PROVIDER)
+            extraArguments = errorIssues(ApiLintIssues.NO_SETTINGS_PROVIDER)
         )
     }
 
@@ -2915,7 +2999,7 @@ class ApiLintTest : DriverTest() {
             extraArguments =
                 hiddenIssues(
                     // JvmOverloads warning, not what we want to test here
-                    Issues.MISSING_JVMSTATIC,
+                    ApiLintIssues.MISSING_JVMSTATIC,
                 ),
             expectedIssues =
                 """
@@ -3173,7 +3257,7 @@ src/android/pkg/Interface.kt:158: error: Parameter `default` has a default value
                 ),
             extraArguments =
                 errorIssues(
-                    Issues.DATA_CLASS_DEFINITION,
+                    ApiLintIssues.DATA_CLASS_DEFINITION,
                 ),
             expectedIssues =
                 "src/test/pkg/Foo.kt:2: error: Exposing data classes as public API is discouraged because they are difficult to update while maintaining binary compatibility. [DataClassDefinition]"
@@ -3224,7 +3308,7 @@ src/android/pkg/Interface.kt:158: error: Parameter `default` has a default value
                 "src/test/pkg/IntValue.kt:4: error: Method name must start with lowercase char: FunWithBadName [StartWithLower]",
             extraArguments =
                 hiddenIssues(
-                    Issues.VALUE_CLASS_DEFINITION,
+                    ApiLintIssues.VALUE_CLASS_DEFINITION,
                 ),
             sourceFiles =
                 arrayOf(

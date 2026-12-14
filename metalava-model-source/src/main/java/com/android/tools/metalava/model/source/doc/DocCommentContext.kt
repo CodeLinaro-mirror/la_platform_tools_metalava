@@ -38,13 +38,19 @@ import com.android.tools.metalava.reporter.LocationSpecificReporter
 internal interface DocCommentContext : ExprBuilderContext, ExprContext {
     /**
      * Check whether a documentation reference to [referencedItem] is valid from the documented
-     * item, reporting any invalid reference (such as `HiddenDocReference`) to [reporter].
+     * item, reporting any invalid reference (such as `HiddenDocReference` or
+     * `HiddenTypedefDocReference`) to [reporter].
      *
      * @param referencedItem The resolved target [SelectableItem] referenced by the doc tag.
      * @param reporter Location-specific reporter for the reference tag in the doc comment.
      * @param conditionFlagState Any conditional [FlagState] enclosing the reference (for example,
      *   from `{@if (flag(...))}`, `@if (flag(...))`, or `@deprecated` on a newly deprecated
      *   `@FlaggedApi` item).
+     * @param isDirectClassReference `true` when the doc tag directly references [referencedItem] as
+     *   a class (such as `{@link Foo}`, `{@linkplain Foo}`, or `@see Foo`), rather than using it as
+     *   a member qualifier, callable parameter type, URI fragment qualifier, or `@throws` target.
+     *   Direct references to inaccessible typedef annotations report `HiddenTypedefDocReference`
+     *   instead of `HiddenDocReference`.
      * @return The [ReferenceCheckResult] indicating whether the reference is valid or why it is
      *   invalid.
      */
@@ -52,6 +58,7 @@ internal interface DocCommentContext : ExprBuilderContext, ExprContext {
         referencedItem: SelectableItem,
         reporter: LocationSpecificReporter,
         conditionFlagState: FlagState = FlagState.NONE,
+        isDirectClassReference: Boolean = false,
     ): ReferenceCheckResult
 
     /**
@@ -82,7 +89,7 @@ internal interface DocCommentContext : ExprBuilderContext, ExprContext {
      * mapped to a different annotation in documentation stubs (for example,
      * `android.annotation.Nullable` mapped to `androidx.annotation.Nullable`).
      */
-    fun resolveClassReferenceName(classItem: ClassItem): String = classItem.qualifiedName()
+    fun resolveClassReferenceName(classItem: ClassItem): String = classItem.qualifiedName
 
     /**
      * Compute the ordinal value for parameter [name] in the list of all `@param` tags.
@@ -127,6 +134,16 @@ internal interface DocCommentContext : ExprBuilderContext, ExprContext {
     val isKotlin: Boolean
         get() = false
 
+    /**
+     * JEP 467 HTML heading level offset added to Markdown ATX/Setext heading levels (`1..6`,
+     * clamped at `6`) when rendering Markdown documentation as HTML.
+     *
+     * Per JEP 467, package and class documentation uses offset `+1` (`#` -> `<h2>`), while member
+     * documentation uses offset `+3` (`#` -> `<h4>`).
+     */
+    val headingLevelOffset: Int
+        get() = 1
+
     /** Provides support for parsing type references within Javadoc content. */
     val docTypeParser: DocTypeParser
 }
@@ -145,12 +162,18 @@ private class ScopedDocCommentContext(
         referencedItem: SelectableItem,
         reporter: LocationSpecificReporter,
         conditionFlagState: FlagState,
+        isDirectClassReference: Boolean,
     ): ReferenceCheckResult {
         var effectiveState = this.conditionFlagState combineWith conditionFlagState
         if (inDeprecatedSection) {
             effectiveState = effectiveState combineWith delegate.deprecatedSectionFlagState
         }
-        return delegate.checkReference(referencedItem, reporter, effectiveState)
+        return delegate.checkReference(
+            referencedItem,
+            reporter,
+            effectiveState,
+            isDirectClassReference,
+        )
     }
 
     override fun withConditionFlagState(flagState: FlagState): DocCommentContext {

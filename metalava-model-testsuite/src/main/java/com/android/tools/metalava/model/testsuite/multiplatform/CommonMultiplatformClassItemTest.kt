@@ -341,7 +341,7 @@ class CommonMultiplatformClassItemTest : BaseModelTest() {
         ) {
             val fooClass = multiplatformCodebase.assertClass("test.pkg.Foo")
             fooClass.modifiers
-                .transformValues { modifiers -> modifiers.annotations().map { it.qualifiedName } }
+                .transformValues { modifiers -> modifiers.annotations.map { it.qualifiedName } }
                 .assertSourceSetValues(
                     "commonMain" to listOf("test.pkg.CommonAnnotation"),
                     "androidMain" to listOf("test.pkg.AndroidAnnotation"),
@@ -1226,11 +1226,11 @@ class CommonMultiplatformClassItemTest : BaseModelTest() {
         ) {
             val commonCodebase = multiplatformCodebase.sourceSetToCodebase["commonMain"]
             val outerClass = commonCodebase!!.assertClass("test.pkg.Outer")
-            assertThat(outerClass.modifiers.isStatic()).isFalse()
+            assertThat(outerClass.modifiers.isStatic).isFalse()
             val innerClass = commonCodebase.assertClass("test.pkg.Outer.Inner")
-            assertThat(innerClass.modifiers.isStatic()).isFalse()
+            assertThat(innerClass.modifiers.isStatic).isFalse()
             val nestedClass = commonCodebase.assertClass("test.pkg.Outer.Nested")
-            assertThat(nestedClass.modifiers.isStatic()).isTrue()
+            assertThat(nestedClass.modifiers.isStatic).isTrue()
         }
     }
 }

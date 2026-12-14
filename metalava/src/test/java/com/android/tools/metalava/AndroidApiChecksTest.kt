@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava
 
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownSourceFiles.sdkConstantSource
 import com.android.tools.metalava.testing.java
 import org.junit.Test
@@ -143,7 +142,7 @@ class AndroidApiChecksTest : DriverTest() {
                 ),
             extraArguments =
                 warningIssues(
-                    Issues.CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED,
+                    AndroidApiCheckIssues.CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED,
                 ),
         )
     }
@@ -194,7 +193,7 @@ class AndroidApiChecksTest : DriverTest() {
                 ),
             extraArguments =
                 warningIssues(
-                    Issues.CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED,
+                    AndroidApiCheckIssues.CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED,
                 ),
         )
     }
@@ -262,7 +261,7 @@ class AndroidApiChecksTest : DriverTest() {
             extraArguments =
                 warningIssues(
                     // Hidden by default
-                    Issues.NULLABLE,
+                    AndroidApiCheckIssues.NULLABLE,
                 ),
             sourceFiles =
                 arrayOf(
@@ -311,7 +310,7 @@ class AndroidApiChecksTest : DriverTest() {
             extraArguments =
                 warningIssues(
                     // Hidden by default
-                    Issues.INT_DEF,
+                    AndroidApiCheckIssues.INT_DEF,
                 ),
             sourceFiles =
                 arrayOf(

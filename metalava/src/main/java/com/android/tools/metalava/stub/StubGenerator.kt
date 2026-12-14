@@ -23,13 +23,14 @@ import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.doc.ApiVersionLabelProvider
 import com.android.tools.metalava.doc.DocAnalyzer
-import com.android.tools.metalava.doc.annotationhandlers.DevicePolicyHistory
+import com.android.tools.metalava.manifest.Manifest
+import com.android.tools.metalava.manifest.emptyManifest
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.CodebaseFragment
 import com.android.tools.metalava.model.MatchAllPredicate
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.reporter.Reporter
 import com.android.tools.metalava.trace
@@ -89,8 +90,26 @@ internal class StubGenerator(
          */
         val apiVersionLabelProvider: ApiVersionLabelProvider = ApiVersion::toString,
 
-        /** Optional policy-history.xml file containing device policy version history. */
-        val devicePolicyHistoryFile: File? = null,
+        /** External documentation plugin JARs supplied via `--doc-plugin`. */
+        val docPluginJars: List<File> = emptyList(),
+
+        /**
+         * Merged documentation plugin options keyed by plugin ID and option name (combining XML
+         * `<documentation><plugin>` configuration with CLI `--doc-plugin-option` overrides).
+         */
+        val docPluginOptions: Map<String, Map<String, String>> = emptyMap(),
+
+        /**
+         * Plugin IDs explicitly referenced via `--doc-plugin-option` on the CLI, validated against
+         * loaded plugins so typos fail fast.
+         */
+        val docPluginCliOptionIds: Set<String> = emptySet(),
+
+        /**
+         * Parsed `AndroidManifest.xml` file(s) supplied via `--manifest`, exposed to documentation
+         * plugins for permission metadata lookups.
+         */
+        val manifest: Manifest = emptyManifest,
     )
 
     /** Generate the stubs. */
@@ -120,7 +139,7 @@ internal class StubGenerator(
 
     /** Depending on option flags, enhance codebase documentation */
     private fun enhanceCodebaseDocumentationFromOptions() {
-        if (!codebase.supportsDocumentation()) {
+        if (!codebase.supportsDocumentation) {
             error("Codebase does not support documentation, so it cannot be enhanced.")
         }
 
@@ -131,12 +150,10 @@ internal class StubGenerator(
                 reporter,
                 config.apiVersionLabelProvider,
                 codebase.apiSurfaces.main,
-                devicePolicyHistory =
-                    config.devicePolicyHistoryFile?.let {
-                        tracer.trace("DevicePolicyHistory.fromFile") {
-                            DevicePolicyHistory.fromFile(it)
-                        }
-                    },
+                docPluginJars = config.docPluginJars,
+                docPluginOptions = config.docPluginOptions,
+                docPluginCliOptionIds = config.docPluginCliOptionIds,
+                manifest = config.manifest,
             )
         tracer.trace("DocAnalyzer.enhance") { docAnalyzer.enhance() }
 
@@ -201,7 +218,6 @@ internal class StubGenerator(
                     previouslyReleasedCodebase =
                         codebase.config.previouslyReleasedCodebaseProvider(),
                     memberReferenceFilter = filterReference,
-                    addAdditionalOverrides = true,
                 )
         }
 

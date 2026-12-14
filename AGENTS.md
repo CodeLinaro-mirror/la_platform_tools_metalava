@@ -76,6 +76,31 @@ Further background and tips can be found at `go/metalava-hints-and-tips`.
   `ApiReferenceStrategy` is the single source of truth for reference validity across API surfaces,
   variants (`CORE`, `DOC_ONLY`, `REMOVED`), and `@FlaggedApi` addition/removal states.
 
+## Adding or Updating Diagnostic Issues
+
+- **Follow the `add-metalava-issue` skill**: Whenever adding, renaming, modifying, or documenting a
+  diagnostic `Issues.Issue` or `IssueSet`, read and follow
+  `.agents/skills/add-metalava-issue/SKILL.md`.
+- Every registered issue must declare a required one-line `summary`, an accurate `SuppressionMode`,
+  a bundled portable CommonMark companion doc under
+  `<module>/src/main/resources/META-INF/metalava/issues/<IssueName>.md`, regenerated `docs/issues/`
+  files (`./gradlew generateIssueDocs`), and an updated `IssuesCommandTest` table.
+
+## Signature Reading Thread Safety and Memory Hygiene
+
+- **Follow the `signature-reader-concurrency` skill**: Whenever modifying code in the signature
+  reading runtime closure (`metalava-api-model`, `metalava-model-text`, `metalava-model`, or
+  `metalava-reporter`), read and follow `.agents/skills/signature-reader-concurrency/SKILL.md`.
+- **Keep independent parses and streams thread-safe**: Concurrent calls to `SignatureReader` /
+  `ApiFile` and parallel worker-pool processing of distinct streamed `ApiClass` instances must
+  never race on unsynchronized static/companion state, `LazyThreadSafetyMode.NONE`, `lateinit var`
+  caches on shared objects, transient cache sentinels, or `<clinit>` initialization cycles.
+- **Prevent memory leaks in long-lived JVMs**: Never store `Codebase`-specific data (`Codebase`,
+  `Item`, `AnnotationItem`, `AnnotationInfo`, `AnnotationContext`, `ClassResolver`, `Reporter`, or
+  closures capturing them) in static or singleton caches, keep static caches keyed by input
+  identifiers bounded, and allocate fresh per-parse collaborators (`Codebase.Config`,
+  `AnnotationManager`, parsers, reporters).
+
 ## Documentation and Comments
 
 - **KDoc required on declarations**: All new or modified classes, interfaces, objects, methods,

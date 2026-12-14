@@ -52,7 +52,7 @@ internal class DefaultMethodItem(
     parameterItemsFactory: ParameterItemsFactory,
     throwsTypes: List<ExceptionTypeItem>,
     private val defaultValueProvider: OptionalValueProvider?,
-    private val isExtensionMethod: Boolean,
+    override val isExtensionMethod: Boolean,
     override val isKotlinProperty: Boolean = false,
 ) :
     DefaultCallableItem(
@@ -72,9 +72,7 @@ internal class DefaultMethodItem(
     ),
     MethodItem {
 
-    override var inheritedFrom: ClassItem? = null
-
-    override fun isExtensionMethod(): Boolean = isExtensionMethod
+    override var inheritedFromItem: MethodItem? = null
 
     override val defaultValue
         get() = defaultValueProvider?.optionalValue
@@ -99,7 +97,7 @@ internal class DefaultMethodItem(
      * are not matched
      */
     override fun superMethods(): List<MethodItem> {
-        return if (containingClass().frozen) {
+        return if (containingClass.frozen) {
             if (!::superMethodList.isInitialized) {
                 superMethodList = computeSuperMethods()
             }
@@ -114,14 +112,14 @@ internal class DefaultMethodItem(
 
     override fun duplicate(targetContainingClass: ClassItem): MethodItem {
         val typeVariableMap =
-            if (!containingClass().hasTypeVariablesInScope()) {
+            if (!containingClass.hasTypeVariablesInScope()) {
                 emptyMap()
             } else if (targetContainingClass.codebase.containsRevertedItem) {
-                targetContainingClass.effectiveMapTypeVariables(containingClass()).ifEmpty {
-                    targetContainingClass.mapTypeVariables(containingClass())
+                targetContainingClass.effectiveMapTypeVariables(containingClass).ifEmpty {
+                    targetContainingClass.mapTypeVariables(containingClass)
                 }
             } else {
-                targetContainingClass.mapTypeVariables(containingClass())
+                targetContainingClass.mapTypeVariables(containingClass)
             }
 
         val duplicatedTypeParameterList: TypeParameterList
@@ -129,9 +127,7 @@ internal class DefaultMethodItem(
         val hasMappedTypeParameterBounds =
             typeVariableMap.isNotEmpty() &&
                 typeParameterList.any { oldParam ->
-                    oldParam.typeBounds().any { bound ->
-                        bound.convertType(typeVariableMap) != bound
-                    }
+                    oldParam.typeBounds.any { bound -> bound.convertType(typeVariableMap) != bound }
                 }
         if (hasMappedTypeParameterBounds) {
             val duplicatedTypeParameters =
@@ -139,8 +135,8 @@ internal class DefaultMethodItem(
                     oldParam to
                         DefaultTypeParameterItem(
                             modifiers = oldParam.modifiers,
-                            name = oldParam.name(),
-                            isReified = oldParam.isReified(),
+                            name = oldParam.name,
+                            isReified = oldParam.isReified,
                         )
                 }
             val reboundTypeParameters = duplicatedTypeParameters.toMap()
@@ -162,7 +158,7 @@ internal class DefaultMethodItem(
                 }
             for ((oldParam, newParam) in duplicatedTypeParameters) {
                 newParam.bounds =
-                    oldParam.typeBounds().map { bound ->
+                    oldParam.typeBounds.map { bound ->
                         // Fall back to the erased bound (e.g. when a class type parameter is
                         // substituted with an array type, which is not a valid BoundsTypeItem) so
                         // out-of-scope class type variables never leak into the duplicated method.
@@ -214,7 +210,7 @@ internal class DefaultMethodItem(
                 targetLanguages = targetLanguages,
                 modifiers = modifiers,
                 documentationFactory = documentation.duplicatingFactory(),
-                name = name(),
+                name = name,
                 containingClass = targetContainingClass,
                 typeParameterList = duplicatedTypeParameterList,
                 returnType = typeConverter(returnType),
@@ -228,9 +224,9 @@ internal class DefaultMethodItem(
                 isKotlinProperty = isKotlinProperty,
             )
 
-        duplicate.inheritedFrom = containingClass()
+        duplicate.inheritedFromItem = this
 
-        if (duplicate.modifiers.isDefault() && !duplicate.containingClass().isInterface()) {
+        if (duplicate.modifiers.isDefault && !duplicate.containingClass.isInterface) {
             duplicate.mutateModifiers { setDefault(false) }
         }
 
@@ -251,32 +247,13 @@ internal class DefaultMethodItem(
             return emptyList()
         }
 
-        // TODO(b/321216636): Remove this awful hack.
-        // For some reason `psiMethod.findSuperMethods()` would return an empty list for this
-        // specific method. That is incorrect as it clearly overrides a method in `DrawScope` in the
-        // same package. However, it is unclear what makes this method distinct from any other
-        // method including overloaded methods in the same class that also override methods
-        // in`DrawScope`. Returning a correct non-empty list for that method results in the method
-        // being removed from an API signature file even though the super method is abstract and
-        // this is concrete. That is because AndroidX does not yet set
-        // `add-additional-overrides=yes`. When it does then this hack can be removed.
-        if (
-            containingClass().qualifiedName() ==
-                "androidx.compose.ui.graphics.drawscope.CanvasDrawScope" &&
-                name() == "drawImage" &&
-                toString() ==
-                    "method androidx.compose.ui.graphics.drawscope.CanvasDrawScope.drawImage(androidx.compose.ui.graphics.ImageBitmap, long, long, long, long, float, androidx.compose.ui.graphics.drawscope.DrawStyle, androidx.compose.ui.graphics.ColorFilter, int)"
-        ) {
-            return emptyList()
-        }
-
         // Ideally, the search for super methods would start from this method's ClassItem.
         // Unfortunately, due to legacy reasons for methods that were inherited from another
         // ClassItem it is necessary to start the search from the original ClassItem. That is
         // because the psi model's implementation behaved this way and the code that is built of top
         // of superMethods, like the code to determine if overriding methods should be elided from
         // the API signature file relied on that behavior.
-        val startingClass = inheritedFrom ?: containingClass()
+        val startingClass = inheritedFrom ?: containingClass
         val visited = hashSetOf(startingClass)
         return buildSet { appendSuperMethods(this, startingClass, visited) }.toList()
     }
@@ -297,7 +274,7 @@ internal class DefaultMethodItem(
         visited: MutableSet<ClassItem>,
     ) {
         // Method from SuperClass or its ancestors
-        cls.superClass()?.let { superClass ->
+        cls.superClass?.let { superClass ->
             if (visited.add(superClass)) {
                 // Search for a matching method in the super class.
                 val superMethod = superClass.findMethod(this)
@@ -332,7 +309,7 @@ internal class DefaultMethodItem(
         cls: ClassItem,
         visited: MutableSet<ClassItem>,
     ) {
-        for (itf in cls.interfaceTypes()) {
+        for (itf in cls.interfaceTypes) {
             val itfClass = itf.resolveClass(codebase) ?: continue
             if (!visited.add(itfClass)) continue
 
@@ -354,4 +331,4 @@ internal class DefaultMethodItem(
  *
  * Private and static methods cannot be overridden.
  */
-private fun MethodItem.isOverrideable(): Boolean = !modifiers.isPrivate() && !modifiers.isStatic()
+private fun MethodItem.isOverrideable(): Boolean = !modifiers.isPrivate && !modifiers.isStatic

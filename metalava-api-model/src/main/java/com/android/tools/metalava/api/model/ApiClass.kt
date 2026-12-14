@@ -16,19 +16,32 @@
 
 package com.android.tools.metalava.api.model
 
-/** Read-only view of an API class, interface, enum, annotation, record, or typealias. */
-interface ApiClass : ApiItem {
+/**
+ * Read-only view of an API class, interface, enum, annotation, or record.
+ *
+ * Although this interface exposes no mutators, a single [ApiClass] instance (and its members,
+ * types, and annotations) is **not** safe for concurrent multi-threaded reads due to internal lazy
+ * initialization and caching. Confine each instance to a single thread at a time (or synchronize
+ * externally), and use safe publication when transferring an instance between threads. Distinct
+ * streamed [ApiClass] instances returned by
+ * [com.android.tools.metalava.api.signature.SignatureReader] may be processed independently on
+ * separate worker threads.
+ */
+interface ApiClass : ApiItem, ApiClassHeader, ApiTypeParameterOwner {
+    override val packageName: String
+        get() = containingPackage.qualifiedName
+
     /** Fully qualified name including package and enclosing classes (e.g. `"foo.Outer.Inner"`). */
-    val qualifiedName: String
+    override val qualifiedName: String
 
     /** Unqualified simple name of this class (e.g. `"Inner"`). */
     val simpleName: String
 
     /** Package-relative name including any enclosing classes (e.g. `"Outer.Inner"`). */
-    val fullName: String
+    override val fullName: String
 
     /** Declaration kind of this type. */
-    val kind: ApiClassKind
+    override val kind: ApiClassKind
 
     /** Declared or implicit superclass type, or `null` for `java.lang.Object` and interfaces. */
     val superClassType: ApiClassType?
@@ -39,6 +52,9 @@ interface ApiClass : ApiItem {
     /** Directly implemented or extended interface types. */
     val interfaceTypes: List<ApiClassType>
 
+    /** Subclasses or subinterfaces permitted to extend or implement this sealed type. */
+    val permitTypes: List<ApiClassType>
+
     /** Constructors declared on this class. */
     val constructors: List<ApiConstructor>
 
@@ -47,6 +63,9 @@ interface ApiClass : ApiItem {
 
     /** Fields and enum constants declared on this class. */
     val fields: List<ApiField>
+
+    /** Kotlin properties declared on this class. */
+    val properties: List<ApiProperty>
 
     /** Whether this class declares one or more generic type parameters. */
     // Kotlin forbids @get:JvmName on abstract interface properties.

@@ -33,6 +33,7 @@ Flag Report:
                                              1. The qualified flag name.
                                              2. Either "known" or "unknown".
                                              3. Either "kept", "finalized", reverted"
+
                                              (required)
     """
         .trimIndent()

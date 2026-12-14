@@ -19,13 +19,14 @@ package com.android.tools.metalava.cli.common
 import com.android.tools.metalava.PROGRAM_NAME
 import com.android.tools.metalava.config.IssuesConfig
 import com.android.tools.metalava.reporter.Baseline
+import com.android.tools.metalava.reporter.DefaultReportFormatter
 import com.android.tools.metalava.reporter.DefaultReporter
 import com.android.tools.metalava.reporter.ERROR_WHEN_NEW_SUFFIX
 import com.android.tools.metalava.reporter.IssueConfiguration
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.Severity
 import com.android.tools.metalava.trace
-import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.parameters.options.default
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.multiple
@@ -49,6 +50,7 @@ const val ARG_WARNINGS_AS_ERRORS = "--warnings-as-errors"
 const val ARG_TREAT_AS_ERROR = "--treat-as-error"
 
 const val ARG_REPORT_EVEN_IF_SUPPRESSED = "--report-even-if-suppressed"
+const val ARG_ISSUE_DOC_URL_TEMPLATE = "--issue-doc-url-template"
 
 /** The name of the group, can be used in help text to refer to the options in this group. */
 const val REPORTING_OPTIONS_GROUP = "Issue Reporting"
@@ -68,15 +70,20 @@ class IssueReportingOptions() :
     ) {
 
     /**
-     * The internal [IssueConfiguration] that is configured by these options. This is updated as
-     * each option is processed. When [compute] is called, its state is reset to process a new set
-     * of options.
+     * Ordered severity directives buffered during Clikt option parsing and resolved against an
+     * [IssueRegistry] when [compute] is called. Reset on every call to [compute].
      */
-    private var internalIssueConfiguration = IssueConfiguration()
+    private var pendingDirectives = mutableListOf<SeverityDirective>()
+
+    /**
+     * Severity remapping recorded by `--warnings-as-errors` or `--treat-as-error` and applied when
+     * [compute] is called. Reset on every call to [compute].
+     */
+    private var pendingSeverityMap = emptyMap<Severity, Severity>()
 
     init {
-        // Create a Clikt option for handling the issue options and updating them as a side effect.
-        // This needs to be a single option for handling all the issue options in one go because the
+        // Create a Clikt option for handling the issue options and buffering them in order. This
+        // needs to be a single option for handling all the issue options in one go because the
         // order of processing them matters and Clikt will collate all the values for all the
         // options together before processing them so something like this would never work if they
         // were treated as separate options.
@@ -106,10 +113,10 @@ class IssueReportingOptions() :
                         // it into ["id1", "id2"]
                         val values = optionValue.split(",")
 
-                        // Update the configuration immediately
+                        // Buffer the directive in parse order for resolution in compute().
                         for (value in values) {
                             val trimmed = value.trim()
-                            label.setAspectForId(internalIssueConfiguration, trimmed)
+                            pendingDirectives.add(SeverityDirective(label, trimmed))
                         }
                     }
                 }
@@ -133,7 +140,7 @@ class IssueReportingOptions() :
             .flag()
             .validate { value ->
                 if (value) {
-                    internalIssueConfiguration.severityMap =
+                    pendingSeverityMap =
                         mapOf(
                             Severity.WARNING to Severity.ERROR,
                             Severity.WARNING_ERROR_WHEN_NEW to Severity.ERROR,
@@ -156,7 +163,7 @@ class IssueReportingOptions() :
             .validate { list ->
                 if (list.isNotEmpty()) {
                     val severityToError = list.associateBy({ it }) { Severity.ERROR }
-                    internalIssueConfiguration.severityMap = severityToError
+                    pendingSeverityMap = severityToError
                 }
             }
 
@@ -185,38 +192,79 @@ class IssueReportingOptions() :
             .default(0)
 
     /**
-     * Returns a [ComputedIssueReportingOptions] instance based on the current state of the options.
+     * Optional URL template containing `{issue}` used to append ` (see <url>)` to each reported
+     * diagnostic.
+     */
+    val issueDocUrlTemplate by
+        option(
+                ARG_ISSUE_DOC_URL_TEMPLATE,
+                metavar = "<url-template>",
+                help =
+                    """
+                        Optional URL template containing `${DefaultReportFormatter.ISSUE_PLACEHOLDER}`
+                        to append a documentation link `(see <url>)` to each reported diagnostic
+                        (for example, `https://example.com/issues/{issue}.md`). When omitted, no
+                        documentation link is appended.
+                    """
+                        .trimIndent(),
+            )
+            .validate { template ->
+                DefaultReportFormatter.validateIssueDocUrlTemplateError(template)?.let(::fail)
+            }
+
+    /**
+     * Returns a [ComputedIssueReportingOptions] instance by resolving buffered severity directives
+     * and [issuesConfig] against [issueRegistry].
      */
     fun compute(
         commonOptions: CommonOptions = CommonOptions(),
         issuesConfig: IssuesConfig? = null,
+        issueRegistry: IssueRegistry = IssueRegistry.default,
     ): ComputedIssueReportingOptions {
-        // Use the current state of the [internalIssueConfiguration] for these computed options, and
-        // reset the [internalIssueConfiguration] for the next set of options.
-        val currentIssueConfiguration = internalIssueConfiguration
-        internalIssueConfiguration = IssueConfiguration()
+        // Snapshot and reset buffered state before resolving directives so a failed compute()
+        // cannot leak stale options into a subsequent invocation.
+        val directives = pendingDirectives
+        pendingDirectives = mutableListOf()
+        val severityMap = pendingSeverityMap
+        pendingSeverityMap = emptyMap()
+
+        val issueConfiguration = IssueConfiguration()
+        for (directive in directives) {
+            directive.label.setAspectForId(issueConfiguration, issueRegistry, directive.id)
+        }
+        issueConfiguration.severityMap = severityMap
+
         return ComputedIssueReportingOptions(
             issuesConfig,
-            currentIssueConfiguration,
+            issueConfiguration,
+            issueRegistry,
             { reportEvenIfSuppressedFile },
-            commonOptions.terminal
+            commonOptions.terminal,
+            issueDocUrlTemplate,
         )
     }
 }
 
 /**
- * Configure a [DefaultReporter] from [issueReportingOptions], optional [issuesConfig], and optional
- * [baselineOptionsMixin], run [action] with it, write saved reports in a `finally` block, and
- * repeat errors and throw a [MetalavaCliException] with exit code `-1` if any errors were reported.
+ * Configure a [DefaultReporter] from [issueReportingOptions], optional [issuesConfig], optional
+ * [baselineOptionsMixin], and [issueRegistry], run [action] with it, write saved reports in a
+ * `finally` block, and repeat errors and throw a [MetalavaCliException] with exit code `-1` if any
+ * errors were reported.
  */
-fun CliktCommand.runWithReporter(
+fun CoreCliktCommand.runWithReporter(
     issueReportingOptions: IssueReportingOptions,
     issuesConfig: IssuesConfig? = null,
     baselineOptionsMixin: BaselineOptionsMixin? = null,
+    issueRegistry: IssueRegistry = IssueRegistry.default,
     action: (DefaultReporter) -> Unit,
 ) {
     // Configure the issue reporter from CLI options and any <issues> elements in config files.
-    val computedIssueReportingOptions = issueReportingOptions.compute(commonOptions, issuesConfig)
+    val computedIssueReportingOptions =
+        issueReportingOptions.compute(
+            commonOptions = commonOptions,
+            issuesConfig = issuesConfig,
+            issueRegistry = issueRegistry,
+        )
     val issueConfiguration = computedIssueReportingOptions.issueConfiguration
     val baseline =
         baselineOptionsMixin?.computeBaseline(
@@ -227,6 +275,7 @@ fun CliktCommand.runWithReporter(
                     deleteEmptyBaselines = false,
                     sourcePath = emptyList(),
                     rootFolder = executionEnvironment.reporterEnvironment.rootFolder,
+                    issueRegistry = issueRegistry,
                 ),
         )
 
@@ -292,14 +341,17 @@ internal constructor(
      * from [issuesConfig].
      */
     val issueConfiguration: IssueConfiguration,
+    /** The [IssueRegistry] used to resolve issue and category identifiers for these options. */
+    val issueRegistry: IssueRegistry,
     reportEvenIfSuppressedFile: () -> File?,
     terminal: Terminal,
+    private val issueDocUrlTemplate: String? = null,
 ) {
     init {
         issuesConfig?.let { issuesConfig ->
             for (issueConfig in issuesConfig.issues) {
                 val issue =
-                    Issues.findIssueById(issueConfig.name)
+                    issueRegistry.findIssueById(issueConfig.name)
                         // Ignore unknown issues.
                         ?: continue
 
@@ -317,11 +369,18 @@ internal constructor(
             val reportEvenIfSuppressedWriter = reportEvenIfSuppressedFile()?.printWriter()
 
             DefaultReporter.Config(
-                outputReportFormatter = TerminalReportFormatter.forTerminal(terminal),
+                outputReportFormatter =
+                    TerminalReportFormatter.forTerminal(terminal, issueDocUrlTemplate),
                 reportEvenIfSuppressedWriter = reportEvenIfSuppressedWriter,
             )
         }
 }
+
+/** A single severity option directive buffered during Clikt parsing. */
+private data class SeverityDirective(
+    val label: ConfigLabel,
+    val id: String,
+)
 
 /** The different configurable aspects of [IssueConfiguration]. */
 private enum class ConfigurableAspect {
@@ -329,12 +388,13 @@ private enum class ConfigurableAspect {
     ISSUE {
         override fun setAspectSeverityForId(
             configuration: IssueConfiguration,
+            issueRegistry: IssueRegistry,
             optionName: String,
             severity: Severity,
-            id: String
+            id: String,
         ) {
             val issue =
-                Issues.findIssueById(id) ?: cliError("Unknown issue id: '$optionName' '$id'")
+                issueRegistry.findIssueById(id) ?: cliError("Unknown issue id: '$optionName' '$id'")
 
             configuration.setSeverity(issue, severity)
         }
@@ -343,12 +403,16 @@ private enum class ConfigurableAspect {
     CATEGORY {
         override fun setAspectSeverityForId(
             configuration: IssueConfiguration,
+            issueRegistry: IssueRegistry,
             optionName: String,
             severity: Severity,
-            id: String
+            id: String,
         ) {
             try {
-                val issues = Issues.findCategoryById(id).let { Issues.findIssuesByCategory(it) }
+                val issues =
+                    issueRegistry.findCategoryById(id).let {
+                        issueRegistry.findIssuesByCategory(it)
+                    }
 
                 issues.forEach { configuration.setSeverity(it, severity) }
             } catch (e: Exception) {
@@ -357,12 +421,13 @@ private enum class ConfigurableAspect {
         }
     };
 
-    /** Configure the [IssueConfiguration] appropriately. */
+    /** Configure the [IssueConfiguration] appropriately using [issueRegistry]. */
     abstract fun setAspectSeverityForId(
         configuration: IssueConfiguration,
+        issueRegistry: IssueRegistry,
         optionName: String,
         severity: Severity,
-        id: String
+        id: String,
     )
 }
 
@@ -389,7 +454,8 @@ private enum class ConfigLabel(
             latter behavior relies on infrastructure that handles checking changes to the code
             detecting the ${ERROR_WHEN_NEW_SUFFIX.trim()} text in the output and preventing the
             change from being made.
-        """,
+        """
+            .trimIndent(),
     ),
     WARNING(
         ARG_WARNING,
@@ -428,8 +494,12 @@ private enum class ConfigLabel(
         "Hide/skip all issues in the given category.",
     );
 
-    /** Configure the aspect identified by [id] into the [configuration]. */
-    fun setAspectForId(configuration: IssueConfiguration, id: String) {
-        aspect.setAspectSeverityForId(configuration, optionName, severity, id)
+    /** Configure the aspect identified by [id] into [configuration] using [issueRegistry]. */
+    fun setAspectForId(
+        configuration: IssueConfiguration,
+        issueRegistry: IssueRegistry,
+        id: String,
+    ) {
+        aspect.setAspectSeverityForId(configuration, issueRegistry, optionName, severity, id)
     }
 }

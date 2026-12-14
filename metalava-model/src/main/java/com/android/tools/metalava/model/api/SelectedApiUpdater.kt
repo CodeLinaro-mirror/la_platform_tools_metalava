@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.api
 
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.BaseTypeVisitor
 import com.android.tools.metalava.model.ClassItem
@@ -28,6 +29,7 @@ import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.MemberItem
 import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TypeParameterItem
@@ -41,7 +43,6 @@ import com.android.tools.metalava.model.api.surface.ApiVariantSet
 import com.android.tools.metalava.model.api.surface.ApiVariantType
 import com.android.tools.metalava.model.findAnnotation
 import com.android.tools.metalava.reporter.FileLocation
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -55,8 +56,9 @@ class SelectedApiUpdater(
     /** The [ApiSurfaces] with which this will associate [SelectableItem]s */
     internal val apiSurfaces = apiSurfaceSelector.apiSurfaces
 
-    /** Whether to include additional overrides when matching method signatures. */
-    internal val addAdditionalOverrides = apiSurfaceSelector.addAdditionalOverrides
+    /** Controls which additional overrides are retained when matching method signatures. */
+    internal val addAdditionalOverrides: AdditionalOverrides =
+        apiSurfaceSelector.addAdditionalOverrides
 
     /**
      * The default set of variants that are used on unannotated items.
@@ -81,7 +83,8 @@ class SelectedApiUpdater(
             ?: apiSurfaces.all.first().defaultVariantSet
 
     /** Only check for hidden show annotations if it is not suppressed. */
-    private val checkHiddenShowAnnotations = !reporter.isSuppressed(Issues.HIDDEN_SHOW_ANNOTATION)
+    private val checkHiddenShowAnnotations =
+        !reporter.isSuppressed(ModelIssues.HIDDEN_SHOW_ANNOTATION)
 
     /** Check whether this [SelectableItem] has an `@hide` doc tag. */
     private val SelectableItem.hasHideDocTag: Boolean
@@ -95,9 +98,9 @@ class SelectedApiUpdater(
         lazy(LazyThreadSafetyMode.NONE) { previouslyReleasedCodebaseProvider() }
 
     /**
-     * Outer `@FlaggedApi` [AnnotationItem]s that have already had [Issues.INVALID_FLAG_NESTING]
-     * reported on them, avoiding duplicate diagnostics when the same enclosing annotation is
-     * inherited by multiple nested classes.
+     * Outer `@FlaggedApi` [AnnotationItem]s that have already had
+     * [ModelIssues.INVALID_FLAG_NESTING] reported on them, avoiding duplicate diagnostics when the
+     * same enclosing annotation is inherited by multiple nested classes.
      */
     private val reportedOuterFlagAnnotations: MutableSet<AnnotationItem> =
         Collections.newSetFromMap(IdentityHashMap())
@@ -196,7 +199,7 @@ class SelectedApiUpdater(
         var flaggedApiAnnotation: AnnotationItem? = null
 
         // Iterate over the annotations, checking to see if any match the surface rules.
-        val annotations = item.modifiers.annotations()
+        val annotations = item.modifiers.annotations
         for (annotationItem in annotations) {
             // Ignore any annotation that does not match.
             annotationItem.surfaceData?.let { surfaceData ->
@@ -349,7 +352,7 @@ class SelectedApiUpdater(
                     enclosingApiVariants
                 } else if (
                     item is ClassItem &&
-                        item.containingClass() == null &&
+                        item.containingClass == null &&
                         item.origin == ClassOrigin.CLASS_PATH
                 ) {
                     classPathDefaultVariantSet
@@ -426,9 +429,7 @@ class SelectedApiUpdater(
         if (!revert && dependentTypeParamApis.any { it.revert }) {
             revert = true
         } else if (!revert && !effectivelyRemoved && !previouslyReleasedForRemoval) {
-            if (
-                flaggedApiAnnotation == null && item.containingClass()?.isMarkedForRevert() == true
-            ) {
+            if (flaggedApiAnnotation == null && item.containingClass?.isMarkedForRevert() == true) {
                 revert = true
             } else if (item is MethodItem) {
                 // If any of a method's effective super methods are part of an unstable API that
@@ -658,7 +659,7 @@ class SelectedApiUpdater(
      * removed.
      */
     private fun reportOverlappingSurfaces(item: SelectableItem) {
-        val annotations = item.modifiers.annotations()
+        val annotations = item.modifiers.annotations
 
         // Map from matched surface to matched annotations.
         val surfaceToAnnotations =
@@ -692,7 +693,7 @@ class SelectedApiUpdater(
             // the annotation.
             for (annotationItem in annotations) {
                 reporter.report(
-                    Issues.OVERLAPPING_API_SURFACES,
+                    ModelIssues.OVERLAPPING_API_SURFACES,
                     item,
                     "Remove $annotationItem from ${item.describe()} as it is superseded by $narrowestAnnotation",
                     annotationItem.fileLocation,
@@ -718,14 +719,13 @@ class SelectedApiUpdater(
             // flag this warning if the developer explicitly included a `@hide` tag.
             item.documentation?.hasBlockTagOfType("hide") == true
         ) {
-            item.modifiers
-                .annotations()
+            item.modifiers.annotations
                 // Find the first show annotation.
                 .firstOrNull(AnnotationItem::isShowAnnotation)
                 ?.let { annotation ->
                     val annotationName = annotation.qualifiedName
                     reporter.report(
-                        Issues.HIDDEN_SHOW_ANNOTATION,
+                        ModelIssues.HIDDEN_SHOW_ANNOTATION,
                         item,
                         "@$annotationName APIs must not be marked @hide: ${item.describe()}"
                     )
@@ -741,7 +741,7 @@ class SelectedApiUpdater(
         // Temporarily ignore PropertyItems to match previous behavior.
         if (item is PropertyItem) return
 
-        val parentClass = item.containingClass() ?: return
+        val parentClass = item.containingClass ?: return
 
         // If the parent is not explicitly hidden then everything is fine.
         if (!parent.explicitlyHidden) {
@@ -757,7 +757,7 @@ class SelectedApiUpdater(
             }
             ?.let { violatingAnnotation ->
                 reporter.report(
-                    Issues.SHOWING_MEMBER_IN_HIDDEN_CLASS,
+                    ModelIssues.SHOWING_MEMBER_IN_HIDDEN_CLASS,
                     item,
                     "Attempting to unhide ${item.describe()}, but surrounding ${parentClass.describe()} is " +
                         "hidden and should also be annotated with $violatingAnnotation"
@@ -812,7 +812,7 @@ class SelectedApiUpdater(
      *
      * If [annotation]'s [ApiFlagAction] is more permanent than the effective bound from
      * `parent.maxValidFlagAction` and [dependentTypeParamApis], reports
-     * [Issues.INVALID_FLAG_NESTING] on any unreported enclosing conflicting `@FlaggedApi`
+     * [ModelIssues.INVALID_FLAG_NESTING] on any unreported enclosing conflicting `@FlaggedApi`
      * annotations as well as on [annotation].
      *
      * @param selectedApi the [SourceSelectedApi] for the item being checked.
@@ -899,7 +899,7 @@ class SelectedApiUpdater(
                 annotation.fileLocation
             }
         reporter.report(
-            Issues.INVALID_FLAG_NESTING,
+            ModelIssues.INVALID_FLAG_NESTING,
             item,
             "@FlaggedApi flag ${apiFlag.qualifiedName} is ${action.stateDescription} but is contained by a flag in a conflicting state",
             reportLocation,
@@ -912,19 +912,19 @@ class SelectedApiUpdater(
      * rather than addition.
      */
     private fun inheritedNonRemovalFlaggedApi(item: SelectableItem): AnnotationItem? {
-        var enclosing = item.containingClass()
+        var enclosing = item.containingClass
         while (enclosing != null) {
             val enclosingApi = enclosing.selectedApi as? SourceSelectedApi<*>
             if (
                 enclosingApi != null && !enclosingApi.removed && !enclosingApi.hasRemovedAnnotation
             ) {
                 val annotation =
-                    enclosing.modifiers.annotations().firstOrNull {
+                    enclosing.modifiers.annotations.firstOrNull {
                         it.qualifiedName == ANDROID_FLAGGED_API && it.apiFlag != null
                     }
                 if (annotation != null) return annotation
             }
-            enclosing = enclosing.containingClass()
+            enclosing = enclosing.containingClass
         }
         return null
     }
@@ -948,8 +948,8 @@ class SelectedApiUpdater(
             if (cls.typeParameterList.isEmpty()) {
                 emptySet()
             } else {
-                val oldNames = oldClass.typeParameterList.mapTo(HashSet()) { it.name() }
-                cls.typeParameterList.filterTo(HashSet()) { it.name() !in oldNames }
+                val oldNames = oldClass.typeParameterList.mapTo(HashSet()) { it.name }
+                cls.typeParameterList.filterTo(HashSet()) { it.name !in oldNames }
             }
         if (added.isNotEmpty() || arityChanged) {
             if (added.isNotEmpty()) {
@@ -1000,13 +1000,13 @@ class SelectedApiUpdater(
         // enclosing non-static classes.
         if (
             item is ClassItem &&
-                item.isClass() &&
-                !item.modifiers.isStatic() &&
+                item.isClass &&
+                !item.modifiers.isStatic &&
                 !selectedApi.wasPreviouslyReleased()
         ) {
             var cls: ClassItem = item
             var anc: SourceSelectedApi<*> = parent
-            while (cls.isClass() && !cls.modifiers.isStatic() && anc is ClassSourceSelectedApi) {
+            while (cls.isClass && !cls.modifiers.isStatic && anc is ClassSourceSelectedApi) {
                 if (anc.newlyAddedTypeParameters.isNotEmpty()) {
                     result += anc
                 }
@@ -1045,14 +1045,14 @@ class SelectedApiUpdater(
         val enclosingNonStaticClassNames =
             when {
                 item is ClassItem -> {
-                    if (item.isClass() && !item.modifiers.isStatic()) {
+                    if (item.isClass && !item.modifiers.isStatic) {
                         buildSet {
-                            var current = item.containingClass()
+                            var current = item.containingClass
                             while (current != null) {
-                                add(current.qualifiedName())
+                                add(current.qualifiedName)
                                 current =
-                                    if (current.isClass() && !current.modifiers.isStatic()) {
-                                        current.containingClass()
+                                    if (current.isClass && !current.modifiers.isStatic) {
+                                        current.containingClass
                                     } else {
                                         null
                                     }
@@ -1062,14 +1062,14 @@ class SelectedApiUpdater(
                         emptySet()
                     }
                 }
-                item is MemberItem && !item.modifiers.isStatic() -> {
+                item is MemberItem && !item.modifiers.isStatic -> {
                     buildSet {
-                        var current: ClassItem? = item.containingClass()
+                        var current: ClassItem? = item.containingClass
                         while (current != null) {
-                            add(current.qualifiedName())
+                            add(current.qualifiedName)
                             current =
-                                if (current.isClass() && !current.modifiers.isStatic()) {
-                                    current.containingClass()
+                                if (current.isClass && !current.modifiers.isStatic) {
+                                    current.containingClass
                                 } else {
                                     null
                                 }
@@ -1089,10 +1089,10 @@ class SelectedApiUpdater(
                 ): Boolean {
                     if (prevCodebase == null) return false
                     val cls = classType.resolveClass(codebase) ?: return false
-                    return cls.containingClass() != null &&
-                        cls.isClass() &&
-                        !cls.modifiers.isStatic() &&
-                        prevCodebase.findClass(cls.qualifiedName()) != null
+                    return cls.containingClass != null &&
+                        cls.isClass &&
+                        !cls.modifiers.isStatic &&
+                        prevCodebase.findClass(cls.qualifiedName) != null
                 }
 
                 /**
@@ -1105,7 +1105,7 @@ class SelectedApiUpdater(
                     if (classType.arguments.isEmpty()) return
                     val anc =
                         enclosingWithChangedTypeParams.firstOrNull {
-                            it.item.qualifiedName() == classType.qualifiedName
+                            it.item.qualifiedName == classType.qualifiedName
                         } ?: return
                     if (
                         anc.previousTypeParameterCount >= 0 &&
@@ -1134,7 +1134,7 @@ class SelectedApiUpdater(
                 private fun visitImplicitOuterClassType(outer: ClassTypeItem) {
                     val anc =
                         enclosingWithChangedTypeParams.firstOrNull {
-                            it.item.qualifiedName() == outer.qualifiedName
+                            it.item.qualifiedName == outer.qualifiedName
                         }
                     if (
                         anc != null &&
@@ -1153,7 +1153,7 @@ class SelectedApiUpdater(
                                     // `<T> void f(Box<T>.Inner x)` is also treated as implicit
                                     // until type-parameter owner identity is preserved in the
                                     // underlying models.
-                                    arg is VariableTypeItem && arg.name == typeParams[index].name()
+                                    arg is VariableTypeItem && arg.name == typeParams[index].name
                                 }
                         if (!isImplicitOwnTypeParams) {
                             recordArityChangedEnclosingReference(outer)
@@ -1181,22 +1181,20 @@ class SelectedApiUpdater(
                     val cls = classType.resolveClass(codebase)
                     val isNonStaticInner =
                         cls != null &&
-                            cls.containingClass() != null &&
-                            cls.isClass() &&
-                            !cls.modifiers.isStatic()
+                            cls.containingClass != null &&
+                            cls.isClass &&
+                            !cls.modifiers.isStatic
                     val isPreviouslyReleased =
-                        isNonStaticInner && prevCodebase?.findClass(cls.qualifiedName()) != null
+                        isNonStaticInner && prevCodebase?.findClass(cls.qualifiedName) != null
                     if (isNonStaticInner && !isPreviouslyReleased) {
                         // A newly added non-static inner class captures its enclosing non-static
                         // classes' type parameters even when a model (e.g. PSI) omits the implicit
                         // outer type arguments on unqualified references to that inner class.
                         var cur: ClassItem = cls
-                        while (cur.isClass() && !cur.modifiers.isStatic()) {
-                            val enclosing = cur.containingClass() ?: break
+                        while (cur.isClass && !cur.modifiers.isStatic) {
+                            val enclosing = cur.containingClass ?: break
                             enclosingWithChangedTypeParams
-                                .firstOrNull {
-                                    it.item.qualifiedName() == enclosing.qualifiedName()
-                                }
+                                .firstOrNull { it.item.qualifiedName == enclosing.qualifiedName }
                                 ?.let { referenced += it.newlyAddedTypeParameters }
                             cur = enclosing
                         }
@@ -1217,12 +1215,12 @@ class SelectedApiUpdater(
         when (item) {
             is ClassItem -> {
                 for (tp in item.typeParameterList) {
-                    for (bound in tp.typeBounds()) {
+                    for (bound in tp.typeBounds) {
                         bound.accept(visitor)
                     }
                 }
-                item.superClassType()?.accept(visitor)
-                for (itf in item.interfaceTypes()) {
+                item.superClassType?.accept(visitor)
+                for (itf in item.interfaceTypes) {
                     itf.accept(visitor)
                 }
                 if (item.classKind == ClassKind.TYPEALIAS) {
@@ -1236,44 +1234,44 @@ class SelectedApiUpdater(
             }
             is ConstructorItem -> {
                 for (tp in item.typeParameterList) {
-                    for (bound in tp.typeBounds()) {
+                    for (bound in tp.typeBounds) {
                         bound.accept(visitor)
                     }
                 }
-                for (param in item.parameters()) {
-                    param.type().accept(visitor)
+                for (param in item.parameters) {
+                    param.type.accept(visitor)
                 }
-                for (throwsType in item.throwsTypes()) {
+                for (throwsType in item.throwsTypes) {
                     throwsType.accept(visitor)
                 }
             }
             is MethodItem -> {
                 for (tp in item.typeParameterList) {
-                    for (bound in tp.typeBounds()) {
+                    for (bound in tp.typeBounds) {
                         bound.accept(visitor)
                     }
                 }
-                item.returnType().accept(visitor)
-                for (param in item.parameters()) {
-                    param.type().accept(visitor)
+                item.returnType.accept(visitor)
+                for (param in item.parameters) {
+                    param.type.accept(visitor)
                 }
-                for (throwsType in item.throwsTypes()) {
+                for (throwsType in item.throwsTypes) {
                     throwsType.accept(visitor)
                 }
             }
             is FieldItem -> {
-                item.type().accept(visitor)
+                item.type.accept(visitor)
             }
             is PropertyItem -> {
                 for (tp in item.typeParameterList) {
-                    for (bound in tp.typeBounds()) {
+                    for (bound in tp.typeBounds) {
                         bound.accept(visitor)
                     }
                 }
-                item.type().accept(visitor)
+                item.type.accept(visitor)
                 item.receiver?.accept(visitor)
                 for (param in item.contextParameters) {
-                    param.type().accept(visitor)
+                    param.type.accept(visitor)
                 }
             }
         }
@@ -1281,9 +1279,9 @@ class SelectedApiUpdater(
     }
 
     /**
-     * Report [Issues.INVALID_FLAG_NESTING] on this [SourceSelectedApi] and any enclosing ancestors
-     * whose applicable `@FlaggedApi` annotation has a less permanent action than [nestedAction], if
-     * not already reported.
+     * Report [ModelIssues.INVALID_FLAG_NESTING] on this [SourceSelectedApi] and any enclosing
+     * ancestors whose applicable `@FlaggedApi` annotation has a less permanent action than
+     * [nestedAction], if not already reported.
      */
     private fun SourceSelectedApi<*>.reportConflictingOuterFlags(
         nestedAction: ApiFlagAction,
@@ -1303,7 +1301,7 @@ class SelectedApiUpdater(
             flaggedApiAnnotation = null
             if (reportedOuterFlagAnnotations.add(annotation)) {
                 reporter.report(
-                    Issues.INVALID_FLAG_NESTING,
+                    ModelIssues.INVALID_FLAG_NESTING,
                     item,
                     "@FlaggedApi flag ${apiFlag.qualifiedName} is ${apiFlag.action.stateDescription} but contains flags in a conflicting state",
                     annotation.fileLocation,
@@ -1326,7 +1324,7 @@ class SelectedApiUpdater(
     /**
      * Check whether [item] has a revert target in [previouslyReleasedCodebase] (either declared
      * directly or inherited from a previously released ancestor), without reporting
-     * [Issues.NO_PREVIOUSLY_RELEASED_API] when no previously released API was provided.
+     * [ModelIssues.NO_PREVIOUSLY_RELEASED_API] when no previously released API was provided.
      */
     internal fun hasRevertItem(item: SelectableItem): Boolean =
         previouslyReleasedCodebase?.let { findRevertItemInCodebase(it, item) != null } == true
@@ -1345,7 +1343,7 @@ class SelectedApiUpdater(
             previouslyReleasedCodebase.let { codebase ->
                 if (codebase == null) {
                     reporter.report(
-                        Issues.NO_PREVIOUSLY_RELEASED_API,
+                        ModelIssues.NO_PREVIOUSLY_RELEASED_API,
                         item,
                         "Cannot revert $item (or any other API item) as no previously released API has been provided"
                     )
@@ -1368,7 +1366,7 @@ class SelectedApiUpdater(
             }
 
             val correspondingClass =
-                item.containingClass().findCorrespondingItemIn(codebase) ?: return null
+                item.containingClass.findCorrespondingItemIn(codebase) ?: return null
 
             // Prefer a method declared directly on the corresponding class in the previously
             // released API.
@@ -1378,7 +1376,7 @@ class SelectedApiUpdater(
 
             // Static and private methods do not override ancestor methods, so if no direct match
             // exists on the corresponding class there is no ancestor method to revert to.
-            if (item.modifiers.isStatic() || item.modifiers.isPrivate()) {
+            if (item.modifiers.isStatic || item.modifiers.isPrivate) {
                 return null
             }
 
@@ -1413,9 +1411,9 @@ class SelectedApiUpdater(
             }
 
             if (
-                duplicated.modifiers.isAbstract() &&
-                    !correspondingClass.modifiers.isAbstract() &&
-                    !correspondingClass.isInterface()
+                duplicated.modifiers.isAbstract &&
+                    !correspondingClass.modifiers.isAbstract &&
+                    !correspondingClass.isInterface
             ) {
                 duplicated.mutateModifiers { setAbstract(false) }
             }
@@ -1441,21 +1439,21 @@ class SelectedApiUpdater(
             // Per JLS 8.4.3.3, if any superclass declares an API-visible `final` method matching
             // `template`, `startingClass` cannot override it even if a higher ancestor or interface
             // also declares a non-final matching method.
-            var superClass = startingClass.superClass()
+            var superClass = startingClass.superClass
             val visitedSuperClasses = HashSet<ClassItem>()
             while (superClass != null && visitedSuperClasses.add(superClass)) {
                 if (
-                    superClass.methods().any {
-                        !it.modifiers.isStatic() &&
-                            !it.modifiers.isPrivate() &&
-                            it.modifiers.isFinal() &&
+                    superClass.methods.any {
+                        !it.modifiers.isStatic &&
+                            !it.modifiers.isPrivate &&
+                            it.modifiers.isFinal &&
                             it.selectedApi.itemApiVariants.isNotEmpty() &&
                             it.matches(template)
                     }
                 ) {
                     return null
                 }
-                superClass = superClass.superClass()
+                superClass = superClass.superClass
             }
 
             val templateDesc = template.internalDesc()
@@ -1465,11 +1463,11 @@ class SelectedApiUpdater(
             fun search(cls: ClassItem): MethodItem? {
                 if (!visited.add(cls)) return null
                 if (cls !== startingClass) {
-                    for (candidate in cls.methods()) {
+                    for (candidate in cls.methods) {
                         if (
-                            !candidate.modifiers.isStatic() &&
-                                !candidate.modifiers.isPrivate() &&
-                                !candidate.modifiers.isFinal() &&
+                            !candidate.modifiers.isStatic &&
+                                !candidate.modifiers.isPrivate &&
+                                !candidate.modifiers.isFinal &&
                                 candidate.modifiers.hasApiVisibility() &&
                                 candidate.selectedApi.itemApiVariants.isNotEmpty() &&
                                 candidate.matches(template)
@@ -1494,12 +1492,12 @@ class SelectedApiUpdater(
                         }
                     }
                 }
-                cls.superClass()?.let { superCls ->
+                cls.superClass?.let { superCls ->
                     search(superCls)?.let {
                         return it
                     }
                 }
-                for (itf in cls.interfaceTypes()) {
+                for (itf in cls.interfaceTypes) {
                     val itfClass = itf.resolveClass(cls.codebase) ?: continue
                     search(itfClass)?.let {
                         return it
@@ -1520,8 +1518,8 @@ class SelectedApiUpdater(
             candidate: MethodItem,
             current: MethodItem,
         ): Boolean {
-            val candidateReturn = candidate.returnType()
-            val currentReturn = current.returnType()
+            val candidateReturn = candidate.returnType
+            val currentReturn = current.returnType
             if (currentReturn.isJavaLangObject() && !candidateReturn.isJavaLangObject()) {
                 return true
             }
@@ -1531,13 +1529,13 @@ class SelectedApiUpdater(
             val currentClass =
                 (currentReturn.asErasedType() as? ClassTypeItem)?.resolveClass(codebase)
                     ?: return false
-            return candidateClass.qualifiedName() != currentClass.qualifiedName() &&
-                candidateClass.extendsOrImplements(currentClass.qualifiedName())
+            return candidateClass.qualifiedName != currentClass.qualifiedName &&
+                candidateClass.extendsOrImplements(currentClass.qualifiedName)
         }
     }
 }
 
-/** Description of this [ApiFlagAction] for use in [Issues.INVALID_FLAG_NESTING] messages. */
+/** Description of this [ApiFlagAction] for use in [ModelIssues.INVALID_FLAG_NESTING] messages. */
 private val ApiFlagAction.stateDescription: String
     get() =
         when (this) {
@@ -1552,6 +1550,6 @@ private val ApiFlagAction.stateDescription: String
  */
 private fun SelectableItem.isAidlClassThatShouldBeHidden(): Boolean =
     this is ClassItem &&
-        simpleName().startsWith("I") &&
+        simpleName.startsWith("I") &&
         origin == ClassOrigin.CLASS_PATH &&
-        interfaceTypes().any { it.qualifiedName == "android.os.IInterface" }
+        interfaceTypes.any { it.qualifiedName == "android.os.IInterface" }

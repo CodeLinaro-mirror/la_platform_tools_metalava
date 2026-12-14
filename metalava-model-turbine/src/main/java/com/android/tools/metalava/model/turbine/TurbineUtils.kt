@@ -26,6 +26,7 @@ import com.google.turbine.binder.sym.ClassSymbol
 import com.google.turbine.model.Const
 import com.google.turbine.model.Const.Kind
 import com.google.turbine.model.Const.Value
+import com.google.turbine.model.TurbineJavadoc
 import com.google.turbine.tree.Tree
 import com.google.turbine.tree.Tree.CompUnit
 import com.google.turbine.tree.Tree.Ident
@@ -93,8 +94,15 @@ internal fun TurbineGlobalContext.itemDocumentationFactoryForDecl(
             else -> error("Should never be called")
         } ?: return NO_SOURCE_COMMENT_FACTORY
 
+    val allowMarkdownComments = supportsMarkdownDocComments
+    if (!allowMarkdownComments && turbineJavadoc.kind() == TurbineJavadoc.Kind.MARKDOWN) {
+        return NO_SOURCE_COMMENT_FACTORY
+    }
     return ItemDocumentationFactory { item ->
-        createSourceItemDocumentation(item, TurbineSourceComment(item, turbineJavadoc))
+        createSourceItemDocumentation(
+            item,
+            TurbineSourceComment(item, turbineJavadoc, allowMarkdownComments),
+        )
     }
 }
 

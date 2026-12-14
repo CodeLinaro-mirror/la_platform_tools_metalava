@@ -109,8 +109,8 @@ class CommonInvalidSourcesTest : BaseModelTest() {
                     additionalClassPath = listOf(subJar.createFile(temporaryFolder.newFolder())),
                 ),
         ) {
-            val field = codebase.assertClass("test.pkg.Test").fields().single()
-            assertEquals("dep.Holder.Inner", field.type().toTypeString())
+            val field = codebase.assertClass("test.pkg.Test").fields.single()
+            assertEquals("dep.Holder.Inner", field.type.toTypeString())
         }
     }
 }

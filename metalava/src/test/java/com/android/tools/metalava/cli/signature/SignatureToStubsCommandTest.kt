@@ -40,10 +40,10 @@ Usage: metalava signature-to-stubs [options] <files>...
 
 Options:
   --api-path <paths>                         One or more signature files (separated by `${File.pathSeparator}`) defining APIs that may be
-                                             referenced by the <files> signature files but for which stubs should not be
-                                             generated.
+                                             referenced by the `<files>` signature files but for which stubs should not
+                                             be generated.
   --api-surface <surface>                    The API surface currently being generated. Must correspond to an
-                                             <api-surface> element in a --config-file.
+                                             `<api-surface>` element in a --config-file.
   --force-convert-to-warning-nullability-annotations <package1:-package2:...>
                                              On every API declared in a class referenced by the given filter, makes
                                              nullability issues appear to callers as warnings rather than errors by

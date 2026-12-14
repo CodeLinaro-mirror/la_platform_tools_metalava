@@ -290,10 +290,10 @@ internal class DefaultClassItem(
      */
     private fun updateFullNameAndClearCachedType() {
         ensureNotFrozen()
-        fullName = containingClass?.let { "${it.fullName()}.$simpleName" } ?: simpleName
+        fullName = containingClass?.let { "${it.fullName}.$simpleName" } ?: simpleName
         cachedType = null
         if (mutableConstructors.isNotEmpty()) {
-            val updatedType = type()
+            val updatedType = type
             for (constructor in mutableConstructors) {
                 constructor.setType(updatedType)
             }
@@ -406,7 +406,7 @@ internal class DefaultClassItem(
                 }
             }
 
-            fullName = containingClass?.let { "${it.fullName()}.$simpleName" } ?: simpleName
+            fullName = containingClass?.let { "${it.fullName}.$simpleName" } ?: simpleName
         } else {
             // The fullName needs to be initialized to something so initializing it to something
             // invalid will ensure it is not accidentally used.
@@ -415,11 +415,8 @@ internal class DefaultClassItem(
     }
 
     /** If [source] is not set and this is a nested class then try the containing class. */
-    override fun sourceFile() = source ?: containingClass?.sourceFile()
-
-    override fun containingPackage(): PackageItem = containingPackage
-
-    override fun containingClass() = containingClass
+    override val sourceFile: SourceFile?
+        get() = source ?: containingClass?.sourceFile
 
     private lateinit var sealedClassSubclasses: List<ClassItem>
 
@@ -431,7 +428,7 @@ internal class DefaultClassItem(
         }
         if (!::sealedClassSubclasses.isInitialized) {
             sealedClassSubclasses =
-                if (modifiers.isSealed()) {
+                if (modifiers.isSealed) {
                     // Use the permitTypes list for actual sealed classes.
                     permitTypes.mapNotNull { codebase.findClass(it.qualifiedName) }
                 } else {
@@ -440,8 +437,8 @@ internal class DefaultClassItem(
                     containingPackage
                         .allClasses()
                         .filter { cls ->
-                            cls.superClassType()?.qualifiedName == qualifiedName ||
-                                cls.interfaceTypes().any { it.qualifiedName == qualifiedName }
+                            cls.superClassType?.qualifiedName == qualifiedName ||
+                                cls.interfaceTypes.any { it.qualifiedName == qualifiedName }
                         }
                         .toList()
                 }
@@ -449,19 +446,11 @@ internal class DefaultClassItem(
         return sealedClassSubclasses
     }
 
-    override fun qualifiedName() = qualifiedName
-
-    override fun simpleName() = simpleName
-
-    override fun fullName() = fullName
-
-    override fun hasTypeVariables(): Boolean = typeParameterList.isNotEmpty()
-
     /** Must only be used by [type] to cache its result. */
     private var cachedType: ClassTypeItem? = null
 
-    override fun type(): ClassTypeItem =
-        cachedType ?: TypeItem.createClassTypeForClassItem(this).also { cachedType = it }
+    override val type: ClassTypeItem
+        get() = cachedType ?: TypeItem.createClassTypeForClassItem(this).also { cachedType = it }
 
     override var frozen = false
         private set
@@ -469,7 +458,7 @@ internal class DefaultClassItem(
     override fun freeze() {
         if (frozen) return
         frozen = true
-        superClass()?.freeze()
+        superClass?.freeze()
         for (interfaceType in interfaceTypes) {
             interfaceType.resolveClass(codebase)?.freeze()
         }
@@ -496,14 +485,10 @@ internal class DefaultClassItem(
         super.mutateModifiers(mutator)
     }
 
-    override fun superClassType(): ClassTypeItem? = superClassType
-
     override fun setSuperClassType(superClassType: ClassTypeItem?) {
         ensureNotFrozen()
         this.superClassType = superClassType
     }
-
-    override fun interfaceTypes(): List<ClassTypeItem> = interfaceTypes
 
     override fun setInterfaceTypes(interfaceTypes: List<ClassTypeItem>) {
         ensureNotFrozen()
@@ -524,15 +509,15 @@ internal class DefaultClassItem(
     /** Compute the value for [ClassItem.allInterfaces]. */
     private fun computeAllInterfaces() = buildList {
         // Add self as interface if applicable
-        if (isInterface()) {
+        if (isInterface) {
             add(this@DefaultClassItem)
         }
 
         // Add all the interfaces of super class
-        superClass()?.let { superClass -> superClass.allInterfaces().forEach { add(it) } }
+        superClass?.let { superClass -> superClass.allInterfaces().forEach { add(it) } }
 
         // Add all the interfaces of direct interfaces
-        interfaceTypes().forEach { interfaceType ->
+        interfaceTypes.forEach { interfaceType ->
             val itf = interfaceType.resolveClass(codebase)
             itf?.allInterfaces()?.forEach { add(it) }
         }
@@ -567,10 +552,11 @@ internal class DefaultClassItem(
     /** The mutable list of [ConstructorItem] that backs [constructors]. */
     private val mutableConstructors = mutableListOf<ConstructorItem>()
 
-    override fun constructors(): List<ConstructorItem> {
-        ensureInitialized(ClassMemberMask.CONSTRUCTORS)
-        return mutableConstructors
-    }
+    override val constructors: List<ConstructorItem>
+        get() {
+            ensureInitialized(ClassMemberMask.CONSTRUCTORS)
+            return mutableConstructors
+        }
 
     override fun addConstructor(constructor: ConstructorItem) {
         ensureNotFrozen()
@@ -612,10 +598,11 @@ internal class DefaultClassItem(
     /** The mutable list of [MethodItem] that backs [methods]. */
     private val mutableMethods = mutableListOf<MethodItem>()
 
-    override fun methods(): List<MethodItem> {
-        ensureInitialized(ClassMemberMask.METHODS)
-        return mutableMethods
-    }
+    override val methods: List<MethodItem>
+        get() {
+            ensureInitialized(ClassMemberMask.METHODS)
+            return mutableMethods
+        }
 
     override fun addMethod(method: MethodItem) {
         ensureNotFrozen()
@@ -644,18 +631,20 @@ internal class DefaultClassItem(
         replaceOrAddItem(field, mutableFields)
     }
 
-    override fun fields(): List<FieldItem> {
-        ensureInitialized(ClassMemberMask.FIELDS)
-        return mutableFields
-    }
+    override val fields: List<FieldItem>
+        get() {
+            ensureInitialized(ClassMemberMask.FIELDS)
+            return mutableFields
+        }
 
     /** The mutable list of [PropertyItem] that backs [properties]. */
     private val mutableProperties = mutableListOf<PropertyItem>()
 
-    override fun properties(): List<PropertyItem> {
-        ensureInitialized(ClassMemberMask.PROPERTIES)
-        return mutableProperties
-    }
+    override val properties: List<PropertyItem>
+        get() {
+            ensureInitialized(ClassMemberMask.PROPERTIES)
+            return mutableProperties
+        }
 
     override fun addProperty(property: PropertyItem) {
         ensureNotFrozen()
@@ -689,7 +678,8 @@ internal class DefaultClassItem(
             return cachedRecordComponents
         }
 
-    override fun nestedClasses(): List<ClassItem> = mutableNestedClasses
+    override val nestedClasses: List<ClassItem>
+        get() = mutableNestedClasses
 
     /** Add a nested class to this class. */
     private fun addNestedClass(classItem: ClassItem) {
@@ -743,7 +733,7 @@ internal class DefaultClassItem(
     }
 
     override val containingScope: ReferencableNameScope?
-        get() = containingClass() ?: sourceFile() ?: containingPackage()
+        get() = containingClass ?: sourceFile ?: containingPackage
 
     override fun resolveReferencableItemBySimpleName(
         simpleName: String,
@@ -755,11 +745,11 @@ internal class DefaultClassItem(
         // for the first simple name in a qualified name, otherwise it would treat something like
         // java.util.Map.Map.Map.Map as if it was `java.util.Map`.
         nameClassification.findClass {
-            if (isFirstSimpleName && simpleName == simpleName()) this else null
+            if (isFirstSimpleName && simpleName == this.simpleName) this else null
         }
             // Then check type parameters, which are only in scope for unqualified names.
             ?: nameClassification.findTypeParameter {
-                if (isFirstSimpleName) typeParameterList.find { it.name() == simpleName } else null
+                if (isFirstSimpleName) typeParameterList.find { it.name == simpleName } else null
             }
             // Then, check to see if it is a field of this class.
             ?: nameClassification.findField { findField(simpleName) }
@@ -773,7 +763,7 @@ internal class DefaultClassItem(
             }
             // Then, check to see if it matches a nested class and if it does then return that.
             ?: nameClassification.findClass {
-                mutableNestedClasses.find { it.simpleName() == simpleName }
+                mutableNestedClasses.find { it.simpleName == simpleName }
             }
             // Finally, search inherited members in super classes and super interfaces, falling back
             // to implicit public instance methods of java.lang.Object when superClass() is null.
@@ -792,20 +782,20 @@ internal class DefaultClassItem(
      */
     private fun resolveImplicitObjectMethod(simpleName: String): ReferencableMethodSet? {
         if (
-            superClass() != null ||
+            superClass != null ||
                 isJavaLangObject() ||
                 classKind == ClassKind.TYPEALIAS ||
                 isFileFacade
         ) {
             return null
         }
-        val publicInstanceOnly = isInterface() || isAnnotationType()
+        val publicInstanceOnly = isInterface || isAnnotationType
         val objectClass = codebase.resolveClass(JAVA_LANG_OBJECT) ?: return null
         val matches =
-            objectClass.methods().any { method ->
-                method.name() == simpleName &&
+            objectClass.methods.any { method ->
+                method.name == simpleName &&
                     (!publicInstanceOnly ||
-                        (method.modifiers.isPublic() && !method.modifiers.isStatic()))
+                        (method.modifiers.isPublic && !method.modifiers.isStatic))
             }
         return if (matches) ReferencableMethodSet(objectClass, simpleName) else null
     }
@@ -848,11 +838,11 @@ private fun ClassItem.resolveInheritedMemberBySimpleName(
     simpleName: String,
     nameClassification: NameClassification,
 ): ReferencableItem? {
-    superClass()?.resolveDirectOrInheritedMember(simpleName, nameClassification)?.let {
+    superClass?.resolveDirectOrInheritedMember(simpleName, nameClassification)?.let {
         return it
     }
 
-    return interfaceTypes().firstNotNullOfOrNull {
+    return interfaceTypes.firstNotNullOfOrNull {
         it.resolveClass(codebase)?.resolveDirectOrInheritedMember(simpleName, nameClassification)
     }
 }
@@ -873,10 +863,10 @@ private fun ClassItem.resolveDirectOrInheritedMember(
             findCallableSet(
                 simpleName,
                 includeConstructors = false,
-                includeStatic = !isInterface() && !isAnnotationType(),
+                includeStatic = !isInterface && !isAnnotationType,
             )
         }
-        ?: nameClassification.findClass { nestedClasses().find { it.simpleName() == simpleName } }
+        ?: nameClassification.findClass { nestedClasses.find { it.simpleName == simpleName } }
         ?: resolveInheritedMemberBySimpleName(simpleName, nameClassification)
 
 /**
@@ -901,13 +891,13 @@ internal fun ClassItem.findCallableSet(
     includeConstructors: Boolean,
     includeStatic: Boolean = true,
 ): ReferencableCallableItem? =
-    if (includeConstructors && name == simpleName()) {
-        if (constructors().isEmpty()) {
+    if (includeConstructors && name == simpleName) {
+        if (constructors.isEmpty()) {
             null
         } else {
             this
         }
-    } else if (methods().any { it.name() == name && (includeStatic || !it.modifiers.isStatic()) }) {
+    } else if (methods.any { it.name == name && (includeStatic || !it.modifiers.isStatic) }) {
         ReferencableMethodSet(this, name)
     } else {
         null

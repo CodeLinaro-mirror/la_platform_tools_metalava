@@ -19,11 +19,11 @@ package com.android.tools.metalava.cli.common
 import com.android.tools.metalava.DOT_JAVA
 import com.android.tools.metalava.FN_FRAMEWORK_LIBRARY
 import com.android.tools.metalava.model.ModelOptions
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.source.DEFAULT_JAVA_LANGUAGE_LEVEL
 import com.android.tools.metalava.model.source.DEFAULT_KOTLIN_LANGUAGE_LEVEL
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.source.SourceModelProvider
 import com.github.ajalt.clikt.parameters.options.convert
 import com.github.ajalt.clikt.parameters.options.default

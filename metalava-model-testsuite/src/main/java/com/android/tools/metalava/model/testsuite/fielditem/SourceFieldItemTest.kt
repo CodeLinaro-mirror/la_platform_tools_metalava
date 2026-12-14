@@ -59,7 +59,7 @@ class SourceFieldItemTest : BaseModelTest() {
                     Double.POSITIVE_INFINITY,
                     61184.toChar(),
                 )
-            assertEquals(fieldValues, classItem.fields().map { it.constantValue?.asAny() })
+            assertEquals(fieldValues, classItem.fields.map { it.constantValue?.asAny() })
         }
     }
 
@@ -258,8 +258,8 @@ class SourceFieldItemTest : BaseModelTest() {
             val duplicateField = fieldItem.duplicate(targetClassItem)
 
             assertEquals(
-                fieldItem.modifiers.getVisibilityLevel(),
-                duplicateField.modifiers.getVisibilityLevel(),
+                fieldItem.modifiers.visibilityLevel,
+                duplicateField.modifiers.visibilityLevel,
                 message = "duplicated visibilityLevel"
             )
             assertEquals(
@@ -267,7 +267,7 @@ class SourceFieldItemTest : BaseModelTest() {
                 fieldItem.modifiers.equivalentTo(fieldItem, duplicateField.modifiers),
                 message = "duplicated modifiers"
             )
-            assertEquals(fieldItem.type(), duplicateField.type(), message = "duplicated types")
+            assertEquals(fieldItem.type, duplicateField.type, message = "duplicated types")
             assertEquals(
                 fieldItem.constantValue,
                 duplicateField.constantValue,

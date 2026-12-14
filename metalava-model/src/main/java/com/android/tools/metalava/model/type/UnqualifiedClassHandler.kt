@@ -16,7 +16,7 @@
 
 package com.android.tools.metalava.model.type
 
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.model.ModelIssues
 
 /**
  * Responsible for handling an unqualified class name in a string representation of a type being
@@ -73,7 +73,7 @@ interface UnqualifiedClassHandler {
             } else {
                 if (reportAsError) {
                     errorReporter.report(
-                        Issues.UNQUALIFIED_TYPE_ERROR,
+                        ModelIssues.UNQUALIFIED_TYPE_ERROR,
                         "Unqualified type '$unqualifiedName' is not in 'java.lang' and is not a type parameter in scope",
                         charOffset,
                     )

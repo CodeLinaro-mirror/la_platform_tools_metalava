@@ -158,10 +158,6 @@ abstract class AbstractBasicReporter(
         location: FileLocation,
         maximumSeverity: Severity,
     ): Boolean {
-        if (excludedIssues.contains(id)) {
-            return false
-        }
-
         if (isSuppressed(id, reportable, message)) {
             return false
         }
@@ -177,6 +173,12 @@ abstract class AbstractBasicReporter(
             )
         return handleReport(report)
     }
+
+    override fun isSuppressed(
+        id: Issues.Issue,
+        reportable: Reportable?,
+        message: String?,
+    ): Boolean = excludedIssues.contains(id) || super.isSuppressed(id, reportable, message)
 
     /** Format [this] as a single-line string suitable for output or comparison in tests. */
     protected fun Report.format(): String = buildString {

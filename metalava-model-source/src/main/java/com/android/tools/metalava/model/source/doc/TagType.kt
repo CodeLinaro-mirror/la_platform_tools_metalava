@@ -17,9 +17,9 @@
 package com.android.tools.metalava.model.source.doc
 
 import com.android.tools.metalava.model.InvalidReferencableItem
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.javadoc.JavadocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.LocationSpecificReporter
 
@@ -314,21 +314,21 @@ internal object TagTypes {
         // Special surface doc tags.
         registerDefaultTagType("hide", TagTypeForm.BLOCK) { tagTypeName ->
             TagTypeError(
-                Issues.DEPRECATED_SURFACE_DOC_TAG,
+                SourceModelIssues.DEPRECATED_SURFACE_DOC_TAG,
                 "Use of '@$tagTypeName' to affect the API surface is deprecated",
             )
         }
 
         registerDefaultTagType("removed", TagTypeForm.BLOCK) { tagTypeName ->
             TagTypeError(
-                Issues.DEPRECATED_SURFACE_DOC_TAG,
+                SourceModelIssues.DEPRECATED_SURFACE_DOC_TAG,
                 "Use of '@$tagTypeName' to affect the API surface is deprecated",
             )
         }
 
         registerDefaultTagType("doconly", TagTypeForm.BLOCK) { tagTypeName ->
             TagTypeError(
-                Issues.UNSUPPORTED_DOC_TAG,
+                SourceModelIssues.UNSUPPORTED_DOC_TAG,
                 "Use of '@$tagTypeName' is no longer supported, use an <api-surfaces>/<doc-only> configured annotation",
             )
         }
@@ -337,7 +337,7 @@ internal object TagTypes {
 
 /** Report the information encapsulated within this [InvalidReferencableItem] to [reporter]. */
 internal fun InvalidReferencableItem.reportIssue(reporter: LocationSpecificReporter) {
-    reporter.report(Issues.UNRESOLVED_LINK, message)
+    reporter.report(SourceModelIssues.UNRESOLVED_LINK, message)
 }
 
 /**

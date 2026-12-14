@@ -17,7 +17,7 @@
 package com.android.tools.metalava.cli.common
 
 import com.android.tools.metalava.reporter.Baseline
-import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.ParameterHolder
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
 import com.github.ajalt.clikt.parameters.options.option
@@ -26,13 +26,13 @@ import java.io.File
 /**
  * Manages options needed to create a [Baseline] object.
  *
- * Ideally, this would just be a plain [OptionGroup] that is added to a [CliktCommand] or another
- * [OptionGroup] that needs a [Baseline]. Unfortunately, Clikt does not support [OptionGroup]s
- * inside of [OptionGroup]s so instead this just adds the options to the [containingParameterHolder]
- * (which can be either a [CliktCommand] or an [OptionGroup]).
+ * Ideally, this would just be a plain [OptionGroup] that is added to a [CoreCliktCommand] or
+ * another [OptionGroup] that needs a [Baseline]. Unfortunately, Clikt does not support
+ * [OptionGroup]s inside of [OptionGroup]s so instead this just adds the options to the
+ * [containingParameterHolder] (which can be either a [CoreCliktCommand] or an [OptionGroup]).
  *
- * @param containingParameterHolder the [ParameterHolder] (e.g. [CliktCommand] or [OptionGroup]) to
- *   which this will add options.
+ * @param containingParameterHolder the [ParameterHolder] (e.g. [CoreCliktCommand] or [OptionGroup])
+ *   to which this will add options.
  */
 class BaselineOptionsMixin(
     containingParameterHolder: ParameterHolder,

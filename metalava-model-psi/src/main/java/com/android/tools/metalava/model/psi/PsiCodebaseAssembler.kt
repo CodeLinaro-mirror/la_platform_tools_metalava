@@ -24,7 +24,6 @@ import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.JAVA_PACKAGE_INFO
 import com.android.tools.metalava.model.MethodItem
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.TypeItem
@@ -33,10 +32,11 @@ import com.android.tools.metalava.model.item.DefaultCodebase
 import com.android.tools.metalava.model.item.DefaultItemFactory
 import com.android.tools.metalava.model.mapIfNotSameNotNull
 import com.android.tools.metalava.model.psi.kotlin.KaCodebaseAssembler
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.source.SourceCodebaseAssembler
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.SourcePackageInfo
 import com.android.tools.metalava.model.source.SourceSet
-import com.android.tools.metalava.reporter.Issues
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.StandardFileSystems
 import com.intellij.psi.JavaPsiFacade
@@ -65,7 +65,8 @@ import org.jetbrains.uast.UastFacade
 
 internal class PsiCodebaseAssembler(
     private val uastEnvironment: UastEnvironment,
-    codebaseFactory: (PsiCodebaseAssembler) -> PsiBasedCodebase
+    override val supportsMarkdownDocComments: Boolean,
+    codebaseFactory: (PsiCodebaseAssembler) -> PsiBasedCodebase,
 ) : SourceCodebaseAssembler(), PsiGlobalContext {
 
     override val psiCodebase = codebaseFactory(this)
@@ -408,7 +409,7 @@ internal class PsiCodebaseAssembler(
     fun correctIncorrectlyAppliedAnnotations() {
         for (pkg in codebase.getPackages().packages) {
             if (!pkg.emit) continue
-            for (classItem in pkg.topLevelClasses()) {
+            for (classItem in pkg.topLevelClasses) {
                 correctIncorrectlyAppliedAnnotations(classItem)
             }
         }
@@ -425,14 +426,14 @@ internal class PsiCodebaseAssembler(
         // applied annotations.
         if (classItem.sourceLanguage != SourceLanguage.KOTLIN) {
             // Iterate over all the methods in the class.
-            for (methodItem in classItem.methods()) {
+            for (methodItem in classItem.methods) {
                 if (!methodItem.modifiers.hasApiVisibility()) continue
 
                 // Ignore methods that have no type parameters.
                 if (methodItem.typeParameterList.isEmpty()) continue
 
                 // Get the return type.
-                val returnType = methodItem.returnType()
+                val returnType = methodItem.returnType
 
                 // Add any declaration annotations in the closest part of the return type to method
                 // item and remove any non-type use annotations. The closest part of the return type
@@ -447,7 +448,7 @@ internal class PsiCodebaseAssembler(
             }
         }
 
-        for (nestedClass in classItem.nestedClasses()) {
+        for (nestedClass in classItem.nestedClasses) {
             correctIncorrectlyAppliedAnnotations(nestedClass)
         }
     }
@@ -476,7 +477,7 @@ internal class PsiCodebaseAssembler(
                         // If the annotation should be copied to the item, and it does not already
                         // exist in its annotations then add it to them.
                         if (shouldCopyTypeAnnotationToMethodItem(annotation)) {
-                            val itemAnnotations = item.modifiers.annotations()
+                            val itemAnnotations = item.modifiers.annotations
                             if (annotation !in itemAnnotations) {
                                 item.mutateModifiers { mutateAnnotations { add(annotation) } }
                             }
@@ -624,7 +625,7 @@ internal class PsiCodebaseAssembler(
                         super.visitImportStatement(element)
                         if (element.resolve() == null) {
                             reporter.report(
-                                Issues.UNRESOLVED_IMPORT,
+                                SourceModelIssues.UNRESOLVED_IMPORT,
                                 element,
                                 "Unresolved import: `${element.qualifiedName}`"
                             )
@@ -651,7 +652,7 @@ internal class PsiCodebaseAssembler(
                 override fun visitErrorElement(element: PsiErrorElement) {
                     super.visitErrorElement(element)
                     reporter.report(
-                        Issues.INVALID_SYNTAX,
+                        SourceModelIssues.INVALID_SYNTAX,
                         element,
                         "Syntax error: `${element.errorDescription}`"
                     )

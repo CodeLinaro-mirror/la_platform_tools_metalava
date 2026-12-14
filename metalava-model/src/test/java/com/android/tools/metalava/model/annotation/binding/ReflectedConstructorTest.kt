@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.annotation.binding
 
+import com.android.tools.metalava.api.model.binding.ApiBindingConstructor
 import java.lang.reflect.InvocationTargetException
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -65,7 +66,7 @@ class ReflectedConstructorTest {
     }
 
     data class AnnotatedJvmOverloads
-    @BindingConstructor
+    @ApiBindingConstructor
     @JvmOverloads
     constructor(
         val first: Int = 1,
@@ -73,7 +74,7 @@ class ReflectedConstructorTest {
     )
 
     data class AnnotatedAllDefaultedWithSecondary
-    @BindingConstructor
+    @ApiBindingConstructor
     constructor(
         val first: Int = 1,
         val second: String = "a",
@@ -85,7 +86,7 @@ class ReflectedConstructorTest {
 
     @JvmInline value class InlineString(val value: String)
 
-    data class PrimaryWithSecondaryValueClass @BindingConstructor constructor(val a: String) {
+    data class PrimaryWithSecondaryValueClass @ApiBindingConstructor constructor(val a: String) {
         @Suppress("unused") constructor(a: String, v: InlineInt) : this("$a:${v.value}")
     }
 
@@ -220,7 +221,7 @@ class ReflectedConstructorTest {
     }
 
     @Test
-    fun `Test BindingConstructor on JvmOverloads and all-defaulted primary ignores generated overloads`() {
+    fun `Test ApiBindingConstructor on JvmOverloads and all-defaulted primary ignores generated overloads`() {
         val unset = Any()
 
         val jvmOverloads = ReflectedConstructor.of(AnnotatedJvmOverloads::class.java)
@@ -359,6 +360,29 @@ class ReflectedConstructorTest {
                 usedDefaultMasks = false,
             )
         )
+    }
+
+    @Suppress("unused")
+    class ApiAnnotatedSecondary(val combined: String) {
+        @ApiBindingConstructor constructor(a: String, b: Int) : this("$a:$b")
+    }
+
+    @Suppress("unused")
+    class MultipleApiAnnotatedConstructors @ApiBindingConstructor constructor(val a: String) {
+        @ApiBindingConstructor constructor(a: String, b: Int) : this("$a:$b")
+    }
+
+    @Test
+    fun `Test ApiBindingConstructor selects constructor and rejects multiple`() {
+        val reflected = ReflectedConstructor.of(ApiAnnotatedSecondary::class.java)
+        val instance = reflected.newInstance(arrayOf("x", 7), null, Any())
+        assertEquals("x:7", instance.combined)
+
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                ReflectedConstructor.of(MultipleApiAnnotatedConstructors::class.java)
+            }
+        assertTrue(exception.message!!.contains("please annotate only one"))
     }
 
     @Test

@@ -89,7 +89,7 @@ private constructor(
             val typeParameterScope =
                 when (item) {
                     is CallableItem -> TypeParameterScope.from(item)
-                    is MemberItem -> TypeParameterScope.from(item.containingClass())
+                    is MemberItem -> TypeParameterScope.from(item.containingClass)
                     is ClassItem -> TypeParameterScope.from(item)
                     else -> TypeParameterScope.empty
                 }

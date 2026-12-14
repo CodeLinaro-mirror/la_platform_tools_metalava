@@ -18,9 +18,13 @@ package com.android.tools.metalava.model.source.doc
 
 import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.parser.TokenStream
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.javadoc.ExprBuilder
 import com.android.tools.metalava.model.source.javadoc.TokenIssueReporter
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.model.source.markdown.MarkdownCommentLexer
+import com.android.tools.metalava.model.source.markdown.MarkdownContentSupplier
+import com.android.tools.metalava.model.source.markdown.NormalizedMarkdownText
+import com.android.tools.metalava.model.source.markdown.computeRawLineLeadingIndent
 import kotlin.text.isWhitespace
 
 /**
@@ -43,17 +47,29 @@ private constructor(
     /** Full source text containing the documentation comment. */
     private val text: String,
 
-    /** Coarse token stream produced by [DocCommentLexer] for the comment body. */
+    /**
+     * Coarse token stream produced by [DocCommentLexer] or [MarkdownCommentLexer] for the comment
+     * body.
+     */
     private val tokenStream: TokenStream,
 
     /** Reporter for documentation issues found while parsing block tags and descriptions. */
     private val reporter: DocumentationIssueReporter,
+
+    /** Format of the documentation comment being parsed (traditional Javadoc or Markdown). */
+    private val format: DocCommentFormat = DocCommentFormat.JAVADOC,
+
+    /** Precomputed JEP 467 incidental leading whitespace count when [format] is `MARKDOWN`. */
+    private val markdownStripIndent: Int = 0,
 ) {
     /**
      * Active [DocCommentContext] at the current parse position, updated inside active `@if`
      * branches via [withScopedContext].
      */
     private var currentContext: DocCommentContext = context
+
+    /** Nesting depth of enclosing conditional `@if { ... }` / `else { ... }` branches. */
+    private var blockIfDepth: Int = 0
 
     /** Backing field for [tokenIssueReporter], allocated only if an `@if` tag or error occurs. */
     private var _tokenIssueReporter: TokenIssueReporter? = null
@@ -101,6 +117,7 @@ private constructor(
             description,
             blockTagSections.toList(),
             noComment = false,
+            format = format,
         )
     }
 
@@ -119,7 +136,7 @@ private constructor(
                 val token = tokenStream.consume()
                 tokenIssueReporter.report(
                     token,
-                    Issues.INVALID_JAVADOC,
+                    SourceModelIssues.INVALID_JAVADOC,
                     "unexpected '${token.text(text)}' in block tag section",
                 )
             }
@@ -134,9 +151,9 @@ private constructor(
         blockTagSections: MutableList<BlockTagSection>,
         active: Boolean,
     ) {
-        // Skip BLOCK_TAG_START ('@' or ':@'); DocCommentLexer always pairs it with an immediately
+        // Skip BLOCK_TAG_START ('@' or ':@'); the lexer always pairs it with an immediately
         // following BLOCK_TAG_NAME token.
-        tokenStream.consume()
+        val startToken = tokenStream.consume()
 
         val nameToken = tokenStream.consume()
         val tagTypeName = nameToken.text(text)
@@ -155,7 +172,9 @@ private constructor(
                 } else {
                     currentContext
                 }
-            val blockTagDescription = consumeDescriptionSupplier(sectionContext)
+            val blockTagStartOffset = if (blockIfDepth > 0) startToken.startOffset else -1
+            val blockTagDescription =
+                consumeDescriptionSupplier(sectionContext, blockTagStartOffset)
             addBlockTagSection(
                 blockTagSections,
                 sectionContext,
@@ -178,11 +197,15 @@ private constructor(
         val ifStartToken = tokenStream.consume()
 
         if (tokenStream.peekType() != DocCommentTokenType.PAREN_OPEN) {
-            tokenIssueReporter.report(ifStartToken, Issues.INVALID_IF_TAG, "missing <expr>")
+            tokenIssueReporter.report(
+                ifStartToken,
+                SourceModelIssues.INVALID_IF_TAG,
+                "missing <expr>"
+            )
             val token = tokenStream.peek()
             tokenIssueReporter.report(
                 token,
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "expected '(', found '${token.text(text)}'",
             )
 
@@ -210,7 +233,7 @@ private constructor(
             val token = tokenStream.peek()
             tokenIssueReporter.report(
                 token,
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "expected ')', found '${token.text(text)}'",
             )
         }
@@ -221,7 +244,7 @@ private constructor(
             val token = tokenStream.peek()
             tokenIssueReporter.report(
                 token,
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "expected '{', found '${token.text(text)}'",
             )
             if (tokenStream.peekType() == DocCommentTokenType.BRACE_CLOSE) {
@@ -244,7 +267,7 @@ private constructor(
                 val token = tokenStream.peek()
                 tokenIssueReporter.report(
                     token,
-                    Issues.INVALID_JAVADOC,
+                    SourceModelIssues.INVALID_JAVADOC,
                     "expected '{' after 'else', found '${token.text(text)}'",
                 )
                 if (tokenStream.peekType() == DocCommentTokenType.BRACE_CLOSE) {
@@ -272,11 +295,16 @@ private constructor(
         blockTagSections: MutableList<BlockTagSection>,
         active: Boolean,
     ) {
-        while (
-            tokenStream.peekType() != DocCommentTokenType.EOF &&
-                tokenStream.peekType() != DocCommentTokenType.BRACE_CLOSE
-        ) {
-            parseBlockTagElement(blockTagSections, active)
+        blockIfDepth++
+        try {
+            while (
+                tokenStream.peekType() != DocCommentTokenType.EOF &&
+                    tokenStream.peekType() != DocCommentTokenType.BRACE_CLOSE
+            ) {
+                parseBlockTagElement(blockTagSections, active)
+            }
+        } finally {
+            blockIfDepth--
         }
         tokenIssueReporter.expect(
             tokenStream,
@@ -296,19 +324,30 @@ private constructor(
         val blockTagType = TagTypes.tagTypeOf(tagTypeName)
         if (!blockTagType.form.supportsBlockTag) {
             reporter.report(
-                Issues.INVALID_TAG_FORM,
+                SourceModelIssues.INVALID_TAG_FORM,
                 "Cannot use '$tagTypeName' as a block tag",
                 position,
             )
         }
 
-        blockTagType.errorProvider?.let { errorProvider ->
-            errorProvider(tagTypeName).let { error ->
-                reporter.report(
-                    error.issue,
-                    error.message,
-                    position,
-                )
+        if (
+            format == DocCommentFormat.MARKDOWN &&
+                (tagTypeName == "hide" || tagTypeName == "removed")
+        ) {
+            reporter.report(
+                SourceModelIssues.UNSUPPORTED_DOC_TAG,
+                "Use of '@$tagTypeName' is not supported in Markdown documentation comments",
+                position,
+            )
+        } else {
+            blockTagType.errorProvider?.let { errorProvider ->
+                errorProvider(tagTypeName).let { error ->
+                    reporter.report(
+                        error.issue,
+                        error.message,
+                        position,
+                    )
+                }
             }
         }
 
@@ -332,10 +371,13 @@ private constructor(
     }
 
     /**
-     * If the next token is [DocCommentTokenType.DESCRIPTION], consumes it and wraps its slice in a
-     * [LazyContentSupplier]; otherwise returns [ContentSupplier.NULL].
+     * If the next token is [DocCommentTokenType.DESCRIPTION], consumes it and wraps its slice via
+     * [createDescriptionSupplier]; otherwise returns [ContentSupplier.NULL].
      */
-    private fun consumeDescriptionSupplier(sectionContext: DocCommentContext): ContentSupplier {
+    private fun consumeDescriptionSupplier(
+        sectionContext: DocCommentContext,
+        blockTagStartOffset: Int = -1,
+    ): ContentSupplier {
         if (tokenStream.peekType() != DocCommentTokenType.DESCRIPTION) {
             return ContentSupplier.NULL
         }
@@ -344,22 +386,47 @@ private constructor(
             sectionContext,
             token.startOffset,
             token.endOffset,
+            blockTagStartOffset,
         )
     }
 
-    /** Wrap `[startInclusive, endExclusive)` of [text] in a [LazyContentSupplier]. */
+    /**
+     * Wrap `[startInclusive, endExclusive)` of [text] in a format-appropriate [ContentSupplier].
+     * When [blockTagStartOffset] is non-negative (a block tag inside an `@if` block), Markdown
+     * continuation lines are dedented by that tag line's normalized leading visual indentation to
+     * match Stage 1 lexing.
+     */
     private fun createDescriptionSupplier(
         sectionContext: DocCommentContext,
         startInclusive: Int,
         endExclusive: Int,
+        blockTagStartOffset: Int = -1,
     ): ContentSupplier =
-        LazyContentSupplier(
-            sectionContext,
-            reporter,
-            text,
-            startInclusive,
-            endExclusive,
-        )
+        if (format == DocCommentFormat.MARKDOWN) {
+            val continuationDedentColumns =
+                if (blockTagStartOffset >= 0) {
+                    computeRawLineLeadingIndent(text, blockTagStartOffset, markdownStripIndent)
+                } else {
+                    0
+                }
+            MarkdownContentSupplier(
+                context = sectionContext,
+                rawReporter = reporter,
+                rawText = text,
+                startInclusive = startInclusive,
+                endExclusive = endExclusive,
+                stripIndent = markdownStripIndent,
+                continuationDedentColumns = continuationDedentColumns,
+            )
+        } else {
+            LazyContentSupplier(
+                sectionContext,
+                reporter,
+                text,
+                startInclusive,
+                endExclusive,
+            )
+        }
 
     /** Entry point for [DocCommentParser]. */
     companion object {
@@ -368,7 +435,38 @@ private constructor(
             context: DocCommentContext,
             text: String,
             reporter: DocumentationIssueReporter,
+            format: DocCommentFormat = DocCommentFormat.JAVADOC,
         ): DocComment {
+            if (format == DocCommentFormat.MARKDOWN) {
+                if (text.isBlank()) {
+                    return DefaultDocComment(
+                        context,
+                        ContentSupplier.NULL,
+                        emptyList(),
+                        noComment = true,
+                        format = DocCommentFormat.MARKDOWN,
+                    )
+                }
+                val stripIndent = NormalizedMarkdownText.computeStripIndent(text)
+                val lexer =
+                    MarkdownCommentLexer(
+                        text = text,
+                        startInclusive = 0,
+                        endExclusive = text.length,
+                        reporter = reporter,
+                        stripIndent = stripIndent,
+                    )
+                return DocCommentParser(
+                        context = context,
+                        text = text,
+                        tokenStream = lexer.tokenize(),
+                        reporter = reporter,
+                        format = DocCommentFormat.MARKDOWN,
+                        markdownStripIndent = stripIndent,
+                    )
+                    .parse()
+            }
+
             val length = text.length
 
             // Trim any whitespace from the start as well as the start token `/**` (if any).
@@ -383,6 +481,7 @@ private constructor(
                     ContentSupplier.NULL,
                     emptyList(),
                     noComment = true,
+                    format = format,
                 )
             }
 
@@ -402,6 +501,7 @@ private constructor(
                     text,
                     lexer.tokenize(),
                     reporter,
+                    format,
                 )
                 .parse()
         }

@@ -85,20 +85,14 @@ internal sealed class DefaultCallableItem(
      */
     @Suppress("LeakingThis") override val parameters = parameterItemsFactory(this)
 
-    override fun returnType(): TypeItem = _returnType
-
     override fun setType(type: TypeItem) {
         _returnType = type
     }
 
-    final override fun parameters(): List<ParameterItem> = parameters
-
-    final override fun throwsTypes(): List<ExceptionTypeItem> = throwsTypes
-
     override val containingScope: ReferencableNameScope?
         get() =
             // Fallback to the containing class.
-            containingClass()
+            containingClass
 
     override fun resolveReferencableItemBySimpleName(
         simpleName: String,
@@ -106,7 +100,7 @@ internal sealed class DefaultCallableItem(
         isFirstSimpleName: Boolean
     ) =
         // Check for type parameters.
-        nameClassification.findTypeParameter { typeParameterList.find { it.name() == simpleName } }
+        nameClassification.findTypeParameter { typeParameterList.find { it.name == simpleName } }
 
     companion object {
         /**

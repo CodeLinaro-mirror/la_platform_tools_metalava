@@ -20,10 +20,10 @@ import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.metalava.model.TypeComparator
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testing.classTypeItem
 import com.android.tools.metalava.model.testsuite.BaseModelTest
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.EntryPoint
 import com.android.tools.metalava.testing.EntryPointCallerRule
 import com.android.tools.metalava.testing.EntryPointCallerTracker
@@ -434,8 +434,8 @@ class CommonParameterizedInvalidTypeTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertResolvedClass("test.pkg.Test")
-            val testField = testClass.fields().single()
-            val type = testField.type()
+            val testField = testClass.fields.single()
+            val type = testField.type
             // Ignore nullability when comparing types because expected types created by test
             // helpers do not specify nullability, while actual binary types from the codebase
             // may have model-specific nullability.
@@ -454,12 +454,12 @@ class CommonParameterizedInvalidTypeTest : BaseModelTest() {
             testFixture =
                 TestFixture(
                     additionalClassPath = params.classpath.map { it.toFile() },
-                    excludedIssues = setOf(Issues.UNRESOLVED_IMPORT),
+                    excludedIssues = setOf(SourceModelIssues.UNRESOLVED_IMPORT),
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testField = testClass.fields().single()
-            val type = testField.type()
+            val testField = testClass.fields.single()
+            val type = testField.type
             // Ignore nullability when comparing types because expected types created by test
             // helpers do not specify nullability, while actual source types from the codebase
             // may have model-specific nullability.

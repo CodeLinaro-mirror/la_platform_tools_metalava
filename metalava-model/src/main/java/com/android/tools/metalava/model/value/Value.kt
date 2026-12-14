@@ -30,7 +30,6 @@ import com.android.tools.metalava.model.ClassResolver
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.FieldItem
-import com.android.tools.metalava.model.MetalavaApi
 import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.PrimitiveTypeItem.Primitive
 import com.android.tools.metalava.model.TypeItem
@@ -96,7 +95,6 @@ import kotlin.reflect.KClass
  * Special support has been added assert equality of [Value]s when the legacy state is important.
  * See `assertValuesAreStrictlyEqual(...)`.
  */
-@MetalavaApi
 sealed interface Value : ApiValue {
     /** The kind of this [Value]. */
     val kind: ValueKind
@@ -235,16 +233,6 @@ fun Value.asDouble() = (asLiteralValue() as? DoubleValue)?.underlyingValue
 
 /** Get this [Value] as a [Float], or `null` if it cannot be represented as a [Float]. */
 fun Value.asFloat() = (asLiteralValue() as? FloatValue)?.underlyingValue
-
-/**
- * Get this [Value] as a [String], or `null` if it cannot be represented as a [String].
- *
- * Retained for `@MetalavaApi` binary compatibility; callers should use the member
- * [ApiValue.asString] directly.
- */
-@Suppress("EXTENSION_SHADOWED_BY_MEMBER")
-@MetalavaApi
-fun Value.asString() = (asLiteralValue() as? StringValue)?.underlyingValue
 
 /**
  * Configuration options for how to represent a value as a string.
@@ -482,7 +470,6 @@ sealed interface ArrayElementValue : Value {
 }
 
 /** A [Value] that can be used in a constant field as defined by JLS 15.28. */
-@MetalavaApi
 sealed interface ConstantValue : ArrayElementValue, ApiLiteralValue {
     /** This is a [ConstantValue]. */
     override fun asLiteralValue(): ConstantValue = this

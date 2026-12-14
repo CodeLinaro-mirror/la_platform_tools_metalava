@@ -22,8 +22,6 @@ import com.android.tools.metalava.buildinfo.CreateAggregateLibraryBuildInfoFileT
 import com.android.tools.metalava.buildinfo.setUpAggregateBuildInfoFileTask
 import com.android.tools.metalava.setUpVerifyPublishedArtifactsTask
 
-plugins { id("metalava-api-tracking") }
-
 defaultTasks =
     mutableListOf(
         "buildSrc:test",
@@ -40,21 +38,32 @@ defaultTasks =
         CHECK_API_TASK,
     )
 
-metalavaApiTracking {
-    surface("metalava-api") {
-        apiVersion.set("1.0")
-        sourceProjects.addAll(":metalava-model", ":metalava-model-text", ":metalava-reporter")
-        apiFileName.set("metalava-api.txt")
-        apiLintEnabled.set(false)
-        checkCompatibility.set(true)
-
-        // Transitional @MetalavaApi interfaces in :metalava-model implement internal mixin
-        // interfaces (such as Reportable, SelectableItem, and QualifiedNameScope) that are
-        // intentionally excluded from api-surfaces/metalava-api.txt.
-        hiddenIssues.add("HiddenSuperclass")
-    }
-}
-
 setUpAggregateBuildInfoFileTask()
 
-setUpVerifyPublishedArtifactsTask()
+setUpVerifyPublishedArtifactsTask(
+    expectedHelpIssues =
+        listOf(
+            "SignatureFileError",
+            "TypeParseError",
+            "InvalidJavadoc",
+            "RemovedClass",
+            "ArrayReturn",
+            "ParseError",
+            "HiddenSuperclass",
+            "Todo",
+            "ForbiddenTag",
+            "DocPluginError",
+            "AnnotationExtraction",
+            "MultipleFlagging",
+            "InconsistentApiHistory",
+        ),
+    expectedHelpIssueDetails =
+        mapOf(
+            "IoError" to "filesystem I/O error",
+            "SignatureFileError" to "kotlin-style-nulls=yes",
+            "InvalidFlagNesting" to "FLAG_DISABLED_OUTER",
+            "HiddenDocReference" to "INTERNAL_MODE",
+            "RemovedClass" to "NoClassDefFoundError",
+            "MissingNullability" to "formatName(@NonNull String firstName)",
+        ),
+)

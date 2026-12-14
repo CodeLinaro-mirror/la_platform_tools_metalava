@@ -20,12 +20,12 @@ import androidx.tracing.Tracer
 import com.android.tools.lint.UastEnvironment
 import com.android.tools.metalava.model.ClassPathResolver
 import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.item.SealedClassImplicitPermitTypesUpdater
 import com.android.tools.metalava.model.multiplatform.MultiplatformCodebase
 import com.android.tools.metalava.model.psi.kotlin.KaCodebaseAssembler
 import com.android.tools.metalava.model.psi.kotlin.KotlinBytecodeApis
 import com.android.tools.metalava.model.source.AbstractSourceParser
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.source.SourceSet
 import java.io.File
 import org.jetbrains.kotlin.analysis.api.KaPlatformInterface
@@ -101,7 +101,10 @@ internal class PsiSourceParser(
         val location = sourceSet.sourcePath.firstOrNull() ?: File("").canonicalFile
         val assembler =
             tracer.trace("PsiCodebaseAssembler") {
-                PsiCodebaseAssembler(environment) {
+                PsiCodebaseAssembler(
+                    uastEnvironment = environment,
+                    supportsMarkdownDocComments = psiEnvironment.supportsMarkdownDocComments,
+                ) {
                     PsiBasedCodebase(
                         location = location,
                         description = description,

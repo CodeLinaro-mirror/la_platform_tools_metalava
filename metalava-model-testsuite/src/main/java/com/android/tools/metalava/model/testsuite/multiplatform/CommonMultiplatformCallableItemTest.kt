@@ -16,8 +16,8 @@
 
 package com.android.tools.metalava.model.testsuite.multiplatform
 
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.ClassItem
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.ApiSurfaceSelector
 import com.android.tools.metalava.model.api.SurfaceSelectionRule
@@ -381,7 +381,7 @@ class CommonMultiplatformCallableItemTest : BaseModelTest() {
                     "androidMain" to listOf("java.lang.IllegalStateException"),
                 )
             fooMethod.modifiers
-                .transformValues { modifiers -> modifiers.annotations().map { it.qualifiedName } }
+                .transformValues { modifiers -> modifiers.annotations.map { it.qualifiedName } }
                 .assertSourceSetValues(
                     "commonMain" to emptyList(),
                     "androidMain" to listOf("kotlin.jvm.Throws"),
@@ -575,8 +575,7 @@ class CommonMultiplatformCallableItemTest : BaseModelTest() {
             assertThat(stringParameter.parameterIndex).isEqualTo(0)
             stringParameter.modifiers
                 .transformValues { modifiers ->
-                    modifiers
-                        .annotations()
+                    modifiers.annotations
                         // The text model adds nullness annotations based on nullability suffixes.
                         .filter { !it.isNullnessAnnotation() }
                         .map { it.qualifiedName }
@@ -808,7 +807,7 @@ class CommonMultiplatformCallableItemTest : BaseModelTest() {
             val fooFunction = testPkg.assertMethod("foo", listOf("kotlin.Int"))
             fooFunction.assertSourceSets("commonMain")
             fooFunction.modifiers
-                .transformValues { it.isSuspend() }
+                .transformValues { it.isSuspend }
                 .assertSourceSetValues("commonMain" to true)
         }
     }
@@ -930,23 +929,17 @@ class CommonMultiplatformCallableItemTest : BaseModelTest() {
                 TestFixture(
                     apiSurfaceRules = apiSurfaceRules,
                     annotationManagerFactory = {
-                        DefaultAnnotationManager(
-                            DefaultAnnotationManager.Config(
-                                reporter = recordingReporter,
-                                apiSurfaceSelector = ApiSurfaceSelector(apiSurfaceRules),
-                                suppressCompatibilityMetaAnnotations =
-                                    setOf("kotlin.RequiresOptIn"),
-                                apiFlags = apiFlags,
-                            )
+                        BaseAnnotationManager(
+                            apiSurfaceSelector = ApiSurfaceSelector(apiSurfaceRules),
+                            suppressCompatibilityMetaAnnotations = setOf("kotlin.RequiresOptIn"),
+                            apiFlags = apiFlags,
                         )
                     },
                 ),
         ) {
             fun MultiplatformItem<*>.assertAnnotations(vararg expected: String) {
                 modifiers
-                    .transformValues { modifiers ->
-                        modifiers.annotations().map { it.qualifiedName }
-                    }
+                    .transformValues { modifiers -> modifiers.annotations.map { it.qualifiedName } }
                     .assertSourceSetValues(
                         "commonMain" to expected.toList(),
                     )

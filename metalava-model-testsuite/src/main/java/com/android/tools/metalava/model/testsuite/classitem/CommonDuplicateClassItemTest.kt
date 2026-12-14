@@ -67,7 +67,7 @@ class CommonDuplicateClassItemTest : BaseModelTest() {
             codebase
                 .getPackages()
                 .allClasses()
-                .filter { it.qualifiedName() == "test.pkg.Foo" }
+                .filter { it.qualifiedName == "test.pkg.Foo" }
                 .joinToString("\n") {
                     removeTestSpecificDirectories(it.fileLocation.path.toString())
                 }

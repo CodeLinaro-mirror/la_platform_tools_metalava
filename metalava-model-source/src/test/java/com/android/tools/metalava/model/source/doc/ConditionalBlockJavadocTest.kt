@@ -912,4 +912,409 @@ class ConditionalBlockJavadocTest : BaseDocCommentTest() {
             context.checkedReferences,
         )
     }
+
+    /**
+     * Verify that a `google-java-format`-flattened `@if` block containing multiple `:@throws` tags
+     * (including a wrapped `{@link ...}`) prints each expanded block tag on its own `* @throws`
+     * line when enabled and omits them cleanly when disabled.
+     */
+    @Test
+    fun `Test GJF-flattened @if with multiple @throws tags`() {
+        val comment =
+            """
+                /**
+                 * Summary.
+                 *
+                 * @if (flag(Flags.TEST_FLAG)) { :@throws
+                 *     IllegalArgumentException if the data origin has no package name. :@throws
+                 *     IllegalStateException if a data origins filter is already set via {@link
+                 *     DataOriginsFilter}. }
+                 * @return result
+                 */
+            """
+
+        checkConditionalDocComment(
+            input = comment,
+            flags = mapOf("Flags.TEST_FLAG" to true),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     *
+                     * @return result
+                     * @throws resolved.IllegalArgumentException if the data origin has no package name.
+                     * @throws resolved.IllegalStateException if a data origins filter is already set via {@link resolved.DataOriginsFilter DataOriginsFilter}.
+                     */
+                """,
+        )
+
+        checkConditionalDocComment(
+            input = comment,
+            flags = mapOf("Flags.TEST_FLAG" to false),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @return result
+                     */
+                """,
+        )
+    }
+
+    /**
+     * Verify that a single-line flattened `@if { :@tag ... :@tag ... } else { :@tag ... :@tag ...
+     * }` and nested `:@if` emit each active block tag on its own `* @<tag>` line.
+     */
+    @Test
+    fun `Test flattened @if with else and nested colon @if`() {
+        val comment =
+            """
+                /**
+                 * Summary.
+                 *
+                 * @if (flag(Flags.OUTER_FLAG)) { :@see First :@if (flag(Flags.INNER_FLAG)) { :@see Second :@see Third } else { :@see Fourth } } else { :@see Fifth :@deprecated Use {@link Fifth}. }
+                 */
+            """
+
+        checkConditionalDocComment(
+            input = comment,
+            flags = mapOf("Flags.OUTER_FLAG" to true, "Flags.INNER_FLAG" to true),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     *
+                     * @see resolved.First First
+                     * @see resolved.Second Second
+                     * @see resolved.Third Third
+                     */
+                """,
+        ) { docComment ->
+            assertFalse(docComment.hasBlockTagOfType("deprecated"))
+        }
+
+        checkConditionalDocComment(
+            input = comment,
+            flags = mapOf("Flags.OUTER_FLAG" to true, "Flags.INNER_FLAG" to false),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     *
+                     * @see resolved.First First
+                     * @see resolved.Fourth Fourth
+                     */
+                """,
+        )
+
+        checkConditionalDocComment(
+            input = comment,
+            flags = mapOf("Flags.OUTER_FLAG" to false, "Flags.INNER_FLAG" to true),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     *
+                     * @see resolved.Fifth Fifth
+                     * @deprecated Use {@link resolved.Fifth Fifth}.
+                     */
+                """,
+        ) { docComment ->
+            assertTrue(docComment.hasBlockTagOfType("deprecated"))
+        }
+    }
+
+    /**
+     * Verify that a wrapped single-tag inline `@if (...) { :@throws ... }` and a wrapped condition
+     * expression print properly.
+     */
+    @Test
+    fun `Test GJF-flattened single @throws and wrapped condition`() {
+        checkConditionalDocComment(
+            input =
+                """
+                    /**
+                     * Summary.
+                     *
+                     * @if
+                     *     (flag(
+                     *         pkg
+                     *             .Flags
+                     *             .TEST_FLAG)) { :@throws IllegalArgumentException if invalid {@link
+                     *     Other}. }
+                     */
+                """,
+            flags = mapOf("pkg.Flags.TEST_FLAG" to true),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @throws resolved.IllegalArgumentException if invalid {@link resolved.Other Other}.
+                     */
+                """,
+        )
+    }
+
+    /**
+     * Verify that mid-line `:@foo` inside inline tags, bare `{ ... }`, or `user:@host` stays part
+     * of the enclosing tag's description in printed output.
+     */
+    @Test
+    fun `Test mid-line colon tag preserved inside inline tags, braces, and non-whitespace prefix`() {
+        checkConditionalDocComment(
+            input =
+                """
+                    /**
+                     * Summary.
+                     *
+                     * @if (flag(Flags.TEST_FLAG)) { :@deprecated See user:@host, {@code :@throws}, {@literal :@see}, {@link Target :@label}, and { :@brace }. :@see Target }
+                     */
+                """,
+            flags = mapOf("Flags.TEST_FLAG" to true),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     *
+                     * @see resolved.Target Target
+                     * @deprecated See user:@host, {@code :@throws}, {@literal :@see}, {@link resolved.Target :@label}, and { :@brace }.
+                     */
+                """,
+        )
+    }
+
+    /**
+     * Verify that unprefixed block tags (including nested `@if`) placed on the same line
+     * immediately after `{` report `InvalidJavadoc` and recover cleanly.
+     */
+    @Test
+    fun `Test unprefixed same-line block tag inside @if reports InvalidJavadoc`() {
+        checkConditionalDocComment(
+            input =
+                """
+                    /**
+                     * Summary.
+                     * @if (flag(Flags.TEST_FLAG)) { @see First } else { @see Second }
+                     */
+                """,
+            flags = mapOf("Flags.TEST_FLAG" to true),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @see resolved.First First
+                     */
+                """,
+            expectedIssues =
+                """
+                    3:34: block tag '@see' inside '@if' must be prefixed with ':' [InvalidJavadoc]
+                    3:54: block tag '@see' inside '@if' must be prefixed with ':' [InvalidJavadoc]
+                """,
+        )
+
+        checkConditionalDocComment(
+            input =
+                """
+                    /**
+                     * @if (flag(Flags.OUTER_FLAG)) { @if (flag(Flags.INNER_FLAG)) { :@see First } }
+                     */
+                """,
+            flags = mapOf("Flags.OUTER_FLAG" to true, "Flags.INNER_FLAG" to true),
+            expectedPrintOutput =
+                """
+                    /** @see resolved.First First */
+                """,
+            expectedIssues =
+                """
+                    2:35: block tag '@if' inside '@if' must be prefixed with ':' [InvalidJavadoc]
+                """,
+        )
+    }
+
+    /** Verify `and` in block `@if` tags, including `FlagState` unioning across operands. */
+    @Test
+    fun `Test @if block tag with and`() {
+        val (docComment, context) =
+            createTestDocCommentAndContext(
+                input =
+                    """
+                        /**
+                         * Summary.
+                         *
+                         * @if (surface("system")
+                         *     and flag(Flags.KEPT_A)
+                         *     and flag(Flags.KEPT_B)) {
+                         *     :@see BothKept
+                         * }
+                         */
+                    """,
+                includedSurfaces = setOf("public", "system"),
+                flagActions =
+                    mapOf(
+                        "Flags.KEPT_A" to ApiFlagAction.KEEP,
+                        "Flags.KEPT_B" to ApiFlagAction.KEEP,
+                    ),
+            )
+
+        checkPrintOutput(
+            docComment,
+            """
+                /**
+                 * Summary.
+                 * @see resolved.BothKept BothKept
+                 */
+            """,
+        )
+
+        val keptA = FlagState.additionFlag("Flags.KEPT_A", ApiFlagAction.KEEP)
+        val keptB = FlagState.additionFlag("Flags.KEPT_B", ApiFlagAction.KEEP)
+        assertEquals(
+            listOf("resolved.BothKept" to (keptA combineWith keptB)),
+            context.checkedReferences,
+        )
+    }
+
+    /**
+     * Verify that `&&` inside a block `@if` tag reports a targeted `InvalidJavadoc` error
+     * suggesting `and` and recovers cleanly.
+     */
+    @Test
+    fun `Test @if block tag with double ampersand reports helpful error`() {
+        checkConditionalDocComment(
+            input =
+                """
+                    /**
+                     * Summary.
+                     * @if (flag(Flags.A) && flag(Flags.B)) { :@see Active } else { :@see Inactive }
+                     */
+                """,
+            flags = mapOf("Flags.A" to true, "Flags.B" to false),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @see resolved.Inactive Inactive
+                     */
+                """,
+            expectedIssues =
+                """
+                    3:23: unexpected '&&' in expression, use 'and' instead [InvalidJavadoc]
+                """,
+        )
+    }
+
+    /** Verify parenthesized grouping in block `@if` tags, including `FlagState` propagation. */
+    @Test
+    fun `Test @if block tag with parentheses`() {
+        val (docComment, context) =
+            createTestDocCommentAndContext(
+                input =
+                    """
+                        /**
+                         * Summary.
+                         *
+                         * @if ((surface("system") and flag(Flags.KEPT_A)) and (flag(Flags.KEPT_B))) {
+                         *     :@see BothKept
+                         * }
+                         */
+                    """,
+                includedSurfaces = setOf("public", "system"),
+                flagActions =
+                    mapOf(
+                        "Flags.KEPT_A" to ApiFlagAction.KEEP,
+                        "Flags.KEPT_B" to ApiFlagAction.KEEP,
+                    ),
+            )
+
+        checkPrintOutput(
+            docComment,
+            """
+                /**
+                 * Summary.
+                 * @see resolved.BothKept BothKept
+                 */
+            """,
+        )
+
+        val keptA = FlagState.additionFlag("Flags.KEPT_A", ApiFlagAction.KEEP)
+        val keptB = FlagState.additionFlag("Flags.KEPT_B", ApiFlagAction.KEEP)
+        assertEquals(
+            listOf("resolved.BothKept" to (keptA combineWith keptB)),
+            context.checkedReferences,
+        )
+    }
+
+    /**
+     * Verify `not` combined with `and` and parentheses in block `@if` tags, including `FlagState`
+     * propagation into the `else` branch of `not (flag(A) and flag(B))`.
+     */
+    @Test
+    fun `Test @if block tag with not and parentheses`() {
+        val (docComment, context) =
+            createTestDocCommentAndContext(
+                input =
+                    """
+                        /**
+                         * Summary.
+                         *
+                         * @if (not (flag(Flags.KEPT_A) and flag(Flags.KEPT_B))) {
+                         *     :@see SkippedNand
+                         * } else {
+                         *     :@see ElseOfNand
+                         * }
+                         */
+                    """,
+                flagActions =
+                    mapOf(
+                        "Flags.KEPT_A" to ApiFlagAction.KEEP,
+                        "Flags.KEPT_B" to ApiFlagAction.KEEP,
+                    ),
+            )
+
+        checkPrintOutput(
+            docComment,
+            """
+                /**
+                 * Summary.
+                 * @see resolved.ElseOfNand ElseOfNand
+                 */
+            """,
+        )
+
+        val keptA = FlagState.additionFlag("Flags.KEPT_A", ApiFlagAction.KEEP)
+        val keptB = FlagState.additionFlag("Flags.KEPT_B", ApiFlagAction.KEEP)
+        assertEquals(
+            listOf("resolved.ElseOfNand" to (keptA combineWith keptB)),
+            context.checkedReferences,
+        )
+    }
+
+    /**
+     * Verify that `!` inside a block `@if` tag reports a targeted `InvalidJavadoc` error suggesting
+     * `not` and recovers cleanly.
+     */
+    @Test
+    fun `Test @if block tag with exclamation reports helpful error`() {
+        checkConditionalDocComment(
+            input =
+                """
+                    /**
+                     * Summary.
+                     * @if (flag(Flags.A) and !flag(Flags.B)) { :@see Active } else { :@see Inactive }
+                     */
+                """,
+            flags = mapOf("Flags.A" to true, "Flags.B" to false),
+            expectedPrintOutput =
+                """
+                    /**
+                     * Summary.
+                     * @see resolved.Active Active
+                     */
+                """,
+            expectedIssues =
+                """
+                    3:27: unexpected '!' in expression, use 'not' instead [InvalidJavadoc]
+                """,
+        )
+    }
 }

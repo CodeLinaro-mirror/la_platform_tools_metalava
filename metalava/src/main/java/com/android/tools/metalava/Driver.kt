@@ -16,6 +16,8 @@
 package com.android.tools.metalava
 
 import androidx.tracing.Tracer
+import com.android.tools.metalava.annotation.AnnotationClassSettings
+import com.android.tools.metalava.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.api.AnnotationsMerger
 import com.android.tools.metalava.api.ApiAnalyzer
 import com.android.tools.metalava.apilevels.ApiGenerator
@@ -61,7 +63,7 @@ import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.CodebaseFragment
 import com.android.tools.metalava.model.DelegatedVisitor
 import com.android.tools.metalava.model.EmittedOnlyPredicate
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
+import com.android.tools.metalava.model.TargetLanguageSet
 import com.android.tools.metalava.model.api.surface.ApiSurface
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.multiplatform.MultiplatformCodebase
@@ -104,6 +106,7 @@ class Driver(
     private val issueReportingOptions: ComputedIssueReportingOptions,
     private val multiplatformOptions: MultiplatformOptions,
     private val nullabilityValidationOptions: ComputedNullabilityValidationOptions,
+    private val proguardOptions: ProguardOptions,
     private val signatureFileOptions: SignatureFileOptions,
     private val signatureFormatOptions: ComputedSignatureFormatOptions,
     private val sourceOptions: SourceOptions,
@@ -199,7 +202,6 @@ class Driver(
     private val annotationManager: AnnotationManager by lazy {
         DefaultAnnotationManager(
             DefaultAnnotationManager.Config(
-                reporter = reporter,
                 passThroughAnnotations = apiSelectionOptions.passThroughAnnotations,
                 apiSurfaceSelector = apiSelectionOptions.apiSurfaceSelector,
                 suppressCompatibilityMetaAnnotations =
@@ -211,9 +213,9 @@ class Driver(
                 // this surface or any surface that it includes.
                 annotationClassPredicate = ApiSurfacePredicate.wholeCoreApi(apiSurface),
                 apiFlags = apiFlags,
-                annotationClassTargets =
-                    configFileOptions.config.annotationClasses?.toAnnotationClassTargets()
-                        ?: emptyMap(),
+                annotationClassSettings =
+                    configFileOptions.config.annotationClasses?.toAnnotationClassSettings()
+                        ?: AnnotationClassSettings.EMPTY,
             )
         )
     }
@@ -328,10 +330,11 @@ class Driver(
             codebase,
         )
 
-        miscellaneousOptions.proguardFile?.let { proguard ->
-            val apiFilters =
+        proguardOptions.proguardFile?.let { proguard ->
+            val proguardConfig = proguardOptions.proguardFormat.config
+            val baseApiFilters =
                 if (codebase.preFiltered) {
-                    // Pre-filtered so does not need any filters.
+                    // Pre-filtered so does not need surface filters.
                     null
                 } else {
                     // ProGuard rules emit items matching the whole API surface, and referenced
@@ -348,6 +351,17 @@ class Driver(
 
                     ApiFilters(reference = apiReference, emit = apiEmit)
                 }
+            val apiFilters =
+                if (proguardConfig.filterToBytecodeTargetLanguage) {
+                    // ProGuard operates on JVM bytecode, so only include items that exist in
+                    // bytecode (excluding KOTLIN_ONLY items such as typealiases and @JvmName source
+                    // names).
+                    (baseApiFilters ?: ApiFilters.ALL).forTargetLanguages(
+                        TargetLanguageSet.BYTECODE_ONLY
+                    )
+                } else {
+                    baseApiFilters
+                }
 
             val codebaseFragment =
                 CodebaseFragment.create(codebase) { delegatedVisitor ->
@@ -362,7 +376,7 @@ class Driver(
                     codebaseFragment,
                     proguard,
                 ) { printWriter ->
-                    ProguardWriter(printWriter)
+                    ProguardWriter(printWriter, proguardConfig)
                 }
             }
         }
@@ -402,6 +416,9 @@ class Driver(
                 signatureFileLoader = signatureFileCache::load,
                 javaRecordClasses = signatureFormatOptions.fileFormat[JAVA_RECORD_CLASSES],
                 javaSealedClasses = signatureFormatOptions.fileFormat[JAVA_SEALED_CLASSES],
+                docPluginConfigOptions =
+                    configFileOptions.config.documentation?.toPluginOptions() ?: emptyMap(),
+                manifest = miscellaneousOptions.manifest,
             )
         StubGenerator(
                 generatorConfig,
@@ -870,6 +887,9 @@ class Driver(
                     apiFilters = definitionFilters,
                 )
             }
+        // Rely on the default `AdditionalOverrides.MINIMAL` so required concrete overrides (such as
+        // concrete methods overriding both an abstract superclass method and an interface default
+        // method) are always restored for CompatibilityCheck regardless of signature format.
         return fragment
             .snapshotIncludingRevertedItems(
                 referenceVisitorFactory = { delegate ->
@@ -881,12 +901,6 @@ class Driver(
                 previouslyReleasedCodebase = codebase.config.previouslyReleasedCodebaseProvider(),
                 memberReferenceFilter = ApiSurfacePredicate.wholeCoreApi(apiSurface),
                 preFiltered = false,
-
-                // Always restore required concrete overrides (such as concrete methods overriding
-                // both an abstract superclass method and an interface default method) so
-                // CompatibilityCheck sees the concrete override rather than the abstract super
-                // method regardless of signature format.
-                addAdditionalOverrides = true,
             )
             .codebase
     }

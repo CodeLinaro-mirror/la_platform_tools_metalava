@@ -16,9 +16,9 @@
 
 package com.android.tools.metalava.model.testsuite
 
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.api.SelectedApi
 import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.SYSTEM_API

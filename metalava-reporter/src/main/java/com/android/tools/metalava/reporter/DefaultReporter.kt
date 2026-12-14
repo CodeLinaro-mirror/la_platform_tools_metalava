@@ -164,9 +164,10 @@ class DefaultReporter(
     private fun Path.relativizeLocationPath(): String {
         // b/255575766: Note that `relativize` requires two paths to compare to have same types:
         // either both of them are absolute paths or both of them are not absolute paths.
-        val path = environment.rootFolder.relativize(this).toString()
-        if (path.startsWith("../")) return toString()
-        return path
+        val rootFolder = environment.rootFolder.toAbsolutePath().normalize()
+        val absolutePath = toAbsolutePath().normalize()
+        if (!absolutePath.startsWith(rootFolder)) return toString()
+        return rootFolder.relativize(absolutePath).toString()
     }
 
     /** Alias to allow method reference to `dispatch` in [report] */

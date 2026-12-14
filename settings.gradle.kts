@@ -74,8 +74,13 @@ if (!System.getenv("INTEGRATION").isNullOrBlank()) {
 }
 
 include(":metalava")
+include(":metalava-api-diff")
+include(":metalava-api-diff-impl")
 include(":metalava-api-model")
+include(":metalava-doc-plugin-api")
+include(":metalava-doc-plugin-testing")
 include(":metalava-model")
+include(":metalava-model-comparison")
 include(":metalava-model-psi")
 include(":metalava-model-snapshot-testing")
 include(":metalava-model-source")

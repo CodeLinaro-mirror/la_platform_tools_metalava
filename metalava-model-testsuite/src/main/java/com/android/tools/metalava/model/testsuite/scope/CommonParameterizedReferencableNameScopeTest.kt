@@ -137,7 +137,7 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                 // SourceFile related tests.
                 TestParams(
                     name = "SourceFile - absolute class",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "java.io.IOException",
                     expectedItemGetter = { codebase.assertResolvedClass("java.io.IOException") }
                 ),
@@ -147,7 +147,7 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                         """
                             import java.io.IOException;
                         """,
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "IOException",
                     expectedItemGetter = { codebase.assertResolvedClass("java.io.IOException") }
                 ),
@@ -157,7 +157,7 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                         """
                             import static java.util.Map.Entry;
                         """,
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "Entry",
                     expectedItemGetter = { codebase.assertResolvedClass("java.util.Map.Entry") }
                 ),
@@ -167,7 +167,7 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                         """
                             import static java.lang.System.out;
                         """,
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "out",
                     expectedItemGetter = {
                         codebase.assertResolvedClass("java.lang.System").assertField("out")
@@ -179,7 +179,7 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                         """
                             import java.io.IOException;
                         """,
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "IOException",
                     nameClassification = NameClassification.FIELD,
                     expectedItemGetter = { null },
@@ -207,7 +207,7 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                         """
                             import static other.pkg.StaticHost.StaticHost;
                         """,
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "StaticHost",
                     expectedItemGetter = {
                         ReferencableMethodSet(
@@ -218,13 +218,13 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                 ),
                 TestParams(
                     name = "SourceFile - resolve class in same file",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "Hidden",
                     expectedItemGetter = { codebase.assertClass("test.pkg.Hidden") }
                 ),
                 TestParams(
                     name = "SourceFile - resolve class in same package",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile()!! },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").sourceFile!! },
                     referencableName = "Other",
                     expectedItemGetter = { codebase.assertClass("test.pkg.Other") }
                 ),
@@ -468,25 +468,25 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                 // ConstructorItem related tests.
                 TestParams(
                     name = "ConstructorItem - resolve nested class",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").constructors().single() },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").constructors.single() },
                     referencableName = "Nested",
                     expectedItemGetter = { codebase.assertClass("test.pkg.Test.Nested") }
                 ),
                 TestParams(
                     name = "ConstructorItem - access TypeParameter - C",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").constructors().single() },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").constructors.single() },
                     referencableName = "C",
                     expectedItemGetter = {
                         codebase
                             .assertClass("test.pkg.Test")
-                            .constructors()
+                            .constructors
                             .single()
                             .assertTypeParameter("C")
                     }
                 ),
                 TestParams(
                     name = "ConstructorItem - access outer class TypeParameter - O",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").constructors().single() },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").constructors.single() },
                     referencableName = "O",
                     expectedItemGetter = {
                         codebase.assertClass("test.pkg.Test").assertTypeParameter("O")
@@ -494,12 +494,12 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                 ),
                 TestParams(
                     name = "ConstructorItem - access shadowing TypeParameter - S",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").constructors().single() },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").constructors.single() },
                     referencableName = "S",
                     expectedItemGetter = {
                         codebase
                             .assertClass("test.pkg.Test")
-                            .constructors()
+                            .constructors
                             .single()
                             .assertTypeParameter("S")
                     }
@@ -508,25 +508,25 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                 // MethodItem related tests.
                 TestParams(
                     name = "MethodItem - resolve nested class",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").methods().single() },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").methods.single() },
                     referencableName = "Nested",
                     expectedItemGetter = { codebase.assertClass("test.pkg.Test.Nested") }
                 ),
                 TestParams(
                     name = "MethodItem - access TypeParameter - M",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").methods().single() },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").methods.single() },
                     referencableName = "M",
                     expectedItemGetter = {
                         codebase
                             .assertClass("test.pkg.Test")
-                            .methods()
+                            .methods
                             .single()
                             .assertTypeParameter("M")
                     }
                 ),
                 TestParams(
                     name = "MethodItem - access outer class TypeParameter - O",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").methods().single() },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").methods.single() },
                     referencableName = "O",
                     expectedItemGetter = {
                         codebase.assertClass("test.pkg.Test").assertTypeParameter("O")
@@ -534,12 +534,12 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                 ),
                 TestParams(
                     name = "MethodItem - access shadowing TypeParameter - S",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").methods().single() },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").methods.single() },
                     referencableName = "S",
                     expectedItemGetter = {
                         codebase
                             .assertClass("test.pkg.Test")
-                            .methods()
+                            .methods
                             .single()
                             .assertTypeParameter("S")
                     }
@@ -548,13 +548,13 @@ class CommonParameterizedReferencableNameScopeTest : BaseModelTest() {
                 // FieldItem related tests.
                 TestParams(
                     name = "FieldItem - resolve nested class",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").fields().single() },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").fields.single() },
                     referencableName = "Nested",
                     expectedItemGetter = { codebase.assertClass("test.pkg.Test.Nested") }
                 ),
                 TestParams(
                     name = "FieldItem - access outer class TypeParameter - O",
-                    scopeGetter = { codebase.assertClass("test.pkg.Test").fields().single() },
+                    scopeGetter = { codebase.assertClass("test.pkg.Test").fields.single() },
                     referencableName = "O",
                     expectedItemGetter = {
                         codebase.assertClass("test.pkg.Test").assertTypeParameter("O")

@@ -23,7 +23,6 @@ import com.android.tools.metalava.KnownApiSurface.Companion.TEST_HIDE_ANNOTATION
 import com.android.tools.metalava.KnownApiSurface.Companion.TEST_MODULE_API_ANNOTATION
 import com.android.tools.metalava.KnownApiSurface.Companion.TEST_SYSTEM_API_ANNOTATION
 import com.android.tools.metalava.model.text.FileFormat
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.EntryPoint
 import com.android.tools.metalava.testing.EntryPointCallerRule
 import com.android.tools.metalava.testing.EntryPointCallerTracker
@@ -392,7 +391,7 @@ class ParameterizedHiddenConstantInheritanceTest : DriverTest() {
             format = FileFormat.V6,
             extraArguments =
                 hiddenIssues(
-                    Issues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                 ),
             skipEmitPackages = listOf("test.annotation"),
             sourceFiles = params.sources.toTypedArray(),

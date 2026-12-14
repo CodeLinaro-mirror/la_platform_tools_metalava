@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.snapshot
 
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.Codebase
@@ -29,10 +30,13 @@ import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.TypeArgumentTypeItem
 import com.android.tools.metalava.model.TypeComparator
 import com.android.tools.metalava.model.TypeItem
+import com.android.tools.metalava.model.TypeNullability
 import com.android.tools.metalava.model.TypeParameterItem
 import com.android.tools.metalava.model.api.SnapshotSelectedApi
 import com.android.tools.metalava.model.api.surface.ApiVariantSet
 import com.android.tools.metalava.model.api.surface.ApiVariantType
+import com.android.tools.metalava.model.computeMethodOverrideElision
+import com.android.tools.metalava.model.isMethodCoveredBySuperMethods
 import com.android.tools.metalava.model.item.DefaultCodebase
 import java.util.IdentityHashMap
 
@@ -41,8 +45,9 @@ import java.util.IdentityHashMap
  * 1. Restores previously released `CORE` constructors, methods, fields, and properties that
  *    disappeared from subclasses because a supertype, `abstract` modifier, or pulled-up ancestor
  *    member was reverted.
- * 2. Recomputes [SnapshotSelectedApi.elidableApiVariants] for reversion-affected methods on
- *    non-prefiltered (source) codebases against the post-revert hierarchy.
+ * 2. Recomputes [SnapshotSelectedApi.elidableApiVariants] (and any wider-surface delta
+ *    [SnapshotSelectedApi.superClassApiVariants]) for reversion-affected methods on non-prefiltered
+ *    (source) codebases against the post-revert hierarchy.
  * 3. Applies [postSnapshotEmitFilter] (if any) to update [SelectableItem.emit].
  */
 internal class SnapshotRevertPostProcessor(
@@ -54,7 +59,7 @@ internal class SnapshotRevertPostProcessor(
     private val previouslyReleasedCodebase: Codebase?,
     private val memberReferenceFilter: FilterPredicate?,
     private val postSnapshotEmitFilter: FilterPredicate?,
-    private val addAdditionalOverrides: Boolean,
+    private val addAdditionalOverrides: AdditionalOverrides,
 ) {
     /** Memoized results of [hasRevertedSupertypeChange]. */
     private val directSupertypeChangeCache = IdentityHashMap<ClassItem, Boolean>()
@@ -108,7 +113,7 @@ internal class SnapshotRevertPostProcessor(
             if (
                 !originalMethod.originallyDeprecated &&
                     methodToSnapshot.originallyDeprecated &&
-                    newMethod.containingClass().effectivelyDeprecated
+                    newMethod.containingClass.effectivelyDeprecated
             ) {
                 revertedSignatureSynthesizedDeprecatedMethods[newMethod] = Unit
             }
@@ -116,34 +121,88 @@ internal class SnapshotRevertPostProcessor(
     }
 
     /**
-     * Referenced classes (`emit == false`) created during the initial definition pass whose member
-     * restoration was deferred until after the definition pass completes so resolving their
-     * supertypes does not prematurely register later emitted classes as non-emitted.
+     * Referenced classes (`emit == false`) created during the initial definition pass or during
+     * [restoreMissingPreviouslyReleasedMembers] whose member restoration was deferred so resolving
+     * their supertypes does not prematurely register later emitted classes as non-emitted or
+     * restore members before supertypes have been prepared in post-order DFS.
      */
     private val pendingReferencedClasses = LinkedHashMap<SkeletonClassItem, ClassItem>()
 
     /**
-     * Queue a reference-only [snapshotClass] (`emit == false`) created during the initial
-     * definition pass so missing previously released members are restored during
-     * [postProcessSnapshot].
+     * Whether on-demand reference-only classes created by [CodebaseSnapshotTaker] should be
+     * deferred into [pendingReferencedClasses] rather than restored immediately.
+     *
+     * Stays `true` through both the initial definition pass and
+     * [restoreMissingPreviouslyReleasedMembers], and is cleared once restoration finishes.
      */
-    fun deferReferencedClassRestoration(
+    private var deferReferencedClassRestorations = true
+
+    /**
+     * Whether [postProcessSnapshot] detected reverted items requiring post-revert member
+     * restoration or override elision recomputation (used to gate late on-demand referenced class
+     * processing after [postProcessSnapshot] finishes).
+     */
+    private var hasRevertedItemsForPostProcessing = false
+
+    /**
+     * Snapshot methods whose `elidableApiVariants` or `superClassApiVariants` changed during
+     * post-revert elision recomputation, shared across restoration, bulk recomputation, and late
+     * on-demand referenced class processing.
+     */
+    private val changedElisionMethods = IdentityHashMap<MethodItem, Unit>()
+
+    /** Snapshot classes whose override elision has already been recomputed (unless forced). */
+    private val recomputedClasses = IdentityHashMap<ClassItem, Unit>()
+
+    /**
+     * Handle a reference-only [snapshotClass] (`emit == false`) created on demand from
+     * [originalClass].
+     *
+     * While [deferReferencedClassRestorations] is `true`, queues [snapshotClass] in
+     * [pendingReferencedClasses] so [restoreMissingPreviouslyReleasedMembers] prepares its
+     * supertypes in post-order DFS before restoring members. Once restoration has completed,
+     * resolves direct supertypes, restores any missing previously released members, and recomputes
+     * override elision on source codebases.
+     */
+    fun onReferencedClassCreated(
         originalClass: ClassItem,
         snapshotClass: SkeletonClassItem,
     ) {
-        pendingReferencedClasses[snapshotClass] = originalClass
+        if (deferReferencedClassRestorations) {
+            if (previouslyReleasedCodebase != null) {
+                pendingReferencedClasses[snapshotClass] = originalClass
+            }
+            return
+        }
+        if (!hasRevertedItemsForPostProcessing) return
+
+        // Resolve direct supertypes first so any newly created referenced ancestors restore their
+        // members and recompute elision before checking coverage or recomputing elision on
+        // `snapshotClass`.
+        snapshotClass.superClass
+        for (interfaceType in snapshotClass.interfaceTypes) {
+            interfaceType.resolveClass(snapshotCodebase)
+        }
+        recomputeSupertypeElision(snapshotClass)
+        if (previouslyReleasedCodebase != null) {
+            restoreMissingMembersForReferencedClass(
+                originalClass = originalClass,
+                snapshotClass = snapshotClass,
+            )
+        }
+        recomputeElidableApiVariantsForClass(snapshotClass, force = true)
     }
 
     /**
      * Restore missing previously released `CORE` members onto a reference-only [snapshotClass]
      * (`emit == false`) resolved on demand from [originalClass].
      */
-    fun restoreMissingMembersForReferencedClass(
+    private fun restoreMissingMembersForReferencedClass(
         originalClass: ClassItem,
         snapshotClass: SkeletonClassItem,
     ) {
         val releasedCodebase = previouslyReleasedCodebase ?: return
-        val oldClass = releasedCodebase.findClass(originalClass.qualifiedName()) ?: return
+        val oldClass = releasedCodebase.findClass(originalClass.qualifiedName) ?: return
         if (oldClass.selectedApi.itemApiVariants.isHiddenOrRemoved()) return
         restoreMissingMembersOnClass(
             oldClass = oldClass,
@@ -157,9 +216,10 @@ internal class SnapshotRevertPostProcessor(
      * Post-process [snapshotCodebase] after the initial snapshot pass:
      * 1. Restore previously released `CORE` constructors, methods, fields, and properties that
      *    disappeared from subclasses because a supertype, `abstract` modifier, or pulled-up super
-     *    member was reverted (including any referenced classes deferred during the definition
-     *    pass).
-     * 2. Recompute [SnapshotSelectedApi.elidableApiVariants] for reversion-affected methods on
+     *    member was reverted (including any referenced classes deferred during the definition pass
+     *    or resolved on demand during restoration).
+     * 2. Recompute [SnapshotSelectedApi.elidableApiVariants] (and any wider-surface delta
+     *    [SnapshotSelectedApi.superClassApiVariants]) for reversion-affected methods on
      *    non-prefiltered (source) codebases against the post-revert hierarchy.
      * 3. Apply [postSnapshotEmitFilter] (if any) to update [SelectableItem.emit].
      */
@@ -168,8 +228,13 @@ internal class SnapshotRevertPostProcessor(
             (previouslyReleasedCodebase != null || !originalCodebase.preFiltered) &&
                 hasAnyRevertedItems()
         if (needsPostProcessing) {
-            if (previouslyReleasedCodebase != null) {
-                restoreMissingPreviouslyReleasedMembers(previouslyReleasedCodebase)
+            hasRevertedItemsForPostProcessing = true
+            try {
+                if (previouslyReleasedCodebase != null) {
+                    restoreMissingPreviouslyReleasedMembers(previouslyReleasedCodebase)
+                }
+            } finally {
+                deferReferencedClassRestorations = false
             }
 
             // Only recompute override elision on non-prefiltered (source) codebases: parsed
@@ -181,6 +246,7 @@ internal class SnapshotRevertPostProcessor(
             }
         } else {
             pendingReferencedClasses.clear()
+            deferReferencedClassRestorations = false
         }
         if (postSnapshotEmitFilter != null) {
             applyPostSnapshotEmitFilter(postSnapshotEmitFilter)
@@ -223,7 +289,7 @@ internal class SnapshotRevertPostProcessor(
         if (cls.classKind.allowsExplicitSuperClass) {
             val origSuperType =
                 if (originalCodebase.preFiltered) {
-                    val superType = cls.superClassType()
+                    val superType = cls.superClassType
                     val superCls = superType?.resolveClass(originalCodebase)
                     if (
                         superCls != null &&
@@ -237,7 +303,7 @@ internal class SnapshotRevertPostProcessor(
                     // Walk past genuine hidden superclasses to compare the visible superclass
                     // against the previously released signature, returning immediately if a
                     // superclass along the chain was dropped by revert.
-                    var superType = cls.superClassType()
+                    var superType = cls.superClassType
                     var prev: ClassItem? = null
                     while (superType != null) {
                         val superCls = superType.resolveClass(originalCodebase) ?: break
@@ -251,7 +317,7 @@ internal class SnapshotRevertPostProcessor(
                         ) {
                             if (
                                 prev != null &&
-                                    superCls != cls.superClass() &&
+                                    superCls != cls.superClass &&
                                     superType.hasTypeArguments()
                             ) {
                                 superType = superType.convertType(cls, prev) as ClassTypeItem
@@ -259,12 +325,12 @@ internal class SnapshotRevertPostProcessor(
                             break
                         }
                         prev = superCls
-                        superType = superCls.superClassType()
+                        superType = superCls.superClassType
                     }
                     superType
                 }
             val normalizedOrigSuper = origSuperType?.takeUnless { it.isJavaLangObject() }
-            val normalizedRevSuper = revCls.superClassType()?.takeUnless { it.isJavaLangObject() }
+            val normalizedRevSuper = revCls.superClassType?.takeUnless { it.isJavaLangObject() }
             if (
                 !TypeComparator.IGNORE_NULLABILITY.compare(normalizedOrigSuper, normalizedRevSuper)
             ) {
@@ -272,10 +338,10 @@ internal class SnapshotRevertPostProcessor(
             }
         }
 
-        if (!cls.isAnnotationType()) {
+        if (!cls.isAnnotationType) {
             val origInterfaces = LinkedHashSet<ClassTypeItem>()
             if (originalCodebase.preFiltered) {
-                for (type in cls.interfaceTypes()) {
+                for (type in cls.interfaceTypes) {
                     val itfCls = type.resolveClass(originalCodebase)
                     if (
                         itfCls != null &&
@@ -296,7 +362,7 @@ internal class SnapshotRevertPostProcessor(
             ) {
                 return true
             }
-            if (!equivalentInterfaceTypes(origInterfaces, revCls.interfaceTypes())) {
+            if (!equivalentInterfaceTypes(origInterfaces, revCls.interfaceTypes)) {
                 return true
             }
         }
@@ -319,7 +385,7 @@ internal class SnapshotRevertPostProcessor(
         if (!visited.add(current)) return false
 
         if (memberReferenceFilter != null) {
-            current.superClass()?.let { superCls ->
+            current.superClass?.let { superCls ->
                 if (isRevertedPredicate(superCls) && revertItemGetter(superCls) == null) {
                     return true
                 }
@@ -331,7 +397,7 @@ internal class SnapshotRevertPostProcessor(
             }
         }
 
-        for (type in current.interfaceTypes()) {
+        for (type in current.interfaceTypes) {
             val itfCls = type.resolveClass(originalCodebase) ?: continue
             if (isRevertedPredicate(itfCls) && revertItemGetter(itfCls) == null) {
                 return true
@@ -373,13 +439,13 @@ internal class SnapshotRevertPostProcessor(
         revCls: ClassItem?,
         predicate: (ClassItem) -> Boolean,
     ): Boolean =
-        cls.superClass()?.let(predicate) == true ||
-            cls.interfaceTypes().any { type ->
+        cls.superClass?.let(predicate) == true ||
+            cls.interfaceTypes.any { type ->
                 type.resolveClass(originalCodebase)?.let(predicate) == true
             } ||
             revCls?.let { reverted ->
-                reverted.superClassType()?.resolveClass(originalCodebase)?.let(predicate) == true ||
-                    reverted.interfaceTypes().any { type ->
+                reverted.superClassType?.resolveClass(originalCodebase)?.let(predicate) == true ||
+                    reverted.interfaceTypes.any { type ->
                         type.resolveClass(originalCodebase)?.let(predicate) == true
                     }
             } == true
@@ -417,10 +483,10 @@ internal class SnapshotRevertPostProcessor(
         val revCls = revertItemGetter(cls) as? ClassItem
         val directChange =
             (revCls != null &&
-                (cls.modifiers.isAbstract() != revCls.modifiers.isAbstract() ||
-                    cls.modifiers.isFinal() != revCls.modifiers.isFinal() ||
+                (cls.modifiers.isAbstract != revCls.modifiers.isAbstract ||
+                    cls.modifiers.isFinal != revCls.modifiers.isFinal ||
                     cls.effectivelyDeprecated != revCls.effectivelyDeprecated)) ||
-                generateSequence(cls.containingClass()) { it.containingClass() }
+                generateSequence(cls.containingClass) { it.containingClass }
                     .any { enc ->
                         (revertItemGetter(enc) as? ClassItem)?.let { revEnc ->
                             enc.effectivelyDeprecated != revEnc.effectivelyDeprecated
@@ -448,15 +514,15 @@ internal class SnapshotRevertPostProcessor(
         oldClass: ClassItem,
     ): Boolean =
         isRevertedPredicate(originalClass) &&
-            originalClass.modifiers.isAbstract() &&
-            !oldClass.modifiers.isAbstract()
+            originalClass.modifiers.isAbstract &&
+            !oldClass.modifiers.isAbstract
 
     /**
      * Return `true` if [originalClass] declares a newly added constructor that was dropped by
      * revert (which could have suppressed an implicit no-arg constructor).
      */
     private fun hasRevertedConstructor(originalClass: ClassItem): Boolean =
-        originalClass.constructors().any { isRevertedPredicate(it) && revertItemGetter(it) == null }
+        originalClass.constructors.any { isRevertedPredicate(it) && revertItemGetter(it) == null }
 
     /**
      * Return a cycle-safe sequence of all distinct proper superclasses and superinterfaces of
@@ -469,13 +535,13 @@ internal class SnapshotRevertPostProcessor(
         queue.add(cls)
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
-            current.superClass()?.let { superCls ->
+            current.superClass?.let { superCls ->
                 if (visited.add(superCls)) {
                     yield(superCls)
                     queue.add(superCls)
                 }
             }
-            for (itfType in current.interfaceTypes()) {
+            for (itfType in current.interfaceTypes) {
                 val itf = itfType.resolveClass(current.codebase) ?: continue
                 if (visited.add(itf)) {
                     yield(itf)
@@ -491,8 +557,8 @@ internal class SnapshotRevertPostProcessor(
      * was reverted.
      */
     private fun hasRevertedAncestorMethod(cls: ClassItem, target: MethodItem): Boolean {
-        val targetName = target.name()
-        val targetParams = target.parameters()
+        val targetName = target.name
+        val targetParams = target.parameters
         for (ancestor in ancestorsOf(cls)) {
             val direct = ancestor.findMethod(target)
             if (
@@ -503,9 +569,9 @@ internal class SnapshotRevertPostProcessor(
             if (!ancestor.hasTypeVariablesInScope()) continue
             val mapping = cls.mapTypeVariables(ancestor)
             if (mapping.isEmpty()) continue
-            for (candidate in ancestor.methods()) {
-                if (candidate.name() != targetName) continue
-                val candidateParams = candidate.parameters()
+            for (candidate in ancestor.methods) {
+                if (candidate.name != targetName) continue
+                val candidateParams = candidate.parameters
                 if (candidateParams.size != targetParams.size) continue
                 if (!isRevertedPredicate(candidate) && revertItemGetter(candidate) == null) {
                     continue
@@ -513,8 +579,8 @@ internal class SnapshotRevertPostProcessor(
                 val paramsMatch =
                     candidateParams.indices.all { i ->
                         TypeComparator.IGNORE_NULLABILITY.compare(
-                            candidateParams[i].type().convertType(mapping),
-                            targetParams[i].type(),
+                            candidateParams[i].type.convertType(mapping),
+                            targetParams[i].type,
                         )
                     }
                 if (paramsMatch) return true
@@ -543,14 +609,14 @@ internal class SnapshotRevertPostProcessor(
         target: PropertyItem,
         mapping: Map<TypeParameterItem, TypeArgumentTypeItem>,
     ): Boolean {
-        if (candidate.name() != target.name()) return false
+        if (candidate.name != target.name) return false
         val substitutedReceiver = candidate.receiver?.convertType(mapping)
         if (!PropertyItem.equalReceivers(substitutedReceiver, target.receiver)) {
             return false
         }
         val substitutedContextTypes =
-            candidate.contextParameters.map { it.type().convertType(mapping) }
-        val targetContextTypes = target.contextParameters.map { it.type() }
+            candidate.contextParameters.map { it.type.convertType(mapping) }
+        val targetContextTypes = target.contextParameters.map { it.type }
         return PropertyItem.equalContextParameterTypes(substitutedContextTypes, targetContextTypes)
     }
 
@@ -570,7 +636,7 @@ internal class SnapshotRevertPostProcessor(
             if (!ancestor.hasTypeVariablesInScope()) continue
             val mapping = cls.mapTypeVariables(ancestor)
             if (mapping.isEmpty()) continue
-            for (candidate in ancestor.properties()) {
+            for (candidate in ancestor.properties) {
                 if (!isRevertedPredicate(candidate) && revertItemGetter(candidate) == null) {
                     continue
                 }
@@ -603,7 +669,7 @@ internal class SnapshotRevertPostProcessor(
             if (!ancestor.hasTypeVariablesInScope()) return null
             val mapping = snapshotClass.mapTypeVariables(ancestor)
             if (mapping.isEmpty()) return null
-            return ancestor.properties().firstOrNull { inherited ->
+            return ancestor.properties.firstOrNull { inherited ->
                 matchesSubstitutedProperty(inherited, candidateProperty, mapping)
             }
         }
@@ -612,7 +678,7 @@ internal class SnapshotRevertPostProcessor(
         // declaration governs inheritance on `snapshotClass` (do not climb past it or fall
         // through to interfaces regardless of hop count).
         val superClasses = mutableListOf(snapshotClass)
-        var currentSuper = snapshotClass.superClass()
+        var currentSuper = snapshotClass.superClass
         while (
             currentSuper != null && !currentSuper.isJavaLangObject() && visited.add(currentSuper)
         ) {
@@ -621,11 +687,11 @@ internal class SnapshotRevertPostProcessor(
                 return isEquivalentInheritedProperty(candidateProperty, declared)
             }
             superClasses.add(currentSuper)
-            currentSuper = currentSuper.superClass()
+            currentSuper = currentSuper.superClass
         }
 
         fun searchInterfaces(cls: ClassItem): Boolean {
-            for (itfType in cls.interfaceTypes()) {
+            for (itfType in cls.interfaceTypes) {
                 val itf = itfType.resolveClass(snapshotCodebase) ?: continue
                 if (!visited.add(itf)) continue
                 val declared = findMatchingDirectProperty(itf)
@@ -644,35 +710,65 @@ internal class SnapshotRevertPostProcessor(
     }
 
     /**
-     * Return `true` if any ancestor of [snapshotClass] in [snapshotCodebase] has a restored method
-     * matching [target], using a cycle-safe ancestor walk.
+     * Return `true` if any ancestor class or interface of [snapshotClass] declares a method
+     * matching [target] present in [methods], using a cycle-safe ancestor walk (so closer
+     * intermediate supertypes are checked even when `target.inheritedFrom !=
+     * target.containingClass`).
      */
-    private fun hasRestoredSnapshotAncestorMethod(
+    private fun hasSnapshotAncestorMethodIn(
         snapshotClass: ClassItem,
         target: MethodItem,
+        methods: IdentityHashMap<MethodItem, Unit>,
     ): Boolean {
-        if (restoredSnapshotMethods.isEmpty()) return false
+        if (methods.isEmpty()) return false
         return ancestorsOf(snapshotClass).any { ancestor ->
             val m = ancestor.findMethod(target)
-            m != null && restoredSnapshotMethods.containsKey(m)
+            m != null && methods.containsKey(m)
         }
     }
 
     /**
      * Restore missing previously released `CORE` constructors, methods, fields, and properties onto
      * classes in [snapshotCodebase] from [releasedCodebase], visiting supertypes before subtypes so
-     * inherited restored members are visible to subclasses immediately.
+     * inherited restored members and updated override elision are visible to subclasses
+     * immediately.
      */
-    private fun restoreMissingPreviouslyReleasedMembers(releasedCodebase: Codebase) {
+    private fun restoreMissingPreviouslyReleasedMembers(
+        releasedCodebase: Codebase,
+    ) {
         val visited = HashSet<ClassItem>()
+        val preparedSnapshotClasses = IdentityHashMap<ClassItem, Unit>()
+        lateinit var prepareSnapshotClass: (ClassItem) -> Unit
+
+        // Prepare every direct supertype of `cls` in post-order DFS so both `releasedCodebase`
+        // restorations and deferred `pendingReferencedClasses` drains finish on deeper ancestors
+        // before any closer intermediate or subclass recomputes override elision.
+        fun prepareDirectSupertypes(cls: ClassItem) {
+            cls.superClass?.let(prepareSnapshotClass)
+            for (interfaceType in cls.interfaceTypes) {
+                interfaceType.resolveClass(snapshotCodebase)?.let(prepareSnapshotClass)
+            }
+        }
+
+        fun drainPendingReferencedClass(snapshotClass: SkeletonClassItem) {
+            val originalClass = pendingReferencedClasses.remove(snapshotClass) ?: return
+            preparedSnapshotClasses[snapshotClass] = Unit
+            prepareDirectSupertypes(snapshotClass)
+            restoreMissingMembersForReferencedClass(
+                originalClass = originalClass,
+                snapshotClass = snapshotClass,
+            )
+            recomputeElidableApiVariantsForClass(snapshotClass, force = true)
+        }
+
         fun visitInHierarchyOrder(oldClass: ClassItem) {
             if (!visited.add(oldClass)) return
-            oldClass.superClass()?.let { superCls ->
+            oldClass.superClass?.let { superCls ->
                 if (superCls.codebase === releasedCodebase) {
                     visitInHierarchyOrder(superCls)
                 }
             }
-            for (itfType in oldClass.interfaceTypes()) {
+            for (itfType in oldClass.interfaceTypes) {
                 itfType.resolveClass(releasedCodebase)?.let { itfCls ->
                     if (itfCls.codebase === releasedCodebase) {
                         visitInHierarchyOrder(itfCls)
@@ -681,27 +777,24 @@ internal class SnapshotRevertPostProcessor(
             }
 
             if (oldClass.selectedApi.itemApiVariants.isHiddenOrRemoved()) return
-            val originalClass = originalCodebase.findClass(oldClass.qualifiedName()) ?: return
+            val originalClass = originalCodebase.findClass(oldClass.qualifiedName) ?: return
             if (!originalClass.emit) return
             if (memberReferenceFilter != null && !memberReferenceFilter.test(originalClass)) {
                 return
             }
             val snapshotClass =
-                snapshotCodebase.findClass(originalClass.qualifiedName()) as? SkeletonClassItem
+                snapshotCodebase.findClass(originalClass.qualifiedName) as? SkeletonClassItem
                     ?: return
             val forReferenceOnly = !snapshotClass.emit
             if (forReferenceOnly && pendingReferencedClasses.remove(snapshotClass) == null) {
                 return
             }
 
-            // Also visit any previously released ancestors of `snapshotClass` (for example, a newly
-            // added kept superclass sorting alphabetically after `oldClass`) so their restored
-            // members are already visible when checking inherited coverage on `snapshotClass`.
-            for (ancestor in ancestorsOf(snapshotClass)) {
-                releasedCodebase.findClass(ancestor.qualifiedName())?.let { oldAncestor ->
-                    visitInHierarchyOrder(oldAncestor)
-                }
-            }
+            // Prepare any snapshot supertypes (including newly kept superclasses sorting after
+            // `oldClass` and deferred reference-only intermediates) in post-order DFS so their
+            // restored members and updated override elision are visible before checking coverage.
+            preparedSnapshotClasses[snapshotClass] = Unit
+            prepareDirectSupertypes(snapshotClass)
 
             restoreMissingMembersOnClass(
                 oldClass = oldClass,
@@ -709,6 +802,18 @@ internal class SnapshotRevertPostProcessor(
                 snapshotClass = snapshotClass,
                 forReferenceOnly = forReferenceOnly,
             )
+            recomputeElidableApiVariantsForClass(snapshotClass, force = true)
+        }
+
+        prepareSnapshotClass = { cls ->
+            if (
+                cls.codebase === snapshotCodebase && preparedSnapshotClasses.put(cls, Unit) == null
+            ) {
+                prepareDirectSupertypes(cls)
+                releasedCodebase.findClass(cls.qualifiedName)?.let(::visitInHierarchyOrder)
+                (cls as? SkeletonClassItem)?.let(::drainPendingReferencedClass)
+                recomputeElidableApiVariantsForClass(cls)
+            }
         }
 
         for (oldClass in releasedCodebase.getPackages().allClasses()) {
@@ -718,13 +823,8 @@ internal class SnapshotRevertPostProcessor(
         // Drain any remaining deferred reference-only classes (e.g. classes skipped above because
         // `originalClass.emit == false` or `memberReferenceFilter` excluded them).
         while (pendingReferencedClasses.isNotEmpty()) {
-            val iterator = pendingReferencedClasses.entries.iterator()
-            val (snapshotClass, originalClass) = iterator.next()
-            iterator.remove()
-            restoreMissingMembersForReferencedClass(
-                originalClass = originalClass,
-                snapshotClass = snapshotClass,
-            )
+            val nextClass = pendingReferencedClasses.keys.first()
+            drainPendingReferencedClass(nextClass)
         }
     }
 
@@ -745,8 +845,8 @@ internal class SnapshotRevertPostProcessor(
         val classTypeVariableMap = renamedClassTypeParameterMapping(oldClass, snapshotClass)
 
         if (revertedAbstract || hasRevertedCtor) {
-            for (oldCtor in oldClass.constructors()) {
-                if (!revertedAbstract && oldCtor.parameters().isNotEmpty()) continue
+            for (oldCtor in oldClass.constructors) {
+                if (!revertedAbstract && oldCtor.parameters.isNotEmpty()) continue
                 if (oldCtor.selectedApi.itemApiVariants.isHiddenOrRemoved()) continue
                 if (memberReferenceFilter != null && !memberReferenceFilter.test(oldCtor)) continue
                 val remappedCtor =
@@ -786,7 +886,7 @@ internal class SnapshotRevertPostProcessor(
             }
         }
 
-        for (oldMethod in oldClass.methods()) {
+        for (oldMethod in oldClass.methods) {
             if (oldMethod.selectedApi.itemApiVariants.isHiddenOrRemoved()) continue
             if (memberReferenceFilter != null && !memberReferenceFilter.test(oldMethod)) continue
             val remappedMethod =
@@ -840,15 +940,15 @@ internal class SnapshotRevertPostProcessor(
             snapshotClass.addMethod(newMethod)
         }
 
-        for (oldField in oldClass.fields()) {
+        for (oldField in oldClass.fields) {
             if (oldField.isEnumConstant) continue
             if (oldField.selectedApi.itemApiVariants.isHiddenOrRemoved()) continue
             if (memberReferenceFilter != null && !memberReferenceFilter.test(oldField)) continue
-            if (!supertypeReverted && !hasRevertedAncestorField(originalClass, oldField.name())) {
+            if (!supertypeReverted && !hasRevertedAncestorField(originalClass, oldField.name)) {
                 continue
             }
-            if (snapshotClass.findField(oldField.name()) != null) continue
-            val origField = originalClass.findField(oldField.name())
+            if (snapshotClass.findField(oldField.name) != null) continue
+            val origField = originalClass.findField(oldField.name)
             if (
                 origField != null &&
                     origField.selectedApi.itemApiVariants.containsAny(ApiVariantSet.ALL_REMOVED)
@@ -858,7 +958,7 @@ internal class SnapshotRevertPostProcessor(
             val donorField =
                 origField
                     ?: originalClass.findField(
-                        fieldName = oldField.name(),
+                        fieldName = oldField.name,
                         includeSuperClasses = true,
                         includeInterfaces = true,
                     )
@@ -872,7 +972,7 @@ internal class SnapshotRevertPostProcessor(
             with(snapshotTaker) { newField.copySelectedApiVariants(oldField) }
             val inheritedField =
                 snapshotClass.findField(
-                    fieldName = oldField.name(),
+                    fieldName = oldField.name,
                     includeSuperClasses = true,
                     includeInterfaces = true,
                 )
@@ -883,7 +983,7 @@ internal class SnapshotRevertPostProcessor(
             snapshotClass.addField(newField)
         }
 
-        for (oldProperty in oldClass.properties()) {
+        for (oldProperty in oldClass.properties) {
             if (oldProperty.selectedApi.itemApiVariants.isHiddenOrRemoved()) continue
             if (memberReferenceFilter != null && !memberReferenceFilter.test(oldProperty)) continue
             val remappedProperty =
@@ -959,13 +1059,13 @@ internal class SnapshotRevertPostProcessor(
                 for (i in oldParams.indices) {
                     val oldParam = oldParams[i]
                     val newParam = newParams[i]
-                    if (oldParam.name() != newParam.name()) {
-                        mapping[oldParam] = newParam.type()
+                    if (oldParam.name != newParam.name) {
+                        mapping[oldParam] = newParam.type
                     }
                 }
             }
-            oldCls = oldCls.containingClass()
-            newCls = newCls.containingClass()
+            oldCls = oldCls.containingClass
+            newCls = newCls.containingClass
         }
         return mapping
     }
@@ -996,40 +1096,35 @@ internal class SnapshotRevertPostProcessor(
             (snapshotClass.selectedApi as? SnapshotSelectedApi)?.let { clsApi ->
                 clsApi.contentApiVariants += addedVariants - clsApi.itemApiVariants
             }
-            (snapshotClass.containingPackage().selectedApi as? SnapshotSelectedApi)?.let { pkgApi ->
+            (snapshotClass.containingPackage.selectedApi as? SnapshotSelectedApi)?.let { pkgApi ->
                 pkgApi.itemApiVariants += addedVariants
             }
         }
     }
 
     /**
-     * Return `true` if every `CORE` variant of [candidateMethod] is already satisfied by a matching
-     * inherited super method in [snapshotCodebase].
+     * Return `true` if every `CORE` variant of [candidateMethod] (and, under
+     * [AdditionalOverrides.MINIMAL], every wider extending surface's `CORE` variant) is already
+     * satisfied by a matching inherited super method in [snapshotCodebase].
      */
-    private fun isCoveredBySnapshotSuperMethod(candidateMethod: MethodItem): Boolean {
-        if (addAdditionalOverrides && candidateMethod.isRequiredOverridingMethodForTextStub()) {
-            return false
-        }
-        val itemVariants = candidateMethod.selectedApi.itemApiVariants
-        var checkedAny = false
-        for (variant in snapshotCodebase.apiSurfaces.variants) {
-            if (variant.type != ApiVariantType.CORE || variant !in itemVariants) continue
-            checkedAny = true
-            val referenceMask = variant.referenceMask()
-            if (
-                findDuplicateSuperMethod(
+    private fun isCoveredBySnapshotSuperMethod(candidateMethod: MethodItem): Boolean =
+        isMethodCoveredBySuperMethods(
+            item = candidateMethod,
+            apiSurfaces = snapshotCodebase.apiSurfaces,
+            itemApiVariants = candidateMethod.selectedApi.itemApiVariants,
+            additionalOverrides = addAdditionalOverrides,
+            isEquivalentSuperMethod = { superMethod, referenceMask ->
+                isEquivalentSnapshotSuperMethod(
                     item = candidateMethod,
-                    current = candidateMethod,
+                    superMethod = superMethod,
                     referenceMask = referenceMask,
-                    visited = hashSetOf(candidateMethod),
                     substituteSuperTypeVariables = true,
-                ) == null
-            ) {
-                return false
-            }
-        }
-        return checkedAny
-    }
+                )
+            },
+            isEquivalentImplicitJavaLangObject = {
+                hasDefaultJavaLangObjectNullability(candidateMethod)
+            },
+        )
 
     /**
      * Return `true` if [inherited] covers every `CORE` variant of [candidate] and is not more
@@ -1065,9 +1160,9 @@ internal class SnapshotRevertPostProcessor(
         inherited: MemberItem,
         inheritedType: TypeItem,
     ): TypeItem {
-        val inheritedClass = inherited.containingClass()
+        val inheritedClass = inherited.containingClass
         if (!inheritedClass.hasTypeVariablesInScope()) return inheritedType
-        val mapping = candidate.containingClass().mapTypeVariables(inheritedClass)
+        val mapping = candidate.containingClass.mapTypeVariables(inheritedClass)
         return if (mapping.isNotEmpty()) inheritedType.convertType(mapping) else inheritedType
     }
 
@@ -1085,12 +1180,12 @@ internal class SnapshotRevertPostProcessor(
         val candidateModifiers = candidateField.modifiers
         val inheritedModifiers = inheritedField.modifiers
         val inheritedType =
-            substituteInheritedType(candidateField, inheritedField, inheritedField.type())
-        return inheritedModifiers.getVisibilityLevel() >= candidateModifiers.getVisibilityLevel() &&
-            inheritedModifiers.isStatic() == candidateModifiers.isStatic() &&
-            inheritedModifiers.isFinal() == candidateModifiers.isFinal() &&
+            substituteInheritedType(candidateField, inheritedField, inheritedField.type)
+        return inheritedModifiers.visibilityLevel >= candidateModifiers.visibilityLevel &&
+            inheritedModifiers.isStatic == candidateModifiers.isStatic &&
+            inheritedModifiers.isFinal == candidateModifiers.isFinal &&
             inheritedField.constantValue == candidateField.constantValue &&
-            TypeComparator.IGNORE_NULLABILITY.compare(inheritedType, candidateField.type())
+            TypeComparator.IGNORE_NULLABILITY.compare(inheritedType, candidateField.type)
     }
 
     /**
@@ -1107,10 +1202,10 @@ internal class SnapshotRevertPostProcessor(
         val candidateModifiers = candidateProperty.modifiers
         val inheritedModifiers = inheritedProperty.modifiers
         val finalCompatible =
-            inheritedModifiers.isFinal() == candidateModifiers.isFinal() ||
-                (candidateModifiers.isFinal() &&
-                    !inheritedModifiers.isFinal() &&
-                    candidateProperty.containingClass().modifiers.isFinal())
+            inheritedModifiers.isFinal == candidateModifiers.isFinal ||
+                (candidateModifiers.isFinal &&
+                    !inheritedModifiers.isFinal &&
+                    candidateProperty.containingClass.modifiers.isFinal)
 
         // Signature-loaded `PropertyItem`s leave `setterVisibility == null`, so treat `null` on the
         // candidate as unspecified rather than mismatched with a source `var` property's setter.
@@ -1118,178 +1213,219 @@ internal class SnapshotRevertPostProcessor(
             candidateProperty.setterVisibility == null ||
                 inheritedProperty.setterVisibility == candidateProperty.setterVisibility
         val inheritedType =
-            substituteInheritedType(candidateProperty, inheritedProperty, inheritedProperty.type())
-        return inheritedModifiers.getVisibilityLevel() >= candidateModifiers.getVisibilityLevel() &&
-            inheritedModifiers.isStatic() == candidateModifiers.isStatic() &&
+            substituteInheritedType(candidateProperty, inheritedProperty, inheritedProperty.type)
+        return inheritedModifiers.visibilityLevel >= candidateModifiers.visibilityLevel &&
+            inheritedModifiers.isStatic == candidateModifiers.isStatic &&
             finalCompatible &&
-            inheritedModifiers.isAbstract() == candidateModifiers.isAbstract() &&
+            inheritedModifiers.isAbstract == candidateModifiers.isAbstract &&
             setterVisibilityCompatible &&
-            TypeComparator.NULLABILITY_AWARE.compare(inheritedType, candidateProperty.type())
+            TypeComparator.NULLABILITY_AWARE.compare(inheritedType, candidateProperty.type)
     }
 
     /**
-     * Recompute [SnapshotSelectedApi.elidableApiVariants] for [MethodItem]s in [snapshotCodebase]
-     * whose override elidability may have been affected by reversion.
+     * Recompute [SnapshotSelectedApi.elidableApiVariants] (and any wider-surface delta
+     * [SnapshotSelectedApi.superClassApiVariants]) for [MethodItem]s in [snapshotCodebase] whose
+     * override elidability may have been affected by reversion and were not already recomputed
+     * during [restoreMissingPreviouslyReleasedMembers].
+     *
+     * Classes are processed in supertype-before-subtype order so that, under
+     * [AdditionalOverrides.MINIMAL], each super method's updated `elidableApiVariants` and
+     * `superClassApiVariants` are already available when evaluating overrides in subclasses and
+     * subinterfaces.
      */
     private fun recomputeElidableApiVariants() {
-        val apiSurfaces = snapshotCodebase.apiSurfaces
-        for (cls in snapshotCodebase.getPackages().allClasses()) {
-            val originalClass = originalCodebase.findClass(cls.qualifiedName())
-            val classHierarchyReverted =
-                originalClass == null ||
-                    hasRevertedSupertypeChangeOnSelfOrAncestor(originalClass) ||
-                    hasRevertedClassModifierChangeOnSelfOrAncestor(originalClass)
-            for (method in cls.methods()) {
-                val snapshotSelectedApi = method.selectedApi as? SnapshotSelectedApi ?: continue
-                val itemVariants = snapshotSelectedApi.itemApiVariants
-                if (itemVariants.isEmpty()) continue
-                val needsRecompute =
-                    classHierarchyReverted ||
-                        revertedSnapshotMethods.containsKey(method) ||
-                        restoredSnapshotMethods.containsKey(method) ||
-                        hasRevertedAncestorMethod(originalClass, method) ||
-                        hasRestoredSnapshotAncestorMethod(cls, method)
-                if (!needsRecompute) continue
-                if (addAdditionalOverrides && method.isRequiredOverridingMethodForTextStub()) {
-                    snapshotSelectedApi.elidableApiVariants = ApiVariantSet.EMPTY
-                    continue
-                }
-                val elidableVariants = buildList {
-                    for (variant in apiSurfaces.variants) {
-                        if (
-                            variant.type != ApiVariantType.CORE &&
-                                variant.type != ApiVariantType.REMOVED
-                        ) {
-                            continue
-                        }
-                        val referenceMask = variant.referenceMask()
-                        val duplicateSuper =
-                            findDuplicateSuperMethod(
-                                item = method,
-                                current = method,
-                                referenceMask = referenceMask,
+        for (cls in classesInSupertypeOrder()) {
+            recomputeElidableApiVariantsForClass(cls)
+        }
+    }
 
-                                // Seed `visited` with `method` itself so a mixed-flag hierarchy
-                                // inversion cycle cannot wrap around and elide `method` against
-                                // itself.
-                                visited = hashSetOf(method),
-                            ) ?: continue
-                        if (variant.type == ApiVariantType.REMOVED) {
-                            val allRemoved = ApiVariantSet.ALL_REMOVED
-                            if (
-                                !itemVariants.containsAny(allRemoved) &&
-                                    !duplicateSuper.selectedApi.itemApiVariants.containsAny(
-                                        allRemoved
-                                    )
-                            ) {
-                                continue
-                            }
-                        }
-                        add(variant)
-                    }
+    /** Ensure every direct supertype of [cls] in [snapshotCodebase] has up-to-date elision. */
+    private fun recomputeSupertypeElision(cls: ClassItem) {
+        if (originalCodebase.preFiltered) return
+        cls.superClass
+            ?.takeIf { it.codebase === snapshotCodebase }
+            ?.let(::recomputeElidableApiVariantsForClass)
+        for (interfaceType in cls.interfaceTypes) {
+            interfaceType
+                .resolveClass(snapshotCodebase)
+                ?.takeIf { it.codebase === snapshotCodebase }
+                ?.let(::recomputeElidableApiVariantsForClass)
+        }
+    }
+
+    /**
+     * Recompute [SnapshotSelectedApi.elidableApiVariants] (and, under
+     * [AdditionalOverrides.MINIMAL], wider-surface delta
+     * [SnapshotSelectedApi.superClassApiVariants]) for reversion-affected methods on [cls] (after
+     * ensuring all direct supertypes in [snapshotCodebase] have been recomputed).
+     */
+    private fun recomputeElidableApiVariantsForClass(
+        cls: ClassItem,
+        force: Boolean = false,
+    ) {
+        if (originalCodebase.preFiltered) return
+        if (recomputedClasses.put(cls, Unit) != null && !force) return
+        recomputeSupertypeElision(cls)
+
+        val apiSurfaces = snapshotCodebase.apiSurfaces
+        val originalClass = originalCodebase.findClass(cls.qualifiedName)
+        val classHierarchyReverted =
+            originalClass == null ||
+                hasRevertedSupertypeChangeOnSelfOrAncestor(originalClass) ||
+                hasRevertedClassModifierChangeOnSelfOrAncestor(originalClass)
+        for (method in cls.methods) {
+            val snapshotSelectedApi = method.selectedApi as? SnapshotSelectedApi ?: continue
+            val itemVariants = snapshotSelectedApi.itemApiVariants
+            if (itemVariants.isEmpty()) continue
+            val needsRecompute =
+                classHierarchyReverted ||
+                    revertedSnapshotMethods.containsKey(method) ||
+                    restoredSnapshotMethods.containsKey(method) ||
+                    hasRevertedAncestorMethod(originalClass, method) ||
+                    hasSnapshotAncestorMethodIn(cls, method, restoredSnapshotMethods) ||
+                    hasSnapshotAncestorMethodIn(cls, method, changedElisionMethods)
+            if (!needsRecompute) continue
+            val previousElidableVariants = snapshotSelectedApi.elidableApiVariants
+            val previousSuperClassVariants = snapshotSelectedApi.superClassApiVariants
+            val elision =
+                computeMethodOverrideElision(
+                    item = method,
+                    apiSurfaces = apiSurfaces,
+                    itemApiVariants = itemVariants,
+                    additionalOverrides = addAdditionalOverrides,
+                    isEquivalentSuperMethod = { superMethod, referenceMask ->
+                        isEquivalentSnapshotSuperMethod(
+                            item = method,
+                            superMethod = superMethod,
+                            referenceMask = referenceMask,
+                            substituteSuperTypeVariables = false,
+                        )
+                    },
+                    isEquivalentImplicitJavaLangObject = {
+                        !restoredSnapshotMethods.containsKey(method) ||
+                            hasDefaultJavaLangObjectNullability(method)
+                    },
+                )
+            snapshotSelectedApi.elidableApiVariants = elision.elidableApiVariants
+            snapshotSelectedApi.superClassApiVariants = elision.deltaRequiredVariants
+            if (
+                elision.elidableApiVariants != previousElidableVariants ||
+                    elision.deltaRequiredVariants != previousSuperClassVariants
+            ) {
+                changedElisionMethods[method] = Unit
+            }
+            if (elision.deltaRequiredVariants.isNotEmpty() && method.emit) {
+                (cls.selectedApi as? SnapshotSelectedApi)?.let { clsApi ->
+                    clsApi.contentApiVariants +=
+                        elision.deltaRequiredVariants - clsApi.itemApiVariants
                 }
-                snapshotSelectedApi.elidableApiVariants =
-                    if (elidableVariants.isEmpty()) {
-                        ApiVariantSet.EMPTY
-                    } else {
-                        apiSurfaces.createVariantSet(elidableVariants)
-                    }
+                (cls.containingPackage.selectedApi as? SnapshotSelectedApi)?.let { pkgApi ->
+                    pkgApi.itemApiVariants += elision.deltaRequiredVariants
+                }
             }
         }
     }
 
     /**
-     * Recursively search [current]'s super methods in [snapshotCodebase] for a method matching
-     * [referenceMask] and [MethodItem.sameSignature], tracking [visited] super methods to guard
-     * against mixed-flag hierarchy inversion cycles and avoid redundant diamond walks.
+     * Return all classes in [snapshotCodebase] ordered so every superclass and superinterface in
+     * the codebase appears before its subclasses and subinterfaces (cycle-safe post-order DFS).
      */
-    private fun findDuplicateSuperMethod(
-        item: MethodItem,
-        current: MethodItem,
-        referenceMask: Int,
-        visited: MutableSet<MethodItem>,
-        substituteSuperTypeVariables: Boolean = false,
-    ): MethodItem? {
-        for (superMethod in current.superMethods()) {
-            if (!visited.add(superMethod)) continue
-            if (superMethod.selectedApi.itemApiVariants.bits and referenceMask != 0) {
-                // Check class- and property-level deprecation against the original `superMethod`
-                // before `duplicate(item.containingClass())` reparents it onto `item`'s class
-                // (which would otherwise lose `superMethod.effectivelyDeprecated`).
-                if (!(superMethod.effectivelyDeprecated && !item.effectivelyDeprecated)) {
-                    val effectiveSuperMethod =
-                        if (
-                            (substituteSuperTypeVariables ||
-                                synthesizedInheritedRevertMethods.containsKey(item) ||
-                                restoredSnapshotMethods.containsKey(item)) &&
-                                superMethod.containingClass().hasTypeVariablesInScope()
-                        ) {
-                            superMethod.duplicate(item.containingClass())
-                        } else {
-                            superMethod
-                        }
-
-                    // If `superMethod` reverted to a signature-loaded declaration whose
-                    // `@Deprecated` flag was synthesized solely from its `@Deprecated` enclosing
-                    // class (not repeated on the source method), clear that synthesized flag so
-                    // `effectiveSuperModifiers` matches `superMethod`'s true source deprecation
-                    // modifier (keeping `@Deprecated` subclass overrides elided while preventing
-                    // explicitly `@Deprecated` overrides on non-deprecated subclasses from being
-                    // falsely elided).
-                    val effectiveSuperModifiers =
-                        if (
-                            revertedSignatureSynthesizedDeprecatedMethods.containsKey(superMethod)
-                        ) {
-                            effectiveSuperMethod.modifiers.toMutable().apply {
-                                setDeprecated(false)
-                            }
-                        } else {
-                            effectiveSuperMethod.modifiers
-                        }
-
-                    val checkNullability =
-                        substituteSuperTypeVariables || restoredSnapshotMethods.containsKey(item)
-                    if (
-                        MethodItem.sameSignature(
-                            item,
-                            effectiveSuperMethod,
-                            addAdditionalOverrides = addAdditionalOverrides,
-                            superModifiers = effectiveSuperModifiers,
-                        ) &&
-                            (!checkNullability ||
-                                hasMatchingNullabilityTypes(item, effectiveSuperMethod))
-                    ) {
-                        val oldMethod = nonSynthesizedRevertedMethods[item]
-                        if (
-                            oldMethod == null ||
-                                !hasMatchingSuperMethodInPreviousRelease(
-                                    oldMethod = oldMethod,
-                                    ancestorQualifiedName =
-                                        superMethod.containingClass().qualifiedName(),
-                                    referenceMask = referenceMask,
-                                )
-                        ) {
-                            return superMethod
-                        }
-                    }
-                }
-                if (item.modifiers.isAbstract() && !superMethod.modifiers.isAbstract()) {
-                    continue
-                }
+    private fun classesInSupertypeOrder(): List<ClassItem> {
+        val allClasses = snapshotCodebase.getPackages().allClasses().toList()
+        val ordered = ArrayList<ClassItem>(allClasses.size)
+        val visited = IdentityHashMap<ClassItem, Unit>(allClasses.size)
+        fun visit(cls: ClassItem) {
+            if (visited.put(cls, Unit) != null) return
+            cls.superClass?.let(::visit)
+            for (interfaceType in cls.interfaceTypes) {
+                interfaceType.resolveClass(snapshotCodebase)?.let(::visit)
             }
-            val found =
-                findDuplicateSuperMethod(
-                    item = item,
-                    current = superMethod,
-                    referenceMask = referenceMask,
-                    visited = visited,
-                    substituteSuperTypeVariables = substituteSuperTypeVariables,
-                )
-            if (found != null) {
-                return found
+            if (cls.codebase === snapshotCodebase) {
+                ordered.add(cls)
             }
         }
-        return null
+        for (cls in allClasses) {
+            visit(cls)
+        }
+        return ordered
+    }
+
+    /**
+     * Return `true` if a public `java.lang.Object` override ([item]) does not specify an explicit
+     * nullability contract incompatible with `Object`'s default (`String?` on `toString()` or
+     * non-null `Object` on `equals(Object)`).
+     */
+    private fun hasDefaultJavaLangObjectNullability(item: MethodItem): Boolean =
+        when (item.name) {
+            "toString" -> item.returnType.modifiers.nullability != TypeNullability.NULLABLE
+            "equals" ->
+                item.parameters.singleOrNull()?.type?.modifiers?.nullability !=
+                    TypeNullability.NONNULL
+            else -> true
+        }
+
+    /**
+     * Return `true` if [superMethod] in [snapshotCodebase] has an equivalent API signature to
+     * [item] for snapshot override elision in [referenceMask].
+     */
+    private fun isEquivalentSnapshotSuperMethod(
+        item: MethodItem,
+        superMethod: MethodItem,
+        referenceMask: Int,
+        substituteSuperTypeVariables: Boolean,
+    ): Boolean {
+        // Check class- and property-level deprecation against the original `superMethod` before
+        // `duplicate(item.containingClass)` reparents it onto `item`'s class (which would otherwise
+        // lose `superMethod.effectivelyDeprecated`).
+        if (superMethod.effectivelyDeprecated && !item.effectivelyDeprecated) {
+            return false
+        }
+
+        val effectiveSuperMethod =
+            if (
+                (substituteSuperTypeVariables ||
+                    synthesizedInheritedRevertMethods.containsKey(item) ||
+                    restoredSnapshotMethods.containsKey(item)) &&
+                    superMethod.containingClass.hasTypeVariablesInScope()
+            ) {
+                superMethod.duplicate(item.containingClass)
+            } else {
+                superMethod
+            }
+
+        // If `superMethod` reverted to a signature-loaded declaration whose `@Deprecated` flag was
+        // synthesized solely from its `@Deprecated` enclosing class (not repeated on the source
+        // method), clear that synthesized flag so `effectiveSuperModifiers` matches `superMethod`'s
+        // true source deprecation modifier (keeping `@Deprecated` subclass overrides elided while
+        // preventing explicitly `@Deprecated` overrides on non-deprecated subclasses from being
+        // falsely elided).
+        val effectiveSuperModifiers =
+            if (revertedSignatureSynthesizedDeprecatedMethods.containsKey(superMethod)) {
+                effectiveSuperMethod.modifiers.toMutable().apply { setDeprecated(false) }
+            } else {
+                effectiveSuperMethod.modifiers
+            }
+
+        val checkNullability =
+            substituteSuperTypeVariables || restoredSnapshotMethods.containsKey(item)
+        if (
+            !MethodItem.sameSignature(
+                item,
+                effectiveSuperMethod,
+                compareErasedTypes = addAdditionalOverrides.compareErasedTypes,
+                superModifiers = effectiveSuperModifiers,
+            ) || (checkNullability && !hasMatchingNullabilityTypes(item, effectiveSuperMethod))
+        ) {
+            return false
+        }
+
+        val oldMethod = nonSynthesizedRevertedMethods[item]
+        return oldMethod == null ||
+            !hasMatchingSuperMethodInPreviousRelease(
+                oldMethod = oldMethod,
+                ancestorQualifiedName = superMethod.containingClass.qualifiedName,
+                referenceMask = referenceMask,
+            )
     }
 
     /**
@@ -1300,16 +1436,14 @@ internal class SnapshotRevertPostProcessor(
         method: MethodItem,
         superMethod: MethodItem,
     ): Boolean {
-        if (
-            !TypeComparator.NULLABILITY_AWARE.compare(method.returnType(), superMethod.returnType())
-        ) {
+        if (!TypeComparator.NULLABILITY_AWARE.compare(method.returnType, superMethod.returnType)) {
             return false
         }
-        val params1 = method.parameters()
-        val params2 = superMethod.parameters()
+        val params1 = method.parameters
+        val params2 = superMethod.parameters
         if (params1.size != params2.size) return false
         for (i in params1.indices) {
-            if (!TypeComparator.NULLABILITY_AWARE.compare(params1[i].type(), params2[i].type())) {
+            if (!TypeComparator.NULLABILITY_AWARE.compare(params1[i].type, params2[i].type)) {
                 return false
             }
         }
@@ -1339,13 +1473,13 @@ internal class SnapshotRevertPostProcessor(
             for (oldSuper in current.superMethods()) {
                 if (!visited.add(oldSuper)) continue
                 if (
-                    oldSuper.containingClass().qualifiedName() == ancestorQualifiedName &&
+                    oldSuper.containingClass.qualifiedName == ancestorQualifiedName &&
                         (!checkVariants ||
                             oldSuper.selectedApi.itemApiVariants.bits and referenceMask != 0) &&
                         MethodItem.sameSignature(
                             oldMethod,
                             oldSuper,
-                            addAdditionalOverrides = addAdditionalOverrides,
+                            compareErasedTypes = addAdditionalOverrides.compareErasedTypes,
                         )
                 ) {
                     return true

@@ -16,14 +16,28 @@
 
 package com.android.tools.metalava.cli.common
 
+import com.android.tools.metalava.api.ApiAnalysisIssues
+import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.config.IssueConfig
 import com.android.tools.metalava.config.IssueConfig.SeverityConfig
 import com.android.tools.metalava.config.IssuesConfig
+import com.android.tools.metalava.lint.ApiLintIssues
+import com.android.tools.metalava.manifest.ManifestIssues
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.reporter.IssueConfiguration
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.reporter.IssueRegistry
+import com.android.tools.metalava.reporter.IssueSet
+import com.android.tools.metalava.reporter.Issues.Category
 import com.android.tools.metalava.reporter.Issues.Issue
+import com.android.tools.metalava.reporter.Report
 import com.android.tools.metalava.reporter.Severity
+import com.github.ajalt.clikt.core.CoreNoOpCliktCommand
+import com.github.ajalt.clikt.core.parse
+import com.github.ajalt.clikt.parameters.groups.provideDelegate
+import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 val ISSUE_REPORTING_OPTIONS_HELP =
@@ -53,6 +67,10 @@ Issue Reporting:
   --report-even-if-suppressed <file>         Write all issues into the given file, even if suppressed (via annotation or
                                              baseline) but not if hidden (by '--hide' or '--hide-category').
   --repeat-errors-max <n>                    When specified, repeat at most N errors before finishing. (default: 0)
+  --issue-doc-url-template <url-template>    Optional URL template containing `{issue}` to append a documentation link
+                                             `(see <url>)` to each reported diagnostic (for example,
+                                             `https://example.com/issues/{issue}.md`). When omitted, no documentation
+                                             link is appended.
     """
         .trimIndent()
 
@@ -81,15 +99,15 @@ class IssueReportingOptionsTest :
             val issueConfiguration = options.compute().issueConfiguration
 
             issueConfiguration.assertSeverity(
-                Issues.START_WITH_LOWER,
+                ApiLintIssues.START_WITH_LOWER,
                 expectedSeverity = Severity.HIDDEN,
             )
             issueConfiguration.assertSeverity(
-                Issues.START_WITH_UPPER,
+                ApiLintIssues.START_WITH_UPPER,
                 expectedSeverity = Severity.WARNING,
             )
             issueConfiguration.assertSeverity(
-                Issues.ARRAY_RETURN,
+                ApiLintIssues.ARRAY_RETURN,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -101,15 +119,15 @@ class IssueReportingOptionsTest :
         runTest("--hide", "StartWithLower ,StartWithUpper, ArrayReturn") {
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.START_WITH_LOWER,
+                ApiLintIssues.START_WITH_LOWER,
                 expectedSeverity = Severity.HIDDEN,
             )
             issueConfiguration.assertSeverity(
-                Issues.START_WITH_UPPER,
+                ApiLintIssues.START_WITH_UPPER,
                 expectedSeverity = Severity.HIDDEN,
             )
             issueConfiguration.assertSeverity(
-                Issues.ARRAY_RETURN,
+                ApiLintIssues.ARRAY_RETURN,
                 expectedSeverity = Severity.HIDDEN,
             )
         }
@@ -120,11 +138,11 @@ class IssueReportingOptionsTest :
         runTest("--error", "RemovedClass") {
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_CLASS,
+                CompatibilityIssues.REMOVED_CLASS,
                 expectedSeverity = Severity.ERROR,
             )
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_DEPRECATED_CLASS,
+                CompatibilityIssues.REMOVED_DEPRECATED_CLASS,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -133,13 +151,15 @@ class IssueReportingOptionsTest :
     @Test
     fun `Test issue severity options with case insensitive names`() {
         runTest("--hide", "arrayreturn") {
-            assertEquals("Unknown issue id: '--hide' 'arrayreturn'", stderr)
+            assertEquals("", stderr)
+            val exception = assertThrows(MetalavaCliException::class.java) { options.compute() }
+            assertEquals("Unknown issue id: '--hide' 'arrayreturn'", exception.stderr)
 
-            // Make sure that the ARRAY_RETURN severity was not changed.
+            // Make sure that buffered state was reset and ARRAY_RETURN severity was not changed.
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.ARRAY_RETURN,
-                expectedSeverity = Issues.ARRAY_RETURN.defaultLevel,
+                ApiLintIssues.ARRAY_RETURN,
+                expectedSeverity = ApiLintIssues.ARRAY_RETURN.defaultLevel,
             )
         }
     }
@@ -147,7 +167,9 @@ class IssueReportingOptionsTest :
     @Test
     fun `Test issue severity options with non-existing issue`() {
         runTest("--hide", "ThisIssueDoesNotExist") {
-            assertEquals("Unknown issue id: '--hide' 'ThisIssueDoesNotExist'", stderr)
+            assertEquals("", stderr)
+            val exception = assertThrows(MetalavaCliException::class.java) { options.compute() }
+            assertEquals("Unknown issue id: '--hide' 'ThisIssueDoesNotExist'", exception.stderr)
         }
     }
 
@@ -169,22 +191,22 @@ class IssueReportingOptionsTest :
             // Make sure the two issues both default to warning.
             val baseConfiguration = IssueConfiguration()
             baseConfiguration.assertSeverity(
-                Issues.HIDDEN_SUPERCLASS,
+                ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                 expectedSeverity = Severity.WARNING,
             )
             baseConfiguration.assertSeverity(
-                Issues.PRIVATE_SUPERCLASS,
+                ApiAnalysisIssues.PRIVATE_SUPERCLASS,
                 expectedSeverity = Severity.WARNING,
             )
 
             // Now make sure the issues fine.
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.HIDDEN_SUPERCLASS,
+                ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                 expectedSeverity = Severity.HIDDEN,
             )
             issueConfiguration.assertSeverity(
-                Issues.PRIVATE_SUPERCLASS,
+                ApiAnalysisIssues.PRIVATE_SUPERCLASS,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -199,22 +221,22 @@ class IssueReportingOptionsTest :
             // Make sure the two issues both default to warning.
             val defaults = IssueConfiguration()
             defaults.assertSeverity(
-                Issues.ADDED_SEALED,
+                ModelIssues.ADDED_SEALED,
                 expectedSeverity = Severity.ERROR,
             )
             defaults.assertSeverity(
-                Issues.CHANGED_CLASS,
+                CompatibilityIssues.CHANGED_CLASS,
                 expectedSeverity = Severity.ERROR,
             )
 
             // Now make sure the issues are hidden.
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.ADDED_SEALED,
+                ModelIssues.ADDED_SEALED,
                 expectedSeverity = Severity.HIDDEN,
             )
             issueConfiguration.assertSeverity(
-                Issues.CHANGED_CLASS,
+                CompatibilityIssues.CHANGED_CLASS,
                 expectedSeverity = Severity.HIDDEN,
             )
         }
@@ -225,9 +247,11 @@ class IssueReportingOptionsTest :
         // Category names should start with an upper case letter.
         runTest(ARG_HIDE_CATEGORY, "compatibility") {
             assertEquals("", stdout)
+            assertEquals("", stderr)
+            val exception = assertThrows(MetalavaCliException::class.java) { options.compute() }
             assertEquals(
                 "Option --hide-category is invalid: Unknown category: 'compatibility', expected one of Documentation, ApiLint, Unknown, Compatibility, BinaryCompatibilityOnly, SourceCompatibilityOnly, BinaryAndSourceCompatibility, OtherCompatibility",
-                stderr
+                exception.stderr,
             )
         }
     }
@@ -238,9 +262,9 @@ class IssueReportingOptionsTest :
             val issueConfiguration = options.compute().issueConfiguration
             // If the default level of this issue is changed and this test fails, the test should
             // just be updated to use a different issue with default level WARNING
-            assertEquals(Severity.WARNING, Issues.ACRONYM_NAME.defaultLevel)
+            assertEquals(Severity.WARNING, ApiLintIssues.ACRONYM_NAME.defaultLevel)
             issueConfiguration.assertSeverity(
-                Issues.ACRONYM_NAME,
+                ApiLintIssues.ACRONYM_NAME,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -251,7 +275,7 @@ class IssueReportingOptionsTest :
         runTest(ARG_WARNINGS_AS_ERRORS, ARG_WARNING, "StartWithLower") {
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.START_WITH_LOWER,
+                ApiLintIssues.START_WITH_LOWER,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -262,14 +286,17 @@ class IssueReportingOptionsTest :
         runTest(ARG_WARNINGS_AS_ERRORS, "--warning", "RemovedClass") {
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_CLASS,
+                CompatibilityIssues.REMOVED_CLASS,
                 expectedSeverity = Severity.ERROR,
             )
             // If the default level of this issue is changed and this test fails, the test should
             // just be updated to use a different issue with default level INHERIT
-            assertEquals(Severity.INHERIT, Issues.REMOVED_DEPRECATED_CLASS.defaultLevel)
+            assertEquals(
+                Severity.INHERIT,
+                CompatibilityIssues.REMOVED_DEPRECATED_CLASS.defaultLevel
+            )
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_DEPRECATED_CLASS,
+                CompatibilityIssues.REMOVED_DEPRECATED_CLASS,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -283,10 +310,10 @@ class IssueReportingOptionsTest :
             // just be updated to use a different issue with default level WARNING_ERROR_WHEN_NEW
             assertEquals(
                 Severity.WARNING_ERROR_WHEN_NEW,
-                Issues.GETTER_SETTER_NULLABILITY.defaultLevel
+                ApiLintIssues.GETTER_SETTER_NULLABILITY.defaultLevel
             )
             issueConfiguration.assertSeverity(
-                Issues.GETTER_SETTER_NULLABILITY,
+                ApiLintIssues.GETTER_SETTER_NULLABILITY,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -297,7 +324,7 @@ class IssueReportingOptionsTest :
         runTest(ARG_TREAT_AS_ERROR, "hidden", ARG_HIDE, "ParseError") {
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.PARSE_ERROR,
+                ManifestIssues.PARSE_ERROR,
                 expectedSeverity = Severity.ERROR,
             )
         }
@@ -307,9 +334,9 @@ class IssueReportingOptionsTest :
     fun `Test mixture of options and config file`() {
         runTest(
             ARG_HIDE,
-            Issues.REMOVED_METHOD.name,
+            CompatibilityIssues.REMOVED_METHOD.name,
             ARG_HIDE,
-            Issues.REMOVED_CLASS.name,
+            CompatibilityIssues.REMOVED_CLASS.name,
             optionGroup = IssueReportingOptions()
         ) {
             val issueConfiguration =
@@ -318,8 +345,14 @@ class IssueReportingOptionsTest :
                         issuesConfig =
                             IssuesConfig(
                                 listOf(
-                                    IssueConfig(Issues.REMOVED_FIELD.name, SeverityConfig.WARNING),
-                                    IssueConfig(Issues.REMOVED_CLASS.name, SeverityConfig.WARNING)
+                                    IssueConfig(
+                                        CompatibilityIssues.REMOVED_FIELD.name,
+                                        SeverityConfig.WARNING
+                                    ),
+                                    IssueConfig(
+                                        CompatibilityIssues.REMOVED_CLASS.name,
+                                        SeverityConfig.WARNING
+                                    )
                                 ),
                             )
                     )
@@ -327,19 +360,19 @@ class IssueReportingOptionsTest :
 
             // Conflict between options and config file is resolved in favor of options.
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_CLASS,
+                CompatibilityIssues.REMOVED_CLASS,
                 expectedSeverity = Severity.HIDDEN,
             )
 
             // Makes sure that config file setting can override the severity.
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_FIELD,
+                CompatibilityIssues.REMOVED_FIELD,
                 expectedSeverity = Severity.WARNING,
             )
 
             // Makes sure that options can override the severity.
             issueConfiguration.assertSeverity(
-                Issues.REMOVED_METHOD,
+                CompatibilityIssues.REMOVED_METHOD,
                 expectedSeverity = Severity.HIDDEN,
             )
         }
@@ -353,15 +386,208 @@ class IssueReportingOptionsTest :
         ) {
             val issueConfiguration = options.compute().issueConfiguration
             issueConfiguration.assertSeverity(
-                Issues.START_WITH_LOWER,
+                ApiLintIssues.START_WITH_LOWER,
                 expectedSeverity = Severity.HIDDEN,
             )
 
             // Recompute the configuration, using a cleared state
             val resetIssueConfiguration = options.compute().issueConfiguration
             resetIssueConfiguration.assertSeverity(
-                Issues.START_WITH_LOWER,
+                ApiLintIssues.START_WITH_LOWER,
                 expectedSeverity = Severity.ERROR,
+            )
+        }
+    }
+
+    private object CustomOptionsIssues : IssueSet() {
+        val CUSTOM_DOC_ISSUE by
+            issue(Severity.ERROR, Category.DOCUMENTATION, summary = "Custom doc issue")
+        val CUSTOM_LINT_ISSUE by
+            issue(Severity.ERROR, Category.API_LINT, summary = "Custom lint issue")
+    }
+
+    @Test
+    fun `Test resolving custom issue and config against injected IssueRegistry`() {
+        val customRegistry = IssueRegistry.of(CustomOptionsIssues)
+        runTest(ARG_HIDE, "CustomDocIssue") {
+            assertEquals("", stderr)
+            val computed =
+                options.compute(
+                    issuesConfig =
+                        IssuesConfig(
+                            listOf(
+                                IssueConfig("CustomDocIssue", SeverityConfig.WARNING),
+                                IssueConfig("CustomLintIssue", SeverityConfig.WARNING),
+                            )
+                        ),
+                    issueRegistry = customRegistry,
+                )
+            assertSame(customRegistry, computed.issueRegistry)
+            // CLI flag takes precedence over XML config.
+            computed.issueConfiguration.assertSeverity(
+                CustomOptionsIssues.CUSTOM_DOC_ISSUE,
+                expectedSeverity = Severity.HIDDEN,
+            )
+            computed.issueConfiguration.assertSeverity(
+                CustomOptionsIssues.CUSTOM_LINT_ISSUE,
+                expectedSeverity = Severity.WARNING,
+            )
+
+            // Verify CommonBaselineOptions forwards the computed IssueRegistry into
+            // Baseline.Config.
+            val parsed =
+                object : CoreNoOpCliktCommand() {
+                        val commonBaseline by CommonBaselineOptions()
+                        val source by SourceOptions()
+                    }
+                    .apply { parse(emptyArray()) }
+            val baselineOptions =
+                parsed.commonBaseline.compute(
+                    sourceOptions = parsed.source,
+                    issueReportingOptions = computed,
+                    rootFolder = Path.of(""),
+                )
+            assertSame(customRegistry, baselineOptions.baselineConfig.issueRegistry)
+        }
+
+        // Counterfactual: core issue omitted from customRegistry fails fast.
+        runTest(ARG_HIDE, "ParseError") {
+            val exception =
+                assertThrows(MetalavaCliException::class.java) {
+                    options.compute(issueRegistry = customRegistry)
+                }
+            assertEquals("Unknown issue id: '--hide' 'ParseError'", exception.stderr)
+        }
+
+        // Counterfactual: custom issue fails fast against the default registry.
+        runTest(ARG_HIDE, "CustomDocIssue") {
+            val exception = assertThrows(MetalavaCliException::class.java) { options.compute() }
+            assertEquals("Unknown issue id: '--hide' 'CustomDocIssue'", exception.stderr)
+        }
+    }
+
+    @Test
+    fun `Test category expansion includes custom registry issues`() {
+        val customRegistry = IssueRegistry.of(CustomOptionsIssues)
+        runTest(ARG_HIDE_CATEGORY, "Documentation") {
+            val issueConfiguration =
+                options.compute(issueRegistry = customRegistry).issueConfiguration
+            issueConfiguration.assertSeverity(
+                CustomOptionsIssues.CUSTOM_DOC_ISSUE,
+                expectedSeverity = Severity.HIDDEN,
+            )
+            issueConfiguration.assertSeverity(
+                CustomOptionsIssues.CUSTOM_LINT_ISSUE,
+                expectedSeverity = Severity.ERROR,
+            )
+        }
+    }
+
+    @Test
+    fun `Test failed compute resets buffered directives and severity map`() {
+        runTest(ARG_WARNINGS_AS_ERRORS, ARG_HIDE, "StartWithLower", ARG_HIDE, "DoesNotExist") {
+            val exception = assertThrows(MetalavaCliException::class.java) { options.compute() }
+            assertEquals("Unknown issue id: '--hide' 'DoesNotExist'", exception.stderr)
+
+            val freshConfiguration = options.compute().issueConfiguration
+            freshConfiguration.assertSeverity(
+                ApiLintIssues.START_WITH_LOWER,
+                expectedSeverity = ApiLintIssues.START_WITH_LOWER.defaultLevel,
+            )
+            freshConfiguration.assertSeverity(
+                ApiLintIssues.ACRONYM_NAME,
+                expectedSeverity = Severity.WARNING,
+            )
+        }
+    }
+
+    private fun parseCommonOptions(vararg args: String): CommonOptions =
+        CommonOptions(isUnderTest = true).also {
+            object : CoreNoOpCliktCommand() {
+                    val common by it
+                }
+                .parse(arrayOf(*args))
+        }
+
+    @Test
+    fun `Test issue-doc-url-template defaults to null and omits link suffix`() {
+        runTest {
+            assertEquals(null, options.issueDocUrlTemplate)
+            val formatter =
+                options
+                    .compute(commonOptions = parseCommonOptions(ARG_NO_COLOR))
+                    .reporterConfig
+                    .outputReportFormatter
+            val report =
+                Report(
+                    severity = Severity.ERROR,
+                    relativePath = "src/Foo.java",
+                    line = 12,
+                    message = "Missing nullability",
+                    issue = ApiLintIssues.MISSING_NULLABILITY,
+                )
+            assertEquals(
+                "src/Foo.java:12: error: Missing nullability [MissingNullability]",
+                formatter.format(report),
+            )
+        }
+    }
+
+    @Test
+    fun `Test issue-doc-url-template appends single-line suffix for plain and color terminals`() {
+        runTest(ARG_ISSUE_DOC_URL_TEMPLATE, "http://go/metalava-issue/{issue}") {
+            assertEquals("http://go/metalava-issue/{issue}", options.issueDocUrlTemplate)
+            val report =
+                Report(
+                    severity = Severity.ERROR,
+                    relativePath = "src/Foo.java",
+                    line = 12,
+                    message = "Missing nullability",
+                    issue = ApiLintIssues.MISSING_NULLABILITY,
+                )
+
+            val plainFormatter =
+                options
+                    .compute(commonOptions = parseCommonOptions(ARG_NO_COLOR))
+                    .reporterConfig
+                    .outputReportFormatter
+            assertEquals(
+                "src/Foo.java:12: error: Missing nullability [MissingNullability] " +
+                    "(see http://go/metalava-issue/MissingNullability)",
+                plainFormatter.format(report),
+            )
+
+            val colorFormatter =
+                options
+                    .compute(commonOptions = parseCommonOptions(ARG_COLOR))
+                    .reporterConfig
+                    .outputReportFormatter
+            val colorFormatted = colorFormatter.format(report)
+            assertEquals(true, colorFormatted.contains("\u001B["))
+            assertEquals(
+                plainFormatter.format(report),
+                colorFormatted.replace(Regex("\u001B\\[[0-9;]*m"), ""),
+            )
+        }
+    }
+
+    @Test
+    fun `Test invalid issue-doc-url-template fails validation`() {
+        runTest(ARG_ISSUE_DOC_URL_TEMPLATE, "https://example.com/issues/") {
+            assertEquals(
+                "Invalid value for \"--issue-doc-url-template\": " +
+                    "Issue documentation URL template must contain '{issue}': " +
+                    "'https://example.com/issues/'",
+                stderr,
+            )
+        }
+
+        runTest(ARG_ISSUE_DOC_URL_TEMPLATE, "go/metalava-issue/{issue}") {
+            assertEquals(
+                "Invalid value for \"--issue-doc-url-template\": " +
+                    "Issue documentation URL template must start with 'http://' or 'https://': " +
+                    "'go/metalava-issue/{issue}'",
+                stderr,
             )
         }
     }

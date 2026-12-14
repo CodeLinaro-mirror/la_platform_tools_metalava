@@ -1075,4 +1075,101 @@ class DocCommentParserTest : BaseDocCommentTest() {
             context.checkedReferences,
         )
     }
+
+    @Test
+    fun `Test Markdown reports UnsupportedDocTag for surface tags`() {
+        val raw =
+            """
+                /// Summary.
+                ///
+                /// ```
+                /// @hide
+                /// @removed
+                /// ```
+                ///
+                /// @hide
+                /// @removed
+                /// @doconly
+            """
+                .trimIndent()
+
+        val context = createDocContext(text = raw)
+        DocCommentParser.parseText(
+            context = context,
+            text = raw,
+            reporter = context.reporter,
+            format = DocCommentFormat.MARKDOWN,
+        )
+
+        assertJavadocParserIssues(
+            """
+                8:6: Use of '@hide' is not supported in Markdown documentation comments [UnsupportedDocTag]
+                9:6: Use of '@removed' is not supported in Markdown documentation comments [UnsupportedDocTag]
+                10:6: Use of '@doconly' is no longer supported, use an <api-surfaces>/<doc-only> configured annotation [UnsupportedDocTag]
+            """
+        )
+    }
+
+    @Test
+    fun `Test Markdown format Stage 1 dispatch`() {
+        val emptyContext = createDocContext("")
+        val emptyComment =
+            DocCommentParser.parseText(
+                context = emptyContext,
+                text = "",
+                reporter = emptyContext.reporter,
+                format = DocCommentFormat.MARKDOWN,
+            )
+        assertFalse(emptyComment.requiresSourceComment())
+
+        val blankContext = createDocContext("   ")
+        val blankComment =
+            DocCommentParser.parseText(
+                context = blankContext,
+                text = "   ",
+                reporter = blankContext.reporter,
+                format = DocCommentFormat.MARKDOWN,
+            )
+        assertFalse(blankComment.requiresSourceComment())
+
+        val emptyMarkerContext = createDocContext("///")
+        val emptyMarkerComment =
+            DocCommentParser.parseText(
+                context = emptyMarkerContext,
+                text = "///",
+                reporter = emptyMarkerContext.reporter,
+                format = DocCommentFormat.MARKDOWN,
+            )
+        assertTrue(emptyMarkerComment.requiresSourceComment())
+
+        val raw =
+            """
+                /// Summary.
+                ///
+                /// ```java
+                /// @Override
+                /// void f() {}
+                /// ```
+                /// @param x the input
+                /// @doconly
+            """
+                .trimIndent()
+        val context = createDocContext(raw)
+        val docComment =
+            DocCommentParser.parseText(
+                context = context,
+                text = raw,
+                reporter = context.reporter,
+                format = DocCommentFormat.MARKDOWN,
+            )
+        assertTrue(docComment.hasBlockTagOfType("param"))
+        assertFalse(docComment.hasBlockTagOfType("Override"))
+
+        // Line 8 is `/// @doconly`: `@` is at 1-based column 5, `doconly` starts at column 6.
+        assertJavadocParserIssues(
+            """
+                8:6: Use of '@doconly' is no longer supported, use an <api-surfaces>/<doc-only> configured annotation [UnsupportedDocTag]
+            """
+        )
+    }
 }

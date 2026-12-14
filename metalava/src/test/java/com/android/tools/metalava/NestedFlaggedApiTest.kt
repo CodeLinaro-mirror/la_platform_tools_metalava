@@ -17,6 +17,7 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFile
+import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.config.ApiFlagActionConfig.Mutability.IMMUTABLE
 import com.android.tools.metalava.config.ApiFlagActionConfig.Mutability.MUTABLE
 import com.android.tools.metalava.config.ApiFlagActionConfig.Status.DISABLED
@@ -35,7 +36,6 @@ import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.text.FORMAT_V6_WITH_JAVA_SEALED_CLASSES
 import com.android.tools.metalava.model.text.FileFormat
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownSourceFiles.flaggedApiSource
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
@@ -3229,7 +3229,7 @@ class NestedFlaggedApiTest : DriverTest() {
             extraArguments =
                 arrayOf(
                     "--hide",
-                    Issues.CHANGED_TYPE.name,
+                    CompatibilityIssues.CHANGED_TYPE.name,
                 ),
             expectedIssues =
                 """
@@ -3462,7 +3462,7 @@ class NestedFlaggedApiTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             checkCompilation = true,
-            extraArguments = arrayOf("--hide", Issues.CHANGED_TYPE.name),
+            extraArguments = arrayOf("--hide", CompatibilityIssues.CHANGED_TYPE.name),
             configFiles =
                 arrayOf(
                     flagsConfigFile(
@@ -3540,7 +3540,7 @@ class NestedFlaggedApiTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             checkCompilation = true,
-            extraArguments = arrayOf("--hide", Issues.CHANGED_TYPE.name),
+            extraArguments = arrayOf("--hide", CompatibilityIssues.CHANGED_TYPE.name),
             configFiles =
                 arrayOf(
                     flagsConfigFile(
@@ -3605,7 +3605,7 @@ class NestedFlaggedApiTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             checkCompilation = true,
-            extraArguments = arrayOf("--hide", Issues.CHANGED_TYPE.name),
+            extraArguments = arrayOf("--hide", CompatibilityIssues.CHANGED_TYPE.name),
             configFiles =
                 arrayOf(
                     flagsConfigFile(
@@ -3750,7 +3750,7 @@ class NestedFlaggedApiTest : DriverTest() {
         check(
             apiSurface = KnownApiSurface.PUBLIC,
             checkCompilation = true,
-            extraArguments = arrayOf("--hide", Issues.CHANGED_TYPE.name),
+            extraArguments = arrayOf("--hide", CompatibilityIssues.CHANGED_TYPE.name),
             configFiles =
                 arrayOf(
                     flagsConfigFile(

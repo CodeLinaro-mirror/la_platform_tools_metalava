@@ -111,7 +111,7 @@ abstract class AbstractSourceFile() : SourceFile {
         // name and resolving it. That is necessary because the nested classes may not be created
         // properly during snapshotting.
         // TODO(b/474319264): Check nested classes instead.
-        nameClassification.findClass { codebase.resolveClass("${qualifiedName()}.$memberName") }
+        nameClassification.findClass { codebase.resolveClass("${qualifiedName}.$memberName") }
             ?: nameClassification.findField { findField(memberName) }
             ?: nameClassification.findCallableSet {
                 findCallableSet(memberName, includeConstructors = false)
@@ -134,7 +134,7 @@ abstract class AbstractSourceFile() : SourceFile {
         }
 
         // First, check for other top level classes in the same file.
-        return nameClassification.findClass { classes().find { it.simpleName() == simpleName } }
+        return nameClassification.findClass { classes().find { it.simpleName == simpleName } }
             // Then check for named imports first.
             ?: importedItem(simpleName, onDemand = false, nameClassification)
             // Then check the containing package.

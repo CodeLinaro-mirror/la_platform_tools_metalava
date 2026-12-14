@@ -19,10 +19,13 @@ package com.android.tools.metalava.apilevels
 import com.android.tools.metalava.model.CodebaseFragment
 import com.android.tools.metalava.model.snapshot.EmittableDelegatingVisitor
 import com.android.tools.metalava.model.text.ApiFile
+import com.android.tools.metalava.model.text.ApiParseException
 import com.android.tools.metalava.model.text.SignatureFile
 import java.io.PrintWriter
 import java.io.StringWriter
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import org.junit.Test
 
 /** Unit tests for [ApiSignatureFileConsumer]. */
@@ -879,5 +882,87 @@ class ApiSignatureFileConsumerTest {
                     test/pkg/Unannotated -> 33
                 """,
         )
+    }
+
+    @Test
+    fun `Whitespace-split qualified annotations and malformed annotations`() {
+        checkSdkExtensionApis(
+            listOf(
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      @android . annotation . SdkExtensionApi(33) public class Foo {
+                      }
+                    }
+                """
+            ),
+            expectedSdkExtensionApis = "test/pkg/Foo -> 33",
+        )
+        checkSignatureFiles(
+            """
+                // Signature format: 2.0
+                package test.pkg {
+                  @java . lang . Deprecated public class Old {
+                  }
+                }
+            """,
+            expectedXml =
+                """
+                    <?xml version="1.0" encoding="utf-8"?>
+                    <api version="3">
+                        <class name="test/pkg/Old" since="1" deprecated="1">
+                            <extends name="java/lang/Object"/>
+                        </class>
+                    </api>
+                """,
+        )
+
+        fun consume(text: String) {
+            ApiFile.consumeApi(
+                listOf(SignatureFile.fromText("bad.txt", text.trimIndent())),
+                ApiSignatureFileConsumer(
+                    Api(useInternalNames = true),
+                    ApiHistoryUpdater.forApiVersion(ApiVersion.fromLevel(1)),
+                ),
+            )
+        }
+
+        val badName =
+            assertFailsWith<ApiParseException> {
+                consume(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          @123 public class Bad {}
+                        }
+                    """
+                )
+            }
+        assertTrue(badName.message.orEmpty().contains("bad.txt:3:"))
+
+        val badSegment =
+            assertFailsWith<ApiParseException> {
+                consume(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          @java.123 public class Bad {}
+                        }
+                    """
+                )
+            }
+        assertTrue(badSegment.message.orEmpty().contains("bad.txt:3:"))
+
+        val unclosed =
+            assertFailsWith<ApiParseException> {
+                consume(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          @SomeAnnotation("unclosed"
+                    """
+                )
+            }
+        assertTrue(unclosed.message.orEmpty().contains("Unexpected end of file"))
     }
 }

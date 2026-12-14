@@ -71,14 +71,14 @@ class StubConstructorManagerTest : Assertions {
         // EmittedClass is emitted so its stub and super constructors should be computed.
         assertNotNull(manager.optionalStubConstructor(emittedClass))
         assertEquals(
-            superClass.constructors().single(),
+            superClass.constructors.single(),
             manager.optionalSuperConstructor(emittedClass),
         )
 
         // SuperClass is not emitted, but EmittedClass extends it so its stub constructor must be
         // computed.
         assertEquals(
-            superClass.constructors().single(),
+            superClass.constructors.single(),
             manager.optionalStubConstructor(superClass),
         )
 

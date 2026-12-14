@@ -22,9 +22,10 @@ import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
 import com.android.tools.metalava.androidRestrictedForEnvironment
 import com.android.tools.metalava.androidXRestrictedForEnvironment
+import com.android.tools.metalava.api.ApiAnalysisIssues
+import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.requiresPermissionSource
 import com.android.tools.metalava.testing.KnownJarFiles
 import com.android.tools.metalava.testing.KnownSourceFiles
@@ -88,7 +89,7 @@ class FlaggedApiLintTest : DriverTest() {
             classpath = arrayOf(KnownJarFiles.stubAnnotationsTestFile),
             extraArguments =
                 warningIssues(
-                    Issues.UNFLAGGED_API,
+                    ApiLintIssues.UNFLAGGED_API,
                 ) + extraArguments,
             expectedIssues = expectedIssues,
             expectedApiSignature = expectedApiSignature,
@@ -292,7 +293,7 @@ class FlaggedApiLintTest : DriverTest() {
                 ),
             extraArguments =
                 hiddenIssues(
-                    Issues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                 ),
         )
     }
@@ -326,7 +327,7 @@ class FlaggedApiLintTest : DriverTest() {
                         """
                     ),
                 ),
-            extraArguments = warningIssues(Issues.UNFLAGGED_API),
+            extraArguments = warningIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -493,7 +494,7 @@ class FlaggedApiLintTest : DriverTest() {
                 ),
             extraArguments =
                 hiddenIssues(
-                    Issues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                 ),
             checkCompilation = true,
         )
@@ -599,7 +600,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     flagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -676,7 +677,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     flagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -708,7 +709,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     flagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -764,7 +765,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     flagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -1463,7 +1464,7 @@ class FlaggedApiLintTest : DriverTest() {
                         """
                     ),
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -1603,7 +1604,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     flagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -1708,7 +1709,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     flagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -1818,7 +1819,7 @@ class FlaggedApiLintTest : DriverTest() {
                         """
                     ),
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -1931,7 +1932,7 @@ class FlaggedApiLintTest : DriverTest() {
                         """
                     ),
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -2084,7 +2085,8 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(Issues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) +
+                    hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
         )
     }
 
@@ -2236,7 +2238,8 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(Issues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) +
+                    hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
         )
     }
 
@@ -2329,7 +2332,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     hiddenFlagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -2383,7 +2386,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     hiddenFlagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -2588,7 +2591,8 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(Issues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) +
+                    hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
         )
     }
 
@@ -2708,7 +2712,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     hiddenFlagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
             javaLanguageLevel = "16",
         )
     }
@@ -2757,7 +2761,7 @@ class FlaggedApiLintTest : DriverTest() {
                     ),
                     hiddenFlagsFile,
                 ),
-            extraArguments = errorIssues(Issues.UNFLAGGED_API),
+            extraArguments = errorIssues(ApiLintIssues.UNFLAGGED_API),
         )
     }
 
@@ -2971,7 +2975,8 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(Issues.UNFLAGGED_API) + hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) +
+                    hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
         )
     }
 
@@ -3077,9 +3082,68 @@ class FlaggedApiLintTest : DriverTest() {
                     hiddenFlagsFile,
                 ),
             extraArguments =
-                errorIssues(Issues.UNFLAGGED_API) +
-                    errorIssues(Issues.FLAGGED_API_LITERAL) +
-                    hiddenIssues(Issues.CHANGED_SUPERCLASS, Issues.UNEXPORTED_FLAGGED_API),
+                errorIssues(ApiLintIssues.UNFLAGGED_API) +
+                    errorIssues(ApiLintIssues.FLAGGED_API_LITERAL) +
+                    hiddenIssues(
+                        CompatibilityIssues.CHANGED_SUPERCLASS,
+                        ApiLintIssues.UNEXPORTED_FLAGGED_API
+                    ),
+        )
+    }
+
+    @Test
+    fun `Dont require @FlaggedApi on base-surface method emitted into SystemApi delta via superClassApiVariants`() {
+        checkFlaggedApiLint(
+            apiSurface = KnownApiSurface.SYSTEM,
+            expectedIssues = "",
+            apiLint =
+                """
+                    // Signature format: 5.0
+                    // - add-additional-overrides=minimal
+                    package android.foobar {
+                      public class PublicChild extends android.foobar.SystemAbstractBase {
+                        ctor public PublicChild();
+                      }
+                      public abstract class SystemAbstractBase {
+                        ctor public SystemAbstractBase();
+                        method public abstract String toString();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package android.foobar;
+
+                            import android.annotation.SystemApi;
+
+                            @SystemApi
+                            public abstract class SystemAbstractBase {
+                                public SystemAbstractBase() {}
+                                @Override
+                                public abstract String toString();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package android.foobar;
+
+                            public class PublicChild extends SystemAbstractBase {
+                                public PublicChild() {}
+                                // Base-surface method emitted into the `system` delta via
+                                // `superClassApiVariants`; must not require `@FlaggedApi` in the
+                                // `system` pass even though absent from the prior signature file.
+                                @Override
+                                public String toString() { return ""; }
+                            }
+                        """
+                    ),
+                ),
+            extraArguments =
+                errorIssues(ApiLintIssues.UNFLAGGED_API) +
+                    arrayOf("--format-defaults", "add-additional-overrides=minimal"),
         )
     }
 }

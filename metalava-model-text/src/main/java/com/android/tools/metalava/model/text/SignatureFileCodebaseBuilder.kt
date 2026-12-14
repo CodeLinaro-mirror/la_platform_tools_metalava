@@ -299,10 +299,10 @@ internal class SignatureFileCodebaseBuilder(
      * [ApiVariantType.REMOVED] variant.
      */
     private fun ClassItem.hasRemovedEnclosingClass(): Boolean {
-        var enclosing = containingClass()
+        var enclosing = containingClass
         while (enclosing != null) {
             if (enclosing.isRemovedClass()) return true
-            enclosing = enclosing.containingClass()
+            enclosing = enclosing.containingClass
         }
         return false
     }
@@ -317,7 +317,7 @@ internal class SignatureFileCodebaseBuilder(
     private fun shouldMoveToRemovedVariant(modifiers: ModifierList): Boolean {
         // Check if the item has a @FlaggedApi annotation (the only annotation with a non-null
         // apiFlag).
-        val flaggedApiAnnotation = modifiers.annotations().firstOrNull { it.apiFlag != null }
+        val flaggedApiAnnotation = modifiers.annotations.firstOrNull { it.apiFlag != null }
         val action = flaggedApiAnnotation?.apiFlag?.action
 
         // Move the item to REMOVED if the removal is unflagged (action == null) or if the flag
@@ -351,7 +351,7 @@ internal class SignatureFileCodebaseBuilder(
                 previousKotlinStyleNulls != kotlinStyleNullsForThisFile
         ) {
             codebase.reporter.report(
-                Issues.SIGNATURE_FILE_ERROR,
+                TextModelIssues.SIGNATURE_FILE_ERROR,
                 null,
                 "Preceding file $previousPath has different setting of kotlin-style-nulls which may cause issues",
                 FileLocation.createLocation(path, 1),
@@ -443,13 +443,13 @@ internal class SignatureFileCodebaseBuilder(
         name: String,
         modifiers: MutableModifierList,
     ): PackageItem {
-        val annotations = modifiers.annotations()
+        val annotations = modifiers.annotations
         // Check to see if the package already exists, if it does then return it.
         codebase.findPackage(name)?.let { existing ->
             // If the same package showed up multiple times, make sure they have the same modifiers.
             // (Packages can't have public/private/etc., but they can have annotations, which are
             // part of ModifierList.)
-            val existingAnnotations = existing.modifiers.annotations()
+            val existingAnnotations = existing.modifiers.annotations
             if (annotations != existingAnnotations) {
                 throw ApiParseException(
                     String.format(
@@ -515,7 +515,7 @@ internal class SignatureFileCodebaseBuilder(
 
         if (existingStub != null) {
             // A typealias cannot replace an outer class stub that already owns nested classes.
-            if (existingStub.nestedClasses().isNotEmpty()) {
+            if (existingStub.nestedClasses.isNotEmpty()) {
                 throw ApiParseException(
                     "Incompatible $existingStub definitions",
                     fileLocation(sourcePosition),
@@ -717,10 +717,10 @@ internal class SignatureFileCodebaseBuilder(
                         existingClass.isRemovedClass() || existingClass.hasRemovedEnclosingClass(),
                 )
             currentClassTypeItemFactory = typeItemFactoryForClass(existingClass)
-            hasExistingConstructors = existingClass.constructors().isNotEmpty()
-            hasExistingFields = existingClass.fields().isNotEmpty()
-            hasExistingMethods = existingClass.methods().isNotEmpty()
-            hasExistingProperties = existingClass.properties().isNotEmpty()
+            hasExistingConstructors = existingClass.constructors.isNotEmpty()
+            hasExistingFields = existingClass.fields.isNotEmpty()
+            hasExistingMethods = existingClass.methods.isNotEmpty()
+            hasExistingProperties = existingClass.properties.isNotEmpty()
         }
 
         // Perform any merge checks after loading all the files. That is needed because merging
@@ -824,7 +824,7 @@ internal class SignatureFileCodebaseBuilder(
         classSourcePosition: SourcePosition,
         kind: String = "class",
     ): DeclaredClassTypeComponents {
-        val pkgName = pkg.qualifiedName()
+        val pkgName = pkg.qualifiedName
         val qualifiedName = qualifiedName(pkgName, fullName)
 
         // Split the full name into an optional outer class and a simple name.
@@ -971,7 +971,7 @@ internal class SignatureFileCodebaseBuilder(
                 name = name,
                 containingClass = containingClass,
                 typeParameterList = typeParameterList,
-                returnType = containingClass.type(),
+                returnType = containingClass.type,
                 parameterItemsFactory = { methodItem ->
                     createParameterItems(methodItem, parameters, typeItemFactory)
                 },
@@ -1014,13 +1014,13 @@ internal class SignatureFileCodebaseBuilder(
         val returnType =
             typeItemFactory.getMethodReturnType(
                 returnTypeString,
-                modifiers.annotations(),
+                modifiers.annotations,
                 MethodFingerprint(name, parameters.size),
-                containingClass.isAnnotationType(),
+                containingClass.isAnnotationType,
             )
         synchronizeNullability(returnType, modifiers)
 
-        if (containingClass.isInterface() && !modifiers.isDefault() && !modifiers.isStatic()) {
+        if (containingClass.isInterface && !modifiers.isDefault && !modifiers.isStatic) {
             modifiers.setAbstract(true)
         }
 
@@ -1077,9 +1077,9 @@ internal class SignatureFileCodebaseBuilder(
             currentClassTypeItemFactory.getFieldType(
                 underlyingType = typeString,
                 isEnumConstant = isEnumConstant,
-                isFinal = modifiers.isFinal(),
+                isFinal = modifiers.isFinal,
                 isInitialValueNonNull = { valueString != null && valueString != "null" },
-                itemAnnotations = modifiers.annotations(),
+                itemAnnotations = modifiers.annotations,
             )
         synchronizeNullability(type, modifiers)
 
@@ -1087,12 +1087,12 @@ internal class SignatureFileCodebaseBuilder(
         // constant value in addition to a value.
         val constantValueProvider =
             if (valueString != null) {
-                if (modifiers.isStatic() && modifiers.isFinal())
+                if (modifiers.isStatic && modifiers.isFinal)
                     valueParser.providerFor(type, valueString, ValueUseSite.FIELD)
                 else {
                     // Report that the value is being ignored.
                     reportIssue(
-                        Issues.SIGNATURE_FILE_ERROR,
+                        TextModelIssues.SIGNATURE_FILE_ERROR,
                         "Field $name in $containingClass has a value of `$valueString` but is not `static` and `final`; ignoring value",
                         fileLocation(sourcePosition),
                     )
@@ -1182,7 +1182,7 @@ internal class SignatureFileCodebaseBuilder(
         parameters: List<ParsedParameter>,
         typeItemFactory: TextTypeItemFactory,
     ): List<ParameterItem> {
-        val methodFingerprint = MethodFingerprint(containingCallable.name(), parameters.size)
+        val methodFingerprint = MethodFingerprint(containingCallable.name, parameters.size)
         return parameters.map { it.create(containingCallable, typeItemFactory, methodFingerprint) }
     }
 
@@ -1198,10 +1198,10 @@ internal class SignatureFileCodebaseBuilder(
         val type =
             typeItemFactory.getMethodParameterType(
                 typeString,
-                modifiers.annotations(),
+                modifiers.annotations,
                 methodFingerprint,
                 index,
-                modifiers.isVarArg(),
+                modifiers.isVarArg,
             )
         synchronizeNullability(type, modifiers)
 
@@ -1209,7 +1209,7 @@ internal class SignatureFileCodebaseBuilder(
         // a parameter kind listed in the file, use that, otherwise this is a value parameter.
         val kind =
             if (
-                containingCallable.modifiers.isSuspend() &&
+                containingCallable.modifiers.isSuspend &&
                     index == methodFingerprint.parameterCount - 1
             ) {
                 ParameterKind.CONTINUATION

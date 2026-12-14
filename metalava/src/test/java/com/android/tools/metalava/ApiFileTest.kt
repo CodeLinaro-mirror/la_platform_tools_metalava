@@ -19,7 +19,9 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFiles.base64gzip
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.cli.common.ARG_KOTLIN_SOURCE
+import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_TYPE_USE_ANNOTATIONS
@@ -27,7 +29,6 @@ import com.android.tools.metalava.model.text.CustomizableProperty.Companion.KOTL
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.OVERLOADED_METHOD_ORDER
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.SORT_WHOLE_EXTENDS_LIST
 import com.android.tools.metalava.model.text.FileFormat
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownJarFiles
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.createAndroidModuleDescription
@@ -821,8 +822,8 @@ class ApiFileTest : DriverTest() {
             format = FileFormat.V4,
             extraArguments =
                 hiddenIssues(
-                    Issues.REFERENCES_HIDDEN,
-                    Issues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.REFERENCES_HIDDEN,
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                 )
         )
     }
@@ -959,7 +960,7 @@ class ApiFileTest : DriverTest() {
             format = FileFormat.V4,
             extraArguments =
                 hiddenIssues(
-                    Issues.REFERENCES_HIDDEN,
+                    ApiAnalysisIssues.REFERENCES_HIDDEN,
                 )
         )
     }
@@ -1802,7 +1803,7 @@ class ApiFileTest : DriverTest() {
                 """,
             extraArguments =
                 hiddenIssues(
-                    Issues.KOTLIN_KEYWORD,
+                    ApiLintIssues.KOTLIN_KEYWORD,
                 ),
         )
     }
@@ -2680,7 +2681,7 @@ class ApiFileTest : DriverTest() {
             """,
             extraArguments =
                 hiddenIssues(
-                    Issues.INHERIT_CHANGES_SIGNATURE,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
                 ),
         )
     }
@@ -3829,8 +3830,8 @@ class ApiFileTest : DriverTest() {
         check(
             extraArguments =
                 errorIssues(
-                    Issues.REFERENCES_DEPRECATED,
-                    Issues.EXTENDS_DEPRECATED,
+                    ApiAnalysisIssues.REFERENCES_DEPRECATED,
+                    ApiAnalysisIssues.EXTENDS_DEPRECATED,
                 ),
             expectedIssues =
                 """
@@ -4121,7 +4122,7 @@ class ApiFileTest : DriverTest() {
                 """,
             extraArguments =
                 hiddenIssues(
-                    Issues.INHERIT_CHANGES_SIGNATURE,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
                 ),
         )
     }
@@ -6674,7 +6675,7 @@ class ApiFileTest : DriverTest() {
                       }
                     }
                 """,
-            skipEmitPackages = listOf("androidx.annotation"),
+            skipEmitPackages = listOf(ANDROIDX_ANNOTATION_PACKAGE),
             hideAnnotations = arrayOf("androidx.annotation.RestrictTo"),
             expectedIssues =
                 "src/test/pkg/Foo.java:3: warning: Public class test.pkg.Foo stripped of unavailable superclass test.pkg.HiddenInterface [HiddenSuperclass]"

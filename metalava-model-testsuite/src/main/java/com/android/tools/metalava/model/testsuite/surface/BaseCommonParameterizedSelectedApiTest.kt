@@ -17,13 +17,13 @@
 package com.android.tools.metalava.model.testsuite.surface
 
 import com.android.tools.lint.checks.infrastructure.TestFile
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.api.ApiSurfaceRules
 import com.android.tools.metalava.model.api.flags.ApiFlags
-import com.android.tools.metalava.model.junit4.ParameterFilter
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces
@@ -34,6 +34,7 @@ import com.android.tools.metalava.testing.EntryPointCallerRule
 import com.android.tools.metalava.testing.EntryPointCallerTracker
 import com.android.tools.metalava.testing.ExitPoint
 import com.android.tools.metalava.testing.KnownSourceFiles
+import com.android.tools.metalava.testing.junit4.ParameterFilter
 import kotlin.test.assertEquals
 import org.junit.Assume.assumeFalse
 import org.junit.Rule
@@ -73,14 +74,13 @@ abstract class BaseCommonParameterizedSelectedApiTest : BaseModelTest() {
         val expectedContainsRevertedItem: Boolean = false,
         val expectedIssues: String = "",
         /**
-         * Whether additional overrides are considered when checking if a method override is
+         * Controls which additional overrides are considered when checking if a method override is
          * elidable:
-         * - `true`: additional overrides are considered.
-         * - `false`: additional overrides are not considered.
-         * - `null`: this test is independent of additional overrides (or does not specify a
-         *   preference) and can run under both settings.
+         * - non-`null`: this test expects the result for that specific [AdditionalOverrides] mode.
+         * - `null`: this test is independent of [AdditionalOverrides] (or does not specify a
+         *   preference) and can run under all settings.
          */
-        val addAdditionalOverrides: Boolean? = null,
+        val addAdditionalOverrides: AdditionalOverrides? = null,
 
         /** Optional list of [TestFile]s to add to the class path. */
         val classpath: List<TestFile> = emptyList(),
@@ -208,15 +208,17 @@ abstract class BaseCommonParameterizedSelectedApiTest : BaseModelTest() {
             }
 
             /**
-             * Create two tests for [surface], one with `addAdditionalOverrides = false` expecting
-             * [expectedWithoutAdditionalOverrides] and one with `addAdditionalOverrides = true`
-             * expecting [expectedWithAdditionalOverrides].
+             * Create three tests for [surface], one for each [AdditionalOverrides] mode:
+             * [AdditionalOverrides.MINIMAL] expecting [expected], [AdditionalOverrides.YES]
+             * expecting [expectedLegacyYes], and [AdditionalOverrides.NO] expecting
+             * [expectedLegacyNo].
              */
             @EntryPoint
             fun additionalOverridesTest(
                 surface: String,
-                expectedWithAdditionalOverrides: String,
-                expectedWithoutAdditionalOverrides: String,
+                expected: String,
+                expectedLegacyYes: String = expected,
+                expectedLegacyNo: String = expected,
                 expectedContainsRevertedItem: Boolean = this.expectedContainsRevertedItem,
             ) {
                 params.add(
@@ -226,12 +228,12 @@ abstract class BaseCommonParameterizedSelectedApiTest : BaseModelTest() {
                         sources + extraSources,
                         compiledSources,
                         surface,
-                        expectedWithoutAdditionalOverrides,
+                        expectedLegacyNo,
                         apiFlags,
                         previouslyReleasedSources,
                         expectedContainsRevertedItem,
                         expectedIssues,
-                        addAdditionalOverrides = false,
+                        addAdditionalOverrides = AdditionalOverrides.NO,
                         classpath = classpath,
                     )
                 )
@@ -242,12 +244,28 @@ abstract class BaseCommonParameterizedSelectedApiTest : BaseModelTest() {
                         sources + extraSources,
                         compiledSources,
                         surface,
-                        expectedWithAdditionalOverrides,
+                        expectedLegacyYes,
                         apiFlags,
                         previouslyReleasedSources,
                         expectedContainsRevertedItem,
                         expectedIssues,
-                        addAdditionalOverrides = true,
+                        addAdditionalOverrides = AdditionalOverrides.YES,
+                        classpath = classpath,
+                    )
+                )
+                params.add(
+                    TestParams(
+                        "$name with minimal addAdditionalOverrides/$surface",
+                        surfaceRules,
+                        sources + extraSources,
+                        compiledSources,
+                        surface,
+                        expected,
+                        apiFlags,
+                        previouslyReleasedSources,
+                        expectedContainsRevertedItem,
+                        expectedIssues,
+                        addAdditionalOverrides = AdditionalOverrides.MINIMAL,
                         classpath = classpath,
                     )
                 )
@@ -271,11 +289,15 @@ abstract class BaseCommonParameterizedSelectedApiTest : BaseModelTest() {
         }
     }
 
+    /** The [AdditionalOverrides] mode to use when running this test. */
+    protected open fun additionalOverridesForTest(): AdditionalOverrides =
+        params.addAdditionalOverrides ?: AdditionalOverrides.NO
+
     @Test
     fun `Test selected api variants`() {
         val rules = params.surfaceRules.retargetAt(params.surface)
 
-        val addAdditionalOverrides = params.addAdditionalOverrides == true
+        val addAdditionalOverrides = additionalOverridesForTest()
 
         fun runSelectedApiTest(previouslyReleasedCodebase: Codebase? = null) {
             runCodebaseTest(

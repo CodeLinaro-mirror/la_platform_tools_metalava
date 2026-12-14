@@ -17,12 +17,11 @@
 package com.android.tools.metalava.lint
 
 import com.android.tools.metalava.DriverTest
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
 import org.junit.Test
 
-/** Tests for the [Issues.EQUALS_AND_HASH_CODE] issue. */
+/** Tests for the [ApiLintIssues.EQUALS_AND_HASH_CODE] issue. */
 class EqualsAndHashCodeTest : DriverTest() {
 
     @Suppress("EqualsWhichDoesntCheckParameterClass")

@@ -22,6 +22,8 @@ import com.android.tools.metalava.ARG_FORCE_CONVERT_TO_WARNING_NULLABILITY_ANNOT
 import com.android.tools.metalava.ARG_STUBS
 import com.android.tools.metalava.ApiFlagsCreator
 import com.android.tools.metalava.ConfigFileOptions
+import com.android.tools.metalava.annotation.AnnotationClassSettings
+import com.android.tools.metalava.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.cli.common.DefaultSignatureFileLoader
 import com.android.tools.metalava.cli.common.IssueReportingOptions
 import com.android.tools.metalava.cli.common.MetalavaSubCommand
@@ -33,10 +35,9 @@ import com.android.tools.metalava.cli.common.splitMultiple
 import com.android.tools.metalava.cli.common.tracer
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.PackageFilter
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.text.SignatureFile
 import com.android.tools.metalava.stub.StubGenerator
 import com.android.tools.metalava.stub.StubWriterConfig
@@ -80,7 +81,7 @@ class SignatureToStubsCommand :
                 help =
                     """
                         One or more signature files (separated by `${File.pathSeparator}`) defining
-                        APIs that may be referenced by the <files> signature files but for which
+                        APIs that may be referenced by the `<files>` signature files but for which
                         stubs should not be generated.
                     """
                         .trimIndent(),
@@ -98,7 +99,7 @@ class SignatureToStubsCommand :
             metavar = "<surface>",
             help =
                 """
-                    The API surface currently being generated. Must correspond to an <api-surface>
+                    The API surface currently being generated. Must correspond to an `<api-surface>`
                     element in a $ARG_CONFIG_FILE.
                 """
                     .trimIndent(),
@@ -164,11 +165,11 @@ class SignatureToStubsCommand :
             val annotationManager =
                 DefaultAnnotationManager(
                     DefaultAnnotationManager.Config(
-                        reporter = reporter,
                         annotationClassPredicate = ApiSurfacePredicate.wholeCoreApi(apiSurface),
                         apiFlags = apiFlags,
-                        annotationClassTargets =
-                            config.annotationClasses?.toAnnotationClassTargets() ?: emptyMap(),
+                        annotationClassSettings =
+                            config.annotationClasses?.toAnnotationClassSettings()
+                                ?: AnnotationClassSettings.EMPTY,
                     )
                 )
 

@@ -36,11 +36,11 @@ internal class DefaultParameterItem(
     sourceLanguage: SourceLanguage,
     modifiers: BaseModifierList,
     override val name: String,
-    protected val publicName: String?,
-    private val containingItem: MemberItem,
+    override val publicName: String?,
+    containingItem: MemberItem,
     override val parameterIndex: Int,
     type: TypeItem,
-    private val hasDefaultValue: Boolean,
+    override val hasDefaultValue: Boolean,
     override val kind: ParameterKind,
 ) :
     DefaultItem(
@@ -60,23 +60,13 @@ internal class DefaultParameterItem(
         type.let { if (it is ArrayTypeItem && it.isVarargs) mutateModifiers { setVarArg(true) } }
     }
 
-    override fun name(): String = name
+    override val parent: MemberItem = containingItem
 
-    override fun publicName(): String? = publicName
-
-    override fun parent(): MemberItem = containingItem
-
-    private val containingCallable: CallableItem? = containingItem as? CallableItem
-
-    override fun containingCallable(): CallableItem? = containingCallable
-
-    override fun type(): TypeItem = type
+    override val containingCallable: CallableItem? = containingItem as? CallableItem
 
     override fun setType(type: TypeItem) {
         this.type = type
     }
-
-    override fun hasDefaultValue(): Boolean = hasDefaultValue
 
     override var property: PropertyItem? = null
 
@@ -91,12 +81,12 @@ internal class DefaultParameterItem(
             sourcePosition,
             sourceLanguage,
             modifiers,
-            name(),
+            name,
             publicName,
             containingItem,
             newParameterIndex,
-            typeConverter(type()),
-            hasDefaultValue(),
+            typeConverter(type),
+            hasDefaultValue,
             kind,
         )
 }

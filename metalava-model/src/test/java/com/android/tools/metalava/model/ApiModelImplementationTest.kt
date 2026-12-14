@@ -27,11 +27,14 @@ import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiLiteralValue
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiModifiers
+import com.android.tools.metalava.api.model.ApiNullability
+import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiValue
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.api.model.ApiWildcardType
 import com.android.tools.metalava.api.model.isAbstract
+import com.android.tools.metalava.api.model.isDeprecated
 import com.android.tools.metalava.api.model.isFinal
 import com.android.tools.metalava.api.model.isInternal
 import com.android.tools.metalava.api.model.isProtected
@@ -40,6 +43,7 @@ import com.android.tools.metalava.api.model.isStatic
 import com.android.tools.metalava.model.type.TypeItemParser
 import com.android.tools.metalava.model.value.Value
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -63,13 +67,40 @@ class ApiModelImplementationTest {
     }
 
     @Test
-    fun `ClassKind maps all enum entries to ApiClassKind`() {
+    fun `ClassKind maps all class enum entries to ApiClassKind and null for TYPEALIAS`() {
         assertEquals(ApiClassKind.CLASS, ClassKind.CLASS.apiClassKind)
         assertEquals(ApiClassKind.INTERFACE, ClassKind.INTERFACE.apiClassKind)
         assertEquals(ApiClassKind.ENUM, ClassKind.ENUM.apiClassKind)
         assertEquals(ApiClassKind.ANNOTATION_TYPE, ClassKind.ANNOTATION_TYPE.apiClassKind)
         assertEquals(ApiClassKind.RECORD, ClassKind.RECORD.apiClassKind)
-        assertEquals(ApiClassKind.TYPEALIAS, ClassKind.TYPEALIAS.apiClassKind)
+        assertNull(ClassKind.TYPEALIAS.apiClassKind)
+    }
+
+    @Test
+    fun `TypeNullability maps all enum entries to ApiNullability`() {
+        assertEquals(ApiNullability.NONNULL, TypeNullability.NONNULL.toApiNullability())
+        assertEquals(ApiNullability.NULLABLE, TypeNullability.NULLABLE.toApiNullability())
+        assertEquals(ApiNullability.PLATFORM, TypeNullability.PLATFORM.toApiNullability())
+        assertEquals(ApiNullability.UNDEFINED, TypeNullability.UNDEFINED.toApiNullability())
+
+        val parser = TypeItemParser.forValueParser(ClassResolver.RETURN_NULL)
+        val stringType = parser.obtainTypeFromString("java.lang.String")
+        assertEquals(ApiNullability.NONNULL, parser.obtainTypeFromString("int").nullability)
+        assertEquals(
+            ApiNullability.NULLABLE,
+            stringType.substitute(TypeNullability.NULLABLE).nullability,
+        )
+        assertEquals(
+            ApiNullability.PLATFORM,
+            stringType.substitute(TypeNullability.PLATFORM).nullability,
+        )
+        assertEquals(
+            ApiNullability.NONNULL,
+            stringType.substitute(TypeNullability.NONNULL).nullability,
+        )
+        val listType =
+            assertIs<ApiClassType>(parser.obtainTypeFromString("java.util.List<? extends String>"))
+        assertEquals(ApiNullability.UNDEFINED, listType.arguments.single().nullability)
     }
 
     @Test
@@ -86,10 +117,59 @@ class ApiModelImplementationTest {
                     setStatic(true)
                     setFinal(true)
                     setAbstract(true)
+                    setSynchronized(true)
+                    setNative(true)
+                    setTransient(true)
+                    setVolatile(true)
+                    setStrictFp(true)
+                    setDefault(true)
+                    setVarArg(true)
+                    setDeprecated(true)
+                    setSealed(true)
+                    setNonSealed(true)
+                    setConst(true)
+                    setInfix(true)
+                    setOperator(true)
+                    setInline(true)
+                    setSuspend(true)
+                    setValue(true)
+                    setData(true)
+                    setFunctional(true)
+                    setCompanion(true)
+                    setExhaustive(true)
+                    setExpect(true)
+                    setActual(true)
                 }
                 .toImmutable()
         val apiModifiers: ApiModifiers = modifierList
-        val allApiModifiers = setOf(ApiModifier.STATIC, ApiModifier.ABSTRACT, ApiModifier.FINAL)
+        val allApiModifiers =
+            setOf(
+                ApiModifier.STATIC,
+                ApiModifier.ABSTRACT,
+                ApiModifier.FINAL,
+                ApiModifier.SYNCHRONIZED,
+                ApiModifier.NATIVE,
+                ApiModifier.TRANSIENT,
+                ApiModifier.VOLATILE,
+                ApiModifier.STRICTFP,
+                ApiModifier.DEFAULT,
+                ApiModifier.VARARG,
+                ApiModifier.DEPRECATED,
+                ApiModifier.SEALED,
+                ApiModifier.NON_SEALED,
+                ApiModifier.CONST,
+                ApiModifier.INFIX,
+                ApiModifier.OPERATOR,
+                ApiModifier.INLINE,
+                ApiModifier.SUSPEND,
+                ApiModifier.VALUE,
+                ApiModifier.DATA,
+                ApiModifier.FUN,
+                ApiModifier.COMPANION,
+                ApiModifier.EXHAUSTIVE,
+                ApiModifier.EXPECT,
+                ApiModifier.ACTUAL,
+            )
 
         assertSame(modifierList, apiModifiers)
         assertEquals(ApiVisibility.PUBLIC, apiModifiers.visibility)
@@ -99,6 +179,7 @@ class ApiModelImplementationTest {
         assertTrue(apiModifiers.isStatic)
         assertTrue(apiModifiers.isFinal)
         assertTrue(apiModifiers.isAbstract)
+        assertTrue(apiModifiers.isDeprecated)
         assertEquals(allApiModifiers, apiModifiers.modifiers)
         for (modifier in allApiModifiers) {
             assertTrue(apiModifiers.hasModifier(modifier), "Expected $modifier")
@@ -111,6 +192,44 @@ class ApiModelImplementationTest {
     }
 
     @Test
+    fun `TargetLanguage maps all entries and sets to unmodifiable ApiTargetLanguage sets`() {
+        assertEquals(ApiTargetLanguage.KOTLIN, TargetLanguage.KOTLIN.toApiTargetLanguage())
+        assertEquals(ApiTargetLanguage.JAVA, TargetLanguage.JAVA.toApiTargetLanguage())
+        assertEquals(ApiTargetLanguage.BYTECODE, TargetLanguage.BYTECODE.toApiTargetLanguage())
+
+        val cases =
+            listOf(
+                TargetLanguageSet.ALL to
+                    setOf(
+                        ApiTargetLanguage.KOTLIN,
+                        ApiTargetLanguage.JAVA,
+                        ApiTargetLanguage.BYTECODE,
+                    ),
+                TargetLanguageSet.KOTLIN_ONLY to setOf(ApiTargetLanguage.KOTLIN),
+                TargetLanguageSet.BYTECODE_ONLY to setOf(ApiTargetLanguage.BYTECODE),
+                TargetLanguageSet.NOT_KOTLIN to
+                    setOf(ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE),
+                TargetLanguageSet.NOT_JAVA to
+                    setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.BYTECODE),
+                TargetLanguageSet.SOURCE to setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA),
+                setOf(TargetLanguage.JAVA) to setOf(ApiTargetLanguage.JAVA),
+                emptySet<TargetLanguage>() to emptySet(),
+            )
+        for ((input, expected) in cases) {
+            val mapped = input.toApiTargetLanguages()
+            assertEquals(expected, mapped)
+            if (mapped.isEmpty()) {
+                assertFalse(mapped is MutableSet<*>)
+            } else {
+                @Suppress("UNCHECKED_CAST") val asMutable = mapped as MutableSet<ApiTargetLanguage>
+                assertFailsWith<UnsupportedOperationException> {
+                    asMutable.add(ApiTargetLanguage.JAVA)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `ModifierList ApiModifiers reflects protected, internal, and unset flags`() {
         val protectedModifiers: ApiModifiers = createImmutableModifiers(VisibilityLevel.PROTECTED)
 
@@ -119,9 +238,36 @@ class ApiModelImplementationTest {
         assertFalse(protectedModifiers.isPublic)
         assertFalse(protectedModifiers.isInternal)
         assertTrue(protectedModifiers.modifiers.isEmpty())
-        assertFalse(protectedModifiers.hasModifier(ApiModifier.STATIC))
-        assertFalse(protectedModifiers.hasModifier(ApiModifier.ABSTRACT))
-        assertFalse(protectedModifiers.hasModifier(ApiModifier.FINAL))
+        for (modifier in
+            listOf(
+                ApiModifier.STATIC,
+                ApiModifier.ABSTRACT,
+                ApiModifier.FINAL,
+                ApiModifier.SYNCHRONIZED,
+                ApiModifier.NATIVE,
+                ApiModifier.TRANSIENT,
+                ApiModifier.VOLATILE,
+                ApiModifier.STRICTFP,
+                ApiModifier.DEFAULT,
+                ApiModifier.VARARG,
+                ApiModifier.DEPRECATED,
+                ApiModifier.SEALED,
+                ApiModifier.NON_SEALED,
+                ApiModifier.CONST,
+                ApiModifier.INFIX,
+                ApiModifier.OPERATOR,
+                ApiModifier.INLINE,
+                ApiModifier.SUSPEND,
+                ApiModifier.VALUE,
+                ApiModifier.DATA,
+                ApiModifier.FUN,
+                ApiModifier.COMPANION,
+                ApiModifier.EXHAUSTIVE,
+                ApiModifier.EXPECT,
+                ApiModifier.ACTUAL,
+            )) {
+            assertFalse(protectedModifiers.hasModifier(modifier), "Unexpected $modifier")
+        }
 
         val internalModifiers: ApiModifiers = createImmutableModifiers(VisibilityLevel.INTERNAL)
         assertEquals(ApiVisibility.INTERNAL, internalModifiers.visibility)
@@ -233,5 +379,21 @@ class ApiModelImplementationTest {
         val apiRegularArray = assertIs<ApiArrayType>(regularArrayType)
         assertFalse(apiRegularArray.isVarargs)
         assertEquals("int", apiRegularArray.componentType.toTypeString())
+        assertEquals("[I", apiRegularArray.jvmDescriptor)
+        assertEquals("I", apiRegularArray.componentType.jvmDescriptor)
+        assertEquals("[Ljava/lang/String;", apiVarargs.jvmDescriptor)
+
+        val mapType: ApiType =
+            parser.obtainTypeFromString("java.util.Map<java.lang.String, java.lang.Integer>")
+        assertEquals("Ljava/util/Map;", mapType.jvmDescriptor)
+        assertEquals(
+            "java.util.Map<java.lang.String,java.lang.Integer>",
+            mapType.toTypeString(spaceBetweenTypeArguments = false),
+        )
+        assertEquals(
+            "java.util.Map<java.lang.String, java.lang.Integer>",
+            mapType.toTypeString(spaceBetweenTypeArguments = true),
+        )
+        assertFailsWith<IllegalStateException> { wildcard.jvmDescriptor }
     }
 }

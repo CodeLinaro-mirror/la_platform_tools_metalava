@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.annotation.binding
 
+import com.android.tools.metalava.api.model.binding.ApiBindingConstructor
 import com.android.tools.metalava.model.annotation.binding.ConstructorClassFileInfo.Companion.jvmDescriptor
 import java.lang.reflect.Constructor
 import java.lang.reflect.Modifier
@@ -158,7 +159,7 @@ private constructor(
          * Select the binding constructor to use on this [Class].
          *
          * If [Class] only has a single non-synthetic Kotlin constructor that is returned.
-         * Otherwise, the constructor that is annotated with [BindingConstructor] is returned.
+         * Otherwise, the constructor that is annotated with [ApiBindingConstructor] is returned.
          *
          * Rejects `@JvmInline value class` targets, `private` constructors (for which `kotlinc`
          * omits parameter nullability metadata and null checks), and constructors lowered to
@@ -175,8 +176,8 @@ private constructor(
             // When all primary constructor parameters in Kotlin have default values (or when
             // `@JvmOverloads` is used), `kotlinc` emits additional non-synthetic convenience
             // forwarding constructors without a `LineNumberTable` (copying any
-            // `@BindingConstructor` annotation onto them as well). Filter those generated overloads
-            // out.
+            // `@ApiBindingConstructor` annotation onto them as well). Filter those generated
+            // overloads out.
             val constructors =
                 if (
                     isAnnotationPresent(Metadata::class.java) &&
@@ -202,17 +203,17 @@ private constructor(
                     else -> {
                         val annotated =
                             constructors.filter { constructor ->
-                                constructor.isAnnotationPresent(BindingConstructor::class.java)
+                                constructor.isAnnotationPresent(ApiBindingConstructor::class.java)
                             }
                         when (annotated.size) {
                             0 ->
                                 error(
-                                    "Found multiple constructors in $qualifiedDisplayName; please annotate one with @BindingConstructor"
+                                    "Found multiple constructors in $qualifiedDisplayName; please annotate one with @ApiBindingConstructor"
                                 )
                             1 -> annotated[0] as Constructor<T>
                             else ->
                                 error(
-                                    "Found multiple constructors in $qualifiedDisplayName that are annotated with @BindingConstructor, please annotate only one"
+                                    "Found multiple constructors in $qualifiedDisplayName that are annotated with @ApiBindingConstructor, please annotate only one"
                                 )
                         }
                     }

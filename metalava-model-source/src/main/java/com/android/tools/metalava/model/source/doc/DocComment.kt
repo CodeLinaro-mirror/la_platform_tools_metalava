@@ -16,15 +16,25 @@
 
 package com.android.tools.metalava.model.source.doc
 
+import com.android.tools.metalava.model.doc.DocCommentOutputFormat
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocContentRewriter
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.javadoc.TextContainsAnyVisitor
+import com.android.tools.metalava.model.source.markdown.GfmTableBlock
+import com.android.tools.metalava.model.source.markdown.MarkdownCommentPrinter
+import com.android.tools.metalava.model.source.markdown.MarkdownContent
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.util.Optional
 import kotlin.collections.plus
+import org.commonmark.node.BlockQuote
+import org.commonmark.node.BulletList
+import org.commonmark.node.Image
+import org.commonmark.node.Link
+import org.commonmark.node.Node
+import org.commonmark.node.OrderedList
 
 /**
  * A Javadoc or KDoc comment associated with an API element.
@@ -32,6 +42,10 @@ import kotlin.collections.plus
  * Implementations of these are immutable.
  */
 internal interface DocComment {
+    /** The source syntax format of this documentation comment. */
+    val format: DocCommentFormat
+        get() = DocCommentFormat.JAVADOC
+
     /** The main description, i.e. the part before any block tags. */
     val description: JavadocContent?
 
@@ -50,6 +64,12 @@ internal interface DocComment {
 
     /** Return a copy of this with [text] appended to the main [description]. */
     fun append(text: String): DocComment
+
+    /**
+     * Return a copy of this with [other]'s main [description] (if any) and [blockTagSections]
+     * appended.
+     */
+    fun appendDocComment(other: DocComment): DocComment
 
     /**
      * Return a copy of this with a [BlockTagSection] of [tagTypeName] with [description] added to
@@ -103,6 +123,18 @@ internal interface DocComment {
     fun requiresSourceComment(): Boolean
 
     /**
+     * Print this comment to [writer] using [outputFormat].
+     *
+     * If [mainDescriptionRewriter] is provided then it is applied to the [description] after fully
+     * qualifying but before printing.
+     */
+    fun print(
+        writer: PrintWriter,
+        outputFormat: DocCommentOutputFormat = DocCommentOutputFormat.HTML,
+        mainDescriptionRewriter: JavadocContentRewriter? = null,
+    ) = printAsJavadocComment(writer, mainDescriptionRewriter)
+
+    /**
      * Print this as a Javadoc comment to [writer].
      *
      * If [mainDescriptionRewriter] is provided then it is applied to the [description] after fully
@@ -128,8 +160,14 @@ internal interface DocComment {
             context: DocCommentContext,
             text: String,
             reporter: DocumentationIssueReporter,
+            format: DocCommentFormat = DocCommentFormat.JAVADOC,
         ): DocComment {
-            return DocCommentParser.parseText(context, text, reporter)
+            return DocCommentParser.parseText(
+                context = context,
+                text = text,
+                reporter = reporter,
+                format = format,
+            )
         }
     }
 }
@@ -152,13 +190,38 @@ private enum class RequiredSpace {
  */
 private fun JavadocContent.isMultiLine() = matches(MULTI_LINE_CHECKER)
 
-/** Visitor that will search the content to see if it contains any newline characters. */
-internal val MULTI_LINE_CHECKER = TextContainsAnyVisitor { string -> string.contains('\n') }
+/**
+ * Visitor that will search the content to see if it spans multiple lines, including multi-block
+ * [MarkdownContent] documents, inherently multi-line Markdown container blocks, and multi-line
+ * [Link.getTitle] and [Image.getTitle] attributes.
+ */
+internal val MULTI_LINE_CHECKER =
+    object : TextContainsAnyVisitor({ string -> string.contains('\n') }) {
+        override fun visit(markdown: MarkdownContent): Boolean =
+            markdown.document.firstChild?.next != null || super.visit(markdown)
+
+        override fun nodeMatches(node: Node): Boolean =
+            when (node) {
+                is BlockQuote,
+                is BulletList,
+                is OrderedList -> true
+                is GfmTableBlock -> node.firstChild != null
+                is Link -> node.title?.let(predicate) == true || super.nodeMatches(node)
+                is Image -> node.title?.let(predicate) == true || super.nodeMatches(node)
+                else -> super.nodeMatches(node)
+            }
+    }
 
 /** Determines how much vertical space this [JavadocContent] requires when printed. */
 private fun JavadocContent?.requiredSpace(): RequiredSpace =
     when {
         this == null -> RequiredSpace.EMPTY
+        this is MarkdownContent ->
+            when {
+                isEmpty -> RequiredSpace.EMPTY
+                soleParagraph != null && !isMultiLine() -> RequiredSpace.SINGLE_LINE
+                else -> RequiredSpace.MULTI_LINE
+            }
         isMultiLine() -> RequiredSpace.MULTI_LINE
         else -> RequiredSpace.SINGLE_LINE
     }
@@ -169,6 +232,7 @@ internal class DefaultDocComment(
     override val blockTagSections: List<BlockTagSection>,
     noComment: Boolean,
     initializedDescription: Optional<JavadocContent>? = null,
+    override val format: DocCommentFormat = DocCommentFormat.JAVADOC,
 ) :
     DescriptionOwner<DefaultDocComment>(
         context,
@@ -185,6 +249,7 @@ internal class DefaultDocComment(
             blockTagSections = blockTagSections,
             noComment = noComment,
             initializedDescription = Optional.ofNullable(newDescription),
+            format = format,
         )
 
     /** Return a copy of this with [blockTagSections] set to [newBlockTagSections]. */
@@ -195,6 +260,7 @@ internal class DefaultDocComment(
             blockTagSections = newBlockTagSections,
             noComment = noComment,
             initializedDescription = initializedDescription,
+            format = format,
         )
 
     override fun hasBlockTagOfType(tagTypeName: String) =
@@ -234,6 +300,15 @@ internal class DefaultDocComment(
         } else {
             updated
         }
+    }
+
+    override fun appendDocComment(other: DocComment): DocComment {
+        var updated: DefaultDocComment = this
+        other.description?.let { desc -> updated = updated.append(desc) }
+        for (section in other.blockTagSections) {
+            updated = updated.addBlockTagSection(section)
+        }
+        return updated
     }
 
     /**
@@ -335,6 +410,26 @@ internal class DefaultDocComment(
      */
     override fun requiresSourceComment() =
         !noComment || description != null || blockTagSections.isNotEmpty()
+
+    override fun print(
+        writer: PrintWriter,
+        outputFormat: DocCommentOutputFormat,
+        mainDescriptionRewriter: JavadocContentRewriter?,
+    ) {
+        if (
+            outputFormat == DocCommentOutputFormat.PRESERVE && format == DocCommentFormat.MARKDOWN
+        ) {
+            val mainDescription = mainDescriptionRewriter?.rewrite(description) ?: description
+            MarkdownCommentPrinter(writer, context)
+                .printComment(
+                    mainDescription = mainDescription,
+                    blockTagSections = blockTagSections,
+                    noComment = noComment,
+                )
+        } else {
+            printAsJavadocComment(writer, mainDescriptionRewriter)
+        }
+    }
 
     override fun printAsJavadocComment(
         writer: PrintWriter,

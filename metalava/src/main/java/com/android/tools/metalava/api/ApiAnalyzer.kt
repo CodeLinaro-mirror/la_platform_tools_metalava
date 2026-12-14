@@ -16,9 +16,9 @@
 
 package com.android.tools.metalava.api
 
+import com.android.tools.metalava.ANDROIDX_REQUIRES_PERMISSION
 import com.android.tools.metalava.manifest.Manifest
 import com.android.tools.metalava.manifest.emptyManifest
-import com.android.tools.metalava.model.ANDROIDX_REQUIRES_PERMISSION
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.BaseItemVisitor
 import com.android.tools.metalava.model.BaseTypeVisitor
@@ -30,6 +30,7 @@ import com.android.tools.metalava.model.FilterPredicate
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.ItemDocumentation
 import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.PackageList
 import com.android.tools.metalava.model.ParameterItem
@@ -44,13 +45,12 @@ import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.model.api.surface.ReferenceKind
 import com.android.tools.metalava.model.doc.DocContentPredicate
 import com.android.tools.metalava.model.hasAnnotation
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.SourceParser
 import com.android.tools.metalava.model.source.doc.DocContentPredicates
-import com.android.tools.metalava.model.value.asString
 import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
 import com.android.tools.metalava.permission.getRequiresPermissionProxy
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
 import java.util.Locale
@@ -108,7 +108,7 @@ class ApiAnalyzer(
     private val packages: PackageList = codebase.getPackages()
 
     fun computeApi() {
-        if (codebase.trustedApi()) {
+        if (codebase.trustedApi) {
             // The codebase is already an API; no consistency checks to be performed
             return
         }
@@ -136,7 +136,7 @@ class ApiAnalyzer(
         // packages are processed first, which allows processing packages from bottom-up
         // and prevents the need for recursion and more complicated logic
         packages.packages
-            .sortedByDescending { it.qualifiedName().length }
+            .sortedByDescending { it.qualifiedName.length }
             .forEach { pkg ->
                 if (packageContainsOnlyExperimentalItems(pkg, filterEmit)) {
                     val newSuppressCompatibilityAnnotation =
@@ -157,7 +157,7 @@ class ApiAnalyzer(
         pkg: PackageItem,
         filterEmit: FilterPredicate,
     ): Boolean {
-        val classesToExamine = pkg.topLevelClasses().filter { filterEmit.test(it) }
+        val classesToExamine = pkg.topLevelClasses.filter { filterEmit.test(it) }
         val areAllClassesExperimental =
             classesToExamine.all { topLevelClass -> topLevelClass.isCompatibilitySuppressed() }
 
@@ -175,14 +175,14 @@ class ApiAnalyzer(
         // make sure that all the methods, properties, and fields in a class are marked with a
         // suppress compatibility annotation, and that the class itself doesn't have any suppress
         // compatibility annotations
-        codebase.getTopLevelClassesFromSource().forEach { cls ->
+        codebase.topLevelClassesFromSource.forEach { cls ->
             if (
                 cls.isFileFacade &&
-                    cls.modifiers.annotations().none { it.isSuppressCompatibilityAnnotation() } &&
+                    cls.modifiers.annotations.none { it.isSuppressCompatibilityAnnotation() } &&
                     cls.emit &&
-                    allEmittableItemsHaveExperimentalAnnotations(cls.methods(), filterEmit) &&
-                    allEmittableItemsHaveExperimentalAnnotations(cls.fields(), filterEmit) &&
-                    allEmittableItemsHaveExperimentalAnnotations(cls.properties(), filterEmit)
+                    allEmittableItemsHaveExperimentalAnnotations(cls.methods, filterEmit) &&
+                    allEmittableItemsHaveExperimentalAnnotations(cls.fields, filterEmit) &&
+                    allEmittableItemsHaveExperimentalAnnotations(cls.properties, filterEmit)
             ) {
                 // add a suppress compatibility annotation to the class
 
@@ -203,7 +203,7 @@ class ApiAnalyzer(
         return items
             .filter { filterEmit.test(it) }
             .all { item ->
-                item.modifiers.annotations().any { it.isSuppressCompatibilityAnnotation() }
+                item.modifiers.annotations.any { it.isSuppressCompatibilityAnnotation() }
             }
     }
 
@@ -297,7 +297,7 @@ class ApiAnalyzer(
                         component.modifiers.hasAnnotation(AnnotationItem::isHideAnnotation)
                     if (hasHideAnnotations) {
                         codebase.reporter.report(
-                            Issues.HIDING_RECORD_COMPONENT,
+                            ModelIssues.HIDING_RECORD_COMPONENT,
                             component,
                             "Cannot hide ${component.describe()} as record components are an indivisible part of a record class"
                         )
@@ -318,6 +318,9 @@ class ApiAnalyzer(
             val values = requiresPermissionProxy.permissionValues
             val any = requiresPermissionProxy.any
 
+            val manifestDescription =
+                if (config.manifest.manifestCount > 1) "manifests ${config.manifest}"
+                else "manifest ${config.manifest}"
             val system = ArrayList<String>()
             val nonSystem = ArrayList<String>()
             val missing = ArrayList<String>()
@@ -331,9 +334,9 @@ class ApiAnalyzer(
                     }
 
                     reporter.report(
-                        Issues.REQUIRES_SYSTEM_PERMISSION,
+                        ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION,
                         method,
-                        "Permission '$permission' is not defined by manifest ${config.manifest}."
+                        "Permission '$permission' is not defined by $manifestDescription."
                     )
                     continue
                 }
@@ -349,10 +352,10 @@ class ApiAnalyzer(
             }
             if (any && missing.size == values.size) {
                 reporter.report(
-                    Issues.REQUIRES_SYSTEM_PERMISSION,
+                    ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION,
                     method,
-                    "None of the permissions ${missing.joinToString()} are defined by manifest " +
-                        "${config.manifest}."
+                    "None of the permissions ${missing.joinToString()} are defined by " +
+                        "$manifestDescription."
                 )
             }
 
@@ -360,10 +363,10 @@ class ApiAnalyzer(
                 hasAnnotation = false
             } else if (any && nonSystem.isNotEmpty() || !any && system.isEmpty()) {
                 reporter.report(
-                    Issues.REQUIRES_SYSTEM_PERMISSION,
+                    ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION,
                     method,
                     "Method '" +
-                        method.name() +
+                        method.name +
                         "' must be protected with a system permission; it currently" +
                         " allows non-system callers holding " +
                         nonSystem.toString()
@@ -373,21 +376,21 @@ class ApiAnalyzer(
 
         if (!hasAnnotation) {
             reporter.report(
-                Issues.REQUIRES_SYSTEM_PERMISSION,
+                ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION,
                 method,
-                "Method '" + method.name() + "' must be protected with a system permission."
+                "Method '" + method.name + "' must be protected with a system permission."
             )
         }
     }
 
     fun performChecks() {
-        if (codebase.trustedApi()) {
+        if (codebase.trustedApi) {
             // The codebase is already an API; no consistency checks to be performed
             return
         }
 
         val checkSystemPermissions =
-            !reporter.isSuppressed(Issues.REQUIRES_SYSTEM_PERMISSION) &&
+            !reporter.isSuppressed(ApiAnalysisIssues.REQUIRES_SYSTEM_PERMISSION) &&
                 config.apiSurfaceName == "system" &&
                 !config.manifest.isEmpty()
 
@@ -407,10 +410,8 @@ class ApiAnalyzer(
                 /**
                  * Visit all [SelectableItem]s, i.e. all [Item]s apart from [ParameterItem]s.
                  *
-                 * None of the checks in this apply to [ParameterItem]. The deprecation checks do
-                 * not apply as there is no way to provide an `@deprecation` tag in Javadoc for
-                 * parameters. The unhidden showability annotation check ('UnhiddemSystemApi`) does
-                 * not apply as you cannot annotate a [ParameterItem] with a showability annotation.
+                 * The deprecation check does not apply to [ParameterItem] as there is no way to
+                 * provide an `@deprecated` tag in Javadoc for parameters.
                  */
                 override fun visitSelectableItem(item: SelectableItem) {
                     if (
@@ -425,7 +426,7 @@ class ApiAnalyzer(
                             // nested classes are effectively deprecated too and the reason is
                             // documented on the containing class, so do not require a redundant
                             // @deprecated doc tag on each of them.
-                            item.containingClass()?.effectivelyDeprecated != true &&
+                            item.containingClass?.effectivelyDeprecated != true &&
 
                             // Check whether the item's documentation (or inherited documentation
                             // for an overriding method) contains a @deprecated doc tag.
@@ -438,7 +439,7 @@ class ApiAnalyzer(
                             !item.isKotlin()
                     ) {
                         reporter.report(
-                            Issues.DEPRECATION_MISMATCH,
+                            SourceModelIssues.DEPRECATION_MISMATCH,
                             item,
                             "${item.toString().capitalize()}: @Deprecated annotation (present) and @deprecated doc tag (not present) do not match"
                         )
@@ -450,13 +451,12 @@ class ApiAnalyzer(
                     if (checkSystemPermissions) {
                         // Look for Android @SystemApi exposed outside the normal SDK; we require
                         // that they're protected with a system permission.
-                        // Also flag @SystemApi apis not annotated with @hide.
 
                         // This class is a system service if it's annotated with @SystemService,
                         // or if it's android.content.pm.PackageManager
                         if (
                             cls.modifiers.isAnnotatedWith("android.annotation.SystemService") ||
-                                cls.qualifiedName() == "android.content.pm.PackageManager"
+                                cls.qualifiedName == "android.content.pm.PackageManager"
                         ) {
                             // Check permissions on system services
                             for (method in cls.filteredMethods(filterEmit)) {
@@ -470,7 +470,7 @@ class ApiAnalyzer(
     }
 
     fun handleStripping() {
-        if (codebase.trustedApi()) {
+        if (codebase.trustedApi) {
             // The codebase is already an API; no consistency checks to be performed
             return
         }
@@ -487,31 +487,30 @@ class ApiAnalyzer(
             val effectiveCl = cl.effectiveClassForStripping()
             if (referenceStrategy.isValidReference(null, cl, ReferenceKind.CODE)) {
                 val publiclyConstructable =
-                    !effectiveCl.modifiers.isSealed() &&
-                        cl.constructors().any { it.isApiCandidate() }
+                    !effectiveCl.modifiers.isSealed && cl.constructors.any { it.isApiCandidate() }
                 for (m in
                 // Don't run checks on elements that only exist in bytecode.
-                cl.methods().filter { it.targetLanguages != TargetLanguageSet.BYTECODE_ONLY }) {
+                cl.methods.filter { it.targetLanguages != TargetLanguageSet.BYTECODE_ONLY }) {
                     val effectiveM = (m.selectedApi.revertItem as? MethodItem) ?: m
                     if (!m.isApiCandidate()) {
-                        if (publiclyConstructable && effectiveM.modifiers.isAbstract()) {
+                        if (publiclyConstructable && effectiveM.modifiers.isAbstract) {
                             reporter.report(
-                                Issues.HIDDEN_ABSTRACT_METHOD,
+                                ApiAnalysisIssues.HIDDEN_ABSTRACT_METHOD,
                                 m,
-                                "${m.name()} cannot be hidden and abstract when " +
-                                    "${cl.simpleName()} has a visible constructor, in case a " +
+                                "${m.name} cannot be hidden and abstract when " +
+                                    "${cl.simpleName} has a visible constructor, in case a " +
                                     "third-party attempts to subclass it."
                             )
                         } else if (
                             effectiveCl.classKind == ClassKind.INTERFACE &&
-                                !effectiveCl.modifiers.isSealed() &&
-                                effectiveM.modifiers.isAbstract()
+                                !effectiveCl.modifiers.isSealed &&
+                                effectiveM.modifiers.isAbstract
                         ) {
                             reporter.report(
-                                Issues.HIDDEN_ABSTRACT_METHOD_IN_INTERFACE,
+                                ApiAnalysisIssues.HIDDEN_ABSTRACT_METHOD_IN_INTERFACE,
                                 m,
-                                "${m.name()} cannot be hidden and abstract when " +
-                                    "${cl.simpleName()} is a non-sealed interface, in case a " +
+                                "${m.name} cannot be hidden and abstract when " +
+                                    "${cl.simpleName} is a non-sealed interface, in case a " +
                                     "third-party attempts to subclass it."
                             )
                         }
@@ -521,15 +520,15 @@ class ApiAnalyzer(
                         // don't bother reporting deprecated methods unless they are public and
                         // explicitly marked as deprecated.
                         reporter.report(
-                            Issues.DEPRECATED,
+                            ApiAnalysisIssues.DEPRECATED,
                             m,
-                            "Method " + cl.qualifiedName() + "." + m.name() + " is deprecated"
+                            "Method " + cl.qualifiedName + "." + m.name + " is deprecated"
                         )
                     }
 
-                    checkTypeReferencesDeprecated(effectiveM.returnType(), m, cl, "Return type")
-                    for (p in effectiveM.parameters()) {
-                        checkTypeReferencesDeprecated(p.type(), m, cl, "Parameter")
+                    checkTypeReferencesDeprecated(effectiveM.returnType, m, cl, "Return type")
+                    for (p in effectiveM.parameters) {
+                        checkTypeReferencesDeprecated(p.type, m, cl, "Parameter")
                     }
                 }
 
@@ -537,9 +536,9 @@ class ApiAnalyzer(
                     val s = cl.effectiveSuperClass()
                     if (s?.isEffectivelyDeprecatedForStripping() == true) {
                         reporter.report(
-                            Issues.EXTENDS_DEPRECATED,
+                            ApiAnalysisIssues.EXTENDS_DEPRECATED,
                             cl,
-                            "Extending deprecated super class $s from ${cl.qualifiedName()}: this class should also be deprecated"
+                            "Extending deprecated super class $s from ${cl.qualifiedName}: this class should also be deprecated"
                         )
                     }
 
@@ -548,16 +547,20 @@ class ApiAnalyzer(
                             t.resolveClass(codebase)?.isEffectivelyDeprecatedForStripping() == true
                         ) {
                             reporter.report(
-                                Issues.EXTENDS_DEPRECATED,
+                                ApiAnalysisIssues.EXTENDS_DEPRECATED,
                                 cl,
-                                "Implementing interface of deprecated type $t in ${cl.qualifiedName()}: this class should also be deprecated"
+                                "Implementing interface of deprecated type $t in ${cl.qualifiedName}: this class should also be deprecated"
                             )
                         }
                     }
                 }
             } else if (effectiveCl.originallyDeprecated) {
                 // not hidden, but deprecated
-                reporter.report(Issues.DEPRECATED, cl, "Class ${cl.qualifiedName()} is deprecated")
+                reporter.report(
+                    ApiAnalysisIssues.DEPRECATED,
+                    cl,
+                    "Class ${cl.qualifiedName} is deprecated"
+                )
             }
         }
     }
@@ -575,12 +578,12 @@ class ApiAnalyzer(
             is ClassItem -> {
                 val effective = effectiveClassForStripping()
                 effective.originallyDeprecated ||
-                    containingClass()?.isEffectivelyDeprecatedForStripping() == true
+                    containingClass?.isEffectivelyDeprecatedForStripping() == true
             }
             is MethodItem -> {
                 val effective = (selectedApi.revertItem as? MethodItem) ?: this
                 effective.originallyDeprecated ||
-                    containingClass().isEffectivelyDeprecatedForStripping() ||
+                    containingClass.isEffectivelyDeprecatedForStripping() ||
                     property
                         ?.takeIf { !it.selectedApi.revert || it.selectedApi.revertItem != null }
                         ?.isEffectivelyDeprecatedForStripping() == true
@@ -588,7 +591,7 @@ class ApiAnalyzer(
             else -> {
                 val effective = selectedApi.revertItem ?: this
                 effective.originallyDeprecated ||
-                    containingClass()?.isEffectivelyDeprecatedForStripping() == true
+                    containingClass?.isEffectivelyDeprecatedForStripping() == true
             }
         }
 
@@ -609,9 +612,9 @@ class ApiAnalyzer(
                                 ?.isEffectivelyDeprecatedForStripping() == true
                         ) {
                             reporter.report(
-                                Issues.REFERENCES_DEPRECATED,
+                                ApiAnalysisIssues.REFERENCES_DEPRECATED,
                                 containingMethod,
-                                "$usage references deprecated type $classType in ${containingClass.qualifiedName()}.${containingMethod.name()}(): this method should also be deprecated"
+                                "$usage references deprecated type $classType in ${containingClass.qualifiedName}.${containingMethod.name}(): this method should also be deprecated"
                             )
                         }
                     }

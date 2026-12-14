@@ -20,6 +20,7 @@ import static com.google.common.truth.Truth.assertThat;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import org.junit.Test;
 
@@ -58,11 +59,65 @@ public class ApiModelJavaCallerTest {
         assertThat(apiPkg.getAllClasses()).containsExactly(enumCls);
         ApiClass cdef = apiPkg.getAllClasses().get(0);
         assertThat(cdef.getKind()).isEqualTo(ApiClassKind.ENUM);
+        assertThat(cdef.getPermitTypes()).isEmpty();
         assertThat(cdef.getModifiers().getVisibility()).isEqualTo(ApiVisibility.PUBLIC);
         assertThat(cdef.getModifiers().hasModifier(ApiModifier.STATIC)).isTrue();
+        assertThat(cdef.getModifiers().hasModifier(ApiModifier.SEALED)).isFalse();
+        assertThat(cdef.getModifiers().hasModifier(ApiModifier.NON_SEALED)).isFalse();
+        assertThat(ApiModifier.SEALED.getName()).isEqualTo("sealed");
+        assertThat(ApiModifier.NON_SEALED.getName()).isEqualTo("non-sealed");
+        assertThat(ApiModifier.CONST.getName()).isEqualTo("const");
+        assertThat(ApiModifier.INFIX.getName()).isEqualTo("infix");
+        assertThat(ApiModifier.OPERATOR.getName()).isEqualTo("operator");
+        assertThat(ApiModifier.INLINE.getName()).isEqualTo("inline");
+        assertThat(ApiModifier.SUSPEND.getName()).isEqualTo("suspend");
+        assertThat(ApiModifier.VALUE.getName()).isEqualTo("value");
+        assertThat(ApiModifier.DATA.getName()).isEqualTo("data");
+        assertThat(ApiModifier.FUN.getName()).isEqualTo("fun");
+        assertThat(ApiModifier.COMPANION.getName()).isEqualTo("companion");
+        assertThat(ApiModifier.EXHAUSTIVE.getName()).isEqualTo("exhaustive");
+        assertThat(ApiModifier.EXPECT.getName()).isEqualTo("expect");
+        assertThat(ApiModifier.ACTUAL.getName()).isEqualTo("actual");
+        assertThat(cdef.getModifiers().hasModifier(ApiModifier.DATA)).isFalse();
+        ApiTypeParameterOwner typeParamOwner = cdef;
+        assertThat(typeParamOwner.getTypeParameters()).isEmpty();
+        ApiTypeParameter typeParam =
+                new ApiTypeParameter() {
+                    @Override
+                    public String getName() {
+                        return "T";
+                    }
+
+                    @Override
+                    public ApiModifiers getModifiers() {
+                        return new FakeApiModifiers();
+                    }
+
+                    @Override
+                    public List<ApiType> getTypeBounds() {
+                        return Collections.singletonList(
+                                new FakeApiClassType("java.lang.Number", Collections.emptyList()));
+                    }
+
+                    @Override
+                    public boolean isReified() {
+                        return true;
+                    }
+                };
+        assertThat(typeParam.getName()).isEqualTo("T");
+        assertThat(typeParam.getModifiers().getVisibility()).isEqualTo(ApiVisibility.PUBLIC);
+        assertThat(typeParam.getTypeBounds()).hasSize(1);
+        assertThat(typeParam.getTypeBounds().get(0).toSimpleTypeString()).isEqualTo("Number");
+        assertThat(typeParam.isReified()).isTrue();
 
         ApiField found = cdef.findField("FAST");
         assertThat(found).isNotNull();
+        ApiMember member = found;
+        assertThat(member.getSupportedTargetLanguages())
+                .containsExactly(
+                        ApiTargetLanguage.KOTLIN,
+                        ApiTargetLanguage.JAVA,
+                        ApiTargetLanguage.BYTECODE);
         assertThat(found.isEnumConstant()).isTrue();
         assertThat(found.getConstantValue().asString()).isEqualTo("fast");
         assertThat(found.getConstantValue().toValueString()).isEqualTo("\"fast\"");
@@ -71,6 +126,11 @@ public class ApiModelJavaCallerTest {
         assertThat(found.getType().toTypeString()).isEqualTo("test.java.Mode");
         assertThat(found.getType().toErasedTypeString()).isEqualTo("test.java.Mode");
         assertThat(found.getType().toSimpleTypeString()).isEqualTo("test.java.Mode");
+        assertThat(found.getType().getNullability()).isEqualTo(ApiNullability.UNDEFINED);
+        assertThat(ApiNullability.NONNULL.getName()).isEqualTo("nonnull");
+        assertThat(ApiNullability.NULLABLE.getName()).isEqualTo("nullable");
+        assertThat(ApiNullability.PLATFORM.getName()).isEqualTo("platform");
+        assertThat(ApiNullability.UNDEFINED.getName()).isEqualTo("undefined");
         assertThat(
                         new FakeApiClassType("java.lang.String", Collections.emptyList())
                                 .toSimpleTypeString())
@@ -79,5 +139,88 @@ public class ApiModelJavaCallerTest {
         ApiFieldReferenceValue fieldRef =
                 new FakeApiFieldReferenceValue("test.java.Mode", "FAST", found);
         assertThat(fieldRef.resolve()).isSameInstanceAs(found);
+
+        ApiMethod method =
+                new FakeApiMethod(
+                        "label",
+                        enumCls,
+                        new FakeApiClassType("java.lang.String", Collections.emptyList()),
+                        Collections.emptyList(),
+                        Collections.emptyList(),
+                        false,
+                        new FakeApiModifiers());
+        assertThat(method.getDefaultValue()).isNull();
+
+        FakeApiTypeAlias alias =
+                new FakeApiTypeAlias(
+                        "test.java.StringList",
+                        pkg,
+                        new FakeApiClassType("java.util.List", Collections.emptyList()),
+                        new FakeApiModifiers(),
+                        null,
+                        true,
+                        Collections.singleton(ApiTargetLanguage.KOTLIN));
+        pkg.getTypeAliases().add(alias);
+        assertThat(apiPkg.getAllTypeAliases()).containsExactly(alias);
+        ApiTypeAlias apiAlias = apiPkg.getAllTypeAliases().get(0);
+        assertThat(apiAlias.getQualifiedName()).isEqualTo("test.java.StringList");
+        assertThat(apiAlias.getSimpleName()).isEqualTo("StringList");
+        assertThat(apiAlias.getFullName()).isEqualTo("StringList");
+        assertThat(apiAlias.getAliasedType().toErasedTypeString()).isEqualTo("java.util.List");
+        assertThat(apiAlias.getHasTypeParameters()).isTrue();
+        assertThat(apiAlias.getSupportedTargetLanguages())
+                .containsExactly(ApiTargetLanguage.KOTLIN);
+        assertThat(apiAlias.getContainingPackage()).isSameInstanceAs(apiPkg);
+
+        ApiCodebase codebase = new FakeApiCodebase(Collections.singletonList(pkg));
+        assertThat(codebase.getAllTypeAliases()).containsExactly(alias);
+        assertThat(codebase.findApiTypeAlias("test.java.StringList")).isSameInstanceAs(alias);
+        assertThat(codebase.findApiTypeAlias("test.java.Missing")).isNull();
+
+        FakeApiProperty prop =
+                new FakeApiProperty(
+                        "label",
+                        enumCls,
+                        new FakeApiClassType("java.lang.String", Collections.emptyList()),
+                        method,
+                        null,
+                        found,
+                        null,
+                        null,
+                        Collections.emptyList(),
+                        ApiVisibility.PROTECTED,
+                        new FakeApiModifiers());
+        enumCls.getPropertyList().add(prop);
+        assertThat(cdef.getProperties()).containsExactly(prop);
+        ApiProperty apiProp = cdef.getProperties().get(0);
+        assertThat(apiProp.getName()).isEqualTo("label");
+        assertThat(apiProp.getType().toSimpleTypeString()).isEqualTo("String");
+        assertThat(apiProp.getGetter()).isSameInstanceAs(method);
+        assertThat(apiProp.getSetter()).isNull();
+        assertThat(apiProp.getBackingField()).isSameInstanceAs(found);
+        assertThat(apiProp.getConstructorParameter()).isNull();
+        assertThat(apiProp.getReceiver()).isNull();
+        assertThat(apiProp.getContextParameters()).isEmpty();
+        assertThat(apiProp.getPropertySetterVisibility()).isEqualTo(ApiVisibility.PROTECTED);
+        assertThat(apiProp.getTypeParameters()).isEmpty();
+        assertThat(apiProp.getSupportedTargetLanguages())
+                .containsExactly(ApiTargetLanguage.KOTLIN);
+
+        FakeApiParameter param =
+                new FakeApiParameter(
+                        "label",
+                        new FakeApiClassType("java.lang.String", Collections.emptyList()),
+                        method,
+                        new FakeApiModifiers());
+        ApiParameter apiParam = param;
+        assertThat(found.getOwningProperty()).isNull();
+        assertThat(method.getOwningProperty()).isNull();
+        assertThat(apiParam.getOwningProperty()).isNull();
+        field.setOwningProperty(prop);
+        ((FakeApiMethod) method).setOwningProperty(prop);
+        param.setOwningProperty(prop);
+        assertThat(found.getOwningProperty()).isSameInstanceAs(prop);
+        assertThat(method.getOwningProperty()).isSameInstanceAs(prop);
+        assertThat(apiParam.getOwningProperty()).isSameInstanceAs(prop);
     }
 }

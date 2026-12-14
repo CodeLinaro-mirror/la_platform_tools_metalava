@@ -16,6 +16,9 @@
 
 package com.android.tools.metalava.lint
 
+import com.android.tools.metalava.lint.ApiLintIssues.FLAGGED_API_LITERAL
+import com.android.tools.metalava.lint.ApiLintIssues.UNEXPORTED_FLAGGED_API
+import com.android.tools.metalava.lint.ApiLintIssues.UNFLAGGED_API
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.AnnotationFormatter
 import com.android.tools.metalava.model.AnnotationTarget
@@ -51,13 +54,9 @@ import com.android.tools.metalava.model.findAnnotation
 import com.android.tools.metalava.model.hasAnnotation
 import com.android.tools.metalava.model.text.SignatureWriter
 import com.android.tools.metalava.model.value.ValueKind
-import com.android.tools.metalava.model.value.asString
 import com.android.tools.metalava.model.visitors.ApiFilters
 import com.android.tools.metalava.reporter.FileLocation
-import com.android.tools.metalava.reporter.Issues.FLAGGED_API_LITERAL
 import com.android.tools.metalava.reporter.Issues.Issue
-import com.android.tools.metalava.reporter.Issues.UNEXPORTED_FLAGGED_API
-import com.android.tools.metalava.reporter.Issues.UNFLAGGED_API
 import com.android.tools.metalava.reporter.Reporter
 import java.io.StringWriter
 
@@ -347,7 +346,7 @@ private class CoreFlaggedApiLint(
     }
 
     override fun visitClass(cls: ClassItem) {
-        visitedClassNames.add(cls.qualifiedName())
+        visitedClassNames.add(cls.qualifiedName)
         if (filterEmit.test(cls)) {
             checkSelectableItem(cls)
         } else if (oldCodebase != null && !itemOrAnyContainingClasses(cls, FlaggedApiPredicate)) {
@@ -369,8 +368,8 @@ private class CoreFlaggedApiLint(
     fun checkUnvisitedPreviouslyReleasedClasses() {
         val old = oldCodebase ?: return
         for (oldClass in old.getPackages().allClasses()) {
-            if (oldClass.qualifiedName() in visitedClassNames) continue
-            val currentClass = sourceCodebase.findClass(oldClass.qualifiedName()) ?: continue
+            if (oldClass.qualifiedName in visitedClassNames) continue
+            val currentClass = sourceCodebase.findClass(oldClass.qualifiedName) ?: continue
             if (!currentClass.emit || !filterReference.test(currentClass)) continue
             if (itemOrAnyContainingClasses(currentClass, FlaggedApiPredicate)) continue
             checkClassHeaderChanges(oldClass, currentClass, useFilteredSupertypes = true)
@@ -387,14 +386,29 @@ private class CoreFlaggedApiLint(
             if (predicate.test(it)) {
                 return true
             }
-            it = it.containingClass()
+            it = it.containingClass
         }
         return false
     }
 
+    override fun checkSelectableItem(item: SelectableItem) {
+        // Base-surface methods emitted into a wider surface delta solely via
+        // `superClassApiVariants` (because they were elided in their own surface but are required
+        // overrides for a wider-surface supertype) are linted in their own base-surface pass;
+        // wider-surface supertype additions are checked on the containing class header.
+        if (
+            item is MethodItem &&
+                baseIncludedSurfaces != null &&
+                coreVariant !in item.selectedApi.itemApiVariants
+        ) {
+            return
+        }
+        super.checkSelectableItem(item)
+    }
+
     override fun checkHasFlaggedApi(item: SelectableItem) {
         // Cannot flag an implicit constructor.
-        if (item is ConstructorItem && item.isImplicitConstructor()) return
+        if (item is ConstructorItem && item.isImplicitConstructor) return
 
         if (!itemOrAnyContainingClasses(item, FlaggedApiPredicate)) {
             val previouslyReleasedItem = Codebase.findPreviouslyReleased(oldCodebase, item)
@@ -520,7 +534,7 @@ private class CoreFlaggedApiLint(
             previousClassKind != currentClassKind &&
                 !(previousClassKind == ClassKind.CLASS &&
                     currentClassKind == ClassKind.RECORD &&
-                    previousClass.modifiers.isFinal() &&
+                    previousClass.modifiers.isFinal &&
                     previousClass.normalizedSuperClassType() == null)
         ) {
             report(
@@ -625,20 +639,20 @@ private class CoreFlaggedApiLint(
             }
         }
 
-        if (!previousClass.isAnnotationType() || !currentClass.isAnnotationType()) {
+        if (!previousClass.isAnnotationType || !currentClass.isAnnotationType) {
             val previousInterfaces =
-                if (previousClass.isAnnotationType()) {
+                if (previousClass.isAnnotationType) {
                     emptyList()
                 } else {
-                    previousClass.interfaceTypes()
+                    previousClass.interfaceTypes
                 }
             val currentInterfaces =
-                if (currentClass.isAnnotationType()) {
+                if (currentClass.isAnnotationType) {
                     emptyList()
                 } else if (useFilteredSupertypes) {
                     currentClass.filteredInterfaceTypes(filterReference).toList()
                 } else {
-                    currentClass.interfaceTypes()
+                    currentClass.interfaceTypes
                 }
             val addedInterfaces =
                 currentInterfaces.filter { curr ->
@@ -675,7 +689,7 @@ private class CoreFlaggedApiLint(
      * to match [SignatureWriter].
      */
     private fun ClassItem.normalizedSuperClassType(): ClassTypeItem? =
-        superClassType()?.takeUnless { it.isJavaLangObject() }
+        superClassType?.takeUnless { it.isJavaLangObject() }
 
     /**
      * Compare [previous] and [current] type parameter lists for structural equivalence in signature
@@ -688,15 +702,15 @@ private class CoreFlaggedApiLint(
     ): Boolean {
         if (previous.size != current.size) return false
         return previous.zip(current).all { (prevParam, currParam) ->
-            prevParam.name() == currParam.name() &&
-                prevParam.isReified() == currParam.isReified() &&
+            prevParam.name == currParam.name &&
+                prevParam.isReified == currParam.isReified &&
                 equivalentBounds(prevParam.normalizedBounds(), currParam.normalizedBounds())
         }
     }
 
     /** Return this [TypeParameterItem]'s bounds, omitting an implicit single `java.lang.Object`. */
     private fun TypeParameterItem.normalizedBounds(): List<BoundsTypeItem> =
-        typeBounds().let { bounds ->
+        typeBounds.let { bounds ->
             if (bounds.singleOrNull()?.isJavaLangObject() == true) emptyList() else bounds
         }
 
@@ -729,7 +743,7 @@ private class CoreFlaggedApiLint(
                     writer = writer,
                     config = NORMALIZING_MODIFIER_LIST_WRITER_CONFIG,
                 )
-            var annotations = item.modifiers.annotations()
+            var annotations = item.modifiers.annotations
             SignatureWriter.sdkExtensionApiAnnotationToInherit(item, annotations)?.let {
                 inheritedAnnotation ->
                 annotations = annotations + inheritedAnnotation
@@ -777,11 +791,11 @@ private class RemovedFlaggedApiLint(
     private val removedVariant: ApiVariant,
 ) : BaseFlaggedApiLint(sourceCodebase, reporter, apiFilters) {
     override fun checkSelectableItem(item: SelectableItem) {
-        // ApiSurfacePredicate.forDelta (used by filterEmit) also matches classes via
-        // superClassApiVariants when a superclass belongs to the delta. Require `removedVariant`
-        // directly in `itemApiVariants` so only items actually removed in this specific API surface
-        // delta are checked (excluding base-surface removals when checking an extended surface such
-        // as `@SystemApi`).
+        // ApiSurfacePredicate.forDelta (used by filterEmit) also matches classes and methods via
+        // superClassApiVariants when a superclass or required override belongs to the delta.
+        // Require `removedVariant` directly in `itemApiVariants` so only items actually removed in
+        // this specific API surface delta are checked (excluding base-surface removals when
+        // checking an extended surface such as `@SystemApi`).
         if (removedVariant !in item.selectedApi.itemApiVariants) return
 
         // Only check items that existed in `oldCodebase` (the previously released core API, i.e.
@@ -803,7 +817,7 @@ private class RemovedFlaggedApiLint(
     override fun checkHasFlaggedApi(item: SelectableItem) {
         // Cannot flag an implicit constructor directly; its enclosing removed class is checked
         // instead.
-        if (item is ConstructorItem && item.isImplicitConstructor()) return
+        if (item is ConstructorItem && item.isImplicitConstructor) return
 
         // When a class is removed, `SelectedApiUpdater` propagates removed status to all of its
         // constructors, methods, fields, and nested classes (across all nesting depths). Only
@@ -813,8 +827,7 @@ private class RemovedFlaggedApiLint(
         // enclosing public class is already in `public(R)`, the enclosed `@SystemApi` member does
         // not require a separate `@FlaggedApi` annotation.
         if (
-            item
-                .containingClass()
+            item.containingClass
                 ?.selectedApi
                 ?.itemApiVariants
                 ?.containsAny(ApiVariantSet.ALL_REMOVED) == true

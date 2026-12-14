@@ -16,7 +16,9 @@
 
 package com.android.tools.metalava.model.testsuite.documentation
 
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.api.ApiSurfaceRules
+import com.android.tools.metalava.model.api.ApiSurfaceSelector
 import com.android.tools.metalava.model.api.SurfaceSelectionRule
 import com.android.tools.metalava.model.api.flags.ApiFlag
 import com.android.tools.metalava.model.api.flags.ApiFlagAction
@@ -36,6 +38,31 @@ import org.junit.Test
 
 /** Common tests for references from within documentation comments. */
 class CommonDocReferenceTest : BaseModelTest() {
+    /**
+     * Create a [TestFixture] whose [BaseAnnotationManager] remaps [annotationNameMappings] in
+     * [BaseAnnotationManager.normalizeInputName] so mapped doc-reference tests do not depend on
+     * Android-specific defaults.
+     */
+    private fun mappedAnnotationsFixture(
+        annotationNameMappings: Map<String, String>,
+    ) =
+        TestFixture(
+            annotationManagerFactory = {
+                object :
+                    BaseAnnotationManager(
+                        apiSurfaceSelector =
+                            ApiSurfaceSelector(
+                                apiSurfaceRules,
+                                addAdditionalOverrides = addAdditionalOverrides,
+                            ),
+                        apiFlags = apiFlags,
+                    ) {
+                    override fun normalizeInputName(qualifiedName: String): String =
+                        annotationNameMappings[qualifiedName] ?: qualifiedName
+                }
+            },
+        )
+
     @SupportedInputFormats(InputFormat.JAVA)
     @Test
     @Suppress("RedundantThrows")
@@ -67,7 +94,7 @@ class CommonDocReferenceTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
                 expectedOutput =
                     """
@@ -95,6 +122,189 @@ class CommonDocReferenceTest : BaseModelTest() {
                 """
                     MAIN_SRC/src/test/pkg/Test.java:12:16: warning: Could not resolve a class or type parameter called 'UnknownException' in 'method test.pkg.Test.method()' (ErrorWhenNew) [UnresolvedLink]
                     MAIN_SRC/src/test/pkg/Test.java:13:16: warning: Could not resolve a class or type parameter called 'err' in 'method test.pkg.Test.method()' (ErrorWhenNew) [UnresolvedLink]
+                """
+            )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test @throws invalid non-Throwable classes`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Test {
+                            /**
+                             * @throws Object because object.
+                             * @throws String because string.
+                             * @throws PlainClass because class.
+                             * @throws MyInterface because interface.
+                             * @throws MyEnum because enum.
+                             * @throws MyAnnotation because annotation.
+                             * @throws MyRecord because record.
+                             * @throws HiddenPlainClass because hidden non-throwable.
+                             * @throws Throwable because throwable.
+                             * @throws CustomViolation because custom throwable.
+                             * @throws HiddenException because hidden throwable.
+                             * @exception PlainClass because exception alias.
+                             */
+                            public void method() {}
+
+                            public static class PlainClass {}
+                            public interface MyInterface {}
+                            public enum MyEnum { VALUE }
+                            public @interface MyAnnotation {}
+                            public record MyRecord(int x) {}
+                            /** @hide */
+                            public static class HiddenPlainClass {}
+                            public static class CustomViolation extends Throwable {}
+                            /** @hide */
+                            public static class HiddenException extends Exception {}
+                        }
+                    """
+                ),
+            ),
+            testFixture = TestFixture(javaLanguageLevel = "17"),
+        ) {
+            val testClass = codebase.assertClass("test.pkg.Test")
+            val testMethod = testClass.methods.single()
+            testMethod.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * @throws HiddenPlainClass because hidden non-throwable.
+                         * @throws MyAnnotation because annotation.
+                         * @throws MyEnum because enum.
+                         * @throws MyInterface because interface.
+                         * @throws MyRecord because record.
+                         * @throws Object because object.
+                         * @throws PlainClass because class.
+                         * @throws PlainClass because exception alias.
+                         * @throws String because string.
+                         * @throws java.lang.Throwable because throwable.
+                         * @throws test.pkg.Test.CustomViolation because custom throwable.
+                         * @throws test.pkg.Test.HiddenException because hidden throwable.
+                         */
+                    """,
+            )
+
+            assertAndRemoveReportedIssues(
+                """
+                    MAIN_SRC/src/test/pkg/Test.java:4:16: error: Invalid @throws type 'Object': class java.lang.Object does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:5:16: error: Invalid @throws type 'String': class java.lang.String does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:6:16: error: Invalid @throws type 'PlainClass': class test.pkg.Test.PlainClass does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:7:16: error: Invalid @throws type 'MyInterface': interface test.pkg.Test.MyInterface does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:8:16: error: Invalid @throws type 'MyEnum': enum class test.pkg.Test.MyEnum does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:9:16: error: Invalid @throws type 'MyAnnotation': annotation class test.pkg.Test.MyAnnotation does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:10:16: error: Invalid @throws type 'MyRecord': record class test.pkg.Test.MyRecord does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:11:16: error: Invalid @throws type 'HiddenPlainClass': class test.pkg.Test.HiddenPlainClass does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:14:16: warning: Class test.pkg.Test.HiddenException is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:15:19: error: Invalid @throws type 'PlainClass': class test.pkg.Test.PlainClass does not extend java.lang.Throwable [InvalidDocThrowsType]
+                """
+            )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test @throws valid and invalid type parameters`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        import java.io.IOException;
+                        public class Test<T, C extends CharSequence, E extends IOException> {
+                            /**
+                             * @throws T because unbounded.
+                             * @throws C because non-throwable bound.
+                             * @throws U because chained non-throwable bound.
+                             * @throws E because subclass of Throwable.
+                             * @throws F because chained throwable bound.
+                             * @throws I because intersection with Throwable.
+                             */
+                            public <U extends C, F extends E, I extends Exception & Runnable> void method() {}
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val testClass = codebase.assertClass("test.pkg.Test")
+            val testMethod = testClass.methods.single()
+            testMethod.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * @throws C because non-throwable bound.
+                         * @throws E because subclass of Throwable.
+                         * @throws F because chained throwable bound.
+                         * @throws I because intersection with Throwable.
+                         * @throws T because unbounded.
+                         * @throws U because chained non-throwable bound.
+                         */
+                    """,
+            )
+
+            assertAndRemoveReportedIssues(
+                """
+                    MAIN_SRC/src/test/pkg/Test.java:5:16: error: Invalid @throws type 'T': type parameter 'T' does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:6:16: error: Invalid @throws type 'C': type parameter 'C extends java.lang.CharSequence' does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:7:16: error: Invalid @throws type 'U': type parameter 'U extends C' does not extend java.lang.Throwable [InvalidDocThrowsType]
+                """
+            )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test @throws with unresolved external superclass or bound`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Test {
+                            /**
+                             * @throws MissingBaseException because external base class is not on classpath.
+                             * @throws M because external bound is not on classpath.
+                             * @throws M2 because unresolved leading bound with interface additional bound.
+                             * @throws A because non-throwable class bound with unresolved additional bound.
+                             * @throws B because interface bound with unresolved additional bound.
+                             */
+                            public <
+                                M extends external.MissingBase,
+                                M2 extends external.MissingBase & Runnable,
+                                A extends Number & external.MissingInterface,
+                                B extends CharSequence & external.MissingInterface>
+                            void method() {}
+
+                            public static class MissingBaseException extends external.MissingBase {}
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val testClass = codebase.assertClass("test.pkg.Test")
+            val testMethod = testClass.methods.single()
+            testMethod.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * @throws A because non-throwable class bound with unresolved additional bound.
+                         * @throws B because interface bound with unresolved additional bound.
+                         * @throws M because external bound is not on classpath.
+                         * @throws M2 because unresolved leading bound with interface additional bound.
+                         * @throws test.pkg.Test.MissingBaseException because external base class is not on classpath.
+                         */
+                    """,
+            )
+
+            assertAndRemoveReportedIssues(
+                """
+                    MAIN_SRC/src/test/pkg/Test.java:7:16: error: Invalid @throws type 'A': type parameter 'A extends java.lang.Number & external.MissingInterface' does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:8:16: error: Invalid @throws type 'B': type parameter 'B extends java.lang.CharSequence & external.MissingInterface' does not extend java.lang.Throwable [InvalidDocThrowsType]
                 """
             )
         }
@@ -396,7 +606,7 @@ class CommonDocReferenceTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
                 expectedOutput =
                     """
@@ -492,6 +702,14 @@ class CommonDocReferenceTest : BaseModelTest() {
                     """
                 ),
             ),
+            testFixture =
+                mappedAnnotationsFixture(
+                    mapOf(
+                        "android.annotation.Nullable" to "androidx.annotation.Nullable",
+                        "org.jetbrains.annotations.Nullable" to "androidx.annotation.Nullable",
+                        "android.annotation.IntDef" to "androidx.annotation.IntDef",
+                    ),
+                ),
         ) {
             codebase
                 .assertClass("android.annotation.IntDef")
@@ -614,7 +832,7 @@ class CommonDocReferenceTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
 
             // Hidden inline references (`{@link}`, `{@linkplain}`) are replaced with
             // `ERROR[<reason>: <link> <label>]` and hidden `@see` references with
@@ -765,6 +983,15 @@ class CommonDocReferenceTest : BaseModelTest() {
                     """
                 ),
             ),
+            testFixture =
+                mappedAnnotationsFixture(
+                    mapOf(
+                        "android.annotation.Nullable" to "androidx.annotation.Nullable",
+                        "android.annotation.IntDef" to "androidx.annotation.IntDef",
+                        "android.annotation.NonNull" to "androidx.annotation.NonNull",
+                        "android.annotation.IntRange" to "androidx.annotation.IntRange",
+                    ),
+                ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass
@@ -856,8 +1083,7 @@ class CommonDocReferenceTest : BaseModelTest() {
                          */
                     """,
             )
-            hiddenReferencer
-                .methods()
+            hiddenReferencer.methods
                 .single()
                 .assertPrintedDocumentation(
                     expectedOutput = """/** {@link test.pkg.HiddenTarget HiddenTarget} */""",
@@ -1229,6 +1455,12 @@ class CommonDocReferenceTest : BaseModelTest() {
                     """,
                 ),
             ),
+            testFixture =
+                mappedAnnotationsFixture(
+                    mapOf(
+                        "android.annotation.Nullable" to "androidx.annotation.Nullable",
+                    ),
+                ),
         ) {
             codebase
                 .assertClass("test.pkg.Test")
@@ -1710,6 +1942,12 @@ class CommonDocReferenceTest : BaseModelTest() {
                     """
                 ),
             ),
+            testFixture =
+                mappedAnnotationsFixture(
+                    mapOf(
+                        "android.annotation.IntDef" to "androidx.annotation.IntDef",
+                    ),
+                ),
         ) {
             codebase
                 .assertClass("test.pkg.MyInterface")
@@ -2641,6 +2879,352 @@ class CommonDocReferenceTest : BaseModelTest() {
                     MAIN_SRC/src/test/pkg/Test.java:5:11: warning: Could not resolve 'DeepNested' in 'class test.pkg.Outer.Nested'; did you mean nested class 'Outer.Nested.DeepNested'? (ErrorWhenNew) [UnresolvedLink]
                     MAIN_SRC/src/test/pkg/Test.java:6:11: warning: Could not resolve 'PrivateHelper' in 'class test.pkg.Child' (ErrorWhenNew) [UnresolvedLink]
                     MAIN_SRC/src/test/pkg/Test.java:7:11: warning: Could not resolve 'HiddenHelper' in 'class test.pkg.Child' (ErrorWhenNew) [UnresolvedLink]
+                """
+            )
+        }
+    }
+
+    /**
+     * Verify how documentation references to inaccessible typedef annotations (`@IntDef`,
+     * `@LongDef`, `@StringDef`) are reported across top-level, nested, cross-package, hidden,
+     * non-public, removed, wider-surface, and `@FlaggedApi` typedefs versus non-direct references
+     * (`Typedef#CONST`, `Typedef#method()`, `Typedef()`, `#m(Typedef)`, `Typedef##fragment`,
+     * `@throws Typedef`) and regular hidden annotations/classes.
+     */
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test hidden typedef annotation references`() {
+        val apiSurfaces =
+            ApiSurfaces.build {
+                createSurface("public", isMain = true)
+                createSurface("system", extends = "public")
+            }
+        val apiSurfaceRules =
+            ApiSurfaceRules(
+                apiSurfaces,
+                mapOf(
+                    "public" to
+                        listOf(
+                            SurfaceSelectionRule.unannotated,
+                            SurfaceSelectionRule.createAnnotationRule(
+                                "test.pkg.Hide",
+                                effect = SurfaceSelectionRule.Effect.HIDE,
+                            ),
+                        ),
+                    "system" to
+                        listOf(SurfaceSelectionRule.createAnnotationRule("test.pkg.SystemApi")),
+                ),
+                listOf(
+                    SurfaceSelectionRule.createAnnotationRule(
+                        "test.pkg.Removed",
+                        effect = SurfaceSelectionRule.Effect.REMOVED,
+                    ),
+                ),
+            )
+
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package android.annotation;
+                        public @interface IntDef {
+                            int[] value() default {};
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package android.annotation;
+                        public @interface LongDef {
+                            long[] value() default {};
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package android.annotation;
+                        public @interface StringDef {
+                            String[] value() default {};
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package androidx.annotation;
+                        public @interface IntDef {
+                            int[] value() default {};
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package androidx.annotation;
+                        public @interface LongDef {
+                            long[] value() default {};
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package androidx.annotation;
+                        public @interface StringDef {
+                            String[] value() default {};
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import java.lang.annotation.Retention;
+                        import java.lang.annotation.RetentionPolicy;
+                        @Retention(RetentionPolicy.SOURCE)
+                        @interface Hide {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import java.lang.annotation.Retention;
+                        import java.lang.annotation.RetentionPolicy;
+                        @Retention(RetentionPolicy.SOURCE)
+                        @interface SystemApi {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import java.lang.annotation.Retention;
+                        import java.lang.annotation.RetentionPolicy;
+                        @Retention(RetentionPolicy.SOURCE)
+                        @interface Removed {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @Hide
+                        public class Flags {
+                            public static final String FLAG_UNRELATED = "test.pkg.flags.unrelated_flag";
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.IntDef;
+                        @Hide
+                        @IntDef({0, 1})
+                        public @interface TopLevelIntDef {}
+                    """
+                ),
+                java(
+                    """
+                        package other.pkg;
+                        import android.annotation.IntDef;
+                        import test.pkg.Hide;
+                        @Hide
+                        public class HiddenAnnotations {
+                            @IntDef({0, 1})
+                            public @interface CrossPkgIntDef {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package other.pkg;
+                        import androidx.annotation.StringDef;
+                        import test.pkg.Hide;
+                        public class Other {
+                            @Hide
+                            @StringDef({"a", "b"})
+                            public @interface NestedStringDef {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.FlaggedApi;
+                        import android.annotation.IntDef;
+                        import android.annotation.LongDef;
+                        import android.annotation.StringDef;
+                        public class Outer {
+                            public static final int OUTER_CONST = 1;
+
+                            @Hide
+                            @androidx.annotation.IntDef({OUTER_CONST})
+                            public @interface HiddenIntDef {}
+
+                            @LongDef({1L})
+                            @interface PackagePrivateLongDef {}
+
+                            @androidx.annotation.StringDef({"a"})
+                            private @interface PrivateStringDef {}
+
+                            @Removed
+                            @StringDef({"b"})
+                            public @interface RemovedStringDef {}
+
+                            @SystemApi
+                            @androidx.annotation.LongDef({2L})
+                            public @interface SystemLongDef {}
+
+                            @FlaggedApi("test.pkg.flags.add_flag")
+                            @IntDef({OUTER_CONST})
+                            public @interface FlaggedAddIntDef {}
+
+                            @Removed
+                            @FlaggedApi("test.pkg.flags.remove_flag")
+                            @androidx.annotation.IntDef({OUTER_CONST})
+                            public @interface FlaggedRemoveIntDef {}
+
+                            @IntDef({OUTER_CONST})
+                            public @interface PublicIntDef {}
+
+                            @Hide
+                            @IntDef({OUTER_CONST})
+                            public @interface HiddenIntDefWithMember {
+                                int TYPEDEF_CONST = 1;
+                                int value() default 0;
+                            }
+
+                            @Hide
+                            public @interface RegularHiddenAnnotation {}
+
+                            @Hide
+                            public static class HiddenNonAnnotation {}
+
+                            /** {@link PrivateStringDef} */
+                            public void sameClassMethod() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Test {
+                            public void take(Object o) {}
+
+                            /**
+                             * {@link TopLevelIntDef}
+                             * {@link Outer.HiddenIntDef}
+                             * {@link Outer.HiddenIntDef custom label}
+                             * {@linkplain Outer.PackagePrivateLongDef}
+                             * {@link Outer.RemovedStringDef}
+                             * {@link Outer.SystemLongDef}
+                             * {@link Outer.FlaggedAddIntDef}
+                             * {@link Outer.FlaggedRemoveIntDef}
+                             * {@link other.pkg.HiddenAnnotations.CrossPkgIntDef}
+                             * {@link other.pkg.Other.NestedStringDef}
+                             * {@link Outer.PublicIntDef}
+                             * {@if (flag(Flags.FLAG_UNRELATED)) {{@link Outer.HiddenIntDef}}}
+                             * {@link Outer.RegularHiddenAnnotation}
+                             * {@link Outer.HiddenNonAnnotation}
+                             * {@link Outer.HiddenIntDef#OUTER_CONST}
+                             * {@link Outer.HiddenIntDefWithMember#TYPEDEF_CONST}
+                             * {@link Outer.HiddenIntDefWithMember#value()}
+                             * {@link Outer.HiddenIntDef()}
+                             * {@link #take(Outer.HiddenIntDef)}
+                             * {@link Outer.HiddenIntDef##section label}
+                             * @see Outer.HiddenIntDef
+                             * @throws Outer.HiddenIntDef
+                             * @deprecated Use {@link Outer.HiddenIntDef}
+                             */
+                            @Deprecated
+                            public void method() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath = listOf(KnownJarFiles.stubAnnotationsJar),
+                    apiSurfaceRules = apiSurfaceRules,
+                    apiFlags =
+                        ApiFlags(
+                            listOf(
+                                ApiFlag("test.pkg.flags.add_flag", ApiFlagAction.KEEP),
+                                ApiFlag("test.pkg.flags.remove_flag", ApiFlagAction.KEEP),
+                                ApiFlag("test.pkg.flags.unrelated_flag", ApiFlagAction.KEEP),
+                            )
+                        ),
+                ),
+        ) {
+            codebase
+                .assertClass("test.pkg.Outer")
+                .assertMethod("sameClassMethod", emptyList())
+                .assertPrintedDocumentation(
+                    expectedOutput = "/** ERROR[not public: PrivateStringDef] */",
+                )
+
+            codebase
+                .assertClass("test.pkg.Test")
+                .assertMethod("method", emptyList())
+                .assertPrintedDocumentation(
+                    expectedOutput =
+                        """
+                            /**
+                             * ERROR[hidden: TopLevelIntDef]
+                             * ERROR[hidden: Outer.HiddenIntDef]
+                             * ERROR[hidden: Outer.HiddenIntDef custom label]
+                             * ERROR[not public: Outer.PackagePrivateLongDef]
+                             * ERROR[removed: Outer.RemovedStringDef]
+                             * ERROR[in a wider API surface (system) than public: Outer.SystemLongDef]
+                             * ERROR[guarded by @FlaggedApi(test.pkg.flags.add_flag): Outer.FlaggedAddIntDef]
+                             * ERROR[scheduled for removal by @FlaggedApi(test.pkg.flags.remove_flag): Outer.FlaggedRemoveIntDef]
+                             * ERROR[hidden: other.pkg.HiddenAnnotations.CrossPkgIntDef]
+                             * ERROR[hidden: other.pkg.Other.NestedStringDef]
+                             * {@link test.pkg.Outer.PublicIntDef Outer.PublicIntDef}
+                             * ERROR[hidden: Outer.HiddenIntDef]
+                             * ERROR[hidden: Outer.RegularHiddenAnnotation]
+                             * ERROR[hidden: Outer.HiddenNonAnnotation]
+                             * ERROR[hidden: Outer.HiddenIntDef#OUTER_CONST]
+                             * ERROR[hidden: Outer.HiddenIntDefWithMember#TYPEDEF_CONST]
+                             * ERROR[hidden: Outer.HiddenIntDefWithMember#value()]
+                             * ERROR[hidden: Outer.HiddenIntDef()]
+                             * ERROR[hidden: #take(Outer.HiddenIntDef)]
+                             * ERROR[hidden: Outer.HiddenIntDef##section label]
+                             *
+                             * @throws Outer.HiddenIntDef
+                             * @see "ERROR[hidden: Outer.HiddenIntDef]"
+                             * @deprecated Use ERROR[hidden: Outer.HiddenIntDef]
+                             */
+                        """,
+                )
+
+            // Direct class references to inaccessible typedef annotations (`{@link}`,
+            // `{@linkplain}`, and `@see`, including inside `@if` and `@deprecated`) report
+            // `HiddenTypedefDocReference`, while regular hidden annotations/classes,
+            // member-qualified references (`HiddenIntDef#OUTER_CONST`,
+            // `HiddenIntDefWithMember#TYPEDEF_CONST`, `HiddenIntDefWithMember#value()`),
+            // constructor syntax (`HiddenIntDef()`), callable parameter types
+            // (`#take(HiddenIntDef)`), and URI fragments (`HiddenIntDef##section`) remain
+            // `HiddenDocReference` (and `@throws` reports `InvalidDocThrowsType`).
+            assertAndRemoveReportedIssues(
+                """
+                    MAIN_SRC/src/test/pkg/Outer.java:52:16: warning: Class test.pkg.Outer.PrivateStringDef is not public (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:6:15: warning: Class test.pkg.TopLevelIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:7:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:8:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:9:20: warning: Class test.pkg.Outer.PackagePrivateLongDef is not public (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:10:15: warning: Class test.pkg.Outer.RemovedStringDef is removed (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:11:15: warning: Class test.pkg.Outer.SystemLongDef is in a wider API surface (system) than public (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:12:15: warning: Class test.pkg.Outer.FlaggedAddIntDef is guarded by @FlaggedApi(test.pkg.flags.add_flag) (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:13:15: warning: Class test.pkg.Outer.FlaggedRemoveIntDef is scheduled for removal by @FlaggedApi(test.pkg.flags.remove_flag) (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:14:15: warning: Class other.pkg.HiddenAnnotations.CrossPkgIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:15:15: warning: Class other.pkg.Other.NestedStringDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:17:50: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:18:15: warning: Class test.pkg.Outer.RegularHiddenAnnotation is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:19:15: warning: Class test.pkg.Outer.HiddenNonAnnotation is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:20:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:21:15: warning: Field test.pkg.Outer.HiddenIntDefWithMember.TYPEDEF_CONST is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:22:15: warning: Class test.pkg.Outer.HiddenIntDefWithMember is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:23:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:24:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:25:15: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:26:13: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:27:16: error: Invalid @throws type 'Outer.HiddenIntDef': annotation class test.pkg.Outer.HiddenIntDef does not extend java.lang.Throwable [InvalidDocThrowsType]
+                    MAIN_SRC/src/test/pkg/Test.java:28:31: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
                 """
             )
         }

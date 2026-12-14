@@ -145,6 +145,24 @@ internal constructor(
         private const val QUALITY_GROUP = 7
 
         /**
+         * Get the [ApiVersion] for [text], or `null` if [text] does not match
+         * `major(.minor(.patch(-quality)?)?)?` or contains a numeric component outside [Int] range.
+         */
+        fun fromStringOrNull(text: String): ApiVersion? {
+            val matcher = VERSION_REGEX.matcher(text)
+            if (!matcher.matches()) {
+                return null
+            }
+
+            val major = matcher.group(MAJOR_GROUP).toIntOrNull() ?: return null
+            val minor = matcher.group(MINOR_GROUP)?.let { it.toIntOrNull() ?: return null }
+            val patch = matcher.group(PATCH_GROUP)?.let { it.toIntOrNull() ?: return null }
+            val quality = matcher.group(QUALITY_GROUP)
+
+            return ApiVersion(major, minor, patch, quality)
+        }
+
+        /**
          * Get the [ApiVersion] for [text], which must be match
          * `major(.minor(.patch(-quality)?)?)?`.
          *
@@ -152,19 +170,8 @@ internal constructor(
          * string chosen such that qualities sort lexicographically from the lowest quality to the
          * highest quality, e.g. `alpha`, `beta`, `rc` and not `good`, `bad`, `worse`.
          */
-        fun fromString(text: String): ApiVersion {
-            val matcher = VERSION_REGEX.matcher(text)
-            if (!matcher.matches()) {
-                error("Can not parse version: $text")
-            }
-
-            val major = matcher.group(MAJOR_GROUP).toInt()
-            val minor = matcher.group(MINOR_GROUP)?.toInt()
-            val patch = matcher.group(PATCH_GROUP)?.toInt()
-            val quality = matcher.group(QUALITY_GROUP)
-
-            return ApiVersion(major, minor, patch, quality)
-        }
+        fun fromString(text: String): ApiVersion =
+            fromStringOrNull(text) ?: error("Can not parse version: $text")
 
         /** Create an [ApiVersion] with the specified [major] and [minor] properties. */
         fun fromMajorMinor(major: Int, minor: Int? = null) = ApiVersion(major, minor)

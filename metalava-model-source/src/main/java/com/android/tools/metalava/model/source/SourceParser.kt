@@ -18,7 +18,6 @@ package com.android.tools.metalava.model.source
 
 import com.android.tools.metalava.model.ClassPathResolver
 import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.multiplatform.MultiplatformCodebase
 import com.android.tools.metalava.model.provider.Capability
 import java.io.File
@@ -39,7 +38,7 @@ interface SourceParser {
      * @param description the description to use for [Codebase.description].
      * @param apiPackages an optional [PackageFilter] that if specified will result in only
      *   including the source classes that match the filter in the
-     *   [Codebase.getTopLevelClassesFromSource] list.
+     *   [Codebase.topLevelClassesFromSource] list.
      * @param compiledSourceJar a jar file containing the compiled version of the sources. Used to
      *   add the compiled JVM forms of Kotlin source APIs. If the implementation supports this then
      *   it must provide [Capability.JAR_WITH_SOURCES]. Only supported by the PSI model.
@@ -56,7 +55,7 @@ interface SourceParser {
      * @param javaStubFiles the list of Java stub files to parse.
      * @param apiPackages an optional [PackageFilter] that if specified will result in only
      *   including the source classes that match the filter in the
-     *   [Codebase.getTopLevelClassesFromSource] list.
+     *   [Codebase.topLevelClassesFromSource] list.
      */
     fun parseJavaStubs(
         javaStubFiles: List<File>,

@@ -17,16 +17,17 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFile
+import com.android.tools.metalava.api.ApiAnalysisIssues
+import com.android.tools.metalava.compatibility.CompatibilityIssues
 import com.android.tools.metalava.config.ApiFlagActionConfig.Mutability.IMMUTABLE
 import com.android.tools.metalava.config.ApiFlagActionConfig.Status.ENABLED
 import com.android.tools.metalava.config.ApiFlagConfig
 import com.android.tools.metalava.config.ApiFlagsConfig
 import com.android.tools.metalava.config.Config
 import com.android.tools.metalava.config.writeTo
-import com.android.tools.metalava.model.ANDROID_ANNOTATION_PACKAGE
+import com.android.tools.metalava.lint.ApiLintIssues
 import com.android.tools.metalava.model.ANDROID_REQUIRES_FLAG
 import com.android.tools.metalava.model.text.FileFormat
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.KnownJarFiles
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
@@ -282,7 +283,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
 
         val args =
             arrayOf(
-                *warningIssues(Issues.UNFLAGGED_API),
+                *warningIssues(ApiLintIssues.UNFLAGGED_API),
                 *config.extraArguments(temporaryFolder.root).toTypedArray(),
                 *extraArguments,
             )
@@ -1373,7 +1374,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
             ),
             extraArguments =
                 hiddenIssues(
-                    Issues.REMOVED_FINAL_STRICT,
+                    CompatibilityIssues.REMOVED_FINAL_STRICT,
                 ),
             // The previously released public api.
             previouslyReleasedApi =
@@ -3005,7 +3006,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     }
                 """
             ),
-            extraArguments = hiddenIssues(Issues.HIDDEN_SUPERCLASS),
+            extraArguments = hiddenIssues(ApiAnalysisIssues.HIDDEN_SUPERCLASS),
             previouslyReleasedApi =
                 mapOf(
                     Surface.PUBLIC to

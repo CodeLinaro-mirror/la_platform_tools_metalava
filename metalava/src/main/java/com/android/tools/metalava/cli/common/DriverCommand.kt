@@ -24,6 +24,7 @@ import com.android.tools.metalava.Driver
 import com.android.tools.metalava.GeneralReportingOptions
 import com.android.tools.metalava.MiscellaneousOptions
 import com.android.tools.metalava.NullabilityValidationOptions
+import com.android.tools.metalava.ProguardOptions
 import com.android.tools.metalava.ReporterManager
 import com.android.tools.metalava.SignatureFileOptions
 import com.android.tools.metalava.StubGenerationOptions
@@ -84,6 +85,9 @@ abstract class DriverCommand(
 
     /** Api levels generation options. */
     protected val apiLevelsGenerationOptions by ApiLevelsGenerationOptions()
+
+    /** ProGuard keep-file generation options. */
+    protected val proguardOptions by ProguardOptions()
 
     /** Miscellaneous options. */
     protected val miscellaneousOptions by MiscellaneousOptions()
@@ -197,6 +201,7 @@ abstract class DriverCommand(
                         computedIssueReportingOptions,
                         multiplatformOptions,
                         nullabilityValidationOptions.compute(reporterManager.reporter),
+                        proguardOptions,
                         signatureFileOptions,
                         computedSignatureFormatOptions,
                         sourceOptions,

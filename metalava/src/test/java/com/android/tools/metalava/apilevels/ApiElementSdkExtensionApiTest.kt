@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.apilevels
 
+import com.android.tools.metalava.model.SDK_EXTENSION_API_FLAG_GUARDED
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import org.junit.Test
@@ -107,5 +108,30 @@ class ApiElementSdkExtensionApiTest {
             ),
             methods,
         )
+    }
+
+    @Test
+    fun `Test FLAG_GUARDED floor is ignored`() {
+        val unannotated = ApiElement("unannotated()V")
+        api34.updateSdkExtensionApi(unannotated, SDK_EXTENSION_API_FLAG_GUARDED)
+        assertNull(unannotated.sdkExtensionApi)
+
+        val historical = ApiElement("historical()V")
+        api34.updateSdkExtensionApi(historical, 33)
+        extUpdater(10).updateSdkExtensionApi(historical, SDK_EXTENSION_API_FLAG_GUARDED)
+        assertEquals(33, historical.sdkExtensionApi)
+
+        // During the drift window, current API carries FLAG_GUARDED while the finalized extension
+        // signature loaded after it carries the concrete floor (33).
+        val drift = ApiElement("drift()V")
+        current35.updateSdkExtensionApi(drift, SDK_EXTENSION_API_FLAG_GUARDED)
+        assertNull(drift.sdkExtensionApi)
+        extUpdater(10).updateSdkExtensionApi(drift, 33)
+        assertEquals(33, drift.sdkExtensionApi)
+
+        val currentOverHistorical = ApiElement("currentOverHistorical()V")
+        api34.updateSdkExtensionApi(currentOverHistorical, 33)
+        current35.updateSdkExtensionApi(currentOverHistorical, SDK_EXTENSION_API_FLAG_GUARDED)
+        assertEquals(33, currentOverHistorical.sdkExtensionApi)
     }
 }

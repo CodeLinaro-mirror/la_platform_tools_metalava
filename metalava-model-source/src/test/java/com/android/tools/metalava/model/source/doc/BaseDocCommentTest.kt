@@ -17,7 +17,9 @@
 package com.android.tools.metalava.model.source.doc
 
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.JAVA_LANG_THROWABLE
 import com.android.tools.metalava.model.ReferencableItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TypeParameterScope
@@ -148,6 +150,12 @@ internal class TestDocCommentContext(
 
     /** Optional map from flag name to [ApiFlagAction]. */
     val flagActions: Map<String, ApiFlagAction> = emptyMap(),
+
+    /** Heading level offset for JEP 467 Markdown headings (1 for class/package, 3 for members). */
+    override val headingLevelOffset: Int = 1,
+
+    /** Optional map from qualified reference name to [ReferenceCheckResult.Invalid]. */
+    val invalidReferences: Map<String, ReferenceCheckResult.Invalid> = emptyMap(),
 ) : DocCommentContext {
 
     /**
@@ -177,10 +185,24 @@ internal class TestDocCommentContext(
                     on { constantValue } doReturn Value.createLiteralValue(null, sourceReference)
                 }
             }
-            NameClassification.TYPE,
+            NameClassification.TYPE -> {
+                val qualifiedName = qualifySourceReference(sourceReference)
+                val throwableSuperType =
+                    mock<ClassTypeItem>(stubOnly = true) {
+                        on { this.qualifiedName } doReturn JAVA_LANG_THROWABLE
+                    }
+                mock<ClassItem>(stubOnly = true) {
+                    on { this.qualifiedName } doReturn qualifiedName
+                    on { isClass } doReturn true
+                    on { superClassType } doReturn throwableSuperType
+                }
+            }
+            NameClassification.CLASS,
             NameClassification.AMBIGUOUS -> {
                 val qualifiedName = qualifySourceReference(sourceReference)
-                mock<ClassItem>(stubOnly = true) { on { qualifiedName() } doReturn qualifiedName }
+                mock<ClassItem>(stubOnly = true) {
+                    on { this.qualifiedName } doReturn qualifiedName
+                }
             }
             else ->
                 error(
@@ -195,10 +217,11 @@ internal class TestDocCommentContext(
         referencedItem: SelectableItem,
         reporter: LocationSpecificReporter,
         conditionFlagState: FlagState,
+        isDirectClassReference: Boolean,
     ): ReferenceCheckResult {
-        val name = (referencedItem as? ClassItem)?.qualifiedName() ?: referencedItem.toString()
+        val name = (referencedItem as? ClassItem)?.qualifiedName ?: referencedItem.toString()
         checkedReferences += name to conditionFlagState
-        return ReferenceCheckResult.Valid
+        return invalidReferences[name] ?: ReferenceCheckResult.Valid
     }
 
     /** Implements [ExprContext.isFlagEnabled]. */

@@ -71,10 +71,10 @@ internal class SnapshotTypeItemFactory(
                 buildSet {
                     var current: ClassItem? = classItem
                     while (current != null) {
-                        add(current.qualifiedName())
+                        add(current.qualifiedName)
                         current =
-                            if (current.isClass() && !current.modifiers.isStatic()) {
-                                current.containingClass()
+                            if (current.isClass && !current.modifiers.isStatic) {
+                                current.containingClass
                             } else {
                                 null
                             }
@@ -147,9 +147,9 @@ internal class SnapshotTypeItemFactory(
             codebase.findClass(child.qualifiedName)
                 ?: sourceCodebase.findClass(child.qualifiedName)
                 ?: return false
-        return childClass.isClass() &&
-            !childClass.modifiers.isStatic() &&
-            childClass.containingClass()?.qualifiedName() == outer.qualifiedName
+        return childClass.isClass &&
+            !childClass.modifiers.isStatic &&
+            childClass.containingClass?.qualifiedName == outer.qualifiedName
     }
 
     /**
@@ -195,7 +195,7 @@ internal class SnapshotTypeItemFactory(
                             // `<T> void f(Box<T>.Inner x)` is also treated as implicit until
                             // type-parameter owner identity is preserved in the underlying models.
                             arg is VariableTypeItem &&
-                                (arg.name == sourceTp.name() ||
+                                (arg.name == sourceTp.name ||
                                     (index < snapshotOuterClass.typeParameterList.size &&
                                         arg.asTypeParameter ===
                                             snapshotOuterClass.typeParameterList[index]))
@@ -204,16 +204,16 @@ internal class SnapshotTypeItemFactory(
                             sourceOuterClass.typeParameterList.size ||
                             snapshotOuterClass.typeParameterList
                                 .zip(sourceOuterClass.typeParameterList)
-                                .any { (snapTp, sourceTp) -> snapTp.name() != sourceTp.name() })
+                                .any { (snapTp, sourceTp) -> snapTp.name != sourceTp.name })
                 ) {
                     val origArgsByName =
                         outer.arguments.associateBy { (it as VariableTypeItem).name }
                     snapshotOuterClass.typeParameterList.map { snapTp ->
-                        val origArg = origArgsByName[snapTp.name()]
+                        val origArg = origArgsByName[snapTp.name]
                         if (origArg != null) {
                             TypeItem.createVariableType(origArg.modifiers.snapshot(), snapTp)
                         } else {
-                            snapTp.type()
+                            snapTp.type
                         }
                     }
                 } else {

@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.api
 
 import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.TypeParameterItem
@@ -24,7 +25,6 @@ import com.android.tools.metalava.model.api.flags.ApiFlagAction
 import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.api.surface.ApiVariant
 import com.android.tools.metalava.model.api.surface.ApiVariantSet
-import com.android.tools.metalava.reporter.Issues
 
 /** Base [SelectedApi] class for use on [SelectableItem]s created from sources. */
 internal sealed class SourceSelectedApi<S : SelectableItem>(
@@ -175,7 +175,8 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
     /**
      * Enclosing [SourceSelectedApi] ancestors whose [newlyAddedTypeParameters] or type-parameter
      * arity change this unreleased class depends on (directly or via an enclosing unreleased
-     * class), so enclosed items also report [Issues.INVALID_FLAG_NESTING] on those outer classes.
+     * class), so enclosed items also report [ModelIssues.INVALID_FLAG_NESTING] on those outer
+     * classes.
      */
     internal var dependentTypeParamApis: Set<SourceSelectedApi<*>> = emptySet()
 
@@ -184,14 +185,15 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
      * inherited from an enclosing class when [item] is a previously released class with
      * [newlyAddedTypeParameters] or a type-parameter arity change) if [item] is an unreleased class
      * or a previously released class with tracked type-parameter changes and has not yet had
-     * [Issues.INVALID_FLAG_NESTING] reported on it, or `null` otherwise.
+     * [ModelIssues.INVALID_FLAG_NESTING] reported on it, or `null` otherwise.
      *
      * Set by [SelectedApiUpdater.checkFlaggedApi] or
      * [SelectedApiUpdater.recordNewlyAddedTypeParameters] when a non-finalized `@FlaggedApi`
      * annotation (or a reverting class's annotation) applies to such a class, and cleared to `null`
-     * by [SelectedApiUpdater.reportConflictingOuterFlags] once [Issues.INVALID_FLAG_NESTING] has
-     * been reported on it. Clearing this ensures that an outer `@FlaggedApi` annotation is reported
-     * at most once per class, even if it encloses multiple conflicting `@FlaggedApi` annotations.
+     * by [SelectedApiUpdater.reportConflictingOuterFlags] once [ModelIssues.INVALID_FLAG_NESTING]
+     * has been reported on it. Clearing this ensures that an outer `@FlaggedApi` annotation is
+     * reported at most once per class, even if it encloses multiple conflicting `@FlaggedApi`
+     * annotations.
      */
     var flaggedApiAnnotation: AnnotationItem? = null
         internal set
@@ -356,7 +358,7 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
     final override fun initialize() {
         // Initialize the parent first.
         parent =
-            item.parent().let { parentItem ->
+            item.parent.let { parentItem ->
                 if (parentItem == null) {
                     // Initialize inheritableApiVariants for the root package to the default variant
                     // set so that any unannotated items will inherit the correct surfaces. This is
@@ -402,9 +404,11 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         if (sourceLanguage != SourceLanguage.JAVA) return
 
         // If the item is already deprecated then no point in checking javadoc, at least not here.
-        if (modifiers.isDeprecated()) return
+        if (modifiers.isDeprecated) return
 
-        // Check if the documentation marks the item as deprecated.
+        // Check if the documentation marks the item as deprecated (only traditional `/** ... */`
+        // Javadoc `@deprecated` tags mark an item as deprecated; JEP 467 `///` Markdown comments
+        // require `@Deprecated`, matching `javac` 23+).
         if (documentation?.isDeprecated != true) return
 
         // The item is deprecated.

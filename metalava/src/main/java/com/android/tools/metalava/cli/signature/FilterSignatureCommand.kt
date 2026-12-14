@@ -501,7 +501,7 @@ class FilterSignatureCommand :
         codebase.accept(
             object : BaseItemVisitor() {
                 override fun visitSelectableItem(item: SelectableItem) {
-                    if (item.containingClass()?.let { it in droppedItems } == true) {
+                    if (item.containingClass?.let { it in droppedItems } == true) {
                         droppedItems.add(item)
                         return
                     }
@@ -594,12 +594,12 @@ class FilterSignatureCommand :
                         ))
             ) {
                 val annotation =
-                    current.modifiers.annotations().firstOrNull {
+                    current.modifiers.annotations.firstOrNull {
                         it.qualifiedName == ANDROID_FLAGGED_API
                     }
                 if (annotation != null) return annotation
             }
-            current = current.containingClass()
+            current = current.containingClass
         }
         return null
     }

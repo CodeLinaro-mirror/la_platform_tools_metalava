@@ -16,65 +16,63 @@
 
 package com.android.tools.metalava.cli.common
 
-import com.github.ajalt.clikt.output.CliktHelpFormatter
+import com.github.ajalt.clikt.core.MultiUsageError
+import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.output.HelpFormatter
+import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp
+import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Argument
+import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Group
 import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Option
+import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Subcommand
 import com.github.ajalt.clikt.output.Localization
-import java.util.TreeMap
+import com.github.ajalt.clikt.output.ParameterFormatter
+import org.commonmark.node.Paragraph
 
-private const val MAX_LINE_WIDTH = 120
-
-/**
- * The following value was chosen to produce the same indentation for option descriptions as is
- * produced by [Options.usage].
- */
-private const val MAX_COLUMN_WIDTH = 41
+/** Minimum columns left for inline usage text before wrapping it below the command name. */
+private const val MIN_USAGE_MARGIN = 20
 
 /**
- * There is no way to set a fixed column width for the first column containing the names of options,
- * arguments and sub-commands in [CliktHelpFormatter]. It only supports setting a maximum column
- * width. This provides padding that is added after the names of options, arguments and sub-commands
- * to make them exceed the maximum column width. That will cause [CliktHelpFormatter] to always set
- * the width of the column to the maximum, effectively making the maximum a fixed width.
- *
- * This will cause every option, argument or sub-command to have its description start on the
- * following line even if that is unnecessary. The [MetalavaHelpFormatter.removePadding] method will
- * correct that.
+ * The fixed width of the first column containing option, argument, and sub-command names. Chosen to
+ * produce the same indentation for option descriptions as was produced by `Options.usage`.
  */
-private val namePadding = "X".repeat(MAX_COLUMN_WIDTH)
+private const val FIXED_COLUMN_WIDTH = 41
 
-/**
- * The maximum width for a line containing the name that can have the first line of the description
- * on the same line.
- *
- * This is used by [MetalavaHelpFormatter.removePadding] when removing the [namePadding] from the
- * generated help to determine whether the name and the first line of the description can be on the
- * same line.
- *
- * This value was chosen to ensure that if Clikt would place the description on a separate line to
- * the name when the name is not padded then it will continue to do so after the padding has been
- * applied and removed.
- */
-private const val MAX_WIDTH_FOR_DESCRIPTION_ON_SAME_LINE = MAX_COLUMN_WIDTH + 3
+/** Width threshold below which the first definition-list column scales down proportionally. */
+private const val RESPONSIVE_WIDTH_THRESHOLD = 100
 
-/** Metalava specific implementation of [CliktHelpFormatter]. */
+/** Lower bound in columns for the scaled definition-list label column on narrow terminals. */
+private const val MIN_COLUMN_WIDTH = 16
+
+private const val INDENT = "  "
+private const val COL_SPACING = 2
+
+/** Metalava specific implementation of [HelpFormatter]. */
 internal open class MetalavaHelpFormatter(
     terminalSupplier: () -> Terminal,
-    localization: Localization,
-) :
-    CliktHelpFormatter(
-        localization = localization,
-        showDefaultValues = true,
-        showRequiredTag = true,
-        maxWidth = MAX_LINE_WIDTH,
-        maxColWidth = MAX_COLUMN_WIDTH,
-    ) {
+    private val localization: Localization,
+) : HelpFormatter {
 
     /**
      * Property for accessing the [Terminal] instance that should be used to style (or not) help
      * text.
      */
     protected val terminal: Terminal by lazy { terminalSupplier() }
+
+    /** Effective line width taken from [terminal]. */
+    protected val lineWidth: Int
+        get() = terminal.width
+
+    /** First-column width for definition lists, keeping [FIXED_COLUMN_WIDTH] on wide terminals. */
+    private val columnWidth: Int
+        get() =
+            if (lineWidth >= RESPONSIVE_WIDTH_THRESHOLD) {
+                FIXED_COLUMN_WIDTH
+            } else {
+                (lineWidth / 3).coerceIn(MIN_COLUMN_WIDTH, FIXED_COLUMN_WIDTH)
+            }
+
+    /** Formats option, argument, and subcommand names in [UsageError] messages. */
+    private val parameterFormatter = TerminalParameterFormatter { terminal }
 
     /**
      * The name of the group to which options will be added if they do not belong to another group.
@@ -83,22 +81,45 @@ internal open class MetalavaHelpFormatter(
     private val defaultOptionGroupName = localization.optionsTitle().removeSuffix(":")
 
     override fun formatHelp(
+        error: UsageError?,
         prolog: String,
         epilog: String,
-        parameters: List<HelpFormatter.ParameterHelp>,
-        programName: String
+        parameters: List<ParameterHelp>,
+        programName: String,
     ): String {
-        // Color the program name, there is no override to do that.
+        if (error != null) {
+            return buildString {
+                addUsage(parameters, programName)
+                append("\n\n")
+                append(renderError(error))
+            }
+        }
+        return formatHelpOutput(prolog, epilog, parameters, programName)
+    }
+
+    /** Formats one or more [UsageError]s using [localization]. */
+    private fun renderError(error: UsageError): String {
+        val errors = (error as? MultiUsageError)?.errors ?: listOf(error)
+        return errors.joinToString("\n") {
+            "${localization.usageError()} ${it.formatMessage(localization, parameterFormatter)}"
+        }
+    }
+
+    /** Formats the full help output without an error header. */
+    internal open fun formatHelpOutput(
+        prolog: String,
+        epilog: String,
+        parameters: List<ParameterHelp>,
+        programName: String,
+    ): String {
         val formattedProgramName = terminal.colorize(programName, TerminalColor.BLUE)
 
         val transformedParameters =
             parameters
                 .asSequence()
-                // Force all options to belong to a group. This is needed because Clikt will order
-                // options without any group name (options like help and version) after option
-                // groups but metalava help needs those to come first. It is not possible (or at
-                // least not easy) to add group names to some of those options at creation time, so
-                // it is done here.
+                // Force all options to belong to a group. This is needed because options without
+                // any group name (such as help and version) would otherwise be ordered after option
+                // groups, whereas metalava help expects them first.
                 .map {
                     when (it) {
                         is Option ->
@@ -107,8 +128,7 @@ internal open class MetalavaHelpFormatter(
                         else -> it
                     }
                 }
-                // Map a composite option to multiple separate options for the purposes of help
-                // formatting only.
+                // Map a composite option to multiple separate options for help formatting only.
                 .flatMap { v ->
                     if (v is Option && v.isCompositeOption()) {
                         v.decompose()
@@ -120,90 +140,326 @@ internal open class MetalavaHelpFormatter(
                 .sortedBy { (it as? Option)?.groupName != defaultOptionGroupName }
                 .toList()
 
-        // Scan for enum help text and style for the terminal.
-        val styledProlog = styleEnumHelpTextIfNeeded(prolog, mutableMapOf(), terminal)
-
-        // Use the default help format.
-        val help =
-            super.formatHelp(
-                styledProlog,
-                epilog,
-                transformedParameters,
-                formattedProgramName,
-            )
-
-        return removePadding(help)
+        return buildString {
+            addUsage(transformedParameters, formattedProgramName)
+            addProlog(prolog)
+            addOptions(transformedParameters)
+            addArguments(transformedParameters)
+            addCommands(transformedParameters)
+            addEpilog(epilog)
+        }
     }
 
-    /**
-     * Removes additional padding added to help to force a fixed column width.
-     *
-     * This also removes trailing white space.
-     */
-    private fun removePadding(help: String): String = buildString {
-        val iterator = help.lines().iterator()
-        while (iterator.hasNext()) {
-            val line = iterator.next()
+    /** Formats and appends the usage line to this builder. */
+    protected fun StringBuilder.addUsage(
+        parameters: List<ParameterHelp>,
+        programName: String,
+    ) {
+        val prog = "${renderSectionTitle(localization.usageTitle())} $programName"
+        val usage = buildString {
+            if (parameters.any { it is Option }) {
+                append(localization.optionsMetavar())
+            }
 
-            // Try and remove any padding if any.
-            val withoutPadding = line.replace(namePadding, "")
+            parameters.filterIsInstance<Argument>().forEach {
+                append(" ")
+                if (!it.required) append("[")
+                append(it.name)
+                if (!it.required) append("]")
+                if (it.repeatable) append("...")
+            }
 
-            // Check if any padding was found and removed.
-            if (line != withoutPadding) {
-                append(withoutPadding)
+            if (parameters.any { it is Subcommand }) {
+                append(" ").append(localization.commandMetavar())
+            }
+        }
 
-                // Get the length of the line without padding as it will appear in the terminal,
-                // i.e. excluding any terminal styling characters.
-                val length = withoutPadding.graphemeLength
+        if (usage.isEmpty()) {
+            append(prog)
+        } else if (
+            prog.visibleLength() >= lineWidth - MIN_USAGE_MARGIN &&
+                prog.visibleLength() + usage.visibleLength() > lineWidth - 2
+        ) {
+            append(prog).append("\n")
+            val usageIndent = " ".repeat(minOf(lineWidth / 3, 11))
+            wrapHelpParagraphLine(
+                text = usage,
+                sb = this,
+                width = lineWidth,
+                initialIndent = usageIndent,
+                subsequentIndent = usageIndent,
+            )
+        } else {
+            val usageIndent = " ".repeat(prog.visibleLength() + 1)
+            wrapHelpParagraphLine(
+                text = usage,
+                sb = this,
+                width = lineWidth,
+                initialIndent = "$prog ",
+                subsequentIndent = usageIndent,
+            )
+        }
+    }
 
-                // If the name and first line of the description can fit on the same line then merge
-                // them together.
-                if (length < MAX_WIDTH_FOR_DESCRIPTION_ON_SAME_LINE) {
-                    // Make sure that there is a next line. This will happen if no help is provided
-                    // and this is the last option/argument.
-                    if (iterator.hasNext()) {
-                        val nextLine = iterator.next()
-                        // Make sure that it is indented as much as the current line.
-                        if (nextLine.length >= length) {
-                            val reducedIndent = nextLine.substring(length)
-                            append(reducedIndent)
+    /** Renders and appends the CommonMark prolog text, if non-empty. */
+    protected fun StringBuilder.addProlog(prolog: String) {
+        if (prolog.isNotEmpty()) {
+            append("\n\n")
+            append(
+                renderMarkdownToTerminal(
+                    markdown = prolog,
+                    terminal = terminal,
+                    width = lineWidth,
+                    initialIndent = INDENT,
+                    subsequentIndent = INDENT,
+                )
+            )
+        }
+    }
+
+    /** Formats and appends all option groups in order. */
+    private fun StringBuilder.addOptions(parameters: List<ParameterHelp>) {
+        val groupsByName = parameters.filterIsInstance<Group>().associateBy { it.name }
+        parameters
+            .filterIsInstance<Option>()
+            .groupBy { it.groupName }
+            .toList()
+            .sortedBy { it.first == null }
+            .forEach { (title, params) ->
+                addOptionGroup(
+                    title = title?.let { "$it:" } ?: localization.optionsTitle(),
+                    help = groupsByName[title]?.help,
+                    parameters = params,
+                )
+            }
+    }
+
+    /** Formats a single option group section, rendering any group help text as CommonMark. */
+    private fun StringBuilder.addOptionGroup(
+        title: String,
+        help: String?,
+        parameters: List<Option>,
+    ) {
+        val options =
+            parameters.map {
+                val names = mutableListOf(joinNamesForOption(it.names))
+                if (it.secondaryNames.isNotEmpty()) {
+                    names += joinNamesForOption(it.secondaryNames)
+                }
+                DefinitionRow(
+                    col1 = names.joinToString(" / ", postfix = optionMetavar(it)),
+                    col2 = renderHelpText(it.help, it.tags),
+                )
+            }
+        if (options.isNotEmpty()) {
+            append("\n")
+            section(title)
+            if (help != null) {
+                append("\n")
+                append(
+                    renderMarkdownToTerminal(
+                        markdown = help,
+                        terminal = terminal,
+                        width = lineWidth,
+                        initialIndent = INDENT,
+                        subsequentIndent = INDENT,
+                    )
+                )
+                append("\n\n")
+            }
+            appendDefinitionList(options)
+        }
+    }
+
+    /** Formats and appends the positional arguments section, if any argument has help text. */
+    private fun StringBuilder.addArguments(parameters: List<ParameterHelp>) {
+        val arguments =
+            parameters.filterIsInstance<Argument>().map {
+                DefinitionRow(
+                    col1 = renderArgumentName(it.name),
+                    col2 = renderHelpText(it.help, it.tags),
+                )
+            }
+        if (arguments.isNotEmpty() && arguments.any { it.col2.isNotEmpty() }) {
+            append("\n")
+            section(localization.argumentsTitle())
+            appendDefinitionList(arguments)
+        }
+    }
+
+    /** Formats and appends the sub-commands section, if any sub-commands are present. */
+    private fun StringBuilder.addCommands(parameters: List<ParameterHelp>) {
+        val commands =
+            parameters.filterIsInstance<Subcommand>().map {
+                DefinitionRow(
+                    col1 = renderSubcommandName(it.name),
+                    col2 = renderHelpText(it.help, it.tags),
+                )
+            }
+        if (commands.isNotEmpty()) {
+            append("\n")
+            section(localization.commandsTitle())
+            appendDefinitionList(commands)
+        }
+    }
+
+    /** Renders and appends the CommonMark epilog text, if non-empty. */
+    private fun StringBuilder.addEpilog(epilog: String) {
+        if (epilog.isNotEmpty()) {
+            append("\n\n")
+            append(
+                renderMarkdownToTerminal(markdown = epilog, terminal = terminal, width = lineWidth)
+            )
+        }
+    }
+
+    /** Formats a two-column definition list using [columnWidth], rendering values as CommonMark. */
+    private fun StringBuilder.appendDefinitionList(rows: List<DefinitionRow>) {
+        if (rows.isEmpty()) return
+        val firstColWidth = columnWidth
+        val subsequentIndent = " ".repeat(INDENT.visibleLength() + firstColWidth + COL_SPACING)
+        for ((i, row) in rows.withIndex()) {
+            val (col1, col2) = row
+            if (i > 0) append("\n")
+
+            if (col2.isBlank()) {
+                append(INDENT).append(col1)
+            } else {
+                val col1Width = col1.visibleLength()
+                val initialIndent =
+                    if (col1Width > firstColWidth) {
+                        // Start the description on the following line when the name column
+                        // exceeds the configured column width.
+                        append(INDENT).append(col1).append("\n")
+                        subsequentIndent
+                    } else {
+                        buildString {
+                            append(INDENT).append(col1)
+                            repeat(firstColWidth - col1Width + COL_SPACING) { append(" ") }
                         }
                     }
-                }
-            } else {
-                append(line.trimEnd())
-            }
-            if (iterator.hasNext()) {
-                append("\n")
+
+                append(
+                    renderMarkdownToTerminal(
+                        markdown = col2,
+                        terminal = terminal,
+                        width = lineWidth,
+                        initialIndent = initialIndent,
+                        subsequentIndent = subsequentIndent,
+                    )
+                )
             }
         }
     }
 
-    override fun renderArgumentName(name: String): String {
-        return terminal.bold(super.renderArgumentName(name)) + namePadding
+    /** Appends a styled section header. */
+    private fun StringBuilder.section(title: String) {
+        append("\n").append(renderSectionTitle(title)).append("\n")
     }
 
-    override fun renderHelpText(help: String, tags: Map<String, String>): String {
-        // Copy the tags as they may be modified.
-        val mutableTags = TreeMap(tags)
+    /** Joins option names with short options ordered before long `--` options. */
+    private fun joinNamesForOption(names: Set<String>): String =
+        names.sortedBy { it.startsWith("--") }.joinToString(", ") { renderOptionName(it) }
 
-        // Scan the help text to see if it contains enum values and if it does then style them
-        // accordingly.
-        val styledHelp = styleEnumHelpTextIfNeeded(help, mutableTags, terminal)
+    /** Formats the optional metavar suffix for an [Option]. */
+    private fun optionMetavar(option: Option): String {
+        val metavar = option.metavar ?: return ""
 
-        // Add any additional help text.
-        return super.renderHelpText(styledHelp, mutableTags)
+        // Clikt 5's choice() formats metavars as `(a|b)` instead of Clikt 3's `[a|b]`. Preserve
+        // `[a|b]` to keep Metalava's CLI help format consistent across the upgrade.
+        val formattedMetavar =
+            if (metavar.startsWith("(") && metavar.endsWith(")") && "|" in metavar) {
+                "[${metavar.substring(1, metavar.length - 1)}]"
+            } else {
+                metavar
+            }
+        return if (option.nvalues.last > 1) " $formattedMetavar..." else " $formattedMetavar"
     }
 
-    override fun renderOptionName(name: String): String {
-        return terminal.bold(super.renderOptionName(name)) + namePadding
+    /**
+     * Appends any visible help [tags] to [help], separating them with a blank line when [help] ends
+     * in a non-paragraph CommonMark block so tags do not merge into or break that block.
+     */
+    private fun renderHelpText(help: String, tags: Map<String, String>): String {
+        val renderedTags =
+            tags.entries
+                .sortedBy { it.key }
+                .filter { (k, v) -> shouldShowTag(k, v) }
+                .joinToString(" ") { (k, v) -> renderTag(k, v) }
+        return when {
+            renderedTags.isEmpty() -> help
+            help.isEmpty() -> renderedTags
+            endsWithStructuredBlock(help) -> "$help\n\n$renderedTags"
+            else -> "$help $renderedTags"
+        }
     }
 
-    override fun renderSectionTitle(title: String): String {
-        return terminal.colorize(super.renderSectionTitle(title), TerminalColor.YELLOW)
+    /** Returns `true` when [help] ends in a non-paragraph CommonMark block. */
+    private fun endsWithStructuredBlock(help: String): Boolean =
+        parseCommonMark(help).lastChild.let { it != null && it !is Paragraph }
+
+    /** Returns `true` if a help tag should be shown in the rendered description. */
+    private fun shouldShowTag(tag: String, value: String): Boolean =
+        when (tag) {
+            HelpFormatter.Tags.DEFAULT -> value.isNotBlank()
+            HelpFormatter.Tags.REQUIRED -> true
+            else -> true
+        }
+
+    /** Formats a single help tag as `(tag)` or `(tag: value)`. */
+    private fun renderTag(tag: String, value: String): String {
+        val localizedTag =
+            when (tag) {
+                HelpFormatter.Tags.DEFAULT -> localization.helpTagDefault()
+                HelpFormatter.Tags.REQUIRED -> localization.helpTagRequired()
+                else -> tag
+            }
+        return if (value.isBlank()) "($localizedTag)" else "($localizedTag: $value)"
     }
 
-    override fun renderSubcommandName(name: String): String {
-        return terminal.bold(super.renderSubcommandName(name)) + namePadding
+    private fun renderArgumentName(name: String): String = terminal.bold(name)
+
+    private fun renderOptionName(name: String): String = terminal.bold(name)
+
+    private fun renderSectionTitle(title: String): String =
+        terminal.colorize(title, TerminalColor.YELLOW)
+
+    private fun renderSubcommandName(name: String): String = terminal.bold(name)
+
+    /** A single row in a two-column help definition list. */
+    private data class DefinitionRow(val col1: String, val col2: String)
+}
+
+/**
+ * A [ParameterFormatter] backed by a [Terminal] that styles option, argument, and subcommand names
+ * in bold to match [MetalavaHelpFormatter].
+ */
+internal class TerminalParameterFormatter(
+    private val terminalSupplier: () -> Terminal,
+) : ParameterFormatter {
+
+    /**
+     * Styles [name] in bold unless it is already wrapped in this terminal's bold escape sequence.
+     *
+     * Guards against Clikt 5's `NoSuchOption.formatMessage` double-wrapping subcommand names via
+     * `formatter.formatSubcommand(formatter.formatSubcommand(subcommand))`.
+     */
+    private fun boldIfUnstyled(name: String): String {
+        val terminal = terminalSupplier()
+        val boldPrefix = terminal.attributes(bold = true)
+        val resetSuffix = terminal.reset()
+        return if (
+            boldPrefix.isNotEmpty() && name.startsWith(boldPrefix) && name.endsWith(resetSuffix)
+        ) {
+            name
+        } else {
+            terminal.bold(name)
+        }
     }
+
+    override fun formatOption(name: String): String = boldIfUnstyled(name)
+
+    override fun formatArgument(name: String): String = boldIfUnstyled(name)
+
+    override fun formatSubcommand(name: String): String = boldIfUnstyled(name)
 }

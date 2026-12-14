@@ -19,10 +19,11 @@ package com.android.tools.metalava.model.source.javadoc
 import com.android.tools.metalava.model.parser.SharedTokenType
 import com.android.tools.metalava.model.parser.Token
 import com.android.tools.metalava.model.parser.TokenType
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.doc.AbstractDocLexer
+import com.android.tools.metalava.model.source.doc.DOUBLE_AMPERSAND_TOKEN
 import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
 import com.android.tools.metalava.model.source.doc.IF_TAG_ELSE_TOKEN
-import com.android.tools.metalava.reporter.Issues
 import java.util.ArrayDeque
 
 /** Token types produced by [JavadocLexer]. */
@@ -71,6 +72,12 @@ internal object JavadocTokenType {
 
     /** A dot `.` separator in a qualified identifier. */
     val DOT = SharedTokenType.DOT
+
+    /** A `&&` operator in a conditional expression (diagnosed in favor of `and`). */
+    val DOUBLE_AMPERSAND = DOUBLE_AMPERSAND_TOKEN
+
+    /** A `!` operator in a conditional expression (diagnosed in favor of `not`). */
+    val EXCLAMATION = SharedTokenType.EXCLAMATION
 
     /** End of file / input marker. */
     val EOF = SharedTokenType.EOF
@@ -238,7 +245,7 @@ internal class JavadocLexer(
             // missing tag name issue and pop the mode.
             if (modeStack.peek() == LexerMode.INLINE_TAG) {
                 reportIssue(
-                    Issues.INVALID_JAVADOC,
+                    SourceModelIssues.INVALID_JAVADOC,
                     "missing inline tag name",
                 )
                 modeStack.pop()
@@ -451,7 +458,7 @@ internal class JavadocLexer(
             // Report a missing tag name issue and pop INLINE_TAG mode without consuming the
             // delimiter, allowing the caller or enclosing mode to handle the delimiter.
             reportIssue(
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "missing inline tag name",
             )
             modeStack.pop()

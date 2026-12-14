@@ -19,7 +19,6 @@ package com.android.tools.metalava.model.testsuite.classitem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.ClassTypeItem
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.TypeNullability
 import com.android.tools.metalava.model.TypeParameterItem
 import com.android.tools.metalava.model.VariableTypeItem
@@ -28,6 +27,7 @@ import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.snapshot.CodebaseSnapshotTaker
 import com.android.tools.metalava.model.snapshot.NonFilteringDelegatingVisitor
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testing.testTypeString
@@ -76,13 +76,13 @@ class CommonClassItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            assertEquals("Test", testClass.fullName())
+            assertEquals("Test", testClass.fullName)
             assertEquals("test/pkg/Test", testClass.internalName())
-            assertEquals("test.pkg.Test", testClass.qualifiedName())
-            assertEquals(1, testClass.constructors().size)
-            assertEquals(emptyList(), testClass.methods())
-            assertEquals(emptyList(), testClass.fields())
-            assertEquals(emptyList(), testClass.properties())
+            assertEquals("test.pkg.Test", testClass.qualifiedName)
+            assertEquals(1, testClass.constructors.size)
+            assertEquals(emptyList(), testClass.methods)
+            assertEquals(emptyList(), testClass.fields)
+            assertEquals(emptyList(), testClass.properties)
         }
     }
 
@@ -111,7 +111,7 @@ class CommonClassItemTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val fooMethod = fooClass.methods().single()
+            val fooMethod = fooClass.methods.single()
 
             // This should not find the method as `findMethod` splits parameters by `,` so it looks
             // for one parameter of type `java.util.Map<String` and one of type `Integer>`.
@@ -204,7 +204,7 @@ class CommonClassItemTest : BaseModelTest() {
                     .assertClass("test.pkg.Outer.Middle.Inner")
                     .typeParameterList
                     .first()
-                    .typeBounds()
+                    .typeBounds
                     .first()
 
             extendsType.assertReferencesTypeParameter(oTypeParameter)
@@ -265,7 +265,7 @@ class CommonClassItemTest : BaseModelTest() {
             ),
         ) {
             val oTypeParameter = codebase.assertClass("test.pkg.Outer").typeParameterList.single()
-            val extendsType = codebase.assertClass("test.pkg.Outer.Middle.Inner").superClassType()!!
+            val extendsType = codebase.assertClass("test.pkg.Outer.Middle.Inner").superClassType!!
             val typeArgument = extendsType.arguments.single()
 
             typeArgument.assertReferencesTypeParameter(oTypeParameter)
@@ -326,7 +326,7 @@ class CommonClassItemTest : BaseModelTest() {
         ) {
             val oTypeParameter = codebase.assertClass("test.pkg.Outer").typeParameterList.single()
             val implementsType =
-                codebase.assertClass("test.pkg.Outer.Middle.Inner").interfaceTypes().single()
+                codebase.assertClass("test.pkg.Outer.Middle.Inner").interfaceTypes.single()
             val typeArgument = implementsType.arguments.single()
 
             typeArgument.assertReferencesTypeParameter(oTypeParameter)
@@ -362,10 +362,10 @@ class CommonClassItemTest : BaseModelTest() {
         ) {
             val fooInterface = codebase.assertClass("test.pkg.Foo")
 
-            assertNull(fooInterface.superClassType())
-            assertNull(fooInterface.superClass())
+            assertNull(fooInterface.superClassType)
+            assertNull(fooInterface.superClass)
 
-            val interfaceList = fooInterface.interfaceTypes().map { it.resolveClass(codebase) }
+            val interfaceList = fooInterface.interfaceTypes.map { it.resolveClass(codebase) }
             assertEquals(emptyList(), interfaceList)
 
             val allInterfaces = fooInterface.allInterfaces().toList()
@@ -417,10 +417,10 @@ class CommonClassItemTest : BaseModelTest() {
             val interfaceC = codebase.assertClass("test.pkg.C")
             val fooInterface = codebase.assertClass("test.pkg.Foo")
 
-            assertNull(fooInterface.superClassType()?.resolveClass(codebase))
-            assertNull(fooInterface.superClass())
+            assertNull(fooInterface.superClassType?.resolveClass(codebase))
+            assertNull(fooInterface.superClass)
 
-            val interfaceList = fooInterface.interfaceTypes().map { it.resolveClass(codebase) }
+            val interfaceList = fooInterface.interfaceTypes.map { it.resolveClass(codebase) }
             assertEquals(listOf(interfaceA, interfaceB, interfaceC), interfaceList)
 
             val allInterfaces = fooInterface.allInterfaces().toList()
@@ -458,14 +458,14 @@ class CommonClassItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             // Get the super class to force it to be loaded.
-            val fooSuperClass = fooClass.superClass()
+            val fooSuperClass = fooClass.superClass
 
             // Now get the object class.
             val objectClass = codebase.assertClass("java.lang.Object", expectedEmit = false)
 
             assertSame(objectClass, fooSuperClass)
 
-            val interfaceList = fooClass.interfaceTypes().map { it.resolveClass(codebase) }
+            val interfaceList = fooClass.interfaceTypes.map { it.resolveClass(codebase) }
             assertEquals(emptyList(), interfaceList)
 
             val allInterfaces = fooClass.allInterfaces().toList()
@@ -507,10 +507,10 @@ class CommonClassItemTest : BaseModelTest() {
             val barClass = codebase.assertClass("test.pkg.Bar")
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            assertSame(barClass, fooClass.superClassType()?.resolveClass(codebase))
-            assertSame(barClass, fooClass.superClass())
+            assertSame(barClass, fooClass.superClassType?.resolveClass(codebase))
+            assertSame(barClass, fooClass.superClass)
 
-            val interfaceList = fooClass.interfaceTypes().map { it.resolveClass(codebase) }
+            val interfaceList = fooClass.interfaceTypes.map { it.resolveClass(codebase) }
             assertEquals(emptyList(), interfaceList)
 
             val allInterfaces = fooClass.allInterfaces().toList()
@@ -563,14 +563,14 @@ class CommonClassItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             // Get the super class to force it to be loaded.
-            val fooSuperClass = fooClass.superClass()
+            val fooSuperClass = fooClass.superClass
 
             // Now get the object class.
             val objectClass = codebase.assertClass("java.lang.Object", expectedEmit = false)
 
             assertSame(objectClass, fooSuperClass)
 
-            val interfaceList = fooClass.interfaceTypes().map { it.resolveClass(codebase) }
+            val interfaceList = fooClass.interfaceTypes.map { it.resolveClass(codebase) }
             assertEquals(listOf(interfaceA, interfaceB, interfaceC), interfaceList)
 
             val allInterfaces = fooClass.allInterfaces().toList()
@@ -627,10 +627,10 @@ class CommonClassItemTest : BaseModelTest() {
             val interfaceC = codebase.assertClass("test.pkg.C")
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            assertSame(barClass, fooClass.superClassType()?.resolveClass(codebase))
-            assertSame(barClass, fooClass.superClass())
+            assertSame(barClass, fooClass.superClassType?.resolveClass(codebase))
+            assertSame(barClass, fooClass.superClass)
 
-            val interfaceList = fooClass.interfaceTypes().map { it.resolveClass(codebase) }
+            val interfaceList = fooClass.interfaceTypes.map { it.resolveClass(codebase) }
             assertEquals(listOf(interfaceA, interfaceB, interfaceC), interfaceList)
 
             val allInterfaces = fooClass.allInterfaces().toList()
@@ -693,7 +693,7 @@ class CommonClassItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val superClassType = fooClass.superClassType()!!
+            val superClassType = fooClass.superClassType!!
             assertEquals(
                 "test.pkg.Generic<java.lang.String?,java.lang.Integer>",
                 superClassType.testTypeString(kotlinStyleNulls = true)
@@ -756,7 +756,7 @@ class CommonClassItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val superClassType = fooClass.interfaceTypes().single()
+            val superClassType = fooClass.interfaceTypes.single()
             assertEquals(
                 "test.pkg.Generic<java.lang.String?,java.lang.Integer>",
                 superClassType.testTypeString(kotlinStyleNulls = true)
@@ -789,7 +789,7 @@ class CommonClassItemTest : BaseModelTest() {
 
             // Must have no super class type, otherwise it could lead to stack overflows when
             // recursing up the hierarchy.
-            assertNull(objectClass.superClassType())
+            assertNull(objectClass.superClassType)
         }
     }
 
@@ -972,7 +972,7 @@ class CommonClassItemTest : BaseModelTest() {
             ),
         ) {
             val hiddenClass = codebase.assertClass("test.pkg.HiddenClass")
-            val hiddenClassMethod = hiddenClass.methods().single()
+            val hiddenClassMethod = hiddenClass.methods.single()
             val publicClass = codebase.assertClass("test.pkg.PublicClass")
 
             val inheritedMethod = hiddenClassMethod.duplicate(publicClass)
@@ -1085,13 +1085,13 @@ class CommonClassItemTest : BaseModelTest() {
             fun StringBuilder.appendResultOfDuplicatingInto(destinationClassName: String) {
                 val destinationClass = codebase.assertClass(destinationClassName)
                 append("Duplicating into $destinationClass\n")
-                for (method in hiddenClass.methods().sortedBy { it.name() }.reversed()) {
-                    val name = method.name()
+                for (method in hiddenClass.methods.sortedBy { it.name }.reversed()) {
+                    val name = method.name
                     val inheritedMethod = method.duplicate(destinationClass)
                     assertSame(hiddenClass, inheritedMethod.inheritedFrom)
                     assertTrue(inheritedMethod.inheritedFromAncestor)
 
-                    val parameterType = inheritedMethod.parameters().single().type()
+                    val parameterType = inheritedMethod.parameters.single().type
                     append("  ")
                     append(name)
                     append(" -> ")
@@ -1193,13 +1193,13 @@ class CommonClassItemTest : BaseModelTest() {
                     "nullableT" to Pair("java.lang.String?", TypeNullability.NULLABLE),
                 )
 
-            for (method in hiddenClass.methods().sortedBy { it.name() }) {
-                val name = method.name()
+            for (method in hiddenClass.methods.sortedBy { it.name }) {
+                val name = method.name
                 val inheritedMethod = method.duplicate(publicClass)
                 assertSame(hiddenClass, inheritedMethod.inheritedFrom)
                 assertTrue(inheritedMethod.inheritedFromAncestor)
 
-                val returnType = inheritedMethod.returnType()
+                val returnType = inheritedMethod.returnType
                 val (expectedType, expectedNullability) = expectedTypesAndNullability[name]!!
                 assertWithMessage("testing type of $name")
                     .that(returnType.testTypeString(kotlinStyleNulls = true))
@@ -1240,7 +1240,7 @@ class CommonClassItemTest : BaseModelTest() {
             val hiddenClass = codebase.assertClass("test.pkg.HiddenClass")
             val publicClass = codebase.assertClass("test.pkg.PublicClass")
 
-            val hiddenMethod = hiddenClass.methods().single()
+            val hiddenMethod = hiddenClass.methods.single()
             val inheritedMethod = hiddenMethod.duplicate(publicClass)
 
             inheritedMethod.assertPrintedDocumentation(
@@ -1287,7 +1287,7 @@ class CommonClassItemTest : BaseModelTest() {
             val outerClass = codebase.assertClass("test.pkg.Outer")
             val outerClassParameter = outerClass.typeParameterList.single()
 
-            val innerType = innerClass.type()
+            val innerType = innerClass.type
             assertThat(innerType).isInstanceOf(ClassTypeItem::class.java)
             assertThat(innerType.qualifiedName).isEqualTo("test.pkg.Outer.Inner")
 
@@ -1335,7 +1335,7 @@ class CommonClassItemTest : BaseModelTest() {
             val innerClass = codebase.assertClass("test.pkg.Outer.Inner")
             val outerClass = codebase.assertClass("test.pkg.Outer")
 
-            val innerType = innerClass.type()
+            val innerType = innerClass.type
             assertThat(innerType).isInstanceOf(ClassTypeItem::class.java)
             assertThat(innerType.qualifiedName).isEqualTo("test.pkg.Outer.Inner")
 
@@ -1380,7 +1380,7 @@ class CommonClassItemTest : BaseModelTest() {
         ) {
             val innerClass = codebase.assertClass("test.pkg.Outer.Inner")
 
-            val innerType = innerClass.type()
+            val innerType = innerClass.type
             assertThat(innerType.toTypeString()).isEqualTo("test.pkg.Outer<T>.Inner")
 
             val outerClassType = innerType.outerClassType
@@ -1465,7 +1465,7 @@ class CommonClassItemTest : BaseModelTest() {
             val genericClass = codebase.assertClass("test.pkg.Generic")
             val typeParameter = genericClass.typeParameterList.single()
 
-            val methodReturnType = genericClass.methods().single().returnType()
+            val methodReturnType = genericClass.methods.single().returnType
             methodReturnType.assertReferencesTypeParameter(typeParameter)
         }
     }
@@ -1516,7 +1516,7 @@ class CommonClassItemTest : BaseModelTest() {
                 ),
             ),
         ) {
-            val classType = codebase.assertClass("test.pkg.Foo").type()
+            val classType = codebase.assertClass("test.pkg.Foo").type
             val modifiers = classType.modifiers
 
             // Class types are always non-null without needing an annotation
@@ -1902,25 +1902,25 @@ class CommonClassItemTest : BaseModelTest() {
                 listOf(privateNested, inaccessibleOuter, publicInInaccessible)) {
                 assertEquals(javaMembers, inaccessibleClass.uninitializedMembers and javaMembers)
 
-                assertEquals(listOf("field"), inaccessibleClass.fields().map { it.name() })
+                assertEquals(listOf("field"), inaccessibleClass.fields.map { it.name })
                 assertEquals(
                     ClassMemberMask.CONSTRUCTORS or ClassMemberMask.METHODS,
                     inaccessibleClass.uninitializedMembers and javaMembers,
                 )
 
-                assertTrue(inaccessibleClass.methods().any { it.name() == "method" })
+                assertTrue(inaccessibleClass.methods.any { it.name == "method" })
                 assertEquals(
                     ClassMemberMask.CONSTRUCTORS,
                     inaccessibleClass.uninitializedMembers and javaMembers,
                 )
 
-                assertEquals(1, inaccessibleClass.constructors().size)
+                assertEquals(1, inaccessibleClass.constructors.size)
                 assertEquals(
                     ClassMemberMask.NONE,
                     inaccessibleClass.uninitializedMembers and javaMembers,
                 )
 
-                inaccessibleClass.properties()
+                inaccessibleClass.properties
                 assertEquals(ClassMemberMask.NONE, inaccessibleClass.uninitializedMembers)
             }
         }
@@ -1963,13 +1963,13 @@ class CommonClassItemTest : BaseModelTest() {
             ),
         ) {
             val fooBar = codebase.assertClass("test.pkg.Foo\$Bar")
-            assertEquals("Foo\$Bar", fooBar.simpleName())
-            assertEquals("Foo\$Bar", fooBar.fullName())
-            assertEquals("test.pkg.Foo\$Bar", fooBar.qualifiedName())
+            assertEquals("Foo\$Bar", fooBar.simpleName)
+            assertEquals("Foo\$Bar", fooBar.fullName)
+            assertEquals("test.pkg.Foo\$Bar", fooBar.qualifiedName)
             assertEquals("test/pkg/Foo\$Bar", fooBar.internalName())
-            assertNull(fooBar.containingClass())
+            assertNull(fooBar.containingClass)
 
-            val annotation = fooBar.modifiers.annotations().single()
+            val annotation = fooBar.modifiers.annotations.single()
             assertEquals("test.pkg.Anno\$1", annotation.qualifiedName)
             assertEquals(
                 "test.pkg.Outer\$1.CONST\$1",
@@ -1977,22 +1977,22 @@ class CommonClassItemTest : BaseModelTest() {
             )
 
             val outer = codebase.assertClass("test.pkg.Outer\$1")
-            assertEquals("Outer\$1", outer.simpleName())
-            assertEquals("Outer\$1", outer.fullName())
-            assertEquals("test.pkg.Outer\$1", outer.qualifiedName())
+            assertEquals("Outer\$1", outer.simpleName)
+            assertEquals("Outer\$1", outer.fullName)
+            assertEquals("test.pkg.Outer\$1", outer.qualifiedName)
             assertEquals("test/pkg/Outer\$1", outer.internalName())
-            assertNull(outer.containingClass())
+            assertNull(outer.containingClass)
 
             val inner = codebase.assertClass("test.pkg.Outer\$1.Inner\$2")
-            assertEquals("Inner\$2", inner.simpleName())
-            assertEquals("Outer\$1.Inner\$2", inner.fullName())
-            assertEquals("test.pkg.Outer\$1.Inner\$2", inner.qualifiedName())
+            assertEquals("Inner\$2", inner.simpleName)
+            assertEquals("Outer\$1.Inner\$2", inner.fullName)
+            assertEquals("test.pkg.Outer\$1.Inner\$2", inner.qualifiedName)
             assertEquals("test/pkg/Outer\$1\$Inner\$2", inner.internalName())
-            assertSame(outer, inner.containingClass())
+            assertSame(outer, inner.containingClass)
 
             // Unqualified reference to nested class Inner$2 inside Outer$1.
             val unqualifiedInnerType =
-                outer.assertMethod("inner", emptyList()).returnType() as ClassTypeItem
+                outer.assertMethod("inner", emptyList()).returnType as ClassTypeItem
             assertEquals("test.pkg.Outer\$1.Inner\$2", unqualifiedInnerType.qualifiedName)
             assertEquals("test.pkg.Outer\$1", unqualifiedInnerType.outerClassType?.qualifiedName)
             assertNull(unqualifiedInnerType.outerClassType?.outerClassType)
@@ -2000,14 +2000,14 @@ class CommonClassItemTest : BaseModelTest() {
 
             // Qualified reference to nested class Outer$1.Inner$2 from Foo$Bar.
             val qualifiedInnerType =
-                fooBar.assertMethod("inner", emptyList()).returnType() as ClassTypeItem
+                fooBar.assertMethod("inner", emptyList()).returnType as ClassTypeItem
             assertEquals("test.pkg.Outer\$1.Inner\$2", qualifiedInnerType.qualifiedName)
             assertEquals("test.pkg.Outer\$1", qualifiedInnerType.outerClassType?.qualifiedName)
             assertNull(qualifiedInnerType.outerClassType?.outerClassType)
             assertEquals("Ltest/pkg/Outer\$1\$Inner\$2;", qualifiedInnerType.internalName())
 
             // Reference to top-level class Foo$Bar containing a literal '$'.
-            val fooBarType = inner.assertMethod("foo", emptyList()).returnType() as ClassTypeItem
+            val fooBarType = inner.assertMethod("foo", emptyList()).returnType as ClassTypeItem
             assertEquals("test.pkg.Foo\$Bar", fooBarType.qualifiedName)
             assertNull(fooBarType.outerClassType)
             assertEquals("Ltest/pkg/Foo\$Bar;", fooBarType.internalName())

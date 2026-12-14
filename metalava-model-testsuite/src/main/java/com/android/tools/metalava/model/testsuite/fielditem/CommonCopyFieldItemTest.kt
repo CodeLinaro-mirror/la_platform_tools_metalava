@@ -99,8 +99,8 @@ class CommonCopyFieldItemTest : CommonCopyInheritableItemTest<FieldItem>() {
             ),
         ) {
             // Make sure that the visibility level is public.
-            assertEquals(VisibilityLevel.PUBLIC, sourceMemberItem.modifiers.getVisibilityLevel())
-            assertEquals(VisibilityLevel.PUBLIC, copiedMemberItem.modifiers.getVisibilityLevel())
+            assertEquals(VisibilityLevel.PUBLIC, sourceMemberItem.modifiers.visibilityLevel)
+            assertEquals(VisibilityLevel.PUBLIC, copiedMemberItem.modifiers.visibilityLevel)
         }
     }
 
@@ -144,8 +144,8 @@ class CommonCopyFieldItemTest : CommonCopyInheritableItemTest<FieldItem>() {
             ),
         ) {
             // Make sure that the static modifier is copied from an interface field to a class.
-            assertTrue(sourceMemberItem.modifiers.isStatic())
-            assertTrue(copiedMemberItem.modifiers.isStatic())
+            assertTrue(sourceMemberItem.modifiers.isStatic)
+            assertTrue(copiedMemberItem.modifiers.isStatic)
         }
     }
 
@@ -175,8 +175,8 @@ class CommonCopyFieldItemTest : CommonCopyInheritableItemTest<FieldItem>() {
             ),
         ) {
             // Make sure that the static modifier is copied from an interface field to a class.
-            assertTrue(sourceMemberItem.modifiers.isStatic())
-            assertTrue(copiedMemberItem.modifiers.isStatic())
+            assertTrue(sourceMemberItem.modifiers.isStatic)
+            assertTrue(copiedMemberItem.modifiers.isStatic)
         }
     }
 

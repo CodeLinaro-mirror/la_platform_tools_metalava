@@ -16,8 +16,10 @@ package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
 
-java_library_host {
+java_library {
     name: "metalava-model-text",
+    host_supported: true,
+    sdk_version: "current",
     visibility: ["//tools/metalava:__subpackages__"],
     srcs: [
         "src/main/java/**/*.java",

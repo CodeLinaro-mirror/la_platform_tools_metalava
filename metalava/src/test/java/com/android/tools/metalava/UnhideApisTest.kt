@@ -18,8 +18,8 @@
 
 package com.android.tools.metalava
 
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.model.text.FileFormat
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
 import org.junit.Test
 
@@ -30,10 +30,10 @@ class UnhideApisTest : DriverTest() {
             format = FileFormat.V2,
             extraArguments =
                 hiddenIssues(
-                    Issues.HIDDEN_SUPERCLASS,
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
                 ) +
                     errorIssues(
-                        Issues.REFERENCES_HIDDEN,
+                        ApiAnalysisIssues.REFERENCES_HIDDEN,
                     ),
             expectedIssues =
                 """
@@ -114,7 +114,7 @@ class UnhideApisTest : DriverTest() {
             format = FileFormat.V2,
             extraArguments =
                 errorIssues(
-                    Issues.REFERENCES_HIDDEN,
+                    ApiAnalysisIssues.REFERENCES_HIDDEN,
                 ),
             sourceFiles =
                 arrayOf(

@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiCodebase
+import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.model.api.flags.ApiFlags
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.reporter.Reporter
@@ -27,7 +28,6 @@ import java.io.File
  * Represents a complete unit of code -- typically in the form of a set of source trees, but also
  * potentially backed by .jar files or even signature files
  */
-@MetalavaApi
 interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
     /** Description of what this codebase is (useful during debugging) */
     val description: String
@@ -48,19 +48,16 @@ interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
     val apiSurfaces: ApiSurfaces
 
     /** The packages in the codebase (may include packages that are not included in the API) */
-    @MetalavaApi fun getPackages(): PackageList
+    fun getPackages(): PackageList
 
     override val allPackages: List<PackageItem>
         get() = getPackages().packages.filter { it.emit }
 
     /** The rough size of the codebase (package count) */
-    fun size(): Int
+    val size: Int
 
-    /**
-     * Returns a list of the top-level classes declared in the codebase's source (rather than on its
-     * classpath).
-     */
-    fun getTopLevelClassesFromSource(): List<ClassItem>
+    /** The top-level classes declared in the codebase's source (rather than on its classpath). */
+    val topLevelClassesFromSource: List<ClassItem>
 
     /**
      * Freeze all the classes loaded from sources, along with their super classes.
@@ -71,10 +68,15 @@ interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
     fun freezeClasses()
 
     /** Returns a class identified by fully qualified name, if in the codebase */
-    @MetalavaApi override fun findClass(className: String): ClassItem?
+    fun findClass(className: String): ClassItem?
 
     override fun findApiClass(className: String): ClassItem? =
-        findClass(className)?.takeIf { it.emit }
+        findClass(className)?.takeIf { it.emit && it.classKind != ClassKind.TYPEALIAS }
+
+    override fun findApiTypeAlias(typeAliasName: String): ApiTypeAlias? =
+        findClass(typeAliasName)
+            ?.takeIf { it.emit && it.classKind == ClassKind.TYPEALIAS }
+            ?.let(::ClassItemTypeAliasAdapter)
 
     /**
      * Resolve a class identified by fully qualified name.
@@ -92,15 +94,14 @@ interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
     /** Returns a package identified by fully qualified name, if in the codebase */
     fun findPackage(pkgName: String): PackageItem?
 
-    /** Returns true if this codebase supports documentation. */
-    fun supportsDocumentation(): Boolean
+    /** True if this codebase supports documentation. */
+    val supportsDocumentation: Boolean
 
     /**
-     * Returns true if this codebase corresponds to an already trusted API (e.g. is read in from
-     * something like an existing signature file); in that case, signature checks etc will not be
-     * performed.
+     * True if this codebase corresponds to an already trusted API (e.g. is read in from something
+     * like an existing signature file); in that case, signature checks etc will not be performed.
      */
-    fun trustedApi(): Boolean
+    val trustedApi: Boolean
 
     fun accept(visitor: ItemVisitor) {
         visitor.visit(this)
@@ -180,10 +181,14 @@ interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
     ) {
         companion object {
             /**
-             * A [Config] containing a [noOpAnnotationManager], [ApiSurfaces.DEFAULT] and no
-             * reporter.
+             * Returns a fresh [Config] containing a new [noOpAnnotationManager],
+             * [ApiSurfaces.DEFAULT], and [ThrowingReporter.INSTANCE].
+             *
+             * Creates a new instance on each access because [noOpAnnotationManager] caches
+             * [Codebase]-specific [AnnotationInfo] and must not be shared across [Codebase]s.
              */
-            val NOOP = Config()
+            val NOOP: Config
+                get() = Config()
         }
     }
 
@@ -205,9 +210,7 @@ interface Codebase : ClassPathResolver, AnnotationContext, ApiCodebase {
             // If this is an expect in the old codebase and an actual in the new one, do not treat
             // it as previously released because the actual definition may have a different
             // signature from the expect with a different set of issues to report.
-            return if (
-                oldItem?.modifiers?.isExpect() == true && item?.modifiers?.isActual() == true
-            ) {
+            return if (oldItem?.modifiers?.isExpect == true && item?.modifiers?.isActual == true) {
                 null
             } else {
                 oldItem

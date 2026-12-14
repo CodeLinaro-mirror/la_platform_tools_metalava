@@ -65,7 +65,7 @@ internal class MutableClassSelectedApi(
 
     /** Propagate [value] to the containing package's [MutablePackageSelectedApi]. */
     private fun propagateToContainingPackage(value: ApiVariant) {
-        val containingPackage = item.containingPackage()
+        val containingPackage = item.containingPackage
         (containingPackage.selectedApi as? MutablePackageSelectedApi)?.addItemApiVariant(value)
     }
 }

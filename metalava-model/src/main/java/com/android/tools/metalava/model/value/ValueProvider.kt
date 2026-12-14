@@ -68,12 +68,18 @@ interface CombinedValueProvider : ValueProvider, OptionalValueProvider
  */
 abstract class BaseCachingValueProvider(protected val valueUseSite: ValueUseSite) :
     CombinedValueProvider {
-    /** The cached value. */
-    private lateinit var _value: Optional<Value>
+    /** The cached value, or `null` if [provideValue] has not yet been evaluated. */
+    @Volatile private var _value: Optional<Value>? = null
 
     /** Get the cached value, calling [provideValue] if it has not yet been cached. */
     private fun cachedValue(): Optional<Value> {
-        if (!::_value.isInitialized) {
+        _value?.let {
+            return it
+        }
+        return synchronized(this) {
+            _value?.let {
+                return@synchronized it
+            }
             val providedValue = provideValue()
             val valueToCache =
                 when (valueUseSite) {
@@ -85,9 +91,8 @@ abstract class BaseCachingValueProvider(protected val valueUseSite: ValueUseSite
                     ValueUseSite.FIELD -> providedValue?.asLiteralValue()
                 }
 
-            _value = Optional.ofNullable(valueToCache)
+            Optional.ofNullable(valueToCache).also { _value = it }
         }
-        return _value
     }
 
     final override val value: Value

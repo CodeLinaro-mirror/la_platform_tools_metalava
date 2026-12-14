@@ -45,9 +45,4 @@ internal sealed class DefaultMemberItem(
         modifiers = modifiers,
         documentationFactory = documentationFactory,
     ),
-    MemberItem {
-
-    final override fun name() = name
-
-    final override fun containingClass() = containingClass
-}
+    MemberItem

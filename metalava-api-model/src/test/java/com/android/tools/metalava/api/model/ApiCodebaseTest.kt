@@ -32,29 +32,37 @@ class ApiCodebaseTest {
         val cls3 = FakeApiClass("test.pkg2.Gamma", pkg2)
         pkg2.classes.add(cls3)
 
-        val stubPkg = FakeApiPackage("java.lang")
-        val stubCls = FakeApiClass("java.lang.Object", stubPkg)
-
-        val codebase = FakeApiCodebase(listOf(pkg1, pkg2), nonEmittedClasses = listOf(stubCls))
+        val codebase = FakeApiCodebase(listOf(pkg1, pkg2))
         assertThat(codebase.allClasses).containsExactly(cls1, cls2, cls3).inOrder()
-        assertThat(codebase.findClass("test.pkg1.Beta")).isSameInstanceAs(cls2)
-        assertThat(codebase.findClass("java.lang.Object")).isSameInstanceAs(stubCls)
-        assertThat(codebase.findClass("test.pkg2.Missing")).isNull()
         assertThat(codebase.findApiClass("test.pkg1.Beta")).isSameInstanceAs(cls2)
-        assertThat(codebase.findApiClass("java.lang.Object")).isNull()
         assertThat(codebase.findApiClass("test.pkg2.Missing")).isNull()
+    }
+
+    @Test
+    fun `ApiCodebase allTypeAliases flattens allPackages in order`() {
+        val stringType = FakeApiClassType("java.lang.String")
+        val pkg1 = FakeApiPackage("test.pkg1")
+        val alias1 = FakeApiTypeAlias("test.pkg1.AlphaAlias", pkg1, stringType)
+        val alias2 = FakeApiTypeAlias("test.pkg1.BetaAlias", pkg1, stringType)
+        pkg1.typeAliases.addAll(listOf(alias1, alias2))
+
+        val pkg2 = FakeApiPackage("test.pkg2")
+        val alias3 = FakeApiTypeAlias("test.pkg2.GammaAlias", pkg2, stringType)
+        pkg2.typeAliases.add(alias3)
+
+        val codebase = FakeApiCodebase(listOf(pkg1, pkg2))
+        assertThat(codebase.allTypeAliases).containsExactly(alias1, alias2, alias3).inOrder()
+        assertThat(codebase.findApiTypeAlias("test.pkg1.BetaAlias")).isSameInstanceAs(alias2)
+        assertThat(codebase.findApiTypeAlias("test.pkg2.Missing")).isNull()
     }
 }
 
-internal class FakeApiCodebase
-@JvmOverloads
-constructor(
+internal class FakeApiCodebase(
     override val allPackages: List<ApiPackage>,
-    private val nonEmittedClasses: List<ApiClass> = emptyList(),
 ) : ApiCodebase {
-    override fun findClass(className: String): ApiClass? =
-        findApiClass(className) ?: nonEmittedClasses.firstOrNull { it.qualifiedName == className }
-
     override fun findApiClass(className: String): ApiClass? =
         allClasses.firstOrNull { it.qualifiedName == className }
+
+    override fun findApiTypeAlias(typeAliasName: String): ApiTypeAlias? =
+        allTypeAliases.firstOrNull { it.qualifiedName == typeAliasName }
 }

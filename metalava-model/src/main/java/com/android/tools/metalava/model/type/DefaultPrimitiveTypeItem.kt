@@ -30,6 +30,8 @@ internal class DefaultPrimitiveTypeItem(
 
     override fun internalName(): String = kind.internalName
 
+    override fun toErasedTypeString(): String = kind.primitiveName
+
     override fun substitute(modifiers: TypeModifiers) =
         if (modifiers !== this.modifiers)
             TypeItem.createPrimitiveType(modifiers, kind, isValueClassType)

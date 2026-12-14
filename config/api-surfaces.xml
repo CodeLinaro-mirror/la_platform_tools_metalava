@@ -20,13 +20,5 @@
     <api-surface name="public">
       <selection-criteria unannotated="show"/>
     </api-surface>
-    <api-surface name="metalava-api">
-      <selection-criteria unannotated="hide">
-        <annotation-rule
-            pattern="com.android.tools.metalava.model.MetalavaApi"
-            effect="show"
-            recursive="false"/>
-      </selection-criteria>
-    </api-surface>
   </api-surfaces>
 </config>

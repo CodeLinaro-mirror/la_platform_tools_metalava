@@ -28,7 +28,7 @@ internal class DefaultVariableTypeItem(
     isValueClassType: Boolean = false,
 ) : VariableTypeItem, DefaultStandaloneTypeItem(modifiers, isValueClassType) {
 
-    override val name: String = asTypeParameter.name()
+    override val name: String = asTypeParameter.name
 
     override fun substitute(modifiers: TypeModifiers) =
         if (modifiers !== this.modifiers)

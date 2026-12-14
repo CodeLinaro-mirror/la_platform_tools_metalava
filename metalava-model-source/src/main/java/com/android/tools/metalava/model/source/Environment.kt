@@ -46,6 +46,12 @@ interface Environment {
     /** The Java language level as a string, e.g. 1.8, 17, etc. */
     val javaLanguageLevel: String
 
+    /**
+     * True if the configured [javaLanguageLevel] supports JEP 467 Markdown documentation comments
+     * (`///`), i.e. Java 23 or later.
+     */
+    val supportsMarkdownDocComments: Boolean
+
     /** The Kotlin language level as a string, e.g. 1.8, etc. */
     val kotlinLanguageLevel: String
 
@@ -78,4 +84,35 @@ abstract class AbstractEnvironment<M : EnvironmentManager>(
         tracer.trace("extractRoots") { rawSourceSet.extractRoots(reporter) }
 
     final override val classPath: List<File> = rawClassPath.map { it.absoluteFile }
+
+    final override val supportsMarkdownDocComments: Boolean =
+        parseJavaFeatureVersion(javaLanguageLevel) >= JAVA_VERSION_MARKDOWN_DOC_COMMENTS
+}
+
+/** First Java feature version supporting JEP 467 Markdown documentation comments (`///`). */
+private const val JAVA_VERSION_MARKDOWN_DOC_COMMENTS = 23
+
+private val JAVA_FEATURE_VERSION_REGEX =
+    Regex(
+        """^(?:JDK_)?(?:1[._]([1-9])|([2-9]|[1-9]\d+))(?:\.\d+(?:\.\d+)?(?:_\d+)?)?(?:-(?:preview|ea|internal)|_PREVIEW)?$"""
+    )
+
+/**
+ * Parse a Java language level string (such as `"1.8"`, `"1.8.0_292"`, `"17"`, `"21.0.2"`, `"23"`,
+ * `"23-preview"`, `"23-ea"`, `"JDK_23"`, or `"JDK_23_PREVIEW"`) into its numeric feature version.
+ *
+ * Throws [IllegalStateException] if [value] is not a valid Java language level string.
+ */
+internal fun parseJavaFeatureVersion(value: String): Int {
+    val trimmed = value.trim()
+    if (trimmed == "JDK_X" || trimmed == "X") {
+        return Int.MAX_VALUE
+    }
+    val match = JAVA_FEATURE_VERSION_REGEX.matchEntire(trimmed)
+    val featureGroup = match?.groupValues?.get(1)?.ifEmpty { match.groupValues[2] }
+    val version = featureGroup?.toIntOrNull()
+    if (version == null || version < 1) {
+        throw IllegalStateException("$value is not a valid or supported Java language level")
+    }
+    return version
 }

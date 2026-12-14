@@ -83,7 +83,7 @@ class CommonSealedClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.SealedClass")
-            assertTrue(testClass.modifiers.isSealed())
+            assertTrue(testClass.modifiers.isSealed)
         }
     }
 
@@ -125,10 +125,10 @@ class CommonSealedClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.SealedClass")
-            assertTrue(testClass.modifiers.isSealed())
+            assertTrue(testClass.modifiers.isSealed)
 
             val subclassB = codebase.assertClass("test.pkg.SealedClass.SubclassB")
-            assertTrue(subclassB.modifiers.isNonSealed())
+            assertTrue(subclassB.modifiers.isNonSealed)
         }
     }
 
@@ -453,10 +453,10 @@ class CommonSealedClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.SealedClass")
-            assertFalse(testClass.modifiers.isExhaustive())
+            assertFalse(testClass.modifiers.isExhaustive)
 
             val testInterface = codebase.assertClass("test.pkg.SealedInterface")
-            assertFalse(testInterface.modifiers.isExhaustive())
+            assertFalse(testInterface.modifiers.isExhaustive)
         }
     }
 
@@ -509,10 +509,10 @@ class CommonSealedClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.SealedClass")
-            assertTrue(testClass.modifiers.isExhaustive())
+            assertTrue(testClass.modifiers.isExhaustive)
 
             val testInterface = codebase.assertClass("test.pkg.SealedInterface")
-            assertTrue(testInterface.modifiers.isExhaustive())
+            assertTrue(testInterface.modifiers.isExhaustive)
         }
     }
 
@@ -570,7 +570,7 @@ class CommonSealedClassTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.SealedClass")
-            assertFalse(testClass.modifiers.isExhaustive())
+            assertFalse(testClass.modifiers.isExhaustive)
         }
     }
 
@@ -610,7 +610,7 @@ class CommonSealedClassTest : BaseModelTest() {
             testClass.assertConstructor(listOf("int")).also { constructor ->
                 assertEquals(
                     VisibilityLevel.PUBLIC,
-                    constructor.modifiers.getVisibilityLevel(),
+                    constructor.modifiers.visibilityLevel,
                 )
             }
         }
@@ -659,7 +659,7 @@ class CommonSealedClassTest : BaseModelTest() {
             testClass.assertConstructor(listOf("int")).also { constructor ->
                 assertEquals(
                     expectedVisibility,
-                    constructor.modifiers.getVisibilityLevel(),
+                    constructor.modifiers.visibilityLevel,
                 )
             }
         }
@@ -708,7 +708,7 @@ class CommonSealedClassTest : BaseModelTest() {
             testClass.assertConstructor(listOf("int")).also { constructor ->
                 assertEquals(
                     VisibilityLevel.PRIVATE,
-                    constructor.modifiers.getVisibilityLevel(),
+                    constructor.modifiers.visibilityLevel,
                 )
             }
         }
@@ -757,7 +757,7 @@ class CommonSealedClassTest : BaseModelTest() {
             testClass.assertConstructor(listOf("int")).also { constructor ->
                 assertEquals(
                     VisibilityLevel.PRIVATE,
-                    constructor.modifiers.getVisibilityLevel(),
+                    constructor.modifiers.visibilityLevel,
                 )
             }
         }
@@ -812,7 +812,7 @@ class CommonSealedClassTest : BaseModelTest() {
             testFixture = TestFixture(apiSurfaceRules = apiSurfaceRules),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val constructor = fooClass.constructors().single()
+            val constructor = fooClass.constructors.single()
 
             // The constructor is exposed in the main API surface because it is annotated with
             // @PublishedApi which is configured as a show annotation.
@@ -842,7 +842,7 @@ class CommonSealedClassTest : BaseModelTest() {
                 assertEquals(constructor.targetLanguages, TargetLanguageSet.KOTLIN_ONLY)
                 assertEquals(
                     VisibilityLevel.PRIVATE,
-                    constructor.modifiers.getVisibilityLevel(),
+                    constructor.modifiers.visibilityLevel,
                 )
             }
         }

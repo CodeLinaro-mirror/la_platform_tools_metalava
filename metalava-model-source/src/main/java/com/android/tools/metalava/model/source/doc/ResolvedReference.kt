@@ -78,7 +78,7 @@ internal fun PackageItem.toResolvedReference(
     // package is accessible in documentation now while the PackageItem is available.
     val checkResult = context.checkReference(this, reporter)
 
-    return PackageReference(qualifiedName(), checkResult = checkResult)
+    return PackageReference(qualifiedName, checkResult = checkResult)
 }
 
 /** Base for references to type, i.e. classes and type parameters. */
@@ -101,14 +101,23 @@ data class ClassReference(
  *
  * @param context Documentation context of the referencing item.
  * @param reporter Reporter at the source location of the reference tag.
+ * @param isDirectClassReference `true` when the doc tag directly references this class (such as
+ *   `{@link Foo}`, `{@linkplain Foo}`, or `@see Foo`), `false` for non-direct contexts such as
+ *   `@throws`.
  */
 internal fun ClassItem.toResolvedReference(
     context: DocCommentContext,
     reporter: LocationSpecificReporter,
+    isDirectClassReference: Boolean,
 ): ClassReference {
     // ClassReference only retains the class name, not the ClassItem, so check whether this class is
     // accessible in documentation now while the ClassItem is available.
-    val checkResult = context.checkReference(this, reporter)
+    val checkResult =
+        context.checkReference(
+            this,
+            reporter,
+            isDirectClassReference = isDirectClassReference,
+        )
 
     return ClassReference(context.resolveClassReferenceName(this), checkResult = checkResult)
 }
@@ -125,7 +134,7 @@ data class TypeParameterReference(private val name: String) : TypeReference {
  * Unlike [SelectableItem] references, type parameters cannot be hidden independently of their
  * declaring item and therefore do not require reference visibility checking.
  */
-internal fun TypeParameterItem.toResolvedReference() = TypeParameterReference(name())
+internal fun TypeParameterItem.toResolvedReference() = TypeParameterReference(name)
 
 /** Base for references to class members, i.e. fields, constructors, methods. */
 sealed interface MemberReference : ResolvedReference
@@ -161,8 +170,8 @@ internal fun FieldItem.toResolvedReference(
     val checkResult = context.checkReference(this, reporter)
 
     return FieldReference(
-        context.resolveClassReferenceName(containingClass()),
-        name(),
+        context.resolveClassReferenceName(containingClass),
+        name,
         checkResult = checkResult,
     )
 }

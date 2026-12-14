@@ -17,12 +17,12 @@
 package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiField
+import com.android.tools.metalava.api.model.ApiProperty
 import com.android.tools.metalava.model.parser.unescapeJavaString
 import com.android.tools.metalava.model.value.ConstantValue
 import com.android.tools.metalava.model.value.asAny
 import java.io.PrintWriter
 
-@MetalavaApi
 interface FieldItem :
     MemberItem, InheritableItem, ReferencableItem, PossiblyPropertyRelated, ApiField {
     /**
@@ -32,24 +32,24 @@ interface FieldItem :
      */
     override var property: PropertyItem?
 
+    override val owningProperty: ApiProperty?
+        get() = property
+
     override fun describe(capitalize: Boolean) =
         if (isEnumConstant) {
-            "${if (capitalize) "Enum" else "enum"} constant ${containingClass().qualifiedName()}.${name()}"
+            "${if (capitalize) "Enum" else "enum"} constant ${containingClass.qualifiedName}.${name}"
         } else {
-            "${if (capitalize) "Field" else "field"} ${containingClass().qualifiedName()}.${name()}"
+            "${if (capitalize) "Field" else "field"} ${containingClass.qualifiedName}.${name}"
         }
 
     /** The type of this field */
-    @MetalavaApi override fun type(): TypeItem
-
     override val type: TypeItem
-        get() = type()
 
     override fun findCorrespondingItemIn(
         codebase: Codebase,
         superMethods: Boolean,
         duplicate: Boolean,
-    ) = containingClass().findCorrespondingItemIn(codebase)?.findField(name())
+    ) = containingClass.findCorrespondingItemIn(codebase)?.findField(name)
 
     /**
      * The optional constant value of the field.
@@ -61,13 +61,19 @@ interface FieldItem :
      * value of a primitive or [String] type (see [ConstantValue]) on a field which is `static` and
      * `final`.
      */
-    @MetalavaApi override val constantValue: ConstantValue?
+    override val constantValue: ConstantValue?
 
     /**
      * An enum can contain both enum constants and fields; this property provides a way to
      * distinguish between them.
      */
-    @MetalavaApi override val isEnumConstant: Boolean
+    override val isEnumConstant: Boolean
+
+    /**
+     * If this field is inherited from a super class (typically via [duplicate]) this property
+     * points to the original [FieldItem] it was duplicated from.
+     */
+    override val inheritedFromItem: FieldItem?
 
     /**
      * Duplicates this field item.
@@ -76,7 +82,7 @@ interface FieldItem :
      */
     override fun duplicate(targetContainingClass: ClassItem): FieldItem
 
-    override fun baselineElementId() = containingClass().qualifiedName() + "#" + name()
+    override fun baselineElementId() = containingClass.qualifiedName + "#" + name
 
     override fun accept(visitor: ItemVisitor) {
         visitor.visit(this)
@@ -86,16 +92,16 @@ interface FieldItem :
         if (this === other) return true
         if (other !is FieldItem) return false
 
-        return name() == other.name() && containingClass() == other.containingClass()
+        return name == other.name && containingClass == other.containingClass
     }
 
     override fun hashCodeForItem(): Int {
-        return name().hashCode()
+        return name.hashCode()
     }
 
     companion object {
         val comparator: java.util.Comparator<FieldItem> = Comparator { a, b ->
-            a.name().compareTo(b.name())
+            a.name.compareTo(b.name)
         }
     }
 

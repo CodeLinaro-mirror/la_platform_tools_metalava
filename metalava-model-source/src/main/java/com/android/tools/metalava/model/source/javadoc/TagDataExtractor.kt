@@ -20,6 +20,7 @@ import com.android.tools.metalava.model.source.doc.DocCommentContext
 import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
 import com.android.tools.metalava.model.source.doc.TagData
 import com.android.tools.metalava.model.source.doc.TagType
+import com.android.tools.metalava.model.source.markdown.MarkdownContent
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.LocationSpecificReporter
 
@@ -113,6 +114,13 @@ internal class TagDataExtractor(
             text.subSequenceFrom(consumedContent)
         }
     }
+
+    /**
+     * [MarkdownContent] sections extract [TagData] ahead of CommonMark parsing via
+     * [com.android.tools.metalava.model.source.doc.PreExtractedContentSupplier], so leave
+     * [markdown] unchanged.
+     */
+    override fun visit(markdown: MarkdownContent): JavadocContent = markdown
 }
 
 /** Extract [tagType]'s [TagData], if any, from this using [TagType.extractData]. */

@@ -93,7 +93,7 @@ sealed interface TypeComparator {
         protected open fun compareTypeParameters(
             param1: TypeParameterItem,
             param2: TypeParameterItem,
-        ): Boolean = param1.name() == param2.name()
+        ): Boolean = param1.name == param2.name
 
         /**
          * Hash [param].
@@ -102,8 +102,7 @@ sealed interface TypeComparator {
          * subclasses ([STRICT], [NULLABILITY_AWARE], [IGNORE_NULLABILITY], [ERASED], and
          * [FLATTENED_WILDCARDS]). Only [IDENTICAL] hashes by identity.
          */
-        protected open fun hashTypeParameter(param: TypeParameterItem): Int =
-            param.name().hashCode()
+        protected open fun hashTypeParameter(param: TypeParameterItem): Int = param.name.hashCode()
 
         /** Compare the structural elements of [type1] and [type2]. */
         protected open fun compareStructure(type1: TypeItem, type2: TypeItem): Boolean {
@@ -338,7 +337,7 @@ sealed interface TypeComparator {
             while (current is VariableTypeItem) {
                 val param = current.asTypeParameter
                 if (!visited.add(param)) return null
-                val bounds = param.typeBounds()
+                val bounds = param.typeBounds
                 if (bounds.isEmpty()) return null
                 current = bounds.first()
             }

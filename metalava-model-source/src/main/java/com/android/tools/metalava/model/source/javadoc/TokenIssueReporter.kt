@@ -19,9 +19,9 @@ package com.android.tools.metalava.model.source.javadoc
 import com.android.tools.metalava.model.parser.Token
 import com.android.tools.metalava.model.parser.TokenStream
 import com.android.tools.metalava.model.parser.TokenType
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.doc.DocumentationFragmentIssueReporter
 import com.android.tools.metalava.model.source.doc.DocumentationIssueReporter
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Issues.Issue
 
 /** A [DocumentationIssueReporter] that reports issues for a [Token]. */
@@ -57,8 +57,8 @@ internal class TokenIssueReporter(reporter: DocumentationIssueReporter) :
 
     /**
      * Consumes and returns the current token in [tokens] if its type equals [type]. Otherwise,
-     * reports an [Issues.INVALID_JAVADOC] issue with [errorMessage] at the current token's location
-     * and returns [Token.NONE].
+     * reports a [SourceModelIssues.INVALID_JAVADOC] issue with [errorMessage] at the current
+     * token's location and returns [Token.NONE].
      */
     fun expect(
         tokens: TokenStream,
@@ -70,7 +70,7 @@ internal class TokenIssueReporter(reporter: DocumentationIssueReporter) :
         }
         report(
             tokens.peek(),
-            Issues.INVALID_JAVADOC,
+            SourceModelIssues.INVALID_JAVADOC,
             errorMessage,
         )
         return Token.NONE

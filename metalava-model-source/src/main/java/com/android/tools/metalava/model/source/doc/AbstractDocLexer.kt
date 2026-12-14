@@ -20,10 +20,17 @@ import com.android.tools.metalava.model.parser.AbstractLexer
 import com.android.tools.metalava.model.parser.SharedTokenType
 import com.android.tools.metalava.model.parser.Token
 import com.android.tools.metalava.model.parser.TokenType
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.reporter.Issues
 
 /** Shared token type for the `else` keyword in conditional `@if` inline and block tags. */
 internal val IF_TAG_ELSE_TOKEN = TokenType("IF_TAG_ELSE")
+
+/**
+ * Shared token type for `&&` in conditional `@if` expressions so [ExprBuilder] can emit a targeted
+ * diagnostic directing authors to use `and` instead and recover cleanly.
+ */
+internal val DOUBLE_AMPERSAND_TOKEN = TokenType("DOUBLE_AMPERSAND")
 
 /**
  * Shared base class for documentation lexers ([DocCommentLexer] and
@@ -31,7 +38,7 @@ internal val IF_TAG_ELSE_TOKEN = TokenType("IF_TAG_ELSE")
  *
  * Provides common support for:
  * - Accumulating consecutive unexpected characters and reporting them as a single
- *   [Issues.INVALID_JAVADOC] diagnostic once a valid token or explicit issue is reached.
+ *   [SourceModelIssues.INVALID_JAVADOC] diagnostic once a valid token or explicit issue is reached.
  * - Skipping horizontal whitespace, line breaks, and leading `*` continuation margins within
  *   conditional `@if` tags and expressions.
  * - Tokenizing parenthesized conditional expressions (`(<expr>)`) into [SharedTokenType] tokens.
@@ -111,7 +118,7 @@ internal abstract class AbstractDocLexer(
         if (unexpectedStartIndex != unexpectedEndIndex) {
             val chunk = text.substring(unexpectedStartIndex, unexpectedEndIndex)
             reporter.report(
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "unexpected '$chunk' $unexpectedContext",
                 unexpectedStartIndex,
             )
@@ -135,9 +142,13 @@ internal abstract class AbstractDocLexer(
     protected abstract fun exitExpr()
 
     /**
-     * Tokenizes identifiers, string literals, `.`, `(`, and `)` inside a conditional `@if (<expr>)`
-     * expression, calling [exitExpr] once the matching outer `)` is consumed or `{` / `}` triggers
-     * recovery.
+     * Tokenizes identifiers, string literals, `.`, `(`, `)`, `&&`, and `!` inside a conditional
+     * `@if (<expr>)` expression, calling [exitExpr] once the matching outer `)` is consumed or `{`
+     * / `}` triggers recovery.
+     *
+     * `&&` and `!` are emitted as tokens rather than rejected as unexpected characters so the
+     * expression parser can report targeted diagnostics suggesting `and` / `not` and recover
+     * without cascading errors.
      */
     protected fun tokenizeExpr(): Token {
         skipWhitespaceAndNewlines()
@@ -171,6 +182,22 @@ internal abstract class AbstractDocLexer(
                 index++
                 createToken(
                     SharedTokenType.DOT,
+                    start,
+                    index,
+                )
+            }
+            c == '&' && start + 1 < endExclusive && text[start + 1] == '&' -> {
+                index += 2
+                createToken(
+                    DOUBLE_AMPERSAND_TOKEN,
+                    start,
+                    index,
+                )
+            }
+            c == '!' -> {
+                index++
+                createToken(
+                    SharedTokenType.EXCLAMATION,
                     start,
                     index,
                 )

@@ -35,7 +35,7 @@ import org.junit.Test
 class MainCommandTest :
     BaseCommandTest<MainCommand>({ executionEnvironment ->
         MainCommand(
-            commonOptions = CommonOptions(),
+            commonOptions = CommonOptions(isUnderTest = executionEnvironment.isUnderTest()),
             executionEnvironment = executionEnvironment,
         )
     }) {
@@ -72,6 +72,8 @@ $SIGNATURE_FORMAT_OPTIONS_HELP
 $STUB_GENERATION_OPTIONS_HELP
 
 $API_LEVELS_GENERATION_OPTIONS_HELP
+
+$PROGUARD_OPTIONS_HELP
 
 $MISCELLANEOUS_OPTIONS_HELP
 

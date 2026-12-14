@@ -39,7 +39,6 @@ class ApiModelTest {
                 ApiClassKind.ENUM to "enum",
                 ApiClassKind.ANNOTATION_TYPE to "@interface",
                 ApiClassKind.RECORD to "record",
-                ApiClassKind.TYPEALIAS to "typealias",
             )
         for ((kind, expectedName) in kinds) {
             assertThat(kind.name).isEqualTo(expectedName)
@@ -50,7 +49,46 @@ class ApiModelTest {
             assertThat(cls.isEnum).isEqualTo(kind == ApiClassKind.ENUM)
             assertThat(cls.isAnnotationType).isEqualTo(kind == ApiClassKind.ANNOTATION_TYPE)
             assertThat(cls.isRecord).isEqualTo(kind == ApiClassKind.RECORD)
-            assertThat(cls.isTypeAlias).isEqualTo(kind == ApiClassKind.TYPEALIAS)
+        }
+    }
+
+    @Test
+    fun `ApiNullability constants expose expected names`() {
+        val expected =
+            listOf(
+                ApiNullability.NONNULL to "nonnull",
+                ApiNullability.NULLABLE to "nullable",
+                ApiNullability.PLATFORM to "platform",
+                ApiNullability.UNDEFINED to "undefined",
+            )
+        for ((nullability, name) in expected) {
+            assertThat(nullability.name).isEqualTo(name)
+            assertThat(nullability.toString()).isEqualTo(name)
+        }
+    }
+
+    @Test
+    fun `ApiModifier Kotlin and sealed constants expose expected names`() {
+        val expected =
+            listOf(
+                ApiModifier.SEALED to "sealed",
+                ApiModifier.NON_SEALED to "non-sealed",
+                ApiModifier.CONST to "const",
+                ApiModifier.INFIX to "infix",
+                ApiModifier.OPERATOR to "operator",
+                ApiModifier.INLINE to "inline",
+                ApiModifier.SUSPEND to "suspend",
+                ApiModifier.VALUE to "value",
+                ApiModifier.DATA to "data",
+                ApiModifier.FUN to "fun",
+                ApiModifier.COMPANION to "companion",
+                ApiModifier.EXHAUSTIVE to "exhaustive",
+                ApiModifier.EXPECT to "expect",
+                ApiModifier.ACTUAL to "actual",
+            )
+        for ((modifier, name) in expected) {
+            assertThat(modifier.name).isEqualTo(name)
+            assertThat(modifier.toString()).isEqualTo(name)
         }
     }
 
@@ -182,14 +220,14 @@ class ApiModelTest {
         assertThat(stringType.toTypeString()).isEqualTo("java.lang.String")
         assertThat(stringType.toErasedTypeString()).isEqualTo("java.lang.String")
         assertThat(stringType.toSimpleTypeString()).isEqualTo("String")
-        assertThat(stringType.isString).isTrue()
+        assertThat(stringType.isString()).isTrue()
         assertThat(FakeApiClassType("test.pkg.Mode").toSimpleTypeString())
             .isEqualTo("test.pkg.Mode")
-        assertThat(FakeApiClassType("java.lang.Integer").isString).isFalse()
-        assertThat(FakeApiArrayType(stringType, isVarargs = false).isString).isFalse()
+        assertThat(FakeApiClassType("java.lang.Integer").isString()).isFalse()
+        assertThat(FakeApiArrayType(stringType, isVarargs = false).isString()).isFalse()
         // Non-class types whose erased form is java.lang.String must not match isString.
-        assertThat(FakeApiType("T", erasedTypeString = "java.lang.String").isString).isFalse()
-        assertThat(FakeApiWildcardType(extendsBound = stringType).isString).isFalse()
+        assertThat(FakeApiType("T", erasedTypeString = "java.lang.String").isString()).isFalse()
+        assertThat(FakeApiWildcardType(extendsBound = stringType).isString()).isFalse()
     }
 }
 
@@ -216,13 +254,34 @@ internal class FakeApiPackage(
     override val modifiers: ApiModifiers = FakeApiModifiers(),
 ) : ApiPackage {
     val classes = mutableListOf<ApiClass>()
+    val typeAliases = mutableListOf<ApiTypeAlias>()
     override val allClasses: List<ApiClass>
         get() = classes
+
+    override val allTypeAliases: List<ApiTypeAlias>
+        get() = typeAliases
 
     override val parent: ApiItem? = null
     override val containingClass: ApiClass? = null
     override val containingPackage: ApiPackage? = null
     override val itemDescription: String = "package $qualifiedName"
+}
+
+internal class FakeApiTypeAlias(
+    override val qualifiedName: String,
+    override val containingPackage: ApiPackage,
+    override val aliasedType: ApiType,
+    override val modifiers: ApiModifiers = FakeApiModifiers(),
+    override val containingClass: ApiClass? = null,
+    override val hasTypeParameters: Boolean = false,
+    override val supportedTargetLanguages: Set<ApiTargetLanguage> = setOf(ApiTargetLanguage.KOTLIN),
+) : ApiTypeAlias {
+    override val simpleName: String = qualifiedName.substringAfterLast('.')
+    override val fullName: String =
+        qualifiedName.removePrefix("${containingPackage.qualifiedName}.")
+    override val parent: ApiItem = containingClass ?: containingPackage
+    override val itemDescription: String = "typealias $qualifiedName"
+    override val typeParameters: List<ApiTypeParameter> = emptyList()
 }
 
 internal class FakeApiClass(
@@ -236,9 +295,12 @@ internal class FakeApiClass(
     override val interfaceTypes: List<ApiClassType> = emptyList(),
     override val hasTypeParameters: Boolean = false,
 ) : ApiClass {
+    override val supportedTargetLanguages: Set<ApiTargetLanguage> =
+        setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE)
     val constructorList = mutableListOf<ApiConstructor>()
     val methodList = mutableListOf<ApiMethod>()
     val fieldList = mutableListOf<ApiField>()
+    val propertyList = mutableListOf<ApiProperty>()
 
     override val simpleName: String = qualifiedName.substringAfterLast('.')
     override val fullName: String =
@@ -253,8 +315,33 @@ internal class FakeApiClass(
     override val fields: List<ApiField>
         get() = fieldList
 
+    override val properties: List<ApiProperty>
+        get() = propertyList
+
     override val parent: ApiItem = containingClass ?: containingPackage
     override val itemDescription: String = "$kind $qualifiedName"
+    override val typeParameters: List<ApiTypeParameter> = emptyList()
+    override val permitTypes: List<ApiClassType> = emptyList()
+}
+
+internal class FakeApiProperty(
+    override val name: String,
+    override val containingClass: ApiClass,
+    override val type: ApiType,
+    override val getter: ApiMethod? = null,
+    override val setter: ApiMethod? = null,
+    override val backingField: ApiField? = null,
+    override val constructorParameter: ApiParameter? = null,
+    override val receiver: ApiType? = null,
+    override val contextParameters: List<ApiParameter> = emptyList(),
+    override val propertySetterVisibility: ApiVisibility? = null,
+    override val modifiers: ApiModifiers = FakeApiModifiers(),
+) : ApiProperty {
+    override val parent: ApiItem = containingClass
+    override val containingPackage: ApiPackage = containingClass.containingPackage
+    override val supportedTargetLanguages: Set<ApiTargetLanguage> = setOf(ApiTargetLanguage.KOTLIN)
+    override val itemDescription: String = "property ${containingClass.qualifiedName}.$name"
+    override val typeParameters: List<ApiTypeParameter> = emptyList()
 }
 
 internal class FakeApiField(
@@ -267,7 +354,10 @@ internal class FakeApiField(
 ) : ApiField {
     override val parent: ApiItem = containingClass
     override val containingPackage: ApiPackage = containingClass.containingPackage
+    override val supportedTargetLanguages: Set<ApiTargetLanguage> =
+        setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE)
     override val itemDescription: String = "field ${containingClass.qualifiedName}.$name"
+    override var owningProperty: ApiProperty? = null
 }
 
 internal class FakeApiMethod(
@@ -281,7 +371,12 @@ internal class FakeApiMethod(
 ) : ApiMethod {
     override val parent: ApiItem = containingClass
     override val containingPackage: ApiPackage = containingClass.containingPackage
+    override val supportedTargetLanguages: Set<ApiTargetLanguage> =
+        setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE)
     override val itemDescription: String = "method ${containingClass.qualifiedName}.$name()"
+    override val typeParameters: List<ApiTypeParameter> = emptyList()
+    override val defaultValue: ApiValue? = null
+    override var owningProperty: ApiProperty? = null
 }
 
 internal class FakeApiConstructor(
@@ -294,7 +389,10 @@ internal class FakeApiConstructor(
     override val name: String = containingClass.simpleName
     override val parent: ApiItem = containingClass
     override val containingPackage: ApiPackage = containingClass.containingPackage
+    override val supportedTargetLanguages: Set<ApiTargetLanguage> =
+        setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE)
     override val itemDescription: String = "constructor ${containingClass.qualifiedName}()"
+    override val typeParameters: List<ApiTypeParameter> = emptyList()
 }
 
 internal class FakeApiParameter(
@@ -306,14 +404,20 @@ internal class FakeApiParameter(
     override val containingClass: ApiClass = parent.containingClass
     override val containingPackage: ApiPackage = parent.containingClass.containingPackage
     override val itemDescription: String = "parameter $name"
+    override var owningProperty: ApiProperty? = null
 }
 
 internal open class FakeApiType(
     private val typeString: String,
     private val erasedTypeString: String = typeString,
     private val simpleTypeString: String = typeString.removePrefix("java.lang."),
+    override val nullability: ApiNullability = ApiNullability.UNDEFINED,
+    override val jvmDescriptor: String = "L${erasedTypeString.replace('.', '/')};",
 ) : ApiType {
     override fun toTypeString(): String = typeString
+
+    override fun toTypeString(spaceBetweenTypeArguments: Boolean): String =
+        if (spaceBetweenTypeArguments) typeString.replace(",", ", ") else typeString
 
     override fun toErasedTypeString(): String = erasedTypeString
 

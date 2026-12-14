@@ -21,4 +21,15 @@ interface ApiMethod : ApiCallable {
     /** Whether this method declares one or more generic type parameters. */
     // Kotlin forbids @get:JvmName on abstract interface properties.
     @get:Suppress("GetterSetterNames") val hasTypeParameters: Boolean
+
+    /** Default value declared on this annotation element method, or `null` if none is declared. */
+    val defaultValue: ApiValue?
+
+    /**
+     * Kotlin property for which this method is a getter or setter, or `null` if unrelated.
+     *
+     * Named `owningProperty` to avoid a JVM getter clash with internal
+     * `PossiblyPropertyRelated.property` on `MethodItem`.
+     */
+    val owningProperty: ApiProperty?
 }

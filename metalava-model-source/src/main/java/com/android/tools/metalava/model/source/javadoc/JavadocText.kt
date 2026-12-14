@@ -30,6 +30,58 @@ internal data class FlagStateSpan(
 )
 
 /**
+ * Return the [FlagState] guarding every character in `[startInclusive, endExclusive)`, or
+ * [FlagState.NONE] if any character in the range is unguarded.
+ */
+internal fun List<FlagStateSpan>.flagStateForRange(
+    startInclusive: Int,
+    endExclusive: Int,
+): FlagState {
+    if (startInclusive >= endExclusive || isEmpty()) return FlagState.NONE
+
+    var coveredUpTo = startInclusive
+    var commonFlags: Set<String>? = null
+    for (span in this) {
+        if (span.endExclusive <= startInclusive) continue
+        if (span.startInclusive > coveredUpTo) return FlagState.NONE
+
+        // Fast path when a single span covers the entire requested range.
+        if (span.startInclusive <= startInclusive && span.endExclusive >= endExclusive) {
+            return span.flagState
+        }
+
+        val spanFlags =
+            (span.flagState.addition as? AdditionFlagState.Flagged)?.flags ?: return FlagState.NONE
+        commonFlags = commonFlags?.intersect(spanFlags) ?: spanFlags
+        if (commonFlags.isEmpty()) return FlagState.NONE
+
+        coveredUpTo = span.endExclusive
+        if (coveredUpTo >= endExclusive) break
+    }
+
+    if (coveredUpTo < endExclusive) return FlagState.NONE
+    val flags = commonFlags ?: return FlagState.NONE
+    return FlagState(addition = AdditionFlagState.Flagged(flags))
+}
+
+/**
+ * Return copies of spans overlapping `[startIndex, Int.MAX_VALUE)` shifted left by [startIndex]
+ * (clamping start offsets at `0`).
+ */
+internal fun List<FlagStateSpan>.shiftFrom(startIndex: Int): List<FlagStateSpan> =
+    mapNotNull { span ->
+        if (span.endExclusive <= startIndex) {
+            null
+        } else {
+            FlagStateSpan(
+                startInclusive = (span.startInclusive - startIndex).coerceAtLeast(0),
+                endExclusive = span.endExclusive - startIndex,
+                flagState = span.flagState,
+            )
+        }
+    }
+
+/**
  * A block of text in a Javadoc comment.
  *
  * @param contents a non-empty string.
@@ -48,35 +100,8 @@ internal class JavadocText(
      * Return the [FlagState] guarding every character in `[startInclusive, endExclusive)`, or
      * [FlagState.NONE] if any character in the range is unguarded.
      */
-    fun flagStateForRange(startInclusive: Int, endExclusive: Int): FlagState {
-        if (startInclusive >= endExclusive) return FlagState.NONE
-        val spans = flagStateSpans ?: return FlagState.NONE
-
-        var coveredUpTo = startInclusive
-        var commonFlags: Set<String>? = null
-        for (span in spans) {
-            if (span.endExclusive <= startInclusive) continue
-            if (span.startInclusive > coveredUpTo) return FlagState.NONE
-
-            // Fast path when a single span covers the entire requested range.
-            if (span.startInclusive <= startInclusive && span.endExclusive >= endExclusive) {
-                return span.flagState
-            }
-
-            val spanFlags =
-                (span.flagState.addition as? AdditionFlagState.Flagged)?.flags
-                    ?: return FlagState.NONE
-            commonFlags = commonFlags?.intersect(spanFlags) ?: spanFlags
-            if (commonFlags.isEmpty()) return FlagState.NONE
-
-            coveredUpTo = span.endExclusive
-            if (coveredUpTo >= endExclusive) break
-        }
-
-        if (coveredUpTo < endExclusive) return FlagState.NONE
-        val flags = commonFlags ?: return FlagState.NONE
-        return FlagState(addition = AdditionFlagState.Flagged(flags))
-    }
+    fun flagStateForRange(startInclusive: Int, endExclusive: Int): FlagState =
+        flagStateSpans?.flagStateForRange(startInclusive, endExclusive) ?: FlagState.NONE
 
     /**
      * Return a [JavadocText] containing the suffix starting at [startIndex] (shifting any remaining
@@ -86,20 +111,7 @@ internal class JavadocText(
         if (startIndex >= contents.length) return null
         if (startIndex == 0) return this
 
-        val shiftedSpans =
-            flagStateSpans
-                ?.mapNotNull { span ->
-                    if (span.endExclusive <= startIndex) {
-                        null
-                    } else {
-                        FlagStateSpan(
-                            startInclusive = (span.startInclusive - startIndex).coerceAtLeast(0),
-                            endExclusive = span.endExclusive - startIndex,
-                            flagState = span.flagState,
-                        )
-                    }
-                }
-                ?.ifEmpty { null }
+        val shiftedSpans = flagStateSpans?.shiftFrom(startIndex)?.ifEmpty { null }
         return JavadocText(contents.substring(startIndex), shiftedSpans)
     }
 

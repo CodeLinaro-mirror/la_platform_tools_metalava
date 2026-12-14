@@ -46,7 +46,7 @@ class PsiFileLocationTest : BaseModelTest() {
                 )
             )
         ) {
-            val testKtPropertyItem = codebase.assertClass("test.pkg.TestKt").properties().single()
+            val testKtPropertyItem = codebase.assertClass("test.pkg.TestKt").properties.single()
             assertEquals(
                 "test.pkg.TestKt#propertyInTestKt",
                 testKtPropertyItem.baselineKey.elementId(),
@@ -57,7 +57,7 @@ class PsiFileLocationTest : BaseModelTest() {
                 testKtPropertyItem.fileLocation.baselineKey?.elementId(),
                 message = "from PropertyItem.fileLocation.baselineKey"
             )
-            val fooPropertyItem = codebase.assertClass("test.pkg.Foo").properties().single()
+            val fooPropertyItem = codebase.assertClass("test.pkg.Foo").properties.single()
             assertEquals(
                 "test.pkg.Foo#propertyInFoo",
                 fooPropertyItem.baselineKey.elementId(),
@@ -84,7 +84,7 @@ class PsiFileLocationTest : BaseModelTest() {
                 """
             )
         ) {
-            val foo = codebase.assertClass("test.pkg.Foo").methods().single()
+            val foo = codebase.assertClass("test.pkg.Foo").methods.single()
             assertEquals(
                 "test.pkg.Foo#foo(String, java.util.List<? extends T>)",
                 foo.baselineKey.elementId(),

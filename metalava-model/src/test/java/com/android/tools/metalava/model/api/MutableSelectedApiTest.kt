@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.api
 
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassOrigin
@@ -31,7 +32,6 @@ import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeModifiers
 import com.android.tools.metalava.model.TypeParameterList
 import com.android.tools.metalava.model.VisibilityLevel
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
 import com.android.tools.metalava.model.api.flags.AdditionFlagState
 import com.android.tools.metalava.model.api.flags.ApiFlagAction
 import com.android.tools.metalava.model.api.flags.ApiFlags
@@ -62,10 +62,8 @@ class MutableSelectedApiTest {
         val apiSurfaces = ApiSurfaces.create()
         val main = apiSurfaces.main
         val annotationManager =
-            DefaultAnnotationManager(
-                DefaultAnnotationManager.Config(
-                    apiFlags = ApiFlags(emptyList(), unknownFlagAction = ApiFlagAction.KEEP),
-                )
+            BaseAnnotationManager(
+                apiFlags = ApiFlags(emptyList(), unknownFlagAction = ApiFlagAction.KEEP),
             )
         val assembler =
             object : DefaultCodebaseAssembler() {
@@ -191,10 +189,8 @@ class MutableSelectedApiTest {
         selectedApiFactory: (SelectableItem) -> SelectedApi = SelectedApi.MUTABLE_FACTORY,
     ): DefaultCodebaseAssembler {
         val annotationManager =
-            DefaultAnnotationManager(
-                DefaultAnnotationManager.Config(
-                    apiFlags = ApiFlags(emptyList(), unknownFlagAction = ApiFlagAction.KEEP),
-                )
+            BaseAnnotationManager(
+                apiFlags = ApiFlags(emptyList(), unknownFlagAction = ApiFlagAction.KEEP),
             )
         return object : DefaultCodebaseAssembler() {
             override val codebase: DefaultCodebase =
@@ -770,10 +766,8 @@ class MutableSelectedApiTest {
         val apiSurfaces = ApiSurfaces.create()
         val mainCoreSet = ApiVariantSet.EMPTY + apiSurfaces.main.variantFor(ApiVariantType.CORE)
         val annotationManager =
-            DefaultAnnotationManager(
-                DefaultAnnotationManager.Config(
-                    apiFlags = ApiFlags(emptyList(), unknownFlagAction = ApiFlagAction.KEEP),
-                )
+            BaseAnnotationManager(
+                apiFlags = ApiFlags(emptyList(), unknownFlagAction = ApiFlagAction.KEEP),
             )
         val config =
             Codebase.Config.NOOP.copy(

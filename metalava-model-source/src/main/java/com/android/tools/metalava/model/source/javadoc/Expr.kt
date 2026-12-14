@@ -26,9 +26,10 @@ import com.android.tools.metalava.model.parser.Token
 import com.android.tools.metalava.model.parser.TokenStream
 import com.android.tools.metalava.model.parser.parseStringLiteralValue
 import com.android.tools.metalava.model.scope.NameClassification
+import com.android.tools.metalava.model.source.SourceModelIssues
+import com.android.tools.metalava.model.source.doc.DOUBLE_AMPERSAND_TOKEN
 import com.android.tools.metalava.model.value.StringValue
 import com.android.tools.metalava.model.value.Value
-import com.android.tools.metalava.reporter.Issues
 
 /** Context that is made available when evaluating [Expr]. */
 internal interface ExprContext {
@@ -90,6 +91,31 @@ internal class SurfaceFunctionCall(private val surfaceName: String) : Expr {
     override fun evaluate(context: ExprContext) = context.includesSurface(surfaceName)
 }
 
+/** Logical conjunction (`left and right`) of two conditional [Expr]s. */
+internal class AndExpr(
+    private val left: Expr,
+    private val right: Expr,
+) : Expr {
+    override fun evaluate(context: ExprContext) = left.evaluate(context) && right.evaluate(context)
+
+    override fun branchFlagState(context: ExprContext, branchResult: Boolean): FlagState =
+        if (branchResult) {
+            left.branchFlagState(context, true) combineWith right.branchFlagState(context, true)
+        } else {
+            FlagState.NONE
+        }
+}
+
+/** Logical negation (`not operand`) of a conditional [Expr]. */
+internal class NotExpr(
+    private val operand: Expr,
+) : Expr {
+    override fun evaluate(context: ExprContext) = !operand.evaluate(context)
+
+    override fun branchFlagState(context: ExprContext, branchResult: Boolean): FlagState =
+        operand.branchFlagState(context, !branchResult)
+}
+
 /** Context that is made available when building [Expr]. */
 internal interface ExprBuilderContext {
     /**
@@ -116,19 +142,138 @@ internal class ExprBuilder(
     private val reporter: TokenIssueReporter,
 ) {
     /**
-     * Parse a conditional expression from [tokens], currently limited to a function call.
+     * Parse a conditional expression from [tokens], supporting `and`, `not`, parenthesized
+     * grouping, and `flag(...)` / `surface(...)` function calls.
+     *
+     * Precedence (lowest to highest): left-associative `and`, right-associative prefix `not`,
+     * parenthesized expressions and function calls.
      *
      * @return the parsed [Expr], or `null` if expression parsing failed.
      */
-    fun parseExpr(tokens: TokenStream): Expr? {
-        val functionNameToken =
-            reporter.expect(tokens, SharedTokenType.IDENTIFIER, "expected function name")
-        if (functionNameToken == Token.NONE) {
-            skipUntilParenClose(tokens)
-            return null
+    fun parseExpr(tokens: TokenStream): Expr? = parseAnd(tokens)
+
+    /**
+     * Parse a left-associative sequence of `and` expressions (`unary ('and' unary)*`), reporting a
+     * targeted error and recovering when `&&` is used instead of `and`.
+     */
+    private fun parseAnd(tokens: TokenStream): Expr? {
+        var left = parseUnary(tokens)
+        while (isAndOperator(tokens)) {
+            val opToken = tokens.consume()
+            if (opToken.type == DOUBLE_AMPERSAND_TOKEN) {
+                reporter.report(
+                    opToken,
+                    SourceModelIssues.INVALID_JAVADOC,
+                    "unexpected '&&' in expression, use 'and' instead",
+                )
+            }
+
+            // Always parse the right-hand side so its errors are reported and its tokens are
+            // consumed, but fail closed to `null` if either operand was invalid.
+            val right = parseUnary(tokens)
+            left = if (left != null && right != null) AndExpr(left, right) else null
+        }
+        return left
+    }
+
+    /**
+     * Parse a right-associative prefix `not` expression (`'not' unary | primary`), reporting a
+     * targeted error and recovering when `!` is used instead of `not`.
+     */
+    private fun parseUnary(tokens: TokenStream): Expr? {
+        if (isNotOperator(tokens)) {
+            val opToken = tokens.consume()
+            if (opToken.type == SharedTokenType.EXCLAMATION) {
+                reporter.report(
+                    opToken,
+                    SourceModelIssues.INVALID_JAVADOC,
+                    "unexpected '!' in expression, use 'not' instead",
+                )
+            }
+            return parseUnary(tokens)?.let { NotExpr(it) }
+        }
+        return parsePrimary(tokens)
+    }
+
+    /** Parse a parenthesized expression (`'(' expr ')'`) or a function call expression. */
+    private fun parsePrimary(tokens: TokenStream): Expr? {
+        val token = tokens.peek()
+        return when {
+            token.type == SharedTokenType.PAREN_OPEN -> {
+                tokens.consume()
+                val inner = parseExpr(tokens)
+                if (tokens.peekType() == SharedTokenType.PAREN_CLOSE) {
+                    tokens.consume()
+                    inner
+                } else {
+                    val unexpected = tokens.peek()
+                    reporter.report(
+                        unexpected,
+                        SourceModelIssues.INVALID_JAVADOC,
+                        "expected ')', found '${unexpected.text(text)}'",
+                    )
+                    skipBeforeParenClose(tokens)
+                    tokens.match(SharedTokenType.PAREN_CLOSE)
+                    null
+                }
+            }
+            token.type == SharedTokenType.IDENTIFIER && !token.hasText("and") -> {
+                tokens.consume()
+                parseFunctionCall(tokens, token)
+            }
+            else -> {
+                reporter.report(
+                    token,
+                    SourceModelIssues.INVALID_JAVADOC,
+                    "expected expression, found '${token.text(text)}'",
+                )
+                skipBeforeExprDelimiter(tokens)
+                null
+            }
+        }
+    }
+
+    /** Returns `true` if the next token in [tokens] is `and` or the rejected `&&` operator. */
+    private fun isAndOperator(tokens: TokenStream): Boolean =
+        when (tokens.peekType()) {
+            DOUBLE_AMPERSAND_TOKEN -> true
+            SharedTokenType.IDENTIFIER -> tokens.peek().hasText("and")
+            else -> false
         }
 
-        return parseFunctionCall(tokens, functionNameToken)
+    /** Returns `true` if the next token in [tokens] is `not` or the rejected `!` operator. */
+    private fun isNotOperator(tokens: TokenStream): Boolean =
+        when (tokens.peekType()) {
+            SharedTokenType.EXCLAMATION -> true
+            SharedTokenType.IDENTIFIER -> tokens.peek().hasText("not")
+            else -> false
+        }
+
+    /** Returns `true` if this [Token]'s slice in [text] equals [expected] without allocating. */
+    private fun Token.hasText(expected: String): Boolean =
+        endOffset - startOffset == expected.length &&
+            text.regionMatches(startOffset, expected, 0, expected.length)
+
+    /**
+     * Error recovery helper: skips tokens in [tokens] until an enclosing `)` at depth 0, an `and` /
+     * `&&` operator at depth 0, `{`, `}`, or EOF is reached without consuming that delimiter.
+     */
+    private fun skipBeforeExprDelimiter(tokens: TokenStream) {
+        var parenDepth = 0
+        while (true) {
+            when (tokens.peekType()) {
+                SharedTokenType.PAREN_OPEN -> parenDepth++
+                SharedTokenType.PAREN_CLOSE -> {
+                    if (parenDepth == 0) break
+                    parenDepth--
+                }
+                SharedTokenType.BRACE_OPEN,
+                SharedTokenType.BRACE_CLOSE,
+                SharedTokenType.EOF -> break
+                else -> if (parenDepth == 0 && isAndOperator(tokens)) break
+            }
+            tokens.consume()
+        }
     }
 
     /**
@@ -151,7 +296,7 @@ internal class ExprBuilder(
             else -> {
                 reporter.report(
                     functionNameToken,
-                    Issues.INVALID_JAVADOC_EXPR,
+                    SourceModelIssues.INVALID_JAVADOC_EXPR,
                     "unknown function '$name', expected 'flag' or 'surface'",
                 )
                 skipUntilParenClose(tokens)
@@ -187,7 +332,7 @@ internal class ExprBuilder(
             val token = tokens.peek()
             reporter.report(
                 token,
-                Issues.INVALID_JAVADOC,
+                SourceModelIssues.INVALID_JAVADOC,
                 "expected field reference, found '${token.text(text)}'",
             )
             skipBeforeParenClose(tokens)
@@ -219,7 +364,7 @@ internal class ExprBuilder(
                 val token = tokens.peek()
                 reporter.report(
                     token,
-                    Issues.INVALID_JAVADOC,
+                    SourceModelIssues.INVALID_JAVADOC,
                     "expected string literal, found '${token.text(text)}'",
                 )
                 skipBeforeParenClose(tokens)
@@ -290,8 +435,8 @@ internal class ExprBuilder(
      * Build a [FlagFunctionCall] from [fieldReferenceTokens].
      *
      * Resolves the field reference to a [FieldItem] and extracts its constant string value to use
-     * as the flag name, reporting [Issues.INVALID_JAVADOC_EXPR] if the field reference cannot be
-     * resolved to a constant string value.
+     * as the flag name, reporting [SourceModelIssues.INVALID_JAVADOC_EXPR] if the field reference
+     * cannot be resolved to a constant string value.
      *
      * @param fieldReferenceTokens the list of tokens representing the qualified field reference.
      * @return a [FlagFunctionCall] expression with the resolved flag name, or `null` if invalid.
@@ -325,14 +470,14 @@ internal class ExprBuilder(
                                 null -> {
                                     reporter.report(
                                         fieldSymbol,
-                                        Issues.INVALID_JAVADOC_EXPR,
+                                        SourceModelIssues.INVALID_JAVADOC_EXPR,
                                         "invalid flag field '$fieldReference', it does not have a constant value"
                                     )
                                 }
                                 else -> {
                                     reporter.report(
                                         fieldSymbol,
-                                        Issues.INVALID_JAVADOC_EXPR,
+                                        SourceModelIssues.INVALID_JAVADOC_EXPR,
                                         "invalid flag field '$fieldReference', expected a string value, found ${value.toValueString()} of type ${value.kind}"
                                     )
                                 }
@@ -344,14 +489,18 @@ internal class ExprBuilder(
                 is ExternalReferencableItem -> {
                     reporter.report(
                         fieldSymbol,
-                        Issues.INVALID_JAVADOC_EXPR,
+                        SourceModelIssues.INVALID_JAVADOC_EXPR,
                         "invalid flag field '$fieldReference', cannot reference field in external package"
                     )
                     null
                 }
                 // Did not find any item.
                 is InvalidReferencableItem -> {
-                    reporter.report(fieldSymbol, Issues.INVALID_JAVADOC_EXPR, resolved.message)
+                    reporter.report(
+                        fieldSymbol,
+                        SourceModelIssues.INVALID_JAVADOC_EXPR,
+                        resolved.message
+                    )
                     null
                 }
                 // This should never happen as passing in NameClassification.FIELD above should
@@ -366,18 +515,19 @@ internal class ExprBuilder(
     /**
      * Build a [SurfaceFunctionCall] from [surfaceNameToken].
      *
-     * Extracts and unescapes the string value (reporting [Issues.INVALID_JAVADOC] if malformed) and
-     * validates that it matches `[a-z-]+`, reporting [Issues.INVALID_JAVADOC_EXPR] if invalid.
+     * Extracts and unescapes the string value (reporting [SourceModelIssues.INVALID_JAVADOC] if
+     * malformed) and validates that it matches `[a-z-]+`, reporting
+     * [SourceModelIssues.INVALID_JAVADOC_EXPR] if invalid.
      */
     private fun buildSurfaceFunctionCall(surfaceNameToken: Token): Expr? {
         val surfaceName =
             parseStringLiteralValue(surfaceNameToken.text(text)) { message ->
-                reporter.report(surfaceNameToken, Issues.INVALID_JAVADOC, message)
+                reporter.report(surfaceNameToken, SourceModelIssues.INVALID_JAVADOC, message)
             } ?: return null
         if (!isValidSurfaceName(surfaceName)) {
             reporter.report(
                 surfaceNameToken,
-                Issues.INVALID_JAVADOC_EXPR,
+                SourceModelIssues.INVALID_JAVADOC_EXPR,
                 "invalid surface name '$surfaceName', must match '[a-z-]+'",
             )
             return null

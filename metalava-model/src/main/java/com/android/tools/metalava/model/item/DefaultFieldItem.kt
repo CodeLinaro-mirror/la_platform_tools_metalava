@@ -62,9 +62,7 @@ internal class DefaultFieldItem(
     override var type: TypeItem = type
         private set
 
-    override var inheritedFrom: ClassItem? = null
-
-    override fun type(): TypeItem = type
+    override var inheritedFromItem: FieldItem? = null
 
     override fun setType(type: TypeItem) {
         this.type = type
@@ -82,14 +80,14 @@ internal class DefaultFieldItem(
                 targetLanguages = targetLanguages,
                 modifiers = modifiers,
                 documentationFactory = documentation.duplicatingFactory(),
-                name = name(),
+                name = name,
                 containingClass = targetContainingClass,
                 type = type,
                 isEnumConstant = isEnumConstant,
                 constantValueProvider = constantValueProvider,
             )
             .also { duplicated ->
-                duplicated.inheritedFrom = containingClass()
+                duplicated.inheritedFromItem = this
                 duplicated.copySelectedApiForDuplicateFrom(this)
             }
 
@@ -99,7 +97,7 @@ internal class DefaultFieldItem(
     override val containingScope: ReferencableNameScope?
         get() =
             // Fallback to the containing class.
-            containingClass()
+            containingClass
 
     override fun resolveReferencableItemBySimpleName(
         simpleName: String,

@@ -53,7 +53,7 @@ class CommonMethodModifierTest : BaseModelTest() {
                 """
             ),
         ) {
-            val testItem = codebase.assertClass("test.pkg.Foo").methods().single()
+            val testItem = codebase.assertClass("test.pkg.Foo").methods.single()
             val expectedListWithVisibility =
                 listOf(ModifierKeyword.PUBLIC_KEYWORD) + expectedModifierKeywords
             assertEquals(expectedListWithVisibility, testItem.modifiers.keywordList)

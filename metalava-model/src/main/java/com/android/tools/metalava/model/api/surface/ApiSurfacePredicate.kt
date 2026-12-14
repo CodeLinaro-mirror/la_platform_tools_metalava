@@ -126,11 +126,11 @@ object ApiSurfacePredicate {
     }
 
     /**
-     * A [FilterPredicate] that matches an item if its super class belongs to at least one
-     * [ApiVariant] matching [inclusionMask] via [SelectedApi.superClassApiVariants].
+     * A [FilterPredicate] that matches an item via [SelectedApi.superClassApiVariants] for at least
+     * one [ApiVariant] matching [inclusionMask].
      *
-     * This ensures that classes extending a super class in a delta surface are traversed or
-     * included in signature files to accurately reveal the inheritance hierarchy.
+     * This ensures that classes extending a wider-surface supertype and base-surface methods
+     * required as additional overrides in a wider surface are traversed and emitted in that delta.
      */
     private class SuperClassApiVariantsPredicate(
         apiSurfaces: ApiSurfaces,
@@ -197,10 +197,10 @@ object ApiSurfacePredicate {
      *
      * Unlike [forStubs], this only matches items in [apiSurface] itself, not any surface that it
      * extends. In addition to matching items that directly belong to [apiSurface], it also matches
-     * classes that inherit variants from a super class belonging to [apiSurface] via
-     * [SelectedApi.superClassApiVariants]. Currently, this only works with subclasses of
-     * [ApiVisitor] as it relies on its support for visiting classes that either match the predicate
-     * or where one of its members does.
+     * classes and methods with variants in [SelectedApi.superClassApiVariants] (classes revealing a
+     * wider-surface supertype and base-surface methods required as overrides in [apiSurface]).
+     * Currently, this only works with subclasses of [ApiVisitor] as it relies on its support for
+     * visiting classes that either match the predicate or where one of its members does.
      *
      * TODO(b/512093496): Make it work with ApiSurfaceVisitor.
      */
@@ -233,8 +233,8 @@ object ApiSurfacePredicate {
      * - [ApiFilters.emit]: matches items that belong to the [apiSurface] delta and are marked for
      *   emission (without eliding method overrides).
      * - [ApiFilters.traversal]: matches items in the delta, classes containing delta members (via
-     *   [SelectedApi.contentApiVariants]), and classes extending delta classes (via
-     *   [SelectedApi.superClassApiVariants]), allowing visitors to traverse into base classes that
+     *   [SelectedApi.contentApiVariants]), and classes or methods matched via
+     *   [SelectedApi.superClassApiVariants], allowing visitors to traverse into base classes that
      *   contain delta members while skipping unrelated items.
      */
     fun forSurfaceFilters(

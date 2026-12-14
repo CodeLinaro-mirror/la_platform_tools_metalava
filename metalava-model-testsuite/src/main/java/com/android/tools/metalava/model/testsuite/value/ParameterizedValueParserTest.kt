@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.model.testsuite.value
 
-import com.android.tools.metalava.model.junit4.ParameterFilter
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
 import com.android.tools.metalava.model.testing.SupportedInputFormats
@@ -29,6 +28,7 @@ import com.android.tools.metalava.model.value.ValueParser
 import com.android.tools.metalava.model.value.ValueParserProvider
 import com.android.tools.metalava.model.value.toTestParameters
 import com.android.tools.metalava.testing.EntryPointCallerRule
+import com.android.tools.metalava.testing.junit4.ParameterFilter
 import java.util.EnumSet
 import kotlin.test.assertEquals
 import org.junit.Rule
@@ -265,7 +265,7 @@ class ParameterizedValueParserTest : BaseModelTest() {
             // Run the test on the expected value ignoring any [ValueProviderException]s if its
             // kind is not fully supported across implementation models.
             testCase.expectedValue.let { expected ->
-                val typeItem = codebase.assertClass("test.pkg.Foo").assertField("FIELD").type()
+                val typeItem = codebase.assertClass("test.pkg.Foo").assertField("FIELD").type
                 val valueParser = parserProvider.createParser(codebase)
                 val actualValue = valueParser.parse(typeItem, testCase.input)
                 when (testCase.comparison) {

@@ -39,7 +39,7 @@ internal sealed class DefaultItem(
     final override val fileLocation: FileLocation
         get() =
             fileLocationSource.fileLocation(sourcePosition)
-                ?: sourceFile()?.fileLocation(sourcePosition)
+                ?: sourceFile?.fileLocation(sourcePosition)
                 ?: FileLocation.UNKNOWN
 
     /**
@@ -48,7 +48,7 @@ internal sealed class DefaultItem(
      */
     protected fun duplicateFileLocationSource(): FileLocationSource =
         if (fileLocationSource == FileLocationSource.NONE) {
-            FileLocationSource.fromSourceFile(sourceFile())
+            FileLocationSource.fromSourceFile(sourceFile)
         } else {
             fileLocationSource
         }
@@ -69,12 +69,13 @@ internal sealed class DefaultItem(
     final override var modifiers: ModifierList = modifiers.toImmutable()
         private set
 
-    final override val sortingRank: Int = nextRank.getAndIncrement()
+    final override val sortingRank: Int =
+        (codebase as? DefaultCodebase)?.nextSortingRank() ?: fallbackNextRank.getAndIncrement()
 
     final override val originallyDeprecated
-        // Delegate to the [ModifierList.isDeprecated] method so that changes to that will affect
+        // Delegate to the [ModifierList.isDeprecated] property so that changes to that will affect
         // the value of this and [Item.effectivelyDeprecated] which delegates to this.
-        get() = modifiers.isDeprecated()
+        get() = modifiers.isDeprecated
 
     override fun mutateModifiers(mutator: MutableModifierList.() -> Unit) {
         val mutable = modifiers.toMutable()
@@ -83,27 +84,28 @@ internal sealed class DefaultItem(
     }
 
     final override val isPublic: Boolean
-        get() = modifiers.isPublic()
+        get() = modifiers.isPublic
 
     final override val isProtected: Boolean
-        get() = modifiers.isProtected()
+        get() = modifiers.isProtected
 
     final override val isInternal: Boolean
-        get() = modifiers.isInternal()
+        get() = modifiers.isInternal
 
     final override val isPackagePrivate: Boolean
-        get() = modifiers.isPackagePrivate()
+        get() = modifiers.isPackagePrivate
 
     final override val isPrivate: Boolean
-        get() = modifiers.isPrivate()
+        get() = modifiers.isPrivate
 
     companion object {
-        private var nextRank = AtomicInteger()
+        /** Fallback counter used only when [codebase] is not a [DefaultCodebase]. */
+        private val fallbackNextRank = AtomicInteger()
     }
 
     final override fun suppressedIssues(): Set<String> {
         return buildSet {
-            for (annotation in modifiers.annotations()) {
+            for (annotation in modifiers.annotations) {
                 val annotationName = annotation.qualifiedName
                 if (annotationName in SUPPRESS_ANNOTATIONS) {
                     for (attribute in annotation.attributes) {

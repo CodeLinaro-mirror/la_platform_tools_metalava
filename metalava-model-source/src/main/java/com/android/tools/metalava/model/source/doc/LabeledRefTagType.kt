@@ -38,6 +38,7 @@ import com.android.tools.metalava.model.parser.SharedTokenType
 import com.android.tools.metalava.model.parser.TokenStream
 import com.android.tools.metalava.model.scope.NameClassification
 import com.android.tools.metalava.model.scope.ReferencableNameScope
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.doc.CallableSourceReference.SourceParameter
 import com.android.tools.metalava.model.source.javadoc.JavadocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
@@ -58,8 +59,8 @@ internal open class LabeledRefTagType(name: String, form: TagTypeForm) :
         text: CharSequence
     ): ExtractDataResult<LabeledRefTagData>? {
         val referenceStart = text.skipForwardsOverLeadingWhitespace(0)
+        if (referenceStart >= text.length) return null
         val referenceEndExclusive = text.findEndOfReference(referenceStart)
-        if (referenceEndExclusive == 0) return null
 
         // Find the start of the label.
         val labelStart = text.skipForwardsOverLeadingWhitespace(referenceEndExclusive)
@@ -87,7 +88,7 @@ internal open class LabeledRefTagType(name: String, form: TagTypeForm) :
         val tagData =
             if (parsedReference == null) {
                 reporter.report(
-                    Issues.MALFORMED_DOC_REFERENCE,
+                    SourceModelIssues.MALFORMED_DOC_REFERENCE,
                     malformedReferenceMessage(sourceReference),
                 )
                 LabeledRefTagData(name, sourceReference, null)
@@ -111,8 +112,8 @@ internal open class LabeledRefTagType(name: String, form: TagTypeForm) :
     }
 
     /**
-     * Build the [Issues.MALFORMED_DOC_REFERENCE] message for an unparseable [sourceReference],
-     * providing a `<a href="...">` hint when [sourceReference] is a URL.
+     * Build the [SourceModelIssues.MALFORMED_DOC_REFERENCE] message for an unparseable
+     * [sourceReference], providing a `<a href="...">` hint when [sourceReference] is a URL.
      */
     private fun malformedReferenceMessage(sourceReference: String): String {
         if (!sourceReference.isUrlReference()) {
@@ -183,7 +184,7 @@ internal open class LabeledRefTagType(name: String, form: TagTypeForm) :
                         val hashIndex = sourceReference.indexOf('#', lastDotIndex)
                         if (hashIndex == -1) {
                             reporter.report(
-                                Issues.MALFORMED_DOC_REFERENCE,
+                                SourceModelIssues.MALFORMED_DOC_REFERENCE,
                                 "Malformed reference `$sourceReference`, missing '#', should be '${
                                     sourceReference.replaceRange(
                                         lastDotIndex,
@@ -433,7 +434,7 @@ private fun rewriteMappedSourceClassName(
     sourceClassName: String,
     classItem: ClassItem,
     resolvedClassName: String,
-): String = if (sourceClassName == classItem.qualifiedName()) resolvedClassName else sourceClassName
+): String = if (sourceClassName == classItem.qualifiedName) resolvedClassName else sourceClassName
 
 /**
  * Rewrite [sourceCallableName] from `<unmappedClass>.[callableName]` to
@@ -447,7 +448,7 @@ private fun rewriteMappedSourceCallableName(
     callableName: String,
     resolvedClassName: String,
 ): String {
-    val unmappedQualifiedCallable = "${containingClass.qualifiedName()}.$callableName"
+    val unmappedQualifiedCallable = "${containingClass.qualifiedName}.$callableName"
     return if (sourceCallableName == unmappedQualifiedCallable) {
         "$resolvedClassName.$callableName"
     } else {
@@ -474,18 +475,15 @@ private val NOOP_LOCATION_REPORTER =
  */
 private fun ClassItem.findImplicitObjectMethodsByName(methodName: String): List<MethodItem> {
     if (
-        superClass() != null ||
-            isJavaLangObject() ||
-            classKind == ClassKind.TYPEALIAS ||
-            isFileFacade
+        superClass != null || isJavaLangObject() || classKind == ClassKind.TYPEALIAS || isFileFacade
     ) {
         return emptyList()
     }
-    val publicInstanceOnly = isInterface() || isAnnotationType()
+    val publicInstanceOnly = isInterface || isAnnotationType
     val objectClass = codebase.resolveClass(JAVA_LANG_OBJECT) ?: return emptyList()
-    return objectClass.methods().filter { method ->
-        method.name() == methodName &&
-            (!publicInstanceOnly || (method.modifiers.isPublic() && !method.modifiers.isStatic()))
+    return objectClass.methods.filter { method ->
+        method.name == methodName &&
+            (!publicInstanceOnly || (method.modifiers.isPublic && !method.modifiers.isStatic))
     }
 }
 
@@ -499,8 +497,8 @@ private fun ClassItem.findAllMethodsByName(methodName: String): List<MethodItem>
     val visited = HashSet<ClassItem>()
     fun collectFrom(cls: ClassItem, includeStatic: Boolean = true) {
         if (!visited.add(cls)) return
-        for (method in cls.methods()) {
-            if (method.name() == methodName && (includeStatic || !method.modifiers.isStatic())) {
+        for (method in cls.methods) {
+            if (method.name == methodName && (includeStatic || !method.modifiers.isStatic)) {
                 add(method)
             }
         }
@@ -536,17 +534,17 @@ private fun ClassItem.findNearestFieldOrMethod(
         return it
     }
 
-    methods()
-        .firstOrNull { it.name() == memberName && (!isSuperInterface || !it.modifiers.isStatic()) }
+    methods
+        .firstOrNull { it.name == memberName && (!isSuperInterface || !it.modifiers.isStatic) }
         ?.let {
             return it
         }
 
-    superClass()?.findNearestFieldOrMethod(memberName, isSuperInterface = false, visited)?.let {
+    superClass?.findNearestFieldOrMethod(memberName, isSuperInterface = false, visited)?.let {
         return it
     }
 
-    for (interfaceType in interfaceTypes()) {
+    for (interfaceType in interfaceTypes) {
         val superInterface = interfaceType.resolveClass(codebase) ?: continue
         superInterface.findNearestFieldOrMethod(memberName, isSuperInterface = true, visited)?.let {
             return it
@@ -617,7 +615,12 @@ internal data class AmbiguousSourceReference(val name: String) : ParsedReference
         // Resolve the reference.
         when (val resolved = context.resolveItemReference(name, NameClassification.AMBIGUOUS)) {
             is ClassItem -> {
-                val resolvedRef = resolved.toResolvedReference(context, reporter)
+                val resolvedRef =
+                    resolved.toResolvedReference(
+                        context,
+                        reporter,
+                        isDirectClassReference = true,
+                    )
                 val sourceName =
                     rewriteMappedSourceClassName(name, resolved, resolvedRef.fullyQualifiedForm)
                 ResolvedSourceReference(sourceName, resolvedRef)
@@ -649,7 +652,7 @@ internal data class AmbiguousSourceReference(val name: String) : ParsedReference
                         }
                 val targetClass =
                     qualifierClass
-                        ?: generateSequence(context.containingClassItem) { it.containingClass() }
+                        ?: generateSequence(context.containingClassItem) { it.containingClass }
                             .firstOrNull { scopeClass ->
                                 scopeClass == resolved.containingClass ||
                                     resolved.containingClass in scopeClass.allSuperClasses() ||
@@ -742,7 +745,7 @@ internal data class CurrentClassSourceReference(val member: ClassMemberSourceRef
         val classItem = context.containingClassItem
         if (classItem == null && member !is UriFragmentSourceReference) {
             reporter.report(
-                Issues.UNRESOLVED_LINK,
+                SourceModelIssues.UNRESOLVED_LINK,
                 "Could not resolve '$normalizedForm' as there is no containing class",
             )
         }
@@ -807,7 +810,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
         // preserves its source qualification), and rewrite to `scopeClass` when resolved on an
         // enclosing class so generated stubs target the enclosing class rather than a non-existent
         // member on the nested class.
-        for (scopeClass in generateSequence(classItem) { it.containingClass() }) {
+        for (scopeClass in generateSequence(classItem) { it.containingClass }) {
             val targetClassName =
                 if (scopeClass == classItem) {
                     className
@@ -818,12 +821,12 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
             // On `classItem` itself, declared fields take precedence over same-class constructors,
             // which in turn take precedence over methods and inherited members (matching `javadoc`
             // and avoiding falling back to same-named methods when all constructors are hidden).
-            if (scopeClass == classItem && name == classItem.simpleName()) {
+            if (scopeClass == classItem && name == classItem.simpleName) {
                 classItem.findField(name)?.let { field ->
                     val checkResult = context.checkReference(field, reporter)
-                    return FieldReference(className, field.name(), checkResult = checkResult)
+                    return FieldReference(className, field.name, checkResult = checkResult)
                 }
-                val constructors = classItem.constructors()
+                val constructors = classItem.constructors
                 if (constructors.isNotEmpty()) {
                     val checkResult =
                         checkCallableCandidates(context, reporter, classItem, constructors)
@@ -834,7 +837,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
             val member = scopeClass.findNearestFieldOrMethod(name)
             if (member is FieldItem) {
                 val classCheck =
-                    if (member.containingClass() != classItem) {
+                    if (member.containingClass != classItem) {
                         context.checkReference(classItem, reporter)
                     } else {
                         ReferenceCheckResult.Valid
@@ -845,7 +848,7 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                     } else {
                         classCheck
                     }
-                return FieldReference(targetClassName, member.name(), checkResult = checkResult)
+                return FieldReference(targetClassName, member.name, checkResult = checkResult)
             }
 
             val methods =
@@ -880,10 +883,10 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
             if (nestedClassOwner != null) {
                 val ownerName =
                     if (
-                        nestedClassOwner.containingPackage() ==
-                            context.containingClassItem?.containingPackage()
+                        nestedClassOwner.containingPackage ==
+                            context.containingClassItem?.containingPackage
                     ) {
-                        nestedClassOwner.fullName()
+                        nestedClassOwner.fullName
                     } else {
                         context.resolveClassReferenceName(nestedClassOwner)
                     }
@@ -891,7 +894,10 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
             } else {
                 ""
             }
-        reporter.report(Issues.UNRESOLVED_LINK, "Could not resolve '$name' in '$classItem'$hint")
+        reporter.report(
+            SourceModelIssues.UNRESOLVED_LINK,
+            "Could not resolve '$name' in '$classItem'$hint"
+        )
 
         // If the member could not be found then fallback to a field reference so that at least
         // the resolved class will be fully qualified.
@@ -912,14 +918,14 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
         context: DocCommentContext,
         classItem: ClassItem,
     ): ClassItem? =
-        generateSequence(classItem) { it.containingClass() }
+        generateSequence(classItem) { it.containingClass }
             .firstOrNull { scope ->
                 if (!context.checkReference(scope, NOOP_LOCATION_REPORTER).isValid) {
                     return@firstOrNull false
                 }
                 if (
-                    scope.nestedClasses().any { nested ->
-                        nested.simpleName() == name &&
+                    scope.nestedClasses.any { nested ->
+                        nested.simpleName == name &&
                             context.checkReference(nested, NOOP_LOCATION_REPORTER).isValid
                     }
                 ) {
@@ -931,14 +937,13 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                 var samePackageChain = true
                 for (superClass in scope.allSuperClasses()) {
                     samePackageChain =
-                        samePackageChain &&
-                            superClass.containingPackage() == scope.containingPackage()
+                        samePackageChain && superClass.containingPackage == scope.containingPackage
                     if (
-                        superClass.nestedClasses().any { nested ->
-                            nested.simpleName() == name &&
-                                (nested.modifiers.isPublic() ||
-                                    nested.modifiers.isProtected() ||
-                                    (samePackageChain && nested.modifiers.isPackagePrivate())) &&
+                        superClass.nestedClasses.any { nested ->
+                            nested.simpleName == name &&
+                                (nested.modifiers.isPublic ||
+                                    nested.modifiers.isProtected ||
+                                    (samePackageChain && nested.modifiers.isPackagePrivate)) &&
                                 context.checkReference(nested, NOOP_LOCATION_REPORTER).isValid
                         }
                     ) {
@@ -947,9 +952,9 @@ internal data class AmbiguousMemberSourceReference(val name: String) : ClassMemb
                 }
 
                 scope.allInterfaces().any { superInterface ->
-                    superInterface.nestedClasses().any { nested ->
-                        nested.simpleName() == name &&
-                            nested.modifiers.isPublic() &&
+                    superInterface.nestedClasses.any { nested ->
+                        nested.simpleName == name &&
+                            nested.modifiers.isPublic &&
                             context.checkReference(nested, NOOP_LOCATION_REPORTER).isValid
                     }
                 }
@@ -1054,7 +1059,7 @@ internal data class CallableSourceReference(
                         reporter,
                         resolvedClassName,
                         // Use the class's simple name as the constructor name.
-                        resolved.simpleName(),
+                        resolved.simpleName,
                         classCheckResult,
                     ),
                 )
@@ -1192,7 +1197,7 @@ private fun TypeItem.fullyQualify(
                                     )
 
                                 // Use the resolved class's type.
-                                resolved.type()
+                                resolved.type
                             }
                             else -> {
                                 // Report any issues with resolving the class.
@@ -1305,8 +1310,8 @@ internal data class LabeledRefTagData(
     private val rawSourceReference: String = sourceReference,
 ) : TagData {
     /**
-     * Report [Issues.MALFORMED_DOC_REFERENCE] if this references a [UriFragmentReference] without a
-     * label ([remainder] is `null`).
+     * Report [SourceModelIssues.MALFORMED_DOC_REFERENCE] if this references a
+     * [UriFragmentReference] without a label ([remainder] is `null`).
      */
     override fun checkExtractedContent(
         reporter: LocationSpecificReporter,
@@ -1314,7 +1319,7 @@ internal data class LabeledRefTagData(
     ) {
         if (resolvedReference is UriFragmentReference && remainder == null) {
             reporter.report(
-                Issues.MALFORMED_DOC_REFERENCE,
+                SourceModelIssues.MALFORMED_DOC_REFERENCE,
                 "Malformed reference `$rawSourceReference`, URI fragment reference requires a label",
             )
         }

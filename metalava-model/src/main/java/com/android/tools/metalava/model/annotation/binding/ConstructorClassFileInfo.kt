@@ -19,7 +19,9 @@ package com.android.tools.metalava.model.annotation.binding
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.lang.reflect.Constructor
+import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.lang.reflect.Parameter
 
 /**
  * Parameter names and nullability flags extracted for a [Constructor], combining standard Java
@@ -38,6 +40,31 @@ internal class ConstructorClassFileInfo(
     val parameterNullability: BooleanArray,
 ) {
     companion object {
+        /**
+         * Cached `(Parameter.getAnnotatedType, AnnotatedType.getAnnotations)` reflective pair, or
+         * `null` on runtimes such as Android ART whose SDK omits `java.lang.reflect.AnnotatedType`.
+         */
+        private val annotatedTypeMethods: Pair<Method, Method>? by lazy {
+            try {
+                val getAnnotatedType = Parameter::class.java.getMethod("getAnnotatedType")
+                val getAnnotations = getAnnotatedType.returnType.getMethod("getAnnotations")
+                getAnnotatedType to getAnnotations
+            } catch (_: NoSuchMethodException) {
+                null
+            }
+        }
+
+        /**
+         * Returns type-use annotations on [parameter]'s annotated type via reflection, or an empty
+         * array when `Parameter.getAnnotatedType()` is unavailable on the current runtime.
+         */
+        @Suppress("UNCHECKED_CAST")
+        private fun annotatedTypeAnnotations(parameter: Parameter): Array<Annotation> {
+            val (getAnnotatedType, getAnnotations) = annotatedTypeMethods ?: return emptyArray()
+            val annotatedType = getAnnotatedType.invoke(parameter) ?: return emptyArray()
+            return getAnnotations.invoke(annotatedType) as? Array<Annotation> ?: emptyArray()
+        }
+
         private const val CLASS_FILE_MAGIC = 0xCAFEBABE.toInt()
         private const val ACC_SYNTHETIC = 0x1000
         private const val KOTLIN_NULLABLE_DESCRIPTOR = "Lorg/jetbrains/annotations/Nullable;"
@@ -140,7 +167,7 @@ internal class ConstructorClassFileInfo(
                         }
                     if (
                         paramAnnos.any { it.annotationClass.java.simpleName == "Nullable" } ||
-                            p.annotatedType.annotations.any {
+                            annotatedTypeAnnotations(p).any {
                                 it.annotationClass.java.simpleName == "Nullable"
                             }
                     ) {

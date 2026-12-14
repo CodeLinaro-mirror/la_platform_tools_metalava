@@ -68,8 +68,8 @@ class CommonReferencableNameScopeTest : BaseModelTest() {
 
         // Verify that the type name resolves to the expected class by checking a field of that
         // type name.
-        val testField = testClass.fields().single()
-        val fieldClass = (testField.type() as ClassTypeItem).resolveClass(codebase)
+        val testField = testClass.fields.single()
+        val fieldClass = (testField.type as ClassTypeItem).resolveClass(codebase)
         val expectedUnderlyingClass = expectedUnderlyingClass?.let { codebase.resolveClass(it)!! }
         assertSame(expectedUnderlyingClass, fieldClass, message = "field class")
 
@@ -694,7 +694,7 @@ class CommonReferencableNameScopeTest : BaseModelTest() {
         ) {
             val commonCodebase = multiplatformCodebase.sourceSetToCodebase["commonMain"]!!
             val myTypeAlias = commonCodebase.assertTypeAlias("test.pkg.MyTypeAlias")
-            assertNull(myTypeAlias.superClass())
+            assertNull(myTypeAlias.superClass)
             assertEquals(
                 InvalidReferencableItem(
                     "Could not resolve 'toString' in 'typealias test.pkg.MyTypeAlias'"
@@ -705,7 +705,7 @@ class CommonReferencableNameScopeTest : BaseModelTest() {
             val facadeName = "test.pkg.${ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME}"
             val fileFacade = commonCodebase.assertClass(facadeName)
             assertTrue(fileFacade.isFileFacade)
-            assertNull(fileFacade.superClass())
+            assertNull(fileFacade.superClass)
             assertEquals(
                 InvalidReferencableItem("Could not resolve 'toString' in 'class $facadeName'"),
                 fileFacade.resolveReferencableItem("toString", NameClassification.AMBIGUOUS),

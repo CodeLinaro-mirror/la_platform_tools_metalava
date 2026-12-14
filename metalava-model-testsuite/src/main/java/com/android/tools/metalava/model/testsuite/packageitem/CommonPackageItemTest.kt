@@ -18,9 +18,9 @@ package com.android.tools.metalava.model.testsuite.packageitem
 
 import com.android.tools.lint.checks.infrastructure.TestFiles.source
 import com.android.tools.metalava.model.Item
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
@@ -314,14 +314,14 @@ class CommonPackageItemTest : BaseModelTest() {
             val packageItem = codebase.assertPackage("test.pkg")
             assertEquals(
                 "@androidx.annotation.NonNull",
-                packageItem.modifiers.annotations().single().toString()
+                packageItem.modifiers.annotations.single().toString()
             )
         }
     }
 
     private fun dumpPackageContainment(start: Item): String {
         return buildString {
-            val packageContainment = generateSequence(start) { it.containingPackage() }
+            val packageContainment = generateSequence(start) { it.containingPackage }
             for (item in packageContainment) {
                 if (isNotEmpty()) append("-> ")
                 append(item.describe())
@@ -890,7 +890,7 @@ class CommonPackageItemTest : BaseModelTest() {
             // Referenced excluded package created on demand should not receive its package.html
             // documentation.
             val referencedClass = codebase.assertResolvedClass("test.referenced.Referenced")
-            val referencedPackage = referencedClass.containingPackage()
+            val referencedPackage = referencedClass.containingPackage
             referencedPackage.assertPrintedDocumentation(expectedOutput = "")
         }
     }
