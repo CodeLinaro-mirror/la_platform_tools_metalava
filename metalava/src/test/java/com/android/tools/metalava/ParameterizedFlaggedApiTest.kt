@@ -3609,7 +3609,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                 """
                     package test.pkg;
 
-                    public class Sub extends Super {
+                    public final class Sub extends Super {
                         public Sub() {}
 
                         @Override
@@ -3624,7 +3624,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                     import android.annotation.SystemApi;
 
                     @SystemApi
-                    public class SystemSub extends Super {
+                    public final class SystemSub extends Super {
                         @SystemApi
                         public SystemSub() {}
 
@@ -3642,7 +3642,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                               public interface ExistingDefaultInterface {
                                 method public default void foo();
                               }
-                              public class Sub extends test.pkg.Super {
+                              public final class Sub extends test.pkg.Super {
                                 ctor public Sub();
                                 method public void foo();
                               }
@@ -3655,7 +3655,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                         """
                             // Signature format: 2.0
                             package test.pkg {
-                              public class SystemSub extends test.pkg.Super {
+                              public final class SystemSub extends test.pkg.Super {
                                 ctor public SystemSub();
                                 method public void foo();
                               }
@@ -3674,7 +3674,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   public interface ExistingDefaultInterface {
                                     method public default void foo();
                                   }
-                                  public class Sub extends test.pkg.Super {
+                                  public final class Sub extends test.pkg.Super {
                                     ctor public Sub();
                                   }
                                   @FlaggedApi("test.pkg.flags.foo_bar") public class Super implements test.pkg.ExistingDefaultInterface {
@@ -3693,7 +3693,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                                   public interface ExistingDefaultInterface {
                                     method public default void foo();
                                   }
-                                  public class Sub extends test.pkg.Super {
+                                  public final class Sub extends test.pkg.Super {
                                     ctor public Sub();
                                     method public void foo();
                                   }
@@ -3710,7 +3710,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
-                                  public class SystemSub extends test.pkg.Super {
+                                  public final class SystemSub extends test.pkg.Super {
                                     ctor public SystemSub();
                                   }
                                 }
@@ -3723,7 +3723,7 @@ class ParameterizedFlaggedApiTest(private val config: Configuration) : DriverTes
                             """
                                 // Signature format: 2.0
                                 package test.pkg {
-                                  public class SystemSub extends test.pkg.Super {
+                                  public final class SystemSub extends test.pkg.Super {
                                     ctor public SystemSub();
                                     method public void foo();
                                   }

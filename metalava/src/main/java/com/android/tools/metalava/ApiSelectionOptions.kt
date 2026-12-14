@@ -190,7 +190,7 @@ class ApiSelectionOptions() :
      */
     fun compute(
         apiSurfacesConfig: ApiSurfacesConfig? = null,
-        addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.NO,
+        addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.MINIMAL,
     ): ComputedApiSelectionOptions {
         return ComputedApiSelectionOptions(
             apiSurfaceName,
@@ -229,7 +229,7 @@ internal constructor(
      */
     val typedefMode: TypedefMode,
     private val apiSurfacesConfig: ApiSurfacesConfig?,
-    private val addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.NO,
+    private val addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.MINIMAL,
 ) {
 
     /**

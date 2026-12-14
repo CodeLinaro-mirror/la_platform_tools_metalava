@@ -37,7 +37,7 @@ class AddAdditionalOverridesTest : DriverTest() {
     ) {
         // Signature content without additional overrides check
         check(
-            format = format,
+            format = format.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.NO },
             sourceFiles = sourceFiles,
             expectedApiSignature = apiOriginal,
             extraArguments = extraArguments,

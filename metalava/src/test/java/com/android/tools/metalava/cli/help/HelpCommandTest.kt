@@ -108,7 +108,7 @@ Usage: metalava help signature-file-formats
   The supported properties are:
 
   * `add-additional-overrides = no|yes|minimal` - Specifies which additional method overrides are included in the
-    signature file in order to create compilable stubs from the signature file. The default is `no`.
+    signature file in order to create compilable stubs from the signature file. The default is `minimal`.
 
     `no` - do not add additional overrides solely for stub compilation.
 
@@ -269,10 +269,6 @@ Usage: metalava help signature-file-formats
       + sort-whole-extends-list = yes
       + strip-java-lang-prefix = always
       + type-argument-spacing = space
-
-    It also sets the following default properties which can be overridden using `--format-defaults`:
-
-      + add-additional-overrides = yes
                 """
                     .trimIndent()
         }

@@ -291,7 +291,7 @@ abstract class BaseCommonParameterizedSelectedApiTest : BaseModelTest() {
 
     /** The [AdditionalOverrides] mode to use when running this test. */
     protected open fun additionalOverridesForTest(): AdditionalOverrides =
-        params.addAdditionalOverrides ?: AdditionalOverrides.NO
+        params.addAdditionalOverrides ?: AdditionalOverrides.MINIMAL
 
     @Test
     fun `Test selected api variants`() {

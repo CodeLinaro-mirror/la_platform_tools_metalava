@@ -241,7 +241,7 @@ abstract class BaseModelTest :
         val checkSupportedInputFormats: Boolean = true,
 
         /** Controls which additional overrides are retained when matching method signatures. */
-        val addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.NO,
+        val addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.MINIMAL,
 
         /**
          * The optional previously released [Codebase] to check against when reverting flagged APIs.

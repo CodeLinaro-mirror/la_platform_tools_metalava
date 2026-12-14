@@ -683,6 +683,7 @@ class StubsTest : AbstractStubsTest() {
                       }
                       public static class Layouts.Toolbar extends test.pkg.Layouts.ViewGroup {
                         ctor public Layouts.Toolbar();
+                        method protected void onLayout(boolean, int, int, int, int);
                       }
                       public static class Layouts.View {
                         ctor public Layouts.View();
@@ -714,8 +715,6 @@ class StubsTest : AbstractStubsTest() {
                     }
                     }
                     """,
-            // Includes an extra override that is not present in the signature file.
-            checkTextStubEquivalence = false,
         )
     }
 
