@@ -25,5 +25,8 @@ java_library {
         "src/main/java/**/*.java",
         "src/main/java/**/*.kt",
     ],
+    libs: [
+        "metalava-api-reporter",
+    ],
     java_resource_dirs: ["src/main/resources/"],
 }

@@ -37,6 +37,7 @@ dependencies {
     compileOnlyApi(project(":metalava-api-model"))
 
     testImplementation(project(":metalava-api-model"))
+    testImplementation(project(":metalava-api-reporter"))
     testImplementation(libs.junit4)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinTest)

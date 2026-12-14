@@ -30,4 +30,7 @@ java_library {
     kotlincflags: [
         "-java-parameters",
     ],
+    static_libs: [
+        "metalava-api-reporter",
+    ],
 }

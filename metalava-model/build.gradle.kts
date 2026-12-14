@@ -24,7 +24,7 @@ plugins {
 
 dependencies {
     embedApi(project(":metalava-api-model"))
-    implementation(project(":metalava-reporter"))
+    api(project(":metalava-reporter"))
 
     testImplementation(project(":metalava-testing"))
     testImplementation(libs.junit4)

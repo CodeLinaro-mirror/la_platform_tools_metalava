@@ -30,7 +30,11 @@ metalavaApiTracking {
 }
 
 dependencies {
-    // Pure JDK + Kotlin stdlib only; zero third-party or Metalava dependencies.
+    // Compile-only API dependency: `:metalava-api-reporter` is embedded into `:metalava-reporter`
+    // (exposed by `:metalava-model`), keeping internal reporter types off this module's classpath.
+    compileOnlyApi(project(":metalava-api-reporter"))
+
+    testImplementation(project(":metalava-api-reporter"))
     testImplementation(libs.junit4)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinTest)
