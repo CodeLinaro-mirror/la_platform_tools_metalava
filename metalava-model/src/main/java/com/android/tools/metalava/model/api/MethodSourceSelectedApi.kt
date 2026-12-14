@@ -83,7 +83,6 @@ internal class MethodSourceSelectedApi(
         // widest API surface inherited from overridden super methods.
         if (rawItemApiVariants.isEmpty() && !unremovedOverride) {
             if (revert && hasEffectivelyFinalSuperMethod()) {
-                computeElidableApiVariants()
                 return
             }
 
@@ -151,6 +150,12 @@ internal class MethodSourceSelectedApi(
                 handleHidingApiMethodOverride()
             }
         }
+    }
+
+    override fun postItemSpecificInitialization() {
+        // Record component getters are indivisible parts of the record class and are never elided,
+        // and methods whose containing class is not in any API cannot be part of any API either.
+        if (item.isRecordComponentGetter || parent.rawItemApiVariants.isEmpty()) return
 
         computeElidableApiVariants()
     }
@@ -349,6 +354,7 @@ internal class MethodSourceSelectedApi(
      *
      * Preconditions:
      * - [itemApiVariants] must be initialized.
+     * - Javadoc-derived deprecation on [item] (and its enclosing classes) must be updated.
      */
     private fun computeElidableApiVariants() {
         val elision =

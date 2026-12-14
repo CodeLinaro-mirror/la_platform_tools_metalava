@@ -1334,10 +1334,6 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
             ) {
                 surfaceTest(
                     surface = "public",
-
-                    // TODO(b/319838410): Neither Child.foo() nor Child.toString() should be
-                    // elidable because both are deprecated via Javadoc while their overridden
-                    // super methods are not.
                     expected =
                         """
                             package test.pkg
@@ -1354,10 +1350,8 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[public(C)]
                                 method test.pkg.Child.foo()
                                        self - ApiVariantSet[public(C)]
-                                   elidable - ApiVariantSet[public(C)]
                                 method test.pkg.Child.toString()
                                        self - ApiVariantSet[public(C)]
-                                   elidable - ApiVariantSet[public(C)]
                         """,
                 )
             }
@@ -1397,10 +1391,6 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
             ) {
                 surfaceTest(
                     surface = "public",
-
-                    // TODO(b/319838410): Both Child.annotationDeprecated() and
-                    // Child.javadocDeprecated() should be elidable because both override already
-                    // deprecated super methods.
                     expected =
                         """
                             package test.pkg
@@ -1419,8 +1409,10 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[public(C)]
                                 method test.pkg.Child.annotationDeprecated()
                                        self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C)]
                                 method test.pkg.Child.javadocDeprecated()
                                        self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C)]
                         """,
                 )
             }

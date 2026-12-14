@@ -387,6 +387,10 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         if (item.emit && rawItemApiVariants.isNotEmpty()) {
             item.updateDeprecatedFromJavadocIfNeeded()
         }
+
+        // Perform any item-specific post-initialization that depends on finalized item state
+        // (including Javadoc-derived deprecation).
+        postItemSpecificInitialization()
     }
 
     /**
@@ -451,6 +455,12 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
      * [SelectableItem.selectedApi] of any enclosed items.
      */
     abstract fun itemSpecificInitialization()
+
+    /**
+     * Perform any item specific post-initialization after [itemSpecificInitialization] and
+     * Javadoc-derived deprecation updates have completed.
+     */
+    open fun postItemSpecificInitialization() {}
 
     /** Propagate the [childVariants] to this parent item. */
     abstract fun propagateFromChild(childVariants: ApiVariantSet)

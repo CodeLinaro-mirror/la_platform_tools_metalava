@@ -1361,16 +1361,13 @@ class OverrideElisionTest : DriverTest() {
                         """
                     ),
                 ),
-            // TODO(b/319838410): Child should retain active() and toString() (newly deprecated via
-            // Javadoc) and elide annotationDeprecated() and javadocDeprecated() (already deprecated
-            // in Parent).
             expectedApiSignature =
                 """
                     package test.pkg {
                       public class Child extends test.pkg.Parent {
                         ctor public Child();
-                        method @Deprecated public void annotationDeprecated();
-                        method @Deprecated public void javadocDeprecated();
+                        method @Deprecated public void active();
+                        method @Deprecated public String toString();
                       }
                       @Deprecated public class DeprecatedChild extends test.pkg.Parent {
                         ctor @Deprecated public DeprecatedChild();
