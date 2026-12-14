@@ -109,7 +109,7 @@ internal class ParsedClassHeader(
     val targetLanguages: Set<TargetLanguage>,
 
     /** Detached source location of the class keyword, used for merge and sort diagnostics. */
-    val fileLocation: FileLocation,
+    override val fileLocation: FileLocation,
 
     /** Parsed type parameters declared directly on this class. */
     val typeParameters: List<ParsedTypeParameter>,
@@ -208,7 +208,7 @@ internal class ParsedClass(
     override val modifiers: MutableModifierList
         get() = header.modifiers
 
-    val fileLocation: FileLocation
+    override val fileLocation: FileLocation
         get() = header.fileLocation
 
     override val supportedTargetLanguages: Set<ApiTargetLanguage>

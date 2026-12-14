@@ -21,6 +21,7 @@ import com.android.tools.metalava.api.model.ApiClassKind
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.model.annotation.AnnotationClass
 import com.android.tools.metalava.model.scope.QualifiedNameScope
+import com.android.tools.metalava.reporter.FileLocation
 
 /**
  * Represents a {@link https://docs.oracle.com/javase/8/docs/api/java/lang/Class.html Class}
@@ -60,6 +61,8 @@ interface ClassItem :
 
     override val supportedTargetLanguages: Set<ApiTargetLanguage>
         get() = targetLanguages.toApiTargetLanguages()
+
+    override val fileLocation: FileLocation
 
     /**
      * The super class type of this class, if any. The difference between this and [superClass] is

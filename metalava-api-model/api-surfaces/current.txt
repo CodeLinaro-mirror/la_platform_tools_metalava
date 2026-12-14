@@ -67,6 +67,7 @@ package com.android.tools.metalava.api.model {
   }
 
   public interface ApiClassHeader {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiFileLocation getFileLocation();
     method @InaccessibleFromKotlin public String getFullName();
     method @InaccessibleFromKotlin public default String getJvmInternalName();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClassKind getKind();
@@ -74,6 +75,7 @@ package com.android.tools.metalava.api.model {
     method @InaccessibleFromKotlin public String getPackageName();
     method @InaccessibleFromKotlin public String getQualifiedName();
     method @InaccessibleFromKotlin public java.util.Set<com.android.tools.metalava.api.model.ApiTargetLanguage> getSupportedTargetLanguages();
+    property public abstract com.android.tools.metalava.api.reporter.ApiFileLocation fileLocation;
     property public abstract String fullName;
     property public default String jvmInternalName;
     property public abstract com.android.tools.metalava.api.model.ApiClassKind kind;

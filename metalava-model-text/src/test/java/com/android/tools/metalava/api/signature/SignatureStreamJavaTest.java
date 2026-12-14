@@ -83,7 +83,10 @@ public class SignatureStreamJavaTest {
                 SignatureReader.streamEnrichedDelta(
                         List.of(base),
                         List.of(delta),
-                        header -> header.getKind() == ApiClassKind.INTERFACE,
+                        header -> {
+                            assertTrue(header.getFileLocation().getLine() > 0);
+                            return header.getKind() == ApiClassKind.INTERFACE;
+                        },
                         cls -> observedInterfaces.add(cls.getQualifiedName()),
                         options)) {
             List<ApiClass> classes = stream.collect(Collectors.toList());
@@ -91,6 +94,7 @@ public class SignatureStreamJavaTest {
             ApiClass foo = classes.get(0);
             assertEquals("android.example.Foo", foo.getQualifiedName());
             assertEquals("android/example/Foo", foo.getJvmInternalName());
+            assertEquals(6, foo.getFileLocation().getLine());
             assertTrue(foo.getModifiers().hasModifier(ApiModifier.DEPRECATED));
             assertEquals(2, foo.getMethods().size());
         }

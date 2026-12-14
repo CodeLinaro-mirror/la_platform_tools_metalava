@@ -18,6 +18,7 @@ package com.android.tools.metalava.api.model;
 
 import static com.google.common.truth.Truth.assertThat;
 
+import com.android.tools.metalava.api.reporter.ApiFileLocation;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -58,6 +59,12 @@ public class ApiModelJavaCallerTest {
         ApiPackage apiPkg = pkg;
         assertThat(apiPkg.getAllClasses()).containsExactly(enumCls);
         ApiClass cdef = apiPkg.getAllClasses().get(0);
+        ApiClassHeader header = cdef;
+        ApiFileLocation classLocation = header.getFileLocation();
+        assertThat(classLocation).isSameInstanceAs(cdef.getFileLocation());
+        assertThat(classLocation.getFilename()).isNull();
+        assertThat(classLocation.getLine()).isEqualTo(0);
+        assertThat(classLocation.getCharacterPosition()).isEqualTo(0);
         assertThat(cdef.getKind()).isEqualTo(ApiClassKind.ENUM);
         assertThat(cdef.getPermitTypes()).isEmpty();
         assertThat(cdef.getModifiers().getVisibility()).isEqualTo(ApiVisibility.PUBLIC);

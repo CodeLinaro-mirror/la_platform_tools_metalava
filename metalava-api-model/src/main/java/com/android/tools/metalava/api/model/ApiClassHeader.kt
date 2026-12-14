@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.api.model
 
+import com.android.tools.metalava.api.reporter.ApiFileLocation
+
 /**
  * Read-only header metadata for a class, interface, enum, annotation, or record parsed before its
  * body.
@@ -26,6 +28,9 @@ package com.android.tools.metalava.api.model
  * level.
  */
 interface ApiClassHeader {
+    /** Source or signature file location of this class declaration. */
+    val fileLocation: ApiFileLocation
+
     /**
      * Dot-separated enclosing package name (e.g. `"android.view"`), or `""` for the root package.
      */

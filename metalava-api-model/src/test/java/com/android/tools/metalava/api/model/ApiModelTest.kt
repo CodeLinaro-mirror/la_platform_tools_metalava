@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.api.model
 
+import com.android.tools.metalava.api.reporter.ApiFileLocation
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -229,6 +230,30 @@ class ApiModelTest {
         assertThat(FakeApiType("T", erasedTypeString = "java.lang.String").isString()).isFalse()
         assertThat(FakeApiWildcardType(extendsBound = stringType).isString()).isFalse()
     }
+
+    @Test
+    fun `ApiClassHeader exposes fileLocation`() {
+        val classLocation = FakeApiFileLocation("Sample.java", line = 3, characterPosition = 1)
+        val pkg = FakeApiPackage("test.pkg")
+        val cls = FakeApiClass("test.pkg.Sample", pkg, fileLocation = classLocation)
+
+        val header: ApiClassHeader = cls
+        assertThat(header.fileLocation).isSameInstanceAs(classLocation)
+        assertThat(cls.fileLocation).isSameInstanceAs(classLocation)
+        assertThat(header.fileLocation.filename).isEqualTo("Sample.java")
+        assertThat(header.fileLocation.line).isEqualTo(3)
+        assertThat(header.fileLocation.characterPosition).isEqualTo(1)
+    }
+}
+
+internal class FakeApiFileLocation(
+    override val filename: String? = null,
+    override val line: Int = 0,
+    override val characterPosition: Int = 0,
+) : ApiFileLocation {
+    companion object {
+        val UNKNOWN = FakeApiFileLocation()
+    }
 }
 
 internal class FakeApiModifiers(
@@ -284,7 +309,9 @@ internal class FakeApiTypeAlias(
     override val typeParameters: List<ApiTypeParameter> = emptyList()
 }
 
-internal class FakeApiClass(
+internal class FakeApiClass
+@JvmOverloads
+constructor(
     override val qualifiedName: String,
     override val containingPackage: ApiPackage,
     override val kind: ApiClassKind = ApiClassKind.CLASS,
@@ -294,6 +321,7 @@ internal class FakeApiClass(
     override val superClass: ApiClass? = null,
     override val interfaceTypes: List<ApiClassType> = emptyList(),
     override val hasTypeParameters: Boolean = false,
+    override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
 ) : ApiClass {
     override val supportedTargetLanguages: Set<ApiTargetLanguage> =
         setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE)

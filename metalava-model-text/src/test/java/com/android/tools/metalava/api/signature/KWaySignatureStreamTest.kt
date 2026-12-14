@@ -368,6 +368,7 @@ class KWaySignatureStreamTest {
             )
 
         val predicateCalls = AtomicInteger(0)
+        val headerLines = mutableMapOf<String, Int>()
         val observed = mutableMapOf<String, List<String>>()
 
         val emitted =
@@ -376,6 +377,7 @@ class KWaySignatureStreamTest {
                     listOf(delta),
                     Predicate { header ->
                         predicateCalls.incrementAndGet()
+                        headerLines[header.qualifiedName] = header.fileLocation.line
                         header.kind == ApiClassKind.INTERFACE
                     },
                     Consumer { cls -> observed[cls.qualifiedName] = cls.methods.map { it.name } },
@@ -389,6 +391,14 @@ class KWaySignatureStreamTest {
         // Predicate invoked once per untouched base key: BeforeDelta, SkippedClass,
         // TrailingInterface.
         assertEquals(3, predicateCalls.get())
+        assertEquals(
+            mapOf(
+                "test.obs.BeforeDelta" to 3,
+                "test.obs.SkippedClass" to 9,
+                "test.obs.TrailingInterface" to 12,
+            ),
+            headerLines,
+        )
         assertEquals(
             mapOf(
                 "test.obs.BeforeDelta" to listOf("a"),
